@@ -1998,6 +1998,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lean-or-leave/factory-twin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Twin */
+        get: operations["read_twin_v1_lean_or_leave_factory_twin_get"];
+        /**
+         * Save Twin
+         * @description Save a private revision. Only revision zero can create the first draft.
+         */
+        put: operations["save_twin_v1_lean_or_leave_factory_twin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lean-or-leave/factory-twin/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Public Twin
+         * @description Service-only read of the current public copy. Never falls back to a draft.
+         */
+        get: operations["read_public_twin_v1_lean_or_leave_factory_twin_public_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lean-or-leave/factory-twin/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Twin
+         * @description Publish exactly the saved revision. A later draft save cannot change it.
+         */
+        post: operations["publish_twin_v1_lean_or_leave_factory_twin_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/lean-or-leave/projects": {
         parameters: {
             query?: never;
@@ -19692,6 +19753,91 @@ export interface components {
             /** Version Sha256 */
             version_sha256: string;
         };
+        /** TwinProject */
+        TwinProject: {
+            document: components["schemas"]["LeanDocument"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "work" | "draft" | "variant";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Published Revision */
+            published_revision: number | null;
+            /** Revision */
+            revision: number;
+            /** Shared */
+            shared: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Work Id
+             * Format: uuid
+             */
+            work_id: string;
+        };
+        /** TwinPublication */
+        TwinPublication: {
+            /** Revision */
+            revision: number;
+        };
+        /** TwinSave */
+        TwinSave: {
+            document: components["schemas"]["LeanDocument"];
+            /** Label */
+            label?: string | null;
+            /**
+             * Name
+             * @default The Plant
+             */
+            name: string;
+            /** Revision */
+            revision: number;
+        };
+        /** TwinSummary */
+        TwinSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "work" | "draft" | "variant";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Published Revision */
+            published_revision: number | null;
+            /** Revision */
+            revision: number;
+            /** Shared */
+            shared: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Work Id
+             * Format: uuid
+             */
+            work_id: string;
+        };
         /** UniverseEstimateMomentumRead */
         UniverseEstimateMomentumRead: {
             company: components["schemas"]["CompanyRead"];
@@ -24501,6 +24647,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeanDemo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_twin_v1_lean_or_leave_factory_twin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinProject"];
+                };
+            };
+        };
+    };
+    save_twin_v1_lean_or_leave_factory_twin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_public_twin_v1_lean_or_leave_factory_twin_public_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeanDocument"];
+                };
+            };
+        };
+    };
+    publish_twin_v1_lean_or_leave_factory_twin_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinPublication"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinPublication"];
                 };
             };
             /** @description Validation Error */

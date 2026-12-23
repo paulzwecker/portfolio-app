@@ -57,9 +57,7 @@ describe("Customer length, samples and material balance", () => {
     const tests = () =>
       run().events.filter(
         (e) =>
-          e.kind === "lab" &&
-          e.lotId === "A1-1" &&
-          e.label.startsWith("Prüfen"),
+          e.kind === "lab" && e.lotId === "A1-1" && e.label.startsWith("Test"),
       );
     expect(tests()).toHaveLength(5);
     route.slitMaterial.inspection!.frequency = "roll";

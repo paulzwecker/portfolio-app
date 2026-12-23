@@ -38,14 +38,14 @@ export function StageRecipe({
     <div className="sbp-effective">
       {!phases && (
         <label>
-          Ausgangsmaterial
+          Output material
           <select
             value={step.outputMaterialId ?? ""}
             onChange={(e) =>
               update(withStepOutput(site, step, e.target.value || undefined))
             }
           >
-            <option value="">Noch nicht zugeordnet</option>
+            <option value="">Unassigned</option>
             {site.materials?.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -56,21 +56,21 @@ export function StageRecipe({
       )}
       {!phases && step.kind === "film" && (
         <label>
-          Filmposition
+          Film position
           <select
             value={step.bottom ? "bottom" : "top"}
             onChange={(e) =>
               update({ ...step, bottom: e.target.value === "bottom" })
             }
           >
-            <option value="top">Oberfilm</option>
-            <option value="bottom">Unterfilm</option>
+            <option value="top">Top film</option>
+            <option value="bottom">Bottom film</option>
           </select>
         </label>
       )}
       {machine && (
         <label>
-          Rezept der Anlage
+          Equipment recipe
           <select value={machine.id} onChange={(e) => pick(e.target.value)}>
             {assets.map((a) => (
               <option key={a.id} value={a.id}>
@@ -85,7 +85,7 @@ export function StageRecipe({
           <strong>{recipe.name}</strong>
           {recipe.web && (
             <p>
-              Referenzlauf · {recipe.web.rolls} × {qty(recipe.web.lengthM)} m
+              Reference run · {recipe.web.rolls} × {qty(recipe.web.lengthM)} m
             </p>
           )}
           {phases
@@ -112,14 +112,14 @@ export function StageRecipe({
               )
             }
           >
-            Im Anlageneditor bearbeiten <ArrowUpRight size={16} />
+            Edit in equipment editor <ArrowUpRight size={16} />
           </button>
         </div>
       ) : (
         <>
           <p>
-            Grundrezept für Anlagen ohne eigenes Rezept. Die Zuordnung zum
-            Ausgangsmaterial verknüpft den Prüfplan.
+            Base recipe for machines without a custom recipe. Assign an output
+            material to link its test plan.
           </p>
           {children}
           {machine && (
@@ -132,7 +132,7 @@ export function StageRecipe({
                 )
               }
             >
-              Zum Anlageneditor <ArrowUpRight size={16} />
+              Open equipment editor <ArrowUpRight size={16} />
             </button>
           )}
         </>

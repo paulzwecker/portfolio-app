@@ -42,10 +42,10 @@ export function SampleFlow({
   if (!plan) {
     return (
       <>
-        <strong>Wertstrom der Laborprobe</strong>
+        <strong>Lab sample value stream</strong>
         <p className="sbp-note">
-          Verfolge die Probe und die Meldung ans Labor von der Entnahme bis zur
-          Freigabe. Du startest mit anpassbaren Beispielwerten.
+          Follow the sample and lab notification from collection to release.
+          Start with example settings you can adjust.
         </p>
         <button
           className="sbp-add"
@@ -56,7 +56,7 @@ export function SampleFlow({
             onChange(inspection ? applyMaterialDefaults(start) : start);
           }}
         >
-          <Plus /> Probenablauf anlegen
+          <Plus /> Create sample flow
         </button>
       </>
     );
@@ -92,31 +92,31 @@ export function SampleFlow({
               update({ [key]: field.valueAsNumber });
           }}
         />
-        {key === "people" ? "Pers." : "min"}
+        {key === "people" ? "People" : "min"}
       </label>
     );
   };
   return (
-    <section className="sbs-flow" aria-label="Wertstrom der Laborprobe">
+    <section className="sbs-flow" aria-label="Lab sample value stream">
       <div className="sbs-result" aria-live="polite">
         {total === undefined ? (
           labs.length ? (
-            "Wähle ein Ziellabor für die Zeitvorschau."
+            "Choose a destination lab to preview the timing."
           ) : (
-            "Platziere ein Labor auf der Werkskarte für die Zeitvorschau."
+            "Place a lab on the plant map to preview the timing."
           )
         ) : (
           <>
             <div className="sbs-row">
-              Bis zur Rückmeldung <strong>{total} min</strong>
+              Time to feedback <strong>{total} min</strong>
             </div>
             <div className="sbs-row">
-              Mit einer Wiederholung <b>{2 * total} min</b>
+              With one repeat <b>{2 * total} min</b>
             </div>
           </>
         )}
       </div>
-      <p>Gilt für alle freigegebenen Anlagen dieses Arbeitsgangs.</p>
+      <p>Applies to every machine approved for this operation.</p>
       {material && inspection ? (
         <InspectionSource
           material={material.name}
@@ -128,46 +128,46 @@ export function SampleFlow({
         <>
           {site.recipeVersion === 6 && (
             <p>
-              Entnahme und Messung sind hier lokal hinterlegt.{" "}
+              Sampling and testing settings are local to this operation.{" "}
               {material
-                ? "Unter Materialien kannst du für " +
+                ? "Create a test plan for " +
                   material.name +
-                  " einen Prüfplan anlegen."
-                : "Für einen gemeinsamen Prüfplan ein Ausgangsmaterial zuweisen."}
+                  " under Materials."
+                : "Assign an output material to share a test plan."}
             </p>
           )}
           <div className="sbs-row">
-            <b>Entnahme</b>
-            {number("people", "Personen für die Entnahme")}
-            {number("sampling", "Entnahme in Minuten")}
+            <b>Collection</b>
+            {number("people", "People collecting the sample")}
+            {number("sampling", "Collection time in minutes")}
           </div>
         </>
       )}
       <div className="sbs-fork">
         <div>
           <b>
-            <TestTube2 /> Probentransport
+            <TestTube2 /> Sample transport
           </b>
           <select
-            aria-label="Ziellabor"
+            aria-label="Destination lab"
             value={plan.labId ?? ""}
             onChange={(e) => update({ labId: e.target.value || undefined })}
           >
-            <option value="">Labor wählen</option>
+            <option value="">Choose a lab</option>
             {labs.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
           </select>
-          {number("transport", "Probentransport in Minuten")}
+          {number("transport", "Sample transport in minutes")}
         </div>
         <div>
           <b>
-            <MessageSquare /> Meldung
+            <MessageSquare /> Notification
           </b>
           <select
-            aria-label="Meldeweg"
+            aria-label="Channel"
             value={plan.channel}
             onChange={(e) =>
               update({
@@ -175,14 +175,14 @@ export function SampleFlow({
               })
             }
           >
-            <option value="analog">Analog</option>
+            <option value="analog">Analogue</option>
             <option value="digital">Digital</option>
           </select>
-          {number("notification", "Benachrichtigung in Minuten")}
+          {number("notification", "Notification time in minutes")}
         </div>
       </div>
       <label className="sbs-row">
-        Meldung an
+        Notify
         <input
           key={plan.recipients}
           defaultValue={plan.recipients}
@@ -201,30 +201,30 @@ export function SampleFlow({
       <p className="sbs-join">
         <ArrowDown />
         <span>
-          Transport und Meldung laufen parallel.{" "}
+          Transport and notification run in parallel.{" "}
           {delay > 0
-            ? "Die Probe wartet " + delay + " min auf die Meldung."
+            ? "The sample waits " + delay + " min for the notification."
             : delay < 0
-              ? "Die Meldung kommt " + -delay + " min vor der Probe an."
-              : "Beide kommen gleichzeitig an."}
+              ? "The notification arrives " + -delay + " min before the sample."
+              : "Both arrive at the same time."}
         </span>
       </p>
       <div className="sbs-row">
-        Einplanung im Labor {number("scheduling", "Einplanung in Minuten")}
+        Lab scheduling {number("scheduling", "Scheduling time in minutes")}
       </div>
       <div className="sbs-row">
-        Messung{" "}
+        Measurement{" "}
         {inspection ? (
           <b>{plan.measurement} min</b>
         ) : (
-          number("measurement", "Messung in Minuten")
+          number("measurement", "Test time in minutes")
         )}
       </div>
       <div className="sbs-row">
         <label>
-          Rückmeldung an Anlage
+          Feedback to the machine
           <select
-            aria-label="Rückmeldeweg"
+            aria-label="Feedback channel"
             value={plan.feedbackChannel ?? "analog"}
             onChange={(e) =>
               update({
@@ -233,42 +233,41 @@ export function SampleFlow({
               })
             }
           >
-            <option value="analog">Analog</option>
+            <option value="analog">Analogue</option>
             <option value="digital">Digital</option>
           </select>
         </label>
-        {number("feedback", "Rückmeldung in Minuten")}
+        {number("feedback", "Feedback time in minutes")}
       </div>
       <div className="sbs-fork">
         <div>
           <b>
-            <Check /> Gut
+            <Check /> Pass
           </b>
-          Material freigeben
+          Release material
         </div>
         <div>
           <b>
-            <Repeat2 /> Schlecht
+            <Repeat2 /> Fail
           </b>
-          Erneut beproben
+          Resample
         </div>
       </div>
       <p>
-        Gib die Zeiten in ganzen Minuten ein, unabhängig von Besetzung und
-        Meldeweg. Die Vorschau berechnet nur die Prüfdauer. Die Produktion kann
-        weiterlaufen.
+        Enter whole minutes regardless of staffing or channel. The preview only
+        calculates inspection time. Production can continue.
       </p>
       <button className="sbp-delete" onClick={() => onChange(undefined)}>
-        <Trash2 /> Probenablauf entfernen
+        <Trash2 /> Remove sample flow
       </button>
     </section>
   );
 }
 
 const deviations = {
-  people: ["Personen", "Pers."],
-  sampling: ["Entnahme", "min"],
-  measurement: ["Messung", "min"],
+  people: ["people", "People"],
+  sampling: ["Collection", "min"],
+  measurement: ["Measurement", "min"],
 };
 
 function InspectionSource({
@@ -287,9 +286,9 @@ function InspectionSource({
   ).length;
   return (
     <div className="sbs-source">
-      <b>Prüfplan · {material}</b>
+      <b>Test plan · {material}</b>
       <p>
-        {inspection.method} · {inspection.quantity.toLocaleString("de-DE")}{" "}
+        {inspection.method} · {inspection.quantity.toLocaleString("en-GB")}{" "}
         {inspection.unit} · {inspectionFrequency(inspection)}
       </p>
       {inspectionKeys.map((key) => (
@@ -298,7 +297,7 @@ function InspectionSource({
           <span>
             {workflow[key] !== undefined && (
               <span className="sbs-deviation">
-                Abweichung · Standard {inspection[key]} →{" "}
+                Override · Default {inspection[key]} →{" "}
               </span>
             )}
             <b>
@@ -309,13 +308,11 @@ function InspectionSource({
       ))}
       <details>
         <summary>
-          {count
-            ? "Abweichungen bearbeiten (" + count + ")"
-            : "Abweichung festlegen"}
+          {count ? "Edit overrides (" + count + ")" : "Set override"}
         </summary>
         <p>
-          Nur für diesen Arbeitsgang im gewählten Produkt. Ein leeres Feld
-          übernimmt den Wert aus „Materialien“.
+          Only applies to this operation for the selected product. Leave a field
+          blank to use the value from Materials.
         </p>
         {inspectionKeys.map((key) => (
           <label className="sbs-row" key={key}>
@@ -325,7 +322,7 @@ function InspectionSource({
                 key={workflow[key] ?? "default"}
                 type="number"
                 inputMode="numeric"
-                aria-label={deviations[key][0] + " abweichend"}
+                aria-label={deviations[key][0] + " override"}
                 min={sampleLimits[key][0]}
                 max={sampleLimits[key][1]}
                 step={1}
@@ -361,7 +358,7 @@ function InspectionSource({
             className="sbp-add"
             onClick={() => onChange(applyMaterialDefaults(workflow))}
           >
-            Prüfplan wieder übernehmen
+            Revert to test plan
           </button>
         )}
       </details>

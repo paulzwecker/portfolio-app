@@ -18,11 +18,11 @@ import {
 import "./support.css";
 
 const processes = [
-  ["intake", "Wareneingang", FlaskConical],
-  ["oven", "Vorwärmen", Flame],
-  ["creel", "Creelen", Spool],
-  ["supply", "Bereitstellung", Truck],
-  ["rework", "Nacharbeit", RefreshCw],
+  ["intake", "Receiving", FlaskConical],
+  ["oven", "Preheating", Flame],
+  ["creel", "Creeling", Spool],
+  ["supply", "Supply", Truck],
+  ["rework", "Rework", RefreshCw],
 ] as const;
 type Process = (typeof processes)[number][0];
 
@@ -95,46 +95,40 @@ export function SupportEditor({
   ];
   const chain: Record<Process, string[]> = {
     intake: [
-      "Lieferlos",
-      "Probe",
-      "Transport und Meldung",
-      "Messung",
-      "Freigabe",
+      "Delivery lot",
+      "Sample",
+      "Transport and notification",
+      "Measurement",
+      "Release",
     ],
-    oven: [
-      "Freigegebenes Material",
-      "Beladen",
-      "Vorwärmen",
-      "Entladen",
-      "Mischer",
-    ],
-    creel: ["Faserlager", "Creel bestücken", "Bereitstellen", "Tape Line"],
-    supply: ["Anfordern", "Beladen", "Anliefern", "Zurückfahren"],
+    oven: ["Released material", "Load", "Preheating", "Unload", "Mixer"],
+    creel: ["Fibre store", "Load creel", "Stage material", "Tape Line"],
+    supply: ["Request", "Load", "Deliver", "Return"],
     rework: [
-      "Auftrag",
-      "Bereitstellen",
-      "Ggf. auftauen",
-      "Umspulen",
-      "Labor",
-      "Einlagern",
+      "Order",
+      "Stage material",
+      "Thaw if needed",
+      "Rewind",
+      "Lab",
+      "Put away",
     ],
   };
   return (
-    <section className="sbu" aria-label="Unterstützende Prozesse">
+    <section className="sbu" aria-label="Support processes">
       <div className="sbu-inner">
         <header>
           <div>
-            <h2>Unterstützende Prozesse</h2>
-            <p>Diese Abläufe gelten für alle passenden Aufträge des Werks.</p>
+            <h2>Support processes</h2>
+            <p>These workflows apply to all matching orders at the plant.</p>
           </div>
           <Switch
-            label="In Simulation berücksichtigen"
+            label="Include in simulation"
             value={s.enabled}
             set={(enabled) => set({ ...s, enabled })}
           />
         </header>
         <div className="sbu-grid">
-          <nav aria-label="Ablauf auswählen">
+          <nav aria-label="Choose workflow">
             {processes.map(([key, label, Icon]) => (
               <button
                 key={key}
@@ -151,7 +145,7 @@ export function SupportEditor({
               <h3>{processes.find(([k]) => k === tab)![1]}</h3>
               {tab !== "supply" && "enabled" in section && (
                 <Switch
-                  label="Ablauf aktiv"
+                  label="Workflow active"
                   value={section.enabled}
                   set={(enabled) => change(tab, { enabled })}
                 />
@@ -159,7 +153,7 @@ export function SupportEditor({
             </div>
             {(!s.enabled || ("enabled" in section && !section.enabled)) && (
               <p className="sbu-off">
-                Dieser Ablauf ist aktuell von der Simulation ausgenommen.
+                The simulation currently excludes this workflow.
               </p>
             )}
             <ol className="sbu-chain">
@@ -173,16 +167,16 @@ export function SupportEditor({
             {tab === "intake" && (
               <>
                 <p>
-                  Für jedes Rohmaterial des Mischers gilt sein Prüfplan aus
-                  „Materialien“. Ein Lieferlos versorgt mehrere Batches. Die
-                  Freigabe wartet auf Probe und Meldung. Die Eingangsprüfung hat
-                  eigene Prüfplätze und eigenes Personal.
+                  Each mixer raw material follows its test plan under Materials.
+                  One delivery lot supplies several batches. Release requires
+                  both the sample and the notification. Incoming inspection has
+                  its own testing stations and staff.
                 </p>
                 <div className="sbu-fields">
                   {number(
                     "intake",
                     "batchesPerLot",
-                    "Batches je Lieferlos",
+                    "Batches per delivery lot",
                     1,
                     100,
                     "",
@@ -190,7 +184,7 @@ export function SupportEditor({
                   {number(
                     "intake",
                     "samplers",
-                    "Personen für Eingangsproben",
+                    "People collecting incoming samples",
                     1,
                     100,
                     "",
@@ -198,57 +192,49 @@ export function SupportEditor({
                   {number(
                     "intake",
                     "labSlots",
-                    "Prüfplätze Wareneingang",
+                    "Incoming inspection stations",
                     1,
                     100,
                     "",
                   )}
-                  {number("intake", "transport", "Transport der Eingangsprobe")}
-                  {number("intake", "notice", "Meldung ans Eingangslabor")}
+                  {number("intake", "transport", "Incoming sample transport")}
                   {number(
                     "intake",
-                    "scheduling",
-                    "Einplanung der Eingangsprobe",
+                    "notice",
+                    "Notify the incoming inspection lab",
                   )}
-                  {number("intake", "feedback", "Rückmeldung ans Lager")}
+                  {number("intake", "scheduling", "Schedule incoming sample")}
+                  {number("intake", "feedback", "Feedback to warehouse")}
                 </div>
-                <h4>Prüfpläne der Rohstoffe</h4>
+                <h4>Raw material test plans</h4>
                 {incoming.length ? (
                   incoming.map((m) => (
                     <p key={m.id}>
-                      {m.name} · {m.inspection!.people} Pers. ·{" "}
-                      {m.inspection!.sampling} min Entnahme ·{" "}
-                      {m.inspection!.measurement} min Messung
+                      {m.name} · {m.inspection!.people} people ·{" "}
+                      {m.inspection!.sampling} min collection ·{" "}
+                      {m.inspection!.measurement} min testing
                     </p>
                   ))
                 ) : (
-                  <p>Kein Rohstoff mit Prüfplan im Mischrezept.</p>
+                  <p>No raw material in the mixing recipe has a test plan.</p>
                 )}
               </>
             )}
             {tab === "oven" && (
               <>
                 <p>
-                  Das Lager beginnt vor der geplanten Freigabe des
-                  Mischauftrags. Jede vorzuwärmende Zutat belegt je Batch einen
-                  Ofenplatz. Das Ofenteam wird nur zum Be- und Entladen
-                  gebraucht.
+                  The warehouse starts before the scheduled release of the
+                  mixing order. Each ingredient that needs preheating takes up
+                  one oven slot per batch. The oven crew only loads and unloads.
                 </p>
                 <div className="sbu-fields">
-                  {number("oven", "lead", "Vorlauf vor Mischauftrag")}
-                  {number("oven", "slots", "Ofenplätze", 1, 100, "")}
-                  {number(
-                    "oven",
-                    "operators",
-                    "Personen im Ofenteam",
-                    1,
-                    100,
-                    "",
-                  )}
-                  {number("oven", "load", "Beladen je Platz")}
-                  {number("oven", "unload", "Entladen je Platz")}
+                  {number("oven", "lead", "Lead time before mixing order")}
+                  {number("oven", "slots", "Oven slots", 1, 100, "")}
+                  {number("oven", "operators", "Oven crew size", 1, 100, "")}
+                  {number("oven", "load", "Loading per slot")}
+                  {number("oven", "unload", "Unloading per slot")}
                 </div>
-                <h4>Aufwärmzeit aus dem Materialstamm</h4>
+                <h4>Heating time from the material master</h4>
                 {hot.length ? (
                   hot.map((m) => (
                     <p key={m.id}>
@@ -257,95 +243,81 @@ export function SupportEditor({
                   ))
                 ) : (
                   <p>
-                    Für die Rohstoffe im Mischrezept ist keine Aufwärmzeit
-                    hinterlegt.
+                    No heating time is set for the raw materials in the mixing
+                    recipe.
                   </p>
                 )}
                 <p>
-                  Der Vorlauf umfasst auch Eingangsprüfung und Bereitstellung.
-                  Beginnt die Planung am Montagmorgen, kann die Vorbereitung
-                  schon am Vortag liegen.
+                  Lead time includes incoming inspection and staging. If the
+                  planning period starts on Monday morning, preparation can
+                  begin the day before.
                 </p>
               </>
             )}
             {tab === "creel" && (
               <>
                 <p>
-                  Ein eigenes Team bestückt die Creels parallel zur Produktion.
-                  Je Faser und Tape Line reicht eine Bestückung für die
-                  Lauflänge im Materialstamm. Ein Faserwechsel erfordert ein neu
-                  vorbereitetes Creel.
+                  A dedicated crew loads creels while production runs. For each
+                  fibre and tape line, one load covers the run length in the
+                  material master. Changing fibre requires a freshly loaded
+                  creel.
                 </p>
                 <div className="sbu-fields">
-                  {number("creel", "lead", "Vorlauf vor Tape-Auftrag")}
-                  {number("creel", "slots", "Bestückungsplätze", 1, 100, "")}
-                  {number(
-                    "creel",
-                    "operators",
-                    "Personen im Creelteam",
-                    1,
-                    100,
-                    "",
-                  )}
-                  {number("creel", "minutes", "Bestücken je Creel", 1)}
+                  {number("creel", "lead", "Lead time before tape order")}
+                  {number("creel", "slots", "Loading stations", 1, 100, "")}
+                  {number("creel", "operators", "Creel crew size", 1, 100, "")}
+                  {number("creel", "minutes", "Loading per creel", 1)}
                 </div>
-                <h4>Lauflängen aus dem Materialstamm</h4>
+                <h4>Run lengths from the material master</h4>
                 {spools.map((m) => (
                   <p key={m.id}>
-                    {m.name} · {m.spoolLengthM?.toLocaleString("de-DE")} m je{" "}
+                    {m.name} · {m.spoolLengthM?.toLocaleString("en-GB")} m per{" "}
                     {m.container}
                   </p>
                 ))}
                 <p>
-                  Fehlt die Lauflänge, gilt eine Bestückung pro Referenzlauf.
-                  Pro Platz arbeitet eine Person.
+                  If the run length is missing, each reference run uses one
+                  load. Each station requires one person.
                 </p>
               </>
             )}
             {tab === "supply" && (
               <>
                 <p>
-                  Der Zubringerdienst liefert je Mischauftrag eine
-                  Materialladung und die vorbereiteten Creels an die Tape Lines.
-                  Die Rückfahrt bindet das Fahrzeug bis zum nächsten Einsatz.
+                  The delivery crew brings one material load per mixing order
+                  and supplies prepared creels to the tape lines. Vehicles
+                  remain busy until they return.
                 </p>
                 <div className="sbu-fields">
-                  {number(
-                    "supply",
-                    "vehicles",
-                    "Fahrzeuge für die Bereitstellung",
-                    1,
-                    100,
-                    "",
-                  )}
-                  {number("supply", "travel", "Anlieferung an die Anlage")}
-                  {number("supply", "returnMinutes", "Rückfahrt zum Lager")}
+                  {number("supply", "vehicles", "Staging vehicles", 1, 100, "")}
+                  {number("supply", "travel", "Delivery to machine")}
+                  {number("supply", "returnMinutes", "Return to warehouse")}
                 </div>
                 <p>
-                  Wareneingang, Ofen, Creelen und Zubringer sind als eigene
-                  Teams rund um die Uhr verfügbar. Die Fahrzeuge für Harz und
-                  Nacharbeit stellst du unter „Simulation“ ein.
+                  Receiving, oven, creeling and delivery crews are available
+                  around the clock. Configure resin and rework vehicles under
+                  Simulation.
                 </p>
               </>
             )}
             {tab === "rework" && (
               <>
                 <p>
-                  Zusätzliche Aufträge aus dem Rollenbestand konkurrieren mit
-                  der Fertigung um Personal, Labor und Fahrzeuge. Ihre Meter
-                  zählen nicht erneut zur Gutmenge.
+                  Extra orders from roll stock compete with production for
+                  staff, lab capacity and vehicles. Their length does not count
+                  towards released output a second time.
                 </p>
                 <div className="sbu-fields">
                   {number(
                     "rework",
                     "daily",
-                    "Nacharbeitsrollen pro Tag",
+                    "Rolls to rework per day",
                     0,
                     24,
                     "",
                   )}
                   <label className="sbi-field">
-                    Rollenart
+                    Roll type
                     <select
                       value={s.rework.source}
                       onChange={(e) =>
@@ -355,61 +327,61 @@ export function SupportEditor({
                         })
                       }
                     >
-                      <option value="both">Mutterrollen und Slit Tapes</option>
-                      <option value="tape">Mutterrollen</option>
+                      <option value="both">Master rolls and slit tapes</option>
+                      <option value="tape">Master rolls</option>
                       <option value="slitter">Slit Tapes</option>
                     </select>
                   </label>
                   <label className="sbi-field">
-                    Bevorzugte Schicht
+                    Preferred shift
                     <select
                       value={s.rework.firstShift}
                       onChange={(e) =>
                         change("rework", { firstShift: Number(e.target.value) })
                       }
                     >
-                      {["Früh", "Spät", "Nacht"].map((label, i) => (
+                      {["Early", "Late", "Night"].map((label, i) => (
                         <option key={label} value={i}>
                           {label}
                         </option>
                       ))}
                     </select>
                   </label>
-                  {number("rework", "frozen", "Gefrorener Anteil", 0, 100, "%")}
-                  {number("rework", "order", "Auftragserstellung")}
-                  {number("rework", "inbound", "Transport zum Umspuler")}
+                  {number("rework", "frozen", "Frozen share", 0, 100, "%")}
+                  {number("rework", "order", "Create order")}
+                  {number("rework", "inbound", "Transport to rewinder")}
                   {number(
                     "rework",
                     "processing",
-                    "Umspulen und Fehlerentfernung",
+                    "Rewind and remove defects",
                     1,
                     480,
                   )}
-                  {number("rework", "outbound", "Wiedereinlagerung")}
+                  {number("rework", "outbound", "Return to storage")}
                 </div>
-                <h4>Freigaben aus den Hauptprozessen</h4>
+                <h4>Approvals from main processes</h4>
                 {rewind.length ? (
                   rewind.map((a) => (
                     <p key={a.id}>
-                      {a.name} · {a.crew} Pers. je gebuchter Schicht
+                      {a.name} · {a.crew} People per booked shift
                     </p>
                   ))
                 ) : (
                   <p>
-                    Unter „Hauptprozesse“ für Tape Line oder Slitter einen
-                    Umspuler freigeben.
+                    Under Main processes, approve a rewinder for the tape line
+                    or slitter.
                   </p>
                 )}
                 <p>
-                  Pro Tag wird ein fester Bedarf eingeplant. Eine Rolle muss
-                  samt Probenentnahme in die gebuchte Schicht passen. Auftauzeit
-                  und Prüfung folgen dem Rollenmaterial. Meldung und Transport
-                  der Probe folgen dem zugehörigen Hauptprozess.
+                  The plan includes fixed daily demand. Each roll and its sample
+                  collection must fit within the booked shift. The roll material
+                  determines thawing and inspection times. The main process
+                  determines sample notification and transport.
                 </p>
                 <p>
-                  Nur in ungeplanten Umspulschichten können mehrfach
-                  qualifizierte Personen andere Anlagen unterstützen. Bei
-                  fehlender Schicht oder Freigabe bleibt der Auftrag offen.
+                  Multi-skilled staff can support other machines only outside
+                  booked rewinding shifts. Orders stay open if a shift or
+                  approval is missing.
                 </p>
               </>
             )}

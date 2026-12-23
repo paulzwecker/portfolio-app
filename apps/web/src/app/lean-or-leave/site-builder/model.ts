@@ -162,7 +162,13 @@ export type Product = {
   steps: Step[];
   links: { from: string; to: string; pairs: [string, string][] }[];
 };
+// These keys also identify shifts in previously saved projects.
 export type Shift = "Früh" | "Spät" | "Nacht";
+export const shiftName: Record<Shift, string> = {
+  Früh: "Early",
+  Spät: "Late",
+  Nacht: "Night",
+};
 export type Person = {
   id: string;
   name: string;
@@ -183,22 +189,22 @@ export type Site = {
   people: Person[];
 };
 export const names: Record<Kind, string> = {
-  mixer: "Mischer",
+  mixer: "Mixer",
   film: "Film Line",
   tape: "Tape Line",
   slitter: "Slitter",
-  rewinder: "Umspuler",
-  hall: "Halle",
-  wall: "Wand",
-  road: "Fahrweg",
+  rewinder: "Rewinder",
+  hall: "Building",
+  wall: "Wall",
+  road: "Road",
   freezer: "Freezer",
-  cold: "Kühlraum",
-  room: "Raumtemperatur",
-  rack: "Regal",
-  buffer: "Puffer",
-  lab: "Labor",
-  inbound: "Anlieferplatz",
-  outbound: "Abholplatz",
+  cold: "Cold room",
+  room: "Room temperature",
+  rack: "Rack",
+  buffer: "Buffer",
+  lab: "Lab",
+  inbound: "Delivery point",
+  outbound: "Pickup point",
   kanban: "Kanban",
 };
 export const units: Record<Kind, string> = {
@@ -210,15 +216,15 @@ export const units: Record<Kind, string> = {
   hall: "",
   wall: "",
   road: "",
-  freezer: "Plätze",
-  cold: "Plätze",
-  room: "Plätze",
-  rack: "Plätze",
-  buffer: "Plätze",
-  lab: "Prüfplätze",
-  inbound: "Plätze",
-  outbound: "Plätze",
-  kanban: "Plätze",
+  freezer: "slots",
+  cold: "slots",
+  room: "slots",
+  rack: "slots",
+  buffer: "slots",
+  lab: "Test stations",
+  inbound: "slots",
+  outbound: "slots",
+  kanban: "slots",
 };
 export const machineKinds: MachineKind[] = [
   "mixer",
@@ -323,4 +329,10 @@ export function setProducts(site: Site, products: Product[]): Site {
     return changed ? { ...a, recipes } : a;
   });
   return { ...site, products, assets };
+}
+
+// Earlier documents stored these phase names as the key for speed calculations.
+// Preserve the saved spelling, including when recalculating a timed recipe.
+export function isProductionPhase(phase: { name: string }) {
+  return phase.name === "Production" || phase.name === "Produktion";
 }

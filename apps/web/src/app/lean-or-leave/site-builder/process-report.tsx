@@ -24,13 +24,13 @@ export function elapsed(n: number) {
     : n + " min";
 }
 const states: Record<ProcessStatus, string> = {
-  idle: "Inaktiv",
-  ready: "Bereit",
-  waiting: "Wartet",
-  active: "In Arbeit",
-  done: "Erledigt",
-  blocked: "Blockiert",
-  skipped: "Entfällt",
+  idle: "Idle",
+  ready: "Ready",
+  waiting: "Waiting",
+  active: "In progress",
+  done: "Done",
+  blocked: "Blocked",
+  skipped: "Skipped",
 };
 type Props = {
   study?: Scenario;
@@ -51,7 +51,7 @@ export function ProcessReport({
   inspect,
   onLimit,
 }: Props) {
-  const [filter, show] = useState("Alle");
+  const [filter, show] = useState("All");
   const [selected, select] = useState<string>();
   const { graph } = model;
   const blocks = new Map(graph.blocks.map((b) => [b.id, b]));
@@ -88,11 +88,11 @@ export function ProcessReport({
     .sort((a, b) => b.wait - a.wait);
   const target = waits[0];
   const rows =
-    filter === "Wartezeiten"
+    filter === "Waits"
       ? waits
-      : filter === "Zeitbestimmend"
+      : filter === "Critical path"
         ? ordered.filter((x) => result.criticalPath.includes(x.blockId))
-        : filter === "Entscheidungen"
+        : filter === "Decisions"
           ? ordered.filter((x) => x.outcome)
           : ordered;
   const choice =
@@ -108,10 +108,7 @@ export function ProcessReport({
       ? result.duration - relief.duration
       : null;
   return (
-    <section
-      className="ps-report"
-      aria-label="Engpassanalyse des Prozessmodells"
-    >
+    <section className="ps-report" aria-label="Process bottleneck analysis">
       {!!result.issues.length && (
         <div className="ps-alert" role="alert">
           <TriangleAlert size={18} />
@@ -122,10 +119,10 @@ export function ProcessReport({
         <section className="ps-panel">
           <h3>
             <Users size={17} />
-            Welche Besetzung hilft?
+            How many operators do you need?
           </h3>
           <p>
-            Maximal gleichzeitig eingesetzte Personen aus der gewählten Schicht
+            Maximum number of operators working at the same time on this shift
           </p>
           <div className="ps-trials">
             {trials.map(({ n, trial }) => (
@@ -134,7 +131,7 @@ export function ProcessReport({
                 aria-pressed={n === current}
                 onClick={() => onLimit(n)}
               >
-                <span>{n} Pers.</span>
+                <span>{n} People</span>
                 <span className="ps-meter">
                   <i
                     style={{
@@ -149,42 +146,43 @@ export function ProcessReport({
                     }}
                   />
                 </span>
-                <b>{trial.complete ? elapsed(trial.duration) : "Blockiert"}</b>
+                <b>{trial.complete ? elapsed(trial.duration) : "Blocked"}</b>
               </button>
             ))}
           </div>
           <p>
-            <b>Eine zusätzliche, überall qualifizierte Person</b> ·{" "}
+            <b>One extra operator qualified for every task</b> ·{" "}
             {gain === null
               ? relief.complete
-                ? "Ablauf jetzt möglich"
-                : "Ablauf weiter blockiert"
+                ? "The process can now finish"
+                : "The process is still blocked"
               : gain === 0
-                ? "Kein Zeitgewinn"
-                : elapsed(Math.abs(gain)) +
-                  (gain > 0 ? " schneller" : " länger")}
+                ? "No time saved"
+                : elapsed(Math.abs(gain)) + (gain > 0 ? " faster" : " longer")}
           </p>
         </section>
         <section className="ps-panel">
           <h3>
             <Clock3 size={17} />
-            Ablauf und Wartezeiten
+            Process timeline and waits
           </h3>
           <div className="ps-numbers">
             <div>
-              <span>{result.complete ? "Durchlaufzeit" : "Bis zum Stopp"}</span>
+              <span>
+                {result.complete ? "Lead time" : "Time until blocked"}
+              </span>
               <b>{elapsed(result.duration)}</b>
             </div>
             <div>
-              <span>Personalaufwand</span>
+              <span>Total labor time</span>
               <b>{elapsed(result.personMinutes)}</b>
             </div>
           </div>
           {target ? (
             <>
               <p>
-                {target.state === "blocked" ? "Blockade" : "Längste Wartezeit"}{" "}
-                · {elapsed(target.wait)}
+                {target.state === "blocked" ? "Blocked" : "Longest wait"} ·{" "}
+                {elapsed(target.wait)}
               </p>
               <button
                 className="ps-link"
@@ -198,8 +196,8 @@ export function ProcessReport({
           ) : (
             <p>
               {result.complete
-                ? "Keine Wartezeit auf Ressourcen oder Signale."
-                : "Die Modellprüfung verhindert den Lauf."}
+                ? "No waiting for resources or signals."
+                : "Fix the model errors before running the process."}
             </p>
           )}
         </section>
@@ -211,29 +209,27 @@ export function ProcessReport({
         <div className="ps-head">
           <h3>
             <Route size={17} />
-            Zeitverlauf
+            Timeline
           </h3>
           <select
-            aria-label="Ablauf filtern"
+            aria-label="Filter timeline"
             value={filter}
             onChange={(e) => {
               show(e.target.value);
               select(undefined);
             }}
           >
-            {["Alle", "Zeitbestimmend", "Wartezeiten", "Entscheidungen"].map(
-              (s) => (
-                <option key={s}>{s}</option>
-              ),
-            )}
+            {["All", "Critical path", "Waits", "Decisions"].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
           </select>
         </div>
         <p>
-          Die Zeitachse beginnt bei null. Orange zeigt Warten vor Beginn, Grün
-          die belegte Zeit. „Zeitbestimmend“ verfolgt die letzten auslösenden
-          Schritte vom Ende zurück.
+          The timeline starts at zero. Orange shows waiting time and green shows
+          time in use. Critical path traces the steps that determined the finish
+          time, working back from the end.
         </p>
-        {rows.length === 0 && <p>Keine passenden Schritte.</p>}
+        {rows.length === 0 && <p>No matching steps.</p>}
         <div className="ps-timeline">
           <div className="ps-lanes">
             {rows.map((x) => {
@@ -271,8 +267,8 @@ export function ProcessReport({
                   <span>
                     {x.outcome
                       ? x.outcome === "yes"
-                        ? "Ja"
-                        : "Nein"
+                        ? "Yes"
+                        : "No"
                       : x.state === "done"
                         ? elapsed(end - start)
                         : states[x.state]}
@@ -296,7 +292,7 @@ export function ProcessReport({
               </p>
               {choice.wait > 0 && (
                 <p>
-                  <b>{elapsed(choice.wait)} Wartezeit</b> · {choice.reason}
+                  <b>{elapsed(choice.wait)} Waiting time</b> · {choice.reason}
                 </p>
               )}
               <ol>
@@ -335,28 +331,27 @@ function WeekEffect({
     return { match, base, test };
   }, [site, study, model]);
   const { match, base, test, error } = comparison;
-  const number = (n: number) => n.toLocaleString("de-DE");
+  const number = (n: number) => n.toLocaleString("en-GB");
   return (
-    <section className="ps-panel" aria-label="Wochenwirkung">
+    <section className="ps-panel" aria-label="Weekly impact">
       <h3>
         <Clock3 size={17} />
-        Welche Wirkung haben die Zeiten in der Werkswoche?
+        How do these timings affect the production week?
       </h3>
       {!match ? (
-        <p>Im aktuellen Plan ist kein Auftrag auf diesem freigegebenen Weg.</p>
+        <p>No orders in the current plan use this approved route.</p>
       ) : (
         <>
           <p>
-            Vergleich für {match.orders} von {study.plan.orders.length}{" "}
-            Aufträgen. Der Versuch übernimmt nur feste Zeiten für Produktion,
-            Rollentransport und Prüfungen auf dieser Route. Wege, Schichten und
-            Personal bleiben wie im Wochenplan. Der Versuch ändert den Plan
-            nicht.
+            Comparing {match.orders} of {study.plan.orders.length} orders. This
+            trial applies fixed times for production, roll transfers and
+            inspections on this route. Routes, shifts and staffing stay as
+            planned. The weekly plan stays unchanged.
           </p>
           {match.blocked ? (
             <p>
-              Abweichende Auftragslängen erfordern eigene Produktionszeiten.
-              Hier ist kein Vergleich möglich.
+              Orders of different lengths need their own production times. There
+              is no direct comparison for these orders.
             </p>
           ) : error ? (
             <p role="alert">{error}</p>
@@ -364,13 +359,13 @@ function WeekEffect({
             <>
               <div className="ps-numbers" aria-live="polite">
                 <div>
-                  <span>Im Ziel · gesamtes Werk</span>
+                  <span>On target · entire plant</span>
                   <b>
-                    {base.onTime} → {test.onTime} von {base.totalOrders}
+                    {base.onTime} → {test.onTime} of {base.totalOrders}
                   </b>
                 </div>
                 <div>
-                  <span>Freigegebene Gutfläche</span>
+                  <span>Released area</span>
                   <b>
                     {number(base.area)} → {number(test.area)} m²
                   </b>
@@ -389,17 +384,17 @@ function WeekEffect({
             </>
           ) : (
             <p>
-              Die übertragbaren Zeiten entsprechen dem Wochenplan. Ändere zum
-              Beispiel die Dauer eines Zustands in{" "}
+              These timings already match the weekly plan. Try changing the
+              duration of a state in{" "}
               <button className="ps-link" onClick={() => inspect("mix")}>
-                Harz herstellen <ArrowUpRight size={14} />
+                Make resin <ArrowUpRight size={14} />
               </button>
             </p>
           )}
           {!!match.skipped.length && (
             <p>
-              Ausgelassene Bausteine mit geänderter Zuordnung oder ungeeigneter
-              Dauer · {match.skipped.join(", ")}
+              Blocks skipped because their assignments changed or their
+              durations did not apply · {match.skipped.join(", ")}
             </p>
           )}
         </>

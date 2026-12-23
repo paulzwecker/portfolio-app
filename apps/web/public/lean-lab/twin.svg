@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="420" viewBox="0 0 800 420">
+  <defs>
+    <radialGradient id="sky">
+      <stop stop-color="#155278"/><stop offset="1" stop-color="#091a35"/>
+    </radialGradient>
+    <linearGradient id="ground" x2="0" y2="1">
+      <stop stop-color="#153358"/><stop offset="1" stop-color="#186681"/>
+    </linearGradient>
+    <linearGradient id="wall" x2=".18" y2="1">
+      <stop stop-color="#287d99"/><stop offset="1" stop-color="#0d3458"/>
+    </linearGradient>
+    <linearGradient id="roof" x2=".8" y2=".6">
+      <stop stop-color="#78e6ed"/><stop offset="1" stop-color="#3b93c1"/>
+    </linearGradient>
+    <linearGradient id="steel">
+      <stop stop-color="#3383ad"/><stop offset=".23" stop-color="#8cedea"/><stop offset=".4" stop-color="#4aacb9"/><stop offset=".8" stop-color="#214b7c"/><stop offset="1" stop-color="#327398"/>
+    </linearGradient>
+    <pattern id="grid" width="72" height="36" patternUnits="userSpaceOnUse">
+      <path d="M0 0 72 36M72 0 0 36" stroke="#4293b1" stroke-width=".65"/>
+      <circle cx="36" cy="18" r="1.5" fill="#489fbe"/>
+    </pattern>
+    <pattern id="lights" width="10" height="10" patternUnits="userSpaceOnUse">
+      <path d="M0 0h8v7H0z" fill="#86fff0"/>
+    </pattern>
+    <pattern id="slats" width="12" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0 12 6M-12 0 0 6M12 0 24 6" stroke="#bceff8" stroke-opacity=".4"/>
+    </pattern>
+    <g id="silo">
+      <path d="M-19 0v-58h38V0q-17 17-38 0Z" fill="url(#steel)" stroke="#97f4f0"/>
+      <ellipse cy="-58" rx="19" ry="9" fill="#68bdd7" stroke="#c5ffff"/>
+      <ellipse cy="-58" rx="8" ry="3.5" fill="#367da0"/>
+      <path d="M-19 -41q18 17 38 0M-19 -15q18 17 38 0" fill="none" stroke="#a8fff7"/>
+    </g>
+    <g id="stack">
+      <path d="M-11 0-8-94H8L11 0q-11 8-22 0" fill="url(#steel)" stroke="#8bd1da"/>
+      <ellipse cy="-94" rx="8" ry="3" fill="#122945" stroke="#b6fde9"/>
+      <path d="M-8 -84q8 6 16 0M-9-67q9 6 18 0" fill="none" stroke="#ffb38b" stroke-width="8"/>
+    </g>
+    <g id="bay">
+      <path d="M0 0v-56l42-4v81Z" stroke="#7cfbea" fill="url(#wall)"/>
+      <path d="M0 -56l130-65 42-4-130 65Z" stroke="#bdfef9" fill="url(#roof)"/>
+      <path d="M42 -60l130-65v25L42-35Z" fill="#183c61" stroke="#82f7ed"/>
+      <path d="M47-58l120-60v13L47-45Z" fill="#ffe2a8"/>
+      <path d="M50 -53l115-57" stroke="#ffa378" stroke-width="8" stroke-dasharray="2 10"/>
+      <path d="M14-57l130-65M28-59l130-65" stroke="#aaf3e9" stroke-width="1.5"/>
+      <path d="M6-27v-23l30-3v40Z" fill="#10325b"/>
+      <g transform="skewY(26.565)">
+        <path d="M6 -45h30v18H6z" fill="url(#lights)"/>
+        <path d="M6 0v-24h29V0" fill="#0a2141" stroke="#61a9c2"/>
+        <path d="M10 -20h22M10 -16h22M10 -12h22" stroke="#5d9bb4"/>
+        <path d="M0 -56V0" stroke="#b7f4fb"/>
+      </g>
+    </g>
+    <g id="link" fill="none" stroke="#83ffeb" stroke-width="2">
+      <circle r="5" fill="#a3ffe6"/>
+      <circle r="11"/>
+      <circle r="18" opacity=".25"/>
+    </g>
+    <g id="crate">
+      <path d="M0 0v-14l26-13 18 9v14L18 9Z" fill="#fc916a" stroke="#ffd19e"/>
+      <path d="M0-14l18 9 26-13-18-9Z" fill="#ffe6aa"/>
+      <path d="M18 9V-5l26-13v14Z" fill="#ab6471"/>
+      <path d="M21 5v-8m5 5v-8m5 6v-8m5 6v-8m5 5v-8" stroke="#ffb786" stroke-width="2"/>
+    </g>
+  </defs>
+  <rect width="800" height="420" fill="url(#sky)"/>
+  <rect width="800" height="420" fill="url(#grid)" opacity=".34"/>
+  <g stroke="#70eee4" fill="none">
+    <path d="M-20 369 210 254M600 265 810 160M248 176 9 57M537 160 800 29M334 343l-194 97M472 350l185 92" opacity=".38" stroke-width="1.5"/>
+    <path d="M400 89 690 234 400 379 110 234Z" transform="translate(0 21)" opacity=".25"/>
+    <path d="M110 234v15l290 145 290-145v-15" fill="#0b2040"/>
+    <path d="M110 241l290 145 290-145" stroke-width="2"/>
+    <path d="M400 89 690 234 400 379 110 234Z" fill="url(#ground)" stroke="#aefff1" stroke-width="2"/>
+    <path d="M400 89 690 234 400 379 110 234Z" fill="url(#grid)" opacity=".45"/>
+    <path d="M233 182l-95 48 259 130 269-135M218 212l-36 18 222 111 194-97" stroke-width="2"/>
+    <path d="M145 224l-36-18H0M179 251l-62 31-37 0-90 45M230 276l-103 52H0M626 249l106 53h68M653 231l104-52h50M560 294l130 65h120" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <path d="M147 231l250 124 237-118" stroke-width="4" stroke-dasharray="12 190" class="flow"/>
+  </g>
+  <g fill="#071d3c" opacity=".75">
+    <path d="M243 219l171 85 160-80-170-86Z"/>
+    <path d="M441 305l54 27 153-76-52-27Z"/>
+  </g>
+  <use xlink:href="#stack" x="416" y="146"/>
+  <use xlink:href="#stack" x="455" y="166"/>
+  <use xlink:href="#silo" x="244" y="174"/>
+  <use xlink:href="#silo" x="209" y="195"/>
+  <use xlink:href="#silo" x="243" y="212"/>
+  <path d="M209 131v-18l35-17 56 28v29M244 148v-18l37-18" fill="none" stroke="#85ffef" stroke-width="3"/>
+  <g transform="translate(245 214)">
+    <path d="M168 84v-81l130-65v81Z" fill="#123255" stroke="#80d7ec"/>
+    <path d="M175-13l118-60" stroke="#68ddd8" stroke-dasharray="5 6" stroke-width="6" transform="translate(0 51)"/>
+    <use xlink:href="#bay"/>
+    <use xlink:href="#bay" x="42" y="21"/>
+    <use xlink:href="#bay" x="84" y="42"/>
+    <use xlink:href="#bay" x="126" y="63"/>
+  </g>
+  <use xlink:href="#crate" x="213" y="232"/>
+  <use xlink:href="#crate" x="236" y="244"/>
+  <use xlink:href="#crate" x="236" y="228"/>
+  <use xlink:href="#crate" x="313" y="281"/>
+  <path d="M439 258l119-59 70 35v24l-119 60-70-35Z" fill="url(#wall)" stroke="#74dbdf"/>
+  <path d="M509 318v-25l119-59v24Z" fill="#112d55" stroke="#90ede1"/>
+  <path d="M439 258l119-59 70 35-119 59Z" fill="url(#roof)" stroke="#d7fff8"/>
+  <path d="M439 258l119-59 70 35-119 59Z" fill="url(#slats)"/>
+  <path d="M517 302l102-51" stroke="#91ffdd" stroke-dasharray="9 3" stroke-width="8"/>
+  <path d="M482 258l57-28 25 12-57 28Z" fill="#245078" stroke="#caf9ea"/>
+  <path d="M492 253l25 12m-13-18 25 12m-13-18 25 12m-13-18 25 12" stroke="#7ce7ef"/>
+  <g fill="none" stroke="#7ffff0" stroke-dasharray="3 4">
+    <path d="M154 80v80l58 29M328 127V69M596 232v-97l53-27"/>
+  </g>
+  <use xlink:href="#link" x="154" y="80"/>
+  <use xlink:href="#link" x="328" y="69"/>
+  <use xlink:href="#link" x="649" y="108"/>
+  <use xlink:href="#link" x="708" y="290"/>
+  <use xlink:href="#link" x="126" y="328"/>
+  <style>
+    @media(prefers-reduced-motion:no-preference) { .flow {animation: route 4.5s linear} }
+    @keyframes route { to { stroke-dashoffset:-202; } }
+  </style>
+</svg>

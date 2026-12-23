@@ -27,13 +27,13 @@ export const apps = [
   },
   {
     id: "lean-or-leave",
-    name: "Lean or Leave",
-    category: "Simulation",
-    detail: "21 shifts",
+    name: "Lean Lab",
+    category: "Manufacturing",
+    detail: "2 apps",
     icon: Factory,
     image: factory,
     description:
-      "Two lines, three orders, seven days. Can you deliver on time and save the factory from becoming a padel court?",
+      "Save a factory in Lean or Leave or build a digital twin to test production decisions in Factory Twin.",
   },
   {
     id: "plants",
@@ -52,5 +52,5 @@ export type HubApp = (typeof apps)[number];
 export function appDestination(app: HubApp, owner: boolean) {
   if (app.id === "portfolio")
     return owner ? "/portfolio/overview" : "/portfolio/visitor";
-  return "/" + app.id;
+  return app.id === "lean-or-leave" ? "/lean-lab" : "/" + app.id;
 }

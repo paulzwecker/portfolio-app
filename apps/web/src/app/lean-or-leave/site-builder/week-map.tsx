@@ -31,7 +31,7 @@ import { icons } from "./symbols";
 import "./week-map.css";
 
 const size = { width: 1000, height: 410 };
-const dayNames = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const structural = (a: Asset) =>
   a.kind === "hall" || a.kind === "road" || a.kind === "wall";
 const center = (a: Box) => ({ x: a.x + a.width / 2, y: a.y + a.height / 2 });
@@ -155,19 +155,19 @@ function Movement({
 }
 
 const styles = {
-  work: ["Produktion", "#087568"],
-  setup: ["Rüsten / Reinigen", "#3174a4"],
-  blocked: ["Blockiert", "#bf481c"],
-  staff: ["Personal fehlt", "#976600"],
-  closed: ["Kalenderpause", "#5c7072"],
-  lab: ["Labor", "#70499c"],
+  work: ["Production", "#087568"],
+  setup: ["Setup / cleaning", "#3174a4"],
+  blocked: ["Blocked", "#bf481c"],
+  staff: ["Short-staffed", "#976600"],
+  closed: ["Scheduled break", "#5c7072"],
+  lab: ["Lab", "#70499c"],
   move: ["Transport", "#bf481c"],
-  storage: ["Lagerung", "#3174a4"],
-  thaw: ["Auftaufläche", "#3174a4"],
-  wait: ["Warten", "#976600"],
-  sample: ["Probe", "#70499c"],
-  loss: ["Verlust", "#ae2d42"],
-  idle: ["Inaktiv", "#5c7072"],
+  storage: ["Storage", "#3174a4"],
+  thaw: ["Thawing area", "#3174a4"],
+  wait: ["Wait", "#976600"],
+  sample: ["Sample", "#70499c"],
+  loss: ["Loss", "#ae2d42"],
+  idle: ["Idle", "#5c7072"],
 } as const satisfies Record<EventKind | "idle", readonly [string, string]>;
 const priority: EventKind[] = [
   "work",
@@ -293,7 +293,7 @@ function Station({
     : capacity !== undefined
       ? status.slots + " / " + capacity
       : a.kind === "rewinder" && status.main?.kind === "work"
-        ? "Nacharbeit"
+        ? "Rework"
         : label;
   const title = names[a.kind] + " · " + a.name + " · " + state;
   const c = heat ? stationColor(pct) : color;
@@ -474,9 +474,9 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
   );
   const lot = selected ? lots.get(selected.lotId) : undefined;
   const eventLabel = (e: WeekEvent) =>
-    lots.has(e.lotId) || e.label.includes("Nacharbeit")
+    lots.has(e.lotId) || e.label.includes("Rework")
       ? e.label
-      : "Nacharbeit · " + e.label;
+      : "Rework · " + e.label;
   const stationNext = station
     ? events.get(station.id)?.find((e) => e.start > t && e.start < WEEK)
     : undefined;
@@ -496,14 +496,14 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
   const status = styles[selected?.kind ?? "idle"];
   const progress = controls?.progress;
   return (
-    <section className="wmap" aria-label="Werkskarte im Zeitverlauf">
+    <section className="wmap" aria-label="Plant map over time">
       <header>
         <div>
           <b>{clock(t)}</b>
           <span>
             {t === WEEK
-              ? "Woche beendet"
-              : ["Frühschicht", "Spätschicht", "Nachtschicht"][shift % 3]}
+              ? "Week complete"
+              : ["Early shift", "Late shift", "Night shift"][shift % 3]}
           </span>
         </div>
         <div className="wmap-modes">
@@ -511,14 +511,14 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
             Status
           </button>
           <button aria-pressed={heat} onClick={() => setHeat(true)}>
-            Auslastung
+            Utilisation
           </button>
         </div>
       </header>
       <div className="wmap-area">
         <svg
           viewBox={`0 0 ${size.width} ${size.height}`}
-          aria-label="Anlagen und Transporte"
+          aria-label="Equipment and transport"
         >
           <defs>
             <pattern
@@ -593,7 +593,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
           })}
         </svg>
         <button
-          title={zoom ? "Alle Anlagen zeigen" : "Gewählte Station vergrößern"}
+          title={zoom ? "Show all equipment" : "Zoom in on selected station"}
           aria-pressed={zoom}
           disabled={!station}
           onClick={() => setZoom(!zoom)}
@@ -604,8 +604,8 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
       <div className="wmap-legend">
         {heat ? (
           <>
-            <span className="wmap-ramp" /> Produktion je Anlage · 0 bis 100 %
-            der Woche
+            <span className="wmap-ramp" /> Production by machine · 0 to 100% of
+            the week
           </>
         ) : (
           <>
@@ -623,16 +623,16 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
       <div className="wmap-controls">
         <div className="wmap-transport">
           <button
-            aria-label="Vorige Schicht"
-            title="Vorige Schicht"
+            aria-label="Previous shift"
+            title="Previous shift"
             disabled={t <= 0}
             onClick={() => jump((Math.ceil(t / 480) - 1) * 480)}
           >
             <ChevronsLeft size={18} />
           </button>
           <button
-            aria-label="Zum vorigen Ereignis"
-            title="Zum vorigen Ereignis"
+            aria-label="Previous event"
+            title="Previous event"
             disabled={previous === undefined}
             onClick={() => jump(previous!)}
           >
@@ -640,8 +640,8 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
           </button>
           <button
             className="wmap-play"
-            aria-label={running ? "Pause" : "Woche abspielen"}
-            title={running ? "Pause" : "Woche abspielen"}
+            aria-label={running ? "Pause" : "Play week"}
+            title={running ? "Pause" : "Play week"}
             onClick={() => {
               if (t === WEEK) seek(0);
               play(!running);
@@ -654,36 +654,36 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
             )}
           </button>
           <button
-            aria-label="Zum nächsten Ereignis"
-            title="Zum nächsten Ereignis"
+            aria-label="Next event"
+            title="Next event"
             disabled={next === undefined}
             onClick={() => jump(next!)}
           >
             <SkipForward size={16} />
           </button>
           <button
-            aria-label="Nächste Schicht"
-            title="Nächste Schicht"
+            aria-label="Next shift"
+            title="Next shift"
             disabled={t === WEEK}
             onClick={() => jump((shift + 1) * 480)}
           >
             <ChevronsRight size={18} />
           </button>
           <select
-            aria-label="Wiedergabetempo"
+            aria-label="Playback speed"
             value={speed}
             onChange={(e) => pace(Number(e.target.value))}
           >
             {[1, 10, 100, 1000, 7200].map((rate) => (
               <option key={rate} value={rate}>
-                {rate.toLocaleString("de-DE")}×
+                {rate.toLocaleString("en-GB")}×
               </option>
             ))}
           </select>
         </div>
         <div className="wmap-track">
           <input
-            aria-label="Wochenzeit"
+            aria-label="Time in week"
             min="0"
             max={WEEK}
             step="1"
@@ -710,7 +710,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
         <div className="wmap-inspect">
           <div className="wmap-select">
             <select
-              aria-label="Station auf der Karte"
+              aria-label="Station on map"
               value={station.id}
               onChange={(e) => pick(e.target.value)}
             >
@@ -721,17 +721,17 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
               ))}
             </select>
             <strong style={{ color: status[1] }}>
-              {selected?.kind === "work" && !lot ? "Nacharbeit" : status[0]}
+              {selected?.kind === "work" && !lot ? "Rework" : status[0]}
             </strong>
             {isMachine(station) && (
               <span>
-                {utilization.get(station.id)} % der Woche in{" "}
-                {station.kind === "rewinder" ? "Nacharbeit" : "Produktion"}
+                {utilization.get(station.id)} % of the week in{" "}
+                {station.kind === "rewinder" ? "Rework" : "Production"}
               </span>
             )}
             {limit !== undefined && (
               <span>
-                {controls?.slots} von {limit} Plätzen belegt
+                {controls?.slots} of {limit} slots occupied
               </span>
             )}
           </div>
@@ -742,7 +742,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                   {selected.label} · {selected.lotId}
                 </b>
                 <span>
-                  {lot?.product ?? "Nacharbeit aus dem Rollenbestand"}{" "}
+                  {lot?.product ?? "Rework from roll stock"}{" "}
                   {selected.itemId && " · " + selected.itemId}
                 </span>
                 <span>
@@ -752,19 +752,19 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                     " · " + Math.floor(progress * 100) + " %"}
                 </span>
                 {progress !== undefined && (
-                  <progress value={progress} max={1} aria-label="Fortschritt" />
+                  <progress value={progress} max={1} aria-label="Progress" />
                 )}
                 {!!selected.crew?.length && (
                   <span>Team · {selected.crew.join(", ")}</span>
                 )}
                 {!!controls && controls.active.length > 1 && (
                   <span>
-                    Weitere Vorgänge ·{" "}
+                    Other activities ·{" "}
                     {controls.active
                       .filter((e) => e !== selected)
                       .slice(0, 3)
                       .map((e) =>
-                        lots.has(e.lotId) ? e.lotId : "Nacharbeit " + e.lotId,
+                        lots.has(e.lotId) ? e.lotId : "Rework " + e.lotId,
                       )
                       .join(", ")}
                     {controls.active.length > 4 && " …"}
@@ -772,25 +772,24 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                 )}
               </>
             ) : (
-              <span>Kein laufender Vorgang</span>
+              <span>No activity in progress</span>
             )}
             {stationNext && (
               <button onClick={() => jump(stationNext.start)}>
-                Weiter zu {clock(stationNext.start)} · {eventLabel(stationNext)}{" "}
-                →
+                Go to {clock(stationNext.start)} · {eventLabel(stationNext)} →
               </button>
             )}
           </div>
         </div>
       )}
       <footer>
-        Verbindungen schematisch ·{" "}
+        Schematic connections ·{" "}
         {moves.length
           ? moves
               .slice(0, 3)
               .map((e) => eventLabel(e) + " (" + e.lotId + ")")
               .join(" · ")
-          : "Keine Bewegung"}
+          : "No movement"}
       </footer>
     </section>
   );

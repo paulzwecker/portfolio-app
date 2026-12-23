@@ -87,33 +87,33 @@ export function legacyCampus(): Site {
     assets.push(asset);
     return asset;
   }
-  add("p1", "hall", 20, 40, 140, 100, "01 · Großmischer");
-  add("p2", "hall", 190, 40, 200, 100, "02 · Mischerei");
-  add("p3", "hall", 270, 195, 345, 110, "03 · Linie 1");
-  add("p4", "hall", 270, 360, 345, 110, "04 · Linie 2");
-  add("p5", "hall", 420, 40, 195, 100, "05 · Umspulen");
-  add("quality", "hall", 645, 40, 135, 100, "06 · Labor");
+  add("p1", "hall", 20, 40, 140, 100, "01 · Large mixer");
+  add("p2", "hall", 190, 40, 200, 100, "02 · Mixing");
+  add("p3", "hall", 270, 195, 345, 110, "03 · Line 1");
+  add("p4", "hall", 270, 360, 345, 110, "04 · Line 2");
+  add("p5", "hall", 420, 40, 195, 100, "05 · Rewinding");
+  add("quality", "hall", 645, 40, 135, 100, "06 · Lab");
   add("frozen", "hall", 20, 195, 220, 110, "07 · Freezer");
-  add("dry", "hall", 20, 360, 220, 110, "08 · Trockenlager");
-  add("dry-small", "hall", 645, 195, 135, 110, "09 · Trockenlager");
-  add("shipping", "hall", 645, 360, 135, 110, "10 · Versand");
+  add("dry", "hall", 20, 360, 220, 110, "08 · Dry storage");
+  add("dry-small", "hall", 645, 195, 135, 110, "09 · Dry storage");
+  add("shipping", "hall", 645, 360, 135, 110, "10 · Shipping");
 
-  add("north", "road", 5, 151, 790, 10, "Nordstraße");
-  add("south", "road", 5, 316, 790, 10, "Südstraße");
-  add("mix", "road", 170, 15, 10, 136, "Mischerzufahrt");
-  add("rewind", "road", 400, 15, 10, 136, "Umspulzufahrt");
-  add("west", "road", 250, 161, 10, 324, "Weststraße");
-  add("east", "road", 625, 15, 10, 470, "Oststraße");
+  add("north", "road", 5, 151, 790, 10, "North road");
+  add("south", "road", 5, 316, 790, 10, "South road");
+  add("mix", "road", 170, 15, 10, 136, "Mixer access");
+  add("rewind", "road", 400, 15, 10, 136, "Rewinder access");
+  add("west", "road", 250, 161, 10, 324, "West road");
+  add("east", "road", 625, 15, 10, 470, "East road");
 
-  add("lab", "lab", 662, 57, 101, 66, "Prüflabor", 3);
+  add("lab", "lab", 662, 57, 101, 66, "Test lab", 3);
   add("TK", "freezer", 32, 209, 129, 82, "Freezer", 120);
-  add("RT", "room", 173, 209, 55, 82, "Auftauen", 18);
-  add("stock", "room", 32, 374, 94, 35, "Rohstoffe", 80);
+  add("RT", "room", 173, 209, 55, 82, "Thaw", 18);
+  add("stock", "room", 32, 374, 94, 35, "Raw materials", 80);
   add("K", "cold", 32, 421, 94, 35, "4 °C", 16);
-  add("fibres", "rack", 138, 374, 90, 35, "Fasern", 48);
-  add("paper-store", "rack", 138, 421, 90, 35, "Papier", 32);
-  add("cores", "rack", 662, 209, 101, 82, "Kerne", 24);
-  add("ship", "room", 662, 374, 101, 82, "Versand", 36);
+  add("fibres", "rack", 138, 374, 90, 35, "Fibres", 48);
+  add("paper-store", "rack", 138, 421, 90, 35, "Paper", 32);
+  add("cores", "rack", 662, 209, 101, 82, "Cores", 24);
+  add("ship", "room", 662, 374, 101, 82, "Shipping", 36);
 
   function machine(
     id: string,
@@ -193,7 +193,7 @@ export function legacyCampus(): Site {
     place("kanban", kanban, 4);
   }
   return {
-    name: "Prepreg-Campus 07",
+    name: "Prepreg campus 07",
     width: 800,
     height: 500,
     assets,

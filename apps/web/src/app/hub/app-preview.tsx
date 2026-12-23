@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, LockKeyhole, X } from "lucide-react";
+import { ArrowUpRight, LockKeyhole, X, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ShareApp } from "./share-app";
@@ -13,8 +13,18 @@ import {
 import type { HubApp } from "./apps";
 import styles from "./app-preview.module.css";
 
+export type LabApp = {
+  id: "game" | "twin";
+  name: string;
+  description: string;
+  icon: LucideIcon;
+  category: string;
+  image: HubApp["image"];
+  action: string;
+};
+
 type Props = {
-  app: HubApp;
+  app: HubApp | LabApp;
   href: string;
   shared: boolean;
   detail: string;
@@ -206,11 +216,11 @@ export function AppPreview({
           <div className={styles.context}>
             <span className={styles.type}>
               <Icon size={17} aria-hidden="true" />
-              {app.id === "lean-or-leave" ? "Factory simulation" : app.category}
+              {app.category}
             </span>
             <i aria-hidden="true" />
             <span className={styles.access}>
-              {app.id === "plants" && (
+              {(app.id === "plants" || app.id === "game") && (
                 <LockKeyhole size={13} aria-hidden="true" />
               )}
               {detail}
@@ -220,9 +230,10 @@ export function AppPreview({
           <p id={app.id + "-description"}>{app.description}</p>
           <div className={styles.actions}>
             <a className={styles.enter} href={href}>
-              Open App <ArrowUpRight size={20} aria-hidden="true" />
+              {"action" in app ? app.action : "Open App"}{" "}
+              <ArrowUpRight size={20} aria-hidden="true" />
             </a>
-            <ShareApp app={app} />
+            {!("action" in app) && <ShareApp app={app} />}
           </div>
         </div>
       </div>

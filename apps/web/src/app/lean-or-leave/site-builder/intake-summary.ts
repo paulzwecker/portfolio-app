@@ -1,3 +1,4 @@
+import { shiftName } from "./model";
 import { quality } from "./intake-provenance";
 import { isMachine, type Asset, type Site } from "./model";
 import { staffing } from "./staffing";
@@ -16,11 +17,11 @@ export function checkIntake(site: Site) {
     findings.push({ label, message, tab, asset });
   const machines = site.assets.filter(isMachine);
   if (!machines.length)
-    issue("Anlagen", "Lege die erste Produktionsanlage an.", 3);
+    issue("Equipment", "Add your first production machine.", 3);
   if (!site.materials?.length)
-    issue("Materialien", "Erfasse mindestens ein Material mit Gebinde.", 4);
+    issue("Materials", "Add at least one material with a container.", 4);
   if (!site.products.length)
-    issue("Prozesse", "Lege ein Produkt mit Arbeitsgängen an.", 1);
+    issue("Processes", "Add a product with operations.", 1);
 
   const linked = new Set<string>();
   const assigned = new Set<string>();
@@ -32,18 +33,22 @@ export function checkIntake(site: Site) {
       if (!f.materialId)
         issue(
           p.name + " · " + f.name,
-          "Dem Materialfluss fehlt ein Eintrag im Materialstamm.",
+          "The material flow is missing an entry in the material master.",
           1,
         );
     }
     for (const step of p.steps) {
       for (const id of [...step.machines, ...step.rework]) assigned.add(id);
       const label = p.name + " · " + step.name;
-      if (!step.machines.length) issue(label, "Keine Anlage freigegeben.", 1);
+      if (!step.machines.length) issue(label, "No equipment approved.", 1);
       if (!step.inputs.length || !step.phases.length)
-        issue(label, "Stückliste oder Phasen im Arbeitsgang fehlen.", 1);
+        issue(
+          label,
+          "The operation needs a bill of materials or process phases.",
+          1,
+        );
       else if (step.inputs.some((input) => !input.materialId))
-        issue(label, "Stückliste enthält unverbundene Materialien.", 1);
+        issue(label, "The bill of materials contains unlinked materials.", 1);
     }
     for (const link of p.links)
       if (!link.pairs.length) {
@@ -53,25 +58,25 @@ export function checkIntake(site: Site) {
           name(link.from) +
             " → " +
             name(link.to) +
-            " hat kein freigegebenes Anlagenpaar.",
+            " has no approved equipment pair.",
           1,
         );
       }
   }
   for (const machine of machines) {
     if (!assigned.has(machine.id))
-      issue(machine.name, "Keinem Arbeitsgang zugeordnet.", 1, machine);
+      issue(machine.name, "No operation assigned.", 1, machine);
     else if (!linked.has(machine.id) && machine.kind !== "rewinder")
       issue(
         machine.name,
-        "Kein Materialfluss zur Anlage oder von ihr weg.",
+        "No material flow to or from this equipment.",
         1,
         machine,
       );
     if (machine.recipes?.some((r) => !r.inputs.length || !r.phases.length))
       issue(
         machine.name,
-        "Stückliste oder Phasen im Anlagenrezept fehlen.",
+        "The equipment recipe needs a bill of materials or process phases.",
         3,
         machine,
       );
@@ -81,28 +86,29 @@ export function checkIntake(site: Site) {
       (a.kind === "kanban" || a.kind === "outbound" || a.kind === "inbound") &&
       (!a.place?.materialId || !a.place.machineId)
     )
-      issue(a.name, "Anlage und Material am Übergabeplatz prüfen.", 0, a);
+      issue(
+        a.name,
+        "Check the equipment and material at the handoff point.",
+        0,
+        a,
+      );
   }
   for (const m of site.materials ?? [])
-    if (!m.storage.trim()) issue(m.name, "Lagerbedingungen angeben.", 4);
+    if (!m.storage.trim()) issue(m.name, "Specify storage conditions.", 4);
   const routes = planningRoutes(site);
-  for (const message of routes.issues) issue("Fertigungsweg", message, 1);
+  for (const message of routes.issues) issue("Production route", message, 1);
   if (site.products.length && !routes.routes.length && !routes.issues.length)
-    issue(
-      "Fertigungsweg",
-      "Kein durchgängiger Weg bis zum Slitter oder Versand.",
-      1,
-    );
+    issue("Production route", "No complete route to slitting or shipping.", 1);
   for (const shift of ["Früh", "Spät", "Nacht"] as const) {
     const s = staffing(machines, site.people, shift);
     if (s.filled < s.required)
       issue(
-        shift + "schicht",
-        "Bei Vollbesetzung fehlen " +
+        shiftName[shift] + " shift",
+        "Full staffing requires another " +
           (s.required - s.filled) +
-          " von " +
+          " of " +
           s.required +
-          " qualifizierten Kräften.",
+          " qualified operators.",
         2,
       );
   }

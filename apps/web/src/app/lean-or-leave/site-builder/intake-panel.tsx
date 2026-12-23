@@ -25,13 +25,7 @@ type Props = {
   onLocate: (asset: Asset) => void;
   onOpen: (tab: number) => void;
 };
-const targets = [
-  "Werkskarte",
-  "Prozesse",
-  "Personal",
-  "Anlagen",
-  "Materialien",
-];
+const targets = ["Plant map", "Processes", "People", "Equipment", "Materials"];
 
 function Findings({
   findings,
@@ -40,17 +34,13 @@ function Findings({
 }: { findings: Finding[] } & Pick<Props, "onLocate" | "onOpen">) {
   return (
     <section className="intake-card intake-findings">
-      <h3>Modellprüfung</h3>
+      <h3>Model check</h3>
       <p>
-        Die Prüfung berücksichtigt die Wege der Werkswoche und den
-        Personalbedarf bei gleichzeitigem Betrieb aller Anlagen. Eine fehlende
-        Verbindung kann beabsichtigt sein.
+        This checks routes in the production week and staffing needs when all
+        machines run at once. Some links may be missing by design.
       </p>
       {!findings.length && (
-        <p>
-          Keine offenen Hinweise. Als Nächstes eine reale Schicht mit dem Modell
-          vergleichen.
-        </p>
+        <p>No open issues. Next, compare the model with an actual shift.</p>
       )}
       {findings.map(({ label, message, tab, asset }, index) => (
         <div key={index}>
@@ -59,7 +49,7 @@ function Findings({
           <div className="intake-row">
             {asset && tab !== 0 && (
               <button
-                aria-label={asset.name + " auf Karte suchen"}
+                aria-label={asset.name + " · locate on map"}
                 onClick={() => onLocate(asset)}
               >
                 <MapPin size={15} />
@@ -109,11 +99,11 @@ function CatalogList({
     .sort(
       (a, b) =>
         (sort === "type"
-          ? type(a.row).localeCompare(type(b.row), "de")
+          ? type(a.row).localeCompare(type(b.row), "en")
           : sort === "missing"
             ? b.total - b.documented - (a.total - a.documented)
             : 0) ||
-        a.row.name.localeCompare(b.row.name, "de", { numeric: true }),
+        a.row.name.localeCompare(b.row.name, "en", { numeric: true }),
     );
   return (
     <section className="intake-card">
@@ -121,23 +111,23 @@ function CatalogList({
         <label className="intake-search">
           <Search size={16} />
           <input
-            aria-label="Stammdaten suchen"
+            aria-label="Search master data"
             value={query}
             onChange={(e) => filter(e.target.value)}
             type="search"
             placeholder={
-              map ? "Name oder Typ suchen" : "Name oder Gebinde suchen"
+              map ? "Search by name or type" : "Search by name or container"
             }
           />
         </label>
         <select
-          aria-label="Stammdaten sortieren"
+          aria-label="Sort master data"
           value={sort}
           onChange={(e) => order(e.target.value as Sort)}
         >
           <option value="name">Name A–Z</option>
-          <option value="type">{map ? "Typ" : "Gebinde"}</option>
-          <option value="missing">Meiste Lücken</option>
+          <option value="type">{map ? "Type" : "Container"}</option>
+          <option value="missing">Most gaps</option>
         </select>
         <label className="intake-filter">
           <input
@@ -145,7 +135,7 @@ function CatalogList({
             checked={gaps}
             onChange={(e) => onlyMissing(e.target.checked)}
           />{" "}
-          Offene Werte
+          Missing values
         </label>
         <button className="intake-primary" onClick={onImport}>
           <FileUp size={15} />
@@ -157,13 +147,13 @@ function CatalogList({
           <thead>
             <tr>
               <th>
-                {map ? "Objekt" : "Material"} · {rows.length}
+                {map ? "Object" : "Material"} · {rows.length}
               </th>
-              <th>{map ? "Kapazität" : "Gebindeinhalt"}</th>
-              <th>{map ? "Grundfläche" : "Lagerung"}</th>
+              <th>{map ? "Capacity" : "Container contents"}</th>
+              <th>{map ? "Footprint" : "Storage"}</th>
               <th>{map ? "Team" : "Outtime"}</th>
-              <th>Dokumentiert</th>
-              <th aria-label="Bearbeiten" />
+              <th>Documented</th>
+              <th aria-label="Edit" />
             </tr>
           </thead>
           <tbody>
@@ -181,22 +171,22 @@ function CatalogList({
                       </span>
                     </button>
                   </td>
-                  <td data-field={map ? "Kapazität" : "Inhalt"}>
+                  <td data-field={map ? "Capacity" : "Contents"}>
                     {isAsset
                       ? units[row.kind]
                         ? display(row.capacity) + " " + units[row.kind]
                         : "–"
                       : display(row.quantity) + " " + row.unit}
                   </td>
-                  <td data-field={map ? "Grundfläche" : "Lagerung"}>
+                  <td data-field={map ? "Footprint" : "Storage"}>
                     {isAsset
                       ? display(row.width) + " × " + display(row.height) + " m"
-                      : row.storage || "Offen"}
+                      : row.storage || "Open"}
                   </td>
                   <td data-field={map ? "Team" : "Outtime"}>
                     {isAsset
                       ? isMachine(row)
-                        ? row.crew + " Pers."
+                        ? row.crew + " People"
                         : "–"
                       : row.outtime === undefined
                         ? "–"
@@ -211,24 +201,24 @@ function CatalogList({
                     </span>
                     <small>
                       {examples === total
-                        ? "Beispielwerte"
-                        : confirmed + " bestätigt"}
+                        ? "Example values"
+                        : confirmed + " confirmed"}
                     </small>
                   </td>
                   <td>
                     <div className="intake-row">
                       {isAsset && (
                         <button
-                          title="Auf Karte suchen"
-                          aria-label={row.name + " auf Karte suchen"}
+                          title="Locate on map"
+                          aria-label={row.name + " · locate on map"}
                           onClick={() => onLocate(row)}
                         >
                           <MapPin size={15} />
                         </button>
                       )}
                       <button
-                        title="Werte und Quellen"
-                        aria-label={"Stammdaten " + row.name + " bearbeiten"}
+                        title="Values and sources"
+                        aria-label={"Master data " + row.name + " · Edit"}
                         onClick={() => onEdit(row)}
                       >
                         <Pencil size={15} />
@@ -243,14 +233,15 @@ function CatalogList({
       ) : (
         <div className="intake-empty">
           {items.length
-            ? "Keine Treffer. Prüfe Suche und Filter."
-            : "Dieser Bereich ist leer. Importiere eine Tabelle oder lege den ersten Eintrag im Editor an."}
+            ? "No matches. Check your search and filters."
+            : "This section is empty. Import a table or add the first entry in the editor."}
         </div>
       )}
       <div className="intake-bottom">
-        <span>Name oder Stift öffnet die Werte und Quellen.</span>
+        <span>Select a name or the pencil to open values and sources.</span>
         <button onClick={() => onOpen(map ? 0 : 4)}>
-          Zur {map ? "Werkskarte" : "Materialpflege"} <ChevronRight size={15} />
+          Open {map ? "Plant map" : "material editor"}{" "}
+          <ChevronRight size={15} />
         </button>
       </div>
     </section>
@@ -272,71 +263,72 @@ export function Intake({ site, onChange, onLocate, onOpen }: Props) {
     close();
   }
   return (
-    <section className="intake" aria-label="Werksaufnahme">
+    <section className="intake" aria-label="Plant data">
       <div className="intake-body">
         <header>
-          <small>{site.name} · Datenqualität</small>
-          <h2>Werksaufnahme</h2>
+          <small>{site.name} · Data quality</small>
+          <h2>Plant data</h2>
         </header>
         <div className="intake-metrics">
           <div>
-            <span>Stammdaten erfasst</span>
+            <span>Master data captured</span>
             <strong>{percent} %</strong>
             <progress
-              aria-label="Dokumentierte Stammdaten"
+              aria-label="Documented master data"
               value={documented}
               max={total || 1}
             />
           </div>
           <div>
-            <span>Dokumentiert</span>
+            <span>Documented</span>
             <strong>
               {documented} / {total}
             </strong>
-            <small>{confirmed} bestätigt</small>
+            <small>{confirmed} confirmed</small>
           </div>
           <div>
-            <span>Fertigungswege</span>
+            <span>Production routes</span>
             <strong>{summary.routes}</strong>
-            <small>bis Slitter oder Versand</small>
+            <small>to slitting or shipping</small>
           </div>
           <button onClick={() => go("check")}>
-            <span>Prüfhinweise</span>
+            <span>Review items</span>
             <strong>{summary.issues}</strong>
             <small>
-              Öffnen <ArrowRight size={13} />
+              Open <ArrowRight size={13} />
             </small>
           </button>
         </div>
         <details className="intake-hint">
-          <summary>Wie zählt die Aufnahme?</summary>
+          <summary>What counts as documented?</summary>
           <p>
-            Je Tabellenzeile zählen alle bearbeitbaren Felder, eine Outtime nur
-            bei Angabe. Dokumentiert sind gemessene, verifizierte und geschätzte
-            Werte. Nur die ersten beiden gelten als bestätigt. Beispielwerte (
-            {summary.examples}) und unbekannte Werte zählen als offen. Die Quote
-            beschreibt die Erfassung des aktuellen Bestands. Für belastbare
-            Aussagen muss das Modell gegen reale Daten geprüft werden.
+            Each row includes every editable field. Outtime counts only when
+            specified. Measured, verified and estimated values count as
+            documented. Only measured and verified values count as confirmed.
+            Example values ({summary.examples}) and unknown values are still
+            open. This percentage measures how much of the current data you have
+            recorded. Check the model against real data before using the
+            results.
           </p>
         </details>
-        <nav aria-label="Werksaufnahme">
+        <nav aria-label="Plant data">
           <button
             aria-pressed={section === "asset"}
             onClick={() => go("asset")}
           >
-            <Factory size={16} /> Objekte
+            <Factory size={16} /> Objects
           </button>
           <button
             aria-pressed={section === "material"}
             onClick={() => go("material")}
           >
-            <Boxes size={16} /> Materialstamm
+            <Boxes size={16} /> Material master
           </button>
           <button
             aria-pressed={section === "check"}
             onClick={() => go("check")}
           >
-            <ClipboardCheck size={16} /> Modellprüfung
+            <ClipboardCheck size={16} /> Model check
           </button>
         </nav>
         {section === "check" ? (

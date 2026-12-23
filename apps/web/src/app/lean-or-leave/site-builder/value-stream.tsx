@@ -118,17 +118,17 @@ export function ValueStream({
         : undefined;
     const mode =
       f.kind === "material"
-        ? { direct: "Direkt", jit: "JIT", kanban: "Kanban" }[f.method]
+        ? { direct: "Direct", jit: "JIT", kanban: "Kanban" }[f.method]
         : f.channel === "digital"
           ? "Digital"
-          : "Analog";
+          : "Analogue";
     const note = [
       material?.name,
       mode,
       f.minutes !== undefined
-        ? f.minutes.toLocaleString("de-DE") + " min"
+        ? f.minutes.toLocaleString("en-GB") + " min"
         : undefined,
-      f.people !== undefined ? f.people + " Pers." : undefined,
+      f.people !== undefined ? f.people + " People" : undefined,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -142,13 +142,13 @@ export function ValueStream({
       <article data-kind={f.kind} key={JSON.stringify([sampleStepId, f.id])}>
         <button
           className="sv-peer"
-          title="In den Fokus nehmen"
+          title="Focus"
           onClick={() => choose(endpointKey(peer))}
-          aria-label={label(peer) + " in den Fokus nehmen · " + f.name}
+          aria-label={label(peer) + " · Focus on · " + f.name}
         >
           <PartnerIcon size={16} />
           <span>
-            <span className="sv-direction">{incoming ? "Von " : "An "}</span>
+            <span className="sv-direction">{incoming ? "From " : "To "}</span>
             {label(peer)}
           </span>
           <ArrowUpRight size={14} />
@@ -156,7 +156,7 @@ export function ValueStream({
         <button
           className="sv-edge"
           aria-label={
-            (step ? "Probenablauf öffnen" : "Fluss bearbeiten") +
+            (step ? "Open sample flow" : "Edit flow") +
             " · " +
             f.name +
             " · " +
@@ -176,10 +176,10 @@ export function ValueStream({
           <span>
             <b>{f.name}</b>
             <small>{note}</small>
-            {step && <small>Probe · {step.name}</small>}
+            {step && <small>Sample · {step.name}</small>}
             {conflict && (
               <small className="sv-conflict">
-                Anderes Material am Platz hinterlegt
+                Different material assigned at this location
               </small>
             )}
           </span>
@@ -200,11 +200,11 @@ export function ValueStream({
     return (
       <section className={incoming ? "sv-in" : "sv-out"}>
         <h3>
-          {incoming ? "Eingänge" : "Ausgänge"} · {visible.length}
+          {incoming ? "Inputs" : "Outputs"} · {visible.length}
         </h3>
         {visible.map((item) => card(item, incoming))}
         {!visible.length && (
-          <p>Keine {incoming ? "Eingänge" : "Ausgänge"} in dieser Ansicht.</p>
+          <p>No {incoming ? "Inputs" : "Outputs"} in this view.</p>
         )}
       </section>
     );
@@ -220,11 +220,11 @@ export function ValueStream({
     <div className="sv-map">
       <div className="sv-tools">
         <button onClick={back}>
-          <ArrowLeft size={16} /> Arbeitsplan
+          <ArrowLeft size={16} /> Routing
         </button>
-        <h2>Wertstrom</h2>
+        <h2>Value stream</h2>
         <select
-          aria-label="Produkt im Wertstrom"
+          aria-label="Product in value stream"
           value={product.id}
           onChange={(e) => selectProduct(e.target.value)}
         >
@@ -237,28 +237,28 @@ export function ValueStream({
         <div>
           <button onClick={() => add("material")}>
             <Plus size={15} />
-            Materialfluss
+            Material flow
           </button>
           <button onClick={() => add("information")}>
             <Plus size={15} />
-            Informationsfluss
+            Information flow
           </button>
         </div>
       </div>
       <div className="sv-scroll" key={JSON.stringify([product.id, key])}>
         <div className="sv-filters">
           <label>
-            Fokus
+            Focus
             <select
-              aria-label="Station im Fokus"
+              aria-label="Station in focus"
               value={key ?? ""}
               onChange={(e) => choose(e.target.value)}
               disabled={!focus}
             >
-              {!focus && <option value="">Noch keine Station</option>}
+              {!focus && <option value="">No station yet</option>}
               {[...ends].map(([id, e]) => (
                 <option key={id} value={id}>
-                  {label(e)} · {"role" in e ? "Rolle" : names[machine(e)!.kind]}{" "}
+                  {label(e)} · {"role" in e ? "Roll" : names[machine(e)!.kind]}{" "}
                   ({counts.get(id) ?? 0})
                 </option>
               ))}
@@ -278,7 +278,7 @@ export function ValueStream({
                 ) : null}
                 {
                   {
-                    all: "Alle",
+                    all: "All",
                     material: "Material",
                     information: "Information",
                   }[k]
@@ -307,25 +307,25 @@ export function ValueStream({
                 <Icon size={24} />
               </div>
               <div>
-                <small>{station ? names[station.kind] : "Rolle"}</small>
+                <small>{station ? names[station.kind] : "Roll"}</small>
                 <h3>{label(focus)}</h3>
                 {eligible && (
                   <p>
                     {eligible.length
                       ? eligible.map((s) => s.name).join(" · ")
-                      : "Keine Produktfreigabe"}
+                      : "No product approval"}
                   </p>
                 )}
                 {station?.place && (
                   <p>
-                    {station.place.material || "Material offen"} ·{" "}
-                    {station.place.occupied}/{station.capacity} belegt
+                    {station.place.material || "Material unspecified"} ·{" "}
+                    {station.place.occupied}/{station.capacity} occupied
                   </p>
                 )}
               </div>
               {station && (
                 <button onClick={() => onLocate(station.id)}>
-                  <MapPin size={14} /> Zur Karte
+                  <MapPin size={14} /> Go to map
                 </button>
               )}
             </section>
@@ -335,15 +335,14 @@ export function ValueStream({
           <div className="sv-empty">
             <Boxes size={30} />
             <p>
-              Lege einen Fluss zwischen zwei Rollen an oder platziere eine
-              Anlage auf der Werkskarte.
+              Connect two roles with a flow or place a machine on the plant map.
             </p>
           </div>
         )}
         <p className="sv-help">
-          Station wählen, um ihrem Weg zu folgen. Einen Fluss anklicken, um ihn
-          zu bearbeiten. Die Karte beschreibt geplante Übergaben.
-          Lieferfreigaben und Laufzeiten prüfst du separat.
+          Select a station to follow its path. Select a flow to edit it. The map
+          shows planned handovers. Check delivery approvals and run times
+          separately.
         </p>
       </div>
       {dialog && (

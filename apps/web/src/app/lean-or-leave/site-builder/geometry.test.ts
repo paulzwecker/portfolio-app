@@ -15,7 +15,7 @@ import {
 import { withoutAsset } from "./model";
 import { parseProject } from "./storage";
 
-describe("Werkskarte", () => {
+describe("Plant map", () => {
   it("centres the camera and keeps the selected location fixed throughout a zoom", () => {
     const size = { width: 800, height: 500 },
       view = { width: 390, height: 600 };

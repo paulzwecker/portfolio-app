@@ -1,9 +1,5 @@
-import { OwnerArea } from "@/components/app/owner-area";
-import { Game } from "./game";
-export default function Simulation() {
-  return (
-    <OwnerArea>
-      <Game />
-    </OwnerArea>
-  );
+import { permanentRedirect } from "next/navigation";
+
+export default function PreviousAddress() {
+  permanentRedirect("/lean-lab/lean-or-leave");
 }

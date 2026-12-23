@@ -12,7 +12,7 @@ describe("product value stream", () => {
     const p = site.products[0];
     const loop: Flow = {
       id: "feedback",
-      name: "Rückmeldung",
+      name: "Feedback",
       kind: "information",
       channel: "digital",
       from: { assetId: "AB1" },
@@ -29,7 +29,7 @@ describe("product value stream", () => {
     expect(validFlow({ ...loop, people: 1.5 }, site)).toBe(false);
     expect(
       validFlow(
-        { ...loop, from: { role: " Labor " }, to: { role: "labor" } },
+        { ...loop, from: { role: " Lab " }, to: { role: "lab" } },
         site,
       ),
     ).toBe(false);
@@ -37,7 +37,7 @@ describe("product value stream", () => {
       endpointKey({ assetId: "M3" }),
     );
     p.flows!.push(loop);
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Wertstrom/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(/Value stream/);
   });
   it("renders current sample settings without persisting duplicate values", () => {
     const site = exampleSite(),
@@ -71,6 +71,8 @@ describe("product value stream", () => {
       from: { role: "Fahrer" },
       to: { assetId: "AB1" },
     });
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Material-/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(
+      /Material or information flow/,
+    );
   });
 });

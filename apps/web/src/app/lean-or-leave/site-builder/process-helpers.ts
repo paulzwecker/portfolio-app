@@ -90,9 +90,9 @@ export function connect(
   from: string,
   to: string,
 ): Product | string {
-  if (from === to) return "Wähle einen anderen Arbeitsgang.";
+  if (from === to) return "Choose a different operation.";
   if (product.links.some((l) => l.from === from && l.to === to))
-    return "Diese Verbindung besteht bereits.";
+    return "This connection already exists.";
   // The main production route is acyclic. Rework is a separate step attribute.
   const seen = new Set<string>([to]);
   for (const id of seen) {
@@ -101,7 +101,7 @@ export function connect(
     }
   }
   if (seen.has(from))
-    return "Das ergäbe einen Kreislauf. Pflege Nacharbeit unter „Anlagen“.";
+    return "This would create a loop. Set up rework under “Equipment”.";
   return { ...product, links: [...product.links, { from, to, pairs: [] }] };
 }
 

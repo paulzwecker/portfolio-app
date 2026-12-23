@@ -33,9 +33,7 @@ export function FlowDialog({
   const title = useId();
   const suggestions = useId();
   const [draft, setDraft] = useState(initial);
-  const [minutes, setMinutes] = useState(
-    String(initial.minutes ?? "").replace(".", ","),
-  );
+  const [minutes, setMinutes] = useState(String(initial.minutes ?? ""));
   const [people, setPeople] = useState(String(initial.people ?? ""));
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
@@ -75,7 +73,7 @@ export function FlowDialog({
               )
             }
           >
-            <option value="">Rolle eingeben</option>
+            <option value="">Enter role</option>
             {assets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} · {names[a.kind]}
@@ -85,8 +83,8 @@ export function FlowDialog({
         </label>
         {"role" in point && (
           <input
-            aria-label={"Rolle als " + label}
-            placeholder="z. B. Schichtleitung"
+            aria-label={"Role as " + label}
+            placeholder="e.g. shift supervisor"
             list={suggestions}
             required
             value={point.role}
@@ -121,39 +119,37 @@ export function FlowDialog({
       >
         <h2 id={title}>
           {material ? <Package /> : <MessageSquare />}
-          {material ? "Materialfluss" : "Informationsfluss"}{" "}
-          {existing ? "bearbeiten" : "anlegen"}
+          {material ? "Material flow" : "Information flow"}{" "}
+          {existing ? "· Edit" : "· Create"}
         </h2>
         {confirm ? (
           <>
-            <p>„{initial.name}“ aus dem Wertstrom entfernen?</p>
+            <p>“{initial.name}” from the value stream?</p>
             <footer>
               <button type="button" onClick={() => setConfirm(false)}>
-                Abbrechen
+                Cancel
               </button>
               <button type="button" className="sbfd-danger" onClick={onDelete}>
-                Löschen
+                Delete
               </button>
             </footer>
           </>
         ) : (
           <>
             <label>
-              Bezeichnung
+              Label
               <input
                 required
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 placeholder={
-                  material
-                    ? "z. B. Harz bereitstellen"
-                    : "z. B. Prüfung anmelden"
+                  material ? "e.g. Stage resin" : "e.g. Request testing"
                 }
               />
             </label>
             <div className="sbfd-pair">
-              {endpoint("from", "Quelle")}
-              {endpoint("to", "Ziel")}
+              {endpoint("from", "Source")}
+              {endpoint("to", "Destination")}
             </div>
             <datalist id={suggestions}>
               {Array.from(roles, (role) => (
@@ -174,7 +170,7 @@ export function FlowDialog({
                       })
                     }
                   >
-                    <option value="">Offen</option>
+                    <option value="">Open</option>
                     {site.materials?.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -183,9 +179,9 @@ export function FlowDialog({
                   </select>
                 </label>
                 <label>
-                  Bereitstellung
+                  Supply
                   <select
-                    aria-label="Bereitstellung"
+                    aria-label="Supply"
                     value={draft.method}
                     onChange={(e) =>
                       setDraft({
@@ -194,7 +190,7 @@ export function FlowDialog({
                       })
                     }
                   >
-                    <option value="direct">Direkt</option>
+                    <option value="direct">Direct</option>
                     <option value="jit">Just in Time</option>
                     <option value="kanban">Kanban</option>
                   </select>
@@ -202,9 +198,9 @@ export function FlowDialog({
               </div>
             ) : (
               <label>
-                Meldeweg
+                Channel
                 <select
-                  aria-label="Meldeweg"
+                  aria-label="Channel"
                   value={draft.channel}
                   onChange={(e) =>
                     setDraft({
@@ -214,53 +210,50 @@ export function FlowDialog({
                     })
                   }
                 >
-                  <option value="analog">Analog</option>
+                  <option value="analog">Analogue</option>
                   <option value="digital">Digital</option>
                 </select>
               </label>
             )}
             <div className="sbfd-pair">
               <label>
-                Personen
+                people
                 <input
                   inputMode="numeric"
-                  placeholder="Offen"
+                  placeholder="Open"
                   value={people}
                   onChange={(e) => setPeople(e.target.value)}
                 />
               </label>
               <label>
-                Dauer in Minuten
+                Duration in minutes
                 <input
                   inputMode="decimal"
-                  placeholder="Offen"
+                  placeholder="Open"
                   value={minutes}
                   onChange={(e) => setMinutes(e.target.value)}
                 />
               </label>
             </div>
-            <p>
-              Beide Angaben sind optional. Bei einem automatisierten Ablauf gib
-              0 Personen an.
-            </p>
+            <p>Both fields are optional. Enter 0 people for automated tasks.</p>
             {!valid && !incomplete && (
               <p role="alert">
                 {endpointKey(flow.from) === endpointKey(flow.to)
-                  ? "Quelle und Ziel müssen verschieden sein."
+                  ? "Source and destination must differ."
                   : flow.people !== undefined &&
                       (!Number.isInteger(flow.people) ||
                         flow.people < 0 ||
                         flow.people > 30)
-                    ? "Gib die Personenzahl als ganze Zahl zwischen 0 und 30 an."
-                    : "Gib eine Dauer zwischen 0 und 1.000.000 Minuten an."}
+                    ? "Enter a whole number between 0 and 30 people."
+                    : "Enter a duration between 0 and 1,000,000 minutes."}
               </p>
             )}
             <footer>
               {existing && (
                 <button
                   className="sbfd-remove"
-                  aria-label="Fluss entfernen"
-                  title="Fluss entfernen"
+                  aria-label="Remove flow"
+                  title="Remove flow"
                   type="button"
                   onClick={() => setConfirm(true)}
                 >
@@ -268,10 +261,10 @@ export function FlowDialog({
                 </button>
               )}
               <button type="button" onClick={onClose}>
-                Abbrechen
+                Cancel
               </button>
               <button className="sbfd-save" type="submit" disabled={!valid}>
-                Speichern
+                Save
               </button>
             </footer>
           </>

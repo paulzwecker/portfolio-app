@@ -19,8 +19,9 @@ from portfolio_api.database_write_target import (
     DatabaseWriteTargetError,
     install_database_write_target_guard,
 )
+from portfolio_api.lean_public_twin import public_twin
 from portfolio_api.lean_schema import projects, versions
-from portfolio_api.lean_sites import DEMO_PATH, PREFIX
+from portfolio_api.lean_sites import DEMO_PATH, PREFIX, PUBLIC_TWIN_PATH, TWIN_PATH
 from portfolio_api.main import create_app
 from portfolio_api.migrations import alembic_config
 from portfolio_api.production_migration_preflight import (
@@ -309,3 +310,159 @@ def test_schema_protects_recorded_work(postgres_engine: Engine) -> None:
         config.attributes["connection"] = conn
         command.downgrade(config, LEAN_RELEASE.predecessor)
     assert client.get(path + "/versions/2").json()["name"] == "New"
+
+
+PUBLISH = TWIN_PATH + "/publish"
+
+
+def test_twin_requires_owner_or_unambiguous_public_proxy(unavailable: TestClient) -> None:
+    service = _client(None, "user_owner")
+    assert service.get(TWIN_PATH).status_code == 401
+    assert service.put(TWIN_PATH, json={}).status_code == 401
+    assert service.post(PUBLISH, json={"revision": 1}).status_code == 401
+    assert service.get(TWIN_PATH, headers=session(sub="user_other")).status_code == 403
+    assert service.get(TWIN_PATH, headers=session()).status_code == 503
+    assert service.get(PUBLIC_TWIN_PATH).status_code == 503
+    assert service.get(PUBLIC_TWIN_PATH + "?revision=1").status_code == 404
+    assert service.get(PUBLIC_TWIN_PATH, headers=session()).status_code == 404
+    assert service.post(PUBLIC_TWIN_PATH, json={}).status_code == 404
+    assert service.get(PUBLIC_TWIN_PATH, headers={"X-API-Access-Token": "wrong"}).status_code == 401
+    service.headers.clear()
+    assert service.get(PUBLIC_TWIN_PATH).status_code == 404
+    assert (
+        service.get(PUBLIC_TWIN_PATH, headers=[("X-API-Access-Token", SERVICE)] * 2).status_code
+        == 404
+    )
+    for invalid in ({"revision": 0}, {"revision": 1, "document": DOCUMENT}):
+        assert unavailable.post(PUBLISH, json=invalid).status_code == 422
+    for invalid_revision in (-1, 0.1, "1", True, 2_147_483_647):
+        assert (
+            unavailable.put(
+                TWIN_PATH, json={"revision": invalid_revision, "document": DOCUMENT}
+            ).status_code
+            == 422
+        )
+
+
+def test_twin_projection_is_recursive_and_preserves_simulation_inputs() -> None:
+    private = {"provenance": {"source": "Secret"}, "notes": "Secret", "futureField": "Secret"}
+    endpoint = {"role": "Secret"}
+    step = {"id": "test", "sample": {"recipients": "secret", "people": 1, **private}}
+    flow = {"from": endpoint, "to": {"role": "different"}, "id": "signal"}
+    state = {"id": "wait", "condition": "signal", "next": "go", "minutes": 2}
+    block = {"id": "test", "states": [{**state, **private}], "position": {"x": 1, **private}}
+    site = {
+        **SITE,
+        **private,
+        "assets": [
+            {
+                "id": "M2",
+                "recipes": [{"inputs": [{"amount": 2, **private}], **private}],
+                "changeEvents": {"mode": {"paper": "extra", **private}},
+                **private,
+            }
+        ],
+        "materials": [{"id": "B", "inspection": {"quantity": 4, **private}, **private}],
+        "products": [{"steps": [step], "flows": [flow], **private}],
+        "workflows": [{"graph": {"blocks": [block], **private}, **private}],
+        "support": {"oven": {"operators": 1, **private}},
+    }
+    plan = {"campaigns": {"M2": 4, "Secret": 3}, "orders": [{"id": "A1", **private}]}
+    result = public_twin(
+        {"site": site, "study": {"plan": plan, "options": {"labSlots": 2, **private}}, **private}
+    )
+    assert "secret" not in str(result).lower() and public_twin(result) == result
+    assert result["study"] == {
+        "plan": {"campaigns": {"M2": 4}, "orders": [{"id": "A1"}]},
+        "options": {"labSlots": 2},
+    }
+    assert result["site"]["people"] == [PERSON]
+    assert result["site"]["materials"] == [{"id": "B", "inspection": {"quantity": 4}}]
+    assert result["site"]["assets"] == [
+        {
+            "id": "M2",
+            "recipes": [{"inputs": [{"amount": 2}]}],
+            "changeEvents": {"mode": {"paper": "extra"}},
+        }
+    ]
+    assert result["site"]["support"] == {"oven": {"operators": 1}}
+    product = result["site"]["products"][0]
+    assert product["steps"][0]["sample"] == {"recipients": "Role 1", "people": 1}
+    assert product["flows"][0]["from"] == {"role": "Role 1"}
+    assert product["flows"][0]["to"] == {"role": "Role 2"}
+    assert result["site"]["workflows"][0]["graph"]["blocks"] == [
+        {"id": "test", "states": [state], "position": {"x": 1}}
+    ]
+    with pytest.raises(ValueError):
+        public_twin({"site": {**SITE, "assets": [{"name": private}]}})
+
+
+@pytest.mark.integration
+def test_twin_is_one_owner_draft_with_independent_frozen_publication(
+    owner: TestClient, postgres_engine: Engine
+) -> None:
+    public = _client(postgres_engine, "user_owner")
+    other = _client(postgres_engine, "user_other")
+    assert owner.get(TWIN_PATH).status_code == 404
+    assert public.get(PUBLIC_TWIN_PATH).status_code == 404
+    assert owner.post(PUBLISH, json={"revision": 1}).status_code == 404
+    legacy = owner.post(PATH, json=WORK).json()
+    initial_doc = {"site": {**SITE, "notes": "Private marker", "name": "First layout"}}
+    create = {"revision": 0, "document": initial_doc, "name": "Ignored", "label": "Ignored"}
+
+    def save_first(_: int) -> int:
+        return owner.put(TWIN_PATH, json=create).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(save_first, [1, 2])) == [200, 409]
+    draft = owner.get(TWIN_PATH).json()
+    path = f"{PATH}/{draft['id']}"
+    assert draft["revision"] == 1 and draft["published_revision"] is None
+    assert draft["document"] == initial_doc and draft["name"] == "The Plant"
+    assert draft["id"] == draft["work_id"] and draft["kind"] == "work"
+    assert not draft["shared"] and public.get(PUBLIC_TWIN_PATH).status_code == 404
+    assert [row["id"] for row in owner.get(PATH).json()] == [legacy["id"]]
+    assert owner.get(path).status_code == 404
+    assert owner.put(path, json={**create, "revision": 1}).status_code == 404
+    assert owner.post(path + "/share", json={"revision": 1, "demo": DEMO}).status_code == 404
+    assert (
+        owner.post(PATH, json={**WORK, "kind": "draft", "parent_id": draft["id"]}).status_code
+        == 404
+    )
+
+    assert owner.post(PUBLISH, json={"revision": 1}).json() == {"revision": 1}
+    assert owner.delete(path + "/share").status_code == 404
+    assert owner.get(path + "/versions").json()[0]["label"] == "Initial draft"
+    assert owner.get(path + "/versions/1").json()["document"] == initial_doc
+    first = public.get(PUBLIC_TWIN_PATH)
+    assert first.headers["Cache-Control"] == "no-store"
+    assert first.json() == {"site": {**SITE, "name": "First layout"}}
+    assert other.get(PUBLIC_TWIN_PATH).status_code == 404
+    other.headers.update(session(sub="user_other"))
+    assert other.get(TWIN_PATH).status_code == 404
+    assert other.get(path + "/versions/1").status_code == 404
+    assert other.post(PUBLISH, json={"revision": 1}).status_code == 404
+
+    save = {"revision": 1, "document": DOCUMENT, "name": "Private project title"}
+    updated = owner.put(TWIN_PATH, json=save).json()
+    assert updated["revision"] == 2 and updated["published_revision"] == 1
+    assert updated["shared"] and owner.get(TWIN_PATH).json() == {**updated, "document": DOCUMENT}
+    assert owner.put(TWIN_PATH, json=save).status_code == 409
+    assert owner.post(PUBLISH, json={"revision": 1}).status_code == 409
+    assert public.get(PUBLIC_TWIN_PATH).json() == first.json()
+    assert owner.post(PUBLISH, json={"revision": 2}).json() == {"revision": 2}
+    checkpoints = owner.get(path + "/versions").json()
+    assert checkpoints[0]["revision"] == 2 and checkpoints[0]["label"] == "Published"
+    assert owner.post(PUBLISH, json={"revision": 2}).json() == {"revision": 2}
+    assert owner.get(path + "/versions").json() == checkpoints
+    assert owner.get(TWIN_PATH).json()["published_revision"] == 2
+    assert public.get(PUBLIC_TWIN_PATH).json() == DOCUMENT
+    assert owner.get(f"{PATH}/{legacy['id']}").json() == legacy
+
+    # Malformed nested objects cannot smuggle text or replace a working publication.
+    invalid = {"site": {**SITE, "assets": [{"id": {"note": "Private marker"}}]}}
+    assert owner.put(TWIN_PATH, json={"revision": 2, "document": invalid}).status_code == 200
+    rejected = owner.post(PUBLISH, json={"revision": 3})
+    assert rejected.status_code == 422 and "Private marker" not in rejected.text
+    assert owner.get(path + "/versions").json() == checkpoints
+    assert public.get(PUBLIC_TWIN_PATH).json() == DOCUMENT

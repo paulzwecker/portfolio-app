@@ -15,12 +15,7 @@ test("the app hub lists the four apps without mounting Portfolio navigation", as
   const apps = page.getByRole("main").getByRole("link");
   await expect(
     page.getByRole("main").getByRole("heading", { level: 3 }),
-  ).toHaveText([
-    "Portfolio Research",
-    "LF Detail",
-    "Lean or Leave",
-    "Blattwerk",
-  ]);
+  ).toHaveText(["Portfolio Research", "LF Detail", "Lean Lab", "Blattwerk"]);
   await expect(apps).toHaveCount(4);
   await expect(apps.last()).toHaveAccessibleDescription(/Private workspace/);
   const artwork = page.locator("header img, main img");
@@ -57,7 +52,7 @@ test("app hub previews match every direct link and return focus when closed", as
   const items = [
     ["Portfolio Research", "/portfolio/visitor", "Visitor view"],
     ["LF Detail", "/lf-detail", "Karlsruhe"],
-    ["Lean or Leave", "/lean-or-leave", "21 shifts"],
+    ["Lean Lab", "/lean-lab", "2 apps"],
     ["Blattwerk", "/plants", "Owner only"],
   ];
   for (const [name, href, detail] of items) {
@@ -1484,7 +1479,7 @@ test("app hub shares fixed public links without forwarding the current URL", asy
   const apps = [
     ["Portfolio Research", "/portfolio/visitor"],
     ["LF Detail", "/lf-detail"],
-    ["Lean or Leave", "/lean-or-leave"],
+    ["Lean Lab", "/lean-lab"],
     ["Blattwerk", "/?app=blattwerk"],
   ];
   for (const [name, path] of apps) {

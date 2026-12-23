@@ -77,7 +77,7 @@ describe("machine bills of material", () => {
     source.materials!.push({
       ...source.materials![0],
       id: "modifier",
-      name: "Verpackungsfolie",
+      name: "Packaging film",
     });
     const site = upgradeBoms(source);
     expect(firstRecipe(site, "M1").inputs).toEqual(
@@ -117,7 +117,7 @@ describe("machine bills of material", () => {
     ).toEqual([0.04, 1, 1, 1]);
     expect(webLength(projected)).toBe(3200);
     expect(
-      timedRecipe(projected).phases.find((p) => p.name === "Produktion")!
+      timedRecipe(projected).phases.find((p) => p.name === "Production")!
         .minutes,
     ).toBe(128);
   });

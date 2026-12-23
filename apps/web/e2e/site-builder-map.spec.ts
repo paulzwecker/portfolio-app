@@ -10,18 +10,18 @@ test("group, move, duplicate and undo a line as one change", async ({
   await page.goto("/lean-or-leave/site-builder");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  const groups = button("Gruppen und Kopien");
-  await button("Mischer · M3").click();
+  const groups = button("Groups and copies");
+  await button("Mixer · M3").click();
   await groups.click();
-  const panel = page.getByRole("dialog", { name: "Gruppen und Kopien" });
+  const panel = page.getByRole("dialog", { name: "Groups and copies" });
   await panel.getByRole("checkbox", { name: /M2/ }).check();
-  await expect(panel.getByText("2 ausgewählt")).toBeVisible();
-  await button("Gruppieren").click();
+  await expect(panel.getByText("2 selected")).toBeVisible();
+  await button("Group").click();
   await expect(groups).toHaveAttribute("aria-pressed", "true");
 
   if (!isMobile) {
-    const m2 = button("Mischer · M2"),
-      m3 = button("Mischer · M3");
+    const m2 = button("Mixer · M2"),
+      m3 = button("Mixer · M3");
     const a = await m2.boundingBox(),
       b = await m3.boundingBox();
     await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2);
@@ -31,20 +31,20 @@ test("group, move, duplicate and undo a line as one change", async ({
     const delta = (await m2.boundingBox())!.x - a!.x;
     expect(delta).toBeGreaterThan(10);
     expect((await m3.boundingBox())!.x - b!.x).toBeCloseTo(delta, 1);
-    await button("Rückgängig").click();
+    await button("Undo").click();
     await expect(groups).toHaveAttribute("aria-pressed", "true");
   }
 
   await groups.click();
-  await button("Auswahl kopieren").click();
-  await expect(button("Mischer · M2 · 2")).toBeVisible();
-  await expect(button("Mischer · M3 · 2")).toBeVisible();
-  await button("Rückgängig").click();
-  await expect(button("Mischer · M2 · 2")).toHaveCount(0);
-  await expect(button("Mischer · M3 · 2")).toHaveCount(0);
-  await button("Mischer · M2").click();
+  await button("Copy selection").click();
+  await expect(button("Mixer · M2 · 2")).toBeVisible();
+  await expect(button("Mixer · M3 · 2")).toBeVisible();
+  await button("Undo").click();
+  await expect(button("Mixer · M2 · 2")).toHaveCount(0);
+  await expect(button("Mixer · M3 · 2")).toHaveCount(0);
+  await button("Mixer · M2").click();
   await groups.click();
-  await button("Gruppe lösen").click();
+  await button("Ungroup").click();
   await expect(groups).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -54,10 +54,10 @@ test("align a local plan in metres, keep it out of the model, reload and remove"
   await page.goto("/lean-or-leave/site-builder");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  const open = button("Lokaler Grundriss");
+  const open = button("Local floor plan");
   await open.click();
-  const panel = page.getByRole("dialog", { name: "Lokaler Grundriss" });
-  const file = panel.getByLabel("Grundriss auswählen");
+  const panel = page.getByRole("dialog", { name: "Local floor plan" });
+  const file = panel.getByLabel("Choose floor plan");
   await file.setInputFiles({
     name: "falsch.png",
     mimeType: "image/png",
@@ -76,11 +76,11 @@ test("align a local plan in metres, keep it out of the model, reload and remove"
     mimeType: "image/png",
     buffer: Buffer.from(png, "base64"),
   });
-  await panel.getByLabel("Bildbreite (m)").fill("200");
-  await panel.getByLabel("X (m)").fill("220,5");
+  await panel.getByLabel("Image width (m)").fill("200");
+  await panel.getByLabel("X (m)").fill("220.5");
   await panel.getByLabel("Y (m)").fill("175");
   await panel.getByRole("slider").press("ArrowRight");
-  await button("Lokal speichern").click();
+  await button("Save locally").click();
   const plan = page.locator(".sb-drawing image");
   await expect(plan).toHaveAttribute("width", "200");
   await expect(plan).toHaveAttribute("height", "100");
@@ -92,7 +92,7 @@ test("align a local plan in metres, keep it out of the model, reload and remove"
   await expect(plan).toHaveAttribute("x", "220.5");
   await expect(plan).toHaveAttribute("y", "175");
   await open.click();
-  await button("Bild entfernen").click();
+  await button("Remove image").click();
   await expect(plan).toHaveCount(0);
   await page.reload();
   await expect(open).toBeEnabled();

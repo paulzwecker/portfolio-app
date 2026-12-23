@@ -32,15 +32,15 @@ type TraceProps = {
   experiment: (event: WeekEvent) => void;
 };
 const status = {
-  complete: "Abgeschlossen",
-  blocked: "Blockiert",
-  expired: "Outtime überschritten",
-  open: "Offen",
+  complete: "Complete",
+  blocked: "Blocked",
+  expired: "Outtime exceeded",
+  open: "Open",
 };
 const itemName = {
-  upper: "Oberfilm",
-  lower: "Unterfilm",
-  tape: "Mutterrolle",
+  upper: "Top film",
+  lower: "Bottom film",
+  tape: "Master roll",
   slit: "Slit Tapes",
 };
 const stamp = (at?: number) => (at === undefined ? "–" : clock(at));
@@ -58,7 +58,7 @@ export function WeekTrace({
   experiment,
 }: TraceProps) {
   const lot = run.lots.find((l) => l.id === lotId) ?? run.lots[0];
-  if (!lot) return <p>Für die Losverfolgung fehlt ein ausführbarer Auftrag.</p>;
+  if (!lot) return <p>Lot tracking needs an order that can run.</p>;
   const route = routes.find((r) => r.id === lot.routeId);
   const a = route?.upper;
   const stages = route ? productionStages(route) : [];
@@ -74,14 +74,14 @@ export function WeekTrace({
   const events = run.events.filter((e) => e.lotId === lot.id);
   const name = (assetId: string) => labels.get(assetId) ?? assetId;
   return (
-    <section className="wtrace" aria-label="Losverfolgung">
+    <section className="wtrace" aria-label="Lot tracking">
       <div className="wtrace-head">
         <h3>
           <ListTree size={18} />
-          Losverfolgung
+          Lot tracking
         </h3>
         <select
-          aria-label="Los auswählen"
+          aria-label="Select lot"
           value={lot.id}
           onChange={(e) => select(e.target.value)}
         >
@@ -104,15 +104,15 @@ export function WeekTrace({
             {lot.saleKg !== undefined ? (
               <>
                 <div>
-                  <small>Direktverkauf</small>
+                  <small>Direct sale</small>
                   <strong>{qty(lot.saleKg)} kg</strong>
-                  <small>von {qty(lot.kg)} kg übergeben</small>
+                  <small>of {qty(lot.kg)} kg handed over</small>
                 </div>
                 <div>
-                  <small>Laborfreigabe</small>
+                  <small>Lab release</small>
                   <strong>{stamp(lot.labEnd)}</strong>
                   <small>
-                    Übergabe ·{" "}
+                    Handover ·{" "}
                     {stamp(lot.status === "complete" ? lot.end : undefined)}
                   </small>
                 </div>
@@ -120,19 +120,19 @@ export function WeekTrace({
             ) : (
               <>
                 <div>
-                  <small>Freigegeben</small>
+                  <small>Approved</small>
                   <strong>{qty(lot.area)} m²</strong>
-                  <small>von {qty(lot.plannedArea)} m²</small>
+                  <small>of {qty(lot.plannedArea)} m²</small>
                 </div>
                 <div>
-                  <small>Harz eingesetzt</small>
+                  <small>Resin used</small>
                   <strong>{qty(lot.usedKg)} kg</strong>
-                  <small>von {qty(lot.kg)} kg geplant</small>
+                  <small>of {qty(lot.kg)} kg planned</small>
                 </div>
               </>
             )}
             <div>
-              <small>Rest im Los</small>
+              <small>Remaining in lot</small>
               <strong>
                 {lot.batchEnd === undefined
                   ? "–"
@@ -165,7 +165,7 @@ export function WeekTrace({
       />
       <details className="wtrace-box">
         <summary>
-          <ListTree size={16} /> Ereignisfolge · {lot.id}
+          <ListTree size={16} /> Event sequence · {lot.id}
           <ChevronDown size={16} />
         </summary>
         <div className="wtrace-log">
@@ -190,9 +190,7 @@ export function WeekTrace({
               <MapPin size={14} />
             </button>
           ))}
-          {!events.length && (
-            <p>Für dieses Los ist noch kein Ereignis eingetreten.</p>
-          )}
+          {!events.length && <p>No events for this lot yet.</p>}
         </div>
       </details>
     </section>
@@ -228,9 +226,9 @@ function Delays({
       <div className="wtrace-cause">
         <h4>
           <Timer size={16} />
-          Warteursachen
+          Causes of waiting
         </h4>
-        <p>Keine Wartezeiten oder Sperren für dieses Los protokolliert.</p>
+        <p>No waits or holds recorded for this lot.</p>
       </div>
     );
   const next = events.find(
@@ -259,10 +257,10 @@ function Delays({
     <div className="wtrace-cause">
       <h4>
         <Timer size={16} />
-        Warteursachen · {delays.length}
+        Causes of waiting · {delays.length}
       </h4>
       <select
-        aria-label="Warteereignis auswählen"
+        aria-label="Select wait event"
         value={delays.indexOf(e)}
         onChange={(ev) => setPicked(delays[Number(ev.target.value)])}
       >
@@ -286,36 +284,36 @@ function Delays({
             className="wtrace-related"
             onClick={() => select(prior.lotId)}
           >
-            {prior.resource ?? name(prior.assetId)} bis {clock(prior.end)}{" "}
-            belegt · {prior.lotId} ansehen →
+            {prior.resource ?? name(prior.assetId)} until {clock(prior.end)}{" "}
+            occupied · {prior.lotId} view →
           </button>
         ) : (
           <button
             className="wtrace-related"
             onClick={() => jump(prior.start, prior.assetId)}
           >
-            {prior.resource ?? name(prior.assetId)} bis {clock(prior.end)} durch
-            Nacharbeit {prior.lotId} belegt · Auf der Karte anzeigen →
+            {prior.resource ?? name(prior.assetId)} until {clock(prior.end)} by
+            rework {prior.lotId} occupied · Show on map →
           </button>
         ))}
       {next && (
         <p>
-          Danach an {name(e.assetId)} · {next.label} ab {clock(next.start)}
+          Next at {name(e.assetId)} · {next.label} from {clock(next.start)}
         </p>
       )}
       <div className="wtrace-actions">
         <button onClick={() => jump(e.start, e.assetId)}>
           <MapPin size={14} />
-          Im Werk anzeigen
+          Show in plant
         </button>
         <button onClick={() => experiment(e)}>
           <FlaskConical size={14} />
-          Verbesserung simulieren
+          Simulate improvement
         </button>
       </div>
       <small>
-        Wartezeiten können sich überlappen. Ihre Wirkung auf die Gutmenge zeigt
-        der Vergleichslauf.
+        Waits can overlap. The comparison run shows how they affect released
+        output.
       </small>
     </div>
   );
@@ -365,11 +363,11 @@ function History({
       <div className="wtrace-head">
         <h4>
           <GitFork size={16} />
-          Materialherkunft
+          Material origins
         </h4>
         {item && (
           <select
-            aria-label="Erzeugnis auswählen"
+            aria-label="Select output"
             value={item.id}
             onChange={(ev) => pick(ev.target.value)}
           >
@@ -398,8 +396,8 @@ function History({
                   onClick={() => jump(u.pickup ?? lot.batchEnd ?? 0, pickup)}
                 >
                   <strong>{u.id}</strong>
-                  <span>Harz · {qty(u.kg)} kg</span>
-                  <small>Abholung · {stamp(u.pickup)}</small>
+                  <span>Resin · {qty(u.kg)} kg</span>
+                  <small>Pickup · {stamp(u.pickup)}</small>
                 </button>
               ))}
             </div>
@@ -419,8 +417,8 @@ function History({
                     <small>
                       {clock(i.at)}
                       {i.release !== undefined
-                        ? " · frei " + clock(i.release)
-                        : " · ohne Freigabe"}
+                        ? " · Free " + clock(i.release)
+                        : " · Awaiting release"}
                     </small>
                   </button>
                 ))}
@@ -428,39 +426,37 @@ function History({
             ))}
           </div>
           <p>
-            Antippen öffnet die Werkskarte zum jeweiligen Zeitpunkt. Die
-            Herkunft zeigt die gesamte Füllmenge der beteiligten Ladeeinheiten.
+            Select a row to open the plant map at that time. The trace shows the
+            total contents of all load units involved.
           </p>
           <p>
             <b>{item.id}</b> ·{" "}
             {item.release !== undefined
-              ? "Rest-Outtime bei Freigabe " +
+              ? "Outtime left at release " +
                 duration(Math.max(0, item.expires - item.release))
               : item.expires <= WEEK
-                ? "Outtime abgelaufen"
-                : "Outtime endet " + clock(item.expires)}
+                ? "Outtime expired"
+                : "Outtime ends " + clock(item.expires)}
           </p>
         </>
       ) : direct ? (
         <p>
-          Nach Laborfreigabe und Mindestlagerzeit gehen die Ladeeinheiten direkt
-          aus dem Freezer in den Versand. Das gesamte Los zählt bei Ankunft der
-          letzten Ladeeinheit als übergeben.
+          After lab release and the minimum storage time, load units go straight
+          from the freezer to shipping. Handover is complete when the last load
+          unit arrives.
         </p>
       ) : (
-        <p>
-          Noch kein Film hergestellt. Die Ladeeinheiten sind unten aufgeführt.
-        </p>
+        <p>No film made yet. Load units are listed below.</p>
       )}
       <details className="wtrace-stock" open={!item}>
         <summary>
-          Ladeeinheiten · {lot.units.length}
+          Load units · {lot.units.length}
           <ChevronDown size={16} />
         </summary>
         <p>
-          Die Outtime beginnt am Mischende ({stamp(lot.batchEnd)}) und pausiert
-          im Freezer.{" "}
-          {item && "Markierte Zeilen gehören zum gewählten Erzeugnis."}
+          Outtime starts when mixing ends ({stamp(lot.batchEnd)}) and pauses in
+          the freezer.{" "}
+          {item && "Highlighted rows belong to the selected output."}
         </p>
         <div className="wtrace-units">
           {lot.units.map((u) => {
@@ -474,31 +470,30 @@ function History({
               <div key={u.id} data-parent={parents.has(u.id)}>
                 <span>
                   <b>{u.id}</b>
-                  {qty(u.kg)} kg · {u.slots}{" "}
-                  {u.slots === 1 ? "Platz" : "Plätze"}
+                  {qty(u.kg)} kg · {u.slots} {u.slots === 1 ? "slot" : "slots"}
                 </span>
                 <span>
-                  <small>{direct ? "Übergeben" : "Entnommen"}</small>
+                  <small>{direct ? "Handed over" : "Withdrawn"}</small>
                   {qty(u.usedKg)} kg
                 </span>
                 <span>
-                  <small>Abholung</small>
+                  <small>Pickup</small>
                   {stamp(u.pickup)}
                 </span>
                 <span>
-                  <small>Freezer ein</small>
+                  <small>Into freezer</small>
                   {stamp(u.frozen)}
                 </span>
                 <span>
-                  <small>Freezer aus</small>
+                  <small>Out of freezer</small>
                   {stamp(u.exit)}
                 </span>
                 <span>
-                  <small>{direct ? "Versand" : "Auftaufläche"}</small>
+                  <small>{direct ? "Shipping" : "Thawing area"}</small>
                   {stamp(u.arrived)}
                 </span>
                 <span>
-                  <small>Rest bei Auslagerung</small>
+                  <small>Remaining at retrieval</small>
                   {remaining !== undefined && u.exit !== undefined
                     ? duration(remaining)
                     : "–"}

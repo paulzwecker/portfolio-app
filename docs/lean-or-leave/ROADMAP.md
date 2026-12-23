@@ -1,6 +1,14 @@
-# ROADMAP für Lean or Leave
+# ROADMAP für Lean Lab
 
 [Produktziel](NORTHSTAR.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
+
+## V8 · Factory Twin
+
+**23. Dezember 2026** · Lean Lab trennt Spiel und Simulation. Factory Twin zeigt zuerst die Wirkung einer Entscheidung. Danach erklären Werkskarte, Anlagen, Personal und Prozessmodell, welche Annahmen das Ergebnis bestimmen. Ein zusätzlicher Operator verkürzt im Beispiel keine Wartezeit. Zwei zusätzliche Operatoren je Schicht sparen 165 Minuten Wartezeit, bei unverändert 21 von 25 termingerechten Aufträgen.
+
+Die [Veröffentlichung](ARCHITEKTUR.md#interaktiver-besucherzugang) behält ein gemeinsames Werk und trennt private Bearbeitung und öffentliche Nutzung. Der lokale Test gegen PostgreSQL prüft konkurrierende Erststände, veraltete Revisionen, getrennte Eigentümer und den Schutz der veröffentlichten Kopie. Bestehende Projekte bleiben im Archiv. Die deutschen Vorlagen aus V5 bis V7 ließen sich lokal mit allen Produktionswegen laden. Das V7-Beispiel reproduzierte 21 von 25 Aufträgen, 64.000 m² und die OEE-Werte beider Linien. Die folgenden Versionsabschnitte beschreiben frühere Bedienwege.
+
+Als Nächstes den Modellstand an einem anonymisierten Auftrag mit Schichtprotokollen prüfen. Statistische Unsicherheitsrechnung und automatische Optimierung bleiben Entwicklungsziele.
 
 ## V7 · Das Werk
 
@@ -37,7 +45,7 @@ Vorab die Messpunkte und tolerierbaren Abweichungen vereinbaren. In einer ersten
 | V6.4 · Unterstützende Prozesse | Wareneingang, Ofen, Creelen, Bereitstellung und Nacharbeit                                                                                             | Einen Ofenplatz sperren oder den Umspulbedarf verändern. Wartezeit, Schichtbelegung und freien Personaleinsatz vergleichen.                                                            |
 | V6.5 · Wirkung                 | Durchgehender Ereigniskalender und [Szenarienvergleich](../../apps/web/src/app/lean-or-leave/site-builder/horizon.ts) über eine oder 52 Wochen         | Unter „Simulation → Woche & Jahr“ die Basis merken. Nur eine Einstellung ändern. Gutfläche, Direktverkauf, OTIF, Slitter-OEE und offene Lose gemeinsam lesen.                          |
 
-**Nach der Validierung von V7** vergleicht V8 Prozessalternativen samt Resteverwendung und Nacharbeit. V9 verwendet gepaarte Zufallsfolgen für Messzeiten, Fehler, Lieferverzüge und Unsicherheit. V10 schlägt aus dem langfristigen Auftragsbestand verfügbarkeits- und risikogerechte Wochenpläne vor und optimiert Längen und Füllmengen. Der Mensch gibt den Vorschlag frei. Die [Planungslogik im Northstar](NORTHSTAR.md#von-der-kundenzusage-zum-belastbaren-wochenplan) bleibt dafür maßgeblich.
+**Nach der Validierung des Modells** vergleichen wir Prozessalternativen samt Resteverwendung und Nacharbeit. Die Unsicherheitsrechnung verwendet gepaarte Zufallsfolgen für Messzeiten, Fehler, Lieferverzüge und Unsicherheit. Die spätere Optimierung schlägt aus dem langfristigen Auftragsbestand verfügbarkeits- und risikogerechte Wochenpläne vor und optimiert Längen und Füllmengen. Der Mensch gibt den Vorschlag frei. Die [Planungslogik im Northstar](NORTHSTAR.md#von-der-kundenzusage-zum-belastbaren-wochenplan) bleibt dafür maßgeblich.
 
 ## Frühere Schritte
 

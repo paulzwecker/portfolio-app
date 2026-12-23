@@ -53,9 +53,9 @@ it("removes both incoming and outgoing permissions for a deselected machine with
   expect(product.links[1].pairs).toEqual([["y", "t"]]);
 });
 it("blocks cycles and duplicate links; a new route starts without permissions", () => {
-  expect(connect(product, "d", "a")).toMatch(/Kreislauf/);
-  expect(connect(product, "b", "b")).toMatch(/anderen/);
-  expect(connect(product, "a", "b")).toMatch(/bereits/);
+  expect(connect(product, "d", "a")).toMatch(/create a loop/);
+  expect(connect(product, "b", "b")).toMatch(/different operation/);
+  expect(connect(product, "a", "b")).toMatch(/already exists/);
   expect(connect(product, "b", "c")).toMatchObject({
     links: [...product.links, { from: "b", to: "c", pairs: [] }],
   });

@@ -19,23 +19,21 @@ export class ProjectError extends Error {
     super(
       (
         {
-          401: "Bitte neu anmelden. Der geöffnete Stand bleibt bis zum Verlassen der Seite erhalten.",
-          403: "Nur der Eigentümer hat Zugriff auf die Werksdaten.",
-          404: "Der angeforderte Stand ist nicht verfügbar.",
-          409: "Ein anderer Tab hat diesen Stand geändert. Lade die Datenbankversion oder sichere deine Änderungen als Kopie.",
-          413: "Dieser Stand ist zu groß. Die Datenbank nimmt bis zu 3,5 MB an.",
-          422: "Bitte Eingaben und Verknüpfungen prüfen.",
-          503: "Die Projektdatenbank ist in dieser Umgebung nicht verfügbar.",
+          401: "Sign in again. Your current work stays open until you leave the page.",
+          403: "Only the owner can access the private plant data.",
+          404: "This revision is unavailable.",
+          409: "Another tab saved a newer revision. Reload it or save your changes as a copy.",
+          413: "This revision exceeds the 3.5 MB storage limit.",
+          422: "Check the inputs and connections.",
+          503: "Project storage is unavailable in this environment.",
         } as Record<number, string>
       )[status] ??
-        "Datenbank nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen.",
+        "Cannot reach the database. Check your connection and try again.",
     );
   }
 }
 export const describe = (e: unknown) =>
-  e instanceof Error && e.message
-    ? e.message
-    : "Projekt konnte nicht geladen werden.";
+  e instanceof Error && e.message ? e.message : "Could not load the project.";
 async function query(
   path = "",
   method = "GET",
@@ -163,11 +161,11 @@ export function useCloud(
     busy,
     retry: () => warn(undefined),
     status: error
-      ? "Ungesichert"
+      ? "Unsaved"
       : busy || dirty
-        ? "Speichert …"
+        ? "Saving…"
         : info
-          ? "Gesichert · R" + info.revision
-          : "Lokal",
+          ? "Saved · R" + info.revision
+          : "Local",
   };
 }

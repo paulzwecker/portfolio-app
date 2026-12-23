@@ -166,7 +166,7 @@ describe("Prepreg campus", () => {
         r.tapeRecipe,
         r.slitRecipe,
       ]) {
-        const production = recipe.phases.find((p) => p.name === "Produktion")!;
+        const production = recipe.phases.find((p) => p.name === "Production")!;
         expect(production.minutes * recipe.speedMPerMinute!).toBeCloseTo(
           recipe === r.slitRecipe ? 500 : 1000,
         );

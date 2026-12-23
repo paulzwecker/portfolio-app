@@ -89,11 +89,11 @@ export function Workshop({
 }) {
   const ref = (key: string) => `url(#${id}-${key})`;
   const color = index === 0 ? "#43e4ce" : "#ff8b56";
-  const state = (k: number) => machines?.[k].status ?? "Aktiv";
-  const activity = (k: number) => (state(k) === "Aktiv" ? "ll-on" : "ll-off");
+  const state = (k: number) => machines?.[k].status ?? "Running";
+  const activity = (k: number) => (state(k) === "Running" ? "ll-on" : "ll-off");
   const changes =
     machines?.map(
-      (m) => m.status === "Reinigung" || m.status === "Harzwechsel",
+      (m) => m.status === "Cleaning" || m.status === "Changeover",
     ) ?? [];
   const change = changes.some(Boolean);
   const mixing = machines?.[0].job;
@@ -103,7 +103,7 @@ export function Workshop({
       ? 0.04
       : 0.72;
   const stops =
-    machines?.map((m) => m.stop || m.fault || m.status === "Laborsperre") ?? [];
+    machines?.map((m) => m.stop || m.fault || m.status === "QA hold") ?? [];
   return (
     <svg
       viewBox="0 0 860 224"
@@ -282,7 +282,7 @@ export function Workshop({
                 ? "#ffc04c"
                 : stops[i]
                   ? "#ff6a50"
-                  : state(i) === "Aktiv"
+                  : state(i) === "Running"
                     ? color
                     : "#8193a1"
             }

@@ -85,9 +85,7 @@ describe("deployment access boundary", () => {
       new NextRequest(origin + "/lean-or-leaf?start=1"),
     );
     expect(response.status).toBe(308);
-    expect(response.headers.get("location")).toBe(
-      origin + "/lean-or-leave?start=1",
-    );
+    expect(response.headers.get("location")).toBe(origin + "/lean-lab?start=1");
   });
 
   it.each(["GET", "HEAD"])(
@@ -101,8 +99,12 @@ describe("deployment access boundary", () => {
       );
       for (const path of [
         "/",
-        "/lean-or-leave",
-        "/lean-or-leave/beispiel",
+        "/lean-lab",
+        "/lean-lab/factory-twin",
+        "/lean-lab/factory-twin/plant",
+        "/lean-lab/game.svg",
+        "/lean-lab/twin.svg",
+        "/api/lean-or-leave/factory-twin/public",
         "/lean-or-leave/demo",
         "/lf-detail",
         "/lf-detail/911-v14.mp4",
@@ -136,6 +138,11 @@ describe("deployment access boundary", () => {
     "/api/plants/analyze",
     "/api/lean-or-leave/demo",
     "/api/lean-or-leave/projects",
+    "/lean-lab/lean-or-leave",
+    "/lean-lab/factory-twin/plant/private",
+    "/api/lean-or-leave/factory-twin",
+    "/api/lean-or-leave/factory-twin/publish",
+    "/api/lean-or-leave/factory-twin/public/draft",
     "/lean-or-leave/site-builder",
     "/lean-or-leave/beispiel/private",
     "/api/lean-or-leave/beispiel",
@@ -176,6 +183,9 @@ describe("deployment access boundary", () => {
     "/portfolio",
     "/lean-or-leave",
     "/lean-or-leave/beispiel",
+    "/lean-lab",
+    "/lean-lab/factory-twin/plant",
+    "/api/lean-or-leave/factory-twin/public",
     "/stud-finder",
     "/stud-finder/feature",
     "/lf-detail",
@@ -205,7 +215,7 @@ describe("deployment access boundary", () => {
     ["/research?view=reviews", "/portfolio/research?view=reviews"],
     ["/company/id?view=history", "/portfolio/company/id?view=history"],
     ["/operations", "/portfolio/operations"],
-    ["/lean-or-leaf/spiel?week=1", "/lean-or-leave/spiel?week=1"],
+    ["/lean-or-leaf/spiel?week=1", "/lean-lab/lean-or-leave?week=1"],
     ["/universe?view=calendar", "/portfolio/universe?view=calendar"],
   ])(
     "preserves the destination of %s after authentication",
@@ -217,7 +227,7 @@ describe("deployment access boundary", () => {
     },
   );
 
-  it.each(["/portfolio/overview", "/lean-or-leave/spiel"])(
+  it.each(["/portfolio/overview", "/lean-lab/lean-or-leave"])(
     "allows authenticated requests to %s",
     async (path) => {
       const response = await proxy(

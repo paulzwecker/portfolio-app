@@ -7,6 +7,7 @@ import {
   current,
   deliveredAt,
   held,
+  lotName,
   onTime,
   openCall,
   reserve,
@@ -212,6 +213,19 @@ describe("Prepreg factory", () => {
     const late = advance(s, week);
     expect(success(late)).toBe(false);
     expect(onTime(late)).toBeLessThan(3);
+  });
+  it("replays existing v1 decisions with English events and unchanged lot IDs", () => {
+    const saved = JSON.stringify({
+      cfg: base,
+      mode: 0,
+      time: 84,
+      history: [{ time: 84, type: "answer", id: 0, value: 0 }],
+    });
+    const s = restore(saved)!;
+    expect(s.log[0].text).toBe("Holger calls the silence his acoustic set.");
+    expect(s.machines[6].stop).toBe(26);
+    expect(lotName(s.lots[0])).toBe("H001");
+    expect(JSON.parse(serialize(s))).toEqual(JSON.parse(saved));
   });
   it("rejects malformed or forged decisions", () => {
     for (const raw of [

@@ -47,7 +47,7 @@ import {
 import { BlockLinks, GroupLinks, linkBlocks } from "./v7-editor-links";
 import "./v7-editor.css";
 
-type Tab = "Block" | "Übergänge" | "Zustände";
+type Tab = "Block" | "Transitions" | "States";
 type Props = {
   site: Site;
   model: ProcessGraph;
@@ -221,7 +221,7 @@ export function V7Editor({
       return;
     }
     onChange(result);
-    choose(origin.id, "Übergänge");
+    choose(origin.id, "Transitions");
   }
   function changeParent(id: string) {
     const value = id || undefined;
@@ -234,7 +234,7 @@ export function V7Editor({
     if (
       !block ||
       !window.confirm(
-        "„" + block.name + "“ mit allen zugehörigen Übergängen entfernen?",
+        "“" + block.name + "” and its transitions will be removed. Continue?",
       )
     )
       return;
@@ -247,18 +247,18 @@ export function V7Editor({
   }
   const properties = block && { site, model, block, change: update, onLocate };
   const sidebarTitle = resources
-    ? "Ressourcen"
+    ? "Resources"
     : block
       ? kinds[block.kind][0]
       : group
-        ? "Gruppe"
-        : "Gesamtwerk";
+        ? "Group"
+        : "Entire plant";
   const locationField = (
     <Choice
-      label="Übergeordnete Gruppe"
+      label="Parent group"
       value={block ? block.groupId : group?.parentId}
       options={availableGroups}
-      empty="Gesamtwerk"
+      empty="Entire plant"
       save={changeParent}
     />
   );
@@ -267,7 +267,7 @@ export function V7Editor({
     <section
       className="ve-editor"
       ref={board}
-      aria-label="Funktionsblöcke und Zustandsautomaten"
+      aria-label="Function blocks and state machines"
     >
       <datalist id="v7-signals">
         {signals.map((s) => (
@@ -282,10 +282,10 @@ export function V7Editor({
         ))}
       </datalist>
       <div className="ve-top">
-        <nav className="ve-crumbs" aria-label="Prozessebenen">
+        <nav className="ve-crumbs" aria-label="Process levels">
           <button type="button" onClick={() => openGroup()}>
             <Factory />
-            Gesamtwerk
+            Entire plant
           </button>
           {tree.path(parent).map((g) => (
             <span key={g.id}>
@@ -297,13 +297,13 @@ export function V7Editor({
           ))}
         </nav>
         <div className="ve-controls">
-          <div className="ve-switch" role="group" aria-label="Pfadansicht">
+          <div className="ve-switch" role="group" aria-label="Path view">
             <button
               type="button"
               aria-pressed={!showRun}
               onClick={() => setRun(false)}
             >
-              Modell
+              Model
             </button>
             <button
               type="button"
@@ -311,14 +311,14 @@ export function V7Editor({
               disabled={!steps?.length}
               onClick={() => setRun(true)}
             >
-              Lauf
+              Run
             </button>
           </div>
           <button
             type="button"
             className="ve-button"
-            aria-label="Ressourcen verwalten"
-            title="Ressourcen verwalten"
+            aria-label="Manage resources"
+            title="Manage resources"
             onClick={() => {
               setResources(!resources);
               linkFrom(undefined);
@@ -328,35 +328,35 @@ export function V7Editor({
             aria-pressed={resources}
           >
             <Boxes />
-            <span className="ve-wide">Ressourcen</span>
+            <span className="ve-wide">Resources</span>
           </button>
           <button
             type="button"
             className="ve-button"
-            aria-label="Neue Gruppe"
+            aria-label="New group"
             disabled={!!start || groups.length >= 256}
             onClick={() => openForm("group")}
           >
             <Group />
-            Gruppe
+            Group
           </button>
           <button
             type="button"
             className="ve-button ve-primary"
-            aria-label="Neuer Baustein"
+            aria-label="New block"
             disabled={!!start || blocks.length >= 512}
             onClick={() => openForm("block")}
           >
             <Plus />
-            Baustein
+            Block
           </button>
         </div>
       </div>
       {problems.length > 0 && (
         <details className="ve-validation" open>
           <summary>
-            <TriangleAlert /> Modellprüfung · {problems.length}{" "}
-            {problems.length === 1 ? "Hinweis" : "Hinweise"}
+            <TriangleAlert /> Model check · {problems.length}{" "}
+            {problems.length === 1 ? "Note" : "issues"}
           </summary>
           <ul>
             {problems.map((issue, i) => {
@@ -372,9 +372,9 @@ export function V7Editor({
                         choose(
                           offender.id,
                           offender.states?.length
-                            ? "Zustände"
-                            : issue.includes("Pfad")
-                              ? "Übergänge"
+                            ? "States"
+                            : issue.includes("Path")
+                              ? "Transitions"
                               : "Block",
                         )
                       }
@@ -395,7 +395,7 @@ export function V7Editor({
           {error}
           <button
             type="button"
-            aria-label="Hinweis schließen"
+            aria-label="Dismiss note"
             onClick={() => warn("")}
           >
             <X />
@@ -405,13 +405,13 @@ export function V7Editor({
       {start && (
         <div className="ve-banner" role="status">
           <Link2 />
-          Ziel für „{start.name}“ wählen. Gruppen lassen sich weiter öffnen.
+          Choose a destination for “{start.name}”. You can still open groups.
           <button
             type="button"
             className="ve-button"
-            onClick={() => choose(start.id, "Übergänge")}
+            onClick={() => choose(start.id, "Transitions")}
           >
-            Abbrechen
+            Cancel
           </button>
         </div>
       )}
@@ -419,24 +419,20 @@ export function V7Editor({
         <div className="ve-model">
           <div className="ve-count">
             {showRun ? (
-              <span>Ausgelassene Pfade sind grau.</span>
+              <span>Skipped paths appear in grey.</span>
             ) : (
               <span>
                 <ListTree />
                 {view.tiles.length}{" "}
-                {view.tiles.length === 1 ? "Element" : "Elemente"} ·{" "}
+                {view.tiles.length === 1 ? "Element" : "Elements"} ·{" "}
                 {view.lines.length}{" "}
-                {view.lines.length === 1 ? "Verbindung" : "Verbindungen"}
+                {view.lines.length === 1 ? "Connection" : "Connections"}
               </span>
             )}
             {view.tiles.some((t) => t.item.position) && (
-              <button
-                type="button"
-                title="Automatisch anordnen"
-                onClick={autoPlace}
-              >
+              <button type="button" title="Auto-arrange" onClick={autoPlace}>
                 <Scan />
-                Anordnen
+                Arrange
               </button>
             )}
           </div>
@@ -455,7 +451,7 @@ export function V7Editor({
         </div>
         <aside
           className="ve-inspector"
-          aria-label="Prozesseigenschaften"
+          aria-label="Process properties"
           ref={side}
         >
           <div className="ve-heading">
@@ -466,13 +462,13 @@ export function V7Editor({
               onClick={() => focusPane()}
             >
               <ArrowLeft />
-              Plan
+              Diagram
             </button>
             {(block || resources) && (
               <button
                 type="button"
                 onClick={() => openGroup(parent)}
-                aria-label="Auswahl schließen"
+                aria-label="Close selection"
               >
                 <X />
               </button>
@@ -483,15 +479,15 @@ export function V7Editor({
           ) : block && properties ? (
             <div className="ve-panel" key={block.id}>
               <Field
-                label="Name des Bausteins"
+                label="Block name"
                 limit={240}
                 required
                 value={block.name}
                 save={(name) => update({ name })}
               />
               <div className="ve-tabs">
-                {(["Block", "Übergänge", "Zustände"] as const).map((t) =>
-                  t === "Zustände" && block.kind !== "activity" ? null : (
+                {(["Block", "Transitions", "States"] as const).map((t) =>
+                  t === "States" && block.kind !== "activity" ? null : (
                     <button
                       type="button"
                       key={t}
@@ -503,12 +499,12 @@ export function V7Editor({
                   ),
                 )}
               </div>
-              {tab === "Übergänge" ? (
+              {tab === "Transitions" ? (
                 <BlockLinks
                   model={model}
                   block={block}
                   save={onChange}
-                  navigate={(id) => choose(id, "Übergänge")}
+                  navigate={(id) => choose(id, "Transitions")}
                   link={connect}
                   begin={() => {
                     linkFrom(block.id);
@@ -517,7 +513,7 @@ export function V7Editor({
                   }}
                   insert={(e) => openForm("block", e)}
                 />
-              ) : tab === "Zustände" ? (
+              ) : tab === "States" ? (
                 <StateMachine {...properties} />
               ) : (
                 <>
@@ -533,7 +529,7 @@ export function V7Editor({
                         onClick={() => onLocate(block.from!)}
                       >
                         <MapPin />
-                        Abholung auf Karte
+                        Pickup on map
                       </button>
                     )}
                   {block.kind === "transport" &&
@@ -546,7 +542,7 @@ export function V7Editor({
                         onClick={() => onLocate(block.to!)}
                       >
                         <MapPin />
-                        Ziel auf Karte
+                        Destination on map
                       </button>
                     )}
                   <button
@@ -555,7 +551,7 @@ export function V7Editor({
                     onClick={removeBlock}
                   >
                     <Trash2 />
-                    Baustein entfernen
+                    Remove block
                   </button>
                 </>
               )}
@@ -565,7 +561,7 @@ export function V7Editor({
               {group ? (
                 <>
                   <Field
-                    label="Gruppenname"
+                    label="Group name"
                     limit={240}
                     required
                     value={group.name}
@@ -585,41 +581,41 @@ export function V7Editor({
                     onClick={() => openGroup(group.parentId)}
                   >
                     <ArrowLeft />
-                    Eine Ebene zurück
+                    Up one level
                   </button>
                 </>
               ) : (
                 <>
                   <p>
-                    {groups.length} Gruppen · {blocks.length} Bausteine ·{" "}
-                    {edges.length} Übergänge
+                    {groups.length} Groups · {blocks.length} Blocks ·{" "}
+                    {edges.length} Transitions
                   </p>
                   <p>
-                    Öffne eine Gruppe oder wähle einen Baustein zum Bearbeiten.
-                    Die Gruppierung ändert den Ablauf nicht.
+                    Open a group or select a block to edit it. Grouping
+                    preserves the process sequence.
                   </p>
                   {!problems.length && (
                     <p className="ve-valid">
                       <CircleCheck />
-                      Struktur geprüft
+                      Structure checked
                     </p>
                   )}
                 </>
               )}
               <Choice
-                label="Direkt zum Baustein"
+                label="Jump to block"
                 options={blocks.map((b) => ({
                   id: b.id,
                   name: tree.label(b.groupId) + " › " + b.name,
                 }))}
                 value=""
-                empty="Baustein wählen …"
+                empty="Choose block …"
                 save={(id) => id && choose(id)}
               />
               <GroupLinks
                 view={view}
                 model={model}
-                navigate={(id) => choose(id, "Übergänge")}
+                navigate={(id) => choose(id, "Transitions")}
               />
               {group && (
                 <button
@@ -628,9 +624,9 @@ export function V7Editor({
                   onClick={() => {
                     if (
                       window.confirm(
-                        "„" +
+                        "“" +
                           group.name +
-                          "“ auflösen? Alle Elemente wandern eine Ebene nach oben. Übergänge bleiben erhalten.",
+                          "” will be ungrouped. All elements move up one level and keep their transitions. Continue?",
                       )
                     ) {
                       onChange(dissolve(model, group));
@@ -639,7 +635,7 @@ export function V7Editor({
                   }}
                 >
                   <Layers />
-                  Gruppe auflösen
+                  Ungroup
                 </button>
               )}
             </>
@@ -649,7 +645,7 @@ export function V7Editor({
       <dialog
         ref={popup}
         className="ve-dialog"
-        aria-label={creating === "group" ? "Neue Gruppe" : "Neuer Baustein"}
+        aria-label={creating === "group" ? "New group" : "New block"}
       >
         <form
           method="dialog"
@@ -664,18 +660,18 @@ export function V7Editor({
               {creating === "group" ? (
                 <>
                   <Layers />
-                  Neue Gruppe
+                  New group
                 </>
               ) : (
                 <>
                   <Component />
-                  {inserting ? "Baustein dazwischen" : "Neuer Baustein"}
+                  {inserting ? "Insert block between" : "New block"}
                 </>
               )}
             </strong>
             <button
               type="button"
-              aria-label="Schließen"
+              aria-label="Close"
               onClick={() => popup.current?.close()}
             >
               <X />
@@ -690,16 +686,16 @@ export function V7Editor({
               pattern=".*\S.*"
               placeholder={
                 creating === "group"
-                  ? "z. B. Temperieren"
-                  : "z. B. Ofen beladen"
+                  ? "e.g. Temperature conditioning"
+                  : "e.g. Load oven"
               }
             />
           </label>
           {creating === "group" ? (
             <>
               <p>
-                Wähle die Elemente für diese Gruppe. Verbindungen bleiben
-                erhalten. Ohne Auswahl entsteht eine leere Gruppe.
+                Select the elements to group. Connections stay intact. Leave the
+                selection empty to create an empty group.
               </p>
               <div className="ve-members">
                 {view.tiles.map(({ item, key }) => (
@@ -737,10 +733,10 @@ export function V7Editor({
               className="ve-button"
               onClick={() => popup.current?.close()}
             >
-              Abbrechen
+              Cancel
             </button>
             <button type="submit" className="ve-button ve-primary">
-              {creating === "group" ? "Gruppe anlegen" : "Einfügen"}
+              {creating === "group" ? "Create group" : "Insert"}
               <ArrowUpRight />
             </button>
           </div>

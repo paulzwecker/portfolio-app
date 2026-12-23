@@ -62,7 +62,7 @@ function move(
 function sampling(measurement: number) {
   return {
     ...exampleSample("lab"),
-    recipients: "Labor und Schichtleitung",
+    recipients: "Lab and shift supervisor",
     measurement,
     notification: 5,
     feedbackChannel: "digital" as const,
@@ -76,9 +76,9 @@ function rollPhases(
   clean: number,
 ) {
   return [
-    { name: "Rüsten", minutes: setup },
-    { name: "Produktion", minutes: length / speed },
-    { name: "Reinigung", minutes: clean },
+    { name: "Setup", minutes: setup },
+    { name: "Production", minutes: length / speed },
+    { name: "Cleaning", minutes: clean },
   ];
 }
 
@@ -113,9 +113,9 @@ export function campusProgram(assets: Asset[]) {
     id: string,
     name: string,
     length: number,
-    storage = "Direkt oder Freezer",
+    storage = "Direct or freezer",
   ) {
-    material(id, name, "Rolle", length, "m", storage, true);
+    material(id, name, "Roll", length, "m", storage, true);
   }
   function input(materialId: string, amount: number) {
     const { name, unit } = materials.find((m) => m.id === materialId)!;
@@ -143,34 +143,34 @@ export function campusProgram(assets: Asset[]) {
     });
   }
 
-  material("base", "Basisharz", "Fass", 200, "kg", "Trockenlager");
-  material("add", "Additiv", "Eimer", 10, "kg", "Trockenlager");
+  material("base", "Base resin", "Drum", 200, "kg", "Dry storage");
+  material("add", "Additive", "Pail", 10, "kg", "Dry storage");
   for (const id of Object.keys(systems)) {
     const h = id.toUpperCase();
     material(
       "agent-" + id,
-      "Härter " + h,
-      "Kanister",
+      "Hardener " + h,
+      "Canister",
       25,
       "kg",
-      "Kühlraum · 4 °C",
+      "Cold room · 4 °C",
     );
     const sale = id === "h4";
     material(
       id,
-      "Harz " + h,
-      sale ? "Fass" : "Kiste mit Gussformen",
+      "Resin " + h,
+      sale ? "Drum" : "Crate of moulds",
       sale ? 80 : 250,
       "kg",
       "Freezer",
       true,
     );
   }
-  material("paper", "Trägerpapier", "Rolle", 1000, "m", "Trockenlager");
-  material("c", "Kohlefaser", "Spule", 5, "kg", "Trockenlager");
-  material("g", "Glasfaser", "Spule", 10, "kg", "Trockenlager");
-  material("core", "Wickelkern", "Palette", 20, "Stk", "Trockenlager");
-  material("narrow", "Schmalkern", "Karton", 155, "Stk", "Trockenlager");
+  material("paper", "Backing paper", "Roll", 1000, "m", "Dry storage");
+  material("c", "Carbon fibre", "Spool", 5, "kg", "Dry storage");
+  material("g", "Glass fibre", "Spool", 10, "kg", "Dry storage");
+  material("core", "Roll core", "Pallet", 20, "pcs", "Dry storage");
+  material("narrow", "Narrow core", "Box", 155, "pcs", "Dry storage");
 
   function operation(
     product: Product,
@@ -216,7 +216,7 @@ export function campusProgram(assets: Asset[]) {
     const system = systems[resin];
     const step: Step = {
       id: "resin",
-      name: "Harz " + resin.toUpperCase() + " mischen",
+      name: "Resin " + resin.toUpperCase() + " mixing",
       kind: "mixer",
       machines: [],
       inputs: [],
@@ -239,20 +239,20 @@ export function campusProgram(assets: Asset[]) {
           input("add", (kg * system.additive) / 100),
         ],
         phases: [
-          { name: "Dosieren", minutes: dose },
-          { name: "Produktion", minutes: hours * 60 - dose - drain - clean },
-          { name: "Abfüllen", minutes: drain },
-          { name: "Reinigung", minutes: clean },
+          { name: "Dispense", minutes: dose },
+          { name: "Production", minutes: hours * 60 - dose - drain - clean },
+          { name: "Fill containers", minutes: drain },
+          { name: "Cleaning", minutes: clean },
         ],
         packaging: resin === "h4" ? { ...drumPacking } : { ...mouldPacking },
       });
       flows.push(
-        move("stock", "AN" + n, "base", "Fässer bereitstellen", 75, "jit"),
-        move("AN" + n, mixer, "base", "Basisharz dosieren", 5),
-        move("K", mixer, "agent-" + resin, "Härter bereitstellen", 60, "jit"),
-        move("KB" + n, mixer, "add", "Additiv nachfüllen", 5, "kanban"),
-        move(mixer, "AB" + n, resin, "Gebinde übergeben", 5),
-        move("AB" + n, "TK", resin, "Einlagern", n === "3" ? 75 : 60),
+        move("stock", "AN" + n, "base", "Stage drums", 75, "jit"),
+        move("AN" + n, mixer, "base", "Dispense base resin", 5),
+        move("K", mixer, "agent-" + resin, "Stage hardener", 60, "jit"),
+        move("KB" + n, mixer, "add", "Refill additive", 5, "kanban"),
+        move(mixer, "AB" + n, resin, "Hand over containers", 5),
+        move("AB" + n, "TK", resin, "Put away", n === "3" ? 75 : 60),
       );
     }
     return { product, flows, mixers: step.machines };
@@ -263,14 +263,14 @@ export function campusProgram(assets: Asset[]) {
     const label = code.toUpperCase();
     const top = code + "-upper",
       bottom = code + "-lower";
-    web(top, "Oberfilm " + label, 1000);
-    web(bottom, "Unterfilm " + label, 1000);
+    web(top, "Top film " + label, 1000);
+    web(bottom, "Bottom film " + label, 1000);
     for (const [i, fibre] of ["c", "g"].entries()) {
       const id = code + "-" + fibre;
-      const variant = label + (i ? " Glas" : " Carbon");
+      const variant = label + (i ? " Glass" : " Carbon");
       const roll = id + "-roll",
         finished = id + "-slit";
-      web(roll, "Mutterrolle " + variant, 500);
+      web(roll, "Master roll " + variant, 500);
       web(finished, "Slit Tapes " + variant, 500, "Freezer");
 
       const { product, flows, mixers } = mix(
@@ -278,13 +278,13 @@ export function campusProgram(assets: Asset[]) {
         resin,
         systems[resin].name + " · " + variant,
       );
-      flows.push(move("TK", "RT", resin, "Zum Auftauen", 60));
+      flows.push(move("TK", "RT", resin, "To thawing", 60));
 
       for (const side of ["upper", "lower"]) {
         operation(
           product,
           side,
-          (side === "upper" ? "Oberfilm " : "Unterfilm ") + label,
+          (side === "upper" ? "Top film " : "Bottom film ") + label,
           "film",
           [input(resin, kg), input("paper", 1000), input("core", 1)],
           film,
@@ -310,7 +310,7 @@ export function campusProgram(assets: Asset[]) {
       operation(
         product,
         "impreg",
-        "Imprägnieren",
+        "Impregnate",
         "tape",
         [
           input(top, 1000),
@@ -323,7 +323,7 @@ export function campusProgram(assets: Asset[]) {
       operation(
         product,
         "cut",
-        "Slit Tapes schneiden",
+        "Slit tapes",
         "slitter",
         [input(roll, 500), input("narrow", 155)],
         [slit[i], slit[i] - 1],
@@ -342,30 +342,30 @@ export function campusProgram(assets: Asset[]) {
           t = "T" + n,
           s = "S" + n;
         flows.push(
-          move("RT", f, resin, "Harz bereitstellen", n === 1 ? 60 : 75, "jit"),
+          move("RT", f, resin, "Stage resin", n === 1 ? 60 : 75, "jit"),
           move(
             "paper-store",
             "KB" + f,
             "paper",
-            "Papierkanban auffüllen",
+            "Replenish paper kanban",
             75,
             "kanban",
           ),
-          move("KB" + f, f, "paper", "Papier nachfüllen", 5, "kanban"),
-          move("cores", f, "core", "Filmkerne liefern", 60),
-          move(f, t, top, "Oberfilm zuführen", 60),
-          move(f, t, bottom, "Unterfilm zuführen", 60),
-          move("fibres", t, fibre, "Fasern bereitstellen", 60, "jit"),
-          move("KB" + t, t, "core", "Wickelkerne nachfüllen", 5, "kanban"),
-          move(t, s, roll, "Zum Schneiden", 60),
-          move("KB" + s, s, "narrow", "Schmalkerne nachfüllen", 5, "kanban"),
-          move(s, "ship", finished, "Slit Tapes zum Versand", 60),
+          move("KB" + f, f, "paper", "Refill paper", 5, "kanban"),
+          move("cores", f, "core", "Deliver film cores", 60),
+          move(f, t, top, "Feed top film", 60),
+          move(f, t, bottom, "Feed bottom film", 60),
+          move("fibres", t, fibre, "Stage fibres", 60, "jit"),
+          move("KB" + t, t, "core", "Refill roll cores", 5, "kanban"),
+          move(t, s, roll, "To slitting", 60),
+          move("KB" + s, s, "narrow", "Refill narrow cores", 5, "kanban"),
+          move(s, "ship", finished, "Slit tapes to shipping", 60),
         );
       }
     }
   }
-  const sale = mix("h4-sale", "h4", "Titan · H4 Direktverkauf");
+  const sale = mix("h4-sale", "h4", "Titan · H4 direct sale");
   sale.product.shippingId = "ship";
-  sale.flows.push(move("TK", "ship", "h4", "Kundenauftrag versenden", 90));
+  sale.flows.push(move("TK", "ship", "h4", "Ship customer order", 90));
   return { products, materials };
 }

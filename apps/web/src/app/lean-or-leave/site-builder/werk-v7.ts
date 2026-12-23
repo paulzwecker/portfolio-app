@@ -8,7 +8,7 @@ import type { Site } from "./model";
 // private notes, operator names or a background plan from the visitor route.
 export function werkSite(): Site {
   const site = campusSite();
-  site.name = "Das Werk";
+  site.name = "The Plant";
   site.weekProfile = "v7";
   const product = site.products.find((p) => p.id === "h1-a-c")!;
   for (const link of product.links) {

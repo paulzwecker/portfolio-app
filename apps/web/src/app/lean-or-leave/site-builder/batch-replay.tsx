@@ -19,33 +19,38 @@ function milestones(route: BatchRoute, r: BatchResult) {
   const first = (lane: string) =>
     r.events.find((e) => e.lane === lane && e.kind !== "stop")?.start;
   return [
-    { icon: Factory, name: route.mixer.name, at: 0, tag: "Mischstart" },
+    { icon: Factory, name: route.mixer.name, at: 0, tag: "Mixing starts" },
     {
       icon: PackageOpen,
       name: route.outbound.name,
       at: r.mixerFree,
-      tag: "Letzte Abfahrt",
+      tag: "Last departure",
     },
     {
       icon: Snowflake,
       name: route.freezer.name,
       at: r.lastArrival,
-      tag: "Vollständig",
+      tag: "Complete",
     },
     {
       icon: ThermometerSun,
       name: route.thaw.name,
       at: first("thaw"),
-      tag: "Auftaustart",
+      tag: "Thawing starts",
     },
-    { icon: Scroll, name: route.film.name, at: r.filmStart, tag: "Filmstart" },
+    {
+      icon: Scroll,
+      name: route.film.name,
+      at: r.filmStart,
+      tag: "Film production starts",
+    },
     ...(route.sample
       ? [
           {
             icon: FlaskConical,
             name: route.lab!.name,
             at: r.labEnd,
-            tag: r.status === "rejected" ? "Sperre" : "Freigabe",
+            tag: r.status === "rejected" ? "Hold" : "Release",
           },
         ]
       : []),
@@ -94,7 +99,7 @@ export function BatchReplay({
     .at(-1);
   return (
     <>
-      <section className="bsim-panel bsim-player" aria-label="Wiedergabe">
+      <section className="bsim-panel bsim-player" aria-label="Replay">
         <div className="bsim-stations">
           {stages.map((s, i) => (
             <button
@@ -116,14 +121,14 @@ export function BatchReplay({
         </div>
         <div className="bsim-console">
           <button
-            aria-label="Vorheriges Ereignis"
+            aria-label="Previous event"
             disabled={prev === undefined}
             onClick={() => seek(prev!)}
           >
             <SkipBack size={15} />
           </button>
           <button
-            aria-label={running ? "Pause" : "Abspielen"}
+            aria-label={running ? "Pause" : "Play"}
             onClick={() => {
               if (atEnd) move(0);
               play(!running);
@@ -136,7 +141,7 @@ export function BatchReplay({
             )}
           </button>
           <button
-            aria-label="Nächstes Ereignis"
+            aria-label="Next event"
             disabled={next === undefined}
             onClick={() => seek(next!)}
           >
@@ -144,7 +149,7 @@ export function BatchReplay({
           </button>
           <b>{clock(minute)}</b>
           <input
-            aria-label="Simulationszeit"
+            aria-label="Simulation time"
             type="range"
             min={0}
             step="any"
@@ -153,10 +158,10 @@ export function BatchReplay({
             aria-valuetext={clock(minute)}
             onChange={(e) => seek(Number(e.target.value))}
           />
-          <span>Ende · {clock(run.end)}</span>
+          <span>End · {clock(run.end)}</span>
         </div>
         <p>
-          Outtime verbraucht · {duration(exposureAt(run, minute))} von{" "}
+          Outtime used · {duration(exposureAt(run, minute))} of{" "}
           {duration(run.limit)}
         </p>
       </section>

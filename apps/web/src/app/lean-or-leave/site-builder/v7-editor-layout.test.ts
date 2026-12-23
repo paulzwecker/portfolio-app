@@ -17,8 +17,8 @@ import { emptySite } from "./example";
 
 const plan: ProcessGraph = {
   groups: [
-    { id: "prep", name: "Vorbereitung" },
-    { id: "warm", name: "Ofen", parentId: "prep" },
+    { id: "prep", name: "Preparation" },
+    { id: "warm", name: "Oven", parentId: "prep" },
   ],
   blocks: [
     {
@@ -30,14 +30,14 @@ const plan: ProcessGraph = {
     },
     {
       id: "heat",
-      name: "Temperieren",
+      name: "Preheating",
       kind: "activity",
       minutes: 30,
       groupId: "warm",
     },
     {
       id: "stage",
-      name: "Anliefern",
+      name: "Deliver",
       kind: "activity",
       minutes: 10,
       groupId: "prep",
@@ -57,7 +57,7 @@ describe("functional block editor", () => {
     const inner = { id: "handling", name: "Handling" };
     const nested = groupTiles(plan, inner, new Set(["g:prep", "b:mix"]));
     expect(hierarchy(nested).label("warm")).toBe(
-      "Handling › Vorbereitung › Ofen",
+      "Handling › Preparation › Oven",
     );
     expect(projectGraph(nested).tiles[0].members).toHaveLength(4);
     expect(projectGraph(nested, "handling").lines).toEqual([
@@ -68,7 +68,7 @@ describe("functional block editor", () => {
     const moved = changeLevel(nested, "b:stage", "warm");
     const split = changeLevel(moved, "g:warm", undefined);
     const expanded = dissolve(split, inner);
-    expect(hierarchy(expanded).label("warm")).toBe("Ofen");
+    expect(hierarchy(expanded).label("warm")).toBe("Oven");
     expect(
       expanded.groups.find((g) => g.id === "prep")?.parentId,
     ).toBeUndefined();
@@ -88,7 +88,7 @@ describe("functional block editor", () => {
   it("combines inter-group links visually while keeping their individual targets and labels", () => {
     const graph = groupTiles(
       plan,
-      { id: "pair", name: "Beide Wege", parentId: "prep" },
+      { id: "pair", name: "Beide routes", parentId: "prep" },
       new Set(["g:warm", "b:stage"]),
     );
     const view = projectGraph(graph, "prep");

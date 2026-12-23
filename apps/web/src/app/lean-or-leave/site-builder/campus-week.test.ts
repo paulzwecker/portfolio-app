@@ -112,16 +112,20 @@ describe("Prepreg demonstration week", () => {
     );
     expect(resolved().phases.map((p) => p.minutes)).toEqual([5, 60, 5]);
     recipe.speedMPerMinute = 0;
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Anlagenrezept/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(
+      /Equipment recipe/,
+    );
   });
   it("checks alternative materials and keeps the explicit shipping route when copying H4", () => {
     const { site } = fixture();
     const sale = site.products.find((p) => p.id === "h4-sale")!;
-    expect(materialUses(site, "h4")).toContain("AB3 · Materialplatz");
+    expect(materialUses(site, "h4")).toContain("AB3 · Material location");
     const next = duplicateProduct(site, sale, "Weitere Kundencharge");
     expect(weekRoutes(next).sales).toHaveLength(2);
     const outbound = site.assets.find((a) => a.id === "AB3")!;
     outbound.place!.materialIds!.push("unknown");
-    expect(() => parseProject(JSON.stringify(site))).toThrow(/Materialplatz/);
+    expect(() => parseProject(JSON.stringify(site))).toThrow(
+      /Material location/,
+    );
   });
 });

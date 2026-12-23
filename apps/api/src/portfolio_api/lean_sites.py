@@ -7,7 +7,7 @@ from collections.abc import Callable, Coroutine, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -21,16 +21,20 @@ from pydantic import (
     ValidationError,
     model_validator,
 )
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.types import Message
 
 from portfolio_api.database_write_target import DatabaseWriteTargetError
+from portfolio_api.lean_public_twin import public_twin
 from portfolio_api.lean_schema import projects, versions
 from portfolio_api.settings import Settings
 
 PREFIX = "/v1/lean-or-leave"
 DEMO_PATH = PREFIX + "/demo"
+TWIN_PATH = PREFIX + "/factory-twin"
+PUBLIC_TWIN_PATH = TWIN_PATH + "/public"
 Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True),
@@ -123,6 +127,25 @@ class LeanSummary(_Model):
 
 class LeanProject(LeanSummary):
     document: LeanDocument
+
+
+class TwinSave(_Model):
+    revision: int = Field(strict=True, ge=0, le=2_147_483_646)
+    name: Name = "The Plant"
+    document: LeanDocument
+    label: Name | None = None
+
+
+class TwinSummary(LeanSummary):
+    published_revision: Revision | None
+
+
+class TwinProject(TwinSummary):
+    document: LeanDocument
+
+
+class TwinPublication(_Model):
+    revision: Revision
 
 
 class LeanVersion(_Model):
@@ -236,14 +259,19 @@ def _transaction(request: Request) -> Iterator[Connection]:
 def _owner(request: Request) -> str:
     settings: Settings = request.app.state.settings
     if not settings.clerk_enabled:
-        if settings.app_env == "production" or settings.database_target_environment == "production":
+        if (
+            settings.app_env == "production"
+            or settings.database_target_environment == "production"
+            or request.url.path.startswith(TWIN_PATH)
+        ):
             raise HTTPException(503, "Workspace authentication unavailable")
         return "legacy"
     # Private reads are authenticated by the application middleware. Demo reads
     # only resolve the currently configured owner's published capability.
     owner = settings.clerk_owner_user_id
     if not owner or (
-        request.url.path != DEMO_PATH and getattr(request.state, "clerk_user_id", None) != owner
+        request.url.path not in (DEMO_PATH, PUBLIC_TWIN_PATH)
+        and getattr(request.state, "clerk_user_id", None) != owner
     ):
         raise HTTPException(403, "Owner required")
     return owner
@@ -253,16 +281,31 @@ _p = projects.c
 _v = versions.c
 _identity = (_p.id, _p.work_id, _p.parent_id, _p.kind, _p.demo_digest.is_not(None).label("shared"))
 _summary = (*_identity, _p.name, _p.revision, _p.updated_at)
+_twin_summary = (*_summary, _p.demo["revision"].as_integer().label("published_revision"))
+
+
+def _twin_id(owner: str) -> UUID:
+    # One stable, owner-scoped root. Legacy projects always use random UUID4s.
+    return uuid5(NAMESPACE_URL, f"urn:lean-lab:factory-twin:{owner}")
+
+
+def _twin_marker(project_id: UUID) -> str:
+    # This cannot equal any hex digest accepted by the legacy capability route.
+    return f"factory-twin:{project_id}"
 
 
 def _project(request: Request, project_id: UUID) -> sa.ColumnElement[bool]:
     return sa.and_(_p.id == project_id, _p.owner_id == _owner(request))
 
 
-def _require_revision(conn: Connection, request: Request, project_id: UUID, revision: int) -> None:
-    current = conn.scalar(
-        sa.select(_p.revision).where(_project(request, project_id)).with_for_update()
-    )
+def _legacy_project(request: Request, project_id: UUID) -> sa.ColumnElement[bool]:
+    if project_id == _twin_id(_owner(request)):
+        raise HTTPException(404, "Project not found")
+    return _project(request, project_id)
+
+
+def _require_revision(conn: Connection, where: sa.ColumnElement[bool], revision: int) -> None:
+    current = conn.scalar(sa.select(_p.revision).where(where).with_for_update())
     if current is None:
         raise HTTPException(404, "Project not found")
     if current != revision:
@@ -272,9 +315,10 @@ def _require_revision(conn: Connection, request: Request, project_id: UUID, revi
 @router.get("/projects")
 def list_lean_projects(request: Request) -> list[LeanSummary]:
     with _transaction(request) as conn:
+        owner = _owner(request)
         rows = conn.execute(
             sa.select(*_summary)
-            .where(_p.owner_id == _owner(request))
+            .where(_p.owner_id == owner, _p.id != _twin_id(owner))
             .order_by(_p.updated_at.desc(), _p.id)
         )
         return [LeanSummary.model_validate(row) for row in rows.mappings()]
@@ -287,7 +331,7 @@ def create_lean_project(request: Request, value: LeanCreate) -> LeanProject:
         work_id = project_id
         if value.parent_id is not None:
             parent_work = conn.scalar(
-                sa.select(_p.work_id).where(_project(request, value.parent_id))
+                sa.select(_p.work_id).where(_legacy_project(request, value.parent_id))
             )
             if parent_work is None:
                 raise HTTPException(404, "Parent not found")
@@ -318,7 +362,9 @@ def create_lean_project(request: Request, value: LeanCreate) -> LeanProject:
 def read_lean_project(request: Request, project_id: UUID) -> LeanProject:
     with _transaction(request) as conn:
         row = (
-            conn.execute(sa.select(*_summary, _p.document).where(_project(request, project_id)))
+            conn.execute(
+                sa.select(*_summary, _p.document).where(_legacy_project(request, project_id))
+            )
             .mappings()
             .first()
         )
@@ -330,7 +376,8 @@ def read_lean_project(request: Request, project_id: UUID) -> LeanProject:
 @router.put("/projects/{project_id}")
 def save_lean_project(request: Request, project_id: UUID, value: LeanSave) -> LeanSummary:
     with _transaction(request) as conn:
-        _require_revision(conn, request, project_id, value.revision)
+        where = _legacy_project(request, project_id)
+        _require_revision(conn, where, value.revision)
         contents = dict(
             revision=value.revision + 1,
             name=value.name,
@@ -340,7 +387,7 @@ def save_lean_project(request: Request, project_id: UUID, value: LeanSave) -> Le
         row = (
             conn.execute(
                 sa.update(projects)
-                .where(_project(request, project_id))
+                .where(where)
                 .values(**contents, updated_at=now)
                 .returning(*_summary)
             )
@@ -395,11 +442,12 @@ def _digest(token: str) -> str:
 @router.post("/projects/{project_id}/share")
 def publish_lean_demo(request: Request, project_id: UUID, value: LeanPublish) -> LeanToken:
     with _transaction(request) as conn:
-        _require_revision(conn, request, project_id, value.revision)
+        where = _legacy_project(request, project_id)
+        _require_revision(conn, where, value.revision)
         token = secrets.token_urlsafe(32)
         conn.execute(
             sa.update(projects)
-            .where(_project(request, project_id))
+            .where(where)
             .values(demo_digest=_digest(token), demo=value.demo.model_dump(exclude_none=True))
         )
         return LeanToken(token=token)
@@ -410,7 +458,7 @@ def revoke_lean_demo(request: Request, project_id: UUID) -> None:
     with _transaction(request) as conn:
         row = conn.scalar(
             sa.update(projects)
-            .where(_project(request, project_id))
+            .where(_legacy_project(request, project_id))
             .values(demo_digest=None, demo=sa.null())
             .returning(_p.id)
         )
@@ -429,3 +477,142 @@ def read_lean_demo(request: Request, value: LeanToken) -> LeanDemo:
         if projection is None:
             raise HTTPException(404, "Demo not found")
         return LeanDemo.model_validate(projection)
+
+
+@router.get("/factory-twin", response_model_exclude_unset=True)
+def read_twin(request: Request) -> TwinProject:
+    with _transaction(request) as conn:
+        project_id = _twin_id(_owner(request))
+        row = (
+            conn.execute(
+                sa.select(*_twin_summary, _p.document).where(_project(request, project_id))
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise HTTPException(404, "Draft not found")
+        return TwinProject.model_validate(row)
+
+
+@router.put("/factory-twin")
+def save_twin(request: Request, value: TwinSave) -> TwinSummary:
+    """Save a private revision. Only revision zero can create the first draft."""
+    with _transaction(request) as conn:
+        owner = _owner(request)
+        project_id = _twin_id(owner)
+        now = datetime.now(UTC)
+        first = value.revision == 0
+        contents = dict(
+            revision=value.revision + 1,
+            name="The Plant" if first else value.name,
+            document=value.document.model_dump(exclude_unset=True),
+        )
+        if first:
+            # Conflict handling also covers two simultaneous first saves.
+            row = (
+                conn.execute(
+                    insert(projects)
+                    .values(
+                        **contents,
+                        id=project_id,
+                        work_id=project_id,
+                        owner_id=owner,
+                        kind="work",
+                        updated_at=now,
+                    )
+                    .on_conflict_do_nothing(index_elements=[_p.id])
+                    .returning(*_twin_summary)
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise HTTPException(409, "Draft already exists. Reload before saving.")
+        else:
+            where = _project(request, project_id)
+            _require_revision(conn, where, value.revision)
+            row = (
+                conn.execute(
+                    sa.update(projects)
+                    .where(where)
+                    .values(**contents, updated_at=now)
+                    .returning(*_twin_summary)
+                )
+                .mappings()
+                .one()
+            )
+        label = "Initial draft" if first else value.label
+        if label:
+            conn.execute(
+                sa.insert(versions).values(
+                    **contents, project_id=project_id, label=label, created_at=now
+                )
+            )
+        return TwinSummary.model_validate(row)
+
+
+def _project_twin(raw: Any) -> LeanDocument:
+    # Validate anonymous operator IDs before projection, including on reads of
+    # stored snapshots. Never send new private extension fields to a visitor.
+    document = LeanDocument.model_validate(raw)
+    projected = public_twin(document.model_dump(exclude_unset=True))
+    return LeanDocument.model_validate(projected)
+
+
+@router.post("/factory-twin/publish")
+def publish_twin(request: Request, value: TwinPublication) -> TwinPublication:
+    """Publish exactly the saved revision. A later draft save cannot change it."""
+    with _transaction(request) as conn:
+        project_id = _twin_id(_owner(request))
+        where = _project(request, project_id)
+        _require_revision(conn, where, value.revision)
+        row = conn.execute(sa.select(_p.name, _p.document).where(where)).one()
+        try:
+            projection = _project_twin(row.document)
+        except ValueError:
+            raise HTTPException(422, "Invalid Factory Twin data") from None
+        # A manual checkpoint for this revision has priority. Republishing
+        # cannot change a checkpoint, even its label or creation time.
+        conn.execute(
+            insert(versions)
+            .values(
+                project_id=project_id,
+                revision=value.revision,
+                name=row.name,
+                label="Published",
+                created_at=datetime.now(UTC),
+                document=row.document,
+            )
+            .on_conflict_do_nothing(index_elements=[_v.project_id, _v.revision])
+        )
+        conn.execute(
+            sa.update(projects)
+            .where(where)
+            .values(
+                demo_digest=_twin_marker(project_id),
+                demo={
+                    "revision": value.revision,
+                    "document": projection.model_dump(exclude_unset=True),
+                },
+            )
+        )
+        return value
+
+
+@router.get("/factory-twin/public", response_model_exclude_unset=True)
+def read_public_twin(request: Request) -> LeanDocument:
+    """Service-only read of the current public copy. Never falls back to a draft."""
+    with _transaction(request) as conn:
+        project_id = _twin_id(_owner(request))
+        projection = conn.scalar(
+            sa.select(_p.demo["document"]).where(
+                _project(request, project_id), _p.demo_digest == _twin_marker(project_id)
+            )
+        )
+        if projection is None:
+            raise HTTPException(404, "Factory Twin not published")
+        try:
+            return _project_twin(projection)
+        except ValueError:
+            raise HTTPException(503, "Published copy unavailable") from None

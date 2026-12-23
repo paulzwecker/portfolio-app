@@ -45,7 +45,7 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
         : {
             routes: [],
             deliveries: [],
-            issues: ["Lege zuerst ein Produkt mit Mischer und Film Line an."],
+            issues: ["First add a product with a mixer and a film line."],
           },
     [source, product],
   );
@@ -60,20 +60,20 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
       <div className="bsim-body">
         {demo && (
           <div className="bsim-note">
-            Beispielansicht · Dein Werk bleibt unverändert.
-            <button onClick={toggle}>Zurück zum Werk</button>
+            Example view · Your plant stays unchanged.
+            <button onClick={toggle}>Back to plant</button>
           </div>
         )}
         <header className="bsim-head">
           <div>
-            <small>{source.name} · Einzelbatch</small>
+            <small>{source.name} · Single batch</small>
             <h2>Simulation</h2>
           </div>
           {product && (
             <label>
-              Produkt
+              Product
               <select
-                aria-label="Produkt simulieren"
+                aria-label="Simulate product"
                 value={product.id}
                 onChange={(e) => {
                   chooseProduct(e.target.value);
@@ -90,9 +90,9 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
           )}
           {route && (
             <label>
-              Arbeitsgang und Route
+              Operation and route
               <select
-                aria-label="Arbeitsgang und Route"
+                aria-label="Operation and route"
                 value={route.id}
                 onChange={(e) => chooseRoute(e.target.value)}
               >
@@ -120,23 +120,23 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
         ) : deliveries.length ? (
           <div className="bsim-panel bsim-empty">
             <PackageOpen size={25} />
-            <h3>Direktverkauf in der Werkswoche</h3>
+            <h3>Direct sales in the production week</h3>
             <p>
-              Dieses Harz geht nach der Laborfreigabe vom Freezer in den
-              Versand. Wähle in der Werkswoche unter „Aufträge“ eine Charge des
-              Produkts, um den Weg bis zur Übergabe zu verfolgen.
+              Once the lab releases this resin, it goes from the freezer to
+              shipping. In the production week, select a batch under “Orders” to
+              trace its route to handoff.
             </p>
           </div>
         ) : (
           <div className="bsim-panel bsim-empty">
             <TriangleAlert size={25} />
-            <h3>Keine ausführbare Route</h3>
+            <h3>No runnable route</h3>
             <p>
-              Für den ersten Lauf braucht das Harz einen durchgehenden
-              Materialfluss vom Mischer über Abholplatz und Freezer{" "}
+              The first run needs a continuous resin flow from the mixer through
+              pickup and the freezer{" "}
               {product?.shippingId
-                ? "in den Versand."
-                : "über die Auftaufläche zur Film Line."}
+                ? "to shipping."
+                : "through the thawing area to the film line."}
             </p>
             <ul>
               {issues.slice(0, 6).map((issue) => (
@@ -145,11 +145,11 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
             </ul>
             {!demo && (
               <button onClick={() => onProcess(product?.id)}>
-                Prozesse öffnen <ArrowRight size={16} />
+                Open processes <ArrowRight size={16} />
               </button>
             )}
             <button onClick={toggle}>
-              {demo ? "Zurück zum Werk" : "Beispiel Comet testen"}
+              {demo ? "Back to plant" : "Try the Comet example"}
             </button>
           </div>
         )}
@@ -160,10 +160,10 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
 
 type Visit = { route: BatchRoute; onLocate?: Props["onLocate"] };
 const status = {
-  complete: "Abgeschlossen",
-  rejected: "Gesperrt",
-  blocked: "Blockiert",
-  expired: "Outtime überschritten",
+  complete: "Complete",
+  rejected: "On hold",
+  blocked: "Blocked",
+  expired: "Outtime exceeded",
 };
 const stamp = (t?: number) => (t === undefined ? "–" : clock(t));
 const mins = (v: number) => qty(Math.round(v * 100) / 100) + " min";
@@ -200,18 +200,18 @@ function Experiment({ route, onLocate }: Visit) {
       ? needed
       : Math.min(1_000_000, standard.slots + 1);
   const presets: [string, Partial<BatchOptions>][] = [
-    ["Werkstandard", {}],
-    [capacity + (capacity === 1 ? " Platz" : " Plätze"), { slots: capacity }],
-    ["Ganzes Los", { split: false }],
+    ["Plant default", {}],
+    [capacity + (capacity === 1 ? " slot" : " slots"), { slots: capacity }],
+    ["Whole lot", { split: false }],
     ...(route.sample
-      ? [["Labor +21 h", { labWait: 1260 }] as [string, Partial<BatchOptions>]]
+      ? [["Lab +21 h", { labWait: 1260 }] as [string, Partial<BatchOptions>]]
       : []),
   ];
   const key = JSON.stringify(opt);
   const pack = opt.packaging;
   return (
     <>
-      <div className="bsim-quick" role="group" aria-label="Versuch auswählen">
+      <div className="bsim-quick" role="group" aria-label="Choose experiment">
         {presets.map(([label, params]) => (
           <button
             key={label}
@@ -226,32 +226,32 @@ function Experiment({ route, onLocate }: Visit) {
         <aside className="bsim-panel bsim-options">
           <h3>
             <PackageOpen size={18} />
-            Abfüllung <span>{qty(route.kg)} kg</span>
+            Filling <span>{qty(route.kg)} kg</span>
           </h3>
           <div className="bsim-kinds">
             <button
               aria-pressed={!pack}
               onClick={() => change({ packaging: undefined })}
             >
-              Einzeln
+              Individual
             </button>
             <button
               aria-pressed={pack?.kind === "drums"}
               onClick={() => change({ packaging: drums })}
             >
-              Fässer
+              Drums
             </button>
             <button
               aria-pressed={pack?.kind === "moulds"}
               onClick={() => change({ packaging: moulds })}
             >
-              Gussformen
+              Moulds
             </button>
           </div>
           {pack?.kind === "drums" && (
             <div className="bsim-pair">
               <Field
-                label="Je Fass"
+                label="Per drum"
                 unit="kg"
                 value={pack.kgPerDrum}
                 min={0.01}
@@ -261,7 +261,7 @@ function Experiment({ route, onLocate }: Visit) {
                 }
               />
               <Field
-                label="Fässer je Palette"
+                label="Drums per pallet"
                 integer
                 value={pack.drumsPerPallet}
                 min={1}
@@ -274,7 +274,7 @@ function Experiment({ route, onLocate }: Visit) {
           )}
           {pack?.kind === "moulds" && (
             <Field
-              label="Netto je Kiste"
+              label="Net per crate"
               unit="kg"
               value={pack.kgPerBox}
               min={0.01}
@@ -301,12 +301,12 @@ function Experiment({ route, onLocate }: Visit) {
           >
             <summary>
               <SlidersHorizontal size={16} />
-              Versuchsparameter <ChevronDown size={16} />
+              Experiment settings <ChevronDown size={16} />
             </summary>
             <section>
               <div className="bsim-pair">
                 <Field
-                  label={route.outbound.name + " · Plätze"}
+                  label={route.outbound.name + " · slots"}
                   value={opt.slots}
                   min={Math.max(1, occupied)}
                   max={1_000_000}
@@ -314,7 +314,7 @@ function Experiment({ route, onLocate }: Visit) {
                   save={(slots) => change({ slots })}
                 />
                 <Field
-                  label="Rückfahrt"
+                  label="Return trip"
                   unit="min"
                   value={opt.returnMinutes}
                   min={0}
@@ -328,7 +328,7 @@ function Experiment({ route, onLocate }: Visit) {
                   checked={opt.split}
                   onChange={(e) => change({ split: e.target.checked })}
                 />
-                Teilabholung erlauben
+                Allow partial pickup
               </label>
               <label>
                 <input
@@ -338,11 +338,11 @@ function Experiment({ route, onLocate }: Visit) {
                     change({ vehicleSlots: e.target.checked ? 2 : undefined })
                   }
                 />
-                Abholfahrzeug begrenzen
+                Limit pickup vehicle capacity
               </label>
               {opt.vehicleSlots !== undefined && (
                 <Field
-                  label="Plätze am Fahrzeug"
+                  label="Vehicle slots"
                   min={1}
                   max={1_000_000}
                   integer
@@ -351,7 +351,7 @@ function Experiment({ route, onLocate }: Visit) {
                 />
               )}
               <Field
-                label="Verweildauer im Freezer"
+                label="Time in freezer"
                 unit="min"
                 value={opt.coldMinutes}
                 min={0}
@@ -361,7 +361,7 @@ function Experiment({ route, onLocate }: Visit) {
               {route.sample && (
                 <>
                   <Field
-                    label="Wartezeit je Messung"
+                    label="Wait per test"
                     unit="min"
                     value={opt.labWait}
                     min={0}
@@ -376,10 +376,10 @@ function Experiment({ route, onLocate }: Visit) {
                         change({ earlyPlanning: e.target.checked })
                       }
                     />
-                    Prüfung ab Meldung einplanen
+                    Schedule test on notification
                   </label>
                   <label className="bsim-verdict">
-                    Laborbefund
+                    Lab result
                     <select
                       value={opt.verdict}
                       onChange={(e) =>
@@ -388,9 +388,9 @@ function Experiment({ route, onLocate }: Visit) {
                         })
                       }
                     >
-                      <option value="pass">Freigabe</option>
-                      <option value="repeat">Nachprobe, dann frei</option>
-                      <option value="reject">Los sperren</option>
+                      <option value="pass">Release</option>
+                      <option value="repeat">Resample, then release</option>
+                      <option value="reject">Hold lot</option>
                     </select>
                   </label>
                 </>
@@ -398,8 +398,8 @@ function Experiment({ route, onLocate }: Visit) {
             </section>
           </details>
           <p className="bsim-hint">
-            Änderungen gelten nur für diesen Versuch. Die Abfüllung dauerhaft im
-            Mischrezept unter „Anlagen“ festlegen.
+            Changes apply only to this experiment. Set the default filling
+            method in the mixing recipe under “Equipment”.
           </p>
         </aside>
         <div className="bsim-right">
@@ -439,7 +439,7 @@ function Slots({
         {Math.max(free, count) > 16 ? "…" : null}
       </div>
       <span>
-        {name} · {qty(count)} benötigt · {qty(free)} frei
+        {name} · {qty(count)} required · {qty(free)} free
       </span>
     </div>
   );
@@ -449,9 +449,9 @@ function insight(route: BatchRoute, opt: BatchOptions, run: BatchResult) {
   if (run.status !== "complete") return run.reason;
   if (run.labHold > 0)
     return (
-      "Die Laborfreigabe bestimmt den Start. Das Harz wartet " +
+      "Lab release determines the start. The resin waits " +
       duration(run.labHold) +
-      " an " +
+      " at " +
       route.film.name +
       "."
     );
@@ -463,36 +463,36 @@ function insight(route: BatchRoute, opt: BatchOptions, run: BatchResult) {
       opt.vehicleSlots <= opt.slots - (route.outbound.place?.occupied ?? 0)
     ) {
       return (
-        "Das Fahrzeug begrenzt die Abholung auf " +
+        "Vehicle capacity limits pickup to " +
         opt.vehicleSlots +
-        (opt.vehicleSlots === 1 ? " Platz" : " Plätze") +
-        " je Fahrt. Mehr Fläche allein verkürzt den Transport hier nicht."
+        (opt.vehicleSlots === 1 ? " slot" : " slots") +
+        " per trip. Extra floor space alone will not shorten transport time here."
       );
     }
     const alt = simulateBatch(route, { ...opt, slots });
     if (alt.status === "complete") {
       const gain = run.filmStart! - alt.filmStart!;
       return (
-        "Mit " +
+        "With " +
         slots +
-        " Plätzen an " +
+        " slots at " +
         route.outbound.name +
         (alt.trips === 1
-          ? " reicht eine Fahrt. "
-          : " sind " + alt.trips + " Fahrten nötig. ") +
+          ? " one trip is enough. "
+          : " are " + alt.trips + " trips needed. ") +
         (gain > 0
-          ? route.film.name + " könnte " + mins(gain) + " früher starten."
-          : "Der Filmstart bleibt gleich.")
+          ? route.film.name + " could start " + mins(gain) + " earlier."
+          : "Film production starts at the same time.")
       );
     }
   }
   return (
-    "Das gesamte Los passt auf eine Fahrt. " +
+    "The whole lot fits in one trip. " +
     (run.labEnd !== undefined && run.ready! > run.labEnd
-      ? "Das Labor ist " +
+      ? "The lab finishes " +
         duration(run.ready! - run.labEnd) +
-        " vor dem Material fertig."
-      : "Der Materialweg bestimmt den Filmstart.")
+        " before the material is ready."
+      : "The material route determines when film production starts.")
   );
 }
 
@@ -516,33 +516,33 @@ function Outcome({
     delta === undefined
       ? ""
       : delta === 0
-        ? "Wie im Werkstandard"
-        : mins(Math.abs(delta)) + (delta < 0 ? " früher" : " später");
+        ? "Same as plant default"
+        : mins(Math.abs(delta)) + (delta < 0 ? " earlier" : " later");
   return (
-    <section className="bsim-result" aria-label="Ergebnis" aria-live="polite">
+    <section className="bsim-result" aria-label="Result" aria-live="polite">
       <div className="bsim-stats">
         <div>
           <small>
             {done
-              ? "Filmstart · " + route.film.name
-              : "Stopp · " + clock(run.end)}
+              ? "Film start · " + route.film.name
+              : "Stop · " + clock(run.end)}
           </small>
           <b>{done ? stamp(run.filmStart) : status[run.status]}</b>
           <span>
-            {done ? diff || "Standard nicht ausführbar" : "Kein fertiger Film"}
-            {done && !!delta && <> · Basis {stamp(base.filmStart)}</>}
+            {done ? diff || "Cannot run plant default" : "No finished film"}
+            {done && !!delta && <> · Baseline {stamp(base.filmStart)}</>}
           </span>
         </div>
         <div>
-          <small>Abholfahrten</small>
+          <small>Pickup trips</small>
           <b>{run.trips}</b>
-          <span>{duration(run.pickupWait)} Wartezeit</span>
+          <span>{duration(run.pickupWait)} Waiting time</span>
         </div>
         <div>
-          <small>{done ? "Rest-Outtime bei Start" : "Ende des Laufs"}</small>
+          <small>{done ? "Outtime left at start" : "End of run"}</small>
           <b>{done ? duration(run.remainingAtStart!) : clock(run.end)}</b>
           <span>
-            {done ? "von " + duration(run.limit) : "nach " + duration(run.end)}
+            {done ? "of " + duration(run.limit) : "after " + duration(run.end)}
           </span>
         </div>
       </div>
@@ -567,47 +567,49 @@ function Details({ route: r, run, onLocate }: Visit & { run: BatchResult }) {
     <details className="bsim-panel bsim-model">
       <summary>
         <FlaskConical size={17} />
-        Modellannahmen und Mengenbilanz <ChevronDown size={16} />
+        Model assumptions and material balance <ChevronDown size={16} />
       </summary>
       <p>
         <b>
           {r.material.name} · {qty(r.kg)} kg
         </b>{" "}
-        aus „{r.mixRecipe.name}“. {qty(run.usedKg)} kg für „{r.filmRecipe.name}“
-        entnommen. {qty(run.remainingKg)} kg verbleiben im Los
-        {run.usedKg > 0 ? " und bleiben an " + r.film.name + " gebunden" : ""}.
+        from “{r.mixRecipe.name}“. {qty(run.usedKg)} kg for “{r.filmRecipe.name}
+        ” consumed. {qty(run.remainingKg)} kg remain in the lot
+        {run.usedKg > 0
+          ? " and are reserved for " + r.film.name + " reserved"
+          : ""}
+        .
       </p>
       <p>
-        Start Montag um 06:00. Nach allen Mischerphasen einschließlich Reinigung
-        beginnt die Outtime. Es zählt das am längsten ungekühlte Gebinde.
-        Während der Lagerung im Freezer pausiert die Uhr.
+        The run starts Monday at 06:00. Outtime starts after all mixing phases,
+        including cleaning. The container with the longest time outside cold
+        storage sets the limit. The clock pauses in the freezer.
       </p>
       <p>
-        Eine Palette, Kiste oder ein einzelnes Standardgebinde belegt einen
-        Platz. Die freien Abholplätze und das optionale Fahrzeuglimit bestimmen
-        die Ladung auf dem Weg zum Freezer. Von dort fährt das gesamte Los
-        gemeinsam zur Auftaufläche. Der Mischer bleibt bis zur letzten Abfahrt
-        belegt. Freezer ({r.freezer.capacity} Plätze) und Auftaufläche (
-        {r.thaw.capacity}) müssen das ganze Los aufnehmen können.
+        One pallet, crate or standard container occupies one slot. Free pickup
+        slots and any vehicle limit determine the load on the way to the
+        freezer. From there, the whole lot moves to the thawing area together.
+        The mixer stays occupied until the last departure. Both the freezer (
+        {r.freezer.capacity} slots) and the thawing area ({r.thaw.capacity})
+        must fit the whole lot.
       </p>
       <p>
-        Übergabe {duration(r.unload)} · Einlagern {duration(r.inbound)} ·
-        Auslagern {duration(r.outboundMinutes)} · Auftauen{" "}
-        {duration(r.material.thaw * 60)} · Aufwärmen{" "}
-        {duration(r.material.warm * 60)} · Bereitstellen {duration(r.feed)}.
-        Ohne Zeitangabe gelten für Ein- und Auslagern je 60 Minuten, sonst 0
-        Minuten.
+        Handoff {duration(r.unload)} · Put away {duration(r.inbound)} · Retrieve{" "}
+        {duration(r.outboundMinutes)} · Thaw {duration(r.material.thaw * 60)} ·
+        Preheat {duration(r.material.warm * 60)} · Stage material{" "}
+        {duration(r.feed)}. Where times are missing, storage and retrieval each
+        take 60 minutes. Other missing times default to zero.
       </p>
       <p>
         {r.sample
-          ? "Bei Übergabe bleibt eine Rückstellprobe am Mischer. Probenvorbereitung und mögliche Nachprobe laufen parallel zum Materialweg. Erst ein positiver Befund erlaubt den Filmstart."
-          : "Kein Prüfplan am Mischschritt hinterlegt. Der Lauf benötigt keine Laborfreigabe."}
+          ? "At handoff, a retained sample stays at the mixer. Sample preparation and any retest run alongside the material route. Film production starts only after a passing result."
+          : "The mixing step has no test plan. This run requires no lab release."}
       </p>
       <p>
-        Ein Batch bis zum Ende des ersten Filmauftrags. Weitere Materialien,
-        Personal und Anlagen sind verfügbar. Abfüllzeiten stammen allein aus den
-        Rezeptphasen. Keine konkurrierenden Lose, Schichtwechsel, Zufallsfehler
-        oder Jahresprognosen.
+        This models one batch through the first film order. It assumes other
+        materials, staff and equipment are available. Only recipe phases
+        contribute filling time. It excludes competing lots, shift changes,
+        random failures and annual forecasts.
       </p>
       {onLocate && (
         <div>
@@ -636,20 +638,19 @@ function PackagingTable({
     <details className="bsim-panel bsim-compare">
       <summary>
         <Boxes size={17} />
-        Abfüllungen vergleichen <ChevronDown size={16} />
+        Compare filling methods <ChevronDown size={16} />
       </summary>
       <p>
-        Alle drei Läufe verwenden dieselben Transportzeiten, Stellplätze und
-        Laborbedingungen. Nur die Verpackung ändert sich. Die Schnellwahl oben
-        setzt die Eingaben zurück.
+        All three runs use the same transport times, slots and lab conditions.
+        Only packaging changes. The presets above reset the inputs.
       </p>
       <table>
         <thead>
           <tr>
-            <th>Abfüllung</th>
-            <th>Plätze</th>
-            <th>Fahrten</th>
-            <th>Filmstart</th>
+            <th>Filling</th>
+            <th>slots</th>
+            <th>Trips</th>
+            <th>Film production starts</th>
           </tr>
         </thead>
         <tbody>
@@ -663,16 +664,16 @@ function PackagingTable({
                 <th scope="row">
                   {packaging
                     ? r.packing.summary
-                    : route.material.container + " · einzeln"}
+                    : route.material.container + " · individual"}
                   <small>
                     {packaging?.kind === "drums"
                       ? qty(packaging.kgPerDrum) +
-                        " kg/Fass · " +
+                        " kg/drum · " +
                         packaging.drumsPerPallet +
-                        " je Palette"
+                        " per pallet"
                       : packaging?.kind === "moulds"
-                        ? qty(packaging.kgPerBox) + " kg/Kiste"
-                        : qty(route.material.quantity) + " kg/Gebinde"}
+                        ? qty(packaging.kgPerBox) + " kg/crate"
+                        : qty(route.material.quantity) + " kg/container"}
                   </small>
                 </th>
                 <td>{qty(r.packing.slots)}</td>

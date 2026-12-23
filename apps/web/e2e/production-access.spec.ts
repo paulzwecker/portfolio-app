@@ -208,7 +208,7 @@ test("the public landing page and its assets open without credentials", async ({
   for (const route of [
     "/portfolio/visitor",
     "/lf-detail",
-    "/lean-or-leave",
+    "/lean-lab",
     "/plants",
   ]) {
     expect(hub).toContain('href="' + route + '"');
@@ -220,7 +220,10 @@ test("the public landing page and its assets open without credentials", async ({
   expect(detailing.status).toBe(200);
   const factory = await fetch(new URL("/lean-or-leave", baseURL));
   expect(factory.status).toBe(200);
-  expect(await factory.text()).toContain('href="/lean-or-leave/spiel"');
+  expect(new URL(factory.url).pathname).toBe("/lean-lab");
+  const lab = await factory.text();
+  expect(lab).toContain("Factory Twin");
+  expect(lab).toContain("Lean or Leave");
   expect(hub).not.toContain("stud-finder");
   for (const path of ["/stud-finder", "/stud-finder/feature"]) {
     const retired = await fetch(new URL(path, baseURL), { redirect: "manual" });
@@ -251,6 +254,8 @@ test("production access rejects absent and incorrect credentials on pages and pr
     "/portfolio/research",
     "/portfolio?portfolio=selected",
     "/lean-or-leave/spiel",
+    "/lean-lab/lean-or-leave",
+    "/api/lean-or-leave/factory-twin",
     "/?portfolio=selected",
     "/landing/unlisted.json",
     "/api/health",
@@ -525,9 +530,10 @@ test("public link previews work without JavaScript, cookies or workspace credent
     ["/portfolio", "portfolio", "Portfolio Research"],
     ["/portfolio/visitor", "portfolio", "Portfolio Research"],
     ["/lf-detail", "lf-detail", "LF Detail"],
-    ["/lean-or-leave", "lean-or-leave", "Lean or Leave"],
-    ["/lean-or-leave/beispiel", "lean-or-leave", "Lean or Leave"],
-    ["/lean-or-leave/demo", "lean-or-leave", "Lean or Leave"],
+    ["/lean-lab", "lean-or-leave", "Lean Lab"],
+    ["/lean-lab/factory-twin", "lean-or-leave", "Factory Twin"],
+    ["/lean-lab/factory-twin/plant", "lean-or-leave", "Factory Twin"],
+    ["/lean-or-leave/demo", "lean-or-leave", "Factory Twin"],
   ];
   const checked = new Set<string>();
   for (const [path, id, title] of routes) {

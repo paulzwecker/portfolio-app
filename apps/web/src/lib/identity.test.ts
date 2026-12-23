@@ -89,7 +89,7 @@ describe("Clerk activation", () => {
     expect((await visitWithoutPassword("/sign-in")).status).toBe(200);
     for (const path of [
       "/plants",
-      "/lean-or-leave/spiel",
+      "/lean-lab/lean-or-leave",
       "/portfolio/overview",
       "/api/research/portfolios",
     ]) {
@@ -198,7 +198,7 @@ describe("Clerk activation", () => {
       "/sign-in/factor-one",
       "/sign-up/verify-email-address",
       "/portfolio",
-      "/lean-or-leave",
+      "/lean-lab",
       "/lf-detail",
     ]) {
       expect((await visit(path)).status).toBe(200);
@@ -242,11 +242,19 @@ describe("Clerk activation", () => {
   });
 
   it("only opens the example builder to visitors and other signed-in users", async () => {
-    const example = "/lean-or-leave/beispiel";
+    const example = "/lean-lab/factory-twin/plant";
     for (const userId of [null, "user_member", "user_owner"]) {
       auth.mockResolvedValue({ ...owner, userId });
       expect((await visit(example)).status).toBe(200);
+      expect(
+        (await visit("/api/lean-or-leave/factory-twin/public")).status,
+      ).toBe(200);
       if (userId === "user_owner") continue;
+      for (const route of [
+        "/api/lean-or-leave/factory-twin",
+        "/api/lean-or-leave/factory-twin/publish",
+      ])
+        expect((await visit(route, "POST")).status).toBe(userId ? 403 : 401);
       expect((await visit(example + "/private")).status).toBe(307);
       expect((await visit("/lean-or-leave/site-builder")).status).toBe(307);
       expect((await visit(example, "POST")).status).toBe(userId ? 403 : 401);
@@ -574,7 +582,7 @@ describe("Clerk activation", () => {
     for (const path of [
       "/plants",
       "/portfolio/overview",
-      "/lean-or-leave/spiel",
+      "/lean-lab/lean-or-leave",
       "/?portfolio=one",
     ]) {
       expect((await visit(path)).headers.get("location")).toBe(
@@ -649,7 +657,7 @@ describe("Clerk activation", () => {
     auth.mockResolvedValue(owner);
     for (const path of [
       "/portfolio/overview",
-      "/lean-or-leave/spiel",
+      "/lean-lab/lean-or-leave",
       "/plants",
     ])
       expect((await visit(path)).headers.get("x-middleware-next")).toBe("1");

@@ -53,11 +53,11 @@ export function changeoverRows(rules: Changeover[], people: number) {
 }
 
 export const eventLabels = {
-  setup: "Rüsten",
-  cleaning: "Reinigen",
-  film: "Filmwechsel",
-  paper: "Papierwechsel",
-  fibre: "Faserwechsel",
+  setup: "Setup",
+  cleaning: "Cleaning",
+  film: "Film change",
+  paper: "Paper change",
+  fibre: "Fibre change",
 };
 export type Activity = keyof typeof eventLabels;
 export type RollEvent = Exclude<Activity, "setup" | "cleaning">;

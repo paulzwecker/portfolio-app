@@ -55,7 +55,7 @@ export function clock(minute: number) {
     .join(":");
   return (
     (day >= 7 ? "W" + (1 + Math.floor(day / 7)) + " " : "") +
-    ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][day % 7] +
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day % 7] +
     " " +
     time
   );
@@ -64,7 +64,7 @@ export function duration(minutes: number) {
   const n = Math.round(minutes * 100) / 100;
   const h = Math.floor(n / 60),
     m = Math.round((n - h * 60) * 100) / 100;
-  return [h ? h + " h" : "", m || !h ? m.toLocaleString("de-DE") + " min" : ""]
+  return [h ? h + " h" : "", m || !h ? m.toLocaleString("en-GB") + " min" : ""]
     .filter(Boolean)
     .join(" ");
 }
@@ -107,26 +107,25 @@ function scheduleLab(
       "lab",
       time,
       s.sampling,
-      i ? "Nachprobe" : "Probenahme",
-      s.people +
-        " Personen an " +
-        route.mixer.name +
-        " · Rückstellprobe bearbeiten",
+      i ? "Resample" : "Sampling",
+      route.mixer.name +
+        " · Operators handling the retained sample · " +
+        s.people,
       "test",
     );
     const delivered = add(
       "lab",
       taken,
       s.transport,
-      "Probentransport",
-      "Zum Labor „" + label + "“",
+      "Sample transport",
+      "To lab “" + label + "”",
       "test",
     );
     const notified = add(
       "lab",
       taken,
       s.notification,
-      "Probenmeldung",
+      "Sample notification",
       s.recipients + " · " + s.channel,
       "test",
     );
@@ -134,10 +133,10 @@ function scheduleLab(
       "lab",
       opt.earlyPlanning ? notified : Math.max(delivered, notified),
       s.scheduling,
-      "Prüfung einplanen",
+      "Schedule test",
       opt.earlyPlanning
-        ? "Planung ab Eingang der Meldung."
-        : "Planung nach Eingang von Probe und Meldung.",
+        ? "Schedule when the notification arrives."
+        : "Schedule when both the sample and notification arrive.",
       "test",
     );
     let available = Math.max(delivered, planned);
@@ -146,30 +145,33 @@ function scheduleLab(
         "lab",
         available,
         opt.labWait,
-        "Prüfplatz belegt",
-        "Zusätzliche Wartezeit je Messung in " + label + ".",
+        "Test station busy",
+        "Additional wait per test in " + label + ".",
         "wait",
       );
     const measured = add(
       "lab",
       available,
       s.measurement,
-      "Messung",
+      "Measurement",
       label,
       "test",
     );
     const reply =
       opt.verdict === "reject"
-        ? "Gesperrt"
+        ? "On hold"
         : opt.verdict === "repeat" && !i
-          ? "Nachprobe nötig"
-          : "Freigabe";
+          ? "Resample needed"
+          : "Release";
     time = add(
       "lab",
       measured,
       s.feedback,
       reply,
-      "Befund an " + route.mixer.name + " · " + (s.feedbackChannel ?? "analog"),
+      "Result sent to " +
+        route.mixer.name +
+        " · " +
+        (s.feedbackChannel ?? "analog"),
       "test",
     );
   }
@@ -237,7 +239,7 @@ export function simulateBatch(
       stops.push({
         status: "rejected",
         at: result.labEnd,
-        reason: "Laborbefund negativ. Das gesamte Los bleibt gesperrt.",
+        reason: "The lab test failed. The entire lot stays on hold.",
         lane: "lab",
       });
     }
@@ -246,8 +248,7 @@ export function simulateBatch(
       stops.push({
         status: "expired",
         at: expiry,
-        reason:
-          "Outtime aufgebraucht. Das Los darf nicht weiterverarbeitet werden.",
+        reason: "Outtime expired. The lot cannot continue to the next step.",
         lane:
           events.find(
             (e) =>
@@ -274,7 +275,7 @@ export function simulateBatch(
             : {
                 ...e,
                 end: first.at,
-                detail: e.detail + " · vorzeitig beendet",
+                detail: e.detail + " · ended early",
               },
         );
       result.events.push({
@@ -282,7 +283,7 @@ export function simulateBatch(
         start: first.at,
         end: first.at,
         kind: "stop",
-        name: "Stopp",
+        name: "Stop",
         detail: first.reason,
       });
       for (const field of [
@@ -339,7 +340,7 @@ export function simulateBatch(
     return finish(
       "blocked",
       batchEnd,
-      "Kapazität, Zeiten, Gebinde oder Outtime prüfen.",
+      "Check capacity, times, containers and outtime.",
       "pickup",
     );
   }
@@ -349,14 +350,14 @@ export function simulateBatch(
         "blocked",
         batchEnd,
         !route.lab
-          ? "Das Ziellabor fehlt."
-          : "Die Probenahme benötigt " +
+          ? "Missing destination lab."
+          : "Sampling requires " +
               route.sample.people +
-              " Personen. An " +
+              " people. Staffing at " +
               mixer.name +
-              " sind " +
+              " · " +
               mixer.crew +
-              " eingeplant.",
+              ".",
         "lab",
       );
     }
@@ -368,14 +369,14 @@ export function simulateBatch(
       "blocked",
       batchEnd,
       outbound.name +
-        " hat " +
+        " has " +
         Math.max(0, free) +
-        " freie Plätze. Das Los benötigt " +
+        " free slots. The lot requires " +
         required +
         ". " +
         (free > 0
-          ? "Teilabholung erlauben oder Kapazität erhöhen."
-          : "Zuerst einen Platz freigeben."),
+          ? "Allow partial pickup or increase capacity."
+          : "Free up a slot first."),
       "pickup",
     );
   }
@@ -384,9 +385,8 @@ export function simulateBatch(
       "blocked",
       batchEnd,
       freezer.name +
-        " benötigt Platz für das ganze Los. Es fehlen " +
-        (required - freezer.capacity) +
-        " Plätze.",
+        " needs space for the whole lot. Additional slots required · " +
+        (required - freezer.capacity),
       "freezer",
     );
   }
@@ -395,11 +395,11 @@ export function simulateBatch(
     return finish(
       "blocked",
       batchEnd,
-      "Das Fahrzeug kann nur " +
+      "The vehicle can carry only " +
         perTrip +
-        " von " +
+        " of " +
         required +
-        " Ladeeinheiten aufnehmen. Teilabholung erlauben oder ein größeres Fahrzeug wählen.",
+        " load units. Allow partial pickup or choose a larger vehicle.",
       "transport",
     );
   }
@@ -408,7 +408,7 @@ export function simulateBatch(
     return finish(
       "blocked",
       batchEnd,
-      "Die Vorschau unterstützt bis zu 100 Abholfahrten pro Batch. Gebinde und freie Plätze prüfen.",
+      "The preview supports up to 100 pickup trips per batch. Check containers and free slots.",
       "pickup",
     );
   const release = route.unload
@@ -416,7 +416,7 @@ export function simulateBatch(
         "pickup",
         batchEnd,
         route.unload,
-        "Übergabe vorbereiten",
+        "Prepare handoff",
         mixer.name + " → " + outbound.name,
       )
     : batchEnd;
@@ -429,20 +429,22 @@ export function simulateBatch(
       n +
       (opt.packaging?.kind === "drums"
         ? n === 1
-          ? " Palette"
-          : " Paletten"
+          ? " pallet"
+          : " pallets"
         : opt.packaging?.kind === "moulds"
           ? n === 1
-            ? " Kiste"
-            : " Kisten"
-          : " Gebinde") +
+            ? " crate"
+            : " crates"
+          : n === 1
+            ? " container"
+            : " containers") +
       " · " +
       outbound.name +
       " → " +
       freezer.name;
     departures.push(depart);
-    add("pickup", depart, 0, "Abholung " + (i + 1) + " von " + loads, detail);
-    arrival = add("transport", depart, route.inbound, "Einlagern", detail);
+    add("pickup", depart, 0, "Pickup " + (i + 1) + " of " + loads, detail);
+    arrival = add("transport", depart, route.inbound, "Put away", detail);
     entries.push(arrival);
     if (i + 1 < loads) {
       depart = opt.returnMinutes
@@ -450,8 +452,8 @@ export function simulateBatch(
             "transport",
             arrival,
             opt.returnMinutes,
-            "Leerfahrt",
-            "Zurück zu " + outbound.name,
+            "Empty trip",
+            "Return to " + outbound.name,
           )
         : arrival;
     }
@@ -463,8 +465,8 @@ export function simulateBatch(
       "mixer",
       release,
       depart - release,
-      "Warten auf Abholung",
-      mixer.name + " bleibt bis zur letzten Abfahrt belegt.",
+      "Waiting for pickup",
+      mixer.name + " remains occupied until the last departure.",
       "wait",
     );
   result.lastArrival = arrival;
@@ -474,16 +476,16 @@ export function simulateBatch(
       "freezer",
       entries[0],
       arrival - entries[0],
-      "Teillos gekühlt",
-      "Bereits eingelagerte Gebinde pausieren ihre Outtime. Das letzte Gebinde bleibt maßgeblich.",
+      "Partial lot chilled",
+      "Stored containers pause their outtime. The last container still determines the limit.",
       "cold",
     );
   add(
     "freezer",
     arrival,
     opt.coldMinutes,
-    "Los vollständig",
-    packing.summary + " in " + freezer.name + " · Outtime pausiert.",
+    "Lot complete",
+    packing.summary + " in " + freezer.name + " · Outtime paused.",
     "cold",
   );
   if (required > thaw.capacity)
@@ -491,9 +493,9 @@ export function simulateBatch(
       "blocked",
       arrival,
       thaw.name +
-        " hat " +
+        " has " +
         thaw.capacity +
-        " Plätze. Das Los benötigt " +
+        " slots. The lot requires " +
         required +
         ".",
       "thaw",
@@ -502,14 +504,14 @@ export function simulateBatch(
     "transport",
     result.coldExit,
     route.outboundMinutes,
-    "Auslagern",
-    freezer.name + " → " + thaw.name + " · gesamtes Los",
+    "Retrieve",
+    freezer.name + " → " + thaw.name + " · whole lot",
   );
   time = add(
     "thaw",
     time,
     material.thaw * 60,
-    "Auftauen",
+    "Thaw",
     thaw.name + " · " + material.name,
   );
   if (material.warm)
@@ -517,15 +519,15 @@ export function simulateBatch(
       "thaw",
       time,
       material.warm * 60,
-      "Aufwärmen",
-      "Zusätzlich zur Auftauzeit",
+      "Preheat",
+      "In addition to thawing time",
     );
   if (route.feed)
     time = add(
       "transport",
       time,
       route.feed,
-      "Bereitstellen",
+      "Stage material",
       thaw.name + " → " + film.name,
     );
   result.ready = time;
@@ -535,15 +537,15 @@ export function simulateBatch(
       "film",
       time,
       result.labHold,
-      "Warten auf Befund",
-      "Das Material ist bereit. Die Laborfreigabe fehlt.",
+      "Waiting for result",
+      "The material is ready. Lab release is pending.",
       "wait",
     );
   if (opt.verdict === "reject" && result.labEnd !== undefined)
     return finish(
       "rejected",
       time,
-      "Laborbefund negativ. Das gesamte Los bleibt gesperrt.",
+      "The lab test failed. The entire lot stays on hold.",
       "lab",
     );
   result.filmStart = time;
@@ -561,7 +563,7 @@ export function simulateBatch(
   return finish(
     "complete",
     time,
-    "Erster Arbeitsgang an " + film.name + " abgeschlossen.",
+    "First operation at " + film.name + " complete.",
     "film",
   );
 }

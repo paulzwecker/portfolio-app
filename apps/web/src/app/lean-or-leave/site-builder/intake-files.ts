@@ -6,14 +6,14 @@ export type Row = { line: number; cells: string[] };
 function append(rows: Row[], line: number, cells: string[]) {
   if (!cells.some((c) => c.trim())) return;
   if (cells.length > maxCells || rows.length > rowLimit)
-    throw new Error("Höchstens 500 Datenzeilen und 20 Spalten pro Import.");
+    throw new Error("Import up to 500 data rows and 20 columns at a time.");
   if (
     cells.some(
       (c) =>
         c.length > 500 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(c),
     )
   )
-    throw new Error("Ungültige Zelle in Zeile " + line + ".");
+    throw new Error("Invalid cell in row " + line + ".");
   rows.push({ line, cells: cells.map((c) => c.trim()) });
 }
 
@@ -53,7 +53,7 @@ export function csvRows(text: string): Row[] {
     } else if (c === delimiter || c === "\n") {
       row.push(cell);
       if (row.length > maxCells)
-        throw new Error("Zu viele Spalten in Zeile " + start + ".");
+        throw new Error("Too many columns in row " + start + ".");
       cell = "";
       closed = false;
       if (c === "\n") {
@@ -63,11 +63,11 @@ export function csvRows(text: string): Row[] {
       }
     } else if (c === '"' && !cell && !closed) quoted = true;
     else if (c === '"' || (closed && c.trim()))
-      throw new Error("Anführungszeichen in Zeile " + line + " prüfen.");
+      throw new Error("Quotation marks in row " + line + " needs checking.");
     else cell += c;
   }
   if (quoted)
-    throw new Error("Anführungszeichen in Zeile " + start + " schließen.");
+    throw new Error("Quotation marks in row " + start + " need closing.");
   append(rows, start, [...row, cell]);
   return rows;
 }
@@ -77,13 +77,13 @@ function elements(node: Document | Element, tag: string) {
   return Array.from(node.getElementsByTagNameNS("*", tag));
 }
 function xml(bytes: Uint8Array | undefined) {
-  if (!bytes) throw new Error("Arbeitsblatt oder Verknüpfung fehlt.");
+  if (!bytes) throw new Error("Missing worksheet or link.");
   const text = utf8.decode(bytes);
   if (/<!DOCTYPE|<!ENTITY/i.test(text))
-    throw new Error("Nicht unterstützte XML-Deklaration.");
+    throw new Error("Unsupported XML declaration.");
   const doc = new DOMParser().parseFromString(text, "application/xml");
   if (elements(doc, "parsererror").length)
-    throw new Error("Fehler in der XLSX-Struktur.");
+    throw new Error("Invalid XLSX structure.");
   return doc;
 }
 
@@ -99,16 +99,14 @@ export async function sheetRows(bytes: Uint8Array): Promise<Row[]> {
         !Number.isSafeInteger(originalSize) ||
         (total += Math.max(size, originalSize)) > 8_000_000
       )
-        throw new Error("Zu große oder mehrdeutige Arbeitsmappe.");
+        throw new Error("The workbook is too large or ambiguous.");
       entries.add(name);
       if (
         /^xl\/(externalLinks\/|vbaProject|connections\.xml|queryTables\/)/i.test(
           name,
         )
       )
-        throw new Error(
-          "Arbeitsmappe ohne externe Daten und Makros verwenden.",
-        );
+        throw new Error("Use a workbook without external data or macros.");
       return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/sheet\d+\.xml)$/.test(
         name,
       );
@@ -122,7 +120,7 @@ export async function sheetRows(bytes: Uint8Array): Promise<Row[]> {
     "Relationship",
   );
   if (links.some((link) => link.getAttribute("TargetMode") === "External"))
-    throw new Error("Arbeitsmappe ohne externe Daten verwenden.");
+    throw new Error("Use a workbook without external data.");
   const target = links
     .find((e) => e.getAttribute("Id") === relation)
     ?.getAttribute("Target");
@@ -133,7 +131,7 @@ export async function sheetRows(bytes: Uint8Array): Promise<Row[]> {
     sheet.getAttribute("state") === "hidden" ||
     sheet.getAttribute("state") === "veryHidden"
   )
-    throw new Error("Das erste Blatt muss eine sichtbare Tabelle sein.");
+    throw new Error("The first sheet must be a visible worksheet.");
   const doc = xml(
     files[target.startsWith("/") ? target.slice(1) : "xl/" + target],
   );
@@ -144,11 +142,9 @@ export async function sheetRows(bytes: Uint8Array): Promise<Row[]> {
       ),
     )
   )
-    throw new Error(
-      "Ausgeblendete Zeilen und Spalten vor dem Import prüfen und einblenden.",
-    );
+    throw new Error("Check and unhide all rows and columns before importing.");
   if (elements(doc, "f").length)
-    throw new Error("Formeln bitte vor dem Import in Werte umwandeln.");
+    throw new Error("Convert formulas to values before importing.");
   const stringFile = files["xl/sharedStrings.xml"];
   const strings = stringFile
     ? elements(xml(stringFile), "si").map((s) => s.textContent ?? "")
@@ -168,13 +164,13 @@ export async function sheetRows(bytes: Uint8Array): Promise<Row[]> {
         !["s", "str", "inlineStr", "n"].includes(t)
       )
         throw new Error(
-          "Zelltyp oder Spalte in Zeile " + line + " nicht unterstützt.",
+          "Cell type or column in row " + line + " is unsupported.",
         );
       const col = ref.charCodeAt(0) - 65;
       if (cells[col] !== undefined)
-        throw new Error("Doppelte Zelle in Zeile " + line + ".");
+        throw new Error("Duplicate cell in row " + line + ".");
       if (t === "s" && (!/^\d+$/.test(v) || strings[Number(v)] === undefined))
-        throw new Error("Fehlender Text in Zeile " + line + ".");
+        throw new Error("Missing text in row " + line + ".");
       cells[col] = t === "s" ? strings[Number(v)] : value;
     }
     append(
@@ -187,16 +183,16 @@ export async function sheetRows(bytes: Uint8Array): Promise<Row[]> {
 }
 
 export async function readRows(file: File) {
-  if (file.size > maxBytes) throw new Error("Dateien bis 2 MB verwenden.");
+  if (file.size > maxBytes) throw new Error("Choose a file up to 2 MB.");
   const data = new Uint8Array(await file.arrayBuffer());
   if (/\.xlsx$/i.test(file.name)) return sheetRows(data);
   if (!/\.csv$/i.test(file.name))
-    throw new Error("Nur CSV und XLSX werden unterstützt.");
+    throw new Error("Only CSV and XLSX are supported.");
   let text: string;
   try {
     text = utf8.decode(data);
   } catch {
-    throw new Error("CSV als UTF-8 speichern.");
+    throw new Error("Save the CSV file as UTF-8.");
   }
   return csvRows(text);
 }

@@ -9,26 +9,26 @@ test("capture measured values, persist sources and review model gaps", async ({
     page.getByRole("button", { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
   await page.goto(builder);
-  await button("Werksaufnahme").click();
-  await field("Stammdaten suchen").fill("M3");
-  await button("Stammdaten M3 bearbeiten").click();
-  await field("Kapazität").fill("450");
-  await field("Herkunft Kapazität").selectOption("measured");
-  await field("Quelle Kapazität").fill("Q-01");
-  await button("Übernehmen").click();
+  await button("Plant data").click();
+  await field("Search master data").fill("M3");
+  await button("Master data M3 · Edit").click();
+  await field("Capacity").fill("450");
+  await field("Origin Capacity").selectOption("measured");
+  await field("Source Capacity").fill("Q-01");
+  await button("Apply").click();
   await expect(page.getByText("450 kg", { exact: true })).toBeVisible();
   await page.reload();
-  await button("Werksaufnahme").click();
-  await button("Stammdaten M3 bearbeiten").click();
-  await expect(field("Kapazität")).toHaveValue("450");
-  await expect(field("Herkunft Kapazität")).toHaveValue("measured");
-  await expect(field("Quelle Kapazität")).toHaveValue("Q-01");
-  await field("Kapazität").fill("500");
-  await expect(field("Herkunft Kapazität")).toHaveValue("unknown");
-  await button("Abbrechen").click();
-  await button("Modellprüfung").click();
+  await button("Plant data").click();
+  await button("Master data M3 · Edit").click();
+  await expect(field("Capacity")).toHaveValue("450");
+  await expect(field("Origin Capacity")).toHaveValue("measured");
+  await expect(field("Source Capacity")).toHaveValue("Q-01");
+  await field("Capacity").fill("500");
+  await expect(field("Origin Capacity")).toHaveValue("unknown");
+  await button("Cancel").click();
+  await button("Model check").click();
   await expect(
-    page.getByRole("heading", { name: "Modellprüfung" }),
+    page.getByRole("heading", { name: "Model check" }),
   ).toBeVisible();
   expect(
     await page
@@ -41,15 +41,15 @@ test("capture measured values, persist sources and review model gaps", async ({
 function workbook(formula = false) {
   const headers = [
     "Name",
-    "Gebinde",
-    "Menge",
-    "Einheit",
-    "Lagerung",
-    "Auftauen (h)",
-    "Aufwärmen (h)",
+    "Container",
+    "Quantity",
+    "Unit",
+    "Storage",
+    "Thawing (h)",
+    "Preheating (h)",
     "Outtime (h)",
-    "Herkunft",
-    "Quelle",
+    "Origin",
+    "Source",
   ];
   const xml = (s: string) =>
     strToU8('<?xml version="1.0" encoding="UTF-8"?>' + s);
@@ -80,11 +80,11 @@ function workbook(formula = false) {
         '<worksheet><sheetData><row r="1">' +
           cells +
           '</row><row r="2">' +
-          '<c r="A2" t="inlineStr"><is><t>Harz 29</t></is></c><c r="B2" t="str"><v>Fass</v></c>' +
+          '<c r="A2" t="inlineStr"><is><t>Resin 29</t></is></c><c r="B2" t="str"><v>Drum</v></c>' +
           '<c r="C2">' +
           (formula ? "<f>40+40</f>" : "") +
           '<v>80</v></c><c r="D2" t="str"><v>kg</v></c><c r="E2" t="str"><v>Freezer</v></c>' +
-          '<c r="F2"><v>18</v></c><c r="G2"><v>0</v></c><c r="I2" t="str"><v>Verifiziert</v></c>' +
+          '<c r="F2"><v>18</v></c><c r="G2"><v>0</v></c><c r="I2" t="str"><v>Verified</v></c>' +
           "</row></sheetData></worksheet>",
       ),
     }),
@@ -97,7 +97,7 @@ test("preview CSV and Excel, reject duplicates or formulas and apply each import
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const upload = (name: string, buffer: Buffer) =>
-    page.getByLabel("CSV oder XLSX auswählen").setInputFiles({
+    page.getByLabel("Choose CSV or XLSX").setInputFiles({
       name,
       mimeType: name.endsWith(".csv")
         ? "text/csv"
@@ -105,33 +105,33 @@ test("preview CSV and Excel, reject duplicates or formulas and apply each import
       buffer,
     });
   await page.goto(builder);
-  await button("Werksaufnahme").click();
+  await button("Plant data").click();
   await button("CSV / Excel").click();
   const header =
-    "Typ;Name;Kapazität;Personal;X (m);Y (m);Breite (m);Tiefe (m);Herkunft;Quelle\r\n";
-  const data = "Mischer;M-101;350;2;20;20;10;11;Gemessen;Q1\r\n";
-  await upload("Doppelt.csv", Buffer.from(header + data + data));
-  await expect(page.getByText(/doppelt in der Datei/)).toBeVisible();
-  await expect(button("Import übernehmen")).toBeDisabled();
-  await upload("Maschinen.csv", Buffer.from(header + data));
+    "Type;Name;Capacity;People;X (m);Y (m);Width (m);Depth (m);Origin;Source\r\n";
+  const data = "Mixer;M-101;350;2;20;20;10;11;Measured;Q1\r\n";
+  await upload("Duplicate.csv", Buffer.from(header + data + data));
+  await expect(page.getByText(/appears twice in the file/)).toBeVisible();
+  await expect(button("Apply import")).toBeDisabled();
+  await upload("Equipment.csv", Buffer.from(header + data));
   await expect(
     page.getByRole("dialog").getByText("M-101", { exact: true }),
   ).toBeVisible();
-  await button("Import übernehmen").click();
-  await expect(button("Stammdaten M-101 bearbeiten")).toBeVisible();
-  await button("Materialstamm").click();
+  await button("Apply import").click();
+  await expect(button("Master data M-101 · Edit")).toBeVisible();
+  await button("Material master").click();
   await button("CSV / Excel").click();
-  await upload("Formel.xlsx", workbook(true));
-  await expect(page.getByText(/Formeln bitte/)).toBeVisible();
-  await expect(button("Import übernehmen")).toBeDisabled();
+  await upload("Formula.xlsx", workbook(true));
+  await expect(page.getByText(/Convert formulas to values/)).toBeVisible();
+  await expect(button("Apply import")).toBeDisabled();
   await upload("Material.xlsx", workbook());
   await expect(
-    page.getByRole("dialog").getByText("Harz 29", { exact: true }),
+    page.getByRole("dialog").getByText("Resin 29", { exact: true }),
   ).toBeVisible();
-  await button("Import übernehmen").click();
-  await button("Stammdaten Harz 29 bearbeiten").click();
-  await expect(page.getByLabel("Menge", { exact: true })).toHaveValue("80");
-  await expect(page.getByLabel("Herkunft Menge", { exact: true })).toHaveValue(
+  await button("Apply import").click();
+  await button("Master data Resin 29 · Edit").click();
+  await expect(page.getByLabel("Quantity", { exact: true })).toHaveValue("80");
+  await expect(page.getByLabel("Origin Quantity", { exact: true })).toHaveValue(
     "verified",
   );
 });

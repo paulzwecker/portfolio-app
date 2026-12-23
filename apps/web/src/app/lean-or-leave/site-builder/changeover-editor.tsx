@@ -20,7 +20,7 @@ function parseMinutes(text: string) {
     : NaN;
 }
 
-const format = new Intl.NumberFormat("de-DE", {
+const format = new Intl.NumberFormat("en-GB", {
   maximumSignificantDigits: 12,
 }).format;
 
@@ -56,9 +56,9 @@ function LegacyEditor({
   const people = chosen ?? (asset.crew || 1);
   const crew = (
     <label className="sbi-field">
-      Personen beim Wechsel
+      Changeover crew
       <select
-        aria-label="Personen beim Wechsel"
+        aria-label="Changeover crew"
         value={draft?.people ?? people}
         onChange={(event) => {
           const n = Number(event.currentTarget.value);
@@ -73,7 +73,7 @@ function LegacyEditor({
             <option key={n} value={n}>
               {n}
               {!draft && count
-                ? " · " + count + (count === 1 ? " Eintrag" : " Einträge")
+                ? " · " + count + (count === 1 ? " entry" : " entries")
                 : ""}
             </option>
           );
@@ -135,40 +135,40 @@ function LegacyEditor({
           setDraft(undefined);
         }}
       >
-        <strong>{previous ? "Wechsel bearbeiten" : "Neuer Wechsel"}</strong>
+        <strong>{previous ? "Edit changeover" : "New changeover"}</strong>
         <datalist id={systemsId}>
           {[...systems].map((system) => (
             <option key={system} value={system} />
           ))}
         </datalist>
         <div className="sbi-pair">
-          {field("from", "Harz von")}
-          {field("to", "Harz nach")}
+          {field("from", "From resin")}
+          {field("to", "To resin")}
         </div>
         {crew}
         <div className="sbi-pair">
-          {field("setup", "Rüsten (min)")}
-          {field("cleaning", "Reinigen (min)")}
+          {field("setup", "Setup (min)")}
+          {field("cleaning", "Cleaning (min)")}
         </div>
         {valid ? (
           <strong aria-live="polite">
-            Gesamt {format(next.setup + next.cleaning)} min
+            Total {format(next.setup + next.cleaning)} min
           </strong>
         ) : complete ? (
           <p role="alert">
             {validChangeovers([next])
-              ? "Für diese Richtung und Personenzahl gibt es bereits einen Eintrag."
-              : "Bitte Zeiten ab 0 Minuten eingeben."}
+              ? "An entry already exists for this direction and crew size."
+              : "Times must be zero or more."}
           </p>
         ) : (
-          <p>Beide Zeiten eintragen. 0 bedeutet kein Zeitbedarf.</p>
+          <p>Enter both times. Use 0 if no time is needed.</p>
         )}
         <div className="sbi-row">
           {previous && (
             <button
               type="button"
               className="sbi-danger"
-              aria-label="Wechsel entfernen"
+              aria-label="Remove changeover"
               onClick={() => {
                 onChange(rules.filter((r) => r !== previous));
                 setDraft(undefined);
@@ -178,10 +178,10 @@ function LegacyEditor({
             </button>
           )}
           <button type="button" onClick={() => setDraft(undefined)}>
-            Abbrechen
+            Cancel
           </button>
           <button type="submit" className="sbi-add" disabled={!valid}>
-            Übernehmen
+            Apply
           </button>
         </div>
       </form>
@@ -194,9 +194,9 @@ function LegacyEditor({
       {rules.length > 0 ? (
         <div>
           <div className="sbx-row">
-            <span>Von → nach</span>
-            <span>Rüsten</span>
-            <span>Reinigen</span>
+            <span>From → to</span>
+            <span>Setup</span>
+            <span>Cleaning</span>
             <span>Σ min</span>
           </div>
           {changeoverRows(rules, people).map(({ from, to, rule }) => (
@@ -206,26 +206,26 @@ function LegacyEditor({
               key={JSON.stringify([from, to])}
               aria-label={
                 from +
-                " nach " +
+                " to " +
                 to +
                 " · " +
                 (rule
-                  ? "Rüsten " +
+                  ? "Setup " +
                     format(rule.setup) +
-                    " und Reinigen " +
+                    " and cleaning " +
                     format(rule.cleaning) +
-                    " Minuten, gesamt " +
+                    " minutes in total " +
                     format(rule.setup + rule.cleaning) +
-                    " min bearbeiten"
-                  : "Zeiten ergänzen")
+                    " min · Edit"
+                  : "Add times")
               }
               onClick={() =>
                 setDraft({
                   from,
                   to,
                   people,
-                  setup: rule ? String(rule.setup).replace(".", ",") : "",
-                  cleaning: rule ? String(rule.cleaning).replace(".", ",") : "",
+                  setup: rule ? String(rule.setup) : "",
+                  cleaning: rule ? String(rule.cleaning) : "",
                   previous: rule,
                 })
               }
@@ -238,15 +238,12 @@ function LegacyEditor({
               <b>{rule ? format(rule.setup + rule.cleaning) : "—"}</b>
             </button>
           ))}
-          <p>
-            Zeiten in Minuten. Eine Zeile auswählen, um Zeiten zu ändern oder
-            fehlende Werte (—) zu ergänzen.
-          </p>
+          <p>Select a row to edit times in minutes or fill gaps (—).</p>
         </div>
       ) : (
         <p>
-          Lege Rüst- und Reinigungszeiten je Harzwechsel und Personenzahl fest.
-          Auch gleiches Harz ist möglich.
+          Set setup and cleaning times for each resin transition and crew size.
+          Include changes between lots of the same resin.
         </p>
       )}
       <button
@@ -256,7 +253,7 @@ function LegacyEditor({
           setDraft({ from: "", to: "", people, setup: "", cleaning: "" })
         }
       >
-        <Plus size={16} /> Wechsel hinzufügen
+        <Plus size={16} /> Add changeover
       </button>
     </div>
   );

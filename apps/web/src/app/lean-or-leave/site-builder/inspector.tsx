@@ -55,21 +55,21 @@ function Maintenance({
   save: (next: Part[]) => void;
 }) {
   return (
-    <Group icon={Wrench} label="Komponenten & Wartung" count={parts.length}>
-      <p>Die Intervalle gelten je Bauteil in Betriebsstunden.</p>
+    <Group icon={Wrench} label="Components & maintenance" count={parts.length}>
+      <p>Intervals are in operating hours per component.</p>
       {parts.map((part, index) => {
         const edit = (change: Partial<Part>) =>
           save(parts.map((p, i) => (i === index ? { ...p, ...change } : p)));
         return (
           <div key={index} className="sbi-card">
             <Field
-              label="Bauteil"
+              label="Component"
               value={part.name}
               saveText={(name) => edit({ name })}
             />
             <div className="sbi-row">
               <Field
-                label="Wartungsintervall"
+                label="Maintenance interval"
                 value={part.hours}
                 min={1}
                 max={1000000}
@@ -79,7 +79,7 @@ function Maintenance({
               <button
                 type="button"
                 className="sbi-danger"
-                aria-label={part.name + " entfernen"}
+                aria-label={part.name + " · Remove"}
                 onClick={() => save(parts.filter((_, i) => i !== index))}
               >
                 <Trash2 size={16} />
@@ -94,24 +94,24 @@ function Maintenance({
         onClick={() =>
           save([
             ...parts,
-            { name: "Bauteil " + (parts.length + 1), hours: 500 },
+            { name: "Component " + (parts.length + 1), hours: 500 },
           ])
         }
       >
         <Plus size={16} />
-        Bauteil hinzufügen
+        Add component
       </button>
     </Group>
   );
 }
 
 const sides: Record<Port["side"], string> = {
-  N: "Oben",
-  E: "Rechts",
-  S: "Unten",
-  W: "Links",
+  N: "Top",
+  E: "Right",
+  S: "Bottom",
+  W: "Left",
 };
-const portTypes = { in: "Anlieferung", out: "Abholung" };
+const portTypes = { in: "Delivery", out: "Pickup" };
 
 function Ports({
   asset,
@@ -152,14 +152,10 @@ function Ports({
     ]);
   }
   return (
-    <Group
-      icon={MoveHorizontal}
-      label="Anlieferung & Abholung"
-      count={ports.length}
-    >
+    <Group icon={MoveHorizontal} label="Delivery & pickup" count={ports.length}>
       <p>
-        Anschlüsse auf der Kante zählen von links bzw. von oben. Stellflächen
-        mit Kapazität legst du unter „Materialplätze“ an.
+        Edge positions start from the left or top. Set up storage capacity under
+        Material locations.
       </p>
       {ports.map((port, index) => {
         const { x, y } = portLocation(asset, port);
@@ -176,7 +172,7 @@ function Ports({
               <button
                 type="button"
                 className="sbi-danger"
-                aria-label={port.name + " entfernen"}
+                aria-label={port.name + " · Remove"}
                 onClick={() => save(ports.filter((_, i) => i !== index))}
               >
                 <Trash2 size={16} />
@@ -184,9 +180,9 @@ function Ports({
             </div>
             <div className="sbi-pair">
               <label className="sbi-field">
-                Kante
+                Edge
                 <select
-                  aria-label="Kante"
+                  aria-label="Edge"
                   value={port.side}
                   onChange={(event) =>
                     edit({ side: event.target.value as Port["side"] })
@@ -217,11 +213,11 @@ function Ports({
       <div className="sbi-pair">
         <button type="button" className="sbi-add" onClick={() => add("in")}>
           <Plus size={15} />
-          Anlieferung
+          Delivery
         </button>
         <button type="button" className="sbi-add" onClick={() => add("out")}>
           <Plus size={15} />
-          Abholung
+          Pickup
         </button>
       </div>
     </Group>
@@ -246,10 +242,8 @@ function Usage({
       .map((step) => ({ product, step })),
   );
   return (
-    <Group icon={Workflow} label="Prozesse" count={uses.length}>
-      {!uses.length && (
-        <p>Diese Anlage ist noch keinem Arbeitsgang zugeordnet.</p>
-      )}
+    <Group icon={Workflow} label="Processes" count={uses.length}>
+      {!uses.length && <p>This machine has no assigned operation yet.</p>}
       {uses.map(({ product, step }) => (
         <div key={product.id + "-" + step.id} className="sbi-card">
           <strong>
@@ -265,12 +259,12 @@ function Usage({
               ),
             )
           ) : (
-            <p>Für Nacharbeit zugelassen</p>
+            <p>Approved for rework</p>
           )}
         </div>
       ))}
       <button type="button" className="sbi-add" onClick={onProcess}>
-        Prozessmodell öffnen
+        Open process model
         <ArrowUpRight size={16} />
       </button>
     </Group>
@@ -287,10 +281,10 @@ function SiteSize({
     1,
   );
   return (
-    <Group icon={Ruler} label="Werksgelände" expanded>
+    <Group icon={Ruler} label="Plant area" expanded>
       <div className="sbi-pair">
         <Field
-          label="Breite"
+          label="Width"
           min={minWidth}
           max={10000}
           value={site.width}
@@ -298,7 +292,7 @@ function SiteSize({
           save={(width) => onChange({ ...site, width })}
         />
         <Field
-          label="Tiefe"
+          label="Depth"
           min={minHeight}
           max={10000}
           value={site.height}
@@ -307,8 +301,8 @@ function SiteSize({
         />
       </div>
       <p>
-        Alle Elemente müssen auf das Gelände passen. Aktuell sind mindestens{" "}
-        {display(minWidth)} × {display(minHeight)} m nötig.
+        All objects must fit inside the plant boundary. Minimum required{" "}
+        {display(minWidth)} × {display(minHeight)} m.
       </p>
     </Group>
   );
@@ -337,7 +331,7 @@ function AssetFields({
           return linked.length ? (
             <details className="v7-links" key={w.id}>
               <summary>
-                {linked.length} Funktionsblöcke · {w.name}
+                {linked.length} Function blocks · {w.name}
               </summary>
               {linked.map((b) => (
                 <button
@@ -355,14 +349,14 @@ function AssetFields({
       {isPlace(a.kind) && (
         <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
       )}
-      <Group icon={Ruler} label="Grundriss" expanded={!isPlace(a.kind)}>
+      <Group icon={Ruler} label="Floor plan" expanded={!isPlace(a.kind)}>
         <div className="sbi-pair">
           {(
             [
               ["x", "Position X", 0, site.width - a.width],
               ["y", "Position Y", 0, site.height - a.height],
-              ["width", "Breite", 0.1, site.width - a.x],
-              ["height", "Tiefe", 0.1, site.height - a.y],
+              ["width", "Width", 0.1, site.width - a.x],
+              ["height", "Depth", 0.1, site.height - a.y],
             ] as const
           ).map(([field, label, min, max]) => (
             <Field
@@ -378,8 +372,8 @@ function AssetFields({
         </div>
         {a.kind === "hall" && (
           <p>
-            Beim Verschieben zieht der Inhalt mit. Änderungen an Breite und
-            Tiefe betreffen nur die Halle.
+            Moving a building also moves its contents. Resizing changes the
+            building only.
           </p>
         )}
         {(a.kind === "wall" || a.kind === "road") && (
@@ -397,14 +391,14 @@ function AssetFields({
             disabled={a.height > site.width || a.width > site.height}
           >
             <RotateCw size={15} />
-            Um 90° drehen
+            Rotate 90°
           </button>
         )}
       </Group>
       {(unit || machine) && !isPlace(a.kind) && (
         <Group
           icon={machine ? Users : Box}
-          label={machine ? "Anlagendaten" : "Kapazität"}
+          label={machine ? "Equipment data" : "Capacity"}
           expanded
         >
           <div className={machine ? "sbi-pair" : ""}>
@@ -413,11 +407,11 @@ function AssetFields({
                 label={
                   a.kind === "mixer"
                     ? site.recipeVersion === 6
-                      ? "Maximale Batchgröße"
-                      : "Nutzmenge je Batch"
+                      ? "Maximum batch size"
+                      : "Usable quantity per batch"
                     : machine
-                      ? "Nenntempo"
-                      : "Kapazität"
+                      ? "Rated speed"
+                      : "Capacity"
                 }
                 unit={unit}
                 min={machine ? 0.01 : 1}
@@ -429,7 +423,7 @@ function AssetFields({
             )}
             {machine && (
               <Field
-                label="Personen"
+                label="people"
                 min={1}
                 max={30}
                 integer
@@ -445,7 +439,7 @@ function AssetFields({
         <>
           <Group
             icon={BookOpen}
-            label="Rezepte & Stücklisten"
+            label="Recipes & bills of materials"
             count={a.recipes?.length ?? 0}
           >
             <RecipeEditor
@@ -456,7 +450,7 @@ function AssetFields({
           </Group>
           <Group
             icon={Repeat2}
-            label="Wechselmatrix"
+            label="Changeover matrix"
             count={a.changeovers?.length ?? 0}
           >
             <ChangeoverEditor site={site} asset={a} onChange={edit} />
@@ -473,11 +467,11 @@ function AssetFields({
       <div className="sbi-actions">
         <button type="button" onClick={onDuplicate}>
           <Copy size={15} />
-          Duplizieren
+          Duplicate
         </button>
         <button type="button" className="sbi-danger" onClick={onRemove}>
           <Trash2 size={15} />
-          Entfernen
+          Remove
         </button>
       </div>
     </>
@@ -498,10 +492,10 @@ export function Inspector(props: InspectorProps) {
           <Icon size={22} />
         </span>
         <div>
-          <span>{asset ? names[asset.kind] : "Werk"}</span>
+          <span>{asset ? names[asset.kind] : "Plant"}</span>
           <Field
             title
-            label={asset ? "Bezeichnung" : "Werksname"}
+            label={asset ? "Label" : "Plant name"}
             value={asset?.name ?? site.name}
             taken={
               asset
@@ -513,11 +507,7 @@ export function Inspector(props: InspectorProps) {
             saveText={rename}
           />
         </div>
-        <button
-          type="button"
-          aria-label="Eigenschaften schließen"
-          onClick={onClose}
-        >
+        <button type="button" aria-label="Close properties" onClick={onClose}>
           <X size={18} />
         </button>
       </div>

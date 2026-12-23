@@ -72,7 +72,7 @@ export class ReworkSchedule {
           0);
       if (minutes > SHIFT) {
         const warning =
-          "Nacharbeit · Umspulen und Probenentnahme müssen in eine Schicht passen.";
+          "Rework · Rewinding and sample collection must fit in one shift.";
         if (!calendar.result.issues.includes(warning))
           calendar.result.issues.push(warning);
         continue;
@@ -127,14 +127,14 @@ export class ReworkSchedule {
     if (!daily) return;
     if (!paths.length || !this.stock) {
       calendar.result.issues.push(
-        "Nacharbeit braucht einen freigegebenen Umspuler, ein Rollenmaterial und ein Lager.",
+        "Rework requires an approved rewinder, roll material and a warehouse.",
       );
       return;
     }
     if (!this.jobs.length) return;
     if (totals.reworkMissing)
       calendar.result.issues.push(
-        "Für eingeplante Umspulschichten fehlen qualifizierte Personen.",
+        "Scheduled rewinding shifts lack qualified staff.",
       );
     const day = (index: number) => {
       if (index * DAY >= end) return;
@@ -176,8 +176,7 @@ export class ReworkSchedule {
     );
     const people = sample?.people ?? material.inspection?.people ?? 1;
     if (!lab || people > machine.crew) {
-      const reason =
-        "Nacharbeit · Ziellabor oder Besetzung für die Probenahme prüfen.";
+      const reason = "Rework · Check the destination lab or sampling crew.";
       if (!cal.result.issues.includes(reason)) cal.result.issues.push(reason);
       return;
     }
@@ -194,7 +193,7 @@ export class ReworkSchedule {
       plannedArea: 0,
       usedKg: 0,
       status: "open",
-      reason: "Nacharbeitsauftrag",
+      reason: "Rework order",
     };
     const transfer = (
       from: Asset,
@@ -208,7 +207,7 @@ export class ReworkSchedule {
         from,
         cal.options.vehicles,
         duration,
-        "Nacharbeit · " + from.name + " → " + to.name,
+        "Rework · " + from.name + " → " + to.name,
         done,
         {
           from: from.id,
@@ -229,7 +228,7 @@ export class ReworkSchedule {
           lot,
           machine.id,
           "sample",
-          "Nacharbeit · Probe an " + lab.name,
+          "Rework · Sample to " + lab.name,
           cal.now,
           cal.now + sample.transport,
           { from: machine.id, to: lab.id },
@@ -238,7 +237,7 @@ export class ReworkSchedule {
           lot,
           machine.id,
           "sample",
-          "Nacharbeit · Meldung " + sample.channel,
+          "Rework · Notification " + sample.channel,
           cal.now,
           cal.now + sample.notification,
         );
@@ -255,7 +254,7 @@ export class ReworkSchedule {
           sample?.measurement ??
             material.inspection?.measurement ??
             cal.options.labMinutes,
-          "Nacharbeit prüfen · " + material.name,
+          "Inspect rework · " + material.name,
           () => cal.at(cal.now + (sample?.feedback ?? 0), store),
         ),
       );
@@ -263,14 +262,7 @@ export class ReworkSchedule {
     transfer(stock, machine, config.inbound, () => {
       const ready = cal.now + (frozen ? Math.ceil(material.thaw * 60) : 0);
       if (ready > cal.now)
-        cal.log(
-          lot,
-          machine.id,
-          "wait",
-          "Nacharbeit · Auftauen",
-          cal.now,
-          ready,
-        );
+        cal.log(lot, machine.id, "wait", "Rework · Thaw", cal.now, ready);
       cal.at(ready, () => {
         const duration =
           config.processing +
@@ -284,7 +276,7 @@ export class ReworkSchedule {
             lot,
             machine.id,
             "wait",
-            "Keine freie Umspulschicht",
+            "No free rewinding shift",
             ready,
             cal.end,
           );
@@ -297,7 +289,7 @@ export class ReworkSchedule {
           lot,
           machine.id,
           "wait",
-          "Warten auf Umspulschicht",
+          "Waiting for rewinding shift",
           ready,
           start,
         );
@@ -305,7 +297,7 @@ export class ReworkSchedule {
           lot,
           machine.id,
           "work",
-          "Nacharbeit · " + material.name,
+          "Rework · " + material.name,
           start,
           end,
           { crew: window.crew },

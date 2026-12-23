@@ -40,14 +40,14 @@ type Props = {
   inspect: (lotId: string, minute: number) => void;
 };
 
-const priority = ["Hoch", "Normal", "Niedrig"];
-const days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const priority = ["High", "Normal", "Low"];
+const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 const states = {
-  open: "Offen",
-  complete: "Fertig",
-  blocked: "Blockiert",
-  expired: "Outtime überschritten",
+  open: "Open",
+  complete: "Complete",
+  blocked: "Blocked",
+  expired: "Outtime exceeded",
 };
 
 function routeName(r: ProductionRoute) {
@@ -99,17 +99,17 @@ function LeadTimes({
   );
   const late = last === undefined || last > order.due || !matching;
   const result = !lots.length
-    ? "Noch kein Lauf"
+    ? "No run yet"
     : last === undefined
       ? lots.filter((l) => l.status === "complete").length +
-        " von " +
+        " of " +
         order.batches +
-        " fertig"
+        " complete"
       : (!matching
-          ? "Menge außerhalb Toleranz"
+          ? "Quantity outside tolerance"
           : late
-            ? "Verspätet"
-            : "Fertig") +
+            ? "Late"
+            : "Complete") +
         " · " +
         clock(last);
   const pitch = lots.length > 1 ? 7 : 13;
@@ -119,7 +119,7 @@ function LeadTimes({
       type="button"
       className="wplan-track"
       aria-expanded={open}
-      aria-label={"Zeitplan " + order.id + " · " + label + " · " + result}
+      aria-label={"Schedule " + order.id + " · " + label + " · " + result}
       onClick={toggle}
     >
       <Axis />
@@ -144,7 +144,7 @@ function LeadTimes({
                   " · " +
                   clock(l.start) +
                   " – " +
-                  (l.end === undefined ? "offen" : clock(l.end))
+                  (l.end === undefined ? "open" : clock(l.end))
                 }
                 style={{
                   ...interval(l.start, l.end ?? WEEK),
@@ -197,7 +197,7 @@ function Moment({
       <label>
         {name}
         <select
-          aria-label={name + " · Tag"}
+          aria-label={name + " · Day"}
           value={current}
           onChange={(e) => {
             const moved = value + (Number(e.target.value) - current) * 1440;
@@ -208,7 +208,7 @@ function Moment({
             save(start <= end ? Math.max(start, Math.min(end, moved)) : lower);
           }}
         >
-          {[...days, "Mo · W2"].map((d, i) => (
+          {[...days, "Mon · W2"].map((d, i) => (
             <option key={d} value={i} disabled={i < day(min) || i > day(max)}>
               {d}
             </option>
@@ -216,9 +216,9 @@ function Moment({
         </select>
       </label>
       <label>
-        Uhrzeit
+        Time
         <select
-          aria-label={name + " · Uhrzeit"}
+          aria-label={name + " · Time"}
           value={value}
           onChange={(e) => save(Number(e.target.value))}
         >
@@ -286,16 +286,16 @@ function OrderDetails({
       <fieldset disabled={frozen}>
         <div className="wplan-fields">
           <label>
-            Produkt
+            Product
             <select
-              aria-label="Produkt"
+              aria-label="Product"
               disabled={!!order.commitmentId}
               value={product?.id ?? ""}
               onChange={(e) => chooseProduct(e.target.value)}
             >
               {!product && (
                 <option value="" disabled>
-                  Produkt wählen
+                  Select product
                 </option>
               )}
               {products.map((p) => (
@@ -306,9 +306,9 @@ function OrderDetails({
             </select>
           </label>
           <label className="wplan-route">
-            Fertigungsweg
+            Production route
             <select
-              aria-label="Fertigungsweg"
+              aria-label="Production route"
               value={order.routeId}
               disabled={!product}
               onChange={(e) =>
@@ -330,9 +330,9 @@ function OrderDetails({
             </select>
           </label>
           <label>
-            Chargen
+            batches
             <select
-              aria-label="Chargen"
+              aria-label="batches"
               value={order.batches}
               onChange={(e) => update({ batches: Number(e.target.value) })}
             >
@@ -344,9 +344,9 @@ function OrderDetails({
             </select>
           </label>
           <label>
-            Priorität
+            Priority
             <select
-              aria-label="Priorität"
+              aria-label="Priority"
               value={order.priority}
               onChange={(e) => update({ priority: Number(e.target.value) })}
             >
@@ -358,14 +358,14 @@ function OrderDetails({
             </select>
           </label>
           <Moment
-            name="Frühester Start"
+            name="Earliest start"
             value={order.release}
             min={0}
             max={order.due - 1}
             save={(release) => update({ release })}
           />
           <Moment
-            name="Liefertermin"
+            name="Due date"
             value={order.due}
             min={order.release + 1}
             max={WEEK}
@@ -376,19 +376,20 @@ function OrderDetails({
         <div className="wplan-actions">
           <p>
             {!lots.length ? (
-              "Keine Berechnung verfügbar"
+              "No calculation available"
             ) : route && isSale(route) ? (
               <>
-                Direktverkauf ·{" "}
-                {qty(lots.reduce((sum, l) => sum + (l.saleKg ?? 0), 0))} von{" "}
-                {qty(route.upper.kg * order.batches)} kg übergeben
+                Direct sale ·{" "}
+                {qty(lots.reduce((sum, l) => sum + (l.saleKg ?? 0), 0))} of{" "}
+                {qty(route.upper.kg * order.batches)} kg handed over
               </>
             ) : (
               <>
-                {route && qty(route.upper.kg * order.batches) + " kg Harz · "}
-                {qty(lots.reduce((sum, l) => sum + l.area, 0))} von{" "}
+                {route &&
+                  qty(route.upper.kg * order.batches) + " kg of resin · "}
+                {qty(lots.reduce((sum, l) => sum + l.area, 0))} of{" "}
                 {qty(lots.reduce((sum, l) => sum + l.plannedArea, 0))} m²
-                freigegeben
+                released
               </>
             )}
           </p>
@@ -399,14 +400,12 @@ function OrderDetails({
             onClick={remove}
             title={
               remove
-                ? "Auftrag entfernen"
-                : "Mindestens ein Auftrag bleibt im Plan."
+                ? "Remove order"
+                : "At least one order must remain in the plan."
             }
           >
             <Trash2 size={15} />
-            {order.commitmentId
-              ? "Zurück zu offenen Zusagen"
-              : "Auftrag entfernen"}
+            {order.commitmentId ? "Back to open commitments" : "Remove order"}
           </button>
         </div>
       </fieldset>
@@ -416,7 +415,7 @@ function OrderDetails({
             type="button"
             key={l.id}
             onClick={() => inspect(l.id, l.start ?? order.release)}
-            title={l.reason || "Los im Werk ansehen"}
+            title={l.reason || "View lot in plant"}
           >
             <span>
               <b>{l.id}</b> · {states[l.status]}
@@ -424,15 +423,15 @@ function OrderDetails({
             </span>
             <small>
               {l.start === undefined
-                ? "Kein Mischstart"
+                ? "Mixing has not started"
                 : clock(l.start) +
                   " – " +
-                  (l.end === undefined ? "offen" : clock(l.end))}
+                  (l.end === undefined ? "open" : clock(l.end))}
             </small>
             <small>
               {l.saleKg !== undefined
-                ? qty(l.saleKg) + " kg übergeben"
-                : qty(l.area) + " m² freigegeben"}
+                ? qty(l.saleKg) + " kg handed over"
+                : qty(l.area) + " m² released"}
             </small>
             {l.status !== "complete" && l.reason && <small>{l.reason}</small>}
           </button>
@@ -486,21 +485,21 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
     over(undefined);
   }
   return (
-    <section className="wplan" aria-label="Produktionsplan">
+    <section className="wplan" aria-label="Production plan">
       <div className="wplan-toolbar">
         <h3>
           <ChartGantt size={18} />
-          Produktionsplan
+          Production plan
         </h3>
         <div className="wplan-buttons">
           <div className="wplan-setup" aria-live="polite">
-            <small>Wechselzeit im Werk</small>
+            <small>Plant changeover time</small>
             <strong>{duration(run.setup)}</strong>
           </div>
           <label>
-            Kampagnengröße
+            Campaign size
             <select
-              aria-label="Kampagnengröße"
+              aria-label="Campaign size"
               disabled={plan.frozen}
               value={plan.campaign}
               onChange={(e) =>
@@ -509,7 +508,7 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
             >
               {counts.map((n) => (
                 <option key={n} value={n}>
-                  {n} {n === 1 ? "Charge" : "Chargen"}
+                  {n} {n === 1 ? "Batch" : "batches"}
                 </option>
               ))}
             </select>
@@ -521,14 +520,13 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
             onClick={add}
           >
             <Plus size={16} />
-            Auftrag hinzufügen
+            Add order
           </button>
         </div>
       </div>
       <p>
-        {orders.length} {orders.length === 1 ? "Auftrag" : "Aufträge"} ·{" "}
-        {batches} von {MAX_BATCHES} Chargen · Montag 06:00 bis Montag 06:00 der
-        Folgewoche
+        {orders.length} {orders.length === 1 ? "Order" : "Orders"} · {batches}{" "}
+        of {MAX_BATCHES} batches · Monday at 06:00 to the next Monday at 06:00
       </p>
       <CommitmentPanel
         routes={routes}
@@ -539,21 +537,21 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
       <div className="wplan-legend">
         <span>
           <i className="wplan-window" />
-          Planfenster
+          Planning window
         </span>
         <span>
           <i className="wplan-run" />
-          Losdurchlauf
+          Lot lead time
         </span>
         <span>
           <i className="wplan-deadline" />
-          Liefertermin
+          Due date
         </span>
       </div>
       <div className="wplan-head" aria-hidden="true">
-        <span>Auftrag und Route</span>
+        <span>Order and route</span>
         <Axis />
-        <span>Reihenfolge</span>
+        <span>Sequence</span>
       </div>
       <ol>
         {orders.map((order, index) => {
@@ -589,7 +587,7 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
                 <div className="wplan-key">
                   <span
                     className="wplan-grip"
-                    title="Auftrag verschieben"
+                    title="Move order"
                     draggable={!plan.frozen}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
@@ -606,12 +604,13 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
                     aria-expanded={selected}
                   >
                     <b>
-                      {order.id} · {route?.upper.product.name ?? "Route fehlt"}
+                      {order.id} ·{" "}
+                      {route?.upper.product.name ?? "Missing route"}
                     </b>
                     <small>{route && routeName(route)}</small>
                     <small>
                       {order.batches}{" "}
-                      {order.batches === 1 ? "Charge" : "Chargen"} ·{" "}
+                      {order.batches === 1 ? "Batch" : "batches"} ·{" "}
                       {priority[order.priority - 1]}
                     </small>
                   </button>
@@ -625,8 +624,8 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
                 <div className="wplan-controls">
                   <button
                     type="button"
-                    aria-label={order.id + " nach oben"}
-                    title="Nach oben"
+                    aria-label={order.id + " up"}
+                    title="Move up"
                     disabled={plan.frozen || index === 0}
                     onClick={() => move(index, index - 1)}
                   >
@@ -634,8 +633,8 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
                   </button>
                   <button
                     type="button"
-                    aria-label={order.id + " nach unten"}
-                    title="Nach unten"
+                    aria-label={order.id + " down"}
+                    title="Move down"
                     disabled={plan.frozen || index === orders.length - 1}
                     onClick={() => move(index, index + 1)}
                   >
@@ -644,11 +643,9 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
                   <button
                     type="button"
                     aria-label={
-                      "Auftrag " +
-                      order.id +
-                      (selected ? " schließen" : " bearbeiten")
+                      "Order " + order.id + (selected ? " close" : " · Edit")
                     }
-                    title={selected ? "Schließen" : "Bearbeiten"}
+                    title={selected ? "Close" : "Edit"}
                     aria-expanded={selected}
                     onClick={toggle}
                   >
@@ -688,12 +685,12 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
       </ol>
       <p className="wplan-note">
         {plan.frozen
-          ? "Der Wochenplan ist fixiert. Zum Bearbeiten zuerst entsperren."
-          : "Auftrag oder Balken antippen, um den Plan zu ändern. Die Pfeile verschieben Aufträge."}{" "}
-        Pro Mischer hat die höhere Priorität Vorrang. Bei gleicher Priorität
-        wird das aktuelle Harzsystem bis zur Kampagnengröße bevorzugt, danach
-        möglichst gewechselt. Anschließend zählen der früheste Start und bei
-        Gleichstand die Reihenfolge.
+          ? "This weekly plan is locked. Unlock it to make changes."
+          : "Select an order or bar to edit the plan. Use the arrows to move orders."}{" "}
+        Each mixer runs higher-priority orders first. At equal priority it
+        favours the current resin system up to the campaign size, then switches
+        if possible. Earliest start comes next, with the order sequence breaking
+        ties.
       </p>
     </section>
   );

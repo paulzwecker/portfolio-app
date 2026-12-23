@@ -84,7 +84,9 @@ describe("batch route resolution", () => {
     >;
     thaw.materialId = "h2";
     expect(run().routes).toHaveLength(0);
-    expect(run().issues.join(" ")).toMatch(/Harz H1.*Freezer.*Raumtemperatur/);
+    expect(run().issues.join(" ")).toMatch(
+      /Resin H1.*Freezer.*room temperature/,
+    );
   });
 
   it("never substitutes a connected, unqualified film line", () => {
@@ -92,7 +94,7 @@ describe("batch route resolution", () => {
     for (const l of product.links)
       l.pairs = l.pairs.filter(([m]) => m !== "M3");
     expect(run().routes).toHaveLength(0);
-    expect(run().issues.join(" ")).toMatch(/Lieferweg M3 → F1/);
+    expect(run().issues.join(" ")).toMatch(/delivery route M3 → F1/);
   });
 
   it("honors machine overrides including partial batches, phases and summed resin needs", () => {
@@ -119,20 +121,20 @@ describe("batch route resolution", () => {
     recipe.inputs.at(-1)!.amount = 0.2;
     expect(run().routes[0]).toMatchObject({ kg: 0.3, demand: 0.3 });
     mix.inputs[0].amount = 400;
-    expect(run().issues.join(" ")).toMatch(/Nutzmenge/);
+    expect(run().issues.join(" ")).toMatch(/usable capacity of M3/);
     mix.phases = [];
-    expect(run().issues.join(" ")).toMatch(/Phase/);
+    expect(run().issues.join(" ")).toMatch(/phase with a positive duration/);
   });
 
   it("rejects absent outtime and a dangling sample lab but allows a process with no sample", () => {
     const { site, product, run } = fixture();
     const material = site.materials!.find((m) => m.id === "h1")!;
     delete material.outtime;
-    expect(run().issues.join(" ")).toMatch(/Outtime/);
+    expect(run().issues.join(" ")).toMatch(/outtime/);
     material.outtime = 100;
     const noLab = withoutAsset(site, "lab");
     expect(batchRoutes(noLab, noLab.products[0]).issues.join(" ")).toMatch(
-      /Ziellabor/,
+      /destination lab/,
     );
     delete product.steps[0].sample;
     expect(run().routes[0].sample).toBeUndefined();

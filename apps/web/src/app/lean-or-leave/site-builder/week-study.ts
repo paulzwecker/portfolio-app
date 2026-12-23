@@ -176,12 +176,12 @@ export function parseStudy(text: string): WeekStudy {
     text.length > MAX_STUDY_BYTES ||
     new TextEncoder().encode(text).byteLength > MAX_STUDY_BYTES
   )
-    throw new Error("Die Wochenstudie darf höchstens 2 MB groß sein.");
+    throw new Error("The production week file must be 2 MB or smaller.");
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("Die Wochenstudie enthält kein gültiges JSON.");
+    throw new Error("The production week file does not contain valid JSON.");
   }
   if (
     !shape(data, ["kind", "schema", "engine", "site", "plan", "options"]) ||
@@ -190,28 +190,28 @@ export function parseStudy(text: string): WeekStudy {
     data.engine !== format.engine
   )
     throw new Error(
-      "Bitte eine Wochenstudie für Lean or Leave V4 ohne gespeicherte Ergebnisse wählen.",
+      "Choose a Factory Twin production week file without saved results.",
     );
   if (!validOptions(data.options))
-    throw new Error("Ungültige Versuchsparameter in der Wochenstudie.");
+    throw new Error("Invalid experiment settings in the production week file.");
   let site: Site;
   try {
     site = withCodes(parseProject(JSON.stringify(data.site)));
   } catch {
-    throw new Error("Das Werk in dieser Wochenstudie ist ungültig.");
+    throw new Error("The plant model in this production week file is invalid.");
   }
   const { fasterAsset } = data.options;
   if (
     fasterAsset !== undefined &&
     !site.assets.some((a) => isMachine(a) && a.id === fasterAsset)
   )
-    throw new Error("Unbekannte Anlage in den Versuchsparametern.");
+    throw new Error("Unknown equipment in the experiment settings.");
   const available = new Set(planningRoutes(site).routes.map((r) => r.id));
   if (!validPlan(data.plan, available))
     throw new Error(
-      "Wochenplan, Termine und freigegebene Routen prüfen. Maximal " +
+      "Check the weekly plan, due dates and approved routes. Maximum of " +
         MAX_BATCHES +
-        " Chargen.",
+        " batches.",
     );
   return { site, plan: data.plan, options: data.options };
 }

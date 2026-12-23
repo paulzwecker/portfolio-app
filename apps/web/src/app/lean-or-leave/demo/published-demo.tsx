@@ -46,8 +46,8 @@ export function PublishedDemo() {
       ) : (
         <p role="status">
           {demo === null
-            ? "Diese Demo ist nicht verfügbar. Bitte prüfe den Link oder frage nach einer aktuellen Freigabe."
-            : "Werksstudie wird geladen …"}
+            ? "This study is unavailable. Check the link or ask the owner to share it again."
+            : "Loading plant study…"}
         </p>
       )}
     </main>

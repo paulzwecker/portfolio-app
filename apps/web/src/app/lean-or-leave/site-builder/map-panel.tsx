@@ -28,7 +28,7 @@ export function MapPanel({
     >
       <header>
         <h2>{title}</h2>
-        <button className="sb-icon" aria-label="Schließen" onClick={onClose}>
+        <button className="sb-icon" aria-label="Close" onClick={onClose}>
           <X size={18} />
         </button>
       </header>
@@ -80,20 +80,17 @@ export function GroupPanel({
     onApply(result.site, result.copies[0].id, [...picked, ...result.copies]);
   }
   return (
-    <MapPanel title="Gruppen und Kopien" onClose={onClose}>
-      <p>
-        Gruppierte Bausteine bewegen sich gemeinsam. Beim Kopieren bleiben ihre
-        Abstände erhalten.
-      </p>
+    <MapPanel title="Groups and copies" onClose={onClose}>
+      <p>Grouped blocks move together. Copies keep their spacing.</p>
       <input
         type="search"
-        aria-label="Bausteine suchen"
-        placeholder="Name oder Typ suchen"
+        aria-label="Search blocks"
+        placeholder="Search by name or type"
         value={query}
         onChange={(e) => search(e.target.value)}
       />
       <div className="sb-map-list">
-        {shown.length === 0 && <p>Keine passenden Bausteine</p>}
+        {shown.length === 0 && <p>No matching blocks</p>}
         {shown.map((a) => (
           <label key={a.id}>
             <input
@@ -102,13 +99,13 @@ export function GroupPanel({
               onChange={() => toggle(a)}
             />
             <span>{a.name}</span>
-            {a.groupId && <Group size={15} aria-label="Gruppiert" />}
+            {a.groupId && <Group size={15} aria-label="Grouped" />}
             <small>{names[a.kind]}</small>
           </label>
         ))}
       </div>
       <div className="sb-map-count">
-        <b>{picked.length} ausgewählt</b>
+        <b>{picked.length} selected</b>
         <button
           disabled={!picked.length}
           onClick={() => {
@@ -116,11 +113,11 @@ export function GroupPanel({
             setError(false);
           }}
         >
-          Auswahl leeren
+          Clear selection
         </button>
       </div>
       {size > picked.length && (
-        <p>Mit Halleninhalt werden {size} Bausteine kopiert.</p>
+        <p>Including the building contents will copy {size} blocks.</p>
       )}
       <label className="sb-map-check">
         <input
@@ -128,13 +125,12 @@ export function GroupPanel({
           checked={processes}
           onChange={(e) => setProcesses(e.target.checked)}
         />
-        Freigaben, Rezepte und Flüsse mitkopieren
+        Include approvals, recipes and flows
       </label>
-      <p>Bestände und Personalzuordnungen bleiben beim Original.</p>
+      <p>Inventory and staffing assignments stay with the original.</p>
       {error && (
         <p role="alert">
-          Kein freier Platz für diese Kopie gefunden. Verkleinere die Auswahl
-          oder vergrößere das Gelände.
+          No room for this copy. Select fewer objects or enlarge the site.
         </p>
       )}
       <footer>
@@ -145,7 +141,7 @@ export function GroupPanel({
             }
           >
             <Ungroup size={16} />
-            Gruppe lösen
+            Ungroup
           </button>
         ) : (
           <button
@@ -153,12 +149,12 @@ export function GroupPanel({
             onClick={() => onApply(groupSelection(site, selected), selected[0])}
           >
             <Group size={16} />
-            Gruppieren
+            Group
           </button>
         )}
         <button disabled={!picked.length} onClick={duplicate}>
           <Copy size={16} />
-          Auswahl kopieren
+          Copy selection
         </button>
       </footer>
     </MapPanel>

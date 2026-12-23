@@ -24,7 +24,7 @@ import {
 } from "./places";
 
 type LocationProps = { site: Site; asset: Asset; onFind: (a: Asset) => void };
-const slots = (n: number) => n + (n === 1 ? " Platz" : " Plätze");
+const slots = (n: number) => n + (n === 1 ? " slot" : " slots");
 
 // Checking a pickup only needs the first leg of the product's material flow.
 function packedBatches(
@@ -62,11 +62,10 @@ function packedBatches(
 export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
   const links = site.assets.filter((a) => a.place?.machineId === asset.id);
   return (
-    <Group icon={Boxes} label="Materialplätze" count={links.length}>
+    <Group icon={Boxes} label="Material locations" count={links.length}>
       {!links.length && (
         <p>
-          Füge einen Materialplatz auf der Karte hinzu und ordne ihn dieser
-          Anlage zu.
+          Add a material location to the map and assign it to this equipment.
         </p>
       )}
       {links.map((a) => (
@@ -80,9 +79,9 @@ export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
             {a.name} · {names[a.kind]}
             <small>
               {a.place?.materialIds?.length
-                ? a.place.materialIds.length + " Materialien"
-                : a.place?.material || "Material offen"}{" "}
-              · {a.place?.occupied} / {a.capacity} belegt
+                ? a.place.materialIds.length + " Materials"
+                : a.place?.material || "Material unspecified"}{" "}
+              · {a.place?.occupied} / {a.capacity} occupied
             </small>
           </span>
           <ArrowUpRight size={16} />
@@ -120,14 +119,14 @@ export function PlaceEditor({
     : [];
   return (
     <>
-      <Group icon={Boxes} label="Materialplatz" expanded>
+      <Group icon={Boxes} label="Material location" expanded>
         <label className="sbi-field">
-          Zugeordnete Anlage
+          Assigned equipment
           <select
             value={p.machineId ?? ""}
             onChange={(e) => set({ machineId: e.target.value || undefined })}
           >
-            <option value="">Ohne Zuordnung</option>
+            <option value="">Unassigned</option>
             {site.assets.filter(isMachine).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name} · {names[x.kind]}
@@ -136,7 +135,7 @@ export function PlaceEditor({
           </select>
         </label>
         <label className="sbi-field">
-          Material am Platz
+          Material at location
           <select
             value={p.materialId ?? ""}
             onChange={(e) => {
@@ -157,7 +156,7 @@ export function PlaceEditor({
               });
             }}
           >
-            <option value="">Offen oder Freitext</option>
+            <option value="">Unspecified or free text</option>
             {site.materials?.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -167,20 +166,20 @@ export function PlaceEditor({
         </label>
         {m ? (
           <p>
-            {options.length > 0 && "Materialstandard · "}
-            {m.container} · {m.quantity.toLocaleString("de-DE")} {m.unit} je
-            Gebinde
+            {options.length > 0 && "Material default · "}
+            {m.container} · {m.quantity.toLocaleString("en-GB")} {m.unit} per
+            container
           </p>
         ) : (
           <>
             <label className="sbi-field">
-              Material als Freitext
+              Free-text material
               <span className="sbi-control">
                 <input
                   key={p.material}
                   defaultValue={p.material}
                   maxLength={70}
-                  placeholder="Material eingeben"
+                  placeholder="Enter material"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") e.currentTarget.blur();
                   }}
@@ -192,15 +191,15 @@ export function PlaceEditor({
               </span>
             </label>
             <p>
-              Für Gebindedaten ein Material im Bereich „Materialien“ anlegen und
-              hier auswählen.
+              For container details, add the material under “Materials” and
+              select it here.
             </p>
           </>
         )}
         {m && a.kind !== "kanban" && (
           <details className="sbi-allowed">
-            <summary>Weitere Materialien · {allowed.length - 1}</summary>
-            <p>Alle Freigaben teilen sich die Kapazität dieses Platzes.</p>
+            <summary>Additional materials · {allowed.length - 1}</summary>
+            <p>All approved materials share the capacity of this location.</p>
             {site.materials
               ?.filter((x) => x.id !== m.id)
               .map((x) => (
@@ -224,7 +223,7 @@ export function PlaceEditor({
         )}
         <div className="sbi-pair">
           <Field
-            label="Kapazität"
+            label="Capacity"
             min={minimum}
             max={1_000_000}
             integer
@@ -232,7 +231,7 @@ export function PlaceEditor({
             save={(capacity) => onChange({ capacity })}
           />
           <Field
-            label="Belegt"
+            label="Occupied"
             min={0}
             max={a.capacity}
             integer
@@ -243,8 +242,8 @@ export function PlaceEditor({
         {p.reorderAt !== undefined && (
           <>
             <Field
-              label="Meldebestand"
-              unit="Gebinde"
+              label="Reorder level"
+              unit="Container"
               min={0}
               max={a.capacity - 1}
               integer
@@ -253,17 +252,17 @@ export function PlaceEditor({
             />
             <p>
               {replenish
-                ? "Meldebestand erreicht · Nachschub nötig."
-                : "Bestand über der Meldeschwelle."}{" "}
-              Keine automatische Bestellung.
+                ? "Reorder level reached · replenish stock."
+                : "Stock above reorder level."}{" "}
+              No automatic order.
             </p>
           </>
         )}
       </Group>
-      <Group icon={PackageCheck} label="Kapazität prüfen" expanded>
+      <Group icon={PackageCheck} label="Check capacity" expanded>
         <Field
-          label="Nächster Zugang"
-          unit={mixerPickup ? "Plätze" : "Gebinde"}
+          label="Next receipt"
+          unit={mixerPickup ? "slots" : "Container"}
           min={0}
           max={1_000_000}
           integer
@@ -276,7 +275,7 @@ export function PlaceEditor({
             className="sbi-add"
             onClick={() => set({ incoming: batch })}
           >
-            Ganzen Batch ansetzen · {batch} Gebinde
+            Prepare full batch · {batch} Container
           </button>
         )}
         {options.map(({ product, recipe, kg, packed }) => (
@@ -287,7 +286,7 @@ export function PlaceEditor({
             onClick={() => set({ incoming: packed.slots })}
           >
             <span>
-              Rezept ansetzen · {slots(packed.slots)}
+              Prepare recipe · {slots(packed.slots)}
               <small>
                 {product.name} · {recipe.name}
               </small>
@@ -301,10 +300,10 @@ export function PlaceEditor({
           <strong>
             {missing ? <TriangleAlert size={16} /> : <PackageCheck size={16} />}
             {missing
-              ? slots(missing) + (missing === 1 ? " fehlt" : " fehlen")
+              ? slots(missing) + (missing === 1 ? " missing" : " short")
               : p.incoming
-                ? "Zugang passt"
-                : slots(free) + " frei"}
+                ? "Receipt fits"
+                : slots(free) + " free"}
           </strong>
           <div>
             <i style={{ width: (p.occupied / a.capacity) * 100 + "%" }} />
@@ -314,16 +313,16 @@ export function PlaceEditor({
               }}
             />
           </div>
-          {p.occupied} belegt · {free} frei · {p.incoming} geplant
+          {p.occupied} occupied · {free} free · {p.incoming} planned
           {!!p.incoming && !missing && (
-            <span>Danach {slots(remaining)} frei</span>
+            <span>Afterwards {slots(remaining)} free</span>
           )}
         </div>
         <p>
           {options.length > 0
-            ? "Je Platz zählt beim Standard ein Gebinde, beim Rezept eine Palette oder Kiste."
-            : "Ein Gebinde belegt einen Platz."}{" "}
-          Der Test ändert den Bestand nicht.
+            ? "A slot holds one standard container or one pallet or crate from the recipe."
+            : "One container occupies one slot."}{" "}
+          This test leaves inventory unchanged.
         </p>
         {machine && (
           <button
@@ -332,7 +331,7 @@ export function PlaceEditor({
             onClick={() => onFind(machine)}
           >
             <MapPin size={15} />
-            {machine.name} auf der Karte
+            {machine.name} on the map
           </button>
         )}
       </Group>

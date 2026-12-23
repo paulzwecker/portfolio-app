@@ -3,7 +3,10 @@ import type { Material, Site } from "./model";
 // Old projects identified the transition matrix by a display name. Keep that
 // fallback for untouched projects only. V6 records the key on the mixer output.
 export function resinSystem(material: Material) {
-  return material.resinSystem ?? material.name.trim().replace(/^Harz\s+/i, "");
+  return (
+    material.resinSystem ??
+    material.name.trim().replace(/^(?:Harz|Resin)\s+/i, "")
+  );
 }
 
 export function mixerOutputs(site: Site) {

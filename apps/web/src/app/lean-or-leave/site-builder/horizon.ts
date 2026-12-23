@@ -110,7 +110,7 @@ export function compareHorizon(
       ? [baseline.plan]
       : annualPlans(baseline.site, baseline.plan, weeks);
   if (plans.length !== weeks)
-    throw Error("Der Auftragsbestand deckt den gewählten Zeitraum nicht ab.");
+    throw Error("The order backlog does not cover this period.");
   const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
   const a = summarizeHorizon(baseline, baselineRun, weeks);
   const identical =

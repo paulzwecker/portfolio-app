@@ -5,36 +5,38 @@ test("support processes inherit material data and change rework demand in the li
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await page.goto("/lean-or-leave/beispiel#campus");
-  await button("Prozesse").click();
-  await button("Unterstützende Prozesse").click();
-  const panel = page.getByRole("region", { name: "Unterstützende Prozesse" });
+  await page.goto("/lean-lab/factory-twin/plant#campus");
+  await button("Processes").click();
+  await button("Support processes").click();
+  const panel = page.getByRole("region", { name: "Support processes" });
   const fits = () =>
     panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
-  await expect(panel).toContainText("Basisharz B · 8 h");
+  await expect(panel).toContainText("Base resin B · 8 h");
   expect(await fits()).toBe(true);
-  await button("Wareneingang").click();
-  await expect(panel.getByLabel("Prüfplätze Wareneingang")).toHaveValue("2");
-  await button("Creelen").click();
-  await expect(panel).toContainText("3.500 m je Spule");
-  await button("Bereitstellung").click();
-  await expect(panel.getByLabel("Rückfahrt zum Lager")).toHaveValue("15");
-  await button("Nacharbeit").click();
-  const daily = panel.getByLabel("Nacharbeitsrollen pro Tag");
+  await button("Receiving").click();
+  await expect(panel.getByLabel("Incoming inspection stations")).toHaveValue(
+    "2",
+  );
+  await button("Creeling").click();
+  await expect(panel).toContainText("3,500 m per Spool");
+  await button("Supply").click();
+  await expect(panel.getByLabel("Return to warehouse")).toHaveValue("15");
+  await button("Rework").click();
+  const daily = panel.getByLabel("Rolls to rework per day");
   await expect(daily).toHaveValue("4");
   await daily.fill("3");
   await daily.press("Enter");
-  await button("Rückgängig").click();
+  await button("Undo").click();
   await expect(daily).toHaveValue("4");
-  await button("Wiederholen").click();
+  await button("Redo").click();
   await expect(daily).toHaveValue("3");
   expect(await fits()).toBe(true);
-  await button("Hauptprozesse").click();
-  await expect(button("Harz H1 mischen")).toBeVisible();
+  await button("Core processes").click();
+  await expect(button("Resin H1 mixing")).toBeVisible();
   await button("Simulation").click();
   const details = page.locator(".sbu-results");
-  await expect(details.locator("summary")).toContainText("von 21 Rollen");
+  await expect(details.locator("summary")).toContainText("of 21 rolls");
   await details.locator("summary").click();
-  await expect(details).toContainText("Personenstunden");
+  await expect(details).toContainText("person-hours");
   await expect(details).not.toContainText(/NaN|Infinity/);
 });

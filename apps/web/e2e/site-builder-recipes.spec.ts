@@ -3,35 +3,35 @@ test("edits one resin for all consumer routes, inspects its source and separates
   page,
   isMobile,
 }) => {
-  await page.goto("/lean-or-leave/beispiel");
+  await page.goto("/lean-lab/factory-twin/plant");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Anlageneditor").click();
-  if (isMobile) await page.getByLabel("Anlage wählen").selectOption("M1");
+  await button("Equipment editor").click();
+  if (isMobile) await page.getByLabel("Select equipment").selectOption("M1");
   else await button("M1").click();
   const options = page
-    .getByRole("combobox", { name: "Rezept für", exact: true })
+    .getByRole("combobox", { name: "Recipe for", exact: true })
     .locator("option");
   await expect(options).toHaveCount(3);
-  const kg = page.getByLabel("Feste Batchgröße");
+  const kg = page.getByLabel("Fixed batch size");
   await kg.fill("210");
   await kg.press("Enter");
-  await button("Prozesse").click();
-  await page.getByLabel("Produkt", { exact: true }).selectOption("h1-b-g");
-  await button("Harz H1 mischen").click();
-  await expect(page.getByLabel("Ausgangsmaterial")).toHaveValue("h1");
+  await button("Processes").click();
+  await page.getByLabel("Product", { exact: true }).selectOption("h1-b-g");
+  await button("Resin H1 mixing").click();
+  await expect(page.getByLabel("Output material")).toHaveValue("h1");
   await expect(page.locator(".sbp-effective-card")).toContainText("42 kg");
-  await button("Im Anlageneditor bearbeiten").click();
+  await button("Edit in equipment editor").click();
   await expect(kg).toHaveValue("210");
   await page.locator(".sbr-uses summary").click();
   await page
-    .getByRole("button", { name: /^Arbeitsgang lösen · .*H1-B Glas/ })
+    .getByRole("button", { name: /^Detach operation · .*H1-B Glass/ })
     .click();
   await expect(options).toHaveCount(4);
   await kg.fill("220");
   await kg.press("Enter");
   await page
-    .getByRole("combobox", { name: "Rezept für", exact: true })
+    .getByRole("combobox", { name: "Recipe for", exact: true })
     .selectOption(JSON.stringify(["h1-a-c", "resin"]));
   await expect(kg).toHaveValue("210");
   await expect(page.locator(".sbma-content")).toBeVisible();

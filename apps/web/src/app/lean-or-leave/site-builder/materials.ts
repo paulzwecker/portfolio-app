@@ -32,13 +32,14 @@ export function materialUses(site: Site, id: string): string[] {
   for (const p of site.products) {
     for (const f of p.flows ?? [])
       if (f.kind === "material" && f.materialId === id)
-        uses.push(p.name + " · Wertstrom · " + f.name);
+        uses.push(p.name + " · Value stream · " + f.name);
     for (const s of p.steps)
       if (contains(s) || s.outputMaterialId === id)
         uses.push(p.name + " · " + s.name);
   }
   for (const a of site.assets) {
-    if (acceptsMaterial(a.place, id)) uses.push(a.name + " · Materialplatz");
+    if (acceptsMaterial(a.place, id))
+      uses.push(a.name + " · Material location");
     for (const r of a.recipes ?? [])
       if (contains(r) || r.bottomPaperId === id)
         uses.push(a.name + " · " + r.name);

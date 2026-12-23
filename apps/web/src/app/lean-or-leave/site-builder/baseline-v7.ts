@@ -53,7 +53,7 @@ function match(
       (isSale(r) ? line === 0 : r.upper.film.id === "F" + line),
   );
   if (!route)
-    throw Error("Freigabe für " + product + " auf M" + mixer + " fehlt.");
+    throw Error("Missing approval for " + product + " on M" + mixer + ".");
   return route;
 }
 
@@ -102,7 +102,7 @@ export function releasedOee(study: WeekStudy, run: WeekResult) {
   }
   for (const lot of run.lots) {
     const r = byRoute.get(lot.routeId);
-    if (!r) throw Error("Route des Loses fehlt.");
+    if (!r) throw Error("Missing lot route.");
     if (isSale(r)) continue;
     for (const item of lot.items) {
       if (
@@ -117,7 +117,8 @@ export function releasedOee(study: WeekStudy, run: WeekResult) {
         item.kind === "tape" ? r.tapeRecipe : r[item.kind].filmRecipe;
       const width = recipe.web?.widthM,
         speed = recipe.speedMPerMinute;
-      if (!width || !speed) throw Error("Bahnbreite oder Referenztempo fehlt.");
+      if (!width || !speed)
+        throw Error("Missing web width or reference speed.");
       const metres = item.area / width;
       c.metres += metres;
       c.ideal += metres / speed;
@@ -125,7 +126,7 @@ export function releasedOee(study: WeekStudy, run: WeekResult) {
   }
   return Array.from(counters, ([id, c]) => {
     if (c.ideal > c.work + 1e-6 || c.work > planned)
-      throw Error("Unplausible Referenzzeit an " + id + ".");
+      throw Error("Invalid reference time on " + id + ".");
     return { id, ...c, planned, percent: (100 * c.ideal) / planned };
   });
 }
@@ -164,7 +165,7 @@ type Booking = {
 // week. There are no waits, staffing limits or reservations in this budget.
 export function forecastLoad(site: Site, moved = 0) {
   if (!Number.isInteger(moved) || moved < 0 || moved > 6)
-    throw Error("Maximal sechs H2-Lose verschieben.");
+    throw Error("Move up to six H2 lots.");
   const { routes } = planningRoutes(site);
   const jobs = programme.flatMap(([p, m, l, n, b]) =>
     Array<ProductionRoute>(n * b).fill(match(routes, p, m, l)),
@@ -174,7 +175,7 @@ export function forecastLoad(site: Site, moved = 0) {
     const source = match(routes, "h2-a-c", 2, line);
     const target = i < moved ? match(routes, "h2-a-c", 1, line) : source;
     if (nominalQuantity(source) !== nominalQuantity(target))
-      throw Error("Die Verlagerung würde die Auftragsmenge ändern.");
+      throw Error("Moving the lot would change the order quantity.");
     jobs.push(target);
   }
   jobs.push(match(routes, "h3-a-c", 2, 2));
@@ -214,7 +215,7 @@ export function forecastLoad(site: Site, moved = 0) {
       book(r.upper.mixer, r.upper.mixRecipe, r.resin, id);
       if (isSale(r) || !demand) continue;
       if (demand.pairs * demand.rolls > 160)
-        throw Error("Rollenanzahl für die Vorschau zu hoch.");
+        throw Error("Too many rolls to preview.");
       for (let pair = 0; pair < demand.pairs; pair++) {
         for (const side of [r.upper, r.lower])
           book(side.film, side.filmRecipe, r.resin, id);

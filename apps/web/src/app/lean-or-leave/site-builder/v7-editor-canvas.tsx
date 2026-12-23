@@ -20,29 +20,29 @@ import { conditions } from "./v7-editor-fields";
 import { layoutGraph, type Projection, type Tile } from "./v7-editor-layout";
 
 export const kinds: Record<ProcessKind, [string, LucideIcon, string]> = {
-  activity: ["Tätigkeit", Settings2, "Bearbeiten oder rüsten"],
-  transport: ["Transport", Truck, "Material bewegen"],
-  message: ["Meldung", Mail, "Information senden"],
-  decision: ["Entscheidung", GitBranch, "Ja- oder Nein-Pfad wählen"],
-  wait: ["Warten", Clock3, "Zeit oder Signal abwarten"],
-  split: ["Verzweigung", GitFork, "Arbeit parallel starten"],
-  join: ["Zusammenführung", GitMerge, "Aktive Pfade abwarten"],
-  event: ["Ereignis", Flag, "Zeitpunkt oder Signal setzen"],
+  activity: ["Activity", Settings2, "Process or set up"],
+  transport: ["Transport", Truck, "Move material"],
+  message: ["Notification", Mail, "Send information"],
+  decision: ["Decision", GitBranch, "Choose the yes or no path"],
+  wait: ["Wait", Clock3, "Wait for time or a signal"],
+  split: ["Fork", GitFork, "Start work in parallel"],
+  join: ["Join", GitMerge, "Wait for active paths"],
+  event: ["Event", Flag, "Set a time or signal"],
 };
 
 function subtitle(item: ProcessBlock) {
   if (item.kind === "decision")
-    return item.condition ? conditions[item.condition] : "Regel fehlt";
-  if (item.states?.length) return item.states.length + " Zustände";
+    return item.condition ? conditions[item.condition] : "Missing rule";
+  if (item.states?.length) return item.states.length + " States";
   if (item.times?.length)
     return item.times.map((t) => t.minutes).join(" / ") + " min";
   if (item.signal) return item.signal;
-  if (item.kind === "split") return "Alle Ausgänge";
-  if (item.kind === "join") return "Alle aktiven Eingänge";
+  if (item.kind === "split") return "All outputs";
+  if (item.kind === "join") return "All active inputs";
   return (
     (item.minutes ?? 0) +
     " min" +
-    (item.people ? " · " + item.people + " Pers." : "")
+    (item.people ? " · " + item.people + " People" : "")
   );
 }
 
@@ -156,7 +156,7 @@ export function V7Canvas({
       ref={holder}
       className="ve-scene"
       role="region"
-      aria-label="Fließdiagramm"
+      aria-label="Flow diagram"
     >
       <div style={{ width, height }} className="ve-canvas">
         <svg width={width} height={height} aria-hidden="true">
@@ -196,8 +196,8 @@ export function V7Canvas({
             const endX = b.x + w / 2;
             const mark = branch
               ? branch === "yes"
-                ? "Ja"
-                : "Nein"
+                ? "Yes"
+                : "No"
               : edges.length > 1
                 ? edges.length + "×"
                 : "";
@@ -235,7 +235,7 @@ export function V7Canvas({
           const { item, key, members } = tile;
           const pos = points.get(key)!;
           const isBlock = "kind" in item;
-          const [label, Icon] = isBlock ? kinds[item.kind] : ["Gruppe", Layers];
+          const [label, Icon] = isBlock ? kinds[item.kind] : ["Group", Layers];
           const done = members.filter((b) => active(b.id));
           const blocked = done.some(
             (b) => lookup.get(b.id)?.state === "blocked",
@@ -243,23 +243,22 @@ export function V7Canvas({
           const step = isBlock ? lookup.get(item.id) : undefined;
           const disabled = linking === item.id;
           const draggable = !linking && !compact;
-          let detail = isBlock ? subtitle(item) : members.length + " Bausteine";
+          let detail = isBlock ? subtitle(item) : members.length + " Objects";
           if (steps) {
             if (!done.length)
-              detail =
-                step?.state === "skipped" ? "Übersprungen" : "Nicht aktiv";
-            else if (blocked) detail = "Blockiert";
+              detail = step?.state === "skipped" ? "Skipped" : "Inactive";
+            else if (blocked) detail = "Blocked";
             else if (!isBlock)
-              detail = done.length + " von " + members.length + " aktiv";
+              detail = done.length + " of " + members.length + " active";
             else if (step?.outcome)
-              detail = step.outcome === "yes" ? "Ja" : "Nein";
+              detail = step.outcome === "yes" ? "Yes" : "No";
             else if (step?.start !== undefined && step?.end !== undefined)
               detail =
                 step.start +
                 "–" +
                 step.end +
                 " min" +
-                (step.wait ? " · " + step.wait + " min gewartet" : "");
+                (step.wait ? " · " + step.wait + " min waiting" : "");
           }
           return (
             <button
@@ -273,7 +272,7 @@ export function V7Canvas({
               data-inactive={!!steps && !done.length}
               data-drag={draggable}
               disabled={disabled}
-              aria-label={isBlock ? item.name : "Gruppe öffnen · " + item.name}
+              aria-label={isBlock ? item.name : "Open group · " + item.name}
               title={item.name + " · " + detail}
               onClick={(e) => {
                 if (!e.detail || !drag.current?.last) select(tile);
@@ -342,13 +341,13 @@ export function V7Canvas({
         {!view.tiles.length && (
           <div className="ve-empty">
             <Boxes />
-            Leere Gruppe
-            <span>Füge einen Baustein oder eine Untergruppe hinzu.</span>
+            Empty group
+            <span>Add a block or subgroup.</span>
           </div>
         )}
       </div>
       <div className="ve-legend">
-        <span>Ablauf</span>
+        <span>Workflow</span>
         <span>Material</span>
         <span>Information</span>
       </div>

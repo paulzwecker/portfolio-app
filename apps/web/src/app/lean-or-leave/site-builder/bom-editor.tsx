@@ -24,13 +24,13 @@ type Props = {
 function BatchSize({ asset, recipe, onChange, step }: Props & { step: Step }) {
   const size = mixerProjection(step, [asset])?.baseline;
   if (!size)
-    return <p>Für die Batchgröße alle Einsatzmengen in kg eintragen.</p>;
+    return <p>Enter all input quantities in kg to calculate the batch size.</p>;
   const exceeds = size > asset.capacity + 1e-8;
   return (
     <div className="sbi-card sbb-batch">
       <div className="sbi-pair">
         <Field
-          label="Feste Batchgröße"
+          label="Fixed batch size"
           value={size}
           min={0.01}
           max={asset.capacity}
@@ -46,17 +46,16 @@ function BatchSize({ asset, recipe, onChange, step }: Props & { step: Step }) {
           }
         />
         <div>
-          Technische Kapazität<strong>{qty(asset.capacity)} kg</strong>
+          Technical capacity<strong>{qty(asset.capacity)} kg</strong>
         </div>
       </div>
       <p>
-        Die Batchgröße entspricht der Summe der Zutaten. Eine Änderung hier
-        skaliert alle Mengen im gleichen Verhältnis.
+        Batch size is the sum of all ingredients. Changing it here scales every
+        quantity proportionally.
       </p>
       {exceeds && (
         <span role="alert">
-          Das Rezept überschreitet die Kapazität um {qty(size - asset.capacity)}{" "}
-          kg.
+          Recipe exceeds capacity by {qty(size - asset.capacity)} kg.
         </span>
       )}
     </div>
@@ -73,11 +72,11 @@ function RollSettings({
   return (
     <details className="sbb-settings">
       <summary>
-        Grenzen und Referenzlauf · {qty(web.minM)}–{qty(web.maxM)} m
+        Limits and reference run · {qty(web.minM)}–{qty(web.maxM)} m
       </summary>
       <div className="sbi-pair">
         <Field
-          label="Mindestlänge"
+          label="Minimum length"
           value={web.minM}
           unit="m"
           min={0.01}
@@ -85,7 +84,7 @@ function RollSettings({
           save={(minM) => save({ ...web, minM })}
         />
         <Field
-          label="Höchstlänge"
+          label="Maximum length"
           value={web.maxM}
           unit="m"
           min={web.lengthM}
@@ -93,7 +92,7 @@ function RollSettings({
           save={(maxM) => save({ ...web, maxM })}
         />
         <Field
-          label="Referenzlänge je Rolle"
+          label="Reference length per roll"
           value={web.lengthM}
           unit="m"
           min={web.minM}
@@ -101,7 +100,7 @@ function RollSettings({
           save={(lengthM) => save({ ...web, lengthM })}
         />
         <Field
-          label="Bahnbreite"
+          label="Web width"
           value={web.widthM}
           unit="m"
           min={0.01}
@@ -109,7 +108,7 @@ function RollSettings({
           save={(widthM) => save({ ...web, widthM })}
         />
         <Field
-          label="Rollen je Referenzlauf"
+          label="Rolls per reference run"
           value={web.rolls}
           integer
           min={1}
@@ -118,9 +117,9 @@ function RollSettings({
         />
       </div>
       <p>
-        Der Referenzlauf legt Verbrauch und Laufzeit für das Rezept fest. In
-        „Aufträge“ lassen sich die Rollenlängen je Auftrag ändern. Film, Tape
-        und Slitter für den Referenzlauf aufeinander abstimmen.
+        The reference run sets recipe consumption and run time. Change roll
+        lengths per order under “Orders”. Align the film, tape and slitter
+        settings for the reference run.
       </p>
     </details>
   );
@@ -169,7 +168,7 @@ export function BomEditor(props: Props) {
         <div className="sbi-card sbb-preview">
           <div className="sbi-pair">
             <Field
-              label="Vorschau je Rolle"
+              label="Preview per roll"
               unit="m"
               value={trial.lengthM}
               min={web.minM}
@@ -180,15 +179,15 @@ export function BomEditor(props: Props) {
               {qty(trial.lengthM * trial.widthM)} m²
               {recipe.speedMPerMinute && (
                 <span>
-                  {qty(trial.lengthM / recipe.speedMPerMinute)} min Laufzeit
+                  {qty(trial.lengthM / recipe.speedMPerMinute)} min run time
                 </span>
               )}
             </strong>
           </div>
           <p>
-            Die Vorschau verändert weder Rezept noch Wochenplan. Gespeichert
-            sind {web.rolls} × {qty(web.lengthM)} m bei {qty(web.widthM)} m
-            Breite.
+            This preview leaves the recipe and weekly plan unchanged. Saved
+            settings are {web.rolls} × {qty(web.lengthM)} m at {qty(web.widthM)}{" "}
+            m width.
           </p>
           <RollSettings
             web={web}
@@ -206,7 +205,7 @@ export function BomEditor(props: Props) {
           note={
             web ? (
               <p>
-                Verbrauch je Bezugsgröße · Bedarf für eine Rolle mit{" "}
+                Consumption per unit · Requirement for a roll of{" "}
                 {qty(trial!.lengthM)} m
               </p>
             ) : (
@@ -222,7 +221,7 @@ export function BomEditor(props: Props) {
                 {web && (
                   <div className="sbb-rate">
                     <select
-                      aria-label={"Bezug " + item.name}
+                      aria-label={"Basis " + item.name}
                       value={item.basis}
                       onChange={(e) => {
                         const basis = e.target.value as BomBasis;
@@ -234,9 +233,9 @@ export function BomEditor(props: Props) {
                         });
                       }}
                     >
-                      <option value="m">je Meter</option>
-                      <option value="m2">je m²</option>
-                      <option value="roll">je Rolle</option>
+                      <option value="m">per metre</option>
+                      <option value="m2">per m²</option>
+                      <option value="roll">per roll</option>
                     </select>
                     <b>
                       {qty(item.amount)} {item.unit}
@@ -245,12 +244,12 @@ export function BomEditor(props: Props) {
                 )}
                 {m && m.warm > 0 && (
                   <span className="sbb-note">
-                    {qty(m.warm)} h vorwärmen · Materialstamm
+                    {qty(m.warm)} h preheating · material master
                   </span>
                 )}
                 {m?.spoolLengthM && (
                   <span className="sbb-note">
-                    {qty(m.spoolLengthM)} m je {m.container} · Materialstamm
+                    {qty(m.spoolLengthM)} m per {m.container} · Material master
                   </span>
                 )}
               </>

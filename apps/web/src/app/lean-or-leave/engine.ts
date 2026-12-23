@@ -255,7 +255,7 @@ export function start(cfg: Config = base, mode = 0): State {
       assist: true,
       fault: 0,
       stop: 0,
-      status: "Bereit",
+      status: "Ready",
       staff: 0,
       running: 0,
       cleaning: 0,
@@ -311,11 +311,11 @@ export function start(cfg: Config = base, mode = 0): State {
   );
   log(
     s,
-    "Schichtübergabe · Harzlose im Freezer " +
+    "Handover · Resin batches in freezer " +
       counts[0] +
-      " · Filme " +
+      " · Films " +
       counts[1] +
-      " · Mutterrollen " +
+      " · Master rolls " +
       counts[2],
   );
   return s;
@@ -345,13 +345,12 @@ function inspect(s: State) {
       log(
         s,
         lotName(l) +
-          " beanstandet · Nacharbeit, " +
+          " needs rework · Downstream lots on hold · " +
           descendants +
-          " Folgeposten gesperrt.",
+          ".",
       );
     } else {
-      if (l.qa === "rework")
-        log(s, lotName(l) + " nach Nacharbeit freigegeben.");
+      if (l.qa === "rework") log(s, lotName(l) + " released after rework.");
       l.qa = "ok";
       s.lab.splice(s.lab.indexOf(id), 1);
     }
@@ -404,7 +403,7 @@ function logistics(s: State) {
       l.place = "scrap";
       s.expired++;
       s.spending += s.cfg.scrapCost;
-      log(s, lotName(l) + " · Outlife abgelaufen.");
+      log(s, lotName(l) + " · Outlife expired.");
       continue;
     }
     if (l.until === s.time) {
@@ -429,7 +428,7 @@ function allocate(s: State, m: Machine, stock: Lot[]) {
   const i = m.id,
     k = Math.floor(i / 2);
   if (k === 0 && stock.filter(cold).length + reserve(s) >= capacity(s)) {
-    m.status = "Freezer voll";
+    m.status = "Freezer full";
     return;
   }
   for (const product of s.priority) {
@@ -532,9 +531,7 @@ function allocate(s: State, m: Machine, stock: Lot[]) {
     };
     return;
   }
-  m.status = ["Bedarf gedeckt", "Harz fehlt", "Filmpaar fehlt", "Rolle fehlt"][
-    k
-  ];
+  m.status = ["On target", "No resin", "No film pair", "No roll"][k];
 }
 
 function finish(s: State, m: Machine, j: Job) {
@@ -603,24 +600,24 @@ function production(s: State) {
     if (m.fault || m.stop) {
       m.down++;
       m.status = m.stop
-        ? "Stopp"
+        ? "Stopped"
         : repairers.includes(m)
-          ? "Reparatur"
-          : "Warteschlange";
+          ? "Repair"
+          : "Queued";
       if (m.stop) m.stop--;
       else if (repairers.includes(m)) m.fault--;
       continue;
     }
     if (m.paused) {
-      m.status = "Pausiert";
+      m.status = "Paused";
       continue;
     }
     if (!m.job) {
-      if (m.status === "Bereit") m.status = "Wartet";
+      if (m.status === "Ready") m.status = "Waiting";
       continue;
     }
     if (m.job.input.some((n) => held(s, s.lots[n], s.strict))) {
-      m.status = "Laborsperre";
+      m.status = "QA hold";
       continue;
     }
     const group = personnel[pool(m.id)];
@@ -628,7 +625,7 @@ function production(s: State) {
       m.id === 4 || m.id === 5 ? s.cfg.products[m.job.product].crew : 2;
     if (group.free < need) {
       m.short++;
-      m.status = "Personal fehlt";
+      m.status = "No crew";
       continue;
     }
     group.free -= need;
@@ -644,11 +641,11 @@ function production(s: State) {
       group.free -= help;
       m.staff += help;
       j.clean = Math.max(0, j.clean - 1 - (s.cfg.assistRate / 100) * help);
-      m.status = j.deep ? "Harzwechsel" : "Reinigung";
+      m.status = j.deep ? "Changeover" : "Cleaning";
       m.cleaning++;
     } else {
       m.running++;
-      m.status = "Aktiv";
+      m.status = "Running";
       const speed =
         m.id < 2
           ? 1
@@ -657,7 +654,7 @@ function production(s: State) {
       j.work += speed;
       if (j.work + 1e-8 >= j.total) {
         finish(s, m, j);
-        m.status = "Fertig";
+        m.status = "Done";
       }
       if (m.running >= m.nextFault) {
         m.nextFault += 60;
@@ -665,7 +662,7 @@ function production(s: State) {
           m.fault = s.cfg.repair;
           log(
             s,
-            "Störung an Anlage " + (m.id + 1) + " · Instandhaltung gerufen.",
+            "Breakdown on machine " + (m.id + 1) + " · Maintenance called.",
           );
         }
       }
@@ -699,11 +696,11 @@ function tick(s: State) {
   if (s.time % 30 === 0)
     for (const m of s.machines) {
       s.chart[m.id].push(
-        m.status === "Aktiv"
+        m.status === "Running"
           ? 1 + m.job!.product
-          : m.status === "Reinigung" || m.status === "Harzwechsel"
+          : m.status === "Cleaning" || m.status === "Changeover"
             ? 4
-            : m.fault || m.stop || m.status === "Laborsperre"
+            : m.fault || m.stop || m.status === "QA hold"
               ? 5
               : 0,
       );

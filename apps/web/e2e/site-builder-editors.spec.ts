@@ -14,35 +14,35 @@ test("qualified machines own separate recipes and crew-specific resin transition
   page,
 }) => {
   const button = buttons(page);
-  await button("Anlageneditor").click();
+  await button("Equipment editor").click();
   await expect(
-    page.getByRole("button", { name: /H1 nach H2 .*gesamt 60 min/ }),
+    page.getByRole("button", { name: /H1 to H2 .*total 60 min/ }),
   ).toBeVisible();
-  await page.getByLabel("Personen beim Wechsel").selectOption("3");
+  await page.getByLabel("Changeover crew").selectOption("3");
   await expect(
-    page.getByRole("button", { name: /H1 nach H2 .*gesamt 45 min/ }),
+    page.getByRole("button", { name: /H1 to H2 .*total 45 min/ }),
   ).toBeVisible();
-  await button("Anlage anlegen").click();
-  await page.getByLabel("Name der Anlage").fill("Testmischer");
-  await button("Anlegen").click();
+  await button("Add equipment").click();
+  await page.getByLabel("Equipment name").fill("Test mixer");
+  await button("Add").click();
   const qualification = page.getByRole("checkbox", {
-    name: "Comet · H1 · Harz H1 mischen",
+    name: "Comet · H1 · Resin H1 mixing",
   });
   await qualification.check();
-  await button("Rezept anlegen").click();
-  const ingredient = page.getByLabel("Menge Basisharz A");
-  await ingredient.fill("399,5");
+  await button("Create recipe").click();
+  const ingredient = page.getByLabel("Quantity Base resin A");
+  await ingredient.fill("399.5");
   await ingredient.press("Enter");
-  await button("Materialien").click();
-  await button("Anlageneditor").click();
+  await button("Materials").click();
+  await button("Equipment editor").click();
   await expect(ingredient).toHaveValue("399.5");
   await qualification.uncheck();
   await expect(ingredient).toHaveCount(0);
-  await button("Rückgängig").click();
+  await button("Undo").click();
   await expect(ingredient).toHaveValue("399.5");
-  await button("Zur Karte").click();
-  await expect(page.getByLabel("Bezeichnung", { exact: true })).toHaveValue(
-    "Testmischer",
+  await button("Go to map").click();
+  await expect(page.getByLabel("Label", { exact: true })).toHaveValue(
+    "Test mixer",
   );
 });
 
@@ -50,71 +50,71 @@ test("stored container data is shared across the catalog, pickup capacity check 
   page,
 }) => {
   const button = buttons(page);
-  await button("Werkskarte").click();
-  await button("Abholplatz · AB1").click();
-  await expect(page.getByText("1 Platz fehlt")).toBeVisible();
-  await button("Materialien").click();
-  await button("Harz H1 bearbeiten").click();
-  await page.getByLabel("Materialname").fill("Harz Alpha");
-  await page.getByLabel("Menge je Gebinde").fill("125");
-  await page.getByLabel("Aufwärmzeit (h)").fill("1,5");
-  await expect(button("Entfernen")).toBeDisabled();
-  await button("Speichern").click();
+  await button("Plant map").click();
+  await button("Pickup point · AB1").click();
+  await expect(page.getByText("1 slot missing")).toBeVisible();
+  await button("Materials").click();
+  await button("Resin H1 · Edit").click();
+  await page.getByLabel("Material name").fill("Resin Alpha");
+  await page.getByLabel("Quantity per container").fill("125");
+  await page.getByLabel("Preheating time (h)").fill("1.5");
+  await expect(button("Remove")).toBeDisabled();
+  await button("Save").click();
   await page.reload();
-  await button("Abholplatz · AB1").click();
+  await button("Pickup point · AB1").click();
   await expect(
-    page.getByLabel("Material am Platz").locator("option:checked"),
-  ).toHaveText("Harz Alpha");
-  await button("Ganzen Batch ansetzen · 4 Gebinde").click();
-  await expect(page.getByText("Zugang passt")).toBeVisible();
-  await expect(page.getByLabel("Belegt", { exact: true })).toHaveValue("0");
-  await button("Prozesse").click();
-  await button("Oberfilm").click();
-  await expect(page.getByLabel("Menge Harz Alpha")).toHaveValue("40");
+    page.getByLabel("Material at location").locator("option:checked"),
+  ).toHaveText("Resin Alpha");
+  await button("Prepare full batch · 4 Container").click();
+  await expect(page.getByText("Receipt fits")).toBeVisible();
+  await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
+  await button("Processes").click();
+  await button("Top film").click();
+  await expect(page.getByLabel("Quantity Resin Alpha")).toHaveValue("40");
 });
 
 test("records a material with distinct handling times and assigns it to a Kanban area", async ({
   page,
 }) => {
   const button = buttons(page);
-  await button("Materialien").click();
-  await button("Material anlegen").click();
-  await page.getByLabel("Materialname").fill("Teststoff");
-  await page.getByLabel("Gebinde", { exact: true }).fill("Kartusche");
-  await page.getByLabel("Lagerbedingungen").fill("Musterlager");
-  await button("Giftig").click();
-  await page.getByLabel("Auftauzeit (h)").fill("18");
-  await page.getByLabel("Aufwärmzeit (h)").fill("2");
+  await button("Materials").click();
+  await button("Add material").click();
+  await page.getByLabel("Material name").fill("Test material");
+  await page.getByLabel("Container", { exact: true }).fill("Cartridge");
+  await page.getByLabel("Storage conditions").fill("Test storage");
+  await button("Toxic").click();
+  await page.getByLabel("Thawing time (h)").fill("18");
+  await page.getByLabel("Preheating time (h)").fill("2");
   await page.getByLabel("Outtime (h)").fill("100");
-  await button("Speichern").click();
-  await expect(button("Teststoff bearbeiten")).toContainText("Giftig");
-  await button("Werkskarte").click();
-  if (await button("Baustein hinzufügen").isVisible())
-    await button("Baustein hinzufügen").click();
-  await button("Objekte").click();
+  await button("Save").click();
+  await expect(button("Test material · Edit")).toContainText("Toxic");
+  await button("Plant map").click();
+  if (await button("Add object").isVisible())
+    await button("Add object").click();
+  await button("Objects").click();
   await page.getByRole("button", { name: /^Kanban Kanban/ }).click();
   await page
-    .getByLabel("Material am Platz")
-    .selectOption({ label: "Teststoff" });
-  await expect(page.getByText(/Meldebestand erreicht/)).toBeVisible();
-  await button("Materialien").click();
-  await button("Teststoff bearbeiten").click();
-  await expect(button("Giftig")).toHaveAttribute("aria-pressed", "true");
+    .getByLabel("Material at location")
+    .selectOption({ label: "Test material" });
+  await expect(page.getByText(/Reorder level reached/)).toBeVisible();
+  await button("Materials").click();
+  await button("Test material · Edit").click();
+  await expect(button("Toxic")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Outtime (h)")).toHaveValue("100");
-  await expect(button("Entfernen")).toBeDisabled();
+  await expect(button("Remove")).toBeDisabled();
 });
 
 test("a faster message saves only the wait beyond physical transport", async ({
   page,
 }) => {
   const button = buttons(page);
-  await button("Prozesse").click();
-  await button("Harz H1 mischen").click();
-  await button("Probe").click();
+  await button("Processes").click();
+  await button("Resin H1 mixing").click();
+  await button("Sample").click();
   await expect(page.getByText("70 min", { exact: true })).toBeVisible();
-  await page.getByLabel("Meldeweg", { exact: true }).selectOption("digital");
+  await page.getByLabel("Channel", { exact: true }).selectOption("digital");
   await expect(page.getByText("70 min", { exact: true })).toBeVisible();
-  const message = page.getByLabel("Benachrichtigung in Minuten");
+  const message = page.getByLabel("Notification time in minutes");
   await message.fill("0");
   await message.press("Enter");
   await expect(page.getByText("65 min", { exact: true })).toBeVisible();
@@ -125,50 +125,48 @@ test("follows material and information flows and keeps the sample plan as their 
   page,
 }) => {
   const button = buttons(page);
-  await button("Prozesse").click();
-  await button("Wertstrom").click();
-  await expect(page.getByLabel("Station im Fokus")).toHaveValue("asset:M3");
-  await page.getByLabel("Station im Fokus").selectOption("asset:M2");
-  const probe = button("Probenablauf öffnen · Probenmeldung · M2 → Y und Z");
+  await button("Processes").click();
+  await button("Value stream").click();
+  await expect(page.getByLabel("Station in focus")).toHaveValue("asset:M3");
+  await page.getByLabel("Station in focus").selectOption("asset:M2");
+  const probe = button("Open sample flow · Sample notification · M2 → Y and Z");
   await probe.click();
-  const delay = page.getByLabel("Benachrichtigung in Minuten");
+  const delay = page.getByLabel("Notification time in minutes");
   await delay.fill("9");
   await delay.press("Enter");
-  const back = button("Zum Fließdiagramm");
+  const back = button("Back to flowchart");
   if (await back.isVisible()) await back.click();
-  await button("Wertstrom").click();
-  await expect(page.getByLabel("Station im Fokus")).toHaveValue("asset:M2");
+  await button("Value stream").click();
+  await expect(page.getByLabel("Station in focus")).toHaveValue("asset:M2");
   await expect(probe).toContainText("9 min");
-  await page.getByLabel("Station im Fokus").selectOption("asset:M3");
-  await button("Informationsfluss").click();
-  await page.getByLabel("Bezeichnung", { exact: true }).fill("Los melden");
-  await page.getByLabel("Ziel", { exact: true }).selectOption("");
-  await page.getByLabel("Rolle als Ziel").fill("Schichtleitung");
-  await page.getByLabel("Meldeweg", { exact: true }).selectOption("digital");
-  await page.getByLabel("Personen", { exact: true }).fill("0");
-  await button("Speichern").click();
-  await button("Schichtleitung in den Fokus nehmen · Los melden").click();
-  const info = button("Fluss bearbeiten · Los melden · M3 → Schichtleitung");
+  await page.getByLabel("Station in focus").selectOption("asset:M3");
+  await button("Information flow").click();
+  await page.getByLabel("Label", { exact: true }).fill("Notify lot");
+  await page.getByLabel("Destination", { exact: true }).selectOption("");
+  await page.getByLabel("Role as Destination").fill("Shift lead");
+  await page.getByLabel("Channel", { exact: true }).selectOption("digital");
+  await page.getByLabel("people", { exact: true }).fill("0");
+  await button("Save").click();
+  await button("Shift lead · Focus on · Notify lot").click();
+  const info = button("Edit flow · Notify lot · M3 → Shift lead");
   await expect(info).toContainText("Digital");
   await info.click();
-  await button("Fluss entfernen").click();
-  await button("Löschen").click();
+  await button("Remove flow").click();
+  await button("Delete").click();
   await expect(info).toHaveCount(0);
-  await button("Rückgängig").click();
+  await button("Undo").click();
   await expect(info).toBeVisible();
-  await page.getByLabel("Station im Fokus").selectOption("asset:F1");
-  await button("Fluss bearbeiten · Harz bereitstellen · Auftauen → F1").click();
-  await page.getByLabel("Bereitstellung").selectOption("kanban");
-  await button("Speichern").click();
+  await page.getByLabel("Station in focus").selectOption("asset:F1");
+  await button("Edit flow · Stage resin · Thaw → F1").click();
+  await page.getByLabel("Supply").selectOption("kanban");
+  await button("Save").click();
   await page.reload();
-  await button("Prozesse").click();
-  await button("Wertstrom").click();
-  await page.getByLabel("Station im Fokus").selectOption("asset:F1");
-  await expect(
-    button("Fluss bearbeiten · Harz bereitstellen · Auftauen → F1"),
-  ).toContainText("Kanban");
-  await page.getByLabel("Produkt im Wertstrom").selectOption("b");
-  await expect(
-    button("Fluss bearbeiten · Harz bereitstellen · Auftauen → F1"),
-  ).toHaveCount(0);
+  await button("Processes").click();
+  await button("Value stream").click();
+  await page.getByLabel("Station in focus").selectOption("asset:F1");
+  await expect(button("Edit flow · Stage resin · Thaw → F1")).toContainText(
+    "Kanban",
+  );
+  await page.getByLabel("Product in value stream").selectOption("b");
+  await expect(button("Edit flow · Stage resin · Thaw → F1")).toHaveCount(0);
 });

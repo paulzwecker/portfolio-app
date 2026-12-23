@@ -11,7 +11,7 @@ self.onmessage = (event: MessageEvent<HorizonInput>) => {
     });
   } catch (e) {
     send({
-      error: e instanceof Error ? e.message : "Jahresvergleich fehlgeschlagen.",
+      error: e instanceof Error ? e.message : "Annual comparison failed.",
     });
   }
 };

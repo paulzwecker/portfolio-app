@@ -4,7 +4,7 @@ import { names, type Kind } from "./model";
 import type { Demo } from "./project-demo";
 import "./project-demo.css";
 
-const format = (v: number) => v.toLocaleString("de-DE");
+const format = (v: number) => v.toLocaleString("en-GB");
 const color = (k: Kind) =>
   (
     ({
@@ -22,25 +22,25 @@ export function DemoView({ demo: d }: { demo: Demo }) {
   const kinds = Array.from(new Set(d.assets.map((a) => a.kind)));
   const max = Math.max(d.area ?? 0, d.baseline_area ?? 0, 1);
   return (
-    <article className="ldemo" aria-label="Demoansicht">
+    <article className="ldemo" aria-label="Demo view">
       <header>
         <span>
-          <Factory size={21} /> Lean or Leave
+          <Factory size={21} /> Factory Twin
         </span>
-        <small>WERKSSTUDIE · DEMO</small>
+        <small>PLANT STUDY · DEMO</small>
       </header>
-      <h2>Vom Werk zum digitalen Zwilling</h2>
+      <h2>From plant to digital twin</h2>
       <p>
-        Der Fortschritt zeigt, wie viele Stammdaten geschätzt, gemessen oder
-        bestätigt wurden. Beispielwerte zählen dabei nicht mit. Der Abgleich mit
-        der Produktion steht noch aus.
+        Progress shows how much master data has been estimated, measured or
+        confirmed. Sample values do not count. The model still needs to be
+        checked against production data.
       </p>
       <section className="ld-numbers">
         {[
-          [d.products, "Produkte"],
-          [d.materials, "Materialien"],
-          [d.people, "Personen"],
-          [d.quality + " %", "Dokumentiert"],
+          [d.products, "Products"],
+          [d.materials, "Materials"],
+          [d.people, "People"],
+          [d.quality + " %", "Documented"],
         ].map(([value, label]) => (
           <div key={label}>
             <b>{value}</b>
@@ -51,12 +51,12 @@ export function DemoView({ demo: d }: { demo: Demo }) {
       {kinds.length > 0 && (
         <section>
           <h3>
-            Werkskarte <small>schematisch</small>
+            Plant map <small>schematic</small>
           </h3>
           <svg
             viewBox="0 0 100 65"
             role="img"
-            aria-label="Vereinfachte Werkskarte ohne Maßstab"
+            aria-label="Simplified plant map, not to scale"
           >
             {d.assets.map((a, i) => {
               const ground = ["hall", "road", "wall"].includes(a.kind);
@@ -97,15 +97,15 @@ export function DemoView({ demo: d }: { demo: Demo }) {
       {d.area !== undefined && d.baseline_area !== undefined && (
         <section>
           <h3>
-            Gutfläche pro Woche <small>Simulation</small>
+            Released area per week <small>Simulation</small>
           </h3>
           <p>
-            Gleiche Aufträge und Werkskarte. Gegenübergestellt sind die
-            Standardbedingungen A und die gespeicherten Versuchsparameter.
+            Same orders and plant layout. Compare baseline A with the saved
+            trial settings.
           </p>
           {[d.baseline_area, d.area].map((area, i) => (
             <div className="ld-bar" key={i}>
-              <strong>{i ? "Versuch" : "Standard A"}</strong>
+              <strong>{i ? "Trial" : "Baseline A"}</strong>
               <b>{format(area)} m²</b>
               <div>
                 <i style={{ width: (area / max) * 100 + "%" }} />
@@ -118,19 +118,19 @@ export function DemoView({ demo: d }: { demo: Demo }) {
               {format(d.area - d.baseline_area)} m²
             </b>
             <span>
-              Termintreue{" "}
+              On-time delivery{" "}
               <strong>
                 {d.baseline_on_time} <ArrowRight size={14} /> {d.on_time}
               </strong>{" "}
-              von {d.orders} Aufträgen
+              of {d.orders} orders
             </span>
             <span>
-              {d.completed} von {d.lots} Losen fertig
+              {d.completed} of {d.lots} lots completed
             </span>
           </div>
         </section>
       )}
-      <footer>Freigegebene Momentaufnahme · Nur zur Ansicht</footer>
+      <footer>Published snapshot · View only</footer>
     </article>
   );
 }

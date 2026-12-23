@@ -12,8 +12,7 @@ type FieldProps = { label: string; title?: boolean } & (
     }
 );
 
-export const display = (n: number) =>
-  String(Math.round(n * 100) / 100).replace(".", ",");
+export const display = (n: number) => String(Math.round(n * 100) / 100);
 
 // Keep one undo entry per edit. A decimal comma is valid even on devices with an English keyboard.
 export function Field(props: FieldProps) {
@@ -25,18 +24,18 @@ export function Field(props: FieldProps) {
   const numeric = "min" in props;
   const error = !numeric
     ? !text
-      ? "Bitte einen Namen eingeben."
+      ? "Enter a name."
       : props.taken?.includes(text)
-        ? "Name bereits belegt."
+        ? "This name is taken."
         : ""
     : !/^\d+([.,]\d{1,2})?$/.test(text) ||
         (props.integer && !Number.isInteger(number)) ||
         number < props.min - 1e-8 ||
         number > props.max + 1e-8
-      ? (props.integer ? "Ganze Zahl" : "Wert") +
-        " von " +
+      ? (props.integer ? "Whole number" : "Value") +
+        " from " +
         display(props.min) +
-        " bis " +
+        " to " +
         display(props.max)
       : "";
   return (

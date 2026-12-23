@@ -150,7 +150,7 @@ export class SupportRuntime {
     const s = this.settings.supply;
     const end =
       this.vehicles.reserve(at, s.travel + s.returnMinutes) - s.returnMinutes;
-    this.event(id, "Bereitstellung", end - s.travel, end);
+    this.event(id, "Supply", end - s.travel, end);
     return end;
   }
   private receipt(m: Material, at: number, lotId: string) {
@@ -163,8 +163,7 @@ export class SupportRuntime {
       return Math.max(at, last.ready);
     }
     if (plan.people > this.testers.length) {
-      const issue =
-        "Wareneingang · Zu wenig Personal für die Probe von " + m.name + ".";
+      const issue = "Receiving · Not enough staff to sample " + m.name + ".";
       if (this.calendar && !this.calendar.result.issues.includes(issue))
         this.calendar.result.issues.push(issue);
       return this.end + 1;
@@ -179,7 +178,7 @@ export class SupportRuntime {
     );
     const end = (this.labs[slot] = start + plan.measurement);
     this.totals.intakeTests++;
-    this.event(lotId, "Eingangsprüfung · " + m.name, start, end);
+    this.event(lotId, "Incoming inspection · " + m.name, start, end);
     const ready = end + s.feedback;
     this.receipts.set(m.id, { left: s.batchesPerLot - 1, ready });
     return ready;
@@ -207,7 +206,7 @@ export class SupportRuntime {
         this.oven[slot] = finish;
         this.event(
           lotId,
-          "Ofenplatz " + (slot + 1) + " · " + material.name,
+          "Oven slot " + (slot + 1) + " · " + material.name,
           load - s.load,
           finish,
         );
@@ -245,7 +244,7 @@ export class SupportRuntime {
       this.totals.creelLoads += loads;
       this.event(
         lotId,
-        "Creelen · " + (this.materials.get(id)?.name ?? id),
+        "Creeling · " + (this.materials.get(id)?.name ?? id),
         start,
         end,
       );

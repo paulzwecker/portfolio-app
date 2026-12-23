@@ -4,21 +4,21 @@ import { clock, duration, type BatchEvent } from "./batch-engine";
 import "./batch-timeline.css";
 
 const stations = {
-  mixer: "Mischer",
-  pickup: "Abholung",
+  mixer: "Mixer",
+  pickup: "Pickup",
   transport: "Transport",
   freezer: "Freezer",
-  thaw: "Auftauen",
-  lab: "Labor",
+  thaw: "Thaw",
+  lab: "Lab",
   film: "Film Line",
 } satisfies Record<BatchEvent["lane"], string>;
 
 const kinds = {
-  work: "Prozess",
-  wait: "Warten",
-  cold: "Kühlung",
-  test: "Prüfung",
-  stop: "Stopp",
+  work: "Process",
+  wait: "Wait",
+  cold: "Cooling",
+  test: "Test",
+  stop: "Stop",
 } satisfies Record<BatchEvent["kind"], string>;
 
 function times(event: BatchEvent) {
@@ -115,7 +115,7 @@ const Journal = memo(function Journal({ events, select }: ViewProps) {
   return (
     <details className="sbt-journal">
       <summary>
-        <ListOrdered size={16} /> Ereignisprotokoll · {events.length}{" "}
+        <ListOrdered size={16} /> Event log · {events.length}{" "}
         <ChevronDown size={16} />
       </summary>
       <ol>
@@ -179,11 +179,11 @@ export function BatchTimeline({
       : (active.at(-1) ??
         ordered.find((e) => e.end === total && e.end === position));
   return (
-    <section className="sbt" aria-label="Zeitverlauf">
+    <section className="sbt" aria-label="Timeline">
       <header>
         <h3>
           <ChartGantt size={18} />
-          Zeitverlauf
+          Timeline
         </h3>
         <span>{clock(position)}</span>
       </header>
@@ -210,7 +210,7 @@ export function BatchTimeline({
             <p>{current.detail}</p>
             {active.length > 1 && (
               <p>
-                Parallel ·{" "}
+                In parallel ·{" "}
                 {active
                   .filter((e) => e !== current)
                   .map((e) => e.name)
@@ -219,10 +219,7 @@ export function BatchTimeline({
             )}
           </>
         ) : (
-          <p>
-            Kein aktiver Vorgang. Wähle einen Balken oder einen Eintrag im
-            Protokoll.
-          </p>
+          <p>No activity in progress. Select a bar or log entry.</p>
         )}
       </div>
       <Journal events={ordered} select={jump} />

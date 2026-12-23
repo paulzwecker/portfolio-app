@@ -6,8 +6,7 @@ const imageAlt = {
   portfolio: "Portfolio Research. City lights reflected in a river at dusk.",
   "lf-detail":
     "LF Detail. Ein Sportwagen auf einer Küstenstraße bei Sonnenuntergang.",
-  "lean-or-leave":
-    "Lean or Leave. Ein beleuchtetes Werk vor einem Bergpanorama.",
+  "lean-or-leave": "Lean Lab. A factory lit up against the mountains.",
   plants:
     "Blattwerk. Ein Gewächshaus im Mondlicht hinter großen grünen Blättern.",
 };
@@ -30,7 +29,8 @@ export function appIcons(id: AppId): Metadata["icons"] {
 type PublicPath =
   | (typeof sharePaths)[AppId]
   | "/lean-or-leave/demo"
-  | "/lean-or-leave/beispiel";
+  | "/lean-lab/factory-twin"
+  | "/lean-lab/factory-twin/plant";
 
 export function shareTags(
   id: AppId,
@@ -44,7 +44,10 @@ export function shareTags(
     width: 1200,
     height: 630,
     type: "image/jpeg",
-    alt: imageAlt[id],
+    alt:
+      id === "lean-or-leave" && path !== sharePaths[id]
+        ? "Factory Twin. A factory lit up against the mountains."
+        : imageAlt[id],
   };
   return {
     icons: appIcons(id),
@@ -52,7 +55,10 @@ export function shareTags(
     openGraph: {
       type: "website",
       siteName: "Personal Universe",
-      locale: id === "hub" || id === "portfolio" ? "en_US" : "de_DE",
+      locale:
+        id === "hub" || id === "portfolio" || id === "lean-or-leave"
+          ? "en_US"
+          : "de_DE",
       url,
       title,
       description,

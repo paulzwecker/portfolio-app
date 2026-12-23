@@ -7,6 +7,21 @@ import { parseProject } from "./storage";
 import { weekExample, weekRoutes } from "./week-routes";
 
 describe("executable film pairs through slitting", () => {
+  it.each(["Harz", "Resin"])(
+    "preserves the changeover keys of legacy routes labelled %s",
+    (prefix) => {
+      const site = weekExample();
+      for (const material of site.materials!) {
+        if (material.id === "h1" || material.id === "h2") {
+          delete material.resinSystem;
+          material.name = prefix + " " + material.id.toUpperCase();
+        }
+      }
+      const { routes } = weekRoutes(site);
+      expect(routes.map((r) => r.resin)).toEqual(["H1", "H1", "H1", "H2"]);
+    },
+  );
+
   it("round-trips the week and retains product restrictions, common resources and pack sizes", () => {
     const s = weekExample();
     const saved = JSON.stringify(s);
@@ -60,7 +75,7 @@ describe("executable film pairs through slitting", () => {
   it("keeps the existing example unchanged and can resolve a copied product", () => {
     const s = exampleSite();
     const [p] = s.products;
-    const clone = copyProduct(p, "Kopie");
+    const clone = copyProduct(p, "Duplicate");
     s.products.push(clone);
     const result = weekRoutes(s);
     expect(result.routes.map((r) => r.upper.product.name)).toEqual([
