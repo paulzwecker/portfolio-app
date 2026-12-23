@@ -135,7 +135,9 @@ test("demo preview requires opt-in, shares only aggregates and coarse layout, th
   await expect(preview).toBeVisible();
   await expect(preview.getByRole("img")).toHaveCount(0);
   await expect(preview.getByText(/Released area per week/)).toHaveCount(0);
-  await dialog.getByLabel("Simplified plant map").check();
+  await dialog
+    .getByRole("checkbox", { name: "Simplified plant map", exact: true })
+    .check();
   await dialog.getByLabel("Simulation results").check();
   await expect(preview.getByRole("img")).toBeVisible();
   await expect(preview.getByText(/Released area per week/)).toBeVisible();
@@ -165,7 +167,9 @@ test("demo preview requires opt-in, shares only aggregates and coarse layout, th
     const live = viewer.getByRole("article", { name: "Demo view" });
     await expect(live.getByRole("img")).toBeVisible();
     await expect(live.getByText(/Released area per week/)).toBeVisible();
-    await dialog.getByLabel("Simplified plant map").uncheck();
+    await dialog
+      .getByRole("checkbox", { name: "Simplified plant map", exact: true })
+      .uncheck();
     await expect(dialog.getByLabel("Demo link", { exact: true })).toHaveCount(
       0,
     );
