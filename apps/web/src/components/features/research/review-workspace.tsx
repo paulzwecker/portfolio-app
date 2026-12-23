@@ -343,7 +343,8 @@ function WorkspaceEditor({
     (t) => t.action !== "ask" && t.action !== "link_year",
   );
   const retained = decision?.action === "retain" && !data.blocked;
-  const year = data.context.year_one?.confirmed;
+  const match = data.context.year_one?.matched;
+  const year = data.context.year_one?.confirmed ?? match;
   const fy = year?.fiscal_year ? "FY" + year.fiscal_year : undefined;
   const latestDiscussion = current.findLast((t) => t.action !== "link_year");
   const keepNote =
@@ -437,7 +438,12 @@ function WorkspaceEditor({
             brief_id: data.context.brief?.id ?? null,
           }),
           ...(data.context.year_one && {
-            year_one_recorded_at: year?.recorded_at ?? null,
+            year_one_recorded_at:
+              data.context.year_one.confirmed?.recorded_at ?? null,
+            ...(match &&
+              (action === "retain" || action === "propose") && {
+                year_one: match,
+              }),
           }),
           version: latest?.version ?? 0,
           action,
@@ -523,6 +529,20 @@ function WorkspaceEditor({
             {error || busy}
           </p>
         )}
+        {match && (
+          <p className="text-sm text-muted-foreground">
+            Saving also links Y1 to FY{match.fiscal_year}, ending{" "}
+            {marketDate(match.period_end)}.{" "}
+            <a
+              className="underline"
+              href={match.source_url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Check the matching annual report ↗
+            </a>
+          </p>
+        )}
         <ResearchEditor
           company={row.company_id}
           document="Assessment review"
@@ -552,6 +572,7 @@ function WorkspaceEditor({
             conditions: data.context.conditions,
             investment_strategy: data.mandate?.rules,
             year_one: data.context.year_one?.confirmed,
+            matched_year: match,
           })}
           submit={count ? "Create proposal" : "Record unchanged"}
           onSave={async (values) =>

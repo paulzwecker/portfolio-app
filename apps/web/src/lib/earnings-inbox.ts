@@ -228,6 +228,8 @@ function isYearContext(context: Record<string, unknown>) {
       (record(y) &&
         (y.conflict === undefined || typeof y.conflict === "boolean") &&
         !(y.conflict && y.confirmed) &&
+        !(y.matched && (y.conflict || y.confirmed)) &&
+        isYearLink(y.matched, true) &&
         isYearLink(y.confirmed) &&
         isYearLink(y.suggestion, true))) &&
     (revenue == null ||

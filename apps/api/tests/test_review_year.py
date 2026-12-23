@@ -272,3 +272,84 @@ def test_retention_and_fiscal_link_preserve_timing_and_scenario_basis(
         ambiguous = year_mappings(db, {revision}, release)[revision]
         assert ambiguous.conflict and not ambiguous.confirmed
         assert year_mappings(db, {revision}, when)[revision].confirmed
+
+
+@pytest.mark.integration
+def test_match_uses_the_operating_base_and_is_pinned_only_when_saved(
+    postgres_engine: Engine,
+) -> None:
+    settings, portfolio, report, model_id, revision, _ = published_booking(
+        postgres_engine, "INSUFFICIENT_EVIDENCE"
+    )
+    with Session(postgres_engine) as db, db.begin():
+        model = queries.financial_model(db, model_id)
+        as_of = model.current_revision.effective_at
+        year = as_of.year - int(as_of.month < 8)
+        end = date(year, 6, 30)
+        value = model.current_revision.base.base_revenue * Decimal(1_000_000_000)
+        for i in (0, 1):
+            filed = datetime(year - i, 7, 10, tzinfo=UTC)
+            add_reported_revenue(
+                db,
+                model.company_id,
+                value=value - i,
+                filed_at=filed,
+                observed_at=filed,
+                recorded_at=filed,
+                period_start=date(year - i - 1, 7, 1),
+                period_end=date(year - i, 6, 30),
+                fiscal_year=year - i,
+                accession_suffix=str(5 + i),
+            )
+        before = workspace(db, settings, portfolio, report)
+        assert before.context.year_one and before.context.year_one.matched
+        link = before.context.year_one.matched
+        assert link.period_end == date(year + 1, 6, 30) and link.fiscal_year == year + 1
+        assert not link.comparable_revenue and str(end) in link.locator
+        assert year_mappings(db, {revision}, datetime.now(UTC)) == {}
+        cmd = ReviewCommand(
+            revision_id=revision,
+            version=0,
+            action="retain",
+            year_one=link,
+            note=ReviewNote(
+                reasoning="The full-year plan remains credible.",
+                next_check="Next quarter",
+                counterargument="",
+                falsifier="",
+            ),
+        )
+        with pytest.raises(DomainError, match="match changed"):
+            workspace(
+                db,
+                settings,
+                portfolio,
+                report,
+                cmd.model_copy(
+                    update={"year_one": link.model_copy(update={"comparable_revenue": True})}
+                ),
+            )
+        saved = workspace(db, settings, portfolio, report, cmd)
+        pinned = saved.history[-1].year_one
+        assert pinned and pinned.period_end == link.period_end
+        assert year_mappings(db, {revision}, datetime.now(UTC))[revision].confirmed == pinned
+        assert saved.context.year_one and saved.context.year_one.confirmed == pinned
+        assert not saved.context.year_one.matched
+        assert not review_queue(db, portfolio).items
+        from portfolio_api.review_year import match_year_one
+
+        facts = queries.company_reported_fundamentals(
+            db, model.company_id, period_type="ANNUAL", as_of=datetime.now(UTC).date()
+        )
+        periods = facts.periods
+        assert match_year_one(model, periods) == link
+        for period in periods:
+            for changes in (
+                {"currency": "EUR"},
+                {"period_type": "QUARTERLY"},
+                {"selection_status": "CONFLICT"},
+                {"period_start": None},
+                {"value": value + 10} if period.period_end.date() == end else {"value": value},
+            ):
+                altered = [p.model_copy(update=changes) if p is period else p for p in periods]
+                assert match_year_one(model, altered) is None

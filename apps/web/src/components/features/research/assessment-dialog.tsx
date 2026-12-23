@@ -107,7 +107,8 @@ export function ConfirmAssessment({
       : note.next_check.length < 3 || next.length > 600
         ? "Add a next check (3–600 characters)."
         : "";
-  const year = data.context.year_one?.confirmed;
+  const mapping = data.context.year_one;
+  const year = mapping?.confirmed ?? mapping?.matched;
   return (
     <Dialog
       {...props}
@@ -135,6 +136,20 @@ export function ConfirmAssessment({
             : "Y1 has no confirmed fiscal period."}
           {data.mandate && " · Strategy v" + data.mandate.version}
         </p>
+        {mapping?.matched && (
+          <p className="text-xs text-muted-foreground">
+            Saving also records the fiscal year matched to the model’s base
+            revenue.{" "}
+            <a
+              className="underline"
+              href={mapping.matched.source_url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Check the annual report ↗
+            </a>
+          </p>
+        )}
       </div>
       <label className="block font-medium">
         Reason for keeping the assumptions
@@ -186,7 +201,7 @@ export function FiscalYearSummary({
   disabled: boolean;
 }) {
   const mapping = context.year_one;
-  const year = mapping?.confirmed;
+  const year = mapping?.confirmed ?? mapping?.matched;
   return (
     <button
       type="button"
@@ -203,7 +218,8 @@ export function FiscalYearSummary({
           {mapping?.conflict
             ? "Check conflicting dates"
             : year
-              ? "Ends " + marketDate(year.period_end)
+              ? (mapping?.matched ? "Matched · " : "Ends ") +
+                marketDate(year.period_end)
               : "Link fiscal year"}
         </span>
       </span>
@@ -224,9 +240,9 @@ export function FiscalYearDialog({
 }) {
   const mapping = data.context.year_one!;
   const year = mapping.confirmed;
-  const seed = year ?? mapping.suggestion;
+  const seed = year ?? mapping.matched ?? mapping.suggestion;
   const [fy, setFy] = useState(
-    String(year?.fiscal_year ?? mapping.suggestion?.fiscal_year ?? ""),
+    String(seed?.fiscal_year ?? mapping.suggestion?.fiscal_year ?? ""),
   );
   const [end, setEnd] = useState(seed?.period_end ?? "");
   const [source, setSource] = useState(seed?.source_url ?? "");
@@ -346,9 +362,11 @@ export function FiscalYearDialog({
       {!locked && !verifying && (
         <>
           <p>
-            {!year && mapping.suggestion
-              ? "Annual guidance suggests this period. "
-              : ""}
+            {mapping.matched
+              ? "The model’s base revenue matches the annual report. Y1 follows that fiscal year. "
+              : !year && mapping.suggestion
+                ? "Annual guidance suggests this period. "
+                : ""}
             Check the full year this model forecasts. Confirming fixes Y1 for
             this revision.
           </p>

@@ -244,7 +244,7 @@ def review_context(db: Session, model: s.FinancialModelRead, assessment: UUID) -
         effective_cutoff=now,
     )
     mapping = (
-        review_year(db, revision.id, review.period_end, now)
+        review_year(db, model, review.period_end, now, facts.periods)
         if review.base_revision_id == revision.id
         else None
     )

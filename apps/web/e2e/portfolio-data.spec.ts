@@ -1215,7 +1215,11 @@ test("Booking replay stays separate from live publication", async ({
   expect(writes).toEqual([]);
 });
 
-async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
+async function openWorkspace(
+  page: Page,
+  issuer?: "ASML" | "ADYEN",
+  auto = false,
+) {
   const { overview, writes } = await installRoutes(page, operationsFixture());
   const listing = overview.companies[0].positions[0].listing_id;
   const assessment = "10000000-0000-4000-8000-000000000033";
@@ -1368,6 +1372,10 @@ async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
         }
         if (cmd.action === "retain") {
           if (linked) expect(cmd.year_one_recorded_at).toBe(iso);
+          if (auto) {
+            expect(cmd.year_one).toEqual(suggestion);
+            linked = { ...cmd.year_one, recorded_at: iso };
+          }
           expect(cmd.revision_id).toBe(revision);
           expect(draft).toEqual({});
           retention = {
@@ -1439,7 +1447,8 @@ async function openWorkspace(page: Page, issuer?: "ASML" | "ADYEN") {
             year_one: issuer
               ? {
                   confirmed: linked,
-                  suggestion: linked ? null : suggestion,
+                  matched: auto && !linked ? suggestion : null,
+                  suggestion: auto || linked ? null : suggestion,
                   conflict: false,
                 }
               : undefined,
@@ -1591,6 +1600,22 @@ for (const ticker of ["ASML", "ADYEN"] as const) {
     expect(actions).toEqual([]);
   });
 }
+
+test("A matched fiscal year is saved with the unchanged review", async ({
+  page,
+}) => {
+  const { click, actions } = await openWorkspace(page, "ASML", true);
+  await expect(
+    page.getByRole("button", { name: /Year 1.*FY2026.*Matched/ }),
+  ).toBeVisible();
+  await click("Confirm review");
+  await expect(page.getByText(/Saving also records/)).toBeVisible();
+  await click("Confirm & save");
+  await expect(
+    page.getByRole("button", { name: /Year 1.*FY2026.*Ends/ }),
+  ).toBeVisible();
+  expect(actions).toEqual(["retain"]);
+});
 
 test("ASML can verify annual revenue later without moving the fiscal year", async ({
   page,
