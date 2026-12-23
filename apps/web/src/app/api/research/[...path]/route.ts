@@ -1,3 +1,4 @@
+import { sourcePreview, sourceReceipt } from "@/lib/source-revisions";
 import {
   progressMedia,
   isAgentStream,
@@ -228,6 +229,9 @@ const decisionPath = new RegExp(
 const comparisonPath = new RegExp(
   `^financial-models/${expectationUuid}/expectations/${expectationUuid}/(comparisons|releases|cross-checks)$`,
   "i",
+);
+const sourceRevisionPath = new RegExp(
+  `^canonical-financial-models/${id}/source-scenarios/revisions(/preview)?$`,
 );
 const narrativePath = new RegExp(
   `^financial-models/${expectationUuid}/narrative$`,
@@ -613,6 +617,12 @@ function validWrite(path: string, data: unknown): boolean {
     return isGoogleSheetsResearchSyncCheck(data);
   if (path.startsWith("google-sheets-research-sync/candidates/"))
     return isGoogleSheetsResearchCandidate(data);
+  if (sourceRevisionPath.test(path)) {
+    const model = path.split("/")[1];
+    return path.endsWith("/preview")
+      ? sourcePreview(data, model)
+      : sourceReceipt(data, model);
+  }
   if (path.startsWith("canonical-financial-models/")) {
     if (path.endsWith("/contract/preview"))
       return isAdditionalModelContractPreview(data);
@@ -1046,6 +1056,7 @@ async function proxy(request: Request, path: string[]) {
     !executionReviewPath.test(joined) &&
     !challengeRoute &&
     !activitiesPath.test(joined) &&
+    !(request.method === "POST" && sourceRevisionPath.test(joined)) &&
     !(request.method === "POST" && holdingConfirmationPath.test(joined)) &&
     !(
       request.method === "GET" &&
@@ -1148,7 +1159,12 @@ async function proxy(request: Request, path: string[]) {
         );
       url.searchParams.set("run_id", run.toLowerCase());
     }
-    if ((narrativePath.test(joined) || documentRoute(joined)) && search.size)
+    if (
+      (narrativePath.test(joined) ||
+        sourceRevisionPath.test(joined) ||
+        documentRoute(joined)) &&
+      search.size
+    )
       return Response.json(
         { detail: "Unexpected narrative filter." },
         { status: 400, headers },
@@ -1694,6 +1710,7 @@ async function proxy(request: Request, path: string[]) {
     const modelProposalReview =
       (request.method === "POST" &&
         (narrativePath.test(joined) ||
+          sourceRevisionPath.test(joined) ||
           investorAgentPath.test(joined) ||
           executionReviewPath.test(joined) ||
           challengeRoute)) ||
@@ -2145,6 +2162,11 @@ async function proxy(request: Request, path: string[]) {
         : validRead(joined, data, url.searchParams);
     if (
       !valid ||
+      (sourceRevisionPath.test(joined) &&
+        joined.endsWith("/preview") &&
+        (!isRecord(submitted) ||
+          !isRecord(data) ||
+          submitted.base_revision_id !== data.base_revision_id)) ||
       (executionReviewPath.test(joined) &&
         url.searchParams.has("run_id") &&
         (!isExecutionReview(data) ||

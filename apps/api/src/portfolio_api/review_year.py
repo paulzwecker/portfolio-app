@@ -1,6 +1,8 @@
 """Resolve Y1 for a specific immutable model revision, as known at a supplied time."""
 
-from datetime import date, datetime
+from calendar import monthrange
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Self
 from uuid import UUID
 
@@ -51,8 +53,89 @@ class YearOne(s.Contract):
 
 class YearMapping(s.Contract):
     confirmed: YearOne | None = None
+    matched: ForecastYearLink | None = None
     conflict: bool = False
     suggestion: ForecastYearLink | None = None
+
+
+def match_year_one(
+    model: s.FinancialModelRead, periods: list[s.ReportedFundamentalPeriodRead]
+) -> ForecastYearLink | None:
+    """Match the model's operating base to an annual filing, never to the import date."""
+    revision = model.current_revision
+    target = revision.base.base_revenue * Decimal(1_000_000_000)
+    annual = [
+        p
+        for p in periods
+        if p.metric == "REVENUE"
+        and p.period_type == "ANNUAL"
+        and p.currency == model.model_currency
+        and p.unit == "currency"
+        and p.period_end.date() < revision.effective_at.date()
+    ]
+    matches = [p for p in annual if p.value == target]
+    if len(matches) != 1:
+        return None
+    base = matches[0]
+    end = base.period_end.date()
+
+    def year_end(y: int) -> date:
+        return date(y, end.month, monthrange(y, end.month)[1])
+
+    source = base.selected_observation
+    if (
+        not base.fiscal_year
+        or base.fiscal_period != "FY"
+        or not source
+        or source.company_id != model.company_id
+        or source.revision_context != "ORIGINAL"
+        or source.fiscal_year != base.fiscal_year
+        or source.period_end != base.period_end
+        or source.currency != model.model_currency
+        or not source.filed_at
+        or source.filed_at > revision.effective_at
+        or source.value != target
+        or end != year_end(end.year)
+        or revision.effective_at.date() > year_end(end.year + 1)
+        or any(
+            p.period_end.date() > end
+            and p.selected_observation
+            and p.selected_observation.filed_at
+            and p.selected_observation.filed_at <= revision.effective_at
+            for p in annual
+        )
+    ):
+        return None
+    # Two consecutive full years ending on the same calendar month end. Excludes
+    # stub periods and shifting 52/53-week calendars, which require an explicit link.
+    for y in (end.year, end.year - 1):
+        closing = year_end(y)
+        rows = [p for p in annual if p.period_end.date() == closing]
+        if len(rows) != 1:
+            return None
+        p = rows[0]
+        if (
+            p.selection_status != "AVAILABLE"
+            or p.identity_issue
+            or p.value is None
+            or not p.selected_observation
+            or p.selected_observation.company_id != model.company_id
+            or not p.selected_observation.filed_at
+            or p.selected_observation.filed_at > revision.effective_at
+            or p.selected_observation.data_quality != "PASS"
+            or not p.period_start
+            or p.period_start.date() != year_end(y - 1) + timedelta(days=1)
+        ):
+            return None
+    try:
+        return ForecastYearLink(
+            fiscal_year=base.fiscal_year + 1,
+            period_end=year_end(end.year + 1),
+            source_url=source.source_url,
+            locator=f"Annual revenue · FY{base.fiscal_year} ended {end}. Exact base match.",
+        )
+    except ValidationError:
+        return None
 
 
 def year_mappings(db: Session, revisions: set[UUID], cutoff: datetime) -> dict[UUID, YearMapping]:
@@ -103,7 +186,9 @@ def year_mappings(db: Session, revisions: set[UUID], cutoff: datetime) -> dict[U
         return result
     for revision, raw_link in db.execute(
         select(turn.revision_id, turn.record["year_one"]).where(
-            turn.revision_id.in_(revisions), turn.record["action"].as_string() == "link_year"
+            turn.revision_id.in_(revisions),
+            turn.record["action"].as_string().in_(("link_year", "retain", "propose")),
+            turn.record["year_one"]["recorded_at"].as_string().is_not(None),
         )
     ):
         linked = YearOne.model_validate(raw_link)
@@ -112,10 +197,19 @@ def year_mappings(db: Session, revisions: set[UUID], cutoff: datetime) -> dict[U
     return result
 
 
-def review_year(db: Session, revision: UUID, end: date, now: datetime) -> YearMapping:
+def review_year(
+    db: Session,
+    model: s.FinancialModelRead,
+    end: date,
+    now: datetime,
+    periods: list[s.ReportedFundamentalPeriodRead],
+) -> YearMapping:
+    revision = model.current_revision_id
     state = year_mappings(db, {revision}, now).get(revision, YearMapping())
     if state.conflict or (state.confirmed and state.confirmed.fiscal_year):
         return state
+    if not state.confirmed:
+        state.matched = match_year_one(model, periods)
     # Guidance can suggest the issuer's year-end. Only the investor can link it to Y1.
     evidence = m.ModelInputEvidence
     for row in db.scalars(
@@ -123,6 +217,7 @@ def review_year(db: Session, revision: UUID, end: date, now: datetime) -> YearMa
         .where(
             evidence.revision_id == revision,
             evidence.period_end >= end,
+            evidence.period_end <= end + timedelta(days=370),
             evidence.kind == "MANAGEMENT_GUIDANCE",
             evidence.as_of <= now.date(),
             evidence.retrieved_at <= now,
@@ -137,7 +232,7 @@ def review_year(db: Session, revision: UUID, end: date, now: datetime) -> YearMa
         ):
             continue
         try:
-            state.suggestion = ForecastYearLink(
+            candidate = ForecastYearLink(
                 fiscal_year=period[1],
                 period_end=row.period_end,
                 source_url=row.source_url,
@@ -145,5 +240,11 @@ def review_year(db: Session, revision: UUID, end: date, now: datetime) -> YearMa
             )
         except ValidationError:
             continue
-        break
+        if state.matched:
+            same_label = candidate.fiscal_year == state.matched.fiscal_year
+            same_end = candidate.period_end == state.matched.period_end
+            if same_label != same_end:
+                state.matched = None
+        if not state.suggestion:
+            state.suggestion = candidate
     return state

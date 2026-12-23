@@ -41,6 +41,7 @@ from portfolio_api import (
     observation_sheet_sync,
     paper_data,
     research_documents,
+    source_revisions,
     strategy_agent,
 )
 from portfolio_api import candidate_pipeline as candidate_research
@@ -2533,6 +2534,37 @@ def get_extended_financial_model_revision(
     model_id: UUID, revision_id: UUID, db: Db
 ) -> s.OwnerCashFlowRevisionRead | s.ResidualIncomeRevisionRead:
     return q.extended_financial_model_revision(db, model_id, revision_id)
+
+
+def source_revision_session(
+    request: Request, token: str = Header(default="", alias="X-Model-Proposal-Token")
+) -> Iterator[Session]:
+    yield from _owner_portfolio_session(request, token, "reviewer_source_scenario")
+
+
+@router.post(
+    "/canonical-financial-models/{model_id}/source-scenarios/revisions/preview",
+    response_model=source_revisions.SourcePreview,
+    dependencies=[Depends(model_proposal_reviewer_identity)],
+)
+def post_source_preview(
+    model_id: UUID, value: source_revisions.SourceDraft, db: Db
+) -> source_revisions.SourcePreview | source_revisions.SourceReceipt:
+    return source_revisions.review_source(db, model_id, value)
+
+
+@router.post(
+    "/canonical-financial-models/{model_id}/source-scenarios/revisions",
+    response_model=source_revisions.SourceReceipt,
+    status_code=201,
+    dependencies=[Depends(model_proposal_reviewer_identity)],
+)
+def post_source_revision(
+    model_id: UUID,
+    value: source_revisions.SourceApproval,
+    db: Annotated[Session, Depends(source_revision_session, scope="function")],
+) -> source_revisions.SourcePreview | source_revisions.SourceReceipt:
+    return source_revisions.review_source(db, model_id, value)
 
 
 @router.post(

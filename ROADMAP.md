@@ -2,13 +2,13 @@
 
 [Produktziel und Entwicklungsstand](NORTHSTAR.md) · [Fachliche Verträge](docs/README.md) · [Frühere Roadmap und vollständiges Arbeitsprotokoll](https://github.com/paulzwecker/portfolio-app/blob/70c156580a0ec9e3a975f338fe010711f25a6c65/ROADMAP.md)
 
-**Stand 22. Dezember 2026 · Phase 1 in #130 gemergt · Booking 2.8 vom Investor für den nächsten Schritt abgenommen · 3.1 mit ASML und Adyen**
+**Stand 23. Dezember 2026 · Phase 1 in #130 gemergt · Booking 2.8 vom Investor für den nächsten Schritt abgenommen · 3.1 Review-Ablauf abgenommen · 3.2 Modellrevisionen**
 
 **[Strategie aus 4.1](docs/portfolio-dashboard.md#investment-strategy)** · [PR #145](https://github.com/paulzwecker/portfolio-app/pull/145) und [PR #146](https://github.com/paulzwecker/portfolio-app/pull/146) sind gemergt. Unternehmensthesen und Thesis Breakers teilen sich ein [Investment Paper](docs/investment-thesis.md#investment-papers). Der Modellreview liefert einen Textvorschlag. Die Veröffentlichung einer neuen Paper-Version bleibt eine eigene Entscheidung. Die Portfoliostrategie bleibt im eigenen Tab und als Kontext für den Review erhalten.
 
 **Investment Paper und Agents** · [Modellauswahl und Vergleich](docs/agent-routing.md) aus #150 sind auf Render aktiv. Die neue Warteanzeige und längere Zeitlimits sind für die Abnahme vorbereitet. Beim Microsoft-Vergleich bleiben Entwurf, Datenbasis und Reasoning gleich. Neben der inhaltlichen Qualität prüfen wir Antwortzeit, Kosten, Teilfehler und die unveränderte Ausgangsversion.
 
-**[ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle)** · Der Test mit Adyen hat zwei Lücken gezeigt. [Kurzbestätigung und Prognosejahr](docs/operations-booking-check.md#abschluss-und-prognosejahr) sind umgesetzt. Lokale Tests prüfen den Abschluss ohne Modelländerung und den Vergleich mit später veröffentlichtem Jahresumsatz. Nach Freigabe die Fundstelle für Y1 je Modell prüfen und den Ablauf mit den Originalberichten abnehmen.
+**[ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle)** · Die Kurzbestätigung aus #174 ist vom Investor abgenommen. [Y1](docs/earnings-expectations.md#confirm-a-review-and-identify-y1) wird bei eindeutigem Basisjahr mit dem Review gespeichert. Lokale Tests prüfen auch ein Juni-Jahresende, fehlende Belege und den Schutz vor nachträglicher Wertung. Offen bleibt die Prüfung der Umsatzdefinition je Modell.
 
 **[Gemeinsame Anmeldung](docs/clerk.md)** · Die Korrektur aus [#166](https://github.com/paulzwecker/portfolio-app/pull/166) ist produktiv. Der Eigentümer hat bestätigt, dass die Bestände nach der Anmeldung wieder sichtbar sind. Andere Konten erhalten keinen Zugang zum privaten Depot.
 
@@ -78,8 +78,8 @@
 
 **Voraussetzung:** Der Booking-Ablauf aus Phase 2 funktioniert. Jede Erweiterung wird am selben Ablauf gemessen.
 
-- [x] **3.1 Übertragbarkeit prüfen.** [ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle) im selben Review wie Booking lokal geprüft. Quartal, Halbjahr und kumulierte Werte sind getrennt. Bei Adyen fehlt der Nachweis eines vorab erfassten Konsenses. Die Abnahme mit der veröffentlichten Oberfläche steht aus.
-- [ ] **3.2 Modelllücken schließen.** Für die vier Aktien mit ausschließlich quellenbasierten Szenariomodellen über einen geeigneten Revisionsweg entscheiden. Je Methode Vorschau und Rechenübereinstimmung prüfen. Methodenwechsel separat begründen und freigeben.
+- [x] **3.1 Übertragbarkeit prüfen.** [ASML und Adyen](docs/operations-booking-check.md#31--internationale-referenzfälle) im selben Review wie Booking lokal geprüft. Quartal, Halbjahr und kumulierte Werte sind getrennt. Bei Adyen fehlt der Nachweis eines vorab erfassten Konsenses. Der Investor hat den Review-Ablauf bestätigt.
+- [x] **3.2 Modelllücken schließen.** [Direkte Revision im bestehenden Modell](docs/financial-models.md#source-aligned-scenario-revisions) für AMD, MercadoLibre, S&P Global und TSMC lokal geprüft. Vier ausgelesene Ausgangsrechnungen reproduziert und 16 Änderungen isoliert durchgerechnet. Desktop und Mobilgerät mit Testdaten geprüft. Die produktive Abnahme und etwaige Methodenwechsel brauchen eine eigene Freigabe. Weiter mit 3.3.
 - [ ] **3.3 Research vervollständigen.** Pro Aktie These, Gegenargument, widerlegbare Bedingung, Modellbezug und nächsten Prüftermin erfassen. In kleinen Gruppen arbeiten und die Abdeckung nach jeder Gruppe aktualisieren.
 - [ ] **3.4 Regelbetrieb nachweisen.** Aufträge, Wiederholungen, Fehler und begründete Abschlüsse im Activity Center sichtbar machen. An zwei aufeinanderfolgenden planmäßigen Läufen und einem Ausfalltest prüfen, dass kein Auftrag unbemerkt verloren geht.
 - [ ] **Agent-Builder für den späteren Ausbau.** Unter Operations soll `/agents` einen visuellen Editor für eigene Agenten öffnen. Nutzer verbinden Zeitplan oder Ereignis, Datenquellen, Modellauftrag und Ergebnis. Vor Aktivierung einen Testlauf prüfen. Ausführung und Fehler müssen in der Agents-Tabelle von `/operations` sichtbar sein. Modelländerungen bleiben freigabepflichtig.

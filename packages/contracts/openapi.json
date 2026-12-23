@@ -48864,6 +48864,62 @@
         "title": "SnapshotRecordRequest",
         "type": "object"
       },
+      "SourceApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision_id": {
+            "format": "uuid",
+            "title": "Base Revision Id",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "decimal_places": 12,
+              "gt": -100,
+              "le": 1000,
+              "max_digits": 16
+            },
+            "maxProperties": 150,
+            "title": "Changes",
+            "type": "object"
+          },
+          "preview_id": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Preview Id",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 2000,
+            "minLength": 8,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_revision_id",
+          "changes",
+          "preview_id",
+          "source_url",
+          "rationale"
+        ],
+        "title": "SourceApproval",
+        "type": "object"
+      },
       "SourceDocumentCreate": {
         "additionalProperties": false,
         "description": "Register an issuer-published source reference without uploading its content.",
@@ -49329,6 +49385,225 @@
         ],
         "title": "SourceDocumentType",
         "type": "string"
+      },
+      "SourceDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision_id": {
+            "format": "uuid",
+            "title": "Base Revision Id",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "decimal_places": 12,
+              "gt": -100,
+              "le": 1000,
+              "max_digits": 16
+            },
+            "maxProperties": 150,
+            "title": "Changes",
+            "type": "object"
+          }
+        },
+        "required": [
+          "base_revision_id",
+          "changes"
+        ],
+        "title": "SourceDraft",
+        "type": "object"
+      },
+      "SourceDriver": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "string"
+          },
+          "scenario": {
+            "enum": [
+              "BEAR",
+              "BASE",
+              "BULL"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario",
+          "field",
+          "year",
+          "percent"
+        ],
+        "title": "SourceDriver",
+        "type": "object"
+      },
+      "SourceImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "base_fv": {
+            "title": "Base Fv",
+            "type": "string"
+          },
+          "bear_fv": {
+            "title": "Bear Fv",
+            "type": "string"
+          },
+          "bull_fv": {
+            "title": "Bull Fv",
+            "type": "string"
+          },
+          "expected_cash_flow_irr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Cash Flow Irr"
+          },
+          "weighted_fv": {
+            "title": "Weighted Fv",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bear_fv",
+          "base_fv",
+          "bull_fv",
+          "weighted_fv",
+          "expected_cash_flow_irr"
+        ],
+        "title": "SourceImpact",
+        "type": "object"
+      },
+      "SourcePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "$ref": "#/components/schemas/SourceImpact"
+          },
+          "base_revision_id": {
+            "format": "uuid",
+            "title": "Base Revision Id",
+            "type": "string"
+          },
+          "drivers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceDriver"
+            },
+            "title": "Drivers",
+            "type": "object"
+          },
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "preview_id": {
+            "title": "Preview Id",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price At"
+          },
+          "price_status": {
+            "title": "Price Status",
+            "type": "string"
+          },
+          "proposed": {
+            "$ref": "#/components/schemas/SourceImpact"
+          },
+          "replaces_imported_cagr": {
+            "title": "Replaces Imported Cagr",
+            "type": "boolean"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_id",
+          "base_revision_id",
+          "revision_number",
+          "preview_id",
+          "drivers",
+          "accepted",
+          "proposed",
+          "price",
+          "price_at",
+          "price_status",
+          "replaces_imported_cagr"
+        ],
+        "title": "SourcePreview",
+        "type": "object"
+      },
+      "SourceReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "model_id": {
+            "format": "uuid",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "revision_number": {
+            "title": "Revision Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_id",
+          "revision_id",
+          "revision_number"
+        ],
+        "title": "SourceReceipt",
+        "type": "object"
       },
       "SourceRelationship": {
         "enum": [
@@ -53849,6 +54124,16 @@
             "title": "Conflict",
             "type": "boolean"
           },
+          "matched": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastYearLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "suggestion": {
             "anyOf": [
               {
@@ -54701,6 +54986,132 @@
           }
         },
         "summary": "Get Extended Financial Model Revision",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/canonical-financial-models/{model_id}/source-scenarios/revisions": {
+      "post": {
+        "operationId": "post_source_revision_v1_canonical_financial_models__model_id__source_scenarios_revisions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Source Revision",
+        "tags": [
+          "Portfolio research"
+        ]
+      }
+    },
+    "/v1/canonical-financial-models/{model_id}/source-scenarios/revisions/preview": {
+      "post": {
+        "operationId": "post_source_preview_v1_canonical_financial_models__model_id__source_scenarios_revisions_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Model-Proposal-Token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Model-Proposal-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Source Preview",
         "tags": [
           "Portfolio research"
         ]

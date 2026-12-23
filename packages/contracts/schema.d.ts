@@ -220,6 +220,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/canonical-financial-models/{model_id}/source-scenarios/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Source Revision */
+        post: operations["post_source_revision_v1_canonical_financial_models__model_id__source_scenarios_revisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/canonical-financial-models/{model_id}/source-scenarios/revisions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Source Preview */
+        post: operations["post_source_preview_v1_canonical_financial_models__model_id__source_scenarios_revisions_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies": {
         parameters: {
             query?: never;
@@ -19115,6 +19149,24 @@ export interface components {
             /** Source */
             source?: string | null;
         };
+        /** SourceApproval */
+        SourceApproval: {
+            /**
+             * Base Revision Id
+             * Format: uuid
+             */
+            base_revision_id: string;
+            /** Changes */
+            changes: {
+                [key: string]: number | string;
+            };
+            /** Preview Id */
+            preview_id: string;
+            /** Rationale */
+            rationale: string;
+            /** Source Url */
+            source_url: string;
+        };
         /**
          * SourceDocumentCreate
          * @description Register an issuer-published source reference without uploading its content.
@@ -19244,6 +19296,91 @@ export interface components {
          * @enum {string}
          */
         SourceDocumentType: "10-K" | "10-Q" | "8-K" | "20-F" | "6-K" | "ANNUAL_REPORT" | "EARNINGS_RELEASE" | "OTHER";
+        /** SourceDraft */
+        SourceDraft: {
+            /**
+             * Base Revision Id
+             * Format: uuid
+             */
+            base_revision_id: string;
+            /** Changes */
+            changes: {
+                [key: string]: number | string;
+            };
+        };
+        /** SourceDriver */
+        SourceDriver: {
+            /** Field */
+            field: string;
+            /** Percent */
+            percent: string;
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "BEAR" | "BASE" | "BULL";
+            /** Year */
+            year: number;
+        };
+        /** SourceImpact */
+        SourceImpact: {
+            /** Base Fv */
+            base_fv: string;
+            /** Bear Fv */
+            bear_fv: string;
+            /** Bull Fv */
+            bull_fv: string;
+            /** Expected Cash Flow Irr */
+            expected_cash_flow_irr: string | null;
+            /** Weighted Fv */
+            weighted_fv: string;
+        };
+        /** SourcePreview */
+        SourcePreview: {
+            accepted: components["schemas"]["SourceImpact"];
+            /**
+             * Base Revision Id
+             * Format: uuid
+             */
+            base_revision_id: string;
+            /** Drivers */
+            drivers: {
+                [key: string]: components["schemas"]["SourceDriver"];
+            };
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Preview Id */
+            preview_id: string;
+            /** Price */
+            price: string | null;
+            /** Price At */
+            price_at: string | null;
+            /** Price Status */
+            price_status: string;
+            proposed: components["schemas"]["SourceImpact"];
+            /** Replaces Imported Cagr */
+            replaces_imported_cagr: boolean;
+            /** Revision Number */
+            revision_number: number;
+        };
+        /** SourceReceipt */
+        SourceReceipt: {
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Revision Number */
+            revision_number: number;
+        };
         /** @enum {string} */
         SourceRelationship: "SUPPORTS" | "CONTRADICTS" | "CONTEXT";
         /** SourceScenarioInput */
@@ -20513,6 +20650,7 @@ export interface components {
              * @default false
              */
             conflict: boolean;
+            matched?: components["schemas"]["ForecastYearLink"] | null;
             suggestion?: components["schemas"]["ForecastYearLink"] | null;
         };
         /** YearOne */
@@ -20973,6 +21111,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnerCashFlowRevisionRead"] | components["schemas"]["ResidualIncomeRevisionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_source_revision_v1_canonical_financial_models__model_id__source_scenarios_revisions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceApproval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_source_preview_v1_canonical_financial_models__model_id__source_scenarios_revisions_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Model-Proposal-Token"?: string;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcePreview"];
                 };
             };
             /** @description Validation Error */

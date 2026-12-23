@@ -13,7 +13,7 @@ const sourceUrl = "https://example.org/northline/quarterly-results";
 const reviewedModelId = "71819557-f2bc-41ed-af16-a9eac7c45e78";
 const reviewedRevisionId = "2e8e6034-9850-4c45-a56e-1971d170e074";
 
-export async function modelExplorerFixture(page: Page) {
+export async function modelExplorerFixture(page: Page, operating = false) {
   const portfolio = portfolioFixture();
   const held = portfolio.companies[1];
   held.company.name = "Northline Instruments";
@@ -104,8 +104,10 @@ export async function modelExplorerFixture(page: Page) {
     drivers_truncated: false,
     revision_history_href: "/example/reviewed-equity",
     source_scenario: {
-      profile: "P-MORN",
-      cells: { AA212: "0.1234" },
+      profile: operating ? "P-AMD" : "P-MORN",
+      cells: operating
+        ? { J16: "0.1", J17: "0.25", J19: "0.04" }
+        : { AA212: "0.1234" },
       component_cells: {},
       ordinary_per_receipt: "1",
       source_currency_per_usd: "1",
@@ -427,5 +429,6 @@ export async function modelExplorerFixture(page: Page) {
     writes,
     sourceUrl,
     reviewedModelId,
+    reviewedRevisionId,
   };
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { CompanyDisclosure } from "./company-disclosure";
+import { SourceRevisionEditor } from "./source-revision-editor";
+import { usePublication } from "@/components/app/publication";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type RefObject } from "react";
@@ -757,6 +759,7 @@ export function CompanyValuationWorkspace({
     (actualModel || (creating && relevantModelsAvailable)),
   );
   const source = active?.sourceInputs;
+  const publication = usePublication();
   const listing = listings.find((row) => row.id === requestedListing);
   const createListings = listing ? [listing] : listings;
 
@@ -1143,8 +1146,28 @@ export function CompanyValuationWorkspace({
                       Source assumptions
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
-                      {active.name} · read-only
+                      {active.name} · Revision {active.revisionNumber}
+                      {source?.profile === "P-MORN" && " · read-only"}
                     </p>
+                    {!publication &&
+                      source &&
+                      source.profile !== "P-MORN" &&
+                      active.modelId &&
+                      active.revisionId && (
+                        <Button
+                          type="button"
+                          className="w-fit"
+                          disabled={draftStatus.busy}
+                          variant={editorOpen ? "outline" : "default"}
+                          onClick={() =>
+                            editorOpen ? guardDraft() : setEditorOpen(true)
+                          }
+                        >
+                          {editorOpen
+                            ? "Close editor"
+                            : "Edit accepted assumptions"}
+                        </Button>
+                      )}
                   </CardHeader>
                   <CardContent className="space-y-3">
                     {source?.profile === "P-MORN" && (
@@ -1162,7 +1185,21 @@ export function CompanyValuationWorkspace({
                         {source.conversion_date ?? "an unavailable date"}.
                       </p>
                     )}
-                    {source && source.profile !== "P-MORN" && (
+                    {editorOpen &&
+                      !publication &&
+                      source &&
+                      source.profile !== "P-MORN" &&
+                      active.modelId &&
+                      active.revisionId && (
+                        <SourceRevisionEditor
+                          key={active.revisionId}
+                          model={active.modelId}
+                          revision={active.revisionId}
+                          onDone={onEditorDone}
+                          status={setDraftStatus}
+                        />
+                      )}
+                    {!editorOpen && source && source.profile !== "P-MORN" && (
                       <ScenarioComparison
                         key={active.key}
                         descriptor={active}
@@ -1171,7 +1208,7 @@ export function CompanyValuationWorkspace({
                     {source && (
                       <details className="rounded-lg border p-3">
                         <summary className="cursor-pointer text-sm font-medium">
-                          Original workbook inputs
+                          Accepted inputs by source cell
                         </summary>
                         <div className="mt-2 max-h-72 overflow-auto">
                           <table className="w-full text-left text-sm [&_th]:bg-muted [&_th]:p-2 [&_td]:border-t [&_td]:p-2 [&_td:last-child]:text-right [&_td:last-child]:tabular-nums">
