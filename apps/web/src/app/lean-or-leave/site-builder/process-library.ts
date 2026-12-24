@@ -100,6 +100,8 @@ export function addFragment(
   after?: ProcessBlock,
 ) {
   const copy = structuredClone(part);
+  // Ordinary copies never inherit a link with stale member IDs.
+  for (const group of copy.groups) delete group.shared;
   const ids = new Map(
     [...copy.groups, ...copy.blocks].map((b) => [b.id, uid()]),
   );

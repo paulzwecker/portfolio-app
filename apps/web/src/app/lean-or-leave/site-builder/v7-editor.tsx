@@ -28,6 +28,7 @@ import {
 } from "./process-v7";
 import {
   projectGraph,
+  inlineGraph,
   expandedGraph,
   hierarchy,
   changeLevel,
@@ -47,11 +48,26 @@ import { BlockLinks, GroupLinks, linkBlocks } from "./v7-editor-links";
 import { ComponentLibrary, COMPONENT_DRAG } from "./component-library";
 import { addFragment } from "./process-library";
 import { isProcessGraph } from "./process-v7";
+import {
+  definitionOf,
+  insertShared,
+  limit,
+  linkedRoot,
+  linkSource,
+  receivingExample,
+  validLinks,
+} from "./shared-process";
+import { LinkedSettings, SharedEditor, ShareGroup } from "./shared-properties";
 import "./v7-editor.css";
 
 type Tab = "Block" | "Transitions" | "States";
 type Props = {
   site: Site;
+  library?: {
+    changeGraph: (graph: ProcessGraph, next: Site) => void;
+    save: (next: Site) => void;
+    canAdd: boolean;
+  };
   model: ProcessGraph;
   onChange: (model: ProcessGraph) => void;
   onLocate?: (id: string) => void;
@@ -69,7 +85,8 @@ type Props = {
 export function V7Editor({
   site,
   model,
-  onChange,
+  library,
+  onChange: commit,
   onLocate,
   initialBlockId,
   onPick,
@@ -82,10 +99,12 @@ export function V7Editor({
   onFocusStation,
 }: Props) {
   const { groups, blocks, edges } = model;
+  const [editingId, editShared] = useState<string>();
   const [level, setLevel] = useState(
     blocks.find((b) => b.id === initialBlockId)?.groupId,
   );
   const [expanded, expand] = useState(false);
+  const [inline, setInline] = useState(new Set<string>());
   const [overview, setOverview] = useState(new Map<string, Point>());
   const [reuse, setReuse] = useState(false);
   const [details, showDetails] = useState(!!initialBlockId && !editing);
@@ -112,7 +131,6 @@ export function V7Editor({
 
   const group = groups.find((g) => g.id === level);
   const parent = group?.id;
-  const block = blocks.find((b) => b.id === picked && b.groupId === parent);
   const start = blocks.find((b) => b.id === source);
   const tree = hierarchy(model);
   const levelView = projectGraph(model, parent);
@@ -120,7 +138,107 @@ export function V7Editor({
     (t) => !("kind" in t.item) && t.members.length,
   );
   const full = expanded && nested;
-  const view = full ? expandedGraph(model, parent, overview) : levelView;
+  const view = full
+    ? expandedGraph(model, parent, overview)
+    : inlineGraph(model, levelView, inline);
+  const block = blocks.find(
+    (b) => b.id === picked && view.visible.get(b.id) === "b:" + b.id,
+  );
+
+  const definitions = site.processComponents ?? [];
+  const activeDef = definitions.find((c) => c.id === editingId);
+  const owningGroup = linkedRoot(model, block?.groupId ?? parent);
+  const localGroup = linkedRoot(model, parent);
+  const def = definitions.find(
+    (c) => c.id === owningGroup?.shared?.componentId,
+  );
+  const linked = new Set(groups.filter((g) => g.shared).map((g) => g.id));
+  const locked = !!library && !!owningGroup;
+  function onChange(next: ProcessGraph | string) {
+    if (typeof next === "string") return warn(next);
+    if (!isProcessGraph(next))
+      return warn("Check the block names, sizes and values.");
+    if (!validLinks(next, definitions))
+      return warn(
+        "Edit the shared process to change its steps, or detach this use.",
+      );
+    warn("");
+    commit(next);
+  }
+  function share() {
+    if (!library || !group) return;
+    if (!library.canAdd)
+      return warn(
+        "Remove an unused process variant before sharing this group.",
+      );
+    const created = definitionOf(model, group);
+    if (typeof created === "string") return warn(created);
+    if (definitions.length >= limit) return warn("The library is full.");
+    if (
+      definitions.some(
+        (d) => d.name.toLowerCase() === created.name.toLowerCase(),
+      )
+    )
+      return warn(
+        "This name already exists in the library. Link a matching group or choose a different name.",
+      );
+    library.changeGraph(linkSource(model, group, created), {
+      ...site,
+      processComponents: [...definitions, created],
+    });
+    showDetails(true);
+    warn("");
+  }
+  function addLinkedGroup(id: string, position?: Point) {
+    if (!library || localGroup || locked) return;
+    if (!library.canAdd)
+      return warn(
+        "Remove an unused process variant before saving a new canvas.",
+      );
+    const component = id
+      ? definitions.find((c) => c.id === id)
+      : receivingExample(site);
+    if (!component) return warn("Choose an existing shared process.");
+    if (!id && definitions.length >= limit) return warn("The library is full.");
+    const instance = insertShared(model, component, parent, position);
+    if (typeof instance === "string") return warn(instance);
+    let next = instance.graph;
+    if (attach && block) {
+      const roots = next.blocks
+        .slice(blocks.length)
+        .filter((b) => !next.edges.some((e) => e.to === b.id));
+      if (roots.length !== 1)
+        return warn(
+          "This process needs a single entry to connect automatically.",
+        );
+      const attached = linkBlocks(next, block, roots[0].id);
+      if (typeof attached === "string") return warn(attached);
+      next = attached;
+    }
+    const target = id
+      ? site
+      : { ...site, processComponents: [...definitions, component] };
+    if (!validLinks(next, target.processComponents ?? []))
+      return warn("Check the selected component.");
+    library.changeGraph(next, target);
+    openGroup(instance.root);
+    showDetails(true);
+  }
+
+  function toggleInline(id: string) {
+    const next = new Set(inline);
+    if (!next.delete(id)) next.add(id);
+    else if (block && tree.path(block.groupId).some((g) => g.id === id))
+      pick(undefined);
+    setInline(next);
+  }
+  // Inserts and saved drag positions are relative to one group's own canvas.
+  function focusLevel() {
+    expand(false);
+    setInline(new Set());
+    if (block) setLevel(block.groupId);
+  }
+
   const problems = validateProcess(site, model);
   const signals = [...new Set(blocks.map((b) => b.signal).filter(Boolean))];
   const availableGroups = groups
@@ -171,7 +289,7 @@ export function V7Editor({
     } else pick(undefined);
   }
   function drop(e: React.DragEvent<HTMLDivElement>) {
-    if (!e.dataTransfer.types.includes(COMPONENT_DRAG)) return;
+    if (!e.dataTransfer.types.includes(COMPONENT_DRAG) || localGroup) return;
     e.preventDefault();
     const world = e.currentTarget.querySelector<HTMLElement>(
       "[data-diagram-world]",
@@ -185,6 +303,18 @@ export function V7Editor({
       part = JSON.parse(data);
     } catch {
       part = undefined;
+    }
+    if (
+      part &&
+      typeof part === "object" &&
+      "sharedId" in part &&
+      typeof part.sharedId === "string"
+    ) {
+      addLinkedGroup(part.sharedId, {
+        x: Math.round((e.clientX - bounds.left) / scale - 110),
+        y: Math.round((e.clientY - bounds.top) / scale - 49),
+      });
+      return;
     }
     if (
       !isProcessGraph(part) ||
@@ -205,6 +335,7 @@ export function V7Editor({
   }
   function openGroup(id?: string) {
     expand(false);
+    if (id !== parent) setInline(new Set());
     pick(undefined);
     setReuse(false);
     setLevel(id);
@@ -216,7 +347,10 @@ export function V7Editor({
     expand(false);
     pick(id);
     setReuse(false);
-    setLevel(blocks.find((b) => b.id === id)?.groupId);
+    if (!view.levels || view.visible.get(id) !== "b:" + id) {
+      setInline(new Set());
+      setLevel(blocks.find((b) => b.id === id)?.groupId);
+    }
     setResources(false);
     setTab(section);
     linkFrom(undefined);
@@ -224,7 +358,7 @@ export function V7Editor({
     focusPane(true);
   }
   function openForm(action: "block" | "group", edge?: ProcessEdge) {
-    expand(false);
+    focusLevel();
     add(action);
     insert(edge);
     setKind("activity");
@@ -326,6 +460,12 @@ export function V7Editor({
   }
   function connect(to: string, origin = start ?? block) {
     if (!origin || !to) return;
+    const owner = linkedRoot(model, origin.groupId);
+    if (owner?.shared?.members.some((m) => m.id === to)) {
+      linkFrom(undefined);
+      warn("Open Edit shared process to connect two steps inside this group.");
+      return;
+    }
     const result = linkBlocks(model, origin, to);
     if (typeof result === "string") {
       warn(result);
@@ -338,6 +478,7 @@ export function V7Editor({
     const value = id || undefined;
     if (block) {
       onChange(changeLevel(model, "b:" + block.id, value));
+      setInline(new Set());
       setLevel(value);
     } else if (group) onChange(changeLevel(model, "g:" + group.id, value));
   }
@@ -394,6 +535,32 @@ export function V7Editor({
       );
     }
   }
+  if (activeDef && library) {
+    return (
+      <div className="ve-editor ve-board">
+        <SharedEditor
+          site={site}
+          def={activeDef}
+          close={() => editShared(undefined)}
+          save={(next) => {
+            library.save(next);
+            editShared(undefined);
+            warn("");
+          }}
+        >
+          {(graph, change) => (
+            <V7Editor
+              site={site}
+              model={graph}
+              caption={activeDef.name}
+              onChange={change}
+              onPick={() => {}}
+            />
+          )}
+        </SharedEditor>
+      </div>
+    );
+  }
   return (
     <section
       className="ve-editor ve-board"
@@ -448,7 +615,7 @@ export function V7Editor({
             type="button"
             className="ve-button"
             aria-label="New group"
-            disabled={!!start || groups.length >= 256}
+            disabled={locked || !!localGroup || !!start || groups.length >= 256}
             onClick={() => openForm("group")}
           >
             <Group />
@@ -457,11 +624,11 @@ export function V7Editor({
           <button
             type="button"
             className="ve-button"
-            disabled={!!start || blocks.length >= 512}
+            disabled={locked || !!localGroup || !!start || blocks.length >= 512}
             aria-label="Component library"
             aria-expanded={reuse}
             onClick={() => {
-              expand(false);
+              focusLevel();
               setReuse(!reuse);
               setAttach(!!block && !edges.some((e) => e.from === block.id));
               setResources(false);
@@ -475,7 +642,7 @@ export function V7Editor({
             type="button"
             className="ve-button"
             aria-label="New block"
-            disabled={!!start || blocks.length >= 512}
+            disabled={locked || !!localGroup || !!start || blocks.length >= 512}
             onClick={() => openForm("block")}
           >
             <Plus />
@@ -563,6 +730,7 @@ export function V7Editor({
               site={site}
               product={product}
               model={model}
+              onLink={library ? addLinkedGroup : undefined}
               onInsert={insertComponent}
               onClose={() => setReuse(false)}
             />
@@ -603,6 +771,7 @@ export function V7Editor({
                 onClick={() => {
                   const next = !full;
                   openGroup(parent);
+                  setInline(new Set());
                   expand(next);
                 }}
               >
@@ -610,11 +779,40 @@ export function V7Editor({
                 {full ? "Collapse" : "Expand all"}
               </button>
             )}
-            {view.tiles.some((t) => t.item.position) && (
+            {!view.levels && view.tiles.some((t) => t.item.position) && (
               <button type="button" title="Auto-arrange" onClick={autoPlace}>
                 <Scan /> Arrange
               </button>
             )}
+            {group &&
+              library &&
+              (localGroup ? (
+                <button
+                  type="button"
+                  className="sc-button"
+                  aria-label="Linked process settings"
+                  onClick={() => {
+                    openGroup(parent);
+                    showDetails(true);
+                  }}
+                >
+                  <Link2 />
+                  <span>Linked</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="sc-button"
+                  aria-label="Share group in library"
+                  onClick={() => {
+                    openGroup(parent);
+                    showDetails(true);
+                  }}
+                >
+                  <Component />
+                  <span>Share group</span>
+                </button>
+              ))}
             <button
               type="button"
               aria-label="Level properties"
@@ -631,6 +829,7 @@ export function V7Editor({
             </button>
           </div>
           <V7Canvas
+            linked={linked}
             view={view}
             labels={labels}
             fitKey={JSON.stringify([parent, arranged, full])}
@@ -653,7 +852,8 @@ export function V7Editor({
                 ? [...(operations ?? [])].find(([, id]) => id === editing)?.[0]
                 : block?.id
             }
-            move={move}
+            move={view.levels ? undefined : move}
+            toggleInline={full ? undefined : toggleInline}
             linking={start?.id}
             select={({ item }) => {
               if (!("kind" in item)) openGroup(item.id);
@@ -692,9 +892,42 @@ export function V7Editor({
                 <X />
               </button>
             </div>
+            {!resources && locked && owningGroup && def && (
+              <>
+                <LinkedSettings
+                  site={site}
+                  model={model}
+                  root={owningGroup}
+                  def={def}
+                  save={onChange}
+                  edit={() => editShared(def.id)}
+                />
+                {block && (
+                  <>
+                    <strong>{block.name}</strong>
+                    <p>
+                      Shared steps are edited in the library. Connect this step
+                      to the rest of the product here.
+                    </p>
+                    <BlockLinks
+                      model={model}
+                      block={block}
+                      save={onChange}
+                      navigate={(id) => choose(id, "Transitions")}
+                      link={connect}
+                      begin={() => {
+                        linkFrom(block.id);
+                        showDetails(false);
+                      }}
+                      insert={(e) => openForm("block", e)}
+                    />
+                  </>
+                )}
+              </>
+            )}
             {resources ? (
               <ResourceFields model={model} onChange={onChange} />
-            ) : block && properties ? (
+            ) : locked ? null : block && properties ? (
               <div className="ve-panel" key={block.id}>
                 {operation && (
                   <button
@@ -817,6 +1050,15 @@ export function V7Editor({
                       }
                     />
                     {locationField}
+                    {library && (
+                      <ShareGroup
+                        site={site}
+                        model={model}
+                        root={group}
+                        save={onChange}
+                        share={share}
+                      />
+                    )}
                     <button
                       type="button"
                       className="ve-link"

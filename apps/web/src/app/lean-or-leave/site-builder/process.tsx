@@ -1,4 +1,5 @@
 "use client";
+import { validLinks } from "./shared-process";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
@@ -748,9 +749,19 @@ export function Process({
       setNotice("This change exceeds the process limits.");
       return;
     }
+    if (
+      changed.workflows?.some(
+        (w) => !validLinks(w.graph, changed.processComponents ?? []),
+      )
+    ) {
+      setNotice(
+        "This operation belongs to a shared process. Edit the shared steps or detach this use first.",
+      );
+      return;
+    }
     onChange(changed);
   }
-  function changeGraph(graph: ProcessGraph) {
+  function changeGraph(graph: ProcessGraph, next = site) {
     if (!model) return;
     if (!saved && list.length >= 64) {
       setNotice("Remove an unused process variant before saving a new canvas.");
@@ -761,7 +772,7 @@ export function Process({
       return;
     }
     onChange(
-      putWorkflow(site, {
+      putWorkflow(next, {
         ...model,
         graph,
         productId: product?.id ?? model.productId,
@@ -1052,6 +1063,11 @@ export function Process({
             model={model.graph}
             onPick={pickBlock}
             onChange={changeGraph}
+            library={{
+              changeGraph,
+              save: onChange,
+              canAdd: !!saved || list.length < 64,
+            }}
             onLocate={onLocate}
             operations={operations}
             editing={step?.id}

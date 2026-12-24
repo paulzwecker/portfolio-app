@@ -1,3 +1,4 @@
+import { validLinks, limit as componentLimit } from "./shared-process";
 import { isProcessGraph } from "./process-v7";
 import { validSupport } from "./support";
 import { validProvenance } from "./intake-provenance";
@@ -224,6 +225,26 @@ function validate(site: Site) {
     site.weekProfile === undefined || site.weekProfile === "v7",
     "Weekly profile",
   );
+  if (site.processComponents !== undefined) {
+    check(
+      Array.isArray(site.processComponents) &&
+        site.processComponents.length <= componentLimit,
+      "Shared processes",
+    );
+    for (const entry of index(
+      site.processComponents,
+      "Shared processes",
+    ).values()) {
+      check(
+        entry.id.length <= 160 &&
+          entry.name.length <= 240 &&
+          isProcessGraph(entry.graph) &&
+          entry.graph.blocks.length > 0 &&
+          entry.graph.groups.every((g) => !g.shared),
+        "Shared process definition",
+      );
+    }
+  }
   if (site.workflows !== undefined) {
     check(
       Array.isArray(site.workflows) && site.workflows.length <= 64,
@@ -233,7 +254,19 @@ function validate(site: Site) {
       check(
         (entry.routeId === undefined || label(entry.routeId)) &&
           (entry.productId === undefined || label(entry.productId)) &&
-          isProcessGraph(entry.graph),
+          isProcessGraph(entry.graph) &&
+          validLinks(entry.graph, site.processComponents ?? []) &&
+          entry.graph.groups.every(
+            (g) =>
+              !g.shared?.bindings?.some(
+                (binding) =>
+                  (binding.to &&
+                    !assets.has(binding.to) &&
+                    !entry.graph.resources?.some((r) => r.id === binding.to)) ||
+                  (binding.materialId &&
+                    !site.materials?.some((m) => m.id === binding.materialId)),
+              ),
+          ),
         "Function blocks",
       );
   }

@@ -126,6 +126,11 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
   compare("Material", a.materials ?? [], b.materials ?? []);
   compare("Product", a.products, b.products);
   compare("People", a.people, b.people);
+  compare(
+    "Shared process",
+    a.processComponents ?? [],
+    b.processComponents ?? [],
+  );
   compare("Process model", a.workflows ?? [], b.workflows ?? []);
   if (!same(before.study, after.study))
     lines.push("Weekly plan or trial settings changed");

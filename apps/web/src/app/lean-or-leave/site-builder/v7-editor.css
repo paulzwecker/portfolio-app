@@ -298,6 +298,55 @@
   border-color: var(--rule);
   box-shadow: inset 4px 0 0 var(--action);
 }
+.ve-editor .ve-tile[data-drag="false"] {
+  cursor: pointer;
+}
+.ve-tile[data-foldable="true"] span svg:last-child:not(:only-child) {
+  margin-left: 0;
+  width: 13px;
+}
+.ve-frame {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--action) 55%, var(--line));
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--action) 4%, transparent);
+}
+.ve-editor .ve-canvas button.ve-fold,
+.ve-editor .ve-canvas button.ve-frame-name {
+  position: absolute;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 7px;
+  color: var(--action);
+  font-weight: 650;
+  cursor: pointer;
+}
+.ve-editor .ve-canvas button.ve-fold {
+  width: 32px;
+  padding: 0;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.ve-editor .ve-canvas button.ve-frame-name {
+  padding: 0 6px;
+  background: var(--soft);
+}
+.ve-frame-name span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ve-frame-name svg {
+  flex-shrink: 0;
+}
+.ve-editor
+  .ve-canvas
+  :is(button.ve-fold, button.ve-frame-name):is(:hover, :focus-visible) {
+  background: var(--action);
+  color: var(--paper);
+  border-color: var(--action);
+}
 .ve-editor .ve-tile[data-inactive="true"] {
   box-shadow: none;
   background: var(--inset);

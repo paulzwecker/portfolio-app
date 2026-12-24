@@ -18,6 +18,7 @@ import { hierarchy } from "./v7-editor-layout";
 export const COMPONENT_DRAG = "application/x-factory-twin-component";
 
 export type ComponentItem = {
+  sharedId?: string;
   name: string;
   detail: string;
   icon: ProcessKind | "group" | "equipment" | "pattern";
@@ -257,7 +258,7 @@ export function componentCatalog(
     }
     for (const group of graph.groups) {
       const count = counts.get(group.id);
-      if (!count) continue;
+      if (!count || group.shared) continue;
       groups.push({
         name: group.name,
         icon: "group",
@@ -305,7 +306,7 @@ export function componentCatalog(
     },
     {
       name: "Reusable groups",
-      hint: "Group blocks on the canvas to reuse them here. Copies keep internal connections.",
+      hint: "These are independent copies. Open a group and choose Make shared to link its uses.",
       items: groups,
     },
     { name: "Product flows", items: flows },

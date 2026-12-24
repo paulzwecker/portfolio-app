@@ -3,6 +3,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   FlaskConical,
+  Forklift,
   Package,
   Pause,
   Play,
@@ -108,44 +109,55 @@ function Background({ asset, box }: { asset: Asset; box: Box }) {
   );
 }
 
+// Only vehicle returns have an explicit zero load. Samples and some
+// direct transfers carry no unit count.
+const emptyReturn = (event: WeekEvent) =>
+  event.kind === "move" && event.units === 0;
+
 // Only the origin, destination and timing are observed. The arc is a
 // schematic connection, not a reconstruction of actual roads.
 function Movement({
   from,
   to,
   fraction,
-  sample,
+  event,
   label,
 }: {
   from: Point;
   to: Point;
   fraction: number;
-  sample: boolean;
+  event: WeekEvent;
   label: string;
 }) {
-  const stroke = sample ? "#70499c" : "#e5552f";
+  const sample = event.kind === "sample";
+  const empty = emptyReturn(event);
+  const stroke = empty ? "var(--technical)" : sample ? "#70499c" : "#e5552f";
   const lift = Math.min(
     sample ? 160 : 65,
     Math.hypot(to.x - from.x, to.y - from.y) * (sample ? 0.42 : 0.28),
   );
+  const middle = (from.y + to.y) / 2;
   const control = {
     x: (from.x + to.x) / 2,
-    y: Math.max(-Math.min(from.y, to.y) * 0.45, (from.y + to.y) / 2 - lift),
+    // Keep an empty return clear of a simultaneous delivery on this route.
+    y: empty
+      ? Math.min(size.height - 14, middle + lift)
+      : Math.max(-Math.min(from.y, to.y) * 0.45, middle - lift),
   };
   const t = fraction,
     s = 1 - t;
   const x = from.x * s * s + 2 * s * t * control.x + to.x * t * t;
   const y = from.y * s * s + 2 * s * t * control.y + to.y * t * t;
-  const Icon = sample ? FlaskConical : Package;
+  const Icon = empty ? Forklift : sample ? FlaskConical : Package;
   return (
-    <g pointerEvents="none">
+    <g role="img" aria-label={label} pointerEvents="none">
       <title>{label}</title>
       <path
         d={`M${from.x} ${from.y}Q${control.x} ${control.y} ${to.x} ${to.y}`}
         fill="none"
-        stroke={stroke}
-        strokeWidth={2.5}
-        strokeDasharray={sample ? "3 6" : "9 5"}
+        stroke={empty ? "var(--muted)" : stroke}
+        strokeWidth={empty ? 1.5 : 2.5}
+        strokeDasharray={empty ? "5 7" : sample ? "3 6" : "9 5"}
       />
       <circle
         cx={x}
@@ -155,7 +167,11 @@ function Movement({
         stroke="#fff"
         strokeWidth={2}
       />
-      <Icon x={x - 8} y={y - 8} width={16} height={16} stroke="white" />
+      <g
+        transform={`translate(${x} ${y}) scale(${empty && to.x < from.x ? -1 : 1} 1)`}
+      >
+        <Icon x={-9} y={-9} width={18} height={18} stroke="white" />
+      </g>
     </g>
   );
 }
@@ -175,6 +191,10 @@ const styles = {
   loss: ["Loss", "#ae2d42"],
   idle: ["Idle", "var(--technical)"],
 } as const satisfies Record<EventKind | "idle", readonly [string, string]>;
+const eventStatus = (event?: WeekEvent) =>
+  event && emptyReturn(event)
+    ? (["Empty return", "var(--technical)"] as const)
+    : styles[event?.kind ?? "idle"];
 const priority: EventKind[] = [
   "work",
   "setup",
@@ -239,7 +259,17 @@ function indexWeek(site: Site, run: WeekResult) {
     choices.find((a) => isMachine(a)) ??
     choices[0] ??
     stations[0];
-  return { events, times, stations, places, utilization, first, other };
+  const hasReturns = run.events.some(emptyReturn);
+  return {
+    events,
+    times,
+    stations,
+    places,
+    utilization,
+    first,
+    other,
+    hasReturns,
+  };
 }
 function activeAt(events: WeekEvent[], time: number) {
   const active = events.filter((e) => atTime(e, time));
@@ -292,7 +322,7 @@ function Station({
   choose: () => void;
 }) {
   const Icon = icons[a.kind];
-  const [label, color] = styles[status.main?.kind ?? "idle"];
+  const [label, color] = eventStatus(status.main);
   const heat = pct !== undefined;
   const state = heat
     ? pct + " %"
@@ -446,8 +476,16 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
   const [playing, play] = useState(false);
   const [speed, pace] = useState(1000);
   const pattern = useId();
-  const { events, times, stations, places, utilization, first, other } =
-    useMemo(() => indexWeek(site, run), [site, run]);
+  const {
+    events,
+    times,
+    stations,
+    places,
+    utilization,
+    first,
+    other,
+    hasReturns,
+  } = useMemo(() => indexWeek(site, run), [site, run]);
   const station = stations.find((a) => a.id === picked) ?? first;
   const boxes = useMemo(
     () => projection(site.assets, stations, zoom ? station : undefined),
@@ -479,10 +517,19 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
     [run.lots],
   );
   const lot = selected ? lots.get(selected.lotId) : undefined;
-  const eventLabel = (e: WeekEvent) =>
-    lots.has(e.lotId) || e.label.includes("Rework")
+  const eventLabel = (e: WeekEvent) => {
+    if (emptyReturn(e)) {
+      const dropoff = stations.find((s) => s.id === e.from);
+      return (
+        (e.resource ?? "Vehicle") +
+        " returning empty" +
+        (dropoff ? " after delivery to " + dropoff.name : "")
+      );
+    }
+    return lots.has(e.lotId) || e.label.includes("Rework")
       ? e.label
       : "Rework · " + e.label;
+  };
   const stationNext = station
     ? events.get(station.id)?.find((e) => e.start > t && e.start < WEEK)
     : undefined;
@@ -499,7 +546,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
       atTime(e, t) &&
       e.end > e.start,
   );
-  const status = styles[selected?.kind ?? "idle"];
+  const status = eventStatus(selected);
   const progress = controls?.progress;
   return (
     <section className="wmap" aria-label="Plant map over time">
@@ -591,7 +638,7 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
                   from={center(from)}
                   to={center(to)}
                   fraction={(t - e.start) / (e.end - e.start)}
-                  sample={e.kind === "sample"}
+                  event={e}
                   label={eventLabel(e) + " · " + e.lotId}
                 />
               )
@@ -624,6 +671,14 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
               ),
             )}
           </>
+        )}
+        <span>
+          <Package size={14} color="var(--action)" /> Material
+        </span>
+        {hasReturns && (
+          <span>
+            <Forklift size={15} /> Empty return · fixed travel time
+          </span>
         )}
       </div>
       <div className="wmap-controls">
@@ -745,7 +800,10 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
             {selected ? (
               <>
                 <b>
-                  {selected.label} · {selected.lotId}
+                  {emptyReturn(selected)
+                    ? eventLabel(selected)
+                    : selected.label}{" "}
+                  · {selected.lotId}
                 </b>
                 <span>
                   {lot?.product ?? "Rework from roll stock"}{" "}

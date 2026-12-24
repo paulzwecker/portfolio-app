@@ -64,6 +64,24 @@ function identified(
     return valid(x);
   });
 }
+function validInstance(value: unknown) {
+  if (value === undefined) return true;
+  const id = (v: unknown) => text(v) && !!v.trim();
+  return (
+    object(value) &&
+    id(value.componentId) &&
+    rows(value.members, 768, (m) => id(m.key) && id(m.id)) &&
+    (value.bindings === undefined ||
+      rows(
+        value.bindings,
+        512,
+        (b) =>
+          id(b.key) &&
+          (b.to === undefined || id(b.to)) &&
+          (b.materialId === undefined || id(b.materialId)),
+      ))
+  );
+}
 function position(value: unknown) {
   return (
     value === undefined ||
@@ -114,7 +132,8 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
     !identified(
       value.groups,
       256,
-      (g) => optional(g.parentId) && position(g.position),
+      (g) =>
+        optional(g.parentId) && position(g.position) && validInstance(g.shared),
     ) ||
     !identified(value.blocks, 512, block) ||
     !(

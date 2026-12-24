@@ -7,6 +7,7 @@ import {
   Component,
   Factory,
   Layers,
+  Link2,
   Plus,
   Search,
   X,
@@ -38,6 +39,7 @@ const icons = { group: Layers, equipment: Factory, pattern: Component };
 type Props = {
   site: Site;
   product?: Product;
+  onLink?: (id: string) => void;
   model: ProcessGraph;
   onInsert: (part: ProcessGraph) => void;
   onClose: () => void;
@@ -48,12 +50,37 @@ export function ComponentLibrary({
   product,
   model,
   onInsert,
+  onLink,
   onClose,
 }: Props) {
-  const sections = useMemo(
-    () => [basicSection(), ...componentCatalog(site, product, model)],
-    [site, product, model],
-  );
+  const sections = useMemo(() => {
+    const categories = [
+      basicSection(),
+      ...componentCatalog(site, product, model),
+    ];
+    if (onLink) {
+      const entries: ComponentSection = {
+        name: "Shared processes",
+        items: (site.processComponents ?? []).map((def) => ({
+          name: def.name,
+          detail: "Linked · " + def.graph.blocks.length + " steps",
+          icon: "group",
+          sharedId: def.id,
+          part: () => def.graph,
+        })),
+      };
+      if (!entries.items.some((item) => item.name === "Receiving"))
+        entries.items.push({
+          name: "Receiving",
+          detail: "Linked example · Check, release and store",
+          icon: "group",
+          sharedId: "",
+          part: () => ({ groups: [], blocks: [], edges: [] }),
+        });
+      categories.splice(1, 0, entries);
+    }
+    return categories;
+  }, [site, product, model, onLink]);
   const [query, search] = useState("");
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const searching = terms.length > 0;
@@ -94,7 +121,11 @@ export function ComponentLibrary({
             <X size={17} />
           </button>
         </strong>
-        <p>Click or drag to add an independent copy.</p>
+        <p>
+          {onLink
+            ? "Shared processes stay linked. Other items add a copy."
+            : "Click or drag to add a copy."}
+        </p>
         <div className="cl-search">
           <Search size={15} />
           <input
@@ -120,6 +151,7 @@ export function ComponentLibrary({
             section={section}
             simple={section.name === sections[0].name}
             searching={searching}
+            onLink={onLink}
             onInsert={onInsert}
           />
         ))}
@@ -133,15 +165,19 @@ function Category({
   section,
   simple,
   searching,
+  onLink,
   onInsert,
 }: {
   section: ComponentSection;
   simple: boolean;
   searching: boolean;
   onInsert: Props["onInsert"];
+  onLink?: Props["onLink"];
 }) {
   const { name, hint, items: matches } = section;
-  const [open, setOpen] = useState(simple || searching);
+  const [open, setOpen] = useState(
+    simple || searching || name === "Shared processes",
+  );
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
@@ -152,11 +188,13 @@ function Category({
       {open && hint && <p>{hint}</p>}
       {open && !!matches.length && (
         <div className="cl-items" data-simple={simple}>
-          {matches.map(({ icon, name, detail, part }, index) => {
+          {matches.map(({ icon, name, detail, part, sharedId }, index) => {
             const Icon =
-              icon === "group" || icon === "equipment" || icon === "pattern"
-                ? icons[icon]
-                : kinds[icon][1];
+              sharedId !== undefined
+                ? Link2
+                : icon === "group" || icon === "equipment" || icon === "pattern"
+                  ? icons[icon]
+                  : kinds[icon][1];
             return (
               <button
                 key={index}
@@ -164,12 +202,16 @@ function Category({
                 draggable
                 title={name + " · " + detail}
                 aria-label={"Add " + name + " · " + detail}
-                onClick={() => onInsert(part())}
+                onClick={() =>
+                  sharedId !== undefined ? onLink?.(sharedId) : onInsert(part())
+                }
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = "copy";
                   e.dataTransfer.setData(
                     COMPONENT_DRAG,
-                    JSON.stringify(part()),
+                    JSON.stringify(
+                      sharedId !== undefined ? { sharedId } : part(),
+                    ),
                   );
                 }}
               >

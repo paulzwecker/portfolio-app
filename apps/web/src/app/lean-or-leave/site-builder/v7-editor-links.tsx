@@ -120,6 +120,9 @@ export function BlockLinks({
   insert: (edge: ProcessEdge) => void;
 }) {
   const tree = hierarchy(model);
+  const shared = tree.path(block.groupId).find((g) => g.shared)?.shared;
+  const internal = (other: string) =>
+    !!shared?.members.some((m) => m.id === other);
   const all = model.edges;
   const incoming = all.filter((e) => e.to === block.id);
   const outgoing = all.filter((e) => e.from === block.id);
@@ -127,7 +130,7 @@ export function BlockLinks({
     (block.kind === "decision" && outgoing.length >= 2) ||
     model.edges.length >= 1024;
   const candidates = model.blocks
-    .filter((b) => b !== block)
+    .filter((b) => b !== block && !internal(b.id))
     .map((b) => ({ ...b, name: tree.label(b.groupId) + " › " + b.name }))
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
   function targets(edge?: ProcessEdge) {
@@ -162,77 +165,87 @@ export function BlockLinks({
         ) : (
           <p>Missing source or destination.</p>
         )}
-        <details className="ve-box">
-          <summary>Edit transition</summary>
-          <section>
-            {output && (
-              <>
-                <Choice
-                  label="Destination"
-                  options={targets(edge)}
-                  value={edge.to}
-                  save={(to) => patch({ to })}
-                />
-                <Choice
-                  label="Connection"
-                  options={flows}
-                  value={edge.kind ?? "control"}
-                  save={(kind) => patch({ kind: kind as ProcessEdge["kind"] })}
-                />
-                <Field
-                  label="Label"
-                  limit={240}
-                  value={edge.name}
-                  save={(name) => patch({ name: name || undefined })}
-                />
-                {block.kind === "decision" && (
+        {neighbor && internal(neighbor.id) ? (
+          <small>Shared transition</small>
+        ) : (
+          <details className="ve-box">
+            <summary>Edit transition</summary>
+            <section>
+              {output && (
+                <>
                   <Choice
-                    label="Output"
-                    options={outcomes}
-                    value={edge.when}
-                    save={(when) =>
-                      save({
-                        ...model,
-                        edges: all.map((e) =>
-                          e.from !== block.id
-                            ? e
-                            : {
-                                ...e,
-                                when:
-                                  e === edge
-                                    ? (when as ProcessEdge["when"])
-                                    : when === "yes"
-                                      ? "no"
-                                      : "yes",
-                              },
-                        ),
-                      })
+                    label="Destination"
+                    options={targets(edge)}
+                    value={edge.to}
+                    save={(to) => patch({ to })}
+                  />
+                  <Choice
+                    label="Connection"
+                    options={flows}
+                    value={edge.kind ?? "control"}
+                    save={(kind) =>
+                      patch({ kind: kind as ProcessEdge["kind"] })
                     }
                   />
-                )}
-                <button
-                  type="button"
-                  className="ve-link"
-                  disabled={model.blocks.length >= 512 || all.length >= 1024}
-                  onClick={() => insert(edge)}
-                >
-                  <BetweenVerticalStart />
-                  Insert block between
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="ve-danger"
-              onClick={() =>
-                save({ ...model, edges: all.filter((e) => e !== edge) })
-              }
-            >
-              <Unlink />
-              Disconnect
-            </button>
-          </section>
-        </details>
+                  <Field
+                    label="Label"
+                    limit={240}
+                    value={edge.name}
+                    save={(name) => patch({ name: name || undefined })}
+                  />
+                  {block.kind === "decision" && (
+                    <Choice
+                      label="Output"
+                      options={outcomes}
+                      value={edge.when}
+                      save={(when) =>
+                        save({
+                          ...model,
+                          edges: all.map((e) =>
+                            e.from !== block.id
+                              ? e
+                              : {
+                                  ...e,
+                                  when:
+                                    e === edge
+                                      ? (when as ProcessEdge["when"])
+                                      : when === "yes"
+                                        ? "no"
+                                        : "yes",
+                                },
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="ve-link"
+                    disabled={
+                      !!shared ||
+                      model.blocks.length >= 512 ||
+                      all.length >= 1024
+                    }
+                    onClick={() => insert(edge)}
+                  >
+                    <BetweenVerticalStart />
+                    Insert block between
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="ve-danger"
+                onClick={() =>
+                  save({ ...model, edges: all.filter((e) => e !== edge) })
+                }
+              >
+                <Unlink />
+                Disconnect
+              </button>
+            </section>
+          </details>
+        )}
       </div>
     );
   }

@@ -38,7 +38,10 @@ export function materialUses(site: Site, id: string): string[] {
       if (contains(s) || s.outputMaterialId === id)
         uses.push(p.name + " · " + s.name);
   }
-  for (const workflow of site.workflows ?? [])
+  for (const workflow of [
+    ...(site.workflows ?? []),
+    ...(site.processComponents ?? []),
+  ])
     for (const block of workflow.graph.blocks)
       if (block.materialId === id)
         uses.push(workflow.name + " · Process block · " + block.name);

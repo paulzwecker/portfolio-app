@@ -18,6 +18,12 @@ In „Processes“ unter „New product“ das „Prepreg example“ wählen. �
 
 Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wählen und „Whole process“ auf „Test lab“ umstellen. Die elf Probentransporte und elf Rückmeldungen beziehen sich auf alle freigegebenen Anlagen des Produkts. Der Einzelversuch durchläuft nur die gewählte Kombination. „Fit to view“ zeigt alle Verbindungen.
 
+### Einen Wareneingang für zwei Produkte ändern
+
+1. Unter „Processes → New product → Blank canvas“ zwei Produkte nacheinander anlegen. Jeweils „Library → Shared processes → Receiving“ einfügen. Für „Put into storage“ unter „This use only“ ein Material und einen passenden Lagerort je Produkt wählen.
+2. „Edit shared process“ öffnet die gemeinsame Definition. Die Produktnamen vor dem Speichern kontrollieren. „Release stock“ öffnen, unter „Transitions“ den Ausgang zu „Put into storage“ wählen und mit „Edit transition → Insert block between“ eine Aktivität von 20 Minuten einfügen.
+3. „Apply to all“ übernimmt die Änderung für beide. Im Einzelversuch ohne weitere Wartezeiten dauert der normale Pfad jetzt 20 Minuten länger. Bei `incoming-hold` führt der Weg weiterhin in die Quarantäne. Mit „Detach this use“ eine Variante lösen und die nächste Änderung nur bei den verknüpften Verwendungen prüfen.
+
 ### Eine Rolle verfolgen
 
 Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon auswählen, „Simulate“ anklicken und unter „Use team from“ die Frühschicht beibehalten.

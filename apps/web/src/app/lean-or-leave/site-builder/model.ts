@@ -184,6 +184,7 @@ export type Person = {
 };
 export type Site = {
   weekProfile?: "v7";
+  processComponents?: import("./process-v7").ProcessComponent[];
   workflows?: import("./werk-process").Workflow[];
   support?: import("./support").SupportSettings;
   recipeVersion?: 6;

@@ -1,6 +1,18 @@
 import type { Point, Shift } from "./model";
 
+export type ProcessComponent = {
+  id: string;
+  name: string;
+  graph: ProcessGraph;
+};
+export type Binding = { key: string; materialId?: string; to?: string };
+export type Instance = {
+  componentId: string;
+  members: { key: string; id: string }[];
+  bindings?: Binding[];
+};
 export type ProcessGroup = {
+  shared?: Instance;
   id: string;
   name: string;
   parentId?: string;

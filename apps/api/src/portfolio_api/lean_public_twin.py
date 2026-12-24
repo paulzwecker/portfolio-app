@@ -86,24 +86,45 @@ _materials = _list(
         ),
     )
 )
+
+
+def _graph(group: Project) -> Project:
+    return _object(
+        "",
+        groups=_list(group),
+        blocks=_list(
+            _object(
+                "id name groupId kind minutes people assetId skillId from to materialId "
+                "signal condition value priority",
+                position=_position,
+                times=_list(_object("people minutes")),
+                states=_list(_object("id name minutes signal next condition value otherwise")),
+            )
+        ),
+        edges=_list(_object("from to when kind name")),
+        resources=_list(_object("id name capacity")),
+    )
+
+
+_shared = _object(
+    "",
+    componentId=_text,
+    members=_list(_object("", key=_text, id=_text)),
+    bindings=_list(_object("", key=_text, materialId=_text, to=_text)),
+)
 _workflows = _list(
     _object(
         "id name routeId productId",
-        graph=_object(
-            "",
-            groups=_list(_object("id name parentId", position=_position)),
-            blocks=_list(
-                _object(
-                    "id name groupId kind minutes people assetId skillId from to materialId "
-                    "signal condition value priority",
-                    position=_position,
-                    times=_list(_object("people minutes")),
-                    states=_list(_object("id name minutes signal next condition value otherwise")),
-                )
-            ),
-            edges=_list(_object("from to when kind name")),
-            resources=_list(_object("id name capacity")),
-        ),
+        graph=_graph(_object("id name parentId", position=_position, shared=_shared)),
+    )
+)
+# A definition can contain subgroups, but only workflow instances carry links.
+_components = _list(
+    _object(
+        "",
+        id=_text,
+        name=_text,
+        graph=_graph(_object("id name parentId", position=_position)),
     )
 )
 _support = _object(
@@ -163,14 +184,24 @@ def public_twin(document: Fields) -> Fields:
         products=products,
         people=_list(_object("id name shift assignment", skills=_strings)),
         workflows=_workflows,
+        processComponents=_components,
         support=_support,
     )(document["site"])
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
     asset_ids = {a["id"] for a in site.get("assets", []) if "id" in a}
-    for model in site.get("workflows", []):
+    material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
+    for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})
         locations = asset_ids | {r["id"] for r in graph.get("resources", []) if "id" in r}
+        # A binding must reference a public ID. Reject a stale override instead
+        # of leaking a recipient or silently switching to the definition's default.
+        for group in graph.get("groups", []):
+            for binding in group.get("shared", {}).get("bindings", []):
+                if "to" in binding and binding["to"] not in locations:
+                    raise ValueError("Invalid linked destination")
+                if "materialId" in binding and binding["materialId"] not in material_ids:
+                    raise ValueError("Invalid linked material")
         for block in graph.get("blocks", []):
             if block.get("kind") == "message":
                 for field in ("from", "to"):

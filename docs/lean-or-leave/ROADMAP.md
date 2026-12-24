@@ -4,9 +4,11 @@
 
 ## Vom Prozess zum Werksplan
 
-**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. [V13](#v13--ein-prozess-pro-zeichenfläche) ist in der Vorschau verfügbar. Als Nächstes verknüpfen wir den Wareneingang zweier Produkte. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. Als Nächstes prüfen wir denselben Ablauf in der Werkswoche. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
+
+**In der PR umgesetzt.** [Testweg im Werk](BEISPIELWERK.md#einen-wareneingang-für-zwei-produkte-ändern) · [Modelltests](../../apps/web/src/app/lean-or-leave/site-builder/shared-process.test.ts) · [Browserprüfung](../../apps/web/e2e/plant-shared.spec.ts) · [Leerfahrt](../../apps/web/e2e/plant-empty-trip.spec.ts). Die stufenübergreifende Wirkung auf das Auftragsbuch prüfen wir in V15.
 
 1. **Einmal ändern.** Den Wareneingang aus der Bibliothek in zwei Produkte einfügen. Material und Lagerziel je Verwendung wählen. Vor einer zentralen Änderung die betroffenen Produkte anzeigen. Für den Test einen 20-minütigen Freigabeschritt ergänzen. Beide Produkte übernehmen ihn. Eine abgekoppelte Variante und der veröffentlichte Stand bleiben unverändert. Bestehende Kopien nur nach Prüfung zuordnen.
 2. **Im Kontext lesen.** Nur den Wareneingang aufklappen, darin eine Prüfung öffnen und den Rest des Werks kompakt lassen. Ein- und ausgehende Materialwege und Signale bleiben erkennbar. Auf- und Zuklappen verändert weder Zeiten noch Verbindungen.
@@ -23,6 +25,8 @@ Die gemeinsame Definition ersetzt je umgestelltem Schritt die bisherige Sonderre
 **Planning** bündelt die bisher unter „Simulation → Orders“ erfassten Aufträge, die langfristige Kapazität und ein editierbares Wochen-Gantt. Je Anlage und Zeitraum gebuchte Stunden, verfügbare Stunden, Belegung in Prozent und fehlende Stunden ausweisen. Jede Buchung führt zu ihren Arbeitsgängen. Im Gantt einzelne Arbeitsgänge je Anlage verschieben und die Sollzeiten mit dem simulierten Verlauf vergleichen. Eine Verschiebung im Versuch lässt die fixierte Woche unberührt.
 
 **Abnahme mit M2 und F2.** Bei gleichen Aufträgen und Anfangsbeständen eine direkte Folge mit getrennten Kampagnen vergleichen. M2 bündelt gleichartige Chargen am Montag, F2 verarbeitet sie am Mittwoch. Für F2 reserviertes Harz steht keinem zweiten Auftrag zur Verfügung. Freigabe, Pufferplätze, Kühlkette, Auftauzeit, Outtime, Linienbindung und Transport begrenzen den Start. Bei fehlendem Platz oder abgelaufener Frist muss die Planung den Konflikt am Auftrag zeigen. CO/C je Anlage, Bestand, Gutmenge und OTIF für beide Pläne vergleichen.
+
+**Über die Woche hinaus.** Einen weiteren Versuch mit mehreren Wochen Vorlauf planen. Für die spätere Gegenprobe rund 300 Lagerplätze im Freezer ansetzen und die verfügbare Kapazität gegen die tatsächliche Belegung prüfen. Gebinde je Stellplatz, Anfangsbestand und bereits reservierte Zugänge bestimmen den freien Platz. Reservierungen und Bestände über den Wochenwechsel fortschreiben. Die Angabe ist eine Planungsannahme für das reale Werk. Die öffentliche Referenzwoche behält ihre Beispielwerte.
 
 ### V17 · Lagerlogistik, Wiedergabe und Dashboard
 

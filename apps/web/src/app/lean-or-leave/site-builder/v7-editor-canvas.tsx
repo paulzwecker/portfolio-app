@@ -9,8 +9,11 @@ import {
   GitFork,
   GitMerge,
   Layers,
+  Link2,
   Mail,
+  Minus,
   Move,
+  Plus,
   Settings2,
   Truck,
   type LucideIcon,
@@ -24,7 +27,12 @@ import type {
 } from "./process-v7";
 import { conditions } from "./v7-editor-fields";
 import { DiagramViewport } from "./diagram-viewport";
-import { diagramLayout, type Projection, type Tile } from "./v7-editor-layout";
+import {
+  diagramLayout,
+  type GroupFrame,
+  type Projection,
+  type Tile,
+} from "./v7-editor-layout";
 
 export const kinds: Record<ProcessKind, [string, LucideIcon, string]> = {
   activity: ["Activity", Settings2, "Process or set up"],
@@ -55,6 +63,91 @@ function subtitle(item: ProcessBlock) {
   );
 }
 
+// Leave space for incoming arrows at the top of a portrait frame.
+function titleWidth(width: number, wide: boolean) {
+  return wide ? width - 58 : Math.min(220, width / 2 - 20);
+}
+
+// Expanded groups can be much wider than their siblings. Route the fan-out
+// before the first obstruction, or the fan-in after the last one. For a bypass
+// use the nearest free space between rows instead of crossing the branch.
+function inlineConnectors(
+  points: Map<string, Point>,
+  w: number,
+  h: number,
+  wide: boolean,
+  frames: GroupFrame[],
+) {
+  const length = wide ? w : h,
+    span = wide ? h : w;
+  const start = (p: Point) => (wide ? p.x : p.y);
+  const side = (p: Point) => (wide ? p.y : p.x);
+  const xy = (a: number, b: number) => (wide ? a + "," + b : b + "," + a);
+  const box = (p: Point, width: number, height: number) => ({
+    start: start(p),
+    end: start(p) + (wide ? width : height),
+    min: side(p),
+    max: side(p) + (wide ? height : width),
+  });
+  const all = [
+    ...[...points.values()].map((p) => box(p, w, h)),
+    ...frames.map((f) => box(f, f.width, f.height)),
+  ];
+  if (!wide)
+    for (const f of frames) all.push(box(f, titleWidth(f.width, wide) + 8, 40));
+  return (a: Point, b: Point) => {
+    const first = start(a) + length,
+      last = start(b) - 5;
+    if (last < first + 36) return;
+    const low = side(a) + span / 2,
+      high = side(b) + span / 2;
+    const between = all.filter(
+      (p) =>
+        p.start < last &&
+        p.end > first &&
+        !(p.start <= first && low >= p.min && low <= p.max) &&
+        !(p.end >= last && high >= p.min && high <= p.max),
+    );
+    const obstacles = between.filter(
+      (p) => p.min <= Math.max(low, high) && p.max >= Math.min(low, high),
+    );
+    const origin = "M" + xy(first, low);
+    const exit = " " + xy(last, high);
+    if (!obstacles.length) {
+      const mid = (first + last) / 2;
+      return origin + " C" + xy(mid, low) + " " + xy(mid, high) + exit;
+    }
+    const clear = (value: number, p: (typeof all)[number]) =>
+      value < p.min - 6 || value > p.max + 6;
+    const left = first + 18,
+      right = last - 18;
+    for (const turn of [left, right]) {
+      if (
+        obstacles.every(
+          (p) =>
+            (p.start > turn && clear(high, p)) ||
+            (p.end < turn && clear(low, p)),
+        )
+      )
+        return origin + " L" + xy(turn, low) + " " + xy(turn, high) + exit;
+    }
+    const lanes = between.flatMap((p) => [p.min - 13, p.max + 13]);
+    const distance = (v: number) => Math.abs(low - v) + Math.abs(high - v);
+    const lane = lanes
+      .sort((a, b) => distance(a) - distance(b))
+      .find((v) => between.every((p) => clear(v, p)));
+    if (lane === undefined) return;
+    return (
+      origin +
+      " L" +
+      [xy(left, low), xy(left, lane), xy(right, lane), xy(right, high)].join(
+        " ",
+      ) +
+      exit
+    );
+  };
+}
+
 // Reserve disjoint side lanes for simultaneous jumps over intermediate
 // rows. A bypass must not look like the other branch rejoins early.
 function connectors(
@@ -64,11 +157,15 @@ function connectors(
   rightBound: number,
   leftBound: number,
   wide: boolean,
+  frames: GroupFrame[],
 ) {
   const lanes: Array<[number, number][]> = [];
+  const route = frames.length && inlineConnectors(points, w, h, wide, frames);
   return (from: string, to: string) => {
     const a = points.get(from)!,
       b = points.get(to)!;
+    const path = route && route(a, b);
+    if (path) return path;
     const x = a.x + w / 2,
       end = b.x + w / 2,
       y = a.y + h,
@@ -150,6 +247,8 @@ export function V7Canvas({
   port,
   fitKey,
   labels,
+  toggleInline,
+  linked,
 }: {
   view: Projection;
   steps?: ProcessStep[];
@@ -160,6 +259,8 @@ export function V7Canvas({
   port?: (from: string, to?: string) => void;
   fitKey?: string;
   labels?: Map<string, string>;
+  toggleInline?: (id: string) => void;
+  linked?: ReadonlySet<string>;
 }) {
   const prefix = useId();
   const [wide, setWide] = useState(false);
@@ -179,9 +280,41 @@ export function V7Canvas({
     last?: Point;
   }>(undefined);
   const [ghost, preview] = useState<{ key: string; point: Point }>();
-  const { w, h, points, x, y, width, height } = diagramLayout(view, wide);
+  const { w, h, points, frames, x, y, width, height } = diagramLayout(
+    view,
+    wide,
+  );
+  const focusToggle = useRef<string | undefined>(undefined);
+  const groupToggle = (
+    item: ProcessGroup,
+    open: boolean,
+    left: number,
+    top: number,
+  ) =>
+    toggleInline && (
+      <button
+        type="button"
+        className="ve-fold"
+        aria-label={(open ? "Collapse" : "Expand") + " group · " + item.name}
+        aria-expanded={open}
+        title={open ? "Collapse group" : "Expand group here"}
+        style={{ left: left - 40, top: top + 6 }}
+        ref={(button) => {
+          if (button && focusToggle.current === item.id) {
+            focusToggle.current = undefined;
+            button.focus({ preventScroll: true });
+          }
+        }}
+        onClick={(event) => {
+          focusToggle.current = event.detail ? undefined : item.id;
+          toggleInline(item.id);
+        }}
+      >
+        {open ? <Minus /> : <Plus />}
+      </button>
+    );
   if (ghost) points.set(ghost.key, ghost.point);
-  const linePath = connectors(points, w, h, x + width, x, wide);
+  const linePath = connectors(points, w, h, x + width, x, wide, frames);
   const lookup = new Map(steps?.map((step) => [step.blockId, step]));
   const active = (id: string) => {
     const status = lookup.get(id)?.state;
@@ -195,10 +328,23 @@ export function V7Canvas({
         y={y}
         width={width}
         height={height}
-        fitKey={JSON.stringify([fitKey, wide, view.tiles.map((t) => t.key)])}
+        fitKey={JSON.stringify([
+          fitKey,
+          wide,
+          frames.map((f) => f.tile.key),
+          view.tiles.map((t) => t.key),
+        ])}
       >
         {(scale) => (
           <div style={{ width, height }} className="ve-canvas">
+            {frames.map(({ x, y, width, height, tile }) => (
+              <div
+                key={tile.key}
+                className="ve-frame"
+                aria-hidden="true"
+                style={{ left: x, top: y, width, height }}
+              />
+            ))}
             <svg width={width} height={height} aria-hidden="true">
               <defs>
                 {["control", "material", "information", "muted"].map((kind) => (
@@ -222,19 +368,19 @@ export function V7Canvas({
               {view.lines.map(({ from, to, edges }, i) => {
                 const a = points.get(from)!,
                   b = points.get(to)!;
-                const taken = edges.some(
-                  (e) =>
-                    active(e.from) &&
-                    active(e.to) &&
-                    (!e.when || lookup.get(e.from)?.outcome === e.when),
-                );
+                const taken = steps
+                  ? edges.filter(
+                      (e) =>
+                        active(e.from) &&
+                        active(e.to) &&
+                        (!e.when || lookup.get(e.from)?.outcome === e.when),
+                    )
+                  : edges;
                 const edge = edges[0];
-                const kind =
-                  steps && !taken
-                    ? "muted"
-                    : edges.every((e) => e.kind === edge.kind)
-                      ? (edge.kind ?? "control")
-                      : "control";
+                const strokes = taken.length
+                  ? [...new Set(taken.map((e) => e.kind ?? "control"))]
+                  : ["muted"];
+                const path = linePath(from, to);
                 const branch = edges.length === 1 && edge.when;
                 const endX = b.x + w / 2;
                 const mark = branch
@@ -246,11 +392,22 @@ export function V7Canvas({
                     : "";
                 return (
                   <g key={i}>
-                    <path
-                      d={linePath(from, to)}
-                      className={"ve-line ve-" + kind}
-                      markerEnd={"url(#" + prefix + "-arrow-" + kind + ")"}
-                    />
+                    {strokes.map((kind, index) => {
+                      const n = (index - (strokes.length - 1) / 2) * 8;
+                      return (
+                        <path
+                          key={kind}
+                          d={path}
+                          transform={
+                            wide
+                              ? "translate(0," + n + ")"
+                              : "translate(" + n + ",0)"
+                          }
+                          className={"ve-line ve-" + kind}
+                          markerEnd={"url(#" + prefix + "-arrow-" + kind + ")"}
+                        />
+                      );
+                    })}
                     {mark &&
                       (wide ? b.x > a.x + w + 38 : b.y >= a.y + h + 31) && (
                         <g
@@ -295,6 +452,31 @@ export function V7Canvas({
                 />
               )}
             </svg>
+            {frames.map(({ x, y, width, tile }) => {
+              const { item } = tile;
+              const Icon = linked?.has(item.id) ? Link2 : Layers;
+              return (
+                <Fragment key={tile.key + "-header"}>
+                  <button
+                    type="button"
+                    className="ve-frame-name"
+                    style={{
+                      left: x + 8,
+                      top: y + 6,
+                      maxWidth: titleWidth(width, wide),
+                    }}
+                    aria-label={"Open group · " + item.name}
+                    title={"Open " + item.name + " to arrange its contents"}
+                    onClick={() => select(tile)}
+                  >
+                    <Icon />
+                    <span>{item.name}</span>
+                    <ChevronRight />
+                  </button>
+                  {groupToggle(item, true, x + width, y)}
+                </Fragment>
+              );
+            })}
             {view.tiles.map((tile, index) => {
               const detailId = steps ? prefix + "-" + index : undefined;
               const { item, key, members } = tile;
@@ -302,7 +484,9 @@ export function V7Canvas({
               const isBlock = "kind" in item;
               const [label, Icon] = isBlock
                 ? kinds[item.kind]
-                : ["Group", Layers];
+                : linked?.has(item.id)
+                  ? ["Linked", Link2]
+                  : ["Group", Layers];
               const done = members.filter((b) => active(b.id));
               const blocked = done.some(
                 (b) => lookup.get(b.id)?.state === "blocked",
@@ -340,6 +524,9 @@ export function V7Canvas({
                     data-selected={selected === item.id}
                     data-blocked={blocked}
                     data-kind={isBlock ? item.kind : "group"}
+                    data-foldable={
+                      !isBlock && !!members.length && !!toggleInline
+                    }
                     data-inactive={!!steps && !done.length}
                     data-drag={draggable}
                     disabled={disabled}
@@ -408,6 +595,9 @@ export function V7Canvas({
                     <strong>{item.name}</strong>
                     <small id={detailId}>{detail}</small>
                   </button>
+                  {!isBlock &&
+                    members.length > 0 &&
+                    groupToggle(item, false, pos.x + w, pos.y)}
                   {port && isBlock && !linking && (
                     <button
                       type="button"

@@ -440,6 +440,21 @@ function Editor({
   }
   function remove() {
     if (!asset) return;
+    const binding = site.workflows?.find((w) =>
+      w.graph.groups.some((g) =>
+        g.shared?.bindings?.some((b) => b.to === asset.id),
+      ),
+    );
+    if (binding) {
+      notify(
+        "Change the linked destination in Processes · " +
+          binding.name +
+          " before removing " +
+          asset.name +
+          ".",
+      );
+      return;
+    }
     const count = site.products
       .flatMap((p) => p.flows ?? [])
       .filter((f) =>

@@ -20,7 +20,7 @@ Zwei Lieferungen nutzen dieselbe Regel, haben aber jeweils eigene Prüfergebniss
 
 ### Plan · Kampagnen je Anlage festlegen
 
-Die langfristige Planung zeigt je Anlage gebuchte und verfügbare Stunden. Im Wochenplan legt die Planerin Reihenfolge und Sollzeiten je Arbeitsgang fest. M2 kann am Montag mehrere Chargen desselben Harzes mischen. F2 verarbeitet das Harz erst am Mittwoch in einer eigenen Filmkampagne. Die Planerin sieht, welche Mengen aus jedem Los für F2 reserviert sind, wann sie freigegeben werden und wie lange sie noch verwendbar sind.
+Die langfristige Planung zeigt je Anlage gebuchte und verfügbare Stunden. Im Wochenplan legt die Planerin Reihenfolge und Sollzeiten je Arbeitsgang fest. M2 kann am Montag mehrere Chargen desselben Harzes mischen. F2 kann das Harz erst Tage oder auch Wochen später in einer eigenen Kampagne verarbeiten, soweit Lagerbedingungen und Fristen das zulassen. Die Planerin sieht, welche Mengen aus jedem Los für F2 reserviert sind, wann sie freigegeben werden und wie lange sie noch verwendbar sind.
 
 **Lohnt sich der Vorlauf?** Wir stellen eingesparte Wechsel- und Reinigungszeit (CO/C) dem zusätzlichen Bestand, den belegten Kühlplätzen, Transporten und Terminrisiken gegenüber. Entscheidend sind lieferfähige Gutmenge und Termintreue des Werks. Eine freie Stunde auf F2 kann wertvoll sein, wenn sie einen dringenden Auftrag ermöglicht.
 
@@ -145,7 +145,7 @@ flowchart TD
 
 ## Entwicklungsstand am 24. Dezember 2026
 
-**V13 in der Vorschau.** Die [Prozessfläche](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) führt vom Wareneingang bis zum Versand. Gruppen werden bisher kopiert. Der [Zeitvergleich](ARCHITEKTUR.md#vom-einzelversuch-zum-kalender) übernimmt ausgewählte Daueränderungen in die Werkswoche. Eigene Verzweigungen und Signale bleiben im Einzelversuch. Die Auftragsübersicht zeigt Zeitfenster und simulierte Loslaufzeiten. Solltermine pro Anlage und das gemeinsame Dashboard sind geplant.
+**V14 in der PR.** Die [Prozessfläche](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) unterstützt verknüpfte Gruppen und das Aufklappen einzelner Ebenen. Der [Wareneingang](BEISPIELWERK.md#einen-wareneingang-für-zwei-produkte-ändern) ist das erste durchgängige Beispiel für zwei Produkte. Der [Zeitvergleich](ARCHITEKTUR.md#vom-einzelversuch-zum-kalender) übernimmt ausgewählte Daueränderungen in die Werkswoche. Eigene Verzweigungen und Signale bleiben im Einzelversuch. Die Auftragsübersicht zeigt Zeitfenster und simulierte Loslaufzeiten. Solltermine pro Anlage und das gemeinsame Dashboard sind geplant.
 
 ### Entwicklungsstand am 22. Dezember 2026
 

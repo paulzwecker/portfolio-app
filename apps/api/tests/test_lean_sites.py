@@ -510,3 +510,66 @@ def test_flow_reuse_never_discloses_message_recipients() -> None:
     assert block == {"kind": "message", "from": "mixer", "to": "Role 1"}
     assert "Private" not in str(block)
     assert public_twin(projected) == projected
+
+
+def test_linked_components_keep_public_ids_and_reuse_anonymous_roles() -> None:
+    private = {"notes": "Secret", "futureField": {"internal": "Secret"}}
+    message = {"kind": "message", "from": "lab", "to": "Secret recipient", **private}
+    shared = {
+        "componentId": "receiving",
+        "members": [{"key": "deliver", "id": "move", **private}],
+        "bindings": [{"key": "deliver", "materialId": "paper", "to": "dock", **private}],
+        **private,
+    }
+    component = {
+        "id": "receiving",
+        "name": "Receiving",
+        "graph": {
+            "groups": [{"id": "intake", "name": "Intake", "shared": shared, **private}],
+            "blocks": [{"id": "notice", **message}, {"id": "deliver", "kind": "transport"}],
+            **private,
+        },
+        **private,
+    }
+    graph = {
+        "resources": [{"id": "dock", "name": "Dock", "capacity": 1}],
+        "groups": [{"id": "entry", "shared": shared}],
+        "blocks": [{"id": "request", **message}, {"id": "move", "kind": "transport"}],
+    }
+    site = {
+        **SITE,
+        "assets": [{"id": "lab"}],
+        "materials": [{"id": "paper"}],
+        "processComponents": [component],
+        "workflows": [{"graph": graph}],
+    }
+    projected = public_twin({"site": site})
+    assert "Secret" not in str(projected)
+    definition = projected["site"]["processComponents"][0]["graph"]
+    instance = projected["site"]["workflows"][0]["graph"]
+    assert definition["groups"] == [{"id": "intake", "name": "Intake"}]
+    assert instance["groups"][0]["shared"] == {
+        "componentId": "receiving",
+        "members": [{"key": "deliver", "id": "move"}],
+        "bindings": [{"key": "deliver", "materialId": "paper", "to": "dock"}],
+    }
+    for model in (definition, instance):
+        assert model["blocks"][0]["to"] == "Role 1"
+        assert model["blocks"][0]["from"] == "lab"
+    assert public_twin(projected) == projected
+
+
+@pytest.mark.parametrize(
+    "shared",
+    [
+        {"componentId": 3},
+        {"members": [{"id": False}]},
+        {"members": [{"key": {"private": "draft"}}]},
+        {"bindings": [{"key": "move", "to": "Private recipient"}]},
+        {"bindings": [{"key": "move", "materialId": "removed"}]},
+    ],
+)
+def test_invalid_component_metadata_blocks_publication(shared: dict[str, Any]) -> None:
+    graph = {"groups": [{"shared": shared}]}
+    with pytest.raises(ValueError):
+        public_twin({"site": {**SITE, "workflows": [{"graph": graph}]}})

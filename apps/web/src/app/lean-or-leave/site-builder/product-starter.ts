@@ -212,8 +212,19 @@ function copyGraph(model: Workflow, source: Product, product: Product) {
   const graph = structuredClone(model.graph);
   const ids = new Map(source.steps.map((s, i) => [s.id, product.steps[i].id]));
   const link = (id: string) => (model.routeId ? id : (ids.get(id) ?? id));
+  const sharedBlocks = new Set<string>();
+  for (const group of graph.groups) {
+    for (const member of group.shared?.members ?? []) {
+      if (graph.blocks.some((b) => b.id === member.id)) {
+        sharedBlocks.add(member.id);
+        member.id = link(member.id);
+      }
+    }
+  }
   for (const block of graph.blocks) {
+    const shared = sharedBlocks.has(block.id);
     block.id = link(block.id);
+    if (shared) continue;
     for (const rule of [block, ...(block.states ?? [])])
       if (rule.condition === "product" && rule.value === source.id)
         rule.value = product.id;

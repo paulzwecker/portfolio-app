@@ -6,6 +6,7 @@ import {
   dissolve,
   groupTiles,
   hierarchy,
+  inlineGraph,
   layoutGraph,
   projectGraph,
 } from "./v7-editor-layout";
@@ -136,6 +137,102 @@ describe("functional block editor", () => {
 });
 
 describe("Process canvas geometry", () => {
+  it("opens only the requested branches and projects leaf connections across their boundaries", () => {
+    const graph = groupTiles(
+      plan,
+      { id: "batch", name: "Batch" },
+      new Set(["b:mix"]),
+    );
+    graph.edges = [
+      ...graph.edges,
+      { from: "heat", to: "mix", kind: "information" },
+    ];
+    const before = structuredClone(graph);
+    const root = projectGraph(graph);
+    const open = (...ids: string[]) => inlineGraph(graph, root, new Set(ids));
+    expect(open("warm")).toBe(root);
+    const partial = open("prep");
+    expect(partial.visible.get("heat")).toBe("g:warm");
+    expect(partial.visible.get("mix")).toBe("g:batch");
+    expect(partial.lines.at(-1)).toEqual({
+      from: "g:warm",
+      to: "g:batch",
+      edges: [graph.edges.at(-1)],
+    });
+    const nested = open("prep", "warm");
+    expect(nested.visible.get("heat")).toBe("b:heat");
+    expect(nested.visible.get("mix")).toBe("g:batch");
+    expect(nested.lines.flatMap((line) => line.edges)).toEqual(graph.edges);
+    const both = open("prep", "warm", "batch");
+    expect(both.visible.get("mix")).toBe("b:mix");
+    expect(both.tiles.map((t) => t.item.id).sort()).toEqual(
+      graph.blocks.map((b) => b.id).sort(),
+    );
+    const inside = inlineGraph(
+      graph,
+      projectGraph(graph, "prep"),
+      new Set(["warm"]),
+    );
+    expect(inside.visible.has("mix")).toBe(false);
+    expect(inside.lines.flatMap((line) => line.edges)).toEqual(
+      graph.edges.slice(0, 3),
+    );
+    expect(open()).toBe(root);
+    expect(graph).toEqual(before);
+  });
+
+  it.each([true, false])(
+    "keeps open groups, parallel siblings and all cards inside the fit bounds (wide=%s)",
+    (wide) => {
+      const graph = structuredClone(plan);
+      graph.blocks[0].position = { x: -77, y: 540 };
+      graph.groups.push({ id: "parallel", name: "Release" });
+      graph.blocks.push({
+        id: "release",
+        groupId: "parallel",
+        name: "Release",
+        kind: "message",
+      });
+      graph.edges.push({ from: "release", to: "mix", kind: "information" });
+      const before = structuredClone(graph);
+      const view = inlineGraph(
+        graph,
+        projectGraph(graph),
+        new Set(["prep", "warm", "parallel"]),
+      );
+      const { points, w, h, frames, width, height } = diagramLayout(view, wide);
+      expect(points.size).toBe(graph.blocks.length);
+      expect(frames).toHaveLength(3);
+      for (const f of frames) {
+        expect(f.x).toBeGreaterThanOrEqual(0);
+        expect(f.y).toBeGreaterThanOrEqual(0);
+        expect(f.x + f.width).toBeLessThanOrEqual(width);
+        expect(f.y + f.height).toBeLessThanOrEqual(height);
+        for (const block of graph.blocks) {
+          const p = points.get("b:" + block.id)!;
+          if (f.tile.members.includes(block)) {
+            expect(p.x >= f.x && p.x + w <= f.x + f.width).toBe(true);
+            expect(p.y >= f.y + 44 && p.y + h <= f.y + f.height).toBe(true);
+          } else {
+            expect(
+              p.x + w <= f.x ||
+                p.x >= f.x + f.width ||
+                p.y + h <= f.y ||
+                p.y >= f.y + f.height,
+            ).toBe(true);
+          }
+        }
+      }
+      const cards = [...points.values()];
+      for (const [i, a] of cards.entries())
+        for (const b of cards.slice(i + 1))
+          expect(Math.abs(a.x - b.x) >= w || Math.abs(a.y - b.y) >= h).toBe(
+            true,
+          );
+      expect(graph).toEqual(before);
+    },
+  );
+
   it("shows cross-group transitions without mixing local and overview positions", () => {
     const draft = structuredClone(plan);
     draft.blocks[0].position = { x: 1700, y: -800 };

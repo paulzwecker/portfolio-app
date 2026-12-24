@@ -96,6 +96,28 @@ export function simulateProcess(
   const signals = new Map<string, string | undefined>(
     options.signals?.map((s) => [s.trim(), undefined]),
   );
+  // An internal sender releases only its own instance. Explicit initial
+  // signals and messages without a local sender remain workflow-wide.
+  const scopes = new Map<
+    string,
+    { declared: Set<string>; sent: Map<string, string | undefined> }
+  >();
+  const byId = new Map(graph.blocks.map((b) => [b.id, b]));
+  for (const g of graph.groups) {
+    if (!g.shared) continue;
+    const scope = { declared: new Set<string>(), sent: new Map(signals) };
+    for (const member of g.shared.members) {
+      const b = byId.get(member.id);
+      if (!b) continue;
+      scopes.set(b.id, scope);
+      if ((b.kind === "message" || b.kind === "event") && b.signal?.trim())
+        scope.declared.add(b.signal.trim());
+    }
+  }
+  function inbox(t: Task, signal: string) {
+    const scope = scopes.get(t.block.id);
+    return scope?.declared.has(signal) ? scope.sent : signals;
+  }
   const resources = processResources(site, graph, options);
   const inputs = new Set(
     product?.steps.flatMap((s) => s.inputs.map((i) => i.materialId)),
@@ -164,7 +186,7 @@ export function simulateProcess(
     t.step.wait += now - t.waitingSince;
     t.waitingSince = undefined;
     t.resumed = now;
-    const sender = signal && signals.get(signal);
+    const sender = signal && inbox(t, signal).get(signal);
     if (sender && !t.step.blockedBy) t.step.blockedBy = [sender];
   }
 
@@ -177,7 +199,7 @@ export function simulateProcess(
       case "crew":
         return resources.available(t.block).length >= Number(rule.value);
       case "signal":
-        return signals.has(rule.value!.trim());
+        return inbox(t, rule.value!.trim()).has(rule.value!.trim());
       case "suspect":
         return !!options.suspect;
       default:
@@ -227,6 +249,7 @@ export function simulateProcess(
       if (block.signal?.trim()) {
         const signal = block.signal.trim();
         signals.set(signal, block.id);
+        scopes.get(block.id)?.sent.set(signal, block.id);
         summary = "Signal · " + signal;
       }
     }
@@ -243,7 +266,10 @@ export function simulateProcess(
       );
       return;
     }
-    if (state.signal?.trim() && !signals.has(state.signal.trim())) {
+    if (
+      state.signal?.trim() &&
+      !inbox(t, state.signal.trim()).has(state.signal.trim())
+    ) {
       wait(t, "Waiting for " + state.signal);
       return;
     }
@@ -270,7 +296,7 @@ export function simulateProcess(
   function start(t: Task) {
     const { block, step } = t;
     const signal = block.kind === "wait" && block.signal?.trim();
-    if (signal && !signals.has(signal)) {
+    if (signal && !inbox(t, signal).has(signal)) {
       wait(t, "Waiting for " + signal);
       return;
     }
@@ -312,7 +338,11 @@ export function simulateProcess(
     for (const t of due) if (t.state) nextState(t);
     for (const t of running) {
       const signal = t.state?.signal?.trim();
-      if (t.step.state === "waiting" && signal && signals.has(signal)) {
+      if (
+        t.step.state === "waiting" &&
+        signal &&
+        inbox(t, signal).has(signal)
+      ) {
         stopWaiting(t, signal);
         record(t, "active", t.state!.name);
         t.due = now + t.state!.minutes;
