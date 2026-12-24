@@ -579,7 +579,7 @@ def test_public_twin_preserves_decision_parameters_and_excludes_private_extensio
     result = {"id": "pass", "name": "Approved", "probability": 97.5}
     rule = {"operator": "lt", "value": 2.5}
     measurement = {"value": 1.2, "name": "Thickness", "unit": "mm"}
-    graph = {
+    graph: dict[str, list[dict[str, object]]] = {
         "blocks": [
             {
                 "id": "test",
