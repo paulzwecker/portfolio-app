@@ -30,6 +30,8 @@
 
 Im kontrollierten Test stimmen Einzelversuch und leere Woche überein. Bei einem Prüfplatz und zwei gleichzeitigen Prüfungen à 20 Minuten wird das erste Los in Minute 20 gesperrt. Das zweite erhält in Minute 40 die Freigabe. Die unabhängige Entscheidung und eine bewusst gemeinsam genutzte Lieferung sind getrennte Fälle. Im 52-Wochen-Versuch wartet der zweite Auftrag am Montag 15 Minuten auf den noch belegten Prüfplatz.
 
+**Gegenprobe im gemischten Auftragsbuch.** Ein zusätzlicher Donnerstagsauftrag verschob den Mischerstart der Montagslieferung von Minute 580 auf 4.770. Seit Standardaufträge den Ofen erst ab ihrem Vorbereitungsvorlauf reservieren, bleibt es bei Minute 580. Dieselbe Gegenprobe deckt einen Wochenwechsel während der Prüfung ab.
+
 Die Zuordnung ersetzt am Produktionsauftrag die Eingangsprüfung oder die Harzprüfung. Eigene Lieferaufträge zählen für die Termintreue. Die Referenzwoche ohne Zuordnung bleibt unverändert. Geprüft sind auch Gruppenwechsel, Nachprüfung, Schichtübergabe, Beschäftigungszeit am Stichtag, Materialbezug, Speicherung und Desktop- und Mobilansicht. Die fachliche Abnahme am realen Werk bleibt offen.
 
 ### V16 · Belegung je Anlage und entkoppelte Kampagnen

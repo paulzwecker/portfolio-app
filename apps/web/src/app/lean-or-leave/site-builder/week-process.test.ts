@@ -354,6 +354,44 @@ describe("Process orders on the plant clock", () => {
     expect(run().issues[0]).toContain("raw-7");
   });
 
+  it("books an approved Monday receipt before later orders enter their preparation window", () => {
+    const site = werkSite();
+    site.support!.oven.slots = 1;
+    const { plan, order, binding, options } = setup();
+    order.routeId = weekRoutes(site).routes[0].id;
+    binding.stage = "receiving";
+    site.workflows = [{ id: "model", name: "Receiving", graph: check() }];
+    const monday = simulateWeek(site, plan, options);
+    expect(monday.issues).toEqual([]);
+    expect(monday.support?.ovenLoads).toBeGreaterThan(0);
+    expect(monday.lots[0].start).toBeLessThan(1440);
+
+    const later = { ...order, id: "B", release: 3 * 1440, process: undefined };
+    plan.orders.unshift(later);
+    const mixed = simulateWeek(site, plan, options);
+    expect(mixed.issues).toEqual([]);
+    const [thursday, early] = mixed.lots;
+    expect(early.start).toBe(monday.lots[0].start);
+    expect(thursday.start).toBeGreaterThanOrEqual(later.release);
+    expect(
+      mixed.support!.events.find((e) => e.resource.startsWith("Oven slot"))
+        ?.lotId,
+    ).toBe("A-1");
+
+    const weekend = { ...order, release: WEEK - 10 };
+    const next = simulatePeriod(
+      site,
+      [
+        { ...plan, orders: [weekend] },
+        { ...plan, orders: [later] },
+      ],
+      options,
+    );
+    expect(next.issues).toEqual([]);
+    expect(next.lots[0].start).toBe(WEEK - 10 + monday.lots[0].start!);
+    expect(next.lots[1].start).toBeGreaterThanOrEqual(WEEK + later.release);
+  });
+
   it("retains the other six incoming checks when a recipe names only one input", () => {
     const site = werkSite();
     const route = weekRoutes(site).routes[0];

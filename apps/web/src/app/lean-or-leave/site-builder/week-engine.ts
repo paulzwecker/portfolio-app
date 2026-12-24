@@ -12,6 +12,7 @@ import {
 } from "./sample-plan";
 import type { Asset, Material, Site, Step } from "./model";
 import { packBatch, drumPacking, mouldPacking } from "./packaging";
+import { supportSettings } from "./support";
 import { WeekProcesses } from "./week-process-runtime";
 import { compileProcesses } from "./week-process";
 import { weekRoutes } from "./week-routes";
@@ -1037,15 +1038,24 @@ export function simulatePeriod(
       });
     }
   }
+  // A modeled receipt requests the oven only when its result arrives. In a
+  // mixed schedule, book standard batches when their preparation window opens
+  // so a Thursday reservation cannot push a Monday approval behind it.
+  // Keep the original advance booking for unmodified reference schedules.
+  const mixed = demands.some((d) => d.order.process?.stage === "receiving");
+  const lead = supportSettings(site).oven.lead;
   const starts = new Map<number, Demand[]>();
   for (const d of demands)
     if (d.lot.status === "open") {
-      const monday = d.order.release - (d.order.release % WEEK);
-      if (!starts.has(monday)) starts.set(monday, []);
-      starts.get(monday)!.push(d);
+      const { release } = d.order;
+      const at = mixed
+        ? Math.max(0, release - lead)
+        : release - (release % WEEK);
+      if (!starts.has(at)) starts.set(at, []);
+      starts.get(at)!.push(d);
     }
-  for (const [monday, jobs] of starts)
-    calendar.at(monday, () => {
+  for (const [at, jobs] of starts)
+    calendar.at(at, () => {
       jobs.sort(
         (a, b) =>
           a.order.release - b.order.release ||

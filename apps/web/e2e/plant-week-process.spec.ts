@@ -117,9 +117,9 @@ test("an order can replace a receipt check and then restore its standard rule", 
   await expect(
     page.getByRole("region", { name: "Production plan" }),
   ).toContainText("Receiving · Lot-7");
-  await expect(
-    page.getByRole("button", { name: /A01-1 · Blocked/ }),
-  ).toBeVisible();
+  const blocked = page.getByRole("button", { name: /A01-1 · Blocked/ });
+  await expect(blocked).toBeVisible();
+  await expect(blocked).toContainText("Receiving · Mon 06:00");
   await click("Restore standard check");
   await expect(page.getByRole("region", { name: "Weekly results" })).toHaveText(
     initial,

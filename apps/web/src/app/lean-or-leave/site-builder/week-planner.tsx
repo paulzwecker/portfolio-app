@@ -487,11 +487,18 @@ function OrderDetails({
               <ArrowUpRight size={14} />
             </span>
             <small>
-              {l.start === undefined
-                ? "Awaiting start"
-                : clock(l.start) +
+              {l.start !== undefined
+                ? clock(l.start) +
                   " – " +
-                  (l.end === undefined ? "open" : clock(l.end))}
+                  (l.end === undefined ? "open" : clock(l.end))
+                : l.process
+                  ? "Receiving · " +
+                    clock(l.process.started) +
+                    " – " +
+                    (l.process.released === undefined
+                      ? "open"
+                      : clock(l.process.started + l.process.result.duration))
+                  : "Awaiting start"}
             </small>
             <small>
               {delivery
