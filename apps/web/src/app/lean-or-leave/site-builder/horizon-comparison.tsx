@@ -238,9 +238,9 @@ function Results({ result }: { result: HorizonResult }) {
         </p>
         <p>
           OTIF counts orders completed on time and within the agreed quantity
-          tolerance. Delivery means release for slit tapes and handover for
-          direct sales. Without a target quantity, the entire order must be
-          complete.
+          tolerance. A shipping check delays delivery until approval. Released
+          slit tape area counts even if shipping is on hold. Direct sales count
+          only at handover.
         </p>
       </details>
     </div>

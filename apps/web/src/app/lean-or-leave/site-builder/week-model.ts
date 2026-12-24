@@ -1,4 +1,4 @@
-import type { Asset, Material, Recipe, Step } from "./model";
+import type { Asset, FlowOwner, Material, Recipe, Step } from "./model";
 import type { BatchRoute, ResinRoute } from "./batch-routes";
 export const WEEK = 7 * 24 * 60;
 export const MAX_BATCHES = 48;
@@ -46,16 +46,42 @@ export type TrialTimings = {
   samples: Map<string, import("./model").SamplePlan>;
 };
 export const MAX_PROCESS_SEED = 2_147_483_647;
+export const processStages = [
+  "delivery",
+  "receiving",
+  "preparation",
+  "tempering",
+  "mixing",
+  "resin",
+  "film",
+  "tape",
+  "slit",
+  "shipping",
+] as const;
+export type ProcessStage = (typeof processStages)[number];
+export function productionProcessStages(
+  route: ProductionRoute,
+): ProcessStage[] {
+  return processStages.filter(
+    (stage) =>
+      stage !== "delivery" &&
+      !(
+        isSale(route) &&
+        (stage === "film" || stage === "tape" || stage === "slit")
+      ),
+  );
+}
 export type ProcessBinding = {
   modelId: string;
   groupId?: string;
   releaseId: string;
-  stage: "delivery" | "receiving" | "resin";
+  stage: ProcessStage;
   seed?: number;
   deliveryId?: string;
 };
 export type WeekOrder = {
   process?: ProcessBinding;
+  additionalProcesses?: ProcessBinding[];
   id: string;
   routeId: string;
   batches: number;
@@ -68,6 +94,13 @@ export type WeekOrder = {
   tapeM?: number;
   commitmentId?: string;
 };
+// Existing weekly studies store the first binding directly on the order.
+// Execution follows the physical route, independently of the order of entry.
+export function orderProcesses(order: WeekOrder): ProcessBinding[] {
+  return order.process
+    ? [order.process, ...(order.additionalProcesses ?? [])]
+    : [];
+}
 // Long-term demand is a commercial commitment, with no machine allocation.
 export type Commitment = {
   id: string;
@@ -119,6 +152,9 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  processStage?: ProcessStage;
+  processOwner?: FlowOwner;
+  service?: "lab" | "logistics";
   blockId?: string;
   assetId: string;
   lotId: string;
@@ -146,6 +182,8 @@ export type Unit = {
 };
 export type WeekItem = {
   id: string;
+  // Several master rolls can share one tape-line operation.
+  workId?: string;
   parents: string[];
   kind: "upper" | "lower" | "tape" | "slit";
   at: number;
@@ -154,15 +192,20 @@ export type WeekItem = {
   area: number;
   expires: number;
 };
+export type WeekProcessRun = {
+  preparedInAdvance?: true;
+  stage: ProcessStage;
+  itemId?: string;
+  modelId: string;
+  started: number;
+  seed: number;
+  result: import("./process-v7").ProcessResult;
+  released?: boolean;
+  sharedWith?: string;
+};
 export type WeekLot = {
-  process?: {
-    modelId: string;
-    started: number;
-    seed: number;
-    result: import("./process-v7").ProcessResult;
-    released?: boolean;
-    sharedWith?: string;
-  };
+  process?: WeekProcessRun;
+  processRuns?: WeekProcessRun[];
   lengthM?: number;
   id: string;
   orderId: string;

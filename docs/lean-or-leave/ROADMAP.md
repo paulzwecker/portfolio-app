@@ -4,11 +4,11 @@
 
 ## Vom Prozess zum Werksplan
 
-**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. Als Nächstes folgt die Belegung je Anlage. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. Als Nächstes folgt die Belegung je Anlage. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
-**In der PR umgesetzt.** [Testweg im Werk](BEISPIELWERK.md#einen-wareneingang-für-zwei-produkte-ändern) · [Modelltests](../../apps/web/src/app/lean-or-leave/site-builder/shared-process.test.ts) · [Browserprüfung](../../apps/web/e2e/plant-shared.spec.ts) · [Leerfahrt](../../apps/web/e2e/plant-empty-trip.spec.ts). Die stufenübergreifende Wirkung auf das Auftragsbuch prüfen wir in V15.
+**In der PR umgesetzt.** [Testweg im Werk](BEISPIELWERK.md#einen-wareneingang-für-zwei-produkte-ändern) · [Modelltests](../../apps/web/src/app/lean-or-leave/site-builder/shared-process.test.ts) · [Browserprüfung](../../apps/web/e2e/plant-shared.spec.ts) · [Leerfahrt](../../apps/web/e2e/plant-empty-trip.spec.ts). Die stufenübergreifende Wirkung auf das Auftragsbuch zeigt der [Praxischeck](PRAXISCHECK-V15.1.md).
 
 1. **Einmal ändern.** Den Wareneingang aus der Bibliothek in zwei Produkte einfügen. Material und Lagerziel je Verwendung wählen. Vor einer zentralen Änderung die betroffenen Produkte anzeigen. Für den Test einen 20-minütigen Freigabeschritt ergänzen. Beide Produkte übernehmen ihn. Eine abgekoppelte Variante und der veröffentlichte Stand bleiben unverändert. Bestehende Kopien nur nach Prüfung zuordnen.
 2. **Im Kontext lesen.** Nur den Wareneingang aufklappen, darin eine Prüfung öffnen und den Rest des Werks kompakt lassen. Ein- und ausgehende Materialwege und Signale bleiben erkennbar. Auf- und Zuklappen verändert weder Zeiten noch Verbindungen.
@@ -32,7 +32,16 @@ Im kontrollierten Test stimmen Einzelversuch und leere Woche überein. Bei einem
 
 **Gegenprobe im gemischten Auftragsbuch.** Ein zusätzlicher Donnerstagsauftrag verschob den Mischerstart der Montagslieferung von Minute 580 auf 4.770. Seit Standardaufträge den Ofen erst ab ihrem Vorbereitungsvorlauf reservieren, bleibt es bei Minute 580. Dieselbe Gegenprobe deckt einen Wochenwechsel während der Prüfung ab.
 
-Die Zuordnung ersetzt am Produktionsauftrag die Eingangsprüfung oder die Harzprüfung. Eigene Lieferaufträge zählen für die Termintreue. Die Referenzwoche ohne Zuordnung bleibt unverändert. Geprüft sind auch Gruppenwechsel, Nachprüfung, Schichtübergabe, Beschäftigungszeit am Stichtag, Materialbezug, Speicherung und Desktop- und Mobilansicht. Die fachliche Abnahme am realen Werk bleibt offen.
+In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfung oder die Harzprüfung. Eigene Lieferaufträge zählen für die Termintreue. Die Referenzwoche ohne Zuordnung bleibt unverändert. Geprüft sind auch Gruppenwechsel, Nachprüfung, Schichtübergabe, Beschäftigungszeit am Stichtag, Materialbezug, Speicherung und Desktop- und Mobilansicht. Die fachliche Abnahme am realen Werk bleibt offen.
+
+### V15.1 · Vom Auftrag zur Schicht
+
+**Auf PR #192 umgesetzt.** [Versuch und Schichtbeobachtungen](PRAXISCHECK-V15.1.md) · [Prüfungen im Browser](../../apps/web/e2e/plant-checks.spec.ts) · [Wochenvergleich im Browser](../../apps/web/e2e/plant-insights.spec.ts)
+
+- **A · Mehrere Prüfungen.** Ein Auftrag erlaubt einen eigenen Ablauf je passender Stufe. Die Reihenfolge folgt der Route. Der [Test über alle neun Stufen](../../apps/web/src/app/lean-or-leave/site-builder/week-multistage.test.ts) erfasst bei einer Charge 18 Ausführungen einschließlich aller Rollen und Bündel.
+- **B · Rückverfolgung.** „Week review“ vergleicht dieselben Aufträge mit Standardprüfungen. A17-1 liefert die zusätzlichen 2.000 m². A22 hält zusätzlich seinen Termin. Beide Ergebnisse lassen sich bis zur betroffenen Rolle bzw. Charge zurückverfolgen.
+- **C · Referenzfälle.** Die [Gegenproben](../../apps/web/src/app/lean-or-leave/site-builder/week-reference-cases.test.ts) prüfen u. a. gleichwertige Standard- und Eigenmodelle, gemeinsame Materiallose und die begrenzende Qualifikation. Die zehn Abnahmekriterien stehen im [Praxischeck](PRAXISCHECK-V15.1.md#zehn-gegenproben).
+- **D · Schichtprüfung.** „Shift log“ zeigt Besetzung, Wartezeiten und Übergänge. Auf der regulären Labor- und Lagerroute fehlt die namentliche Zuordnung für mehrere Tätigkeiten. Die Schichtbeobachtung im realen Werk steht aus.
 
 ### V16 · Belegung je Anlage und entkoppelte Kampagnen
 

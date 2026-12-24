@@ -151,6 +151,17 @@ _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
     "labSlots labMinutes coldMinutes freezerSlots thawSlots crewBonus fasterAsset packaging width"
 )
+_production_stages = {
+    "receiving",
+    "preparation",
+    "tempering",
+    "mixing",
+    "resin",
+    "film",
+    "tape",
+    "slit",
+    "shipping",
+}
 
 
 def _week_release(graph: Fields, release: str, group: str | None) -> bool:
@@ -264,7 +275,7 @@ def public_twin(document: Fields) -> Fields:
         stage = binding.get("stage")
         seed = binding.get("seed", 1)
         if (
-            stage not in ("delivery", "receiving", "resin")
+            (stage != "delivery" and stage not in _production_stages)
             or type(seed) is not int
             or not 1 <= seed <= 2_147_483_647
             or not _week_release(
@@ -281,18 +292,31 @@ def public_twin(document: Fields) -> Fields:
             binding["deliveryId"] = deliveries.setdefault(code, f"D{len(deliveries) + 1:03}")
         return binding
 
+    project_order = _object(
+        "id routeId batches release due priority target tolerance filmM tapeM commitmentId",
+        process=process,
+        additionalProcesses=_list(process),
+    )
+
+    def order(value: Any) -> Fields:
+        item = project_order(value)
+        if "additionalProcesses" in item:
+            if "process" not in item:
+                raise ValueError("Missing first process")
+            stages = {item["process"]["stage"]}
+            for binding in item["additionalProcesses"]:
+                stage = binding["stage"]
+                if "delivery" in stages or stage == "delivery" or stage in stages:
+                    raise ValueError("Conflicting weekly processes")
+                stages.add(stage)
+        return item
+
     study = _object(
         "",
         plan=_object(
             "campaign frozen seed",
             campaigns=campaigns,
-            orders=_list(
-                _object(
-                    "id routeId batches release due priority target tolerance filmM tapeM "
-                    "commitmentId",
-                    process=process,
-                )
-            ),
+            orders=_list(order),
             commitments=_list(_object("id productId week target tolerance priority due")),
         ),
         options=_options,

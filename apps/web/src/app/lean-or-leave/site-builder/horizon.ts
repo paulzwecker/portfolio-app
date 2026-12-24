@@ -118,9 +118,18 @@ export function compareHorizon(
   const current = new Map(variant.plan.orders.map((o) => [o.id, o]));
   const orders = baseline.plan.orders.map((order) => {
     const alt = current.get(order.id);
-    return alt && alt.routeId === order.routeId && alt.process !== order.process
-      ? { ...order, process: alt.process }
-      : order;
+    if (
+      !alt ||
+      alt.routeId !== order.routeId ||
+      (alt.process === order.process &&
+        alt.additionalProcesses === order.additionalProcesses)
+    )
+      return order;
+    return {
+      ...order,
+      process: alt.process,
+      additionalProcesses: alt.additionalProcesses,
+    };
   });
   const identical =
     orders.every((o, i) => o === baseline.plan.orders[i]) &&

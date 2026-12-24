@@ -7,8 +7,7 @@ import pytest
 from portfolio_api.lean_public_twin import public_twin
 
 
-def project(*bindings: dict[str, Any]) -> dict[str, Any]:
-    orders = [{"process": binding} for binding in bindings]
+def project_orders(*orders: dict[str, Any]) -> dict[str, Any]:
     graph = {
         "groups": [{"id": "checks"}],
         "blocks": [
@@ -19,7 +18,11 @@ def project(*bindings: dict[str, Any]) -> dict[str, Any]:
         "edges": [{"from": "receipt", "to": "stock"}],
     }
     site = {"workflows": [{"id": "receipt", "graph": graph}]}
-    return public_twin({"site": site, "study": {"plan": {"orders": orders}}})
+    return public_twin({"site": site, "study": {"plan": {"orders": list(orders)}}})
+
+
+def project(*bindings: dict[str, Any]) -> dict[str, Any]:
+    return project_orders(*({"process": binding} for binding in bindings))
 
 
 def test_weekly_process_projection() -> None:
@@ -62,3 +65,55 @@ def test_weekly_process_projection() -> None:
 def test_invalid_weekly_process_projection(change: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         project({"stage": "resin", "modelId": "receipt", "releaseId": "approved", **change})
+
+
+def test_additional_checks_use_the_same_public_ids_and_receipt_codes() -> None:
+    check = {"modelId": "receipt", "groupId": "checks", "releaseId": "approved"}
+    receipt = {**check, "stage": "receiving", "deliveryId": "private"}
+    before = {**check, "stage": "preparation"}
+    after = [
+        {**check, "stage": stage, "seed": 2_147_483_647}
+        for stage in ("tempering", "mixing", "resin", "film", "tape", "slit", "shipping")
+    ]
+    snapshot = project_orders(
+        {
+            "process": before,
+            "additionalProcesses": [receipt] + [{**b, "result": "private"} for b in after],
+        },
+        {"process": receipt},
+    )
+    anonymous = {**receipt, "deliveryId": "D001"}
+    assert snapshot["study"]["plan"]["orders"] == [
+        {"process": before, "additionalProcesses": [anonymous, *after]},
+        {"process": anonymous},
+    ]
+    assert public_twin(snapshot) == snapshot
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"stage": "resin"},
+        {"stage": "delivery"},
+        {"stage": "future"},
+        {"deliveryId": "private"},
+        {"modelId": "private"},
+        {"groupId": "private"},
+        {"releaseId": "private"},
+        {"seed": 2_147_483_648},
+    ],
+)
+def test_reject_invalid_additional_check(change: dict[str, Any]) -> None:
+    first = {"stage": "resin", "modelId": "receipt", "releaseId": "approved"}
+    extra = {**first, "stage": "shipping", **change}
+    with pytest.raises(ValueError):
+        project_orders({"process": first, "additionalProcesses": [extra]})
+
+
+def test_delivery_is_exclusive_and_additional_checks_need_a_first_check() -> None:
+    first = {"stage": "delivery", "modelId": "receipt", "releaseId": "approved"}
+    extra = {"additionalProcesses": [{**first, "stage": "mixing"}]}
+    with pytest.raises(ValueError):
+        project_orders(extra)
+    with pytest.raises(ValueError):
+        project_orders({"process": first, **extra})

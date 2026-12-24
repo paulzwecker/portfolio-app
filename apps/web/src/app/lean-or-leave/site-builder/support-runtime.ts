@@ -192,6 +192,92 @@ export class SupportRuntime {
     return ready;
   }
 
+  private mixerInputs(recipe: Recipe) {
+    return [...new Set(recipe.inputs.map((i) => i.materialId))].flatMap(
+      (id) => {
+        const material = id && this.materials.get(id);
+        return material ? [material] : [];
+      },
+    );
+  }
+
+  private heat(
+    material: Material,
+    verified: number,
+    lotId: string,
+    onLoad?: (at: number) => void,
+  ) {
+    const s = this.settings.oven;
+    if (!s.enabled || material.warm <= 0) return verified;
+    const slot = earliest(this.oven);
+    const load = this.handlers.reserve(
+      Math.max(verified, this.oven[slot]),
+      s.load,
+    );
+    onLoad?.(load - s.load);
+    const heat = Math.ceil(material.warm * 60);
+    const finish = this.handlers.reserve(load + heat, s.unload);
+    this.oven[slot] = finish;
+    this.event(
+      lotId,
+      "Oven slot " + (slot + 1) + " · " + material.name,
+      load - s.load,
+      finish,
+    );
+    this.totals.ovenLoads++;
+    return finish;
+  }
+
+  // Without a preparation gate, start heating each material as soon as its
+  // own check permits. Otherwise the gate needs all inputs before it starts.
+  prepareMaterials(
+    recipe: Recipe,
+    requested: number,
+    lotId: string,
+    orderId: string,
+    received: ReadonlySet<string> | undefined,
+    deferHeating: boolean,
+  ) {
+    if (!this.settings.enabled)
+      return { ready: requested, preparedAt: requested };
+    const release = received ? requested : requested - this.settings.oven.lead;
+    let ready = release;
+    let firstLoad = Infinity;
+    const onLoad = (at: number) => {
+      firstLoad = Math.min(firstLoad, at);
+    };
+    for (const material of this.mixerInputs(recipe)) {
+      const verified =
+        received && (!received.size || received.has(material.id))
+          ? release
+          : this.receipt(material, release, lotId, orderId);
+      if (verified > this.end) return { ready: verified };
+      ready = Math.max(
+        ready,
+        deferHeating ? verified : this.heat(material, verified, lotId, onLoad),
+      );
+    }
+    return { ready, preparedAt: Math.min(firstLoad, ready) };
+  }
+
+  heatMaterials(recipe: Recipe, at: number, lotId: string) {
+    if (!this.settings.enabled) return at;
+    let ready = at;
+    for (const material of this.mixerInputs(recipe))
+      ready = Math.max(ready, this.heat(material, at, lotId));
+    return ready;
+  }
+
+  supplyMixer(ready: number, requested: number, lotId: string) {
+    if (!this.settings.enabled) return ready;
+    const arrival = Math.max(requested, this.dispatch(ready, lotId));
+    this.totals.ovenWait += Math.max(
+      0,
+      Math.min(this.end, arrival) - requested,
+    );
+    return arrival;
+  }
+
   prepareMixer(
     recipe: Recipe,
     requested: number,
@@ -199,43 +285,17 @@ export class SupportRuntime {
     orderId = lotId,
     received?: ReadonlySet<string>,
   ) {
-    if (!this.settings.enabled) return requested;
-    const s = this.settings.oven;
-    // A modeled receipt has just completed. No earlier preheating or
-    // duplicate incoming inspections can be booked for the covered batch.
-    const release = received ? requested : requested - s.lead;
-    let ready = release;
-    const ids = new Set(recipe.inputs.map((i) => i.materialId));
-    for (const id of ids) {
-      const material = id && this.materials.get(id);
-      if (!material) continue;
-      const verified =
-        received && (!received.size || received.has(material.id))
-          ? release
-          : this.receipt(material, release, lotId, orderId);
-      if (verified > this.end) return verified;
-      if (s.enabled && material.warm > 0) {
-        const slot = earliest(this.oven);
-        const load = this.handlers.reserve(
-          Math.max(verified, this.oven[slot]),
-          s.load,
-        );
-        const heat = Math.ceil(material.warm * 60);
-        const finish = this.handlers.reserve(load + heat, s.unload);
-        this.oven[slot] = finish;
-        this.event(
-          lotId,
-          "Oven slot " + (slot + 1) + " · " + material.name,
-          load - s.load,
-          finish,
-        );
-        this.totals.ovenLoads++;
-        ready = Math.max(ready, finish);
-      } else ready = Math.max(ready, verified);
-    }
-    ready = Math.max(requested, this.dispatch(ready, lotId));
-    this.totals.ovenWait += Math.max(0, Math.min(this.end, ready) - requested);
-    return ready;
+    const { ready, preparedAt } = this.prepareMaterials(
+      recipe,
+      requested,
+      lotId,
+      orderId,
+      received,
+      false,
+    );
+    return preparedAt === undefined
+      ? ready
+      : this.supplyMixer(ready, requested, lotId);
   }
 
   prepareTape(recipe: Recipe, requested: number, lotId: string, tapeId = "") {

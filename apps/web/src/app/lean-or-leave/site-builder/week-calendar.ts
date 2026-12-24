@@ -52,7 +52,7 @@ type Sampling = {
   itemId?: string;
 };
 type Deferred = { at: number; call: Call; last: boolean };
-type Service = "lab" | "logistics";
+type Service = NonNullable<WeekEvent["service"]>;
 
 export class WeekCalendar {
   now = 0;
@@ -68,14 +68,26 @@ export class WeekCalendar {
   }
 
   // Modelled work and recipe work reserve the very same lab and machine.
-  processSlot(asset: Asset) {
+  processSlot(asset: Asset, ready: number) {
     if (isMachine(asset))
       return this.held.has(asset.id) || this.active.has(asset.id)
         ? undefined
         : asset.id;
+    // Model dispatch runs before queued recipe services. Leave one free
+    // bench for each earlier request to this lab, including at a shift change.
+    let ahead = 0;
+    for (const service of this.services)
+      if (
+        service.lab === asset.id &&
+        service.queued < ready &&
+        service.lot.status === "open"
+      )
+        ahead++;
     for (let i = 1; i <= Math.min(asset.capacity, this.options.labSlots); i++) {
       const label = "Lab " + asset.id + " " + i;
-      if ((this.available.get(label) ?? 0) <= this.now) return label;
+      if ((this.available.get(label) ?? 0) > this.now) continue;
+      if (!ahead) return label;
+      ahead--;
     }
   }
   processLock(asset: Asset, slot: string, locked: boolean) {
@@ -97,8 +109,13 @@ export class WeekCalendar {
   private rolls: Map<string, number>;
   private workers: Site["people"];
   private available = new Map<string, number>();
-  private services: { lot: WeekLot; tryStart: () => boolean; stop: Call }[] =
-    [];
+  private services: {
+    lot: WeekLot;
+    lab?: string;
+    queued: number;
+    tryStart: () => boolean;
+    stop: Call;
+  }[] = [];
   private lastEvent = new Map<string, WeekEvent>();
   held = new Set<string>();
   readonly support: SupportRuntime;
@@ -165,6 +182,9 @@ export class WeekCalendar {
       extra.itemId,
       extra.resource,
       extra.blockId,
+      extra.processStage,
+      extra.processOwner,
+      extra.service,
     ]);
     const prev = this.lastEvent.get(key);
     if (prev && prev.end === start && extra.crew) {
@@ -219,7 +239,7 @@ export class WeekCalendar {
             : wait,
           cursor,
           next,
-          { itemId },
+          { itemId, service: kind },
         );
         cursor = next;
       }
@@ -269,7 +289,7 @@ export class WeekCalendar {
               "Weekend shutdown · " + pool,
               time,
               restart,
-              { itemId },
+              { itemId, service: kind },
             );
             time = restart;
           }
@@ -290,7 +310,13 @@ export class WeekCalendar {
       if (time !== arrival) this.at(time, () => {});
       return true;
     };
-    this.services.push({ lot, tryStart, stop });
+    this.services.push({
+      lot,
+      lab: kind === "lab" ? asset.id : undefined,
+      queued,
+      tryStart,
+      stop,
+    });
   }
   enqueue(task: Omit<Task, "at">) {
     const q = this.queued.get(task.machine.id) ?? [];
@@ -538,11 +564,15 @@ export class WeekCalendar {
       // Finishes and releases precede expiry and new processing at a tie.
       for (;;) {
         let index = this.timers.findIndex((t) => t.at === this.now && !t.last);
-        if (index < 0) index = this.timers.findIndex((t) => t.at === this.now);
+        if (index < 0) {
+          this.processes?.dispatch();
+          index = this.timers.findIndex((t) => t.at === this.now && !t.last);
+          if (index < 0)
+            index = this.timers.findIndex((t) => t.at === this.now);
+        }
         if (index < 0) break;
         this.timers.splice(index, 1)[0].call();
       }
-      this.processes?.dispatch();
       if (this.samples.some((j) => j.lot.status !== "open")) {
         this.samples = this.samples.filter((j) => j.lot.status === "open");
         this.lastStaff = undefined;

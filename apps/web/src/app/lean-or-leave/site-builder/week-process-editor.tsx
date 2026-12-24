@@ -1,66 +1,227 @@
-import { MAX_PROCESS_SEED } from "./week-model";
 import { useState } from "react";
-import { GitBranch } from "lucide-react";
+import { GitBranch, Plus } from "lucide-react";
+import { filmDemand, routeForOrder } from "./commitment";
 import type { Site } from "./model";
-import type { ProcessBinding, WeekOrder, WeekPlan } from "./week-model";
+import {
+  MAX_PROCESS_SEED,
+  isSale,
+  orderProcesses,
+  processStages,
+  productionProcessStages,
+  type ProductionRoute,
+  type ProcessStage,
+  type ProcessBinding,
+  type WeekOrder,
+  type WeekPlan,
+} from "./week-model";
 import { inspectProcess, processIssues } from "./week-process";
+
+export const stageName: Record<ProcessStage, string> = {
+  delivery: "Delivery",
+  receiving: "Receiving",
+  preparation: "Preparation",
+  tempering: "Tempering",
+  mixing: "Mixer start",
+  resin: "Resin test",
+  film: "Film test",
+  tape: "Tape test",
+  slit: "Slit tape test",
+  shipping: "Shipping",
+};
+
+const instructions: Partial<Record<ProcessStage, string>> = {
+  preparation: "Check raw materials after receiving and before heating.",
+  tempering: "Check the batch after heating and before supply to the mixer.",
+  mixing: "Approve the batch at the mixer before the recipe starts.",
+  resin: "Replace the resin test after mixing.",
+  film: "Replace the standard test on each top and bottom film roll.",
+  tape: "Replace the standard test on each master roll.",
+  slit: "Replace the standard test on each slit bundle.",
+  shipping:
+    "Approve dispatch. A hold prevents handover. Already approved slit tape still counts as released.",
+};
 
 type Props = {
   site: Site;
   plan: WeekPlan;
   order: WeekOrder;
+  routes: ProductionRoute[];
+  current?: ProcessBinding;
+  choices?: ProcessStage[];
   initialModel?: { id: string; seed: number };
   apply: (binding: ProcessBinding) => void;
   cancel: () => void;
 };
+
+function asChecks([process, ...rest]: ProcessBinding[]) {
+  return { process, additionalProcesses: rest.length ? rest : undefined };
+}
+
+function nextSeed(orders: WeekOrder[], routes: ProductionRoute[]) {
+  let last = 0;
+  for (const order of orders) {
+    if (!order.process) continue;
+    const base = routes.find((r) => r.id === order.routeId);
+    const route = base && routeForOrder(base, order);
+    // Reserve a full batch's worth of draws even for partially filled orders.
+    const web = route && !isSale(route) && filmDemand(route);
+    for (const binding of orderProcesses(order)) {
+      let count = binding.deliveryId ? 1 : order.batches;
+      if (web && binding.stage === "film") count *= 2 * web.pairs;
+      if (web && (binding.stage === "tape" || binding.stage === "slit"))
+        count *= web.pairs * web.rolls;
+      if (!Number.isSafeInteger(count) || count < 1) count = order.batches;
+      last = Math.max(last, (binding.seed ?? 1) + count - 1);
+    }
+  }
+  return (last % MAX_PROCESS_SEED) + 1;
+}
+
+export function OrderChecks({
+  site,
+  plan,
+  order,
+  routes,
+  update,
+}: Pick<Props, "site" | "plan" | "order" | "routes"> & {
+  update: (patch: Partial<WeekOrder>) => void;
+}) {
+  const [editing, configure] = useState<ProcessStage | "new">();
+  const route = routes.find((r) => r.id === order.routeId);
+  const checks = orderProcesses(order);
+  const current = checks.find((b) => b.stage === editing);
+  const choices = route
+    ? productionProcessStages(route).filter(
+        (stage) => !checks.some((b) => b !== current && b.stage === stage),
+      )
+    : [];
+  if (editing)
+    return (
+      <WeekProcessEditor
+        site={site}
+        plan={plan}
+        order={order}
+        routes={routes}
+        current={current}
+        choices={choices}
+        cancel={() => configure(undefined)}
+        apply={(binding) => {
+          const next = [...checks.filter((b) => b !== current), binding];
+          next.sort(
+            (a, b) =>
+              processStages.indexOf(a.stage) - processStages.indexOf(b.stage),
+          );
+          update(asChecks(next));
+          configure(undefined);
+        }}
+      />
+    );
+  if (!checks.length && !site.workflows?.length) return null;
+  return (
+    <div className="wplan-checks" role="group" aria-label="Order processes">
+      {checks.map((binding) => {
+        const model = site.workflows?.find((m) => m.id === binding.modelId);
+        const group = model?.graph.groups.find((g) => g.id === binding.groupId);
+        const stage = stageName[binding.stage];
+        return (
+          <div
+            className="wplan-check"
+            key={binding.stage}
+            role="group"
+            aria-label={stage}
+          >
+            <div>
+              <b>
+                {stage}
+                {binding.deliveryId && " · " + binding.deliveryId}
+              </b>
+              <p>
+                {model?.name ?? "Missing process"}
+                {group && " · " + group.name} · Seed {binding.seed ?? 1}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="wplan-link"
+              onClick={() => configure(binding.stage)}
+            >
+              Change process
+            </button>
+            {binding.stage !== "delivery" && (
+              <button
+                type="button"
+                className="wplan-reset"
+                onClick={() =>
+                  update(asChecks(checks.filter((b) => b !== binding)))
+                }
+              >
+                {["preparation", "tempering", "mixing", "shipping"].includes(
+                  binding.stage,
+                )
+                  ? "Remove check"
+                  : "Restore standard check"}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {!!choices.length && !!site.workflows?.length && (
+        <button
+          type="button"
+          className="wplan-link"
+          onClick={() => configure("new")}
+        >
+          <Plus size={14} /> {checks.length ? "Add check" : "Use process"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 // Keep an unfinished selection out of the saved plan and the live run.
 export function WeekProcessEditor({
   site,
   plan,
   order,
+  routes,
+  current,
+  choices = [],
   initialModel,
   apply,
   cancel,
 }: Props) {
   const [binding, set] = useState<ProcessBinding>(
-    order.process ?? {
-      modelId: initialModel?.id ?? "",
-      stage: order.routeId ? "receiving" : "delivery",
-      releaseId: "",
-      seed:
-        initialModel?.seed ??
-        (plan.orders.reduce(
-          (last, o) =>
-            o.process
-              ? Math.max(
-                  last,
-                  (o.process.seed ?? 1) +
-                    (o.process.deliveryId ? 1 : o.batches) -
-                    1,
-                )
-              : last,
-          0,
-        ) %
-          MAX_PROCESS_SEED) +
-          1,
-    },
+    () =>
+      current ?? {
+        modelId: initialModel?.id ?? "",
+        stage: choices[0] ?? "delivery",
+        releaseId: "",
+        seed: initialModel?.seed ?? nextSeed(plan.orders, routes),
+      },
   );
+  const route = routes.find((r) => r.id === order.routeId);
   const model = site.workflows?.find((m) => m.id === binding.modelId);
-  const check = model && inspectProcess(site, binding);
+  const check = model && inspectProcess(site, binding, route);
   const release = check?.exits.find((x) => x.id === binding.releaseId);
   const issues = check?.issues ?? [];
   const isNew = !plan.orders.some((o) => o.id === order.id);
   const delivery = binding.stage === "delivery";
-  const candidate = { ...order, process: binding };
-  // Check this order last to surface a shared lot or capacity conflict here.
+  const others = orderProcesses(order).filter((b) => b !== current);
+  const candidate = { ...order, ...asChecks([...others, binding]) };
+  // Check this binding last to surface a shared lot or capacity conflict here.
   // Other stale orders must remain repairable one at a time.
   const conflicts =
     release && !issues.length
       ? processIssues(site, {
           ...plan,
           orders: [...plan.orders.filter((o) => o.id !== order.id), candidate],
-        }).filter((error) => error.startsWith(order.id + " · "))
+        }).filter(
+          (error) =>
+            error.startsWith(order.id + " · ") &&
+            !others.some((b) =>
+              error.startsWith(order.id + " · " + b.stage + " · "),
+            ),
+        )
       : [];
   const errors = [...issues, ...conflicts];
   const change = (patch: Partial<ProcessBinding>) =>
@@ -69,9 +230,10 @@ export function WeekProcessEditor({
     const deliveryId = value.trim() || undefined;
     const other =
       deliveryId &&
-      plan.orders.find(
-        (o) => o.id !== order.id && o.process?.deliveryId === deliveryId,
-      )?.process;
+      plan.orders
+        .filter((o) => o.id !== order.id)
+        .flatMap(orderProcesses)
+        .find((b) => b.deliveryId === deliveryId);
     change({ deliveryId, seed: other ? (other.seed ?? 1) : binding.seed });
   }
   return (
@@ -88,18 +250,27 @@ export function WeekProcessEditor({
       <div className="wplan-process-fields">
         {!delivery && (
           <label>
-            Replace check
+            Process stage
             <select
+              aria-label="Process stage"
               value={binding.stage}
               onChange={(e) =>
                 change({
-                  stage: e.target.value === "resin" ? "resin" : "receiving",
+                  stage: e.target.value as ProcessStage,
                   deliveryId: undefined,
                 })
               }
             >
-              <option value="receiving">Receiving · Before mixing</option>
-              <option value="resin">Resin test · After mixing</option>
+              {!choices.includes(binding.stage) && (
+                <option disabled value={binding.stage}>
+                  {stageName[binding.stage]} · Unavailable
+                </option>
+              )}
+              {choices.map((stage) => (
+                <option key={stage} value={stage}>
+                  {stageName[stage]}
+                </option>
+              ))}
             </select>
           </label>
         )}
@@ -207,7 +378,13 @@ export function WeekProcessEditor({
       )}
       {model && !binding.deliveryId && (
         <p>
-          Each batch uses the next seed. Use the same seed to repeat a draw.
+          The seed increases by one per{" "}
+          {delivery
+            ? "delivery"
+            : ["film", "tape", "slit"].includes(binding.stage)
+              ? "item"
+              : "batch"}
+          . Reuse it to repeat a draw.
         </p>
       )}
       {binding.stage === "receiving" && model && (
@@ -219,9 +396,7 @@ export function WeekProcessEditor({
           batches or orders.
         </p>
       )}
-      {binding.stage === "resin" && (
-        <p>This process replaces only the resin test after mixing.</p>
-      )}
+      {instructions[binding.stage] && <p>{instructions[binding.stage]}</p>}
       {errors.length > 0 && (
         <div className="ww-alert" role="alert">
           {errors.map((error, i) => (
@@ -233,7 +408,12 @@ export function WeekProcessEditor({
         <button
           type="button"
           className="wplan-add"
-          disabled={plan.frozen || !release || !!errors.length}
+          disabled={
+            plan.frozen ||
+            !release ||
+            !!errors.length ||
+            (!delivery && !choices.includes(binding.stage))
+          }
           onClick={() => apply(binding)}
         >
           {isNew ? "Schedule delivery" : "Apply process"}

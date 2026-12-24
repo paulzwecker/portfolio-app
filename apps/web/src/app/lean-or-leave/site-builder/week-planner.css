@@ -347,6 +347,49 @@
 .wplan .wplan-link:hover:enabled {
   text-decoration: underline;
 }
+.wplan-checks {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.wplan-checks > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+}
+.wplan-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  background: var(--paper);
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.wplan-reset {
+  color: var(--muted);
+  min-height: 38px;
+  padding-inline: 8px;
+}
+.wplan-reset:hover:enabled {
+  color: var(--signal);
+  background: var(--alert);
+}
+@media (max-width: 700px) {
+  .wplan-check {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+  }
+  .wplan-check > div {
+    grid-column: 1/-1;
+  }
+  .wplan-check button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
 .wplan-detail fieldset {
   min-width: 0;
 }

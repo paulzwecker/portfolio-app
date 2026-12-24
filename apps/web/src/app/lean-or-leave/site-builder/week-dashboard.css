@@ -615,3 +615,22 @@
     font-size: 12px;
   }
 }
+@media (max-width: 860px) {
+  .ww-tabs:has(button:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .ww-tabs:has(button:nth-child(6)) button {
+    padding: 7px 2px;
+    justify-content: center;
+    flex-direction: row;
+    gap: 4px;
+    min-height: 36px;
+  }
+}
+@media (max-width: 400px) {
+  .ww-tabs:has(button:nth-child(6)) button {
+    flex-direction: column;
+  }
+}

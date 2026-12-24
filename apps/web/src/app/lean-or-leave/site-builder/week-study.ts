@@ -3,7 +3,9 @@ import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
+  processStages,
   WEEK,
+  type ProcessBinding,
   type WeekOptions,
   type WeekPlan,
 } from "./week-model";
@@ -52,38 +54,57 @@ function code(id: unknown): id is string {
 
 // Drafts may outlive a workflow. Check the binding's shape here and resolve
 // its references only when running, exporting or publishing a study.
+function validBinding(v: unknown): v is ProcessBinding {
+  const ref = (id: unknown, max = 160) =>
+    typeof id === "string" && id.length <= max && !!id.trim();
+  return (
+    shape(
+      v,
+      ["stage", "modelId", "releaseId"],
+      ["groupId", "seed", "deliveryId"],
+    ) &&
+    processStages.some((stage) => stage === v.stage) &&
+    ref(v.modelId) &&
+    ref(v.releaseId, 600) &&
+    (v.groupId === undefined || ref(v.groupId)) &&
+    (v.seed === undefined || integer(v.seed, 1, MAX_PROCESS_SEED)) &&
+    (v.deliveryId === undefined ||
+      (v.stage === "receiving" && code(v.deliveryId)))
+  );
+}
+
 function validRoute(order: Record<string, unknown>, available?: Set<string>) {
-  const { routeId, process } = order;
-  if (typeof routeId !== "string") return false;
-  if (process !== undefined) {
-    const ref = (id: unknown, max = 160) =>
-      typeof id === "string" && id.length <= max && !!id.trim();
-    if (
-      !shape(
-        process,
-        ["stage", "modelId", "releaseId"],
-        ["groupId", "seed", "deliveryId"],
-      ) ||
-      !ref(process.modelId) ||
-      !ref(process.releaseId, 600) ||
-      (process.groupId !== undefined && !ref(process.groupId)) ||
-      (process.seed !== undefined &&
-        !integer(process.seed, 1, MAX_PROCESS_SEED)) ||
-      (process.deliveryId !== undefined &&
-        (process.stage !== "receiving" || !code(process.deliveryId)))
-    )
-      return false;
+  const { routeId, process, additionalProcesses: extra = [] } = order;
+  if (
+    typeof routeId !== "string" ||
+    !Array.isArray(extra) ||
+    extra.length > processStages.length - 2
+  )
+    return false;
+  if (process === undefined) {
+    if (order.additionalProcesses !== undefined) return false;
+  } else {
+    if (!validBinding(process)) return false;
     if (process.stage === "delivery")
       return (
         routeId === "" &&
+        !extra.length &&
         order.target === undefined &&
         order.tolerance === undefined &&
         order.filmM === undefined &&
         order.tapeM === undefined &&
         order.commitmentId === undefined
       );
-    if (process.stage !== "receiving" && process.stage !== "resin")
-      return false;
+    const stages = new Set([process.stage]);
+    for (const binding of extra) {
+      if (
+        !validBinding(binding) ||
+        binding.stage === "delivery" ||
+        stages.has(binding.stage)
+      )
+        return false;
+      stages.add(binding.stage);
+    }
   }
   return !!routeId.trim() && (!available || available.has(routeId));
 }
@@ -156,7 +177,15 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
       !shape(
         order,
         ["id", "routeId", "release", "due", "batches", "priority"],
-        ["target", "tolerance", "filmM", "tapeM", "commitmentId", "process"],
+        [
+          "target",
+          "tolerance",
+          "filmM",
+          "tapeM",
+          "commitmentId",
+          "process",
+          "additionalProcesses",
+        ],
       ) ||
       !code(order.id) ||
       ids.has(order.id) ||

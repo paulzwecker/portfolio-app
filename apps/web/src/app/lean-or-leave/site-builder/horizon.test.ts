@@ -65,6 +65,91 @@ describe("horizon comparison", () => {
     expect(year.a.scheduled).toBe(week.a.scheduled * 52);
   });
 
+  it("uses added and removed process stages without replacing pinned demand", () => {
+    const baseline = fixture();
+    const { site, plan } = baseline;
+    site.workflows = [
+      {
+        id: "model",
+        name: "Release",
+        graph: {
+          groups: [],
+          edges: [],
+          blocks: [{ id: "approved", name: "Approved", kind: "event" }],
+        },
+      },
+      {
+        id: "delay",
+        name: "Delayed release",
+        graph: {
+          groups: [],
+          edges: [],
+          blocks: [
+            {
+              id: "approved",
+              name: "Delayed",
+              kind: "activity",
+              minutes: 1_000_000,
+            },
+          ],
+        },
+      },
+    ];
+    const order = plan.orders[0];
+    order.batches = 1;
+    order.due = WEEK;
+    order.process = { stage: "resin", modelId: "model", releaseId: "approved" };
+    plan.orders = [order];
+    plan.commitments = [];
+    const variant: WeekStudy = {
+      ...baseline,
+      plan: {
+        ...plan,
+        orders: [
+          {
+            ...order,
+            batches: 2,
+            due: 1,
+            additionalProcesses: [
+              { stage: "mixing", modelId: "delay", releaseId: "approved" },
+            ],
+          },
+        ],
+      },
+    };
+    const before = structuredClone({ baseline, variant });
+    for (const period of [1, 52] as const) {
+      const { a, b } = compareHorizon({ baseline, variant }, period);
+      expect(a).toMatchObject({
+        orders: 1,
+        open: 0,
+        deliveries: 1,
+        issues: [],
+      });
+      expect(a.area).toBeGreaterThan(0);
+      expect(b).toMatchObject({
+        orders: 1,
+        open: 1,
+        area: 0,
+        deliveries: 0,
+        issues: [],
+      });
+      const removed = compareHorizon(
+        { baseline: variant, variant: baseline },
+        period,
+      );
+      expect(removed.a.open).toBe(2);
+      expect(removed.b).toMatchObject({
+        orders: 1,
+        open: 0,
+        deliveries: 0,
+        issues: [],
+      });
+      expect(removed.b.area).toBe(2 * a.area);
+    }
+    expect({ baseline, variant }).toEqual(before);
+  });
+
   it("weights production by rated minutes and separates unfinished testing from loss", () => {
     const input = fixture();
     const run = simulateWeek(input.site, input.plan, input.options);

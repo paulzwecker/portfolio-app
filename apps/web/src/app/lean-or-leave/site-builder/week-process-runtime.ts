@@ -2,20 +2,21 @@ import { MAX_PROCESS_SEED } from "./week-model";
 import { isMachine, type Asset, type Site } from "./model";
 import type { ProcessBlock, ProcessResource } from "./process-v7";
 import { processResources } from "./process-v7-resources";
-import { createScheduledProcess } from "./process-v7-runtime";
+import { createScheduledProcess, simulateProcess } from "./process-v7-runtime";
 import type { WeekCalendar } from "./week-calendar";
-import type { WeekLot, WeekOrder } from "./week-model";
-import type { ProcessSchedule } from "./week-process";
+import type { WeekLot, WeekProcessRun } from "./week-model";
+import type { ProcessSchedule, ScheduledProcess } from "./week-process";
 
-type Done = (released: boolean) => void;
+type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
   lot: WeekLot;
   engine: Run;
+  run: WeekProcessRun;
   start: number;
   release: string;
   visits: Map<string, number>;
-  done: Done;
+  done: (released: boolean) => void;
 };
 type Slot = {
   job: Job;
@@ -24,7 +25,24 @@ type Slot = {
   station?: Asset;
   resource?: string;
 };
-type Receipt = { lot: WeekLot; followers: { lot: WeekLot; done: Done }[] };
+type Receipt = {
+  lotId: string;
+  run: WeekProcessRun;
+  followers: { run: WeekProcessRun; done: Done }[];
+};
+
+function trialSeed({ binding }: ScheduledProcess, index: number) {
+  return (
+    1 +
+    (((binding.seed ?? 1) - 1 + (binding.deliveryId ? 0 : index)) %
+      MAX_PROCESS_SEED)
+  );
+}
+
+function record(lot: WeekLot, run: WeekProcessRun) {
+  lot.process ??= run;
+  (lot.processRuns ??= []).push(run);
+}
 
 // The calendar supplies the clock. Each instance owns only its decisions,
 // retry counters and signals. All instances share people, places and benches.
@@ -33,7 +51,16 @@ export class WeekProcesses {
   private shift = -1;
   private jobs = new Set<Job>();
   private slots = new Map<ProcessBlock, Slot>();
-  private waiting = new Map<ProcessBlock, { job: Job; reason: string }>();
+  private waiting = new Map<
+    ProcessBlock,
+    {
+      job: Job;
+      reason: string;
+      since: number;
+      service?: "lab";
+      deferredAt?: number;
+    }
+  >();
   private receipts = new Map<string, Receipt>();
   private pool;
   private assets;
@@ -42,11 +69,12 @@ export class WeekProcesses {
   constructor(
     private site: Site,
     private cal: WeekCalendar,
-    private models: ProcessSchedule,
+    models: ProcessSchedule,
   ) {
     const resources = new Map<string, ProcessResource>();
-    for (const { graph } of models.values())
-      for (const r of graph.resources ?? []) resources.set(r.id, r);
+    for (const stages of models.values())
+      for (const { graph } of stages.values())
+        for (const r of graph.resources ?? []) resources.set(r.id, r);
     this.assets = new Map(site.assets.map((a) => [a.id, a]));
     this.pool = processResources(
       site,
@@ -58,61 +86,95 @@ export class WeekProcesses {
     return this.pool.occupied;
   }
 
-  start(lot: WeekLot, order: WeekOrder, index: number, done: Done) {
-    const binding = order.process!;
-    const { graph, productId, releaseBlock } = this.models.get(order)!;
-    const { deliveryId, modelId } = binding;
+  // The support calendar can already have booked this instant in a
+  // previous shift. An unconditional record consumes no live capacity.
+  recordPreparation(
+    lot: WeekLot,
+    model: ScheduledProcess,
+    index: number,
+    at: number,
+  ) {
+    if (at > this.cal.end) return;
+    const { graph, productId, binding } = model;
+    const seed = trialSeed(model, index);
+    record(lot, {
+      stage: binding.stage,
+      modelId: binding.modelId,
+      seed,
+      started: Math.max(0, at),
+      ...(at < 0 && { preparedInAdvance: true }),
+      released: true,
+      result: simulateProcess(this.site, graph, { productId, seed }),
+    });
+  }
+
+  start(
+    lot: WeekLot,
+    model: ScheduledProcess,
+    index: number,
+    done: Done,
+    itemId?: string,
+  ) {
+    const { graph, productId, releaseBlock, binding } = model;
+    const { deliveryId, modelId, stage } = binding;
     const existing = deliveryId && this.receipts.get(deliveryId);
     if (existing) {
-      const original = existing.lot.process!;
-      lot.process = { ...original, sharedWith: existing.lot.id };
-      if (original.released !== undefined) done(original.released);
+      const run = { ...existing.run, modelId, sharedWith: existing.lotId };
+      record(lot, run);
+      if (run.released !== undefined) done(run);
       else {
         lot.reason = "Waiting for receiving lot " + deliveryId;
-        existing.followers.push({ lot, done });
+        existing.followers.push({ run, done });
       }
       return;
     }
     const start = this.cal.now;
-    const seed =
-      1 +
-      (((binding.seed ?? 1) - 1 + (deliveryId ? 0 : index)) % MAX_PROCESS_SEED);
-    const finish = (released: boolean) => {
-      lot.process!.released = released;
-      done(released);
-      if (!deliveryId) return;
-      const receipt = this.receipts.get(deliveryId)!;
-      for (const follower of receipt.followers) {
-        follower.lot.process!.released = released;
-        follower.done(released);
-      }
-      receipt.followers.length = 0;
-    };
+    const seed = trialSeed(model, index);
     const pool = this.pool;
-    // Creation initializes the graph. The first dispatch happens only after
-    // all orders arriving at this minute have entered the calendar.
+    // The calendar starts dispatch only after every arrival at this minute.
+    const engine = createScheduledProcess(
+      this.site,
+      graph,
+      { productId, seed },
+      {
+        ...pool,
+        reserve: (block) => this.reserve(job, block),
+        release: (block) => this.free(block, false),
+        abort: (block) => {
+          this.free(block, true);
+        },
+      },
+    );
+    const run: WeekProcessRun = {
+      stage,
+      itemId,
+      modelId,
+      seed,
+      started: start,
+      result: engine.result,
+    };
+    record(lot, run);
+    if (deliveryId)
+      this.receipts.set(deliveryId, { lotId: lot.id, run, followers: [] });
     const job: Job = {
       lot,
+      run,
       start,
+      engine,
       release: releaseBlock,
       visits: new Map(),
-      done: finish,
-      engine: createScheduledProcess(
-        this.site,
-        graph,
-        { productId, seed },
-        {
-          ...pool,
-          reserve: (block) => this.reserve(job, block),
-          release: (block) => this.free(block, false),
-          abort: (block) => {
-            this.free(block, true);
-          },
-        },
-      ),
+      done: (released) => {
+        run.released = released;
+        done(run);
+        if (!deliveryId) return;
+        const receipt = this.receipts.get(deliveryId)!;
+        for (const follower of receipt.followers) {
+          follower.run.released = released;
+          follower.done(follower.run);
+        }
+        receipt.followers.length = 0;
+      },
     };
-    lot.process = { modelId, seed, started: start, result: job.engine.result };
-    if (deliveryId) this.receipts.set(deliveryId, { lot, followers: [] });
     this.jobs.add(job);
   }
 
@@ -132,8 +194,16 @@ export class WeekProcesses {
   }
 
   private reserve(job: Job, block: ProcessBlock) {
-    const wait = (reason: string) => {
-      this.waiting.set(block, { job, reason });
+    const previous = this.waiting.get(block);
+    const since = previous?.since ?? this.cal.now;
+    const wait = (reason: string, service?: "lab") => {
+      this.waiting.set(block, {
+        job,
+        reason,
+        since,
+        service,
+        deferredAt: service ? undefined : this.cal.now,
+      });
       return { wait: reason };
     };
     if (
@@ -144,16 +214,28 @@ export class WeekProcesses {
     const asset = this.assets.get(block.assetId ?? "");
     const station =
       asset && (asset.kind === "lab" || isMachine(asset)) ? asset : undefined;
-    const resource = station && this.cal.processSlot(station);
+    const resource = station && this.cal.processSlot(station, since);
     if (station && !resource)
-      return wait(
-        station.kind === "lab"
-          ? "Test station busy"
-          : station.name + " occupied",
-      );
+      return station.kind === "lab"
+        ? wait("Test station busy", "lab")
+        : wait(station.name + " occupied");
+    if (station?.kind === "lab") {
+      // A process can start early but reach the lab late. Give earlier
+      // arrivals first refusal, then retry younger jobs at this same minute
+      // if qualification or staffing prevents them taking a free bench.
+      for (const [other, prior] of this.waiting)
+        if (
+          other.assetId === station.id &&
+          prior.since < since &&
+          prior.deferredAt !== this.cal.now &&
+          prior.job.lot.status === "open"
+        )
+          return wait("Test station busy", "lab");
+      if (previous && previous.deferredAt !== this.cal.now) this.changed = true;
+    }
     const reservation = this.pool.reserve(block);
     if ("wait" in reservation) {
-      this.waiting.set(block, { job, reason: reservation.wait });
+      wait(reservation.wait);
       return reservation;
     }
     this.waiting.delete(block);
@@ -216,8 +298,8 @@ export class WeekProcesses {
             steps.some((s) => s.blockId === job.release && s.state === "done"),
         );
       }
-      // A later job can release a bench for an earlier waiter at the same
-      // timestamp. Only a pickup or completion can justify another pass.
+      // A pickup, completion or a newly considered lab request may have
+      // freed capacity for another job at this same timestamp.
     } while (this.changed && this.jobs.size && now < end);
   }
 
@@ -226,7 +308,7 @@ export class WeekProcesses {
     if (until <= now) return;
     const station = (b: ProcessBlock) =>
       b.assetId ?? b.from ?? b.owner ?? "Process";
-    for (const [b, { job, reason }] of this.waiting) {
+    for (const [b, { job, reason, service }] of this.waiting) {
       this.cal.log(
         job.lot,
         station(b),
@@ -234,7 +316,14 @@ export class WeekProcesses {
         b.name + " · " + reason,
         now,
         until,
-        { blockId: b.id, crew: [] },
+        {
+          blockId: b.id,
+          processStage: job.run.stage,
+          processOwner: b.owner,
+          itemId: job.run.itemId,
+          service,
+          crew: [],
+        },
       );
     }
     for (const [b, { job, crew, count, resource, station: asset }] of this
@@ -263,6 +352,9 @@ export class WeekProcesses {
           crew: [...crew],
           resource,
           blockId: b.id,
+          processStage: job.run.stage,
+          processOwner: b.owner,
+          itemId: job.run.itemId,
           ...(move && !pause ? { from: b.from, to: b.to, units: 1 } : {}),
         },
       );

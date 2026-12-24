@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import type { Site } from "./model";
-import { WeekProcessEditor } from "./week-process-editor";
+import {
+  OrderChecks,
+  stageName,
+  WeekProcessEditor,
+} from "./week-process-editor";
 import { CommitmentPanel, OrderSizing } from "./commitment-editor";
 import {
   inTolerance,
@@ -260,9 +264,7 @@ function OrderDetails({
   remove,
   inspect,
 }: EditProps) {
-  const [configuring, configure] = useState(false);
   const delivery = order.process?.stage === "delivery";
-  const model = site.workflows?.find((m) => m.id === order.process?.modelId);
   const products = Array.from(
     new Map(routes.map((r) => [r.upper.product.id, r.upper.product])).values(),
   );
@@ -386,53 +388,10 @@ function OrderDetails({
           />
         </div>
         {route && <OrderSizing route={route} order={order} update={update} />}
-        {configuring ? (
-          <WeekProcessEditor
-            site={site}
-            plan={plan}
-            order={order}
-            cancel={() => configure(false)}
-            apply={(process) => {
-              update({ process });
-              configure(false);
-            }}
-          />
-        ) : (
-          (order.process || !!site.workflows?.length) && (
-            <div className="wplan-actions">
-              {order.process && (
-                <p>
-                  <b>{model?.name ?? "Missing process"}</b> ·{" "}
-                  {order.process.stage === "delivery"
-                    ? "Delivery"
-                    : order.process.stage === "resin"
-                      ? "Resin test"
-                      : "Receiving"}
-                  {order.process.deliveryId && " · " + order.process.deliveryId}
-                  {" · Seed " + (order.process.seed ?? 1)}
-                </p>
-              )}
-              <div className="wplan-buttons">
-                <button
-                  type="button"
-                  className="wplan-link"
-                  onClick={() => configure(true)}
-                >
-                  {order.process ? "Change process" : "Use process"}
-                </button>
-                {order.process && !delivery && (
-                  <button
-                    type="button"
-                    className="wplan-link"
-                    onClick={() => update({ process: undefined })}
-                  >
-                    Restore standard check
-                  </button>
-                )}
-              </div>
-            </div>
-          )
-        )}
+        <OrderChecks
+          key={order.routeId}
+          {...{ site, plan, order, routes, update }}
+        />
         <div className="wplan-actions">
           <p>
             {!lots.length ? (
@@ -491,14 +450,17 @@ function OrderDetails({
                 ? clock(l.start) +
                   " – " +
                   (l.end === undefined ? "open" : clock(l.end))
-                : l.process
-                  ? "Receiving · " +
-                    clock(l.process.started) +
-                    " – " +
-                    (l.process.released === undefined
-                      ? "open"
-                      : clock(l.process.started + l.process.result.duration))
-                  : "Awaiting start"}
+                : l.process?.preparedInAdvance
+                  ? stageName[l.process.stage] + " · Prepared before week start"
+                  : l.process
+                    ? stageName[l.process.stage] +
+                      " · " +
+                      clock(l.process.started) +
+                      " – " +
+                      (l.process.released === undefined
+                        ? "open"
+                        : clock(l.process.started + l.process.result.duration))
+                    : "Awaiting start"}
             </small>
             <small>
               {delivery
@@ -650,6 +612,7 @@ export function WeekPlanner({
           site={site}
           plan={plan}
           order={delivery}
+          routes={routes}
           initialModel={initialModel}
           cancel={() => addDelivery(false)}
           apply={(process) => add({ ...delivery, process })}
@@ -745,7 +708,13 @@ export function WeekPlanner({
                     </b>
                     <small>{route ? routeName(route) : "Delivery"}</small>
                     {order.process && route && (
-                      <small>{model?.name ?? "Missing process"}</small>
+                      <small>
+                        {order.additionalProcesses?.length
+                          ? order.additionalProcesses.length +
+                            1 +
+                            " process checks"
+                          : (model?.name ?? "Missing process")}
+                      </small>
                     )}
                     <small>
                       {order.batches}{" "}

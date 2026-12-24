@@ -1,10 +1,16 @@
-import { MAX_PROCESS_SEED } from "./week-model";
+import {
+  MAX_PROCESS_SEED,
+  orderProcesses,
+  processStages,
+  productionProcessStages,
+} from "./week-model";
 import { isMachine, type Site } from "./model";
 import { effectiveBlock } from "./process-v7-validation";
 import type {
   WeekPlan,
   ProcessBinding,
   WeekOrder,
+  ProcessStage,
   ProductionRoute,
 } from "./week-model";
 import { groupTrial } from "./group-trial";
@@ -182,15 +188,56 @@ export function processIssues(site: Site, plan: WeekPlan) {
   return compileProcesses(site, plan).issues;
 }
 
+export type ScheduledProcess = {
+  binding: ProcessBinding;
+  graph: ProcessGraph;
+  productId?: string;
+  releaseBlock: string;
+  materials: Set<string>;
+};
 export type ProcessSchedule = Map<
   WeekOrder,
-  {
-    graph: ProcessGraph;
-    productId?: string;
-    releaseBlock: string;
-    materials: Set<string>;
-  }
+  Map<ProcessStage, ScheduledProcess>
 >;
+
+// A plain timestamp can follow a prebooked hand-off, even before week start.
+// Any resource, dependency, branching or result needs the live calendar.
+export function isInstantRecord({ graph }: ScheduledProcess) {
+  if (graph.blocks.length !== 1 || graph.edges.length) return false;
+  const [b] = graph.blocks;
+  return (
+    (b.kind === "event" || b.kind === "activity") &&
+    !b.minutes &&
+    !b.maxMinutes &&
+    !b.times?.length &&
+    !b.people &&
+    !b.skillId &&
+    !b.assetId &&
+    !b.from &&
+    !b.to &&
+    !b.materialId &&
+    !b.inputRequired &&
+    !b.signal &&
+    !b.states?.length &&
+    !b.condition &&
+    !b.outcomes?.length &&
+    !b.measurement &&
+    !b.compare
+  );
+}
+
+export function usesRollingPreparation(
+  site: Site,
+  plan: WeekPlan,
+  models = compileProcesses(site, plan).models,
+) {
+  for (const stages of models.values()) {
+    const prep = stages.get("preparation");
+    if (stages.has("receiving") || (prep && !isInstantRecord(prep)))
+      return true;
+  }
+  return false;
+}
 
 export function compileProcesses(
   site: Site,
@@ -198,7 +245,10 @@ export function compileProcesses(
   choices?: ProductionRoute[],
 ) {
   const models: ProcessSchedule = new Map();
-  if (!plan.orders.some((o) => o.process)) return { models, issues: [] };
+  if (
+    !plan.orders.some((o) => o.process || o.additionalProcesses !== undefined)
+  )
+    return { models, issues: [] };
   if (!choices) {
     const { routes, sales } = weekRoutes(site);
     choices = [...routes, ...sales];
@@ -207,75 +257,105 @@ export function compileProcesses(
   const receipts = new Map<string, string>();
   const pools = new Map<string, number>();
   const problems = plan.orders.flatMap((order) => {
-    const binding = order.process;
-    if (!binding) return [];
-    const route = byRoute.get(order.routeId);
-    const checked = inspectProcess(site, binding, route);
-    const { issues, graph } = checked;
-    if (binding.stage !== "delivery" && !route)
-      issues.push("Check the production route for this process.");
-    const materials = new Set<string>();
-    if (graph && binding.stage === "receiving" && route) {
-      const ids = new Set(
-        route.upper.mixRecipe.inputs.map((i) => i.materialId),
-      );
-      for (const b of graph.blocks) {
-        const id = effectiveBlock(graph, b).materialId;
-        if (!id) continue;
-        if (!ids.has(id))
-          issues.push(
-            b.name + " · Select an incoming material used by this recipe.",
-          );
-        else materials.add(id);
-      }
-    }
-    if (!binding.releaseId) issues.push("Choose which step releases the lot.");
+    const extra = order.additionalProcesses;
     if (
-      !["delivery", "receiving", "resin"].includes(binding.stage) ||
-      (binding.stage === "delivery"
-        ? !!order.routeId ||
+      extra !== undefined &&
+      (!order.process ||
+        !Array.isArray(extra) ||
+        extra.length > processStages.length - 2)
+    )
+      return [
+        order.id +
+          " · Keep a first process and at most one check per production stage.",
+      ];
+    const bindings = orderProcesses(order);
+    if (!bindings.length) return [];
+    if (bindings.some((b) => !b || !processStages.includes(b.stage)))
+      return [order.id + " · Select an available process stage."];
+    if (bindings.length > 1 && bindings.some((b) => b.stage === "delivery"))
+      return [
+        order.id + " · A standalone delivery cannot include production checks.",
+      ];
+    if (new Set(bindings.map((b) => b.stage)).size !== bindings.length)
+      return [order.id + " · Use only one process per stage."];
+    const route = byRoute.get(order.routeId);
+    const stages = new Map<ProcessStage, ScheduledProcess>();
+    models.set(order, stages);
+    return bindings.flatMap((binding) => {
+      const checked = inspectProcess(site, binding, route);
+      const { issues, graph } = checked;
+      if (binding.stage !== "delivery") {
+        if (!route) issues.push("Check the production route for this process.");
+        else if (!productionProcessStages(route).includes(binding.stage))
+          issues.push(
+            "Direct resin sales do not include film, tape or slitting.",
+          );
+      }
+      const materials = new Set<string>();
+      if (graph && binding.stage === "receiving" && route) {
+        const ids = new Set(
+          route.upper.mixRecipe.inputs.map((i) => i.materialId),
+        );
+        for (const b of graph.blocks) {
+          const id = effectiveBlock(graph, b).materialId;
+          if (!id) continue;
+          if (!ids.has(id))
+            issues.push(
+              b.name + " · Select an incoming material used by this recipe.",
+            );
+          else materials.add(id);
+        }
+      }
+      if (!binding.releaseId)
+        issues.push("Choose which step releases the lot.");
+      if (
+        binding.stage === "delivery" &&
+        (order.routeId !== "" ||
           [
             order.target,
             order.tolerance,
             order.filmM,
             order.tapeM,
             order.commitmentId,
-          ].some((v) => v !== undefined)
-        : !order.routeId)
-    )
-      issues.push(
-        "Choose a delivery or attach the inspection to a production route.",
-      );
-    for (const r of graph?.resources ?? []) {
-      if (pools.has(r.id) && pools.get(r.id) !== r.capacity)
-        issues.push(r.name + " · Conflicting capacities for one resource.");
-      pools.set(r.id, r.capacity);
-    }
-    if (binding.deliveryId && !issues.length) {
-      const covered = materials.size
-        ? [...materials]
-        : route!.upper.mixRecipe.inputs.map((i) => i.materialId);
-      const key = JSON.stringify([
-        receiptKey(site, binding, checked),
-        [...new Set(covered)].sort(),
-      ]);
-      const other = receipts.get(binding.deliveryId);
-      if (other && other !== key)
+          ].some((v) => v !== undefined))
+      )
         issues.push(
-          "Receiving lot " +
-            binding.deliveryId +
-            " needs the same process, materials, release and seed on every use.",
+          "Choose a delivery or attach the inspection to a production route.",
         );
-      receipts.set(binding.deliveryId, key);
-    }
-    if (!issues.length && graph && checked.releaseBlock)
-      models.set(order, {
-        graph,
-        productId: checked.productId,
-        releaseBlock: checked.releaseBlock,
-        materials,
-      });
-    return issues.map((message) => order.id + " · " + message);
+      for (const r of graph?.resources ?? []) {
+        if (pools.has(r.id) && pools.get(r.id) !== r.capacity)
+          issues.push(r.name + " · Conflicting capacities for one resource.");
+        pools.set(r.id, r.capacity);
+      }
+      if (binding.deliveryId && !issues.length) {
+        const covered = materials.size
+          ? [...materials]
+          : route!.upper.mixRecipe.inputs.map((i) => i.materialId);
+        const key = JSON.stringify([
+          receiptKey(site, binding, checked),
+          [...new Set(covered)].sort(),
+        ]);
+        const other = receipts.get(binding.deliveryId);
+        if (other && other !== key)
+          issues.push(
+            "Receiving lot " +
+              binding.deliveryId +
+              " needs the same process, materials, release and seed on every use.",
+          );
+        receipts.set(binding.deliveryId, key);
+      }
+      if (!issues.length && graph && checked.releaseBlock)
+        stages.set(binding.stage, {
+          binding,
+          graph,
+          productId: checked.productId,
+          releaseBlock: checked.releaseBlock,
+          materials,
+        });
+      return issues.map(
+        (message) => order.id + " · " + binding.stage + " · " + message,
+      );
+    });
   });
   return { models, issues: problems };
 }

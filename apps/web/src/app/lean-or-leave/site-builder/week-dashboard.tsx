@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CalendarDays,
   ChartNoAxesCombined,
+  ClipboardList,
   Download,
   Factory,
   FileUp,
@@ -28,6 +29,11 @@ import { simulateWeek } from "./week-engine";
 import { WeekMap } from "./week-map";
 import { WeekPlanner } from "./week-planner";
 import { processIssues } from "./week-process";
+import {
+  TimingTrace,
+  WeekReview,
+  type ShiftSelection,
+} from "./week-review-panel";
 import { WeekTrace } from "./week-trace";
 import { WeekSettings } from "./week-settings";
 import { serializeStudy, parseStudy, type WeekStudy } from "./week-study";
@@ -65,6 +71,7 @@ const nav = [
   ["Experiments", FlaskConical],
   ["Lot tracking", GitFork],
   ["Week & year", ChartNoAxesCombined],
+  ["Week review", ClipboardList],
 ] as const;
 function presets(site: Site) {
   const base =
@@ -586,6 +593,8 @@ function ScheduledWeek({
   set,
   edit,
 }: RunProps) {
+  const [shift, chooseShift] = useState<ShiftSelection>();
+  const [fromReview, openTrace] = useState(false);
   const [minute, seek] = useState(4 * 1440 + 45);
   const [station, locate] = useState<string>();
   const [lotId, select] = useState("");
@@ -616,15 +625,27 @@ function ScheduledWeek({
   const deliveriesOnly = plan.orders.every(
     (o) => o.process?.stage === "delivery",
   );
-  const processes = custom.lots.filter(
-    (l) => l.process && !l.process.sharedWith,
+  const processes = custom.lots.flatMap((lot) =>
+    (lot.processRuns ?? [])
+      .filter((p) => !p.sharedWith)
+      .map((process) => ({ lot, process })),
   );
-  const held = processes.filter((l) => l.process?.released === false);
-  const released = processes.filter((l) => l.process?.released);
+  const held = processes.filter((p) => p.process.released === false);
+  const released = processes.filter((p) => p.process.released);
   const effort = processes.reduce(
-    (sum, lot) => sum + lot.process!.result.personMinutes,
+    (sum, p) => sum + p.process.result.personMinutes,
     0,
   );
+  const tracked = custom.lots.find((l) => l.id === id);
+  function jump(at: number, assetId?: string) {
+    locate(assetId);
+    seek(at);
+    navigate(0);
+  }
+  function showShift(selection: ShiftSelection) {
+    chooseShift(selection);
+    navigate(5);
+  }
   const delta = custom.area - base.area;
   const cut = custom.lots.flatMap((l) =>
     l.items.filter((i) => i.kind === "slit"),
@@ -647,6 +668,7 @@ function ScheduledWeek({
     set(plan, o);
   }
   function inspect(id: string, at: number, event?: WeekEvent) {
+    openTrace(tab === 5 || tab === 3);
     focusEvent(event);
     select(id);
     seek(at);
@@ -703,9 +725,8 @@ function ScheduledWeek({
   return (
     <>
       <nav className="ww-tabs" aria-label="Production week">
-        {nav
-          .slice(0, site.recipeVersion === 6 ? 5 : 4)
-          .map(([title, Icon], i) => (
+        {nav.map(([title, Icon], i) =>
+          i === 4 && site.recipeVersion !== 6 ? null : (
             <button
               key={title}
               aria-pressed={tab === i}
@@ -714,7 +735,8 @@ function ScheduledWeek({
               <Icon size={16} />
               {title}
             </button>
-          ))}
+          ),
+        )}
       </nav>
       <div
         className="ww-scenarios"
@@ -841,8 +863,17 @@ function ScheduledWeek({
               </span>
               <button
                 onClick={() => {
-                  const lot = held[0] ?? processes[0];
-                  inspect(lot.id, lot.process!.started);
+                  const { lot, process } = held[0] ?? processes[0];
+                  inspect(
+                    lot.id,
+                    process.started,
+                    custom.events.find(
+                      (e) =>
+                        e.lotId === lot.id &&
+                        e.processStage === process.stage &&
+                        e.itemId === process.itemId,
+                    ),
+                  );
                 }}
               >
                 Trace process <ArrowRight size={14} />
@@ -1007,7 +1038,13 @@ function ScheduledWeek({
               </div>
             </div>
           )}
-          {tab === 3 && id && (
+          {tab === 5 && (
+            <WeekReview
+              {...{ site, plan, options, inspect, jump, shift, chooseShift }}
+              run={custom}
+            />
+          )}
+          {tab === 3 && id && tracked && (
             <WeekTrace
               site={site}
               edit={edit}
@@ -1017,13 +1054,16 @@ function ScheduledWeek({
               lotId={id}
               initialEvent={focus}
               select={select}
-              jump={(t, assetId) => {
-                locate(assetId);
-                seek(t);
-                navigate(0);
-              }}
+              jump={jump}
               experiment={test}
-            />
+            >
+              <TimingTrace
+                key={id}
+                {...{ site, plan, inspect, edit, jump, showShift, fromReview }}
+                lot={tracked}
+                run={custom}
+              />
+            </WeekTrace>
           )}
         </>
       )}
