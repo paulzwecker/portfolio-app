@@ -170,6 +170,8 @@ describe("deployment access boundary", () => {
     "/api/research/portfolios",
     "/landing/unlisted.json",
     "/brand/plants/private.jpg",
+    "/weihnachten/game.bin",
+    "/weihnachten/extra",
     "/brand/other/share.jpg",
     "/brand/hub/share.jpg/private",
   ])("challenges %s without credentials", async (path) => {
@@ -248,6 +250,16 @@ describe("deployment access boundary", () => {
     for (const path of ["demo/extra", "projects", "projects/123/share"])
       expect((await post(path)).status).toBe(401);
   });
+  it.each(["GET", "HEAD", "POST"])(
+    "passes only the exact private entry to its password handler for %s",
+    async (method) => {
+      const response = await proxy(
+        new NextRequest(origin + "/weihnachten", { method }),
+      );
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    },
+  );
+
   it("keeps plant photos behind the gate and opens the authenticated calendar", async () => {
     const access = await proxy(
       new NextRequest(origin + "/plants", { headers: { authorization } }),
