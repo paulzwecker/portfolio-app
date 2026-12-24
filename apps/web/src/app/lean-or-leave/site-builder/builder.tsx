@@ -58,6 +58,7 @@ import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
 import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { WeekDashboard } from "./week-dashboard";
+import type { ProcessTrial } from "./process-analysis";
 import type { WorkflowFocus } from "./process-studio";
 import { Process } from "./process";
 import { ProjectLibrary } from "./project-library";
@@ -78,7 +79,7 @@ const nav = [
   [
     "Processes",
     Workflow,
-    "Link tasks, decisions and flows with function blocks.",
+    "Plan a product route and its handoffs. Set up shared services for the plant.",
   ],
   ["People", Users, "Assign operators to shifts and spot missing skills."],
   ["Equipment", Cog, "Set recipes and changeover times for each machine."],
@@ -86,7 +87,7 @@ const nav = [
   [
     "Simulation",
     Play,
-    "Compare shift patterns and trace late orders in a week.",
+    "Find bottlenecks in one process or compare a full week of orders.",
   ],
 ] as const;
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
@@ -284,17 +285,22 @@ function Editor({
   });
   const cloud = useCloud(project, site, study);
   const progress = useMemo(() => intakeSummary(site).percent, [site]);
-  const [single, onSingle] = useState(
-    () => window.location.hash === "#simulation",
-  );
+  const [trial, setTrial] = useState<ProcessTrial>();
   const [workflow, focusFlow] = useState<WorkflowFocus | undefined>(() =>
     ["#prozesse", "#processes"].includes(window.location.hash) ? {} : undefined,
   );
-  const [baseCase, studyBase] = useState(() =>
-    ["#basis", "#baseline"].includes(window.location.hash),
+  const [simulation, simulate] = useState<
+    "week" | "batch" | "baseline" | "process"
+  >(() =>
+    window.location.hash === "#simulation"
+      ? "batch"
+      : ["#basis", "#baseline"].includes(window.location.hash)
+        ? "baseline"
+        : "week",
   );
   const [tab, go] = useState(() =>
-    single || ["#werkwoche", "#week"].includes(window.location.hash) || baseCase
+    simulation !== "week" ||
+    ["#werkwoche", "#week"].includes(window.location.hash)
       ? 5
       : workflow
         ? 1
@@ -323,8 +329,13 @@ function Editor({
           window.location.hash,
         )
       ) {
-        studyBase(["#basis", "#baseline"].includes(window.location.hash));
-        onSingle(window.location.hash === "#simulation");
+        simulate(
+          window.location.hash === "#simulation"
+            ? "batch"
+            : ["#basis", "#baseline"].includes(window.location.hash)
+              ? "baseline"
+              : "week",
+        );
         go(5);
       }
     }
@@ -369,11 +380,10 @@ function Editor({
     menu(false);
     arm(undefined);
     if (narrow()) toggle(false);
-    if (t === 5) studyBase(false);
+    if (t === 5) simulate("week");
     if (t === 1) {
       focusFlow(undefined);
       jump(undefined);
-      focusProduct(undefined);
     }
   }
   function find(a?: Asset) {
@@ -846,14 +856,7 @@ function Editor({
               key={(project?.work_id ?? "local") + ":" + focus.key}
               planKey={visitor ? null : (project?.work_id ?? "local")}
               focus={focus.asset}
-              onWeek={
-                visitor
-                  ? () => {
-                      onSingle(false);
-                      show(5);
-                    }
-                  : undefined
-              }
+              onWeek={visitor ? () => show(5) : undefined}
               site={site}
               asset={asset}
               tool={tool}
@@ -892,6 +895,7 @@ function Editor({
                   }}
                   onProcess={() => {
                     show(1);
+                    focusProduct(undefined);
                     jump(asset?.id);
                   }}
                 />
@@ -902,11 +906,21 @@ function Editor({
         {tab === 1 && (
           <Process
             workflow={workflow}
-            study={study}
+            rememberProduct={focusProduct}
+            onSimulate={(modelId, blockId, productId) => {
+              if (productId) focusProduct(productId);
+              setTrial((prev) =>
+                prev?.modelId === modelId
+                  ? { ...prev, blockId }
+                  : { modelId, blockId },
+              );
+              show(5);
+              simulate("process");
+            }}
             key={workflow ? "blocks" : "main"}
             site={site}
             onChange={edit}
-            initialProduct={initialProduct}
+            initialProduct={workflow ? undefined : initialProduct}
             onOpenRecipe={(assetId, key) => {
               show(3);
               chooseMachine(assetId);
@@ -940,14 +954,21 @@ function Editor({
         )}
         {tab === 5 && (
           <WeekDashboard
-            basis={baseCase}
-            openBasis={studyBase}
+            mode={simulation}
+            onMode={simulate}
+            trial={trial}
+            onTrial={(trial, productId) => {
+              setTrial(trial);
+              if (productId) focusProduct(productId);
+            }}
+            onEditModel={(modelId, blockId) => {
+              show(1);
+              if (modelId) focusFlow({ modelId, blockId });
+            }}
             study={study}
             visitor={visitor}
             onStudy={project || visitor ? saveStudy : undefined}
             onCopy={visitor ? undefined : (selected) => open({ selected })}
-            single={single}
-            onSingle={onSingle}
             site={site}
             onProcess={(id) => {
               show(1);

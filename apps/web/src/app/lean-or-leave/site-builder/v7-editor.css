@@ -24,7 +24,6 @@
     .ve-legend span,
     .ve-valid,
     .ve-tabs,
-    .ve-switch,
     .ve-actions,
     .ve-error
   ) {
@@ -129,25 +128,6 @@
 .ve-controls {
   flex-wrap: wrap;
   gap: 6px;
-}
-.ve-switch {
-  background: var(--canvas);
-  gap: 0;
-  padding: 3px;
-  border-radius: 9px;
-}
-.ve-switch button {
-  font-size: 12px;
-  padding: 4px 10px;
-  min-height: 28px;
-  border-radius: 6px;
-  color: var(--muted);
-}
-.ve-switch button[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: 0 1px 3px #15373519;
 }
 .ve-error,
 .ve-validation,
@@ -629,9 +609,6 @@
   .ve-controls {
     gap: 4px;
   }
-  .ve-switch button {
-    padding-inline: 6px;
-  }
   .ve-editor .ve-controls .ve-button {
     flex-grow: 1;
   }
@@ -677,10 +654,7 @@
   }
 }
 @container editor (max-width: 332px) {
-  .ve-editor
-    .ve-controls
-    .ve-button:not([aria-label="Ressourcen verwalten"])
-    svg {
+  .ve-editor .ve-controls .ve-button:not([aria-label="Manage resources"]) svg {
     display: none;
   }
   .ve-editor .ve-controls .ve-button {

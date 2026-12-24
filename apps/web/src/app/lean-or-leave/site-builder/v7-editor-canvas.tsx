@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Boxes,
   ChevronRight,
   Clock3,
+  Factory,
   Flag,
   GitBranch,
   GitFork,
@@ -15,7 +16,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Point } from "./model";
-import type { ProcessBlock, ProcessKind, ProcessStep } from "./process-v7";
+import type {
+  ProcessBlock,
+  ProcessGroup,
+  ProcessKind,
+  ProcessStep,
+} from "./process-v7";
 import { conditions } from "./v7-editor-fields";
 import { layoutGraph, type Projection, type Tile } from "./v7-editor-layout";
 
@@ -42,7 +48,9 @@ function subtitle(item: ProcessBlock) {
   return (
     (item.minutes ?? 0) +
     " min" +
-    (item.people ? " · " + item.people + " People" : "")
+    (item.people
+      ? " · " + item.people + (item.people === 1 ? " person" : " people")
+      : "")
   );
 }
 
@@ -85,6 +93,31 @@ function connectors(
   };
 }
 
+export function ProcessLevels({
+  path,
+  openGroup,
+}: {
+  path: ProcessGroup[];
+  openGroup: (id?: string) => void;
+}) {
+  return (
+    <nav className="ve-crumbs" aria-label="Process levels">
+      <button type="button" onClick={() => openGroup()}>
+        <Factory />
+        Entire plant
+      </button>
+      {path.map((g) => (
+        <span key={g.id}>
+          <ChevronRight aria-hidden />
+          <button type="button" onClick={() => openGroup(g.id)}>
+            {g.name}
+          </button>
+        </span>
+      ))}
+    </nav>
+  );
+}
+
 export function V7Canvas({
   view,
   steps,
@@ -97,10 +130,11 @@ export function V7Canvas({
   steps?: ProcessStep[];
   selected?: string;
   select: (tile: Tile) => void;
-  move: (item: Tile, position: Point) => void;
+  move?: (item: Tile, position: Point) => void;
   linking?: string;
 }) {
   const holder = useRef<HTMLDivElement>(null);
+  const prefix = useId();
   const [viewport, setViewport] = useState(700);
   useEffect(() => {
     const target = holder.current;
@@ -220,7 +254,7 @@ export function V7Canvas({
                       rx="4"
                       width="30"
                       height="19"
-                      fill="white"
+                      fill="var(--paper)"
                     />
                     <text className="ve-edge-label" textAnchor="middle" y={4}>
                       {mark}
@@ -231,7 +265,8 @@ export function V7Canvas({
             );
           })}
         </svg>
-        {view.tiles.map((tile) => {
+        {view.tiles.map((tile, index) => {
+          const detailId = steps ? prefix + "-" + index : undefined;
           const { item, key, members } = tile;
           const pos = points.get(key)!;
           const isBlock = "kind" in item;
@@ -242,7 +277,7 @@ export function V7Canvas({
           );
           const step = isBlock ? lookup.get(item.id) : undefined;
           const disabled = linking === item.id;
-          const draggable = !linking && !compact;
+          const draggable = !!move && !linking && !compact;
           let detail = isBlock ? subtitle(item) : members.length + " Objects";
           if (steps) {
             if (!done.length)
@@ -273,6 +308,7 @@ export function V7Canvas({
               data-drag={draggable}
               disabled={disabled}
               aria-label={isBlock ? item.name : "Open group · " + item.name}
+              aria-describedby={detailId}
               title={item.name + " · " + detail}
               onClick={(e) => {
                 if (!e.detail || !drag.current?.last) select(tile);
@@ -316,7 +352,7 @@ export function V7Canvas({
               onPointerUp={(e) => {
                 if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
                 const d = drag.current;
-                if (d?.last && d.key === key) move(tile, d.last);
+                if (d?.last && d.key === key) move?.(tile, d.last);
                 preview(undefined);
               }}
               onPointerCancel={() => {
@@ -334,7 +370,7 @@ export function V7Canvas({
                 )}
               </span>
               <strong>{item.name}</strong>
-              <small>{detail}</small>
+              <small id={detailId}>{detail}</small>
             </button>
           );
         })}
@@ -342,7 +378,7 @@ export function V7Canvas({
           <div className="ve-empty">
             <Boxes />
             Empty group
-            <span>Add a block or subgroup.</span>
+            {move && <span>Add a block or subgroup.</span>}
           </div>
         )}
       </div>

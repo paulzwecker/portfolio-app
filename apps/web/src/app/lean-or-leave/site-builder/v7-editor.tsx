@@ -4,10 +4,8 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Boxes,
-  ChevronRight,
   CircleCheck,
   Component,
-  Factory,
   Group,
   Layers,
   Link2,
@@ -26,7 +24,6 @@ import {
   type ProcessEdge,
   type ProcessGraph,
   type ProcessKind,
-  type ProcessStep,
 } from "./process-v7";
 import {
   projectGraph,
@@ -36,7 +33,7 @@ import {
   groupTiles,
   type Tile,
 } from "./v7-editor-layout";
-import { V7Canvas, kinds } from "./v7-editor-canvas";
+import { V7Canvas, kinds, ProcessLevels } from "./v7-editor-canvas";
 import {
   BlockFields,
   Choice,
@@ -53,9 +50,9 @@ type Props = {
   site: Site;
   model: ProcessGraph;
   onChange: (model: ProcessGraph) => void;
-  steps?: ProcessStep[];
   onLocate?: (id: string) => void;
   initialBlockId?: string;
+  onPick: (id?: string) => void;
   productId?: string;
 };
 
@@ -63,9 +60,9 @@ export function V7Editor({
   site,
   model,
   onChange,
-  steps,
   onLocate,
   initialBlockId,
+  onPick,
   productId,
 }: Props) {
   const { groups, blocks, edges } = model;
@@ -73,12 +70,15 @@ export function V7Editor({
     blocks.find((b) => b.id === initialBlockId)?.groupId,
   );
   const [reuse, setReuse] = useState(false);
-  const [picked, pick] = useState(initialBlockId);
+  const [picked, selectBlock] = useState(initialBlockId);
+  function pick(id?: string) {
+    selectBlock(id);
+    onPick(id);
+  }
   const [tab, setTab] = useState<Tab>("Block");
   const [resources, setResources] = useState(false);
   const [source, linkFrom] = useState<string>();
   const [error, warn] = useState("");
-  const [run, setRun] = useState(false);
   const [creating, add] = useState<"block" | "group">("block");
   const [inserting, insert] = useState<ProcessEdge>();
   const [kind, setKind] = useState<ProcessKind>("activity");
@@ -94,7 +94,6 @@ export function V7Editor({
   const view = projectGraph(model, parent);
   const problems = validateProcess(site, model);
   const signals = [...new Set(blocks.map((b) => b.signal).filter(Boolean))];
-  const showRun = run && !!steps?.length;
   const availableGroups = groups
     .filter((g) => block || !tree.path(g.id).some((a) => a.id === parent))
     .map((g) => ({ id: g.id, name: tree.label(g.id) }));
@@ -189,7 +188,6 @@ export function V7Editor({
       pick(id);
       setTab("Block");
       setResources(false);
-      setRun(false);
       warn("");
       focusPane(true);
     }
@@ -295,38 +293,8 @@ export function V7Editor({
         ))}
       </datalist>
       <div className="ve-top">
-        <nav className="ve-crumbs" aria-label="Process levels">
-          <button type="button" onClick={() => openGroup()}>
-            <Factory />
-            Entire plant
-          </button>
-          {tree.path(parent).map((g) => (
-            <span key={g.id}>
-              <ChevronRight />
-              <button type="button" onClick={() => openGroup(g.id)}>
-                {g.name}
-              </button>
-            </span>
-          ))}
-        </nav>
+        <ProcessLevels path={tree.path(parent)} openGroup={openGroup} />
         <div className="ve-controls">
-          <div className="ve-switch" role="group" aria-label="Path view">
-            <button
-              type="button"
-              aria-pressed={!showRun}
-              onClick={() => setRun(false)}
-            >
-              Model
-            </button>
-            <button
-              type="button"
-              aria-pressed={showRun}
-              disabled={!steps?.length}
-              onClick={() => setRun(true)}
-            >
-              Run
-            </button>
-          </div>
           <button
             type="button"
             className="ve-button"
@@ -439,17 +407,13 @@ export function V7Editor({
       <div className="ve-work">
         <div className="ve-model">
           <div className="ve-count">
-            {showRun ? (
-              <span>Skipped paths appear in grey.</span>
-            ) : (
-              <span>
-                <ListTree />
-                {view.tiles.length}{" "}
-                {view.tiles.length === 1 ? "Element" : "Elements"} ·{" "}
-                {view.lines.length}{" "}
-                {view.lines.length === 1 ? "Connection" : "Connections"}
-              </span>
-            )}
+            <span>
+              <ListTree />
+              {view.tiles.length}{" "}
+              {view.tiles.length === 1 ? "Element" : "Elements"} ·{" "}
+              {view.lines.length}{" "}
+              {view.lines.length === 1 ? "Connection" : "Connections"}
+            </span>
             {view.tiles.some((t) => t.item.position) && (
               <button type="button" title="Auto-arrange" onClick={autoPlace}>
                 <Scan />
@@ -461,7 +425,6 @@ export function V7Editor({
             view={view}
             selected={block?.id}
             move={move}
-            steps={showRun ? steps : undefined}
             linking={start?.id}
             select={({ item }) => {
               if (!("kind" in item)) openGroup(item.id);
@@ -678,7 +641,6 @@ export function V7Editor({
             pick(id);
             setTab("Block");
             setResources(false);
-            setRun(false);
             setReuse(false);
             warn("");
             focusPane(true);

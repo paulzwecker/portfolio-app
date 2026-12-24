@@ -9,6 +9,7 @@ import {
   Clock3,
   Columns2,
   Copy,
+  Factory,
   FlaskConical,
   GitBranch,
   Layers3,
@@ -55,6 +56,7 @@ import { SampleFlow } from "./sample-flow";
 import { ProcessStudio, type WorkflowFocus } from "./process-studio";
 import { SupportEditor } from "./support-editor";
 import "./process.css";
+import "./operation-sections.css";
 
 const icons = {
   mixer: FlaskConical,
@@ -63,15 +65,14 @@ const icons = {
   slitter: Scissors,
   rewinder: RotateCcw,
 };
-const tabs = [
-  "Bill of materials",
-  "Phases",
+const tabs = ["Operation", "Flows", "Sample"] as const;
+const operationSections = [
   "Equipment",
   "Delivery routes",
-  "Flows",
-  "Sample",
+  "Bill of materials",
+  "Phases",
 ] as const;
-type Tab = (typeof tabs)[number];
+type Tab = (typeof tabs)[number] | (typeof operationSections)[number];
 
 function IconButton({
   title,
@@ -638,7 +639,8 @@ function Routes({
 }
 
 type ProcessProps = {
-  study?: import("./project-model").Scenario;
+  onSimulate: (id: string, block?: string, productId?: string) => void;
+  rememberProduct: (id: string) => void;
   workflow?: WorkflowFocus;
   onOpenRecipe: OpenRecipe;
   site: Site;
@@ -656,8 +658,14 @@ type Action =
   | "New operation";
 
 export function Process(props: ProcessProps) {
-  const [mode, setMode] = useState(props.workflow ? "blocks" : "main");
-  const [productId, pickProduct] = useState(props.initialProduct);
+  const [mode, setMode] = useState<"route" | "map" | "model" | "services">(
+    props.workflow ? "model" : "route",
+  );
+  const [productId, setProduct] = useState(props.initialProduct);
+  function pickProduct(id: string) {
+    setProduct(id);
+    props.rememberProduct(id);
+  }
   const [focus, focusModel] = useState(props.workflow);
   const [step, remember] = useState<string>();
   function openProduct(id: string) {
@@ -665,49 +673,66 @@ export function Process(props: ProcessProps) {
     focusModel(undefined);
     remember(undefined);
   }
-  function blocks(id?: string) {
-    if (id) openProduct(id);
-    setMode("blocks");
+  if (mode === "model") {
+    return (
+      <ProcessStudio
+        {...props}
+        workflow={focus}
+        initialProduct={productId}
+        back={(id) => {
+          if (id && id !== productId) {
+            pickProduct(id);
+            remember(undefined);
+          }
+          setMode("route");
+        }}
+        onSelect={(w, id) => {
+          focusModel(w ? { modelId: w } : undefined);
+          if (id && id !== productId) {
+            pickProduct(id);
+            remember(undefined);
+          }
+        }}
+      />
+    );
   }
   return (
     <div className="sbu-shell">
-      <nav className="sbu-tabs" aria-label="Process types">
-        <button aria-pressed={mode === "main"} onClick={() => setMode("main")}>
+      <nav className="sbu-tabs" aria-label="Process views">
+        <button
+          aria-pressed={mode === "route"}
+          onClick={() => setMode("route")}
+        >
           Product route
         </button>
-        <button aria-pressed={mode === "blocks"} onClick={() => blocks()}>
-          Function blocks
-        </button>
+        {props.site.products.length > 0 && (
+          <button aria-pressed={mode === "map"} onClick={() => setMode("map")}>
+            Flow map
+          </button>
+        )}
         {props.site.recipeVersion === 6 && (
           <button
-            aria-pressed={mode === "support"}
-            onClick={() => setMode("support")}
+            className="sbu-shared"
+            aria-pressed={mode === "services"}
+            onClick={() => setMode("services")}
           >
-            Support processes
+            <Factory size={15} aria-hidden /> Plant services
           </button>
         )}
       </nav>
-      {mode === "blocks" ? (
-        <ProcessStudio
-          {...props}
-          workflow={focus}
-          initialProduct={productId}
-          onSelect={(w, id) => {
-            focusModel({ modelId: w });
-            if (id && id !== productId) {
-              pickProduct(id);
-              remember(undefined);
-            }
-          }}
-        />
-      ) : mode === "support" && props.site.recipeVersion === 6 ? (
+      {mode === "services" && props.site.recipeVersion === 6 ? (
         <SupportEditor site={props.site} onChange={props.onChange} />
       ) : (
         <MainProcesses
           {...props}
           initialProduct={productId}
           onProduct={openProduct}
-          detail={blocks}
+          stream={mode === "map"}
+          setStream={(value) => setMode(value ? "map" : "route")}
+          detail={(id) => {
+            if (id && id !== productId) openProduct(id);
+            setMode("model");
+          }}
           initialStep={step}
           onStep={remember}
         />
@@ -717,8 +742,10 @@ export function Process(props: ProcessProps) {
 }
 
 type RouteProps = ProcessProps & {
+  stream: boolean;
+  setStream: (v: boolean) => void;
   onProduct: (id: string) => void;
-  detail: (product: string) => void;
+  detail: (product?: string) => void;
   initialStep?: string;
   onStep: (id: string) => void;
 };
@@ -743,6 +770,9 @@ function MainProcesses(props: RouteProps) {
         >
           <Plus /> Create product
         </button>
+        <button className="sbp-add" onClick={() => props.detail()}>
+          <Layers3 /> Detailed model
+        </button>
       </div>
     </div>
   );
@@ -756,6 +786,8 @@ function Editor({
   onOpenRecipe,
   onLocate,
   onProduct,
+  stream,
+  setStream,
   detail,
   initialStep,
   onStep,
@@ -791,7 +823,6 @@ function Editor({
     return () => mq.removeEventListener("change", refresh);
   }, []);
   const [stationKey, setStationKey] = useState<string>();
-  const [stream, setStream] = useState(false);
   const [linking, setLinking] = useState(false);
   const [notice, setNotice] = useState("");
   const [action, setAction] = useState<Action>("New operation");
@@ -815,6 +846,7 @@ function Editor({
   }
   function selectProduct(id: string) {
     setProductId(id);
+    setStationKey(undefined);
     onProduct(id);
     setStepId(undefined);
     setShow(false);
@@ -927,7 +959,6 @@ function Editor({
         picked={stationKey}
         choose={setStationKey}
         preferred={initialAsset}
-        back={() => setStream(false)}
         onSample={(id) => {
           setStream(false);
           select(id, "Sample");
@@ -951,7 +982,11 @@ function Editor({
       }}
     >
       <div className="sbp-workspace" inert={!!step && show && mobile}>
-        <div className="sbp-bar">
+        <div
+          className={
+            "sbp-bar" + (step && !show && !linking ? " sbp-with-guide" : "")
+          }
+        >
           <select
             aria-label="Product"
             value={product.id}
@@ -975,32 +1010,10 @@ function Editor({
           <IconButton title="New product" onClick={() => open("New product")}>
             <Plus />
           </IconButton>
-          <span className="sbp-spacer" />
-          <button className="sbp-primary" onClick={() => open("New operation")}>
-            <Plus /> Operation
-          </button>
-        </div>
-        {linking && step ? (
-          <div className="sbp-message" role="status">
-            {notice || "Choose a destination for “" + step.name + "”"}
-            <IconButton
-              title="Cancel connection"
-              onClick={() => setLinking(false)}
-            >
-              <X />
-            </IconButton>
-          </div>
-        ) : (
           <div className="sbp-tools">
-            <button className="sv-open" onClick={() => setStream(true)}>
-              <GitBranch /> Value stream
+            <button onClick={() => detail(product.id)} className="sbp-detail">
+              <Layers3 /> Detailed model <ArrowUpRight />
             </button>
-            <button onClick={() => detail(product.id)}>
-              <Layers3 /> Model this product
-            </button>
-            <span className="sv-count">
-              {product.steps.length} steps · {product.links.length} routes
-            </span>
             <span className="sbp-spacer" />
             {product.steps.some((s) => s.position) && (
               <IconButton
@@ -1018,25 +1031,46 @@ function Editor({
                 <BringToFront />
               </IconButton>
             )}
-            {step && (
+            {step && show && (
               <button onClick={begin}>
                 <Link2 /> Connect
               </button>
             )}
+
+            <button
+              className="sbp-primary"
+              aria-label="Add operation"
+              onClick={() => open("New operation")}
+            >
+              <Plus /> Operation
+            </button>
           </div>
-        )}
-        {step && !linking && (
-          <p className="sbp-guide">
-            Select an operation to edit its equipment and flows. Use{" "}
-            <b>Model this product</b> to add decisions and test a sequence.
-          </p>
+        </div>
+        {linking && step ? (
+          <div className="sbp-message" role="status">
+            {notice || "Choose a destination for “" + step.name + "”"}
+            <IconButton
+              title="Cancel connection"
+              onClick={() => setLinking(false)}
+            >
+              <X />
+            </IconButton>
+          </div>
+        ) : (
+          step &&
+          !show && (
+            <p className="sbp-guide">
+              Select an operation to edit inputs, flows or samples. Open the
+              detailed model to test decisions and parallel tasks.
+            </p>
+          )
         )}
         <div className="sbp-scroll" ref={scroll}>
           {step ? (
             <Graph
               site={site}
               product={product}
-              selected={step.id}
+              selected={show || linking ? step.id : ""}
               linking={linking}
               onSelect={choose}
               onUpdate={update}
@@ -1070,11 +1104,11 @@ function Editor({
           </div>
         )}
       </div>
-      {step && (
+      {step && show && (
         <aside
           ref={inspector}
           tabIndex={-1}
-          className={"sbp-sidebar" + (show ? " sbp-open" : "")}
+          className="sbp-sidebar sbp-open"
           aria-label="Operation properties"
         >
           <div className="sbp-title">
@@ -1097,39 +1131,28 @@ function Editor({
             />
             <Pencil />
           </div>
-          <div className="sbp-tabs">
-            {tabs.map((t) => (
-              <button
-                key={t}
-                aria-pressed={tab === t}
-                onClick={() => setTab(t)}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="sbp-tabs" role="group" aria-label="Operation views">
+            {tabs.map((t) => {
+              const active =
+                t === "Operation"
+                  ? tab !== "Flows" && tab !== "Sample"
+                  : tab === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (!active)
+                      setTab(t === "Operation" ? "Bill of materials" : t);
+                  }}
+                >
+                  {t}
+                </button>
+              );
+            })}
           </div>
           <div key={product.id + "-" + step.id} className="sbp-details">
-            {(tab === "Bill of materials" || tab === "Phases") && (
-              <StageRecipe
-                site={site}
-                product={product}
-                step={step}
-                update={update}
-                phases={tab === "Phases"}
-                onOpen={onOpenRecipe}
-              >
-                {tab === "Phases" ? (
-                  <Phases step={step} update={update} />
-                ) : (
-                  <Materials
-                    step={step}
-                    update={update}
-                    assets={site.assets}
-                    materials={site.materials}
-                  />
-                )}
-              </StageRecipe>
-            )}
             {tab === "Flows" && (
               <OperationFlows
                 site={site}
@@ -1150,25 +1173,74 @@ function Editor({
                 onChange={(sample) => update({ ...step, sample })}
               />
             )}
-
-            {tab === "Equipment" && (
-              <Machines
-                product={product}
-                step={step}
-                assets={site.assets}
-                save={save}
-                onLocate={onLocate}
-              />
-            )}
-            {tab === "Delivery routes" && (
-              <Routes
-                product={product}
-                step={step}
-                assets={site.assets}
-                save={save}
-                begin={begin}
-              />
-            )}
+            {tab !== "Flows" &&
+              tab !== "Sample" &&
+              operationSections.map((section, index) => {
+                const expanded = section === tab;
+                const id = "sbp-operation-section-" + index;
+                return (
+                  <section key={section} className="sbp-section">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-controls={id}
+                      onClick={() => setTab(expanded ? "Operation" : section)}
+                    >
+                      {section}
+                      <ArrowRight aria-hidden />
+                    </button>
+                    <div id={id} hidden={!expanded}>
+                      {expanded && section === "Equipment" && (
+                        <Machines
+                          product={product}
+                          step={step}
+                          assets={site.assets}
+                          save={save}
+                          onLocate={onLocate}
+                        />
+                      )}
+                      {expanded && section === "Delivery routes" && (
+                        <>
+                          <Routes
+                            product={product}
+                            step={step}
+                            assets={site.assets}
+                            save={save}
+                            begin={begin}
+                          />
+                          <p className="sbp-note">
+                            Use Flows to describe the material transfers and
+                            messages for these routes.
+                          </p>
+                        </>
+                      )}
+                      {expanded &&
+                        (section === "Bill of materials" ||
+                          section === "Phases") && (
+                          <StageRecipe
+                            site={site}
+                            product={product}
+                            step={step}
+                            update={update}
+                            phases={section === "Phases"}
+                            onOpen={onOpenRecipe}
+                          >
+                            {section === "Phases" ? (
+                              <Phases step={step} update={update} />
+                            ) : (
+                              <Materials
+                                step={step}
+                                update={update}
+                                assets={site.assets}
+                                materials={site.materials}
+                              />
+                            )}
+                          </StageRecipe>
+                        )}
+                    </div>
+                  </section>
+                );
+              })}
           </div>
           <button
             className="sbp-delete"

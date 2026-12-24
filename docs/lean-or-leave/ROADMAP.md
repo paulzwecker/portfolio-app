@@ -2,6 +2,12 @@
 
 [Produktziel](NORTHSTAR.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
+## V12 · Prozesse aufbauen und testen
+
+**24. Dezember 2026** · [Processes](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) führt vom Produkt zum Arbeitsgang und zum optionalen Detailmodell. Der Einzelversuch mit Team, Parallelbesetzung, ausgeführtem Pfad und Engpassanalyse liegt unter Simulation.
+
+Die [Prozesstests](../../apps/web/e2e/site-builder-v7.spec.ts) verfolgen den Wechsel von der Analyse zum Baustein und wieder zurück. Der [Produkttest](../../apps/web/e2e/plant-process.spec.ts) prüft den gemeinsamen Kontext der Ansichten. Als Nächstes mit einer neuen Produktvariante prüfen, wie gut sich Freigaben, Übergaben und Prüfschritte finden lassen.
+
 ## V11 · Das Werk bearbeiten
 
 **23. Dezember 2026** · [Factory Twin](ARCHITEKTUR.md#arbeit-am-werk) trennt räumliche Angaben, Anlagen und Produktabläufe. Die Schichtmatrix unterstützt feste Einsätze, der Materialstamm Stellplatzmengen, Liefertermine und Prüfanlässe. Beide Tabellen verwenden die Filter aus Portfolio Research. Die Anlage erhält eigene Rezepte und eine Vorschau für die Übernahme von einer zweiten Anlage.

@@ -7,8 +7,8 @@ test("support processes inherit material data and change rework demand in the li
     page.getByRole("button", { name, exact: true });
   await page.goto("/lean-lab/factory-twin/plant#campus");
   await button("Processes").click();
-  await button("Support processes").click();
-  const panel = page.getByRole("region", { name: "Support processes" });
+  await button("Plant services").click();
+  const panel = page.getByRole("region", { name: "Plant services" });
   const fits = () =>
     panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
   await expect(panel).toContainText("Base resin B · 8 h");

@@ -16,8 +16,8 @@ export function SupportResults({ summary: s }: { summary?: SupportSummary }) {
   return (
     <details className="sbu-results">
       <summary>
-        Support processes · {count(s.reworkCompleted)} of{" "}
-        {count(s.reworkPlanned)} rolls reworked
+        Plant services · {count(s.reworkCompleted)} of {count(s.reworkPlanned)}{" "}
+        rolls reworked
       </summary>
       <div className="sbu-totals">
         <div>

@@ -33,6 +33,7 @@ const states: Record<ProcessStatus, string> = {
   skipped: "Skipped",
 };
 type Props = {
+  maxTeam: number;
   study?: Scenario;
   model: Workflow;
   site: Site;
@@ -43,6 +44,7 @@ type Props = {
 };
 
 export function ProcessReport({
+  maxTeam,
   model,
   study,
   site,
@@ -60,10 +62,10 @@ export function ProcessReport({
     () =>
       Array.from(
         new Set([
-          Math.max(1, current - 1),
+          Math.max(maxTeam ? 1 : 0, current - 1),
           current,
-          Math.min(30, current + 1),
-          Math.min(30, current + 2),
+          Math.min(maxTeam, current + 1),
+          Math.min(maxTeam, current + 2),
         ]),
       ).map((n) => ({
         n,
@@ -72,7 +74,7 @@ export function ProcessReport({
             ? result
             : simulateProcess(site, graph, { ...options, crewLimit: n }),
       })),
-    [graph, site, options, current, result],
+    [graph, site, options, current, result, maxTeam],
   );
   const relief = useMemo(
     () => simulateProcess(site, graph, { ...options, extraPeople: 1 }),
@@ -122,16 +124,21 @@ export function ProcessReport({
             How many operators do you need?
           </h3>
           <p>
-            Maximum number of operators working at the same time on this shift
+            {maxTeam > 1
+              ? "Choose a limit to compare lead times with the same team."
+              : "A larger team is needed to compare staffing limits."}
           </p>
           <div className="ps-trials">
             {trials.map(({ n, trial }) => (
               <button
                 key={n}
                 aria-pressed={n === current}
+                disabled={!maxTeam}
                 onClick={() => onLimit(n)}
               >
-                <span>{n} People</span>
+                <span>
+                  {n} {n === 1 ? "person" : "people"}
+                </span>
                 <span className="ps-meter">
                   <i
                     style={{

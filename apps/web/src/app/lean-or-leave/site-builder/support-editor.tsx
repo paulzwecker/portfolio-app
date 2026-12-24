@@ -119,15 +119,19 @@ export function SupportEditor({
     ],
   };
   return (
-    <section className="sbu" aria-label="Support processes">
+    <section className="sbu" aria-label="Plant services">
       <div className="sbu-inner">
         <header>
           <div>
-            <h2>Support processes</h2>
-            <p>These workflows apply to all matching orders at the plant.</p>
+            <h2>Plant services</h2>
+            <p>
+              Set up shared teams and resources once for all products. The
+              production week uses these rules whenever an order needs a
+              service.
+            </p>
           </div>
           <Switch
-            label="Include in simulation"
+            label="Include in production week"
             value={s.enabled}
             set={(enabled) => set({ ...s, enabled })}
           />
@@ -367,7 +371,7 @@ export function SupportEditor({
                   )}
                   {number("rework", "outbound", "Return to storage")}
                 </div>
-                <h4>Approvals from main processes</h4>
+                <h4>Approvals from the product route</h4>
                 {rewind.length ? (
                   rewind.map((a) => (
                     <p key={a.id}>
@@ -376,8 +380,8 @@ export function SupportEditor({
                   ))
                 ) : (
                   <p>
-                    Under Main processes, approve a rewinder for the tape line
-                    or slitter.
+                    Under Product route, approve a rewinder for the tape line or
+                    slitter.
                   </p>
                 )}
                 <p>

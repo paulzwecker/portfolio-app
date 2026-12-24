@@ -536,7 +536,7 @@ export function MaterialDialog({
                   {trigger === "receipt" && (
                     <p>
                       {incoming
-                        ? "Enable Receiving under Support processes to schedule incoming tests for mixer inputs."
+                        ? "Enable Receiving under Plant services to schedule incoming tests for mixer inputs."
                         : "Receiving currently simulates mixer inputs only. This requirement is saved for planning."}
                     </p>
                   )}

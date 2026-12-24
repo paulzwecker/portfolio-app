@@ -18,6 +18,18 @@ export type Workflow = {
   productId?: string;
 };
 
+export function workflowProduct(
+  model: Workflow | undefined,
+  routes: WeekRoute[],
+) {
+  return (
+    model?.productId ??
+    (model?.routeId
+      ? routes.find((r) => r.id === model.routeId)?.upper.product.id
+      : undefined)
+  );
+}
+
 export function linkedBlocks(graph: ProcessGraph, id: string) {
   return graph.blocks.filter((b) =>
     [b.assetId, b.skillId, b.from, b.to].includes(id),

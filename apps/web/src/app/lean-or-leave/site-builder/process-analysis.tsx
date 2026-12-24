@@ -1,0 +1,337 @@
+import { useMemo } from "react";
+import { ArrowLeft, Pencil, Settings2, Users } from "lucide-react";
+import { shiftName, type Site, type Shift } from "./model";
+import type { Scenario } from "./project-model";
+import { ProcessPath } from "./process-path";
+import { ProcessReport } from "./process-report";
+import { simulateProcess, type ProcessOptions } from "./process-v7";
+import { workflowProduct } from "./werk-process";
+import { weekRoutes } from "./week-routes";
+import "./process-studio.css";
+
+// Transient assumptions belong to one run. Editing a step and returning to the
+// same run preserves them without updating the plant, roster or production week.
+export type ProcessTrial = {
+  modelId: string;
+  blockId?: string;
+  options?: ProcessOptions;
+  signalText?: string;
+};
+
+export function ProcessAnalysis({
+  site,
+  study,
+  trial,
+  onTrial,
+  back,
+  edit,
+}: {
+  site: Site;
+  study?: Scenario;
+  trial?: ProcessTrial;
+  onTrial: (trial: ProcessTrial, productId?: string) => void;
+  back: () => void;
+  edit: (modelId?: string, blockId?: string) => void;
+}) {
+  const models = site.workflows ?? [];
+  const item = models.find((m) => m.id === trial?.modelId) ?? models[0];
+  const run = item && trial?.modelId === item.id ? trial : undefined;
+  const routes = useMemo(() => weekRoutes(site).routes, [site]);
+  const options = run?.options;
+  const base = workflowProduct(item, routes);
+  const product =
+    site.products.find((p) => p.id === (options?.productId ?? base)) ??
+    site.products[0];
+  const shift = options?.shift ?? "Früh";
+  const roster = site.people.filter((p) => p.shift === shift).length;
+  const maxTeam = Math.min(roster, 30);
+  const limit = Math.min(maxTeam, options?.crewLimit ?? 4);
+  const settings = useMemo<ProcessOptions>(
+    () => ({
+      ...options,
+      shift,
+      crewLimit: limit,
+      productId: product?.id,
+      signals: run?.signalText
+        ?.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    }),
+    [options, product, run?.signalText, shift, limit],
+  );
+  const result = useMemo(
+    () => item && simulateProcess(site, item.graph, settings),
+    [site, item, settings],
+  );
+  const backButton = (
+    <button className="ps-link" onClick={back}>
+      <ArrowLeft size={15} /> Back to production week
+    </button>
+  );
+  if (!item || !result)
+    return (
+      <div className="ps-page">
+        <div className="ps-shell">
+          {backButton}
+          <section className="ps-panel">
+            <h2>Bottleneck analysis</h2>
+            <p>
+              Choose a product in Processes and build its detailed model to test
+              one run.
+            </p>
+            <button className="ps-link" onClick={() => edit()}>
+              Open processes
+            </button>
+          </section>
+        </div>
+      </div>
+    );
+  const inspect = (blockId?: string) => edit(item.id, blockId);
+  const set = (change: ProcessOptions) =>
+    onTrial({ ...run, modelId: item.id, options: { ...options, ...change } });
+  const rules = item.graph.blocks.flatMap((b) => [b, ...(b.states ?? [])]);
+  const warm = rules.some((b) => b.condition === "warm");
+  const check = rules.some((b) => b.condition === "suspect");
+  const byProduct = warm || rules.some((b) => b.condition === "product");
+  const signals = rules.some(
+    (b) =>
+      b.condition === "signal" ||
+      (b.signal && (!("kind" in b) || b.kind === "wait")),
+  );
+  const changed = !!(
+    options?.productId ||
+    options?.warm !== undefined ||
+    options?.suspect ||
+    run?.signalText?.trim()
+  );
+  return (
+    <div className="ps-page" key={item.id}>
+      <div className="ps-shell ps-analysis">
+        {backButton}
+        <header className="ps-head">
+          <h2>Bottleneck analysis</h2>
+          <select
+            aria-label="Process model"
+            value={item.id}
+            onChange={(e) => {
+              const modelId = e.target.value;
+              onTrial(
+                { modelId },
+                workflowProduct(
+                  models.find((m) => m.id === modelId),
+                  routes,
+                ),
+              );
+            }}
+          >
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          <button className="ps-btn" onClick={() => inspect(run?.blockId)}>
+            <Pencil size={15} /> Edit model
+          </button>
+        </header>
+        {((item.routeId && !base) ||
+          (base && !site.products.some((p) => p.id === base))) && (
+          <p role="alert" className="ps-alert">
+            The original route or product is unavailable. Check the model before
+            using these results.
+          </p>
+        )}
+        <section
+          className="ps-panel ps-settings"
+          aria-label="Process run settings"
+        >
+          <div className="ps-staff">
+            <div>
+              <h3>
+                <Users size={16} /> Who can work on this run?
+              </h3>
+              <p aria-live="polite">
+                {roster ? (
+                  <>
+                    Up to{" "}
+                    <strong>
+                      {limit} of {roster}
+                    </strong>{" "}
+                    people on the {shiftName[shift].toLowerCase()} shift can
+                    work at once.
+                  </>
+                ) : (
+                  <>
+                    There are no people on the {shiftName[shift].toLowerCase()}{" "}
+                    shift. Choose another team or add operators in People.
+                  </>
+                )}{" "}
+                Skills and assignments come from People. This team stays for the
+                whole run, even across shift changes.
+              </p>
+            </div>
+            <div className="ps-tools">
+              <label>
+                Use team from
+                <select
+                  value={shift}
+                  onChange={(e) => set({ shift: e.target.value as Shift })}
+                >
+                  {(Object.keys(shiftName) as Shift[]).map((s) => (
+                    <option key={s} value={s}>
+                      {shiftName[s]} shift
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Max. working at once
+                <select
+                  disabled={!maxTeam}
+                  value={limit}
+                  onChange={(e) => set({ crewLimit: Number(e.target.value) })}
+                >
+                  {!maxTeam && <option value={0}>No team</option>}
+                  {Array.from({ length: maxTeam }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1} {i === 0 ? "person" : "people"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+          {(byProduct || check || signals || changed) && (
+            <details className="ps-extra">
+              <summary>
+                <Settings2 size={15} /> Scenario inputs
+                {changed && <strong>Modified</strong>}
+              </summary>
+              <div className="ps-tools">
+                {byProduct && (
+                  <label>
+                    Product for decision rules
+                    <select
+                      value={product?.id ?? ""}
+                      onChange={(e) => set({ productId: e.target.value })}
+                    >
+                      {!product && <option value="">No product</option>}
+                      {site.products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {warm && (
+                  <label>
+                    Preheating
+                    <select
+                      value={
+                        settings.warm === undefined
+                          ? "recipe"
+                          : settings.warm
+                            ? "heat"
+                            : "direct"
+                      }
+                      onChange={(e) =>
+                        set({
+                          warm:
+                            e.target.value === "recipe"
+                              ? undefined
+                              : e.target.value === "heat",
+                        })
+                      }
+                    >
+                      <option value="recipe">Based on material</option>
+                      <option value="heat">Oven required</option>
+                      <option value="direct">Already preheated</option>
+                    </select>
+                  </label>
+                )}
+                {check && (
+                  <label>
+                    Inspection result
+                    <select
+                      value={settings.suspect ? "hold" : "ok"}
+                      onChange={(e) =>
+                        set({ suspect: e.target.value === "hold" })
+                      }
+                    >
+                      <option value="ok">Clear</option>
+                      <option value="hold">Suspect</option>
+                    </select>
+                  </label>
+                )}
+                {signals && (
+                  <label>
+                    Initial signals
+                    <input
+                      placeholder="Separate with commas"
+                      maxLength={240}
+                      value={run?.signalText ?? ""}
+                      onChange={(e) =>
+                        onTrial({
+                          ...run,
+                          modelId: item.id,
+                          signalText: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                )}
+              </div>
+              <p>
+                These inputs change the path through the model. The step times
+                come from the model. The production week keeps its own orders
+                and shift schedule.
+              </p>
+              {item.id === "training" && (
+                <p>
+                  Try H1-A Glass for a preheated delivery, then compare one and
+                  two operators with a different product.
+                </p>
+              )}
+              {changed && (
+                <button
+                  className="ps-link"
+                  onClick={() =>
+                    onTrial({
+                      ...run,
+                      modelId: item.id,
+                      signalText: "",
+                      options: { shift, crewLimit: options?.crewLimit },
+                    })
+                  }
+                >
+                  Reset scenario inputs
+                </button>
+              )}
+            </details>
+          )}
+        </section>
+        <ProcessReport
+          maxTeam={maxTeam}
+          site={site}
+          study={study}
+          model={item}
+          result={result}
+          options={settings}
+          inspect={inspect}
+          onLimit={(crewLimit) => set({ crewLimit })}
+        />
+        {!!result.steps.length && (
+          <details className="ps-executed">
+            <summary>View path through the model</summary>
+            <ProcessPath
+              model={item.graph}
+              steps={result.steps}
+              inspect={inspect}
+            />
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,7 +1,6 @@
 import { acceptsMaterial } from "./places";
 import { useState, useRef, useEffect } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Boxes,
@@ -37,7 +36,6 @@ type Props = {
   product: Product;
   save: (p: Product) => void;
   selectProduct: (id: string) => void;
-  back: () => void;
   onSample: (id: string) => void;
   onLocate: (id: string) => void;
   preferred?: string;
@@ -50,7 +48,6 @@ export function ValueStream({
   product,
   save,
   selectProduct,
-  back,
   onSample,
   onLocate,
   preferred,
@@ -128,7 +125,9 @@ export function ValueStream({
       f.minutes !== undefined
         ? f.minutes.toLocaleString("en-GB") + " min"
         : undefined,
-      f.people !== undefined ? f.people + " People" : undefined,
+      f.people !== undefined
+        ? f.people + (f.people === 1 ? " person" : " people")
+        : undefined,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -219,12 +218,8 @@ export function ValueStream({
   return (
     <div className="sv-map">
       <div className="sv-tools">
-        <button onClick={back}>
-          <ArrowLeft size={16} /> Routing
-        </button>
-        <h2>Value stream</h2>
         <select
-          aria-label="Product in value stream"
+          aria-label="Product"
           value={product.id}
           onChange={(e) => selectProduct(e.target.value)}
         >
@@ -246,6 +241,10 @@ export function ValueStream({
         </div>
       </div>
       <div className="sv-scroll" key={JSON.stringify([product.id, key])}>
+        <p className="sv-guide">
+          Follow the materials and messages for this product. Edits here also
+          appear under Flows on the product route.
+        </p>
         <div className="sv-filters">
           <label>
             Focus
@@ -258,7 +257,7 @@ export function ValueStream({
               {!focus && <option value="">No station yet</option>}
               {[...ends].map(([id, e]) => (
                 <option key={id} value={id}>
-                  {label(e)} · {"role" in e ? "Roll" : names[machine(e)!.kind]}{" "}
+                  {label(e)} · {"role" in e ? "Role" : names[machine(e)!.kind]}{" "}
                   ({counts.get(id) ?? 0})
                 </option>
               ))}
@@ -307,7 +306,7 @@ export function ValueStream({
                 <Icon size={24} />
               </div>
               <div>
-                <small>{station ? names[station.kind] : "Roll"}</small>
+                <small>{station ? names[station.kind] : "Role"}</small>
                 <h3>{label(focus)}</h3>
                 {eligible && (
                   <p>

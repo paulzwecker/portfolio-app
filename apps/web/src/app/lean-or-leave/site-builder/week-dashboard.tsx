@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   TriangleAlert,
 } from "lucide-react";
+import { ProcessAnalysis, type ProcessTrial } from "./process-analysis";
 import { BatchSimulation } from "./batch-simulation";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
@@ -44,8 +45,11 @@ import {
   type ProjectDocument,
 } from "./project-model";
 type Props = {
-  basis: boolean;
-  openBasis: (visible: boolean) => void;
+  mode: "week" | "batch" | "baseline" | "process";
+  onMode: (mode: Props["mode"]) => void;
+  trial?: ProcessTrial;
+  onTrial: (trial: ProcessTrial, productId?: string) => void;
+  onEditModel: (id?: string, blockId?: string) => void;
   study?: Scenario;
   onStudy?: (study?: Scenario) => void;
   visitor?: boolean;
@@ -53,8 +57,6 @@ type Props = {
   site: Site;
   onProcess: (productId?: string) => void;
   onLocate: (id: string) => void;
-  single: boolean;
-  onSingle: (single: boolean) => void;
 };
 const nav = [
   ["Live plant", Factory],
@@ -98,8 +100,11 @@ const measure = (run: WeekResult) =>
 const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 
 export function WeekDashboard({
-  basis,
-  openBasis,
+  mode,
+  onMode,
+  trial,
+  onTrial,
+  onEditModel,
   visitor = false,
   study,
   onStudy,
@@ -107,8 +112,6 @@ export function WeekDashboard({
   site,
   onProcess,
   onLocate,
-  single,
-  onSingle,
 }: Props) {
   const [preview, setPreview] = useState<WeekStudy>();
   const [source, choose] = useState("site");
@@ -200,7 +203,18 @@ export function WeekDashboard({
   }
   const comparison = tab === 4 && current.recipeVersion === 6;
   const stale = source === "site" && study && !compatible(site, study);
-  if (basis)
+  if (mode === "process")
+    return (
+      <ProcessAnalysis
+        site={site}
+        study={study}
+        trial={trial}
+        onTrial={onTrial}
+        edit={onEditModel}
+        back={() => onMode("week")}
+      />
+    );
+  if (mode === "baseline")
     return (
       <div className="ww">
         <div className="ww-shell">
@@ -210,7 +224,7 @@ export function WeekDashboard({
               <h2>Baseline</h2>
             </div>
             <div className="ww-tools">
-              <button onClick={() => openBasis(false)}>
+              <button onClick={() => onMode("week")}>
                 <ArrowLeft size={16} /> Back to production week
               </button>
             </div>
@@ -229,17 +243,17 @@ export function WeekDashboard({
               }));
               choose("v7");
               update((n) => n + 1);
-              openBasis(false);
+              onMode("week");
               navigate(0);
             }}
           />
         </div>
       </div>
     );
-  if (single)
+  if (mode === "batch")
     return (
       <div className="ww-single">
-        <button onClick={() => onSingle(false)}>
+        <button onClick={() => onMode("week")}>
           <ArrowLeft size={15} /> Back to production week
         </button>
         <BatchSimulation
@@ -268,7 +282,7 @@ export function WeekDashboard({
             </h2>
           </div>
           <div className="ww-tools">
-            <button onClick={() => openBasis(true)}>Baseline</button>
+            <button onClick={() => onMode("baseline")}>Baseline</button>
             {source === "v7" && (
               <button
                 onClick={() => {
@@ -329,7 +343,12 @@ export function WeekDashboard({
                 </button>
               </>
             )}
-            <button onClick={() => onSingle(true)}>
+            {source === "site" && (
+              <button onClick={() => onMode("process")}>
+                <ChartNoAxesCombined size={16} /> Bottleneck analysis
+              </button>
+            )}
+            <button onClick={() => onMode("batch")}>
               Single batch <ArrowRight size={14} />
             </button>
           </div>
@@ -359,7 +378,7 @@ export function WeekDashboard({
             Both films in a pair use resin from the same lot. Paper, cores and
             fibres are in stock.{" "}
             {current.recipeVersion === 6 &&
-              "When support processes are active, receiving, oven time, transport and creeling can delay the start."}{" "}
+              "When plant services are active, receiving, oven time, transport and creeling can delay the start."}{" "}
             The tape line needs both films released. The tape recipe sets the
             number, length and width of master rolls per reference run. The
             slitting bill of materials must match this length. Older recipes use
