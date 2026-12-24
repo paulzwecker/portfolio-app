@@ -2,11 +2,49 @@
 
 [Produktziel](NORTHSTAR.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
+## Vom Prozess zum Werksplan
+
+**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. [V13](#v13--ein-prozess-pro-zeichenfläche) ist in der Vorschau verfügbar. Als Nächstes verknüpfen wir den Wareneingang zweier Produkte. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+
+### V14 · Verknüpfte Prozessgruppen
+
+1. **Einmal ändern.** Den Wareneingang aus der Bibliothek in zwei Produkte einfügen. Material und Lagerziel je Verwendung wählen. Vor einer zentralen Änderung die betroffenen Produkte anzeigen. Für den Test einen 20-minütigen Freigabeschritt ergänzen. Beide Produkte übernehmen ihn. Eine abgekoppelte Variante und der veröffentlichte Stand bleiben unverändert. Bestehende Kopien nur nach Prüfung zuordnen.
+2. **Im Kontext lesen.** Nur den Wareneingang aufklappen, darin eine Prüfung öffnen und den Rest des Werks kompakt lassen. Ein- und ausgehende Materialwege und Signale bleiben erkennbar. Auf- und Zuklappen verändert weder Zeiten noch Verbindungen.
+3. **Leerfahrt erkennen.** In der bisherigen Wiedergabe das Paket bei der Ankunft absetzen. Die bisher fest angesetzte Rückfahrt als leeres Fahrzeug kennzeichnen. Diese Darstellung erhält zunächst die Zeitrechnung der Referenzwoche.
+
+### V15 · Dieselben Regeln im Einzelversuch und in der Woche
+
+Zuerst eine Lieferung im Einzelversuch und in einer sonst leeren Woche prüfen. Bei gleichen Randbedingungen müssen Ablauf und Freigabezeit übereinstimmen. Der zusätzliche Schritt bindet die vorgesehene Person. Dann zwei Lieferungen gleichzeitig an einem Prüfplatz anmelden. Die zweite wartet nachvollziehbar auf den Platz. Eine Sperre der ersten Lieferung darf die Freigabe der zweiten nicht verhindern.
+
+Die gemeinsame Definition ersetzt je umgestelltem Schritt die bisherige Sonderregel der Woche. Eine Prüfung je Los zählt genau einmal. Für noch nicht unterstützte Pfade die Grenze vor dem Start anzeigen. Die bisherige Referenzwoche dient als Gegenprobe. Im 52-Wochen-Lauf dieselbe Regel über den Wochenwechsel prüfen. Offene Lose und Ressourcenbindungen bleiben erhalten.
+
+### V16 · Belegung je Anlage und entkoppelte Kampagnen
+
+**Planning** bündelt die bisher unter „Simulation → Orders“ erfassten Aufträge, die langfristige Kapazität und ein editierbares Wochen-Gantt. Je Anlage und Zeitraum gebuchte Stunden, verfügbare Stunden, Belegung in Prozent und fehlende Stunden ausweisen. Jede Buchung führt zu ihren Arbeitsgängen. Im Gantt einzelne Arbeitsgänge je Anlage verschieben und die Sollzeiten mit dem simulierten Verlauf vergleichen. Eine Verschiebung im Versuch lässt die fixierte Woche unberührt.
+
+**Abnahme mit M2 und F2.** Bei gleichen Aufträgen und Anfangsbeständen eine direkte Folge mit getrennten Kampagnen vergleichen. M2 bündelt gleichartige Chargen am Montag, F2 verarbeitet sie am Mittwoch. Für F2 reserviertes Harz steht keinem zweiten Auftrag zur Verfügung. Freigabe, Pufferplätze, Kühlkette, Auftauzeit, Outtime, Linienbindung und Transport begrenzen den Start. Bei fehlendem Platz oder abgelaufener Frist muss die Planung den Konflikt am Auftrag zeigen. CO/C je Anlage, Bestand, Gutmenge und OTIF für beide Pläne vergleichen.
+
+### V17 · Lagerlogistik, Wiedergabe und Dashboard
+
+**Logistik.** Ein gemeinsamer Fahrzeug- und Personalpool übernimmt Aufträge von der Annahme bis zum Versand. Nach einer Lieferung von A nach B fährt das Fahrzeug für einen Auftrag von C nach D zunächst leer von B nach C. Liegt die nächste Abholung in B, entfällt die Anfahrt. Eine Rückkehr zur Basis braucht einen eigenen Grund. Anfahrt, Aufnahme, Transport und Absetzen belegen Fahrzeug und Fahrer. Beide können jeweils nur einen Einsatz zugleich bedienen. Jede Ladung geht genau einmal am Ziel ein. Leerfahrten verändern keinen Bestand.
+
+**Auswertung.** Im Dashboard eine verspätete Lieferung bis zur fehlenden Bereitstellung oder Labormeldung verfolgen. Der Sprung in Anlagenplan, Karte und Wertstrom erhält Auftrag, Los und Simulationszeit. Beladene Fahrt, Leerweg, Meldung, aktive Tätigkeit und Wartegrund unterscheiden. Planstunden und simulierte Produktionszeit getrennt zeigen. Die visuelle Darstellung im Wertstrom bleibt bis zum Nutzertest offen.
+
+### V18 · Pausen und Ablösung
+
+Je Person und Schicht im Beispielwerk 30 Minuten reguläre und 15 Minuten flexible Pause vorsehen. Feste, gestaffelte, zufällige und an den Ablauf angepasste Pausen bei gleichen Aufträgen, Besetzungen und Störungen vergleichen. Die Pausenfenster bleiben in allen Varianten verbindlich. Je Variante Pauseneinhaltung, Wartezeit auf Personal, CO/C, Gutmenge und OTIF vergleichen.
+
+**Gegenprobe.** Dieselbe Pause einmal während einer autonomen Mischphase und einmal beim manuellen Reinigen ansetzen. Im ersten Fall kann die Anlage weiterlaufen. Im zweiten Fall braucht es eine qualifizierte Ablösung, eine zulässige Unterbrechung der Reinigung oder einen anderen Pausenbeginn innerhalb des Zeitfensters. Mindestbesetzung, Übergabezeit und Unterbrechbarkeit beachten. Unmögliche Belegungen ausweisen. Ausgefallene Pausen zählen nicht als Kapazitätsgewinn.
+
+### V19 und V20 · Validieren und Entscheidungen prüfen
+
+Ab V14 jeden Schritt mit einem kleinen, nachrechenbaren Fall prüfen. In **V19** den [Abgleich mit Schichtprotokollen](#abgleich-mit-schichtprotokollen) über mehrere Lose abschließen. Erst nach bestandener Gegenprobe in **V20** mit Monte-Carlo-Läufen und belegten Verteilungen untersuchen, wie robust Kampagnen und Pausenpläne bei schwankenden Liefer-, Prüf- und Wechselzeiten sind. Für Optimierungsvorschläge Lieferfähigkeit und Gutmenge gemeinsam mit Aufwand und Beständen ausweisen.
+
 ## V13 · Ein Prozess pro Zeichenfläche
 
 **24. Dezember 2026** · [Processes](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) verbindet Produktwahl, Bibliothek, Arbeitsgänge und Stationsfokus. Die [Browsertests](../../apps/web/e2e/plant-canvas.spec.ts) prüfen die 22 Übergaben des Labors, das Verbinden und Verschieben von Bausteinen und die Sperre eines Wareneingangs. Die [Vorlagentests](../../apps/web/src/app/lean-or-leave/site-builder/product-starter.test.ts) prüfen Versand, Quarantäne und das erneute Laden einer Kopie.
 
-Als Nächstes eine weitere Anlagenart mit eigenen Randbedingungen modellieren und mit dem Werk klären, welche Regeln auch für den Wochenplan gelten.
+**Rückmeldung.** Die gemeinsame Zeichenfläche soll verknüpfte Gruppen einzeln aufklappen können. In der Auftragsübersicht fehlen die Sollzeiten je Anlage. Die Leerfahrt wirkt wie ein Materialrückfluss. Der nächste [Test mit dem Wareneingang](#v14--verknüpfte-prozessgruppen) prüft, ob sich eine gemeinsame Regel an einer Stelle pflegen lässt.
 
 ## V12 · Prozesse aufbauen und testen
 
@@ -107,7 +145,7 @@ Unter „Simulation“ die „Werkswoche“ oder direkt `/lean-or-leave/site-bui
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | V4.1 · Material und Ressourcen | In „Losverfolgung“ ein Los von M2 wählen. Eine Ladeeinheit bis zur Auftaufläche und eine fertige Rolle zurück zu beiden Filmen verfolgen. Eine weitere Charge mit demselben Fahrzeug einplanen. | Die Identität bleibt erhalten. Die Ladeeinheiten belegen Plätze. Beide Lose können dieselbe Ressource nur im Rahmen ihrer Kapazität belegen.                          |
 | V4.2 · Virtuelles Werk         | In „Werk live“ zu einer Abholung springen, die Wiedergabe pausieren und die Station wechseln. Am Samstag eine Schicht vor- und zurückspringen.                                                  | Uhrzeit, Los und Team erklären den angezeigten Zustand. Derselbe Zeitpunkt im Lauf liefert wieder dieselbe Belegung.                                                  |
-| V4.3 · Produktionsplan         | Unter „Aufträge“ Comet und Boreal auf M2 mit gleicher Priorität und Startfreigabe einplanen. Mit der Reihenfolge H1 → H2 → H1 die Kampagnengröße ändern.                                        | Gantt-Diagramm und Zeiten zeigen, ob sich ein Harzwechsel erübrigt und welcher Auftrag daraufhin früher oder später fertig wird.                                      |
+| V4.3 · Produktionsplan         | Unter „Aufträge“ Comet und Boreal auf M2 mit gleicher Priorität und Startfreigabe einplanen. Mit der Reihenfolge H1 → H2 → H1 die Kampagnengröße ändern.                                        | Auftragsbalken und Zeiten zeigen, ob sich ein Harzwechsel erübrigt und welcher Auftrag daraufhin früher oder später fertig wird.                                      |
 | V4.4 · Experimente             | Mit unverändertem Auftragsplan im [Wochenendversuch](BEISPIELWERK.md#wochenendversuch) zuerst nur die Produktion öffnen. Danach Labor und Logistik getrennt zuschalten.                         | Die Planerin vergleicht Gutfläche und Termintreue. Sie kann ein betroffenes Los und eine Wartezeit nennen oder erklären, warum die zusätzliche Schicht nichts ändert. |
 
 **Wiederholbarkeit prüfen.** Die [Wochenstudie](ARCHITEKTUR.md#versuchseinstellungen-und-studien) als JSON sichern. Die Zahl der Auftauplätze verdoppeln und danach die gespeicherte Studie wieder öffnen. Platzanzahl, Gutfläche, Termintreue und Freigabezeit einer bestimmten Rolle müssen wieder dem Ausgangslauf entsprechen.
