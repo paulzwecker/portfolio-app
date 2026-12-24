@@ -88,7 +88,7 @@ export function OperationFlows({
         </select>
       </label>
       <p>
-        These transfers and messages also appear on the flow map. Sample
+        Focus on a station to see all its transfers and messages. Sample
         handoffs open the Sample section.
       </p>
       <div>
@@ -133,7 +133,7 @@ export function OperationFlows({
         );
       })}
       <button className="sbp-add" onClick={() => stream(machine)}>
-        Open flow map at {name(machine)} <ArrowUpRight />
+        Focus on {name(machine)} <ArrowUpRight />
       </button>
       {dialog && (
         <FlowDialog

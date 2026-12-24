@@ -31,8 +31,10 @@ test("support processes inherit material data and change rework demand in the li
   await button("Redo").click();
   await expect(daily).toHaveValue("3");
   expect(await fits()).toBe(true);
-  await button("Product route").click();
-  await expect(button("Resin H1 mixing")).toBeVisible();
+  await button("Back to process").click();
+  await expect(page.getByLabel("Operations", { exact: true })).toContainText(
+    "Resin H1 mixing",
+  );
   await button("Simulation").click();
   const details = page.locator(".sbu-results");
   await expect(details.locator("summary")).toContainText("of 21 rolls");

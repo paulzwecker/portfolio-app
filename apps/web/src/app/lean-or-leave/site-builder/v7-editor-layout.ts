@@ -149,7 +149,11 @@ export function projectGraph(model: ProcessGraph, parent?: string) {
 }
 
 export type Projection = ReturnType<typeof projectGraph>;
-export function layoutGraph({ tiles, lines }: Projection, width: number) {
+export function layoutGraph(
+  { tiles, lines }: Projection,
+  width: number,
+  world = false,
+) {
   const compact = width < 510;
   const cols = Math.max(1, Math.floor((width - 52) / 210));
   const gap = 18,
@@ -158,7 +162,8 @@ export function layoutGraph({ tiles, lines }: Projection, width: number) {
     244,
     Math.max(164, Math.floor((width - 56 + gap) / cols) - gap),
   );
-  const fixed = !compact && tiles.filter((t) => t.item.position).length > 0;
+  const fixed =
+    !world && !compact && tiles.filter((t) => t.item.position).length > 0;
   const points = new Map<string, Point>();
   const remaining = new Set(tiles.map((t) => t.key));
   let y = 18;
@@ -170,8 +175,11 @@ export function layoutGraph({ tiles, lines }: Projection, width: number) {
     // A group can have both incoming and outgoing edges to the same
     // sibling even when the underlying process is acyclic.
     if (!ready.length) ready = [[...remaining][0]];
-    for (let i = 0; i < ready.length; i += cols) {
-      const row = ready.slice(i, i + cols);
+    const lanes = world
+      ? Math.max(8, Math.ceil(Math.sqrt(ready.length)))
+      : cols;
+    for (let i = 0; i < ready.length; i += lanes) {
+      const row = ready.slice(i, i + lanes);
       const left = Math.round((width - (w + gap) * row.length + gap) / 2);
       row.forEach((key, col) => {
         points.set(key, { x: left + (w + gap) * col, y });
@@ -184,4 +192,48 @@ export function layoutGraph({ tiles, lines }: Projection, width: number) {
     for (const tile of tiles)
       if (tile.item.position) points.set(tile.key, tile.item.position);
   return { points, w, h, compact };
+}
+
+// Lay out in world coordinates. Resizing an inspector only changes the camera.
+// Long chains read left to right on a monitor and top to bottom on a phone.
+export function diagramLayout(view: Projection, wide: boolean) {
+  const { points, w, h } = layoutGraph(view, 750, true);
+  const auto = new Map<string, Point>();
+  for (const { key, item } of view.tiles) {
+    const p = points.get(key)!;
+    auto.set(
+      key,
+      item.position ??
+        (wide
+          ? {
+              x: Math.round((p.y - 18) / (h + 46)) * (w + 68) + 24,
+              y: Math.round(((p.x - 375 + w / 2) / (w + 18)) * (h + 28)) + 240,
+            }
+          : p),
+    );
+  }
+  const values = [...auto.values()];
+  if (!values.length)
+    return { points: auto, w, h, x: 0, y: 0, width: 310, height: 160 };
+  const x = Math.min(...values.map((p) => p.x)) - 26,
+    y = Math.min(...values.map((p) => p.y)) - 26;
+  const width = Math.max(...values.map((p) => p.x)) + w + 26 - x;
+  const height = Math.max(...values.map((p) => p.y)) + h + 26 - y;
+  return { points: auto, w, h, x, y, width, height };
+}
+
+// An overview expands just the current subtree. The saved positions are local
+// to their respective groups and cannot be mixed in one coordinate system.
+export function expandedGraph(
+  model: ProcessGraph,
+  parent?: string,
+  positions = new Map<string, Point>(),
+) {
+  const members = projectGraph(model, parent).tiles.flatMap((t) => t.members);
+  const blocks = members.map((b) => ({
+    ...b,
+    groupId: undefined,
+    position: positions.get(b.id),
+  }));
+  return projectGraph({ groups: [], blocks, edges: model.edges });
 }

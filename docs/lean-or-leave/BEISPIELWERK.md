@@ -12,9 +12,15 @@ Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepr
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.
 
+### Ein Produkt von der Anlieferung bis zum Versand anlegen
+
+In „Processes“ unter „New product“ das „Prepreg example“ wählen. „Receipt and release“ öffnet die parallelen Prüfungen. „Expand all“ zeigt die Schritte im Zusammenhang. „Simulate“ verfolgt den Weg bis „Hand over to shipping“. Unter „Scenario inputs“ das Startsignal `incoming-hold` setzen, um die Sperre mit Meldung an den Einkauf zu prüfen. Ein Auftrag für die Werkswoche entsteht erst separat in der Planung.
+
+Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wählen und „Whole process“ auf „Test lab“ umstellen. Die elf Probentransporte und elf Rückmeldungen beziehen sich auf alle freigegebenen Anlagen des Produkts. Der Einzelversuch durchläuft nur die gewählte Kombination. „Fit to view“ zeigt alle Verbindungen.
+
 ### Eine Rolle verfolgen
 
-Unter „Processes“ im „Detailed model“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon auswählen, „Simulate“ anklicken und unter „Use team from“ die Frühschicht beibehalten.
+Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon auswählen, „Simulate“ anklicken und unter „Use team from“ die Frühschicht beibehalten.
 
 1. **Ofen prüfen.** Unter „Scenario inputs“ die Einstellung „Preheating“ von „Oven required“ auf „Already preheated“ ändern. Bei maximal vier Personen sinkt die Laufzeit im Beispiel von 49 h 25 min auf 41 h 05 min. Unter „View path through the model“ den gewählten Weg prüfen.
 2. **Personal prüfen.** Auf „Based on material“ zurückstellen. Bei zwei Personen bleibt die Tapeline stehen, weil drei benötigt werden. Mit drei Personen endet der Lauf nach 50 h 18 min, mit vier nach 49 h 25 min. Die Grenze gilt für gleichzeitig eingesetzte Personen. Dieses Einzelmodell behält dasselbe Qualifikationsprofil über den gesamten Lauf.

@@ -380,7 +380,7 @@ export function SupportEditor({
                   ))
                 ) : (
                   <p>
-                    Under Product route, approve a rewinder for the tape line or
+                    Under Operations, approve a rewinder for the tape line or
                     slitter.
                   </p>
                 )}

@@ -2,6 +2,11 @@ import { useMemo } from "react";
 import { ArrowLeft, Pencil, Settings2, Users } from "lucide-react";
 import { shiftName, type Site, type Shift } from "./model";
 import type { Scenario } from "./project-model";
+import {
+  projectedProcess,
+  projectionId,
+  sampleStructureChanged,
+} from "./process-board";
 import { ProcessPath } from "./process-path";
 import { ProcessReport } from "./process-report";
 import { simulateProcess, type ProcessOptions } from "./process-v7";
@@ -33,10 +38,18 @@ export function ProcessAnalysis({
   back: () => void;
   edit: (modelId?: string, blockId?: string) => void;
 }) {
-  const models = site.workflows ?? [];
+  const routes = useMemo(() => weekRoutes(site).routes, [site]);
+  const models = useMemo(() => {
+    const saved = site.workflows ?? [];
+    const product = site.products.find(
+      (p) => projectionId(site, p.id) === trial?.modelId,
+    );
+    return product && !saved.some((w) => w.id === trial?.modelId)
+      ? [...saved, projectedProcess(site, product, routes)]
+      : saved;
+  }, [site, routes, trial?.modelId]);
   const item = models.find((m) => m.id === trial?.modelId) ?? models[0];
   const run = item && trial?.modelId === item.id ? trial : undefined;
-  const routes = useMemo(() => weekRoutes(site).routes, [site]);
   const options = run?.options;
   const base = workflowProduct(item, routes);
   const product =
@@ -76,8 +89,7 @@ export function ProcessAnalysis({
           <section className="ps-panel">
             <h2>Bottleneck analysis</h2>
             <p>
-              Choose a product in Processes and build its detailed model to test
-              one run.
+              Open a product in Processes and select Simulate to test one run.
             </p>
             <button className="ps-link" onClick={() => edit()}>
               Open processes
@@ -134,11 +146,21 @@ export function ProcessAnalysis({
             <Pencil size={15} /> Edit model
           </button>
         </header>
-        {((item.routeId && !base) ||
+        {((item.routeId && !routes.some((r) => r.id === item.routeId)) ||
           (base && !site.products.some((p) => p.id === base))) && (
           <p role="alert" className="ps-alert">
             The original route or product is unavailable. Check the model before
             using these results.
+          </p>
+        )}
+        {sampleStructureChanged(
+          site,
+          item,
+          routes.find((r) => r.id === item.routeId),
+        ) && (
+          <p role="alert" className="ps-alert">
+            This run uses the custom lab steps on the canvas. They differ from
+            the current sample plan.
           </p>
         )}
         <section

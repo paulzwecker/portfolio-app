@@ -61,9 +61,11 @@ test("a visitor groups a heating activity, changes its state machine and compare
   const duration = leadTime(page);
   const heat = button(page, "Hold temperature");
   const group = "Time in oven";
+  await click("Process variants");
   await expect(
     page.getByLabel("Select a process model").locator("option:checked"),
   ).toContainText("M2 · F2 · T2");
+  await click("Close variants");
   await expect(duration).toHaveCount(0);
   await expect(button(page, "Bottleneck analysis")).toHaveCount(0);
   await expect(page.getByLabel("Use team from")).toHaveCount(0);
@@ -160,7 +162,6 @@ test("the map finds linked activities and a new signal can hold and release the 
   await page.goto("/lean-lab/factory-twin/plant");
   await click("Processes");
   await page.getByLabel("Product", { exact: true }).selectOption("h2-a-c");
-  await click("Detailed model");
   await click("Open group · Resin production");
   await click("Open group · Preparation");
   await click("Prepare mixer");

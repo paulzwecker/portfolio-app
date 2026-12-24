@@ -2,6 +2,12 @@
 
 [Produktziel](NORTHSTAR.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md) · [Vorhandenes Spiel](../architecture/personal-universe.md#lean-or-leave)
 
+## V13 · Ein Prozess pro Zeichenfläche
+
+**24. Dezember 2026** · [Processes](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) verbindet Produktwahl, Bibliothek, Arbeitsgänge und Stationsfokus. Die [Browsertests](../../apps/web/e2e/plant-canvas.spec.ts) prüfen die 22 Übergaben des Labors, das Verbinden und Verschieben von Bausteinen und die Sperre eines Wareneingangs. Die [Vorlagentests](../../apps/web/src/app/lean-or-leave/site-builder/product-starter.test.ts) prüfen Versand, Quarantäne und das erneute Laden einer Kopie.
+
+Als Nächstes eine weitere Anlagenart mit eigenen Randbedingungen modellieren und mit dem Werk klären, welche Regeln auch für den Wochenplan gelten.
+
 ## V12 · Prozesse aufbauen und testen
 
 **24. Dezember 2026** · [Processes](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) führt vom Produkt zum Arbeitsgang und zum optionalen Detailmodell. Der Einzelversuch mit Team, Parallelbesetzung, ausgeführtem Pfad und Engpassanalyse liegt unter Simulation.

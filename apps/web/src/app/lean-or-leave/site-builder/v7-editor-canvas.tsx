@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   Boxes,
   ChevronRight,
@@ -23,7 +23,8 @@ import type {
   ProcessStep,
 } from "./process-v7";
 import { conditions } from "./v7-editor-fields";
-import { layoutGraph, type Projection, type Tile } from "./v7-editor-layout";
+import { DiagramViewport } from "./diagram-viewport";
+import { diagramLayout, type Projection, type Tile } from "./v7-editor-layout";
 
 export const kinds: Record<ProcessKind, [string, LucideIcon, string]> = {
   activity: ["Activity", Settings2, "Process or set up"],
@@ -60,7 +61,9 @@ function connectors(
   points: Map<string, Point>,
   w: number,
   h: number,
-  width: number,
+  rightBound: number,
+  leftBound: number,
+  wide: boolean,
 ) {
   const lanes: Array<[number, number][]> = [];
   return (from: string, to: string) => {
@@ -70,6 +73,18 @@ function connectors(
       end = b.x + w / 2,
       y = a.y + h,
       gap = b.y - y;
+    if (wide && b.x - a.x - w >= 15) {
+      const first = a.x + w,
+        last = b.x - 5,
+        top = a.y + h / 2,
+        bottom = b.y + h / 2;
+      if (last - first > 90) {
+        const channel = Math.min(a.y, b.y) - 16;
+        return `M${first},${top}h18 V${channel} H${last - 18} V${bottom} H${last}`;
+      }
+      const mid = (first + last) / 2;
+      return `M${first},${top} C${mid},${top} ${mid},${bottom} ${last},${bottom}`;
+    }
     if (gap > 65 || gap < -h - 1) {
       const low = Math.min(y, b.y),
         high = Math.max(y, b.y);
@@ -79,7 +94,7 @@ function connectors(
       if (slot < 0) slot = lanes.length;
       (lanes[slot] ??= []).push([low, high]);
       const margin = 6 + (Math.floor(slot / 2) % 3) * 7;
-      const channel = slot % 2 ? margin : width - margin;
+      const channel = slot % 2 ? leftBound + margin : rightBound - margin;
       return `M${x},${y}v12 H${channel} V${b.y - 18} H${end} V${b.y - 5}`;
     }
     if (gap < 12) {
@@ -95,17 +110,24 @@ function connectors(
 
 export function ProcessLevels({
   path,
+  caption,
   openGroup,
 }: {
   path: ProcessGroup[];
+  caption?: string;
   openGroup: (id?: string) => void;
 }) {
   return (
     <nav className="ve-crumbs" aria-label="Process levels">
       <button type="button" onClick={() => openGroup()}>
         <Factory />
-        Entire plant
+        {caption ? "Process" : "Entire plant"}
       </button>
+      {caption && !path.length && (
+        <span className="ve-caption" title={caption}>
+          {caption}
+        </span>
+      )}
       {path.map((g) => (
         <span key={g.id}>
           <ChevronRight aria-hidden />
@@ -125,6 +147,9 @@ export function V7Canvas({
   select,
   move,
   linking,
+  port,
+  fitKey,
+  labels,
 }: {
   view: Projection;
   steps?: ProcessStep[];
@@ -132,36 +157,21 @@ export function V7Canvas({
   select: (tile: Tile) => void;
   move?: (item: Tile, position: Point) => void;
   linking?: string;
+  port?: (from: string, to?: string) => void;
+  fitKey?: string;
+  labels?: Map<string, string>;
 }) {
-  const holder = useRef<HTMLDivElement>(null);
   const prefix = useId();
-  const [viewport, setViewport] = useState(700);
+  const [wide, setWide] = useState(false);
   useEffect(() => {
-    const target = holder.current;
-    if (!target) return;
-    const resize = new ResizeObserver(([e]) =>
-      setViewport(Math.floor(e.contentRect.width)),
-    );
-    resize.observe(target);
-    return () => resize.disconnect();
+    const mq = window.matchMedia("(min-width: 760px)");
+    const sync = () => setWide(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
   }, []);
-  useEffect(() => {
-    const target = holder.current;
-    const tile = target?.querySelector<HTMLElement>("[data-selected=true]");
-    if (!target || !tile) return;
-    const top = tile.offsetTop;
-    const left = tile.offsetLeft;
-    if (
-      top < target.scrollTop ||
-      top + tile.offsetHeight + 40 > target.scrollTop + target.clientHeight
-    )
-      target.scrollTop = Math.max(0, top - 50);
-    if (
-      left < target.scrollLeft ||
-      left + tile.offsetWidth > target.scrollLeft + target.clientWidth
-    )
-      target.scrollLeft = Math.max(0, left - 25);
-  }, [selected, viewport]);
+  const [wire, draw] = useState<{ from: Point; to: Point }>();
+  const wiring = useRef(false);
   const drag = useRef<{
     key: string;
     start: Point;
@@ -169,219 +179,312 @@ export function V7Canvas({
     last?: Point;
   }>(undefined);
   const [ghost, preview] = useState<{ key: string; point: Point }>();
-  const { w, h, points, compact } = layoutGraph(view, viewport);
+  const { w, h, points, x, y, width, height } = diagramLayout(view, wide);
   if (ghost) points.set(ghost.key, ghost.point);
-  const width = Math.max(
-    viewport,
-    ...Array.from(points.values(), (p) => p.x + w + 20),
-  );
-  const height = Math.max(
-    200,
-    ...Array.from(points.values(), (p) => p.y + h + 20),
-  );
-  const linePath = connectors(points, w, h, width);
+  const linePath = connectors(points, w, h, x + width, x, wide);
   const lookup = new Map(steps?.map((step) => [step.blockId, step]));
   const active = (id: string) => {
     const status = lookup.get(id)?.state;
     return !!status && status !== "idle" && status !== "skipped";
   };
   return (
-    <div
-      ref={holder}
-      className="ve-scene"
-      role="region"
-      aria-label="Flow diagram"
-    >
-      <div style={{ width, height }} className="ve-canvas">
-        <svg width={width} height={height} aria-hidden="true">
-          <defs>
-            {["control", "material", "information", "muted"].map((kind) => (
-              <marker
-                key={kind}
-                id={"ve-arrow-" + kind}
-                markerWidth="7"
-                markerHeight="7"
-                refX="5"
-                refY="3"
-                orient="auto"
-                markerUnits="userSpaceOnUse"
-              >
-                <path className={"ve-marker ve-" + kind} d="M0,0 L6,3 L0,6 Z" />
-              </marker>
-            ))}
-          </defs>
-          {view.lines.map(({ from, to, edges }, i) => {
-            const a = points.get(from)!,
-              b = points.get(to)!;
-            const taken = edges.some(
-              (e) =>
-                active(e.from) &&
-                active(e.to) &&
-                (!e.when || lookup.get(e.from)?.outcome === e.when),
-            );
-            const edge = edges[0];
-            const kind =
-              steps && !taken
-                ? "muted"
-                : edges.every((e) => e.kind === edge.kind)
-                  ? (edge.kind ?? "control")
-                  : "control";
-            const branch = edges.length === 1 && edge.when;
-            const endX = b.x + w / 2;
-            const mark = branch
-              ? branch === "yes"
-                ? "Yes"
-                : "No"
-              : edges.length > 1
-                ? edges.length + "×"
-                : "";
-            return (
-              <g key={i}>
-                <path
-                  d={linePath(from, to)}
-                  className={"ve-line ve-" + kind}
-                  markerEnd={"url(#ve-arrow-" + kind + ")"}
-                />
-                {mark && b.y >= a.y + h + 31 && (
-                  <g
-                    transform={
-                      "translate(" + (endX + 20) + "," + (b.y - 13) + ")"
-                    }
+    <div className="ve-scene">
+      <DiagramViewport
+        label="Flow diagram"
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        fitKey={JSON.stringify([fitKey, wide, view.tiles.map((t) => t.key)])}
+      >
+        {(scale) => (
+          <div style={{ width, height }} className="ve-canvas">
+            <svg width={width} height={height} aria-hidden="true">
+              <defs>
+                {["control", "material", "information", "muted"].map((kind) => (
+                  <marker
+                    key={kind}
+                    id={prefix + "-arrow-" + kind}
+                    markerWidth="7"
+                    markerHeight="7"
+                    refX="5"
+                    refY="3"
+                    orient="auto"
+                    markerUnits="userSpaceOnUse"
                   >
-                    <rect
-                      x="-15"
-                      y="-10"
-                      rx="4"
-                      width="30"
-                      height="19"
-                      fill="var(--paper)"
+                    <path
+                      className={"ve-marker ve-" + kind}
+                      d="M0,0 L6,3 L0,6 Z"
                     />
-                    <text className="ve-edge-label" textAnchor="middle" y={4}>
-                      {mark}
-                    </text>
+                  </marker>
+                ))}
+              </defs>
+              {view.lines.map(({ from, to, edges }, i) => {
+                const a = points.get(from)!,
+                  b = points.get(to)!;
+                const taken = edges.some(
+                  (e) =>
+                    active(e.from) &&
+                    active(e.to) &&
+                    (!e.when || lookup.get(e.from)?.outcome === e.when),
+                );
+                const edge = edges[0];
+                const kind =
+                  steps && !taken
+                    ? "muted"
+                    : edges.every((e) => e.kind === edge.kind)
+                      ? (edge.kind ?? "control")
+                      : "control";
+                const branch = edges.length === 1 && edge.when;
+                const endX = b.x + w / 2;
+                const mark = branch
+                  ? branch === "yes"
+                    ? "Yes"
+                    : "No"
+                  : edges.length > 1
+                    ? edges.length + "×"
+                    : "";
+                return (
+                  <g key={i}>
+                    <path
+                      d={linePath(from, to)}
+                      className={"ve-line ve-" + kind}
+                      markerEnd={"url(#" + prefix + "-arrow-" + kind + ")"}
+                    />
+                    {mark &&
+                      (wide ? b.x > a.x + w + 38 : b.y >= a.y + h + 31) && (
+                        <g
+                          transform={
+                            wide
+                              ? "translate(" +
+                                (b.x - 24) +
+                                "," +
+                                (b.y + h / 2 - 14) +
+                                ")"
+                              : "translate(" +
+                                (endX + 20) +
+                                "," +
+                                (b.y - 13) +
+                                ")"
+                          }
+                        >
+                          <rect
+                            x="-15"
+                            y="-10"
+                            rx="4"
+                            width="30"
+                            height="19"
+                            fill="var(--paper)"
+                          />
+                          <text
+                            className="ve-edge-label"
+                            textAnchor="middle"
+                            y={4}
+                          >
+                            {mark}
+                          </text>
+                        </g>
+                      )}
                   </g>
+                );
+              })}
+              {wire && (
+                <path
+                  d={`M${wire.from.x},${wire.from.y} L${wire.to.x},${wire.to.y}`}
+                  className="ve-line ve-information"
+                />
+              )}
+            </svg>
+            {view.tiles.map((tile, index) => {
+              const detailId = steps ? prefix + "-" + index : undefined;
+              const { item, key, members } = tile;
+              const pos = points.get(key)!;
+              const isBlock = "kind" in item;
+              const [label, Icon] = isBlock
+                ? kinds[item.kind]
+                : ["Group", Layers];
+              const done = members.filter((b) => active(b.id));
+              const blocked = done.some(
+                (b) => lookup.get(b.id)?.state === "blocked",
+              );
+              const step = isBlock ? lookup.get(item.id) : undefined;
+              const disabled = linking === item.id;
+              const draggable = !!move && !linking;
+              let detail = isBlock
+                ? (labels?.get(item.id) ?? subtitle(item))
+                : members.length + (members.length === 1 ? " step" : " steps");
+              if (steps) {
+                if (!done.length)
+                  detail = step?.state === "skipped" ? "Skipped" : "Inactive";
+                else if (blocked) detail = "Blocked";
+                else if (!isBlock)
+                  detail = done.length + " of " + members.length + " active";
+                else if (step?.outcome)
+                  detail = step.outcome === "yes" ? "Yes" : "No";
+                else if (step?.start !== undefined && step?.end !== undefined)
+                  detail =
+                    step.start +
+                    "–" +
+                    step.end +
+                    " min" +
+                    (step.wait ? " · " + step.wait + " min waiting" : "");
+              }
+              return (
+                <Fragment key={key}>
+                  <button
+                    type="button"
+                    className="ve-tile"
+                    data-block-id={isBlock ? item.id : undefined}
+                    data-diagram-free={draggable ? "" : undefined}
+                    style={{ width: w, height: h, left: pos.x, top: pos.y }}
+                    data-selected={selected === item.id}
+                    data-blocked={blocked}
+                    data-kind={isBlock ? item.kind : "group"}
+                    data-inactive={!!steps && !done.length}
+                    data-drag={draggable}
+                    disabled={disabled}
+                    aria-label={
+                      isBlock ? item.name : "Open group · " + item.name
+                    }
+                    aria-describedby={detailId}
+                    title={item.name + " · " + detail}
+                    onClick={(e) => {
+                      if (!e.detail || !drag.current?.last) select(tile);
+                      drag.current = undefined;
+                    }}
+                    onPointerDown={(e) => {
+                      drag.current = undefined;
+                      if (!draggable || !e.isPrimary || e.button !== 0) return;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      drag.current = {
+                        key,
+                        start: { x: e.clientX, y: e.clientY },
+                        origin: pos,
+                      };
+                    }}
+                    onPointerMove={(e) => {
+                      const d = drag.current;
+                      if (
+                        !d ||
+                        d.key !== key ||
+                        !e.currentTarget.hasPointerCapture(e.pointerId)
+                      )
+                        return;
+                      const dx = e.clientX - d.start.x,
+                        dy = e.clientY - d.start.y;
+                      if (!d.last && Math.hypot(dx, dy) < 6) return;
+                      const round = (n: number) =>
+                        Math.max(
+                          -1_000_000,
+                          Math.min(1_000_000, Math.round(n / 4) * 4),
+                        );
+                      d.last = {
+                        x: round(d.origin.x + dx / scale),
+                        y: round(d.origin.y + dy / scale),
+                      };
+                      preview({ key, point: d.last });
+                    }}
+                    onPointerUp={(e) => {
+                      if (!e.currentTarget.hasPointerCapture(e.pointerId))
+                        return;
+                      const d = drag.current;
+                      if (d?.last && d.key === key) move?.(tile, d.last);
+                      preview(undefined);
+                    }}
+                    onPointerCancel={() => {
+                      preview(undefined);
+                      drag.current = undefined;
+                    }}
+                  >
+                    <span>
+                      <Icon />
+                      {label}
+                      {isBlock ? (
+                        draggable && <Move className="ve-hint" />
+                      ) : (
+                        <ChevronRight />
+                      )}
+                    </span>
+                    <strong>{item.name}</strong>
+                    <small id={detailId}>{detail}</small>
+                  </button>
+                  {port && isBlock && !linking && (
+                    <button
+                      type="button"
+                      className="ve-port"
+                      aria-label={"Connect from " + item.name}
+                      title="Click or drag to connect"
+                      style={{
+                        left: pos.x + (wide ? w : w / 2),
+                        top: pos.y + (wide ? h / 2 : h),
+                      }}
+                      onPointerDown={(e) => {
+                        if (!e.isPrimary || e.button !== 0) return;
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        wiring.current = false;
+                      }}
+                      onPointerMove={(e) => {
+                        if (!e.currentTarget.hasPointerCapture(e.pointerId))
+                          return;
+                        const rect = e.currentTarget
+                          .closest("[data-diagram-world]")!
+                          .getBoundingClientRect();
+                        const from = {
+                          x: pos.x + (wide ? w : w / 2),
+                          y: pos.y + (wide ? h / 2 : h),
+                        };
+                        const to = {
+                          x: (e.clientX - rect.left) / scale,
+                          y: (e.clientY - rect.top) / scale,
+                        };
+                        if (
+                          !wiring.current &&
+                          Math.hypot(to.x - from.x, to.y - from.y) * scale < 10
+                        )
+                          return;
+                        wiring.current = true;
+                        draw({ from, to });
+                      }}
+                      onPointerUp={(e) => {
+                        if (!e.currentTarget.hasPointerCapture(e.pointerId))
+                          return;
+                        const target = document
+                          .elementFromPoint(e.clientX, e.clientY)
+                          ?.closest<HTMLElement>("[data-block-id]");
+                        if (
+                          wiring.current &&
+                          target &&
+                          target.closest(".ve-canvas") ===
+                            e.currentTarget.closest(".ve-canvas")
+                        )
+                          port(item.id, target.dataset.blockId);
+                        draw(undefined);
+                      }}
+                      onPointerCancel={() => draw(undefined)}
+                      onClick={(e) => {
+                        if (!e.detail || !wiring.current) port(item.id);
+                      }}
+                    >
+                      <span />
+                    </button>
+                  )}
+                </Fragment>
+              );
+            })}
+            {!view.tiles.length && (
+              <div className="ve-empty">
+                <Boxes />
+                Start building
+                {move && (
+                  <span>
+                    Choose a component from the library or add a block.
+                  </span>
                 )}
-              </g>
-            );
-          })}
-        </svg>
-        {view.tiles.map((tile, index) => {
-          const detailId = steps ? prefix + "-" + index : undefined;
-          const { item, key, members } = tile;
-          const pos = points.get(key)!;
-          const isBlock = "kind" in item;
-          const [label, Icon] = isBlock ? kinds[item.kind] : ["Group", Layers];
-          const done = members.filter((b) => active(b.id));
-          const blocked = done.some(
-            (b) => lookup.get(b.id)?.state === "blocked",
-          );
-          const step = isBlock ? lookup.get(item.id) : undefined;
-          const disabled = linking === item.id;
-          const draggable = !!move && !linking && !compact;
-          let detail = isBlock ? subtitle(item) : members.length + " Objects";
-          if (steps) {
-            if (!done.length)
-              detail = step?.state === "skipped" ? "Skipped" : "Inactive";
-            else if (blocked) detail = "Blocked";
-            else if (!isBlock)
-              detail = done.length + " of " + members.length + " active";
-            else if (step?.outcome)
-              detail = step.outcome === "yes" ? "Yes" : "No";
-            else if (step?.start !== undefined && step?.end !== undefined)
-              detail =
-                step.start +
-                "–" +
-                step.end +
-                " min" +
-                (step.wait ? " · " + step.wait + " min waiting" : "");
-          }
-          return (
-            <button
-              type="button"
-              className="ve-tile"
-              key={key}
-              style={{ width: w, height: h, left: pos.x, top: pos.y }}
-              data-selected={selected === item.id}
-              data-blocked={blocked}
-              data-kind={isBlock ? item.kind : "group"}
-              data-inactive={!!steps && !done.length}
-              data-drag={draggable}
-              disabled={disabled}
-              aria-label={isBlock ? item.name : "Open group · " + item.name}
-              aria-describedby={detailId}
-              title={item.name + " · " + detail}
-              onClick={(e) => {
-                if (!e.detail || !drag.current?.last) select(tile);
-                drag.current = undefined;
-              }}
-              onPointerDown={(e) => {
-                drag.current = undefined;
-                if (
-                  !draggable ||
-                  !e.isPrimary ||
-                  e.button !== 0 ||
-                  e.pointerType === "touch"
-                )
-                  return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                drag.current = {
-                  key,
-                  start: { x: e.clientX, y: e.clientY },
-                  origin: pos,
-                };
-              }}
-              onPointerMove={(e) => {
-                const d = drag.current;
-                if (
-                  !d ||
-                  d.key !== key ||
-                  !e.currentTarget.hasPointerCapture(e.pointerId)
-                )
-                  return;
-                const dx = e.clientX - d.start.x,
-                  dy = e.clientY - d.start.y;
-                if (!d.last && Math.hypot(dx, dy) < 6) return;
-                const round = (n: number) =>
-                  Math.max(14, Math.min(1_000_000, Math.round(n / 4) * 4));
-                d.last = {
-                  x: round(d.origin.x + dx),
-                  y: round(d.origin.y + dy),
-                };
-                preview({ key, point: d.last });
-              }}
-              onPointerUp={(e) => {
-                if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                const d = drag.current;
-                if (d?.last && d.key === key) move?.(tile, d.last);
-                preview(undefined);
-              }}
-              onPointerCancel={() => {
-                preview(undefined);
-                drag.current = undefined;
-              }}
-            >
-              <span>
-                <Icon />
-                {label}
-                {isBlock ? (
-                  draggable && <Move className="ve-hint" />
-                ) : (
-                  <ChevronRight />
-                )}
-              </span>
-              <strong>{item.name}</strong>
-              <small id={detailId}>{detail}</small>
-            </button>
-          );
-        })}
-        {!view.tiles.length && (
-          <div className="ve-empty">
-            <Boxes />
-            Empty group
-            {move && <span>Add a block or subgroup.</span>}
+              </div>
+            )}
           </div>
         )}
-      </div>
+      </DiagramViewport>
       <div className="ve-legend">
         <span>Workflow</span>
         <span>Material</span>

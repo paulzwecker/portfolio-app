@@ -32,7 +32,9 @@ test("the visitor edits a shared material inspection and can reset a local excep
     "Per lot or every 75 kg",
   );
   await button("Processes").click();
-  await button("Resin H1 mixing").click();
+  await page
+    .getByLabel("Operations", { exact: true })
+    .selectOption({ label: "Resin H1 mixing" });
   await button("Sample").click();
   const probe = page.getByRole("region", { name: "Lab sample value stream" });
   await expect(probe).toContainText("Test plan · Resin H1");

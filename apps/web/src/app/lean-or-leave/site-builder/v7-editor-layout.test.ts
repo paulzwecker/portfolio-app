@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   changeLevel,
+  expandedGraph,
+  diagramLayout,
   dissolve,
   groupTiles,
   hierarchy,
@@ -130,5 +132,34 @@ describe("functional block editor", () => {
     expect(typeof linkBlocks(connected, branch, "heat")).toBe("string");
     expect(typeof linkBlocks(connected, branch, "mix")).toBe("string");
     expect(typeof linkBlocks(connected, branch, "decision")).toBe("string");
+  });
+});
+
+describe("Process canvas geometry", () => {
+  it("shows cross-group transitions without mixing local and overview positions", () => {
+    const draft = structuredClone(plan);
+    draft.blocks[0].position = { x: 1700, y: -800 };
+    const overview = expandedGraph(draft);
+    expect(overview.tiles).toHaveLength(plan.blocks.length);
+    expect(overview.lines.flatMap((l) => l.edges)).toEqual(plan.edges);
+    expect(overview.tiles.every((t) => !t.item.position)).toBe(true);
+    expect(expandedGraph(draft, "warm").tiles.map((t) => t.item.name)).toEqual([
+      "Preheating",
+    ]);
+    const member = diagramLayout(projectGraph(draft, "prep"), true);
+    expect(member.y).toBeLessThan(-800);
+    expect(member.x + member.width).toBeGreaterThan(1700 + member.w);
+  });
+  it("keeps all seven parallel tests in a single rank", () => {
+    const blocks = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i),
+      name: "Test " + i,
+      kind: "activity" as const,
+    }));
+    const view = projectGraph({ blocks, edges: [], groups: [] });
+    const layout = diagramLayout(view, true);
+    const points = [...layout.points.values()];
+    expect(new Set(points.map((p) => p.x)).size).toBe(1);
+    expect(new Set(points.map((p) => p.y)).size).toBe(7);
   });
 });

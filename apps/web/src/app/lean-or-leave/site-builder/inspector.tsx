@@ -282,7 +282,7 @@ function AssetFields({
             Edit in Equipment <ArrowUpRight size={14} />
           </button>
           <button type="button" className="sbi-add" onClick={onProcess}>
-            View product routes <ArrowUpRight size={14} />
+            Open process <ArrowUpRight size={14} />
           </button>
         </div>
       )}

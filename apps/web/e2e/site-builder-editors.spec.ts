@@ -129,8 +129,7 @@ test("follows material and information flows and keeps the sample plan as their 
 }) => {
   const button = buttons(page);
   await button("Processes").click();
-  await button("Flow map").click();
-  await expect(page.getByLabel("Station in focus")).toHaveValue("asset:M3");
+  await expect(page.getByLabel("Station in focus")).toHaveValue("");
   await page.getByLabel("Station in focus").selectOption("asset:M2");
   const probe = button("Open sample flow · Sample notification · M2 → Y and Z");
   await probe.click();
@@ -139,7 +138,6 @@ test("follows material and information flows and keeps the sample plan as their 
   await delay.press("Enter");
   const back = button("Back to flowchart");
   if (await back.isVisible()) await back.click();
-  await button("Flow map").click();
   await expect(page.getByLabel("Station in focus")).toHaveValue("asset:M2");
   await expect(probe).toContainText("9 min");
   await page.getByLabel("Station in focus").selectOption("asset:M3");
@@ -165,7 +163,6 @@ test("follows material and information flows and keeps the sample plan as their 
   await button("Save").click();
   await page.reload();
   await button("Processes").click();
-  await button("Flow map").click();
   await page.getByLabel("Station in focus").selectOption("asset:F1");
   await expect(button("Edit flow · Stage resin · Thaw → F1")).toContainText(
     "Kanban",

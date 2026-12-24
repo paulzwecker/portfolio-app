@@ -213,7 +213,7 @@
   color: var(--muted);
 }
 .ve-material {
-  color: var(--action);
+  color: var(--positive-signal);
 }
 .ve-information {
   color: var(--action);
@@ -336,7 +336,7 @@
   border-top: 2px solid var(--muted);
 }
 .ve-legend span:nth-child(2)::before {
-  border-color: var(--action);
+  border-color: var(--positive-signal);
 }
 .ve-legend span:nth-child(3)::before {
   border-color: var(--action);
@@ -671,29 +671,6 @@
   .ve-editor .ve-kinds button span {
     min-width: 0;
   }
-}
-.ve-editor .ve-library {
-  max-height: min(29vh, 300px);
-  overflow: auto;
-  display: grid;
-  gap: 5px;
-}
-.ve-library button {
-  display: block;
-  text-align: left;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.ve-library button[aria-pressed="true"] {
-  border-color: var(--action);
-  color: var(--action);
-  background: var(--soft);
-}
-.ve-library small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
 }
 .ve-dialog .ve-after {
   display: flex;

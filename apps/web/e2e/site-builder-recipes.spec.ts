@@ -18,7 +18,9 @@ test("edits one resin for all consumer routes, inspects its source and separates
   await kg.press("Enter");
   await button("Processes").click();
   await page.getByLabel("Product", { exact: true }).selectOption("h1-b-g");
-  await button("Resin H1 mixing").click();
+  await page
+    .getByLabel("Operations", { exact: true })
+    .selectOption({ label: "Resin H1 mixing" });
   await expect(page.getByLabel("Output material")).toHaveValue("h1");
   await expect(page.locator(".sbp-effective-card")).toContainText("42 kg");
   await button("Edit in equipment editor").click();

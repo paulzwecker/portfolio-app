@@ -79,7 +79,7 @@ const nav = [
   [
     "Processes",
     Workflow,
-    "Plan a product route and its handoffs. Set up shared services for the plant.",
+    "Build a product from components, connect its steps and inspect flows at any station.",
   ],
   ["People", Users, "Assign operators to shifts and spot missing skills."],
   ["Equipment", Cog, "Set recipes and changeover times for each machine."],

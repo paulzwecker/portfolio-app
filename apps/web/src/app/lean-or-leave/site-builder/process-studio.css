@@ -344,20 +344,6 @@
     flex: 1;
   }
 }
-.ps-context {
-  display: flex;
-  align-items: baseline;
-  gap: 6px 12px;
-  flex-wrap: wrap;
-  color: var(--muted);
-  margin: 10px 0;
-  line-height: 1.5;
-  font-size: 12px;
-}
-.ps-context strong {
-  color: var(--action);
-  font-size: 13px;
-}
 .ps-manage h3 {
   font-size: 16px;
   font-weight: 650;
@@ -389,9 +375,6 @@
 }
 .ps-analysis .ps-head {
   margin-bottom: 14px;
-}
-.ps-editor-head .ps-strong {
-  margin-left: auto;
 }
 .ps-manage > p + .ps-tools {
   margin-top: 14px;
@@ -459,32 +442,5 @@
 @media (max-width: 370px) {
   .ps-settings .ps-staff .ps-tools {
     grid-template-columns: 1fr;
-  }
-  .ps-editor-head .ps-strong {
-    margin-left: 0;
-  }
-}
-
-@media (max-width: 720px) {
-  .ps-editor-head .ps-manage-btn {
-    order: 4;
-    min-width: 38px;
-    justify-content: center;
-  }
-  .ps-editor-head .ps-manage-btn span {
-    display: none;
-  }
-  .ps-editor-head > select {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .ps-editor-head::after {
-    content: "";
-    order: 2;
-    flex-basis: 100%;
-    height: 0;
-  }
-  .ps-editor-head .ps-strong {
-    margin-left: auto;
   }
 }

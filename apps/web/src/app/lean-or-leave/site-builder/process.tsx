@@ -1,26 +1,19 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  ArrowUpRight,
-  BringToFront,
-  Clock3,
-  Columns2,
-  Copy,
+  ArrowLeft,
+  Play,
+  RotateCcw,
+  Workflow as WorkflowIcon,
   Factory,
-  FlaskConical,
   GitBranch,
-  Layers3,
   Link2,
   MapPin,
-  Move,
-  PackageOpen,
   Pencil,
   Plus,
-  RotateCcw,
-  Scissors,
   Trash2,
   Unlink,
   X,
@@ -35,7 +28,6 @@ import {
   uid,
   type Asset,
   type MachineKind,
-  type Point,
   type Product,
   type Site,
   type Step,
@@ -43,28 +35,33 @@ import {
 import {
   assignMachines,
   connect,
-  duplicateProduct,
-  layout,
   mixerProjection,
   type Connection,
 } from "./process-helpers";
 import { OperationFlows } from "./operation-flows";
-import { ValueStream } from "./value-stream";
+import { ValueStream, StationPicker } from "./value-stream";
 import { StageRecipe, type OpenRecipe } from "./stage-recipe";
-import { recipeFor } from "./recipes";
+import { V7Editor } from "./v7-editor";
+import { ProductStarterDialog } from "./product-starter-dialog";
+import { weekRoutes } from "./week-routes";
+import { workflowProduct } from "./werk-process";
+import {
+  editProduct,
+  putWorkflow,
+  projectedProcess,
+  projectionId,
+  sampleStructureChanged,
+  operationIds,
+} from "./process-board";
+import { isProcessGraph, type ProcessGraph } from "./process-v7";
 import { SampleFlow } from "./sample-flow";
-import { ProcessStudio, type WorkflowFocus } from "./process-studio";
+import { ProcessVariants, type WorkflowFocus } from "./process-studio";
 import { SupportEditor } from "./support-editor";
 import "./process.css";
 import "./operation-sections.css";
 
-const icons = {
-  mixer: FlaskConical,
-  film: Columns2,
-  tape: Layers3,
-  slitter: Scissors,
-  rewinder: RotateCcw,
-};
+import "./process-board.css";
+
 const tabs = ["Operation", "Flows", "Sample"] as const;
 const operationSections = [
   "Equipment",
@@ -650,225 +647,147 @@ type ProcessProps = {
   onLocate: (id: string) => void;
 };
 type Action =
-  | "Duplicate product"
-  | "Edit product"
-  | "Remove product"
-  | "Remove operation"
-  | "New product"
-  | "New operation";
+  "Edit product" | "Remove product" | "New operation" | "Remove operation";
 
-export function Process(props: ProcessProps) {
-  const [mode, setMode] = useState<"route" | "map" | "model" | "services">(
-    props.workflow ? "model" : "route",
-  );
-  const [productId, setProduct] = useState(props.initialProduct);
-  function pickProduct(id: string) {
-    setProduct(id);
-    props.rememberProduct(id);
-  }
-  const [focus, focusModel] = useState(props.workflow);
-  const [step, remember] = useState<string>();
-  function openProduct(id: string) {
-    pickProduct(id);
-    focusModel(undefined);
-    remember(undefined);
-  }
-  if (mode === "model") {
-    return (
-      <ProcessStudio
-        {...props}
-        workflow={focus}
-        initialProduct={productId}
-        back={(id) => {
-          if (id && id !== productId) {
-            pickProduct(id);
-            remember(undefined);
-          }
-          setMode("route");
-        }}
-        onSelect={(w, id) => {
-          focusModel(w ? { modelId: w } : undefined);
-          if (id && id !== productId) {
-            pickProduct(id);
-            remember(undefined);
-          }
-        }}
-      />
-    );
-  }
-  return (
-    <div className="sbu-shell">
-      <nav className="sbu-tabs" aria-label="Process views">
-        <button
-          aria-pressed={mode === "route"}
-          onClick={() => setMode("route")}
-        >
-          Product route
-        </button>
-        {props.site.products.length > 0 && (
-          <button aria-pressed={mode === "map"} onClick={() => setMode("map")}>
-            Flow map
-          </button>
-        )}
-        {props.site.recipeVersion === 6 && (
-          <button
-            className="sbu-shared"
-            aria-pressed={mode === "services"}
-            onClick={() => setMode("services")}
-          >
-            <Factory size={15} aria-hidden /> Plant services
-          </button>
-        )}
-      </nav>
-      {mode === "services" && props.site.recipeVersion === 6 ? (
-        <SupportEditor site={props.site} onChange={props.onChange} />
-      ) : (
-        <MainProcesses
-          {...props}
-          initialProduct={productId}
-          onProduct={openProduct}
-          stream={mode === "map"}
-          setStream={(value) => setMode(value ? "map" : "route")}
-          detail={(id) => {
-            if (id && id !== productId) openProduct(id);
-            setMode("model");
-          }}
-          initialStep={step}
-          onStep={remember}
-        />
-      )}
-    </div>
-  );
-}
-
-type RouteProps = ProcessProps & {
-  stream: boolean;
-  setStream: (v: boolean) => void;
-  onProduct: (id: string) => void;
-  detail: (product?: string) => void;
-  initialStep?: string;
-  onStep: (id: string) => void;
-};
-function MainProcesses(props: RouteProps) {
-  if (props.site.products.length) return <Editor {...props} />;
-  return (
-    <div className="sbp-process">
-      <div className="sbp-empty">
-        <GitBranch />
-        <strong>Your first product</strong>
-        <p>Create a routing with its own bill of materials.</p>
-        <button
-          className="sbp-primary"
-          onClick={() =>
-            props.onChange({
-              ...props.site,
-              products: [
-                { id: uid(), name: "Product 1", steps: [], links: [] },
-              ],
-            })
-          }
-        >
-          <Plus /> Create product
-        </button>
-        <button className="sbp-add" onClick={() => props.detail()}>
-          <Layers3 /> Detailed model
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Editor({
+export function Process({
   site,
   onChange,
   initialAsset,
   initialProduct,
-  onOpenRecipe,
+  workflow,
   onLocate,
-  onProduct,
-  stream,
-  setStream,
-  detail,
-  initialStep,
-  onStep,
-}: RouteProps) {
+  onOpenRecipe,
+  rememberProduct,
+  onSimulate,
+}: ProcessProps) {
+  const routes = useMemo(() => weekRoutes(site).routes, [site]);
+  const list = site.workflows ?? [];
   const matches = (s: Step) =>
     !!initialAsset &&
     (s.machines.includes(initialAsset) || s.rework.includes(initialAsset));
-  const [productId, setProductId] = useState(
-    () =>
-      initialProduct ?? site.products.find((p) => p.steps.some(matches))?.id,
+  const [picked, setPicked] = useState(
+    workflow?.modelId ?? (workflow ? list[0]?.id : undefined),
   );
-  const product =
-    site.products.find((p) => p.id === productId) ?? site.products[0];
-  const [stepId, setStepId] = useState(() => {
-    const machine = site.assets.find((a) => a.id === initialAsset);
-    return (
-      initialStep ??
-      product.steps.find(matches)?.id ??
-      product.steps.find((s) => s.kind === machine?.kind)?.id
-    );
-  });
-  const step = product.steps.find((s) => s.id === stepId) ?? product.steps[0];
+  const [productId, pickProduct] = useState(
+    () =>
+      initialProduct ??
+      site.products.find(
+        (p) => p.steps.some(matches) || projectionId(site, p.id) === picked,
+      )?.id,
+  );
+  const selected = list.find((w) => w.id === picked);
+  const owner = workflowProduct(selected, routes);
+  const product = selected
+    ? site.products.find((p) => p.id === owner)
+    : (site.products.find((p) => p.id === productId) ?? site.products[0]);
+  const saved =
+    selected ??
+    (product
+      ? list.find((w) => workflowProduct(w, routes) === product.id)
+      : list[0]);
+  const model = saved ?? (product && projectedProcess(site, product, routes));
+  const route = routes.find((r) => r.id === model?.routeId);
+  const operations = product ? operationIds(product, route) : undefined;
+  const [panel, setPanel] = useState<"new" | "variants" | "services">();
+  const [stationKey, setStationKey] = useState<string>();
+  const [blockId, pickBlock] = useState(workflow?.blockId);
+  const [jumpTo, setJump] = useState({ key: 0, block: workflow?.blockId });
+  const [stepId, setStepId] = useState(() => product?.steps.find(matches)?.id);
+  const step = product?.steps.find((s) => s.id === stepId);
+
   const [tab, setTab] = useState<Tab>(
     initialAsset ? "Equipment" : "Bill of materials",
   );
-  const [show, setShow] = useState(!!initialAsset);
-  const [mobile, setMobile] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 860px)");
-    const refresh = () => setMobile(mq.matches);
-    refresh();
-    mq.addEventListener("change", refresh);
-    return () => mq.removeEventListener("change", refresh);
-  }, []);
-  const [stationKey, setStationKey] = useState<string>();
   const [linking, setLinking] = useState(false);
   const [notice, setNotice] = useState("");
   const [action, setAction] = useState<Action>("New operation");
   const dialog = useRef<HTMLDialogElement>(null);
-  const scroll = useRef<HTMLDivElement>(null);
   const inspector = useRef<HTMLElement>(null);
-
+  const linkedBlock =
+    step &&
+    model?.graph.blocks.find((b) => operations?.get(b.id) === step.id)?.id;
+  function closeOperation() {
+    setStepId(undefined);
+    setLinking(false);
+    setNotice("");
+  }
+  function selectProduct(id?: string, modelId?: string) {
+    setPanel(undefined);
+    setPicked(modelId);
+    pickProduct(id);
+    if (id) rememberProduct(id);
+    closeOperation();
+    setStationKey(undefined);
+    pickBlock(undefined);
+    setJump((j) => ({ key: j.key + 1, block: undefined }));
+    setTab("Bill of materials");
+  }
+  function chooseStation(key?: string) {
+    closeOperation();
+    setStationKey(key || undefined);
+  }
+  function inspectBlock(id: string) {
+    chooseStation();
+    pickBlock(id);
+    setJump((j) => ({ key: j.key + 1, block: id }));
+  }
+  function select(id?: string, section: Tab = tab) {
+    if (!id) {
+      closeOperation();
+      return;
+    }
+    setTab(section);
+    setStepId(id);
+    setLinking(false);
+    setNotice("");
+    requestAnimationFrame(() => inspector.current?.scrollTo(0, 0));
+  }
   function save(next: Product) {
+    const changed = editProduct(site, next, routes);
+    if (changed.workflows?.some((w) => !isProcessGraph(w.graph))) {
+      setNotice("This change exceeds the process limits.");
+      return;
+    }
+    onChange(changed);
+  }
+  function changeGraph(graph: ProcessGraph) {
+    if (!model) return;
+    if (!saved && list.length >= 64) {
+      setNotice("Remove an unused process variant before saving a new canvas.");
+      return;
+    }
+    if (!isProcessGraph(graph)) {
+      setNotice("Check the block names, sizes and values.");
+      return;
+    }
     onChange(
-      setProducts(
-        site,
-        site.products.map((p) => (p.id === next.id ? next : p)),
-      ),
+      putWorkflow(site, {
+        ...model,
+        graph,
+        productId: product?.id ?? model.productId,
+      }),
     );
   }
   function update(s: Step) {
-    save({
-      ...product,
-      steps: product.steps.map((old) => (old.id === s.id ? s : old)),
-    });
-  }
-  function selectProduct(id: string) {
-    setProductId(id);
-    setStationKey(undefined);
-    onProduct(id);
-    setStepId(undefined);
-    setShow(false);
-    setLinking(false);
-    setNotice("");
-    setTab("Bill of materials");
-    scroll.current?.scrollTo(0, 0);
-  }
-  function select(id: string, section: Tab = tab) {
-    setTab(section);
-    setStepId(id);
-    onStep(id);
-    setShow(true);
-    setLinking(false);
-    setNotice("");
-    inspector.current?.scrollTo(0, 0);
-    if (mobile) requestAnimationFrame(() => inspector.current?.focus());
+    if (product)
+      save({
+        ...product,
+        steps: product.steps.map((old) => (old.id === s.id ? s : old)),
+      });
   }
   function begin() {
     setLinking(true);
-    setShow(false);
     setNotice("");
+  }
+  function delivery(id: string) {
+    if (!product || !step) return;
+    const result = connect(product, step.id, id);
+    if (typeof result === "string") {
+      setNotice(result);
+      return;
+    }
+    save(result);
+    select(id, "Delivery routes");
   }
   function open(next: Action) {
     dialog.current?.querySelector("form")?.reset();
@@ -879,659 +798,545 @@ function Editor({
     );
   }
   function submit(form: HTMLFormElement) {
-    if (action === "Remove operation") {
+    if (!product || !model) return;
+    if (action === "Remove product") {
+      const products = site.products.filter((p) => p !== product);
+      // Keep user-authored diagrams accessible via Process variants.
+      onChange(setProducts(site, products));
+      selectProduct(products[0]?.id);
+    } else if (action === "Remove operation" && step) {
       save({
         ...product,
-        steps: product.steps.filter((s) => s.id !== step.id),
+        steps: product.steps.filter((s) => s !== step),
         links: product.links.filter(
           (l) => l.from !== step.id && l.to !== step.id,
         ),
       });
-      selectProduct(product.id);
-      dialog.current?.close();
-      return;
-    }
-    if (action === "Remove product") {
-      const products = site.products.filter((p) => p.id !== product.id);
-      onChange(setProducts(site, products));
-      selectProduct(products[0].id);
-      dialog.current?.close();
-      return;
-    }
-    const values = new FormData(form);
-    const name = String(values.get("name")).trim();
-    if (!name) return;
-    if (action === "Edit product") save({ ...product, name });
-    else if (action === "New operation") {
-      const kind = values.get("kind") as MachineKind;
-      const added: Step = {
-        name,
-        id: uid(),
-        kind,
-        inputs: [],
-        phases: [],
-        machines: [],
-        rework: [],
-      };
-      save({ ...product, steps: [...product.steps, added] });
-      select(added.id, "Equipment");
-      requestAnimationFrame(() =>
-        scroll.current
-          ?.querySelector<HTMLElement>('[data-step="' + added.id + '"]')
-          ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-      );
-    } else if (action === "Duplicate product") {
-      const next = duplicateProduct(site, product, name);
-      onChange(next);
-      selectProduct(next.products.at(-1)!.id);
+      closeOperation();
     } else {
-      const next = { id: uid(), name, steps: [], links: [] };
-      onChange({ ...site, products: [...site.products, next] });
-      selectProduct(next.id);
+      const values = new FormData(form);
+      const name = String(values.get("name")).trim();
+      if (!name) return;
+      if (action === "Edit product") save({ ...product, name });
+      if (action === "New operation") {
+        const kind = values.get("kind") as MachineKind;
+        const added: Step = {
+          name,
+          id: uid(),
+          kind,
+          inputs: [],
+          phases: [],
+          machines: [],
+          rework: [],
+        };
+        const changed = editProduct(
+          site,
+          { ...product, steps: [...product.steps, added] },
+          routes,
+        );
+        const graph = {
+          ...model.graph,
+          blocks: [
+            ...model.graph.blocks,
+            { id: added.id, kind: "activity" as const, name },
+          ],
+        };
+        if (!isProcessGraph(graph) || (!saved && list.length >= 64)) {
+          setNotice("This canvas has reached its limit.");
+          dialog.current?.close();
+          return;
+        }
+        onChange(
+          putWorkflow(changed, { ...model, productId: product.id, graph }),
+        );
+        chooseStation();
+        select(added.id, "Equipment");
+      }
     }
     dialog.current?.close();
   }
-  function choose(id: string) {
-    if (!linking || !step) {
-      select(id);
-      return;
-    }
-    const result = connect(product, step.id, id);
-    if (typeof result === "string") {
-      setNotice(result);
-      return;
-    }
-    save(result);
-    select(id, "Delivery routes");
-    requestAnimationFrame(() =>
-      scroll.current
-        ?.querySelector("[aria-pressed=true]")
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-    );
-  }
-  if (stream)
+  const starter = panel === "new" && (
+    <ProductStarterDialog
+      site={site}
+      onClose={() => setPanel(undefined)}
+      onCreate={(next, id, modelId) => {
+        onChange(next);
+        selectProduct(id, modelId);
+      }}
+    />
+  );
+  if (!model)
     return (
-      <ValueStream
-        site={site}
-        product={product}
-        save={save}
-        selectProduct={selectProduct}
-        picked={stationKey}
-        choose={setStationKey}
-        preferred={initialAsset}
-        onSample={(id) => {
-          setStream(false);
-          select(id, "Sample");
-        }}
-        onLocate={onLocate}
-      />
+      <div className="sbp-process">
+        <div className="sbp-empty">
+          <GitBranch />
+          <strong>Your first product</strong>
+          <p>
+            Start with a blank canvas and connect equipment, material and
+            messages.
+          </p>
+          <button className="sbp-primary" onClick={() => setPanel("new")}>
+            <Plus />
+            New product
+          </button>
+          {starter}
+        </div>
+      </div>
     );
-  const machineNames = new Map(site.assets.map((a) => [a.id, a.name]));
+  if (panel === "services" && site.recipeVersion === 6)
+    return (
+      <div className="sbu-shell">
+        <div className="sbu-tabs">
+          <button onClick={() => setPanel(undefined)}>
+            <ArrowLeft size={15} /> Back to process
+          </button>
+        </div>
+        <SupportEditor site={site} onChange={onChange} />
+      </div>
+    );
   return (
     <div
-      className="sbp-process"
+      className="pb-shell"
       onKeyDown={(e) => {
         if (
           e.key === "Escape" &&
-          !(e.target instanceof HTMLInputElement) &&
-          !dialog.current?.open
-        ) {
-          setShow(false);
-          setLinking(false);
-        }
+          !dialog.current?.open &&
+          !panel &&
+          !(e.target as HTMLElement).closest("dialog")
+        )
+          closeOperation();
       }}
     >
-      <div className="sbp-workspace" inert={!!step && show && mobile}>
-        <div
-          className={
-            "sbp-bar" + (step && !show && !linking ? " sbp-with-guide" : "")
-          }
+      <div className="pb-tools">
+        <select
+          aria-label="Product"
+          value={product?.id ?? ""}
+          onChange={(e) => selectProduct(e.target.value)}
         >
-          <select
-            aria-label="Product"
-            value={product.id}
-            onChange={(e) => selectProduct(e.target.value)}
+          {!product && <option value="">{model.name}</option>}
+          {site.products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        {product && (
+          <button
+            aria-label="Edit product"
+            title="Edit product"
+            onClick={() => open("Edit product")}
           >
-            {site.products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <IconButton title="Edit product" onClick={() => open("Edit product")}>
             <Pencil />
-          </IconButton>
-          <IconButton
-            title="Duplicate product"
-            onClick={() => open("Duplicate product")}
-          >
-            <Copy />
-          </IconButton>
-          <IconButton title="New product" onClick={() => open("New product")}>
-            <Plus />
-          </IconButton>
-          <div className="sbp-tools">
-            <button onClick={() => detail(product.id)} className="sbp-detail">
-              <Layers3 /> Detailed model <ArrowUpRight />
-            </button>
-            <span className="sbp-spacer" />
-            {product.steps.some((s) => s.position) && (
-              <IconButton
-                title="Auto-arrange"
-                onClick={() =>
-                  save({
-                    ...product,
-                    steps: product.steps.map((s) => ({
-                      ...s,
-                      position: undefined,
-                    })),
-                  })
-                }
-              >
-                <BringToFront />
-              </IconButton>
-            )}
-            {step && show && (
-              <button onClick={begin}>
-                <Link2 /> Connect
-              </button>
-            )}
-
-            <button
-              className="sbp-primary"
-              aria-label="Add operation"
-              onClick={() => open("New operation")}
-            >
-              <Plus /> Operation
-            </button>
-          </div>
-        </div>
-        {linking && step ? (
-          <div className="sbp-message" role="status">
-            {notice || "Choose a destination for “" + step.name + "”"}
-            <IconButton
-              title="Cancel connection"
-              onClick={() => setLinking(false)}
-            >
-              <X />
-            </IconButton>
-          </div>
-        ) : (
-          step &&
-          !show && (
-            <p className="sbp-guide">
-              Select an operation to edit inputs, flows or samples. Open the
-              detailed model to test decisions and parallel tasks.
-            </p>
-          )
+          </button>
         )}
-        <div className="sbp-scroll" ref={scroll}>
-          {step ? (
-            <Graph
+        <button
+          aria-label="New product"
+          title="New product"
+          onClick={() => setPanel("new")}
+        >
+          <Plus />
+          <span>New product</span>
+        </button>
+        {product && (
+          <>
+            <select
+              aria-label="Operations"
+              value={step?.id ?? ""}
+              onChange={(e) => {
+                if (e.target.value === "__new") open("New operation");
+                else {
+                  const id = e.target.value;
+                  const block = model.graph.blocks.find(
+                    (b) => operations?.get(b.id) === id,
+                  );
+                  if (block) inspectBlock(block.id);
+                  else chooseStation();
+                  select(id, "Bill of materials");
+                }
+              }}
+            >
+              <option value="">Operations</option>
+              {product.steps.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+              <option value="__new">＋ Add operation</option>
+            </select>
+            <StationPicker
+              model={model.graph}
               site={site}
               product={product}
-              selected={show || linking ? step.id : ""}
-              linking={linking}
-              onSelect={choose}
-              onUpdate={update}
-              machineNames={machineNames}
+              picked={stationKey}
+              choose={chooseStation}
             />
-          ) : (
-            <div className="sbp-empty">
-              <GitBranch />
-              <strong>New routing</strong>
-              <button className="sbp-add" onClick={() => open("New operation")}>
-                <Plus /> Add the first operation
-              </button>
-            </div>
-          )}
-        </div>
-        {step && (
-          <div className="sbp-footer">
-            <span>
-              <i /> Approved
-            </span>
-            <span>
-              <i /> Approval required
-            </span>
+          </>
+        )}
+        <div className="pb-end">
+          {site.recipeVersion === 6 && (
             <button
-              aria-label={step.name + " · Edit"}
-              onClick={() => select(step.id)}
+              aria-label="Plant services"
+              title="Plant services"
+              onClick={() => setPanel("services")}
             >
-              {step.name}
-              <ArrowUpRight />
+              <Factory />
+              <span>Plant services</span>
             </button>
+          )}
+          <button
+            aria-label="Process variants"
+            title={"Process variants · " + model.name}
+            onClick={() => setPanel("variants")}
+          >
+            <WorkflowIcon />
+            <span>Variants</span>
+          </button>
+          <button
+            className="pb-run"
+            title="Run this process in Simulation"
+            disabled={!model.graph.blocks.length}
+            onClick={() => onSimulate(model.id, blockId, product?.id)}
+          >
+            <Play />
+            Simulate
+          </button>
+        </div>
+      </div>
+      {notice && (
+        <div className="pb-notice" role="alert">
+          {notice}
+          <button onClick={() => setNotice("")} aria-label="Dismiss">
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {((model.routeId && !route) || (model.productId && !product)) && (
+        <p className="pb-notice" role="alert">
+          This process no longer has a matching approved route or product.
+          Review its connections before running it.
+        </p>
+      )}
+      {sampleStructureChanged(site, model, route) && (
+        <p role="alert" className="pb-notice">
+          The sample plan changed. This canvas keeps its custom lab steps.
+          Review them before simulating.
+        </p>
+      )}
+      <div className="pb-body">
+        <div className="pb-graph" hidden={!!stationKey && !!product}>
+          <V7Editor
+            routeBased={!!model.routeId}
+            caption={
+              [
+                model.name !== product?.name &&
+                !model.name.startsWith((product?.name ?? "") + " · ")
+                  ? model.name
+                  : null,
+                route
+                  ? [
+                      route.upper.mixer.name,
+                      route.upper.film.name,
+                      route.tape.name,
+                      route.slitter.name,
+                    ].join(" → ")
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") ||
+              (model.name !== product?.name ? model.name : undefined)
+            }
+            key={JSON.stringify([model.id, jumpTo.key])}
+            site={site}
+            productId={product?.id}
+            initialBlockId={jumpTo.block}
+            model={model.graph}
+            onPick={pickBlock}
+            onChange={changeGraph}
+            onLocate={onLocate}
+            operations={operations}
+            editing={step?.id}
+            onOperation={select}
+            onFocusStation={
+              product ? (id) => chooseStation("asset:" + id) : undefined
+            }
+          />
+        </div>
+        {stationKey && product && (
+          <ValueStream
+            model={model.graph}
+            onBlock={inspectBlock}
+            site={site}
+            product={product}
+            save={save}
+            picked={stationKey}
+            choose={chooseStation}
+            onLocate={onLocate}
+            onSample={(id) => select(id, "Sample")}
+          />
+        )}
+        {step && product && (
+          <div className="sbp-process pb-properties">
+            <aside
+              ref={inspector}
+              tabIndex={-1}
+              className="sbp-sidebar sbp-open"
+              aria-label="Operation properties"
+            >
+              <div className="sbp-title">
+                <span>
+                  {names[step.kind]} · {product.name}
+                </span>
+                <IconButton title="Back to flowchart" onClick={closeOperation}>
+                  <X />
+                </IconButton>
+              </div>
+              <div className="sbp-name">
+                <Field
+                  key={step.id}
+                  value={step.name}
+                  label="Operation name"
+                  save={(name) => update({ ...step, name })}
+                />
+                <Pencil />
+              </div>
+              <div
+                className="sbp-tabs"
+                role="group"
+                aria-label="Operation views"
+              >
+                {tabs.map((t) => {
+                  const active =
+                    t === "Operation"
+                      ? tab !== "Flows" && tab !== "Sample"
+                      : tab === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (!active)
+                          setTab(t === "Operation" ? "Bill of materials" : t);
+                      }}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+              <div key={product.id + "-" + step.id} className="sbp-details">
+                {tab === "Flows" && (
+                  <OperationFlows
+                    site={site}
+                    product={product}
+                    step={step}
+                    save={save}
+                    sample={() => select(step.id, "Sample")}
+                    stream={(id) => {
+                      chooseStation("asset:" + id);
+                    }}
+                  />
+                )}
+                {tab === "Sample" && (
+                  <SampleFlow
+                    site={site}
+                    step={step}
+                    onChange={(sample) => update({ ...step, sample })}
+                  />
+                )}
+                {tab !== "Flows" &&
+                  tab !== "Sample" &&
+                  operationSections.map((section, index) => {
+                    const expanded = section === tab;
+                    const id = "sbp-operation-section-" + index;
+                    return (
+                      <section key={section} className="sbp-section">
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-controls={id}
+                          onClick={() =>
+                            setTab(expanded ? "Operation" : section)
+                          }
+                        >
+                          {section}
+                          <ArrowRight aria-hidden />
+                        </button>
+                        <div id={id} hidden={!expanded}>
+                          {expanded && section === "Equipment" && (
+                            <Machines
+                              product={product}
+                              step={step}
+                              assets={site.assets}
+                              save={save}
+                              onLocate={onLocate}
+                            />
+                          )}
+                          {expanded && section === "Delivery routes" && (
+                            <>
+                              <Routes
+                                product={product}
+                                step={step}
+                                assets={site.assets}
+                                save={save}
+                                begin={begin}
+                              />
+                              {linking && (
+                                <label>
+                                  Deliver to
+                                  <select
+                                    aria-label="Delivery destination"
+                                    value=""
+                                    onChange={(e) => delivery(e.target.value)}
+                                  >
+                                    <option value="">
+                                      Choose an operation…
+                                    </option>
+                                    {product.steps
+                                      .filter((s) => s.id !== step.id)
+                                      .map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                          {s.name}
+                                        </option>
+                                      ))}
+                                  </select>
+                                </label>
+                              )}
+                              <p className="sbp-note">
+                                Use Flows to describe the material transfers and
+                                messages for these routes.
+                              </p>
+                            </>
+                          )}
+                          {expanded &&
+                            (section === "Bill of materials" ||
+                              section === "Phases") && (
+                              <StageRecipe
+                                site={site}
+                                product={product}
+                                step={step}
+                                update={update}
+                                phases={section === "Phases"}
+                                onOpen={onOpenRecipe}
+                              >
+                                {section === "Phases" ? (
+                                  <Phases step={step} update={update} />
+                                ) : (
+                                  <Materials
+                                    step={step}
+                                    update={update}
+                                    assets={site.assets}
+                                    materials={site.materials}
+                                  />
+                                )}
+                              </StageRecipe>
+                            )}
+                        </div>
+                      </section>
+                    );
+                  })}
+              </div>
+              {linkedBlock && (
+                <button
+                  className="sbp-add"
+                  onClick={() => inspectBlock(linkedBlock)}
+                >
+                  Edit block and transitions <ArrowRight />
+                </button>
+              )}
+              <button
+                className="sbp-delete"
+                onClick={() => open("Remove operation")}
+              >
+                <Trash2 /> Remove operation
+              </button>
+            </aside>
           </div>
         )}
       </div>
-      {step && show && (
-        <aside
-          ref={inspector}
-          tabIndex={-1}
-          className="sbp-sidebar sbp-open"
-          aria-label="Operation properties"
-        >
-          <div className="sbp-title">
-            <span>
-              {names[step.kind]} · {product.name}
-            </span>
-            <IconButton
-              title="Back to flowchart"
-              onClick={() => setShow(false)}
-            >
-              <X />
-            </IconButton>
-          </div>
-          <div className="sbp-name">
-            <Field
-              key={step.id}
-              value={step.name}
-              label="Operation name"
-              save={(name) => update({ ...step, name })}
-            />
-            <Pencil />
-          </div>
-          <div className="sbp-tabs" role="group" aria-label="Operation views">
-            {tabs.map((t) => {
-              const active =
-                t === "Operation"
-                  ? tab !== "Flows" && tab !== "Sample"
-                  : tab === t;
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    if (!active)
-                      setTab(t === "Operation" ? "Bill of materials" : t);
-                  }}
-                >
-                  {t}
-                </button>
-              );
-            })}
-          </div>
-          <div key={product.id + "-" + step.id} className="sbp-details">
-            {tab === "Flows" && (
-              <OperationFlows
-                site={site}
-                product={product}
-                step={step}
-                save={save}
-                sample={() => select(step.id, "Sample")}
-                stream={(id) => {
-                  setStationKey("asset:" + id);
-                  setStream(true);
-                }}
-              />
-            )}
-            {tab === "Sample" && (
-              <SampleFlow
-                site={site}
-                step={step}
-                onChange={(sample) => update({ ...step, sample })}
-              />
-            )}
-            {tab !== "Flows" &&
-              tab !== "Sample" &&
-              operationSections.map((section, index) => {
-                const expanded = section === tab;
-                const id = "sbp-operation-section-" + index;
-                return (
-                  <section key={section} className="sbp-section">
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      aria-controls={id}
-                      onClick={() => setTab(expanded ? "Operation" : section)}
-                    >
-                      {section}
-                      <ArrowRight aria-hidden />
-                    </button>
-                    <div id={id} hidden={!expanded}>
-                      {expanded && section === "Equipment" && (
-                        <Machines
-                          product={product}
-                          step={step}
-                          assets={site.assets}
-                          save={save}
-                          onLocate={onLocate}
-                        />
-                      )}
-                      {expanded && section === "Delivery routes" && (
-                        <>
-                          <Routes
-                            product={product}
-                            step={step}
-                            assets={site.assets}
-                            save={save}
-                            begin={begin}
-                          />
-                          <p className="sbp-note">
-                            Use Flows to describe the material transfers and
-                            messages for these routes.
-                          </p>
-                        </>
-                      )}
-                      {expanded &&
-                        (section === "Bill of materials" ||
-                          section === "Phases") && (
-                          <StageRecipe
-                            site={site}
-                            product={product}
-                            step={step}
-                            update={update}
-                            phases={section === "Phases"}
-                            onOpen={onOpenRecipe}
-                          >
-                            {section === "Phases" ? (
-                              <Phases step={step} update={update} />
-                            ) : (
-                              <Materials
-                                step={step}
-                                update={update}
-                                assets={site.assets}
-                                materials={site.materials}
-                              />
-                            )}
-                          </StageRecipe>
-                        )}
-                    </div>
-                  </section>
-                );
-              })}
-          </div>
-          <button
-            className="sbp-delete"
-            onClick={() => open("Remove operation")}
-          >
-            <Trash2 /> Remove operation
-          </button>
-        </aside>
+      {starter}
+      {panel === "variants" && (
+        <ProcessVariants
+          site={site}
+          item={saved}
+          initialProduct={product?.id}
+          onChange={onChange}
+          onClose={() => setPanel(undefined)}
+          onSelect={(modelId, id) => selectProduct(id, modelId)}
+        />
       )}
-      <dialog
-        ref={dialog}
-        onKeyDown={(e) => e.stopPropagation()}
-        aria-label={action}
-        className="sbp-dialog"
-      >
-        <form
-          method="dialog"
-          key={action + product.id}
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit(e.currentTarget);
-          }}
-        >
-          <strong>{action}</strong>
-          {action === "Remove product" ? (
-            <p>
-              “{product.name}” · Remove this product, all its operations and its
-              custom equipment recipes?
-            </p>
-          ) : action === "Remove operation" ? (
-            <p>
-              “{step?.name}” · Remove this operation, its delivery routes and
-              its custom equipment recipes?
-            </p>
-          ) : (
-            <label>
-              Name
-              <input
-                name="name"
-                required
-                maxLength={70}
-                pattern=".*\S.*"
-                defaultValue={
-                  action === "Edit product"
-                    ? product.name
-                    : action === "Duplicate product"
-                      ? product.name + " · Copy"
-                      : ""
-                }
-              />
-            </label>
-          )}
-          {action === "New operation" && (
-            <label>
-              Equipment type
-              <select name="kind" aria-label="Equipment type">
-                {machineKinds.map((k) => (
-                  <option key={k} value={k}>
-                    {names[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div>
-            {action === "Edit product" && site.products.length > 1 && (
-              <IconButton
-                title="Delete product"
-                onClick={() => open("Remove product")}
-              >
-                <Trash2 />
-              </IconButton>
-            )}
-            <span className="sbp-spacer" />
-            <button type="button" onClick={() => dialog.current?.close()}>
-              Cancel
-            </button>
-            <button className="sbp-primary" type="submit">
-              {action.startsWith("Remove ") ? "Remove" : "Apply"}
-            </button>
-          </div>
-        </form>
-      </dialog>
-    </div>
-  );
-}
-
-function Graph({
-  site,
-  product,
-  selected,
-  linking,
-  onSelect,
-  onUpdate,
-  machineNames,
-}: {
-  product: Product;
-  selected: string;
-  linking: boolean;
-  onSelect: (id: string) => void;
-  onUpdate: (s: Step) => void;
-  machineNames: Map<string, string>;
-  site: Site;
-}) {
-  const area = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState(0);
-  const compact = viewport < 535;
-  useEffect(() => {
-    const parent = area.current?.parentElement;
-    if (!parent) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setViewport(entry.contentRect.width),
-    );
-    observer.observe(parent);
-    return () => observer.disconnect();
-  }, []);
-  const { width, height, points } = layout(product, compact, viewport);
-  const drag = useRef<{
-    id: string;
-    start: Point;
-    origin: Point;
-    position?: Point;
-  }>(null);
-  const [preview, setPreview] = useState<{ id: string; position: Point }>();
-  if (preview) points.set(preview.id, preview.position);
-  const margin = compact ? 8 : 28;
-  const w =
-    Math.max(...Array.from(points.values(), (p) => p.x)) + width + margin;
-  const h =
-    Math.max(...Array.from(points.values(), (p) => p.y)) + height + margin;
-  return (
-    <div
-      ref={area}
-      className={"sbp-canvas" + (compact ? " sbp-small" : "")}
-      style={{ width: Math.max(viewport, w), height: h }}
-    >
-      <svg aria-hidden="true" width={w} height={h} className="sbp-lines">
-        {product.links.map((link) => {
-          const start = points.get(link.from)!,
-            end = points.get(link.to)!;
-          const x = start.x + width / 2,
-            y = start.y + height,
-            u = end.x + width / 2,
-            v = end.y;
-          const mid = Math.max(16, (v - y) / 2);
-          const color = link.pairs.length ? "var(--route)" : "var(--orange)";
-          return (
-            <g key={link.from + "-" + link.to}>
-              <path
-                d={`M${x},${y} C${x},${y + mid} ${u},${v - mid} ${u},${v - 4}`}
-                stroke={color}
-                fill="none"
-                strokeWidth="1.8"
-                strokeDasharray={link.pairs.length ? undefined : "5 4"}
-              />
-              <path d={`M${u - 5},${v - 7} h10 l-5,7 Z`} fill={color} />
-              <circle cx={x} cy={y} r={3.5} fill={color} />
-            </g>
-          );
-        })}
-      </svg>
-      {product.steps.map((s) => {
-        const pos = points.get(s.id)!;
-        const Icon = icons[s.kind];
-        const label =
-          s.machines.map((id) => machineNames.get(id)).join(" · ") ||
-          "Missing equipment";
-        const values =
-          site.recipeVersion === 6
-            ? site.assets
-                .filter((a) => s.machines.includes(a.id))
-                .map((a) => recipeFor(a, product.id, s.id) ?? s)
-            : [];
-        const times = values.map((v) =>
-          v.phases.reduce((n, p) => n + p.minutes, 0),
-        );
-        const first = values[0] ?? s;
-        const span =
-          new Set(times.map(minuteLabel)).size > 1
-            ? minuteLabel(Math.min(...times)) +
-              "–" +
-              minuteLabel(Math.max(...times)) +
-              " min"
-            : duration({ ...s, phases: first.phases });
-        const move = !compact && !linking;
-        return (
-          <button
-            key={s.id}
-            aria-label={s.name}
-            onKeyDown={(event) => {
-              if (!move || !event.key.startsWith("Arrow")) return;
-              event.preventDefault();
-              const dx =
-                event.key === "ArrowLeft"
-                  ? -8
-                  : event.key === "ArrowRight"
-                    ? 8
-                    : 0;
-              const dy =
-                event.key === "ArrowUp"
-                  ? -8
-                  : event.key === "ArrowDown"
-                    ? 8
-                    : 0;
-              onUpdate({
-                ...s,
-                position: {
-                  x: Math.min(1_000_000, Math.max(8, pos.x + dx)),
-                  y: Math.min(1_000_000, Math.max(8, pos.y + dy)),
-                },
-              });
-            }}
-            data-step={s.id}
-            className="sbp-node"
-            style={{
-              left: pos.x,
-              top: pos.y,
-              width,
-              height,
-              touchAction: move ? "none" : "manipulation",
-            }}
-            aria-pressed={s.id === selected}
-            title={s.name + " · " + label}
-            onClick={(e) => {
-              if (!e.detail || !drag.current?.position) onSelect(s.id);
-              drag.current = null;
-            }}
-            onPointerDown={(e) => {
-              drag.current = null;
-              if (!move || e.button !== 0 || !e.isPrimary) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              drag.current = {
-                id: s.id,
-                start: { x: e.clientX, y: e.clientY },
-                origin: pos,
-              };
-            }}
-            onPointerMove={(e) => {
-              const active = drag.current;
-              if (
-                !active ||
-                active.id !== s.id ||
-                !e.currentTarget.hasPointerCapture(e.pointerId)
-              )
-                return;
-              const dx = e.clientX - active.start.x,
-                dy = e.clientY - active.start.y;
-              if (!active.position && Math.hypot(dx, dy) < 5) return;
-              const snap = (n: number) =>
-                Math.min(1_000_000, Math.max(8, Math.round(n / 4) * 4));
-              active.position = {
-                x: snap(active.origin.x + dx),
-                y: snap(active.origin.y + dy),
-              };
-              setPreview({ id: s.id, position: active.position });
-            }}
-            onPointerUp={(e) => {
-              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const active = drag.current;
-              if (active && active.position)
-                onUpdate({ ...s, position: active.position });
-              setPreview(undefined);
-            }}
-            onPointerCancel={() => {
-              setPreview(undefined);
-              drag.current = null;
-            }}
+      {product && (
+        <div className="sbp-process pb-dialog">
+          <dialog
+            ref={dialog}
+            onKeyDown={(e) => e.stopPropagation()}
+            aria-label={action}
+            className="sbp-dialog"
           >
-            <span className="sbp-nodehead">
-              <i>
-                <Icon />
-              </i>
-              <strong>{s.name}</strong>
-            </span>
-            <span className="sbp-assetnames">{label}</span>
-            {move && <Move />}
-            <span className="sbp-tags">
-              <PackageOpen />
-              {first.inputs.length}
-              <Clock3 />
-              {span}
-              {!!s.rework.length && (
-                <>
-                  <RotateCcw />
-                  {s.rework.length}
-                </>
+            <form
+              method="dialog"
+              key={action + product.id}
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit(e.currentTarget);
+              }}
+            >
+              <strong>{action}</strong>
+              {action === "Remove product" ? (
+                <p>
+                  “{product.name}” · Remove this product, all its operations and
+                  its custom equipment recipes?
+                </p>
+              ) : action === "Remove operation" ? (
+                <p>
+                  “{step?.name}” · Remove this operation, its delivery routes
+                  and its custom equipment recipes?
+                </p>
+              ) : (
+                <label>
+                  Name
+                  <input
+                    name="name"
+                    required
+                    maxLength={70}
+                    pattern=".*\S.*"
+                    defaultValue={action === "Edit product" ? product.name : ""}
+                  />
+                </label>
               )}
-            </span>
-          </button>
-        );
-      })}
+              {action === "New operation" && (
+                <label>
+                  Equipment type
+                  <select name="kind" aria-label="Equipment type">
+                    {machineKinds.map((k) => (
+                      <option key={k} value={k}>
+                        {names[k]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div>
+                {action === "Edit product" && site.products.length > 1 && (
+                  <IconButton
+                    title="Delete product"
+                    onClick={() => open("Remove product")}
+                  >
+                    <Trash2 />
+                  </IconButton>
+                )}
+                <span className="sbp-spacer" />
+                <button type="button" onClick={() => dialog.current?.close()}>
+                  Cancel
+                </button>
+                <button className="sbp-primary" type="submit">
+                  {action.startsWith("Remove ") ? "Remove" : "Apply"}
+                </button>
+              </div>
+            </form>
+          </dialog>
+        </div>
+      )}
     </div>
   );
 }
