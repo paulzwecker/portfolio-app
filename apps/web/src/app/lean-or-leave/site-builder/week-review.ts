@@ -101,6 +101,7 @@ export const delay = (e: WeekEvent) =>
 export function precedingUse(wait: WeekEvent, events: WeekEvent[], site: Site) {
   if (
     wait.kind !== "wait" ||
+    wait.plannedAt !== undefined ||
     (!wait.service && !wait.label.includes("occupied"))
   )
     return;
@@ -204,6 +205,16 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       );
     }
   };
+  // A downstream expiry closes the lot, even when the mixer finished days ago.
+  if (lot.status === "expired") {
+    add(
+      "Outtime",
+      events.filter((e) => e.kind === "loss"),
+      lot.end,
+      undefined,
+      lot.reason,
+    );
+  }
   gates(["shipping"]);
   // Queued or interrupted operations have an item ID before they produce
   // a roll. Keep them separate from a selected finished roll's genealogy.
@@ -265,7 +276,9 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
         e.kind === "storage" ||
         e.kind === "blocked" ||
         e.service === "logistics" ||
-        (e.kind === "wait" && /space|awaiting lab/i.test(e.label)),
+        (e.kind === "wait" &&
+          e.plannedAt === undefined &&
+          /space|awaiting lab/i.test(e.label)),
     ),
     lot.ready,
   );
@@ -288,9 +301,9 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
     "Mixer",
     batch.filter(
       (e) =>
-        (!e.service &&
-          ["setup", "work", "staff", "closed", "loss"].includes(e.kind)) ||
-        (e.kind === "wait" && e.label.includes("occupied")),
+        (!e.service && ["setup", "work", "staff", "closed"].includes(e.kind)) ||
+        (e.kind === "wait" &&
+          (e.plannedAt !== undefined || e.label.includes("occupied"))),
     ),
     lot.batchEnd,
   );

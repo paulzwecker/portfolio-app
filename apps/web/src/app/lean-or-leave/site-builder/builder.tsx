@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  ChartGantt,
   Play,
   Factory,
   Cog,
@@ -88,6 +89,11 @@ const nav = [
     "Simulation",
     Play,
     "Find bottlenecks in one process or compare a full week of orders.",
+  ],
+  [
+    "Planning",
+    ChartGantt,
+    "Schedule production, check machine capacity and reserve resin for a later campaign.",
   ],
 ] as const;
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
@@ -299,12 +305,14 @@ function Editor({
         : "week",
   );
   const [tab, go] = useState(() =>
-    simulation !== "week" ||
-    ["#werkwoche", "#week"].includes(window.location.hash)
-      ? 5
-      : workflow
-        ? 1
-        : 0,
+    window.location.hash === "#planning"
+      ? 6
+      : simulation !== "week" ||
+          ["#werkwoche", "#week"].includes(window.location.hash)
+        ? 5
+        : workflow
+          ? 1
+          : 0,
   );
   const [selected, select] = useState<string | undefined>(() =>
     !visitor && !sheet() && site.assets.some((a) => a.id === "M3")
@@ -316,6 +324,11 @@ function Editor({
   );
   useEffect(() => {
     function navigate() {
+      if (window.location.hash === "#planning") {
+        simulate("week");
+        go(6);
+        return;
+      }
       if (visitor && window.location.hash === "#guide") {
         guide(true);
         return;
@@ -380,7 +393,7 @@ function Editor({
     menu(false);
     arm(undefined);
     if (narrow()) toggle(false);
-    if (t === 5) simulate("week");
+    if (t === 5 || t === 6) simulate("week");
     if (t === 1) {
       focusFlow(undefined);
       jump(undefined);
@@ -738,9 +751,9 @@ function Editor({
           {project && <small aria-live="polite">{cloud.status}</small>}
           <button
             className="lp-progress"
-            aria-pressed={tab === 6}
+            aria-pressed={tab === 7}
             aria-label="Plant data"
-            onClick={() => show(6)}
+            onClick={() => show(7)}
           >
             <ClipboardCheck size={15} />
             Plant data <b>{progress} %</b>
@@ -964,11 +977,13 @@ function Editor({
         {tab === 4 && (
           <MaterialsEditor site={site} study={study} onChange={edit} />
         )}
-        {!visitor && tab === 6 && (
+        {!visitor && tab === 7 && (
           <Intake site={site} onChange={edit} onLocate={find} onOpen={show} />
         )}
-        {tab === 5 && (
+        {(tab === 5 || tab === 6) && (
           <WeekDashboard
+            planning={tab === 6}
+            openSimulation={() => show(5)}
             mode={simulation}
             onMode={simulate}
             trial={trial}

@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { campusSite } from "./campus";
 import { compareHorizon, summarizeHorizon } from "./horizon";
+import { HorizonComparison } from "./horizon-comparison";
 import { standardWeek, planningRoutes, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { WEEK } from "./week-model";
@@ -63,6 +66,67 @@ describe("horizon comparison", () => {
     expect(year.a.otif).toBe(0);
     expect(year.a).toEqual(year.b);
     expect(year.a.scheduled).toBe(week.a.scheduled * 52);
+  });
+
+  it("keeps matching starts but excludes extra batches and rolls from pinned demand", () => {
+    const baseline = fixture();
+    const first = baseline.plan.orders[0];
+    baseline.plan.orders = [{ ...first, batches: 1, target: 1000 }];
+    baseline.plan.commitments = [];
+    const variant = structuredClone(baseline);
+    const order = variant.plan.orders[0];
+    order.batches = 2;
+    order.target = 4000;
+    const delayed = { batch: 1, step: "mix", assetId: "M1", at: WEEK };
+    const extra = [
+      { ...delayed, batch: 2 },
+      { ...delayed, step: "O2", assetId: "F1" },
+    ];
+    for (const period of [1, 52] as const) {
+      order.bookings = extra;
+      const { a, b } = compareHorizon({ baseline, variant }, period);
+      expect(a.area).toBeGreaterThan(0);
+      expect(a.issues).toEqual([]);
+      expect(b).toEqual(a);
+      order.bookings = [delayed, ...extra];
+      const before = structuredClone({ baseline, variant });
+      const result = compareHorizon({ baseline, variant }, period);
+      expect(result.b.issues).toEqual([]);
+      expect(result.b.orders).toBe(1);
+      expect(result.b.deliveries).toBe(0);
+      expect(result.b.area).toBe(period === 1 ? 0 : a.area);
+      if (period === 52) expect(result.b.buckets[1]).toBe(a.area);
+      expect({ baseline, variant }).toEqual(before);
+    }
+  });
+
+  it("reports invalid starts even when the pinned order could accept them", () => {
+    const baseline = fixture();
+    const variant = structuredClone(baseline);
+    const order = variant.plan.orders[0];
+    order.batches = 1;
+    order.bookings = [{ batch: 2, step: "mix", assetId: "M1", at: 0 }];
+    const { a, b } = compareHorizon({ baseline, variant }, 1);
+    expect(a.issues).toEqual([]);
+    expect(b.issues.join(" ")).toContain("batch numbers");
+    order.batches = 4;
+    order.bookings = [{ batch: 4, step: "mix", assetId: "F1", at: 0 }];
+    const stale = compareHorizon({ baseline, variant }, 1);
+    expect(stale.b.issues.join(" ")).toContain("cannot be booked on F1");
+  });
+
+  it("shows a comparison error instead of misleading deltas for invalid storage", () => {
+    const variant = fixture();
+    variant.options.freezerSlots = 100;
+    variant.options.freezerOpening = 101;
+    const html = renderToStaticMarkup(
+      createElement(HorizonComparison, variant),
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Variant ·");
+    expect(html).toContain("Opening stock exceeds capacity");
+    expect(html).not.toContain("Released area");
+    expect(html).not.toContain("of released slit tapes");
   });
 
   it("uses added and removed process stages without replacing pinned demand", () => {

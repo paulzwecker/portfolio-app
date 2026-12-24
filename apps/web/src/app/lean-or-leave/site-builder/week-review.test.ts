@@ -82,6 +82,60 @@ describe("Weekly review", () => {
         .some((e) => e.itemId === "A17-1-T1"),
     ).toBe(false);
   });
+  it("keeps planned mixer starts distinct from resource queues, including dates past cutoff", () => {
+    const { site, plan, options } = baselineV7Study();
+    for (const at of [180, WEEK + 60]) {
+      const first = {
+        ...plan.orders[0],
+        batches: 1,
+        bookings: [{ batch: 1, assetId: "M2", step: "mix", at }],
+      };
+      const run = simulateWeek(site, { ...plan, orders: [first] }, options);
+      const [lot] = run.lots;
+      expect(lot.start).toBe(at < WEEK ? at : undefined);
+      const { rows } = timingSteps(lot, run);
+      const mixer = rows.find((row) => row.title === "Mixer")!;
+      const wait = mixer.events.find((e) => e.plannedAt !== undefined)!;
+      expect(wait).toMatchObject({
+        kind: "wait",
+        start: 0,
+        end: Math.min(at, WEEK),
+        plannedAt: at,
+        assetId: "M2",
+      });
+      expect(precedingUse(wait, run.events, site)).toBeUndefined();
+      expect(
+        rows.flatMap((r) => r.events).filter((e) => e.plannedAt !== undefined),
+      ).toEqual([wait]);
+    }
+  });
+  it("separates expiry during a postponed tape run from the completed mix", () => {
+    const { site, plan, options } = baselineV7Study();
+    const first = {
+      ...plan.orders[0],
+      batches: 1,
+      bookings: [{ batch: 1, assetId: "T2", step: "T1", at: WEEK + 60 }],
+    };
+    const run = simulateWeek(site, { ...plan, orders: [first] }, options);
+    const [lot] = run.lots;
+    expect(lot.status).toBe("expired");
+    const { rows } = timingSteps(lot, run);
+    expect(rows[0]).toMatchObject({
+      title: "Outtime",
+      at: lot.end,
+      note: lot.reason,
+    });
+    expect(
+      rows
+        .find((r) => r.title === "Mixer")!
+        .events.some((e) => e.kind === "loss"),
+    ).toBe(false);
+    expect(
+      rows
+        .find((r) => r.item === lot.id + "-T1")
+        ?.events.find((e) => e.plannedAt !== undefined)?.end,
+    ).toBe(lot.end);
+  });
   it("keeps stand-alone deliveries when removing modeled checks", () => {
     const { site, plan, options } = example();
     plan.orders.push({

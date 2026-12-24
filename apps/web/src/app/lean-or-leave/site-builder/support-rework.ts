@@ -120,6 +120,9 @@ export class ReworkSchedule {
           const slots = this.windows.get(station.id) ?? [];
           slots.push({ start, end: start + SHIFT, crew });
           this.windows.set(station.id, slots);
+          // The job queue advances its own cursor. Capacity needs the
+          // original shift boundary, including the reserved idle part.
+          totals.reworkWindows.push({ assetId: station.id, start, crew });
           totals.reworkShifts++;
           totals.reworkPersonHours += (crew.length * SHIFT) / 60;
         }

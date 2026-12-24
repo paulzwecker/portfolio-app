@@ -22,6 +22,7 @@ export type SupportSummary = {
   reworkPlanned: number;
   reworkCompleted: number;
   reworkShifts: number;
+  reworkWindows: { assetId: string; start: number; crew: string[] }[];
   reworkPersonHours: number;
   freePersonHours: number;
   reworkMissing: number;
@@ -107,6 +108,7 @@ export class SupportRuntime {
       reworkPlanned: 0,
       reworkCompleted: 0,
       reworkShifts: 0,
+      reworkWindows: [],
       reworkPersonHours: 0,
       freePersonHours: 0,
       reworkMissing: 0,

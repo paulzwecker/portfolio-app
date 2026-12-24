@@ -5,6 +5,7 @@ boundary: never copy a draft object wholesale, even inside a recipe or a state.
 """
 
 import json
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -149,8 +150,11 @@ _support = _object(
 )
 _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
-    "labSlots labMinutes coldMinutes freezerSlots thawSlots crewBonus fasterAsset packaging width"
+    "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
+    "packaging width"
 )
+_bookings = _list(_object("batch at", step=_text, assetId=_text))
+_operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
 _production_stages = {
     "receiving",
     "preparation",
@@ -177,6 +181,77 @@ def _week_release(graph: Fields, release: str, group: str | None) -> bool:
             if release == "out:" + json.dumps(port, ensure_ascii=False, separators=(",", ":")):
                 return True
     return False
+
+
+def _route_assets(site: Fields, route_id: str) -> Fields:
+    # Week route IDs encode the two batch routes, tape and slitter. A batch
+    # route names its product, recipe steps and the material flows in order.
+    # Resolve public endpoints only. The web engine owns recipe/yield checks.
+    def decode(text: str) -> list[Any]:
+        try:
+            parts = json.loads(text)
+        except RecursionError as exc:
+            raise ValueError("Invalid booking route") from exc
+        if not isinstance(parts, list):
+            raise ValueError("Invalid booking route")
+        return parts
+
+    route = decode(route_id)
+    sale = len(route) == 2 and route[0] == "sale"
+    if not sale and len(route) != 7:
+        raise ValueError("Invalid booking route")
+    upper = decode(_text(route[1 if sale else 0]))
+    if len(upper) != (6 if sale else 7):
+        raise ValueError("Invalid mixer route")
+    product = next((p for p in site.get("products", []) if p.get("id") == upper[0]), None)
+    if not product:
+        raise ValueError("Unknown booking product")
+    flows = {f["id"]: f for f in product.get("flows", []) if "id" in f}
+    mixer = flows.get(_text(upper[3]), {}).get("from", {}).get("assetId")
+    if sale:
+        return {"mixer": mixer}
+    film = flows.get(_text(upper[-1]), {}).get("to", {}).get("assetId")
+    return {"mixer": mixer, "film": film, "tape": route[3], "slitter": route[5]}
+
+
+def _validate_bookings(site: Fields, order: Fields) -> None:
+    batches, starts = order.get("batches"), order["bookings"]
+    if (
+        type(batches) is not int
+        or not 1 <= batches <= 8
+        or not starts
+        or len(starts) > batches * (1 + 4 * 160)
+        or order.get("process", {}).get("stage") == "delivery"
+    ):
+        raise ValueError("Invalid weekly bookings")
+    route = _route_assets(site, _text(order.get("routeId")))
+    assets = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
+    seen: set[tuple[int, str]] = set()
+    for row in starts:
+        batch, step, asset, at = (
+            row.get("batch"),
+            row.get("step", ""),
+            row.get("assetId", ""),
+            row.get("at"),
+        )
+        if (
+            type(batch) is not int
+            or not 1 <= batch <= batches
+            or type(at) is not int
+            or not 0 <= at < 52 * 7 * 24 * 60
+            or not _operation.fullmatch(step)
+            or any(int(i) > 160 for i in re.findall(r"[0-9]+", step))
+            or (batch, step) in seen
+            or not asset.strip()
+            or len(asset) > 160
+        ):
+            raise ValueError("Invalid operation booking")
+        seen.add((batch, step))
+        kind = {"m": "mixer", "O": "film", "U": "film", "T": "tape"}[step[0]]
+        if step.endswith("-S"):
+            kind = "slitter"
+        if assets.get(asset) != kind or route.get(kind) != asset:
+            raise ValueError("Invalid booking equipment")
 
 
 def public_twin(document: Fields) -> Fields:
@@ -296,10 +371,13 @@ def public_twin(document: Fields) -> Fields:
         "id routeId batches release due priority target tolerance filmM tapeM commitmentId",
         process=process,
         additionalProcesses=_list(process),
+        bookings=_bookings,
     )
 
     def order(value: Any) -> Fields:
         item = project_order(value)
+        if "bookings" in item:
+            _validate_bookings(site, item)
         if "additionalProcesses" in item:
             if "process" not in item:
                 raise ValueError("Missing first process")
@@ -321,4 +399,19 @@ def public_twin(document: Fields) -> Fields:
         ),
         options=_options,
     )(document["study"])
+    options = study.get("options", {})
+    if "freezerOpening" in options:
+        opening = options["freezerOpening"]
+        if type(opening) is not int or not 0 <= opening <= 1_000_000:
+            raise ValueError("Invalid freezer opening stock")
+        for asset in site.get("assets", []):
+            if asset.get("kind") == "freezer":
+                capacity = options.get("freezerSlots", asset.get("capacity"))
+                occupied = asset.get("place", {}).get("occupied", 0)
+                if (
+                    type(capacity) is not int
+                    or type(occupied) is not int
+                    or opening + occupied > capacity
+                ):
+                    raise ValueError("Invalid freezer capacity")
     return {"site": site, "study": study}

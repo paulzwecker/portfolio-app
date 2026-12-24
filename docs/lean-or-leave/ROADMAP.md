@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. Als Nächstes folgt die Belegung je Anlage. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. Als Nächstes folgt die Lagerlogistik. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -45,11 +45,11 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 
 ### V16 · Belegung je Anlage und entkoppelte Kampagnen
 
-**Planning** bündelt die bisher unter „Simulation → Orders“ erfassten Aufträge, die langfristige Kapazität und ein editierbares Wochen-Gantt. Je Anlage und Zeitraum gebuchte Stunden, verfügbare Stunden, Belegung in Prozent und fehlende Stunden ausweisen. Jede Buchung führt zu ihren Arbeitsgängen. Im Gantt einzelne Arbeitsgänge je Anlage verschieben und die Sollzeiten mit dem simulierten Verlauf vergleichen. Eine Verschiebung im Versuch lässt die fixierte Woche unberührt.
+**In der PR umgesetzt.** [M2/F2 nachspielen](BEISPIELWERK.md#m2-und-f2-getrennt-planen) · [Berechnungsregeln](ARCHITEKTUR.md#anlagenplanung-und-kühlkette-in-v16) · [Simulationstests](../../apps/web/src/app/lean-or-leave/site-builder/production-plan.test.ts) · [Browserprüfung](../../apps/web/e2e/plant-planning.spec.ts).
 
-**Abnahme mit M2 und F2.** Bei gleichen Aufträgen und Anfangsbeständen eine direkte Folge mit getrennten Kampagnen vergleichen. M2 bündelt gleichartige Chargen am Montag, F2 verarbeitet sie am Mittwoch. Für F2 reserviertes Harz steht keinem zweiten Auftrag zur Verfügung. Freigabe, Pufferplätze, Kühlkette, Auftauzeit, Outtime, Linienbindung und Transport begrenzen den Start. Bei fehlendem Platz oder abgelaufener Frist muss die Planung den Konflikt am Auftrag zeigen. CO/C je Anlage, Bestand, Gutmenge und OTIF für beide Pläne vergleichen.
-
-**Über die Woche hinaus.** Einen weiteren Versuch mit mehreren Wochen Vorlauf planen. Für die spätere Gegenprobe rund 300 Lagerplätze im Freezer ansetzen und die verfügbare Kapazität gegen die tatsächliche Belegung prüfen. Gebinde je Stellplatz, Anfangsbestand und bereits reservierte Zugänge bestimmen den freien Platz. Reservierungen und Bestände über den Wochenwechsel fortschreiben. Die Angabe ist eine Planungsannahme für das reale Werk. Die öffentliche Referenzwoche behält ihre Beispielwerte.
+- **Planung.** „Planning“ und „Simulation“ teilen sich die Aufträge der ersten Woche. Das Gantt zeigt Sollzeiten, simulierte Arbeit, Wechsel und Überschneidungen. Arbeitsgänge, Lose oder ganze Aufträge lassen sich je Anlage verschieben. Eine Versuchskopie schützt die fixierte Woche.
+- **Kapazität.** Für eine Woche oder den gesamten Zeitraum bis 52 Wochen führen gebuchte, verfügbare und fehlende Stunden je Anlage zu den Arbeitsgängen. Der Vergleich hält Auftragseingang und Anfangsbestand konstant. Er zeigt auch Wechselzeiten, Gutmenge und OTIF.
+- **Getrennte Kampagnen.** Der zweichargige M2/F2-Versuch belegt am Dienstag 2 von 300 Plätzen. Bei Verarbeitung in Woche 3 bleiben 500 kg über den Wochenwechsel zugeordnet. „Cold chain“ trennt Anfangsbestand, reservierte Zugänge und eingelagerte Gebinde. Platzmangel und Fristüberschreitungen sind am Los sichtbar. Die 300 Plätze sind eine Versuchsannahme. Die Referenzwoche behält ihre bisherigen Werte.
 
 ### V17 · Lagerlogistik, Wiedergabe und Dashboard
 

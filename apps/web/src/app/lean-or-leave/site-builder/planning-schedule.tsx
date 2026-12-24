@@ -1,0 +1,576 @@
+import { useState } from "react";
+import { ArrowRight, Clock3, Snowflake } from "lucide-react";
+import { clock, duration } from "./batch-engine";
+import { WEEK, type WeekPlan } from "./week-model";
+import type { Site } from "./model";
+import type {
+  ScheduledOperation as Operation,
+  MachineCapacity,
+} from "./week-capacity";
+import {
+  lotConstraints,
+  type PlanningReport,
+  type MoveScope,
+} from "./production-plan";
+import { SAT22, SUN22 } from "./week-calendar";
+
+type Edit = (op: Operation, at: number | undefined, scope: MoveScope) => void;
+type Props = {
+  site: Site;
+  plan: WeekPlan;
+  report: PlanningReport;
+  week: number;
+  asset: string;
+  rows: MachineCapacity[];
+  production24: boolean;
+  selection: string;
+  pick: (id: string) => void;
+  choose: (id: string) => void;
+  inspect: (id: string) => void;
+  edit: Edit;
+  cold: () => void;
+};
+const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const two = (n: number) => String(n).padStart(2, "0");
+const label = (o: Operation) => o.lotId + " · " + o.step + " · " + o.label;
+const stamp = (t?: number) => (t === undefined ? "Pending" : clock(t));
+const starts = (o: Operation) =>
+  o.actualStart === undefined
+    ? "No start"
+    : o.actualStart === o.plannedStart
+      ? "On time"
+      : duration(Math.abs(o.actualStart - o.plannedStart)) +
+        (o.actualStart > o.plannedStart ? " later" : " earlier");
+
+export function Schedule({
+  site,
+  plan,
+  report,
+  week,
+  asset,
+  rows,
+  selection,
+  pick,
+  choose,
+  inspect,
+  edit: save,
+  cold,
+  production24,
+}: Props) {
+  const [day, zoom] = useState(-1);
+  const [order, filter] = useState("");
+  const first = (week - 1) * WEEK;
+  const from = first + Math.max(0, day) * 1440;
+  const span = day < 0 ? WEEK : 1440;
+  const active = rows.filter((row) => !asset || row.asset.id === asset);
+  const visible = (op: Operation) =>
+    !order || (op.orderId === order && op.week === 1);
+  const all = active.flatMap((r) => r.operations.filter(visible));
+  const options = all.filter(
+    (op) =>
+      day < 0 ||
+      op.planned.some((s) => s.start < from + span && s.end > from) ||
+      op.actual.some((s) => s.start < from + span && s.end > from),
+  );
+  const selected =
+    options.find((o) => o.id === selection) ??
+    options.find((o) => o.booked) ??
+    options.find((o) => o.editable) ??
+    options[0];
+  const constraints = lotConstraints(report.run);
+  const conflicts = Array.from(constraints);
+  const stations = new Map(site.assets.map((a) => [a.id, a.name]));
+  const [drag, dragTo] = useState<{
+    id: string;
+    pointer: number;
+    start: number;
+    scale: number;
+    at: number;
+  }>();
+  const width = (n: number) => (n / span) * 100 + "%";
+  const stopped = first + SAT22 - from;
+  const edit: Edit = (op, at, scope) => {
+    if (day >= 0 && (at === undefined || at < from || at >= from + span))
+      zoom(-1);
+    save(op, at, scope);
+  };
+  function openLot(id: string) {
+    const op = report.operations.find((o) => o.lotId === id);
+    if (op?.week === 1) inspect(op.orderId + "-" + op.batch);
+  }
+  return (
+    <section className="pp-card pp-schedule" aria-label="Machine schedule">
+      <div className="pp-heading">
+        <h3>Week {week} · Machine schedule</h3>
+        <div className="pp-tools">
+          <select
+            aria-label="Schedule machine"
+            value={asset}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">All machines</option>
+            {rows.map((r) => (
+              <option key={r.asset.id} value={r.asset.id}>
+                {r.asset.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Schedule order"
+            value={order}
+            onChange={(e) => {
+              filter(e.target.value);
+              pick("");
+            }}
+          >
+            <option value="">All orders</option>
+            {plan.orders
+              .filter((o) => o.routeId)
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  Week 1 · {o.id}
+                </option>
+              ))}
+          </select>
+          <select
+            aria-label="Schedule zoom"
+            value={day}
+            onChange={(e) => zoom(+e.target.value)}
+          >
+            <option value={-1}>Full week</option>
+            {days.map((d, i) => (
+              <option value={i} key={d}>
+                {d} · 24 h
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="pp-legend">
+        <span>
+          <i />
+          Target
+        </span>
+        <span>
+          <i className="pp-work" />
+          Simulated
+        </span>
+        <span>
+          <i className="pp-setup" />
+          Changeover
+        </span>
+        <span>
+          <i className="pp-hit" />
+          Overlap
+        </span>
+        <span>Each day starts at 06:00</span>
+      </div>
+      <div
+        className="pp-scroll"
+        role="region"
+        aria-label="Production Gantt"
+        tabIndex={0}
+      >
+        <div
+          className="pp-gantt"
+          style={{ "--columns": day < 0 ? 7 : 6 } as React.CSSProperties}
+        >
+          <div className="pp-gantt-row pp-axis">
+            <span>Machine</span>
+            <div>
+              {(day < 0
+                ? days
+                : ["06:00", "10:00", "14:00", "18:00", "22:00", "02:00"]
+              ).map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+          </div>
+          {active.map(({ asset: a, operations, utilization }) => (
+            <div className="pp-gantt-row" key={a.id}>
+              <button title={a.name} onClick={() => choose(asset ? "" : a.id)}>
+                <b>{a.name}</b>
+                <small>
+                  {utilization === undefined
+                    ? "No hours"
+                    : Math.round(utilization) + "% booked"}
+                </small>
+              </button>
+              <div className="pp-lane">
+                {!production24 &&
+                  a.kind !== "mixer" &&
+                  a.kind !== "rewinder" &&
+                  stopped < span &&
+                  first + SUN22 > from && (
+                    <div
+                      className="pp-weekend"
+                      style={{
+                        left: width(stopped),
+                        width: width(SUN22 - SAT22),
+                      }}
+                    />
+                  )}
+                {operations.filter(visible).map((op) => {
+                  const movable = !plan.frozen && op.editable && op.week === 1;
+                  const lead =
+                    drag?.id === op.id ? drag.at - op.plannedStart : 0;
+                  const isSelected = selected?.id === op.id;
+                  return (
+                    <div
+                      key={op.id}
+                      className="pp-op"
+                      data-selected={isSelected}
+                    >
+                      {op.planned.map(
+                        (s, i) =>
+                          s.start < from + span &&
+                          s.end > from && (
+                            <button
+                              type="button"
+                              key={i}
+                              title={
+                                label(op) +
+                                " · " +
+                                stamp(op.plannedStart + lead)
+                              }
+                              aria-label={
+                                "Target " +
+                                op.assetId +
+                                " · " +
+                                label(op) +
+                                " · " +
+                                stamp(s.start)
+                              }
+                              className={
+                                "pp-block " +
+                                (op.overlap ? "pp-hit " : "") +
+                                (op.estimated && !op.booked
+                                  ? "pp-estimate"
+                                  : "")
+                              }
+                              data-move={movable}
+                              style={{
+                                left: width(s.start + lead - from),
+                                width: width(s.end - s.start),
+                              }}
+                              onClick={() => pick(op.id)}
+                              onPointerDown={(e) => {
+                                if (!movable || e.button !== 0) return;
+                                const el = e.currentTarget;
+                                el.setPointerCapture(e.pointerId);
+                                dragTo({
+                                  id: op.id,
+                                  pointer: e.pointerId,
+                                  start: e.clientX,
+                                  scale:
+                                    span /
+                                    el.parentElement!.getBoundingClientRect()
+                                      .width,
+                                  at: op.plannedStart,
+                                });
+                              }}
+                              onPointerMove={(e) => {
+                                if (
+                                  !drag ||
+                                  drag.pointer !== e.pointerId ||
+                                  drag.id !== op.id
+                                )
+                                  return;
+                                const diff = e.clientX - drag.start;
+                                const at =
+                                  Math.abs(diff) < 4
+                                    ? op.plannedStart
+                                    : Math.max(
+                                        0,
+                                        Math.min(
+                                          52 * WEEK - 1,
+                                          15 *
+                                            Math.round(
+                                              (op.plannedStart +
+                                                diff * drag.scale) /
+                                                15,
+                                            ),
+                                        ),
+                                      );
+                                dragTo({ ...drag, at });
+                              }}
+                              onPointerCancel={() => dragTo(undefined)}
+                              onPointerUp={(e) => {
+                                if (
+                                  !drag ||
+                                  drag.pointer !== e.pointerId ||
+                                  drag.id !== op.id
+                                )
+                                  return;
+                                dragTo(undefined);
+                                if (drag.at !== op.plannedStart)
+                                  edit(op, drag.at, "operation");
+                              }}
+                            >
+                              {(s.end - s.start) / span > 0.048 ? op.lotId : ""}
+                            </button>
+                          ),
+                      )}
+                      {op.actual.map(
+                        (s, i) =>
+                          s.start < from + span &&
+                          s.end > from && (
+                            <button
+                              className={
+                                "pp-block " +
+                                (s.kind === "work" ? "pp-work" : "pp-setup")
+                              }
+                              key={"a" + i}
+                              title={label(op) + " · " + stamp(s.start)}
+                              aria-label={
+                                "Simulated " +
+                                op.assetId +
+                                " · " +
+                                label(op) +
+                                " · " +
+                                stamp(s.start)
+                              }
+                              onClick={() => pick(op.id)}
+                              style={{
+                                left: width(s.start - from),
+                                width: width(s.end - s.start),
+                              }}
+                            />
+                          ),
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="pp-caption" aria-live="polite">
+        {drag
+          ? "Target · " + stamp(drag.at)
+          : "Select a bar or choose an operation below. Drag the upper bar to shift a target in 15-minute steps. Dashed bars are estimates."}
+      </p>
+      {selected ? (
+        <div className="pp-detail">
+          <div className="pp-heading">
+            <label>
+              Operation · {options.length}
+              <select
+                aria-label="Schedule operation"
+                value={selected.id}
+                onChange={(e) => pick(e.target.value)}
+              >
+                {options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {stations.get(o.assetId)} · {label(o)}
+                    {o.booked ? " · Planned" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="pp-tools">
+              {selected.week === 1 && selected.editable && (
+                <button
+                  className="pp-link"
+                  onClick={() => openLot(selected.lotId)}
+                >
+                  Trace week 1 lot <ArrowRight size={14} />
+                </button>
+              )}
+              <button className="pp-link" onClick={cold}>
+                <Snowflake size={14} />
+                Check stock
+              </button>
+            </div>
+          </div>
+          <div className="pp-facts">
+            <div>
+              <small>
+                {selected.booked
+                  ? "Planned"
+                  : selected.estimated
+                    ? "Recipe estimate"
+                    : "Direct sequence"}
+              </small>
+              <b>
+                {clock(selected.plannedStart)} – {clock(selected.plannedEnd)}
+              </b>
+            </div>
+            <div>
+              <small>Simulated · {starts(selected)}</small>
+              <b>
+                {stamp(selected.actualStart)}
+                {selected.actualStart !== undefined
+                  ? " – " +
+                    (selected.complete
+                      ? stamp(selected.actualEnd)
+                      : "Unfinished")
+                  : ""}
+              </b>
+            </div>
+            <div>
+              <small>Run time / CO/C</small>
+              <b>
+                {selected.actualStart === undefined
+                  ? "–"
+                  : duration(selected.work) + " / " + duration(selected.setup)}
+              </b>
+            </div>
+          </div>
+          {selected.overlap && (
+            <p className="pp-note">
+              Another operation is planned on this machine at the same time. The
+              simulation queues the work.
+            </p>
+          )}
+          {constraints.get(selected.lotId) && (
+            <p className="pp-note">
+              {Array.from(constraints.get(selected.lotId)!).join(" · ")}
+            </p>
+          )}
+          {!selected.complete && (
+            <p className="pp-caption">
+              {report.run.lots.find((l) => l.id === selected.lotId)?.reason}
+            </p>
+          )}
+          {!plan.frozen &&
+            (selected.editable && selected.week === 1 ? (
+              <EditStart
+                key={selected.id + "-" + selected.plannedStart}
+                op={selected}
+                edit={edit}
+              />
+            ) : (
+              <p className="pp-caption">
+                {selected.editable
+                  ? "A backlog order follows the selected demand scenario. Assign the order in week 1 to edit its starts."
+                  : "This run is scheduled by the model."}
+              </p>
+            ))}
+        </div>
+      ) : (
+        <p className="pp-caption">
+          No operations in this selection. Change the order, machine or time
+          range.
+        </p>
+      )}
+      {!!conflicts.length && (
+        <details className="pp-conflicts">
+          <summary>
+            {conflicts.length} lots with a hold, expiry or storage wait
+          </summary>
+          {conflicts.map(([id, reasons]) => (
+            <div key={id}>
+              <b>{id}</b> · {Array.from(reasons).join(" · ")}
+              {report.operations.some(
+                (op) => op.lotId === id && op.week === 1 && op.editable,
+              ) && (
+                <button className="pp-link" onClick={() => openLot(id)}>
+                  Trace lot →
+                </button>
+              )}
+            </div>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
+function EditStart({ op, edit }: { op: Operation; edit: Edit }) {
+  const offset = (op.plannedStart % WEEK) + 360;
+  const [week, choose] = useState(1 + Math.floor(op.plannedStart / WEEK));
+  const [day, setDay] = useState(Math.floor(offset / 1440));
+  const [time, setTime] = useState(
+    two(Math.floor(offset / 60) % 24) + ":" + two(offset % 60),
+  );
+  const [scope, group] = useState<MoveScope>("operation");
+  const [hours, minutes] = time.split(":").map(Number);
+  const at = day * 1440 + hours * 60 + minutes - 360;
+  const valid = Number.isInteger(at) && at >= 0 && at < WEEK;
+  return (
+    <form
+      className="pp-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) edit(op, (week - 1) * WEEK + at, scope);
+      }}
+    >
+      <label>
+        Move
+        <select
+          aria-label="Move scope"
+          value={scope}
+          onChange={(e) => group(e.target.value as MoveScope)}
+        >
+          <option value="operation">One operation</option>
+          <option value="lot">Lot on {op.assetId}</option>
+          <option value="order">Order on {op.assetId}</option>
+        </select>
+      </label>
+      <label>
+        Week
+        <select
+          aria-label="Target week"
+          value={week}
+          onChange={(e) => choose(+e.target.value)}
+        >
+          {Array.from({ length: 52 }, (_, i) => (
+            <option value={i + 1} key={i}>
+              {i + 1}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Day
+        <select
+          aria-label="Target day"
+          value={day}
+          onChange={(e) => setDay(+e.target.value)}
+        >
+          {[...days, "Next Mon"].map((d, i) => (
+            <option key={i} value={i}>
+              {d}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Earliest start
+        <input
+          aria-label="Earliest start"
+          type="time"
+          required
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+        />
+      </label>
+      <button className="pp-button pp-cta" disabled={!valid}>
+        <Clock3 size={14} />
+        Set start
+      </button>
+      {(op.booked || scope !== "operation") && (
+        <button
+          type="button"
+          className="pp-link"
+          onClick={() => edit(op, undefined, scope)}
+        >
+          Restore direct
+        </button>
+      )}
+      {!valid && (
+        <span role="alert">
+          Choose a time from Monday 06:00 through the following Monday 05:59.
+        </span>
+      )}
+      {scope !== "operation" && (
+        <span className="pp-caption">
+          The first operation in this group takes the selected time. The rest
+          follow in sequence on the same machine.
+        </span>
+      )}
+    </form>
+  );
+}

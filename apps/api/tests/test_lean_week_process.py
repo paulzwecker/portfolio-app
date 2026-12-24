@@ -1,5 +1,6 @@
 """Published process orders preserve shared receiving and expose no draft results."""
 
+import json
 from typing import Any
 
 import pytest
@@ -117,3 +118,122 @@ def test_delivery_is_exclusive_and_additional_checks_need_a_first_check() -> Non
         project_orders(extra)
     with pytest.raises(ValueError):
         project_orders({"process": first, **extra})
+
+
+def booked_site(*, sale: bool = False) -> dict[str, Any]:
+    # Keep these keys consistent with batch-routes.ts and week-routes.ts.
+    path: list[str | None] = ["A", "mix", None, "pickup", "freeze", "dispatch"]
+    route = ["sale", json.dumps(path)]
+    if not sale:
+        path[2] = "upper"
+        path.append("feed")
+        upper = json.dumps(path)
+        path[2] = "lower"
+        route = [upper, json.dumps(path), "impregnate", "T1", "cut", "S1", "roll"]
+    order = {
+        "id": "A01",
+        "routeId": json.dumps(route),
+        "batches": 2,
+        "bookings": [
+            {"batch": 1, "step": "mix", "assetId": "M2", "at": 0},
+            {"batch": 2, "step": "mix", "assetId": "M2", "at": 520},
+        ],
+    }
+    return {
+        "site": {
+            "assets": [
+                {"id": "M2", "kind": "mixer"},
+                {"id": "F1", "kind": "film"},
+                {"id": "F2", "kind": "film"},
+                {"id": "T1", "kind": "tape"},
+                {"id": "S1", "kind": "slitter"},
+                {"id": "Z", "kind": "freezer", "capacity": 24},
+            ],
+            "products": [
+                {
+                    "id": "A",
+                    "flows": [
+                        {"id": "pickup", "from": {"assetId": "M2"}},
+                        {"id": "feed", "to": {"assetId": "F2"}},
+                    ],
+                }
+            ],
+        },
+        "study": {
+            "plan": {"orders": [order], "frozen": True},
+            "options": {"freezerSlots": 300, "freezerOpening": 294},
+        },
+    }
+
+
+def test_project_planned_starts_and_freezer_opening_without_private_fields() -> None:
+    doc = booked_site()
+    bookings = doc["study"]["plan"]["orders"][0]["bookings"]
+    bookings.extend(
+        [
+            {"batch": 2, "step": "O1", "assetId": "F2", "at": 2880},
+            {"batch": 2, "step": "U1", "assetId": "F2", "at": 3120},
+            {"batch": 2, "step": "T1", "assetId": "T1", "at": 2 * 10080},
+            {"batch": 2, "step": "T1.2-S", "assetId": "S1", "at": 52 * 10080 - 1},
+        ]
+    )
+    bookings[-1]["assignee"] = "private"
+    bookings[0]["trace"] = {"notes": "private"}
+    snapshot = public_twin(doc)
+    assert "private" not in str(snapshot)
+    assert snapshot["study"]["options"] == {"freezerSlots": 300, "freezerOpening": 294}
+    assert snapshot["study"]["plan"]["orders"][0]["bookings"] == [
+        {k: b[k] for k in ("batch", "step", "assetId", "at")} for b in bookings
+    ]
+    assert public_twin(snapshot) == snapshot
+    assert "private" in str(doc)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"batch": True},
+        {"batch": 3},
+        {"batch": 0},
+        {"at": False},
+        {"at": -1},
+        {"at": 52 * 10080},
+        {"at": 0.1},
+        {"at": "private"},
+        {"assetId": "gone"},
+        {"step": "O1", "assetId": "F1"},
+        {"step": "O161", "assetId": "F2"},
+        {"step": "T1.1-S", "assetId": "T1"},
+        {"step": "private"},
+        {"step": "T01"},
+        {"step": "T1.1", "assetId": "T1"},
+        {"step": "mix\n"},
+        {"step": "mix", "batch": 2},
+    ],
+)
+def test_reject_stale_duplicate_or_malformed_bookings(change: dict[str, Any]) -> None:
+    doc = booked_site()
+    doc["study"]["plan"]["orders"][0]["bookings"][0].update(change)
+    with pytest.raises(ValueError):
+        public_twin(doc)
+
+
+def test_only_mixer_starts_on_direct_resin_sale() -> None:
+    doc = booked_site(sale=True)
+    assert public_twin(doc) == doc
+    order = doc["study"]["plan"]["orders"][0]
+    order["bookings"].append({"batch": 1, "step": "O1", "assetId": "F2", "at": 3000})
+    with pytest.raises(ValueError):
+        public_twin(doc)
+    order["bookings"].pop()
+    order["routeId"] = "private"
+    with pytest.raises(ValueError):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize("opening", ["private", True, 1.5, -1, 301, 1_000_001])
+def test_reject_invalid_freezer_opening(opening: Any) -> None:
+    doc = booked_site()
+    doc["study"]["options"]["freezerOpening"] = opening
+    with pytest.raises(ValueError):
+        public_twin(doc)

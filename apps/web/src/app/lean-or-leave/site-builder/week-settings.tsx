@@ -21,8 +21,10 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
   const { routes, sales } = useMemo(() => weekRoutes(site), [site]);
   const first = routes[0]?.upper;
   const freezer = first?.freezer ?? sales[0]?.upper.freezer;
-  const capacityOverride =
-    o.freezerSlots !== undefined || o.thawSlots !== undefined;
+  const storageOverride =
+    o.freezerSlots !== undefined ||
+    o.thawSlots !== undefined ||
+    o.freezerOpening !== undefined;
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
   function toggle(
     label: string,
@@ -156,12 +158,28 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
                 ? " Direct sales use shipping slots on the plant map and require no thawing slots."
                 : " Capacity changes apply to all routes."}
             </p>
-            {capacityOverride && (
+            <Field
+              label="Occupied freezer slots at start"
+              integer
+              min={0}
+              max={1_000_000}
+              value={o.freezerOpening ?? 0}
+              save={(freezerOpening) => set({ freezerOpening })}
+            />
+            <p>
+              Opening stock reserves these additional slots in each freezer for
+              the whole run. Restoring plant values clears this stock.
+            </p>
+            {storageOverride && (
               <button
                 type="button"
                 className="wsetting-clear"
                 onClick={() =>
-                  set({ freezerSlots: undefined, thawSlots: undefined })
+                  set({
+                    freezerSlots: undefined,
+                    thawSlots: undefined,
+                    freezerOpening: undefined,
+                  })
                 }
               >
                 Use slots from plant map

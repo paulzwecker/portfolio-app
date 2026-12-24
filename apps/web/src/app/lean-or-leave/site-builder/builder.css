@@ -1090,3 +1090,36 @@
     padding-top: 12px;
   }
 }
+@media (min-width: 1121px) and (max-width: 1490px) {
+  .sb-header nav button {
+    padding-inline: 7px;
+    font-size: 13px;
+    gap: 5px;
+  }
+}
+@media (min-width: 721px) and (max-width: 850px) {
+  .sb-header nav button {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .sb-header .sb-identity h1 {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  .sb-header nav {
+    gap: 0;
+  }
+  .sb-header nav button {
+    font-size: clamp(9px, 2.4vw, 11px);
+    padding-inline: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .sb-header nav button:has(.sb-short) span:first-of-type {
+    display: none;
+  }
+  .sb-header nav button .sb-short {
+    display: inline;
+  }
+}

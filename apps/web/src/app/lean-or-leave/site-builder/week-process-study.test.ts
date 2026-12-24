@@ -197,6 +197,17 @@ describe("Weekly model bindings", () => {
     expect(
       validPlan({
         ...plan,
+        orders: [
+          {
+            ...delivery,
+            bookings: [{ batch: 1, step: "mix", assetId: "M1", at: 0 }],
+          },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      validPlan({
+        ...plan,
         orders: [{ ...delivery, additionalProcesses: [next] }],
       }),
     ).toBe(false);

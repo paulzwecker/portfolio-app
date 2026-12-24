@@ -70,6 +70,25 @@ Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe
 
 **OEE-Schätzung** je Linie ergibt sich aus der freigegebenen Bahnlänge je Produkt geteilt durch dessen Rezepttempo. Die Summe dieser Idealzeiten wird durch 8.640 geplante Minuten geteilt. Auf F2 zählen beide Filmseiten mit zusammen 68.000 m und 3.727,3 Idealminuten (43,1 %). Auf T2 zählen 34.000 m einmal je Masterrolle mit 3.277,3 Idealminuten (37,9 %). Die Freigabe dient als Näherung für Qualität. Bei 24/7 steigt der Nenner auf 10.080 Minuten.
 
+### M2 und F2 getrennt planen
+
+1. Im unveränderten Beispielwerk **Planning → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.
+2. Unter **Schedule** die Anlage **F2** wählen. Oben steht die Sollbelegung, darunter der simulierte Verlauf. Unter **Capacity** die Wechselzeiten vergleichen und über die Anlagenzeile zurück zu den Arbeitsgängen springen. Der erste F2-Start verschiebt sich von Dienstag 10:45 auf Mittwoch 06:00. Die zweite Charge startet auf F2 um 12:34, 22 Minuten nach ihrer Sollzeit.
+3. Unter **Cold chain** am Dienstag um 06:00 die Lose aufklappen. Zwei Kisten mit 500 kg insgesamt sind eingelagert, 298 Plätze sind frei. Die Outtime pausiert. Am Montag um 14:00 ist der erste Platz bereits reserviert, die erste Kiste aber noch unterwegs. Für den Engpasstest 300 Plätze als **Opening stock** eintragen und **Apply storage** drücken. Beide Lose melden fehlenden Platz. Anschließend den Anfangsbestand auf 0 zurücksetzen.
+4. Unter **Schedule** bei F2 den ersten Vorgang wählen. **Move → Order on F2**, **Week → 3**, Mittwoch 06:00 und **Set start** wählen. Über **View → Week 2** in **Cold chain** die 500 kg prüfen. Der Liefertermin bleibt in Woche 1. **Leave experiment** führt zum ursprünglichen Auftragsbuch zurück.
+
+| Ergebnis im Beispiel                                | Direkte Folge | F2 am Mittwoch | F2 am Mittwoch in Woche 3 |
+| --------------------------------------------------- | ------------: | -------------: | ------------------------: |
+| Freigegebene Fläche bis zum jeweiligen Versuchsende |      6.000 m² |       6.000 m² |                  6.000 m² |
+| Pünktlich und vollständig                           |           1/1 |            1/1 |                       0/1 |
+| Wechsel und Reinigung gesamt                        |       172 min |        172 min |                   172 min |
+| Davon F2                                            |       142 min |        142 min |                   142 min |
+| Maximal reservierte Freezer-Plätze                  |             1 |              2 |                         2 |
+| Reservierungsdauer aller Plätze                     |           2 h |    39 h 02 min |              711 h 02 min |
+| Eingelagerte Harzmenge über die Zeit                |        0 kg·h |  9.258,33 kg·h |           177.258,33 kg·h |
+
+Bei direkter Folge ist die sofortige Auslagerung im Beispiel zulässig. Die zwei Stunden Reservierung entstehen vor dem Eintreffen der Kisten. In diesem Auftrag bleiben Reihenfolge und Wechsel gleich. Die spätere Verarbeitung kostet Lagerzeit und bringt keinen Rüstvorteil. Die Werte hängen von Rezepten, Schichtregeln und Anfangsbestand im gewählten Werk ab.
+
 ### Kapazitätsbedarf im Folgejahr
 
 Der Plan wiederholt den Basisbedarf 52-mal. Jede Woche kommen auf M2 sechs Lose H2-A Carbon und ein Los H3-A Carbon hinzu. Je Harz zusammengefasst ergeben vier H1-, zehn H2- und sechs H3-Chargen pro Woche jährlich 531.440 Rezeptminuten. Die gerichteten Wechsel einschließlich der Wochenübergänge kosten weitere 24.335 Minuten. Bei 52 × 168 Stunden verfügbarer Zeit braucht M2 **106,0 %** der Kapazität. Es fehlen 526,9 Stunden. M2 hat den höchsten Bedarf relativ zur verfügbaren Zeit.

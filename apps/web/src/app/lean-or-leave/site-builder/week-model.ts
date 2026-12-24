@@ -79,7 +79,16 @@ export type ProcessBinding = {
   seed?: number;
   deliveryId?: string;
 };
+// Earliest setup time, in minutes from the order week's Monday 06:00.
+// The operation stays on the approved route even if that route is edited.
+export type OperationBooking = {
+  batch: number;
+  step: string;
+  assetId: string;
+  at: number;
+};
 export type WeekOrder = {
+  bookings?: OperationBooking[];
   process?: ProcessBinding;
   additionalProcesses?: ProcessBinding[];
   id: string;
@@ -132,6 +141,7 @@ export type WeekOptions = {
   labMinutes: number;
   coldMinutes: number;
   freezerSlots?: number;
+  freezerOpening?: number;
   thawSlots?: number;
   crewBonus: number;
   fasterAsset?: string;
@@ -152,6 +162,8 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  // A planned wait reserves no staff or machine time.
+  plannedAt?: number;
   processStage?: ProcessStage;
   processOwner?: FlowOwner;
   service?: "lab" | "logistics";
@@ -232,6 +244,7 @@ export type WeekLot = {
   reason: string;
 };
 export type WeekResult = {
+  loadedTrips?: number;
   paperChanges?: number;
   remainders?: import("./material-balance").Remainder[];
   support?: import("./support-runtime").SupportSummary;
@@ -244,6 +257,7 @@ export type WeekResult = {
   onTime: number;
   totalOrders: number;
   capacity: Record<string, number>;
+  opening?: Record<string, number>;
   issues: string[];
   setup: number;
   peak: Record<string, number>;

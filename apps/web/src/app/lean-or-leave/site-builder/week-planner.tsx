@@ -25,6 +25,7 @@ import {
   TOLERANCE,
 } from "./commitment";
 import { qty } from "./packaging";
+import { pruneBookings } from "./week-bookings";
 import {
   MAX_BATCHES,
   WEEK,
@@ -286,6 +287,7 @@ function OrderDetails({
     if (next)
       update({
         routeId: next.id,
+        bookings: undefined,
         filmM: undefined,
         tapeM: undefined,
         target: undefined,
@@ -388,6 +390,23 @@ function OrderDetails({
           />
         </div>
         {route && <OrderSizing route={route} order={order} update={update} />}
+        {!!order.bookings?.length && (
+          <div className="wplan-actions">
+            <p>
+              {order.bookings.length} planned{" "}
+              {order.bookings.length === 1 ? "start" : "starts"} · Changing the
+              product clears all starts. Route and quantity changes keep
+              matching operations.
+            </p>
+            <button
+              type="button"
+              className="wplan-link"
+              onClick={() => update({ bookings: undefined })}
+            >
+              Clear planned starts
+            </button>
+          </div>
+        )}
         <OrderChecks
           key={order.routeId}
           {...{ site, plan, order, routes, update }}
@@ -772,13 +791,22 @@ export function WeekPlanner({
                   order={order}
                   frozen={plan.frozen}
                   max={MAX_BATCHES - batches + order.batches}
-                  update={(patch) =>
-                    save(
-                      orders.map((o) =>
-                        o.id === order.id ? { ...o, ...patch } : o,
-                      ),
+                  update={(patch) => {
+                    let next = { ...order, ...patch };
+                    if (
+                      next.bookings?.length &&
+                      (next.routeId !== order.routeId ||
+                        next.batches !== order.batches ||
+                        next.filmM !== order.filmM ||
+                        next.tapeM !== order.tapeM ||
+                        next.target !== order.target)
                     )
-                  }
+                      next = pruneBookings(
+                        next,
+                        routes.find((r) => r.id === next.routeId),
+                      );
+                    save(orders.map((o) => (o.id === order.id ? next : o)));
+                  }}
                   remove={
                     orders.length > 1
                       ? () => {

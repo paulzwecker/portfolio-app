@@ -28,6 +28,7 @@ import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { WeekMap } from "./week-map";
 import { WeekPlanner } from "./week-planner";
+import { ProductionPlanning } from "./production-planning";
 import { processIssues } from "./week-process";
 import {
   TimingTrace,
@@ -52,6 +53,8 @@ import {
   type ProjectDocument,
 } from "./project-model";
 type Props = {
+  planning?: boolean;
+  openSimulation?: () => void;
   mode: "week" | "batch" | "baseline" | "process";
   onMode: (mode: Props["mode"]) => void;
   trial?: ProcessTrial;
@@ -108,6 +111,8 @@ const measure = (run: WeekResult) =>
 const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 
 export function WeekDashboard({
+  planning,
+  openSimulation,
   mode,
   onMode,
   trial,
@@ -127,17 +132,24 @@ export function WeekDashboard({
     seed: number;
   }>();
   const [source, choose] = useState("site");
+  const [copy, setCopy] = useState<{
+    origin: string;
+    site: Site;
+    demo: boolean;
+  }>();
+  const [selectedLot, viewLot] = useState<string>();
   const [imported, setImported] = useState<WeekStudy>();
   const [revision, update] = useState(0);
   const [error, warn] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const current = useMemo(() => {
+    if (source === "schedule" && copy) return copy.site;
     if (source === "example") return withExampleSources(campusSite());
     if (source === "reference") return withExampleSources(weekExample());
     if (source === "v7" && preview) return preview.site;
     if (source === "import" && imported) return imported.site;
     return site;
-  }, [source, imported, site, preview]);
+  }, [source, imported, site, preview, copy]);
   const { routes, issues } = useMemo(() => planningRoutes(current), [current]);
   const [tab, go] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
@@ -158,7 +170,28 @@ export function WeekDashboard({
     () => preset?.plan ?? weekPlan(routes),
     [preset?.plan, routes],
   );
-  const options = preset?.options ?? presets(current)[0].options;
+  const options = useMemo(
+    () => preset?.options ?? presets(current)[0].options,
+    [preset, current],
+  );
+  function trySchedule(trial: WeekStudy, demo = false) {
+    setCopy({
+      origin: source === "schedule" ? (copy?.origin ?? "site") : source,
+      site: trial.site,
+      demo,
+    });
+    save((prev) => ({
+      ...prev,
+      schedule: {
+        plan: { ...trial.plan, frozen: false },
+        options: trial.options,
+        own: trial.options,
+      },
+    }));
+    choose("schedule");
+    update((n) => n + 1);
+    navigate(0);
+  }
   function set(plan: WeekPlan, options: WeekOptions) {
     if (source === "site") onStudy?.({ plan, options });
     save((prev) => ({
@@ -213,7 +246,7 @@ export function WeekDashboard({
       );
     }
   }
-  const comparison = tab === 4 && current.recipeVersion === 6;
+  const comparison = !planning && tab === 4 && current.recipeVersion === 6;
   const stale = source === "site" && study && !routesAvailable(site, study);
   function explore(trial: WeekStudy, modelId?: string, seed = 1) {
     setPreview(trial);
@@ -294,24 +327,32 @@ export function WeekDashboard({
         <header className="ww-head">
           <div>
             <small>
-              {comparison
-                ? "Simulation · 1 or 52 weeks"
-                : "Simulation · 21 shifts"}
+              {planning
+                ? "Planning · " + current.name
+                : comparison
+                  ? "Simulation · 1 or 52 weeks"
+                  : "Simulation · 21 shifts"}
             </small>
             <h2>
-              {comparison
-                ? "Compare scenarios"
-                : source === "v7"
-                  ? "Experiment copy"
-                  : "Production week"}
+              {planning
+                ? "Production plan"
+                : comparison
+                  ? "Compare scenarios"
+                  : source === "v7"
+                    ? "Experiment copy"
+                    : "Production week"}
             </h2>
           </div>
           <div className="ww-tools">
-            <button onClick={() => onMode("baseline")}>Baseline</button>
-            {source === "v7" && (
+            {!planning && (
+              <button onClick={() => onMode("baseline")}>Baseline</button>
+            )}
+            {(source === "v7" || source === "schedule") && (
               <button
                 onClick={() => {
-                  choose("site");
+                  choose(
+                    source === "schedule" ? (copy?.origin ?? "site") : "site",
+                  );
                   navigate(0);
                 }}
               >
@@ -331,6 +372,9 @@ export function WeekDashboard({
                 >
                   {preview && (
                     <option value="v7">The Plant · Experiment copy</option>
+                  )}
+                  {copy && (
+                    <option value="schedule">Planning · Experiment copy</option>
                   )}
                   <option value="site">My plant · {site.name}</option>
                   <option value="example">Prepreg campus · Example week</option>
@@ -368,83 +412,89 @@ export function WeekDashboard({
                 </button>
               </>
             )}
-            {source === "site" && (
+            {!planning && source === "site" && (
               <button onClick={() => onMode("process")}>
                 <ChartNoAxesCombined size={16} /> Bottleneck analysis
               </button>
             )}
-            <button onClick={() => onMode("batch")}>
-              Single batch <ArrowRight size={14} />
-            </button>
+            {!planning && (
+              <button onClick={() => onMode("batch")}>
+                Single batch <ArrowRight size={14} />
+              </button>
+            )}
           </div>
         </header>
-        {source === "v7" && (
+        {(source === "v7" || source === "schedule") && (
           <p className="ww-notes">
             This experiment is temporary. Changes here leave the plant’s
             production week untouched.
           </p>
         )}
-        <details className="ww-notes">
-          <summary>
-            <Info size={14} />{" "}
-            {source === "example" ? "Two-line example" : "Weekly model"} ·
-            Assumptions and storage
-          </summary>
-          <p>
-            {comparison
-              ? "A week runs from Monday at 06:00 to the next Monday at 06:00. In a full-year run, work in progress, materials and open orders carry over from week to week."
-              : "Monday at 06:00 to the next Monday at 06:00. The map shows simulated time. The figures cover the entire week."}{" "}
-            The week starts with no lots in progress.{" "}
-            {visitor
-              ? "Use the presets to compare production, lab and logistics coverage."
-              : "My plant uses the draft in the builder. Example weeks have their own routes and recipes."}
-          </p>
-          <p>
-            Both films in a pair use resin from the same lot. Paper, cores and
-            fibres are in stock.{" "}
-            {current.recipeVersion === 6 &&
-              "When plant services are active, receiving, oven time, transport and creeling can delay the start."}{" "}
-            The tape line needs both films released. The tape recipe sets the
-            number, length and width of master rolls per reference run. The
-            slitting bill of materials must match this length. Older recipes use
-            the length in the slitting bill of materials and a usable width of 1
-            m. The area calculation does not deduct edge trim.
-          </p>
-          <p>
-            Shifts change every eight hours. At lot changes, matrix changeover
-            times add to the recipe phases. Pickups and retrievals share
-            vehicles and follow the logistics shift. Rolls and samples have
-            fixed transport times in the main process. Each lot reserves its
-            entire loading area before transport. Leftover resin leaves the
-            thawing area after the final withdrawal.
-          </p>
-          <p>
-            Standard checks always release the lot. A process added in Orders
-            must reach its selected release step. A standalone delivery
-            contributes to order completion and uses plant resources without
-            producing slit tapes or resin. This model excludes random breakdowns
-            and maintenance.{" "}
-            {current.recipeVersion === 6 &&
-              "Rewinding stock can occupy staff, vehicles and labs. It adds no released area."}{" "}
-            If a lot expires, previously released slit tapes stay released.
-            Check the assumed times against plant data.
-          </p>
-          {routes.some((r) => "shipping" in r) && (
+        {!planning && (
+          <details className="ww-notes">
+            <summary>
+              <Info size={14} />{" "}
+              {source === "example" ? "Two-line example" : "Weekly model"} ·
+              Assumptions and storage
+            </summary>
             <p>
-              Direct sales use mixers, the lab, the freezer and logistics. Resin
-              goes straight from the freezer to shipping without thawing. The
-              model tracks resin in kg separately from slit tape area.
+              {comparison
+                ? "A week runs from Monday at 06:00 to the next Monday at 06:00. In a full-year run, work in progress, materials and open orders carry over from week to week."
+                : "Monday at 06:00 to the next Monday at 06:00. The map shows simulated time. The figures cover the entire week."}{" "}
+              The run starts with no lots in progress. Opening freezer stock
+              stays reserved throughout.{" "}
+              {visitor
+                ? "Use the presets to compare production, lab and logistics coverage."
+                : "My plant uses the draft in the builder. Example weeks have their own routes and recipes."}
             </p>
-          )}
-          {!visitor && (
             <p>
-              An experiment file includes the plant model, free text,
-              pseudonymised shift data, the plan and the selected scenario.
-              Review the file before sharing it. Importing a file or running a
-              simulation leaves the plant in the builder unchanged.
+              Both films in a pair use resin from the same lot. Paper, cores and
+              fibres are in stock.{" "}
+              {current.recipeVersion === 6 &&
+                "When plant services are active, receiving, oven time, transport and creeling can delay the start."}{" "}
+              The tape line needs both films released. The tape recipe sets the
+              number, length and width of master rolls per reference run. The
+              slitting bill of materials must match this length. Older recipes
+              use the length in the slitting bill of materials and a usable
+              width of 1 m. The area calculation does not deduct edge trim.
             </p>
-          )}
-        </details>
+            <p>
+              Shifts change every eight hours. At lot changes, matrix changeover
+              times add to the recipe phases. Pickups and retrievals share
+              vehicles and follow the logistics shift. Rolls and samples have
+              fixed transport times in the main process. Each lot reserves its
+              entire loading area before transport. Leftover resin leaves the
+              thawing area after the final withdrawal.
+            </p>
+            <p>
+              Standard checks always release the lot. A process added in Orders
+              must reach its selected release step. A standalone delivery
+              contributes to order completion and uses plant resources without
+              producing slit tapes or resin. This model excludes random
+              breakdowns and maintenance.{" "}
+              {current.recipeVersion === 6 &&
+                "Rewinding stock can occupy staff, vehicles and labs. It adds no released area."}{" "}
+              If a lot expires, previously released slit tapes stay released.
+              Check the assumed times against plant data.
+            </p>
+            {routes.some((r) => "shipping" in r) && (
+              <p>
+                Direct sales use mixers, the lab, the freezer and logistics.
+                Resin goes straight from the freezer to shipping without
+                thawing. The model tracks resin in kg separately from slit tape
+                area.
+              </p>
+            )}
+            {!visitor && (
+              <p>
+                An experiment file includes the plant model, free text,
+                pseudonymised shift data, the plan and the selected scenario.
+                Review the file before sharing it. Importing a file or running a
+                simulation leaves the plant in the builder unchanged.
+              </p>
+            )}
+          </details>
+        )}
         {error && (
           <p role="alert" className="ww-alert">
             {error}
@@ -477,6 +527,23 @@ export function WeekDashboard({
               )
             )}
           </section>
+        ) : planning ? (
+          <ProductionPlanning
+            key={source + "-" + revision}
+            site={current}
+            plan={plan}
+            options={options}
+            routes={routes}
+            change={set}
+            copy={trySchedule}
+            trial={source === "schedule"}
+            demo={source === "schedule" && !!copy?.demo}
+            inspect={(id) => {
+              viewLot(id);
+              navigate(3);
+              openSimulation?.();
+            }}
+          />
         ) : routes.length || current.workflows?.length || plan.orders.length ? (
           <>
             {!visitor && onCopy && !!plan.orders.length && (
@@ -501,6 +568,7 @@ export function WeekDashboard({
             )}
             <WeekRun
               key={source + "-" + revision}
+              selectedLot={selectedLot}
               own={preset?.own}
               initialModel={source === "v7" ? deliveryModel : undefined}
               edit={source === "site" ? onEditModel : undefined}
@@ -543,6 +611,7 @@ export function WeekDashboard({
 }
 
 type RunProps = {
+  selectedLot?: string;
   initialModel?: { id: string; seed: number };
   edit?: Props["onEditModel"];
   source: string;
@@ -582,6 +651,7 @@ function WeekRun(props: RunProps) {
 }
 
 function ScheduledWeek({
+  selectedLot,
   source,
   site,
   routes,
@@ -594,10 +664,10 @@ function ScheduledWeek({
   edit,
 }: RunProps) {
   const [shift, chooseShift] = useState<ShiftSelection>();
-  const [fromReview, openTrace] = useState(false);
+  const [fromReview, openTrace] = useState(!!selectedLot);
   const [minute, seek] = useState(4 * 1440 + 45);
   const [station, locate] = useState<string>();
-  const [lotId, select] = useState("");
+  const [lotId, select] = useState(selectedLot ?? "");
   const [proposal, suggest] = useState<{
     why: string;
     previous: WeekOptions;

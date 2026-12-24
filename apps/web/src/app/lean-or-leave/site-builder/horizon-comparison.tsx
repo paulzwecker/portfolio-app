@@ -113,8 +113,17 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
 
 function Results({ result }: { result: HorizonResult }) {
   const { a, b, weeks } = result;
-  const issues = [...new Set([...a.issues, ...b.issues])];
   const [disposition, select] = useState<"kept" | "scrap">("scrap");
+  if (a.issues.length || b.issues.length)
+    return (
+      <div className="ww-alert" role="alert">
+        <strong>
+          Comparison unavailable. Check the orders and plant settings.
+        </strong>
+        {a.issues.length > 0 && <p>Baseline · {a.issues.join(" ")}</p>}
+        {b.issues.length > 0 && <p>Variant · {b.issues.join(" ")}</p>}
+      </div>
+    );
   const left = new Map(a.remainders.map((r) => [r.key, r]));
   const right = new Map(b.remainders.map((r) => [r.key, r]));
   const remainders = new Map([...left, ...right]);
@@ -146,9 +155,6 @@ function Results({ result }: { result: HorizonResult }) {
         <strong>{delta(a.area, b.area, "m²")}</strong> of released slit tapes in{" "}
         {weeks === 52 ? "52 weeks" : "one week"}
       </div>
-      {issues.length > 0 && (
-        <p className="ww-alert">{issues.slice(0, 2).join(" ")}</p>
-      )}
       <div className="ww-grid">
         <table>
           {headers}
@@ -336,7 +342,7 @@ export function HorizonComparison({
       </div>
       <p>
         {pinned
-          ? "Both runs use orders and dates from the saved baseline. The variant uses current plant settings, campaigns and process checks on matching orders."
+          ? "Both runs use orders and dates from the saved baseline. The variant uses current plant settings, campaigns, planned starts and process checks on matching orders."
           : "The baseline uses shift pattern A and the current plant map. The variant uses your selected experiment."}
       </p>
       {session && (
@@ -357,8 +363,8 @@ export function HorizonComparison({
         <p>
           Week 1 uses the selected orders. Both runs use the same backlog for
           the next 51 weeks. Future orders use standard checks. Lots and queues
-          carry over between weeks. The simulation starts empty · 364 days ·
-          Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
+          carry over between weeks. Opening stock occupies freezer slots for all
+          364 days · Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
         </p>
       )}
       {year ? <Year input={input} /> : <Week input={input} />}

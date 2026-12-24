@@ -271,7 +271,7 @@ function indexWeek(site: Site, run: WeekResult) {
     hasReturns,
   };
 }
-function activeAt(events: WeekEvent[], time: number) {
+function activeAt(events: WeekEvent[], time: number, opening = 0) {
   const active = events.filter((e) => atTime(e, time));
   const main = active.reduce<WeekEvent | undefined>(
     (best, e) =>
@@ -287,7 +287,7 @@ function activeAt(events: WeekEvent[], time: number) {
   const slots = active.reduce(
     (count, e) =>
       count + (e.kind === "storage" || e.kind === "thaw" ? (e.units ?? 0) : 0),
-    0,
+    opening,
   );
   return { main, slots, active, progress };
 }
@@ -508,7 +508,10 @@ export function WeekMap({ site, run, minute, seek, initialStation }: Props) {
   const next = times.find((point) => point > t);
   const previous = times.findLast((point) => point < t);
   const states = new Map(
-    stations.map((a) => [a.id, activeAt(events.get(a.id) ?? [], t)]),
+    stations.map((a) => [
+      a.id,
+      activeAt(events.get(a.id) ?? [], t, run.opening?.[a.id]),
+    ]),
   );
   const controls = station ? states.get(station.id) : undefined;
   const selected = controls?.main;

@@ -1,7 +1,9 @@
 import { annualPlans } from "./commitment";
+import { bookingIssues, pruneBookings } from "./week-bookings";
+import { planningRoutes } from "./week-defaults";
 import { simulatePeriod } from "./week-engine";
 import { SAT22, SUN22 } from "./week-calendar";
-import { WEEK, type WeekResult } from "./week-model";
+import { WEEK, type ProductionRoute, type WeekResult } from "./week-model";
 import { weekRoutes } from "./week-routes";
 import type { WeekStudy } from "./week-study";
 
@@ -114,22 +116,43 @@ export function compareHorizon(
   const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
   const a = summarizeHorizon(baseline, baselineRun, weeks);
   // Freeze quantities, routes and due dates from the baseline. A modeled
-  // check on that same order is a change to the process being compared.
+  // check or a planned start on the same order is a scenario change.
   const current = new Map(variant.plan.orders.map((o) => [o.id, o]));
+  let routes: ProductionRoute[] | undefined;
+  const invalidBookings: string[] = [];
   const orders = baseline.plan.orders.map((order) => {
     const alt = current.get(order.id);
+    if (!alt || alt.routeId !== order.routeId) return order;
+    const resize =
+      alt.bookings !== undefined &&
+      (alt.batches !== order.batches ||
+        alt.target !== order.target ||
+        alt.filmM !== order.filmM ||
+        alt.tapeM !== order.tapeM);
     if (
-      !alt ||
-      alt.routeId !== order.routeId ||
-      (alt.process === order.process &&
-        alt.additionalProcesses === order.additionalProcesses)
+      !resize &&
+      alt.bookings === order.bookings &&
+      alt.process === order.process &&
+      alt.additionalProcesses === order.additionalProcesses
     )
       return order;
-    return {
+    const projected = {
       ...order,
+      bookings: alt.bookings,
       process: alt.process,
       additionalProcesses: alt.additionalProcesses,
     };
+    if (!resize) return projected;
+    // Validate against the original demand before dropping starts for batches
+    // or rolls outside the pinned order. A stale assignment must stay visible.
+    routes ??= planningRoutes(variant.site).routes;
+    const route = routes.find((r) => r.id === alt.routeId);
+    const issues = bookingIssues(alt, route);
+    if (issues.length) {
+      invalidBookings.push(...issues);
+      return projected;
+    }
+    return pruneBookings(projected, route);
   });
   const identical =
     orders.every((o, i) => o === baseline.plan.orders[i]) &&
@@ -148,5 +171,7 @@ export function compareHorizon(
   }));
   const variantRun = simulatePeriod(variant.site, adjusted, variant.options);
   const b = summarizeHorizon(variant, variantRun, weeks);
+  if (invalidBookings.length)
+    b.issues = [...new Set([...invalidBookings, ...b.issues])].slice(0, 3);
   return { a, b, weeks };
 }

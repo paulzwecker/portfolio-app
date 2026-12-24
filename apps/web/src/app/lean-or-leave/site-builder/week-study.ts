@@ -11,6 +11,7 @@ import {
 } from "./week-model";
 import { planningRoutes } from "./week-defaults";
 import { processIssues } from "./week-process";
+import { bookingIssues, freezerOpening, validBookings } from "./week-bookings";
 
 export type WeekStudy = { site: Site; plan: WeekPlan; options: WeekOptions };
 export const MAX_STUDY_BYTES = 2_000_000;
@@ -93,6 +94,7 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
         order.tolerance === undefined &&
         order.filmM === undefined &&
         order.tapeM === undefined &&
+        order.bookings === undefined &&
         order.commitmentId === undefined
       );
     const stages = new Set([process.stage]);
@@ -185,6 +187,7 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
           "commitmentId",
           "process",
           "additionalProcesses",
+          "bookings",
         ],
       ) ||
       !code(order.id) ||
@@ -202,6 +205,8 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
+      (order.bookings !== undefined &&
+        !validBookings(order.bookings, order.batches)) ||
       !integer(order.release, 0, WEEK - 1) ||
       !integer(order.due, order.release + 1, WEEK)
     )
@@ -221,7 +226,7 @@ export function validOptions(o: unknown): o is WeekOptions {
     shape(
       o,
       [...flags, ...capacity, ...times, "crewBonus", "packaging", "width"],
-      [...storage, "fasterAsset", "sampleStaff"],
+      [...storage, "fasterAsset", "sampleStaff", "freezerOpening"],
     ) &&
     (o.fasterAsset === undefined || typeof o.fasterAsset === "string") &&
     (o.sampleStaff === undefined || typeof o.sampleStaff === "boolean") &&
@@ -231,12 +236,38 @@ export function validOptions(o: unknown): o is WeekOptions {
     storage.every(
       (key) => o[key] === undefined || integer(o[key], 1, 1_000_000),
     ) &&
+    (o.freezerOpening === undefined ||
+      integer(o.freezerOpening, 0, 1_000_000)) &&
     integer(o.crewBonus, 0, 30) &&
     o.width === 1 &&
     (o.packaging === "recipe" ||
       o.packaging === "drums" ||
       o.packaging === "moulds")
   );
+}
+
+// Preserve stale targets in a draft for repair. Publishing or replaying one
+// requires the actual machine, roll and storage capacity in this plant.
+export function planningIssue(
+  site: Site,
+  plan: WeekPlan,
+  options: WeekOptions,
+  routes = planningRoutes(site).routes,
+) {
+  for (const asset of site.assets)
+    if (
+      asset.kind === "freezer" &&
+      freezerOpening(asset, options) > (options.freezerSlots ?? asset.capacity)
+    )
+      return "Opening stock exceeds freezer capacity at " + asset.name + ".";
+  for (const order of plan.orders) {
+    if (!order.bookings?.length) continue;
+    const [issue] = bookingIssues(
+      order,
+      routes.find((r) => r.id === order.routeId),
+    );
+    if (issue) return issue;
+  }
 }
 
 export function parseStudy(text: string): WeekStudy {
@@ -274,7 +305,8 @@ export function parseStudy(text: string): WeekStudy {
     !site.assets.some((a) => isMachine(a) && a.id === fasterAsset)
   )
     throw new Error("Unknown equipment in the experiment settings.");
-  const available = new Set(planningRoutes(site).routes.map((r) => r.id));
+  const { routes } = planningRoutes(site);
+  const available = new Set(routes.map((r) => r.id));
   if (!validPlan(data.plan, available))
     throw new Error(
       "Check the weekly plan, due dates and approved routes. Maximum of " +
@@ -283,6 +315,8 @@ export function parseStudy(text: string): WeekStudy {
     );
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);
+  const conflict = planningIssue(site, data.plan, data.options, routes);
+  if (conflict) throw new Error("Check the weekly plan. " + conflict);
   return { site, plan: data.plan, options: data.options };
 }
 

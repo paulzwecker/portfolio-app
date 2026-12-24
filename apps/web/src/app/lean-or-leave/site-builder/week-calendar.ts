@@ -25,6 +25,7 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 type Call = () => void;
 type Task = {
   runMinutes?: number;
+  bookedAt?: number;
   lot: WeekLot;
   at: number;
   machine: Asset;
@@ -319,13 +320,38 @@ export class WeekCalendar {
     });
   }
   enqueue(task: Omit<Task, "at">) {
+    // A future booking is not a lock. Other work can use this machine
+    // meanwhile, and a late material release must still delay its start.
+    const { bookedAt, lot, machine, itemId } = task;
+    if (bookedAt !== undefined && bookedAt > this.now) {
+      const ready = this.now;
+      const label = "Planned start · " + machine.name + " · " + task.label;
+      this.at(Math.min(bookedAt, this.end), () => {
+        this.log(lot, machine.id, "wait", label, ready, lot.end ?? this.now, {
+          plannedAt: bookedAt,
+          itemId,
+        });
+        if (lot.status !== "open") return;
+        if (this.now < this.end) this.enqueue(task);
+        else lot.reason = label;
+      });
+      return;
+    }
     const q = this.queued.get(task.machine.id) ?? [];
     q.push({ ...task, at: this.now });
     this.queued.set(task.machine.id, q);
   }
   private choose(id: string, queue: Task[]) {
     const prior = this.previous.get(id);
-    queue.sort((a, b) => a.priority - b.priority || a.at - b.at);
+    // Dispatch previously booked, now executable operations in target order.
+    // Ties and unbooked operations retain the normal campaign rule.
+    queue.sort(
+      (a, b) =>
+        (a.bookedAt ?? Number.MAX_SAFE_INTEGER) -
+          (b.bookedAt ?? Number.MAX_SAFE_INTEGER) ||
+        a.priority - b.priority ||
+        a.at - b.at,
+    );
     const cap =
       this.campaigns[id] ??
       (queue[0].machine.kind === "mixer" ? this.campaign : undefined);
@@ -334,6 +360,7 @@ export class WeekCalendar {
     return (
       queue.find(
         (t) =>
+          t.bookedAt === queue[0].bookedAt &&
           t.priority === queue[0].priority &&
           (t.resin === prior.resin) === same,
       ) ?? queue[0]

@@ -20,7 +20,8 @@ import {
   usesRollingPreparation,
 } from "./week-process";
 import { weekRoutes } from "./week-routes";
-import { WeekCalendar, minutes } from "./week-calendar";
+import { WeekCalendar, minutes, SAT22, SUN22 } from "./week-calendar";
+import { bookingIssues, freezerOpening } from "./week-bookings";
 import {
   WEEK,
   MAX_BATCHES,
@@ -68,7 +69,10 @@ function materialDemand(
       : opt.packaging === "drums"
         ? drumPacking
         : mouldPacking;
-  const packed = packBatch(b.kg, b.material.quantity, size);
+  // An explicit recipe (or experiment override) defines its load units.
+  // Otherwise use the material's declared number of containers per slot.
+  const slotKg = b.material.quantity * (b.material.containersPerSlot ?? 1);
+  const packed = packBatch(b.kg, slotKg, size);
   const sale = isSale(route);
   const width = sale ? opt.width : (route.tapeRecipe.web?.widthM ?? opt.width);
   const {
@@ -84,7 +88,13 @@ function materialDemand(
     routeId: route.id,
     product: b.product.name,
     kg: b.kg,
-    packs: packed.summary,
+    packs:
+      !size && slotKg !== b.material.quantity
+        ? packed.slots +
+          " slots · up to " +
+          b.material.containersPerSlot +
+          " containers each"
+        : packed.summary,
     units: [],
     items: [],
     area: 0,
@@ -112,7 +122,7 @@ function materialDemand(
     const perSlot =
       size?.kind === "drums"
         ? size.kgPerDrum * size.drumsPerPallet
-        : (size?.kgPerBox ?? b.material.quantity);
+        : (size?.kgPerBox ?? slotKg);
     lot.units = Array.from({ length: packed.slots }, (_, i) => ({
       id: id + "-LE" + (i + 1),
       slots: 1,
@@ -122,6 +132,37 @@ function materialDemand(
     lot.plannedArea = pairs * rolls * length * width;
   }
   return { index, pairOffset, lot, order, route, pairs, rolls, length, width };
+}
+
+// Work backwards from the first film setup through thawing and the final
+// delivery. This is the earliest request we make for the thawing area.
+// Actual transport still uses the shared vehicles and their opening hours.
+function requestThaw(
+  route: WeekRoute,
+  options: WeekOptions,
+  slots: number,
+  target: number,
+) {
+  const b = route.upper;
+  const waves = Math.ceil(slots / (options.vehicleSlots * options.vehicles));
+  const travel =
+    waves * minutes(b.outboundMinutes) +
+    (waves - 1) * minutes(options.returnMinutes);
+  let arrival =
+    target -
+    minutes(b.feed) -
+    minutes((b.material.thaw + b.material.warm) * 60);
+  if (!options.logistics24)
+    for (
+      let week = Math.floor(arrival / WEEK) * WEEK;
+      week >= 0;
+      week -= WEEK
+    ) {
+      if (arrival <= week + SAT22) continue;
+      if (arrival - travel >= week + SUN22) break;
+      arrival -= Math.min(arrival, week + SUN22) - (week + SAT22);
+    }
+  return Math.max(0, arrival - travel);
 }
 
 // Deterministic event calendar. Full-lot reservations avoid circular waits
@@ -178,6 +219,39 @@ export function simulatePeriod(
   };
   const { routes, sales } = weekRoutes(site);
   const choices = [...routes, ...sales];
+  for (const order of plan.orders) {
+    if (order.bookings !== undefined)
+      result.issues.push(
+        ...bookingIssues(
+          order,
+          choices.find((r) => r.id === order.routeId),
+        ),
+      );
+  }
+  if (
+    [options.freezerSlots, options.thawSlots].some(
+      (x) =>
+        x !== undefined && (!Number.isInteger(x) || x < 1 || x > 1_000_000),
+    ) ||
+    (options.freezerOpening !== undefined &&
+      (!Number.isInteger(options.freezerOpening) ||
+        options.freezerOpening < 0 ||
+        options.freezerOpening > 1_000_000))
+  ) {
+    result.issues.push("Check storage capacities and opening freezer stock.");
+    return result;
+  }
+  for (const asset of site.assets) {
+    const opening = freezerOpening(asset, options);
+    if (!opening) continue;
+    const capacity = options.freezerSlots ?? asset.capacity;
+    if (opening > capacity)
+      result.issues.push(asset.name + " · Opening stock exceeds capacity.");
+    (result.opening ??= Object.create(null))[asset.id] = opening;
+    result.capacity[asset.id] = capacity;
+    result.peak[asset.id] = opening;
+  }
+  if (result.issues.length) return result;
   const scheduleModels = compileProcesses(site, plan, choices);
   if (scheduleModels.issues.length) {
     result.issues.push(...scheduleModels.issues);
@@ -205,6 +279,7 @@ export function simulatePeriod(
   >();
   const free = (asset: Asset) =>
     result.capacity[asset.id] -
+    (result.opening?.[asset.id] ?? 0) -
     held
       .filter((h) => h.asset === asset)
       .reduce((n, h) => n + h.lot.units.length, 0);
@@ -315,7 +390,7 @@ export function simulatePeriod(
       result.plannedSaleKg += lot.plannedSaleKg ?? 0;
       if (lot.status === "blocked") continue;
       const small = [b.freezer, destination].find(
-        (a) => lot.units.length > result.capacity[a.id],
+        (a) => lot.units.length > free(a),
       );
       const full = b.outbound.capacity <= (b.outbound.place?.occupied ?? 0);
       const checks = [
@@ -350,7 +425,13 @@ export function simulatePeriod(
       if (small || full || missingLab || insufficient) {
         lot.status = "blocked";
         lot.reason = small
-          ? small.name + " needs " + lot.units.length + " slots for this lot."
+          ? small.name +
+            " needs " +
+            lot.units.length +
+            (lot.units.length === 1 ? " slot" : " slots") +
+            " for this lot. " +
+            free(small) +
+            " free."
           : full
             ? b.outbound.name + " is full."
             : missingLab
@@ -447,6 +528,21 @@ export function simulatePeriod(
     const destination = isSale(r) ? r.shipping : r.upper.thaw;
     const { priority } = order;
     const n = lot.units.length;
+    const bookings = new Map<string, number>();
+    const week = order.release - (order.release % WEEK);
+    for (const booking of order.bookings ?? []) {
+      if (booking.batch === index + 1)
+        bookings.set(booking.step, booking.at + week);
+    }
+    const films = Array.from(bookings).filter(
+      ([step]) => step[0] === "O" || step[0] === "U",
+    );
+    // All film runs draw from one lot. A still unbooked run may need the
+    // resin immediately, so only defer thawing when every run has a target.
+    const thawAt =
+      !isSale(r) && films.length === pairs * 2
+        ? requestThaw(r, options, n, Math.min(...films.map(([, at]) => at)))
+        : 0;
     let released = 0,
       draws = 0;
     const sharedTests = new Set<string>();
@@ -757,6 +853,7 @@ export function simulatePeriod(
         lot,
         priority,
         machine: slitter,
+        bookedAt: bookings.get(id.slice(lot.id.length + 1)),
         recipe: r.slitRecipe,
         runMinutes: timings?.work["slit"],
         resin: r.resin,
@@ -802,6 +899,7 @@ export function simulatePeriod(
         lot,
         priority,
         machine: tape,
+        bookedAt: bookings.get(id.slice(lot.id.length + 1)),
         recipe: r.tapeRecipe,
         runMinutes: timings?.work["tape"],
         resin: r.resin,
@@ -877,6 +975,7 @@ export function simulatePeriod(
           lot,
           priority,
           machine: film,
+          bookedAt: bookings.get(id.slice(lot.id.length + 1)),
           resin: r.resin,
           recipe: part.filmRecipe,
           runMinutes: timings?.work[stage],
@@ -993,12 +1092,17 @@ export function simulatePeriod(
               lot.reason = isSale(r)
                 ? "In freezer · Direct sale"
                 : "In freezer · Thawing slot needed";
-              after(options.coldMinutes, () => {
+              const cooling = minutes(options.coldMinutes);
+              if (!isSale(r) && thawAt > now() + cooling)
+                lot.reason = "Frozen · Reserved for " + r.upper.film.name;
+              after(Math.max(cooling, thawAt - now()), () => {
                 if (isSale(r)) {
                   lot.ready = now();
                   lot.reason = "In freezer · Waiting for lab release";
                   releaseGate();
                 } else {
+                  lot.reason =
+                    "Waiting for thawing space · " + destination.name;
                   occupy(lot, destination, () => transfer(false));
                 }
               });
@@ -1046,6 +1150,8 @@ export function simulatePeriod(
             to: to.id,
             units: group.length,
             depart: () => {
+              // A weekend shutdown can split the event log for a single trip.
+              result.loadedTrips = (result.loadedTrips ?? 0) + 1;
               for (const u of group)
                 if (inbound) u.pickup = now();
                 else u.exit = now();
@@ -1152,6 +1258,7 @@ export function simulatePeriod(
         lot,
         priority,
         machine: mixer,
+        bookedAt: bookings.get("mix"),
         recipe: b.mixRecipe,
         runMinutes: timings?.work["mix"],
         resin: r.resin,
@@ -1207,7 +1314,8 @@ export function simulatePeriod(
   for (const h of held.slice()) release(h.lot, h.asset);
   for (const {
     need: { asset, since, lot },
-  } of pending)
+  } of pending) {
+    lot.reason = "No space available · " + asset.name;
     log(
       lot,
       asset.id,
@@ -1216,6 +1324,7 @@ export function simulatePeriod(
       since,
       lot.end ?? end,
     );
+  }
   for (const lot of result.lots) {
     if (lot.batchEnd !== undefined && lot.mixerFree === undefined)
       log(
@@ -1229,6 +1338,7 @@ export function simulatePeriod(
     if (
       lot.status === "open" &&
       lot.items.length &&
+      !lot.reason.startsWith("Planned start ·") &&
       !lot.processRuns?.some((p) => p.released === undefined)
     )
       lot.reason =

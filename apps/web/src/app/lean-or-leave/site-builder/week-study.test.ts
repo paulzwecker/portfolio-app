@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+  compatible,
+  normalizeDocument,
+  routesAvailable,
+} from "./project-model";
 import { standardWeek, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { WEEK } from "./week-model";
@@ -140,5 +145,112 @@ describe("versioned week studies", () => {
     const data = JSON.parse(serializeStudy(fixture()));
     data.site.products[0].flows = [];
     expect(() => parseStudy(JSON.stringify(data))).toThrow(/approved routes/);
+  });
+
+  it("round trips a frozen study, reserving individual operations across weeks", () => {
+    const { site, plan, options } = fixture();
+    const route = weekRoutes(site).routes[0];
+    const order = plan.orders[0];
+    order.bookings = [
+      { batch: 1, step: "mix", assetId: route.upper.mixer.id, at: 0 },
+      { batch: 1, step: "O1", assetId: route.upper.film.id, at: 2 * 1440 },
+      {
+        batch: 1,
+        step: "U1",
+        assetId: route.upper.film.id,
+        at: 2 * 1440 + 140,
+      },
+      { batch: 1, step: "T1", assetId: route.tape.id, at: WEEK + 60 },
+      { batch: 1, step: "T1.1-S", assetId: route.slitter.id, at: 2 * WEEK },
+      {
+        batch: 2,
+        step: "mix",
+        assetId: route.upper.mixer.id,
+        at: 52 * WEEK - 1,
+      },
+    ];
+    const study = {
+      plan: { ...plan, frozen: true },
+      options: { ...options, freezerSlots: 300, freezerOpening: 294 },
+    };
+    const doc = normalizeDocument({ site, study });
+    expect(doc.study).toEqual(study);
+    expect(compatible(doc.site, doc.study!)).toBe(true);
+    const file = serializeStudy({ site, ...study });
+    const restored = parseStudy(file);
+    expect(restored).toMatchObject(study);
+    expect(serializeStudy(restored)).toBe(file);
+  });
+
+  it("keeps stale operation targets repairable without running or sharing the wrong route", () => {
+    const { site, plan, options } = fixture();
+    const route = weekRoutes(site).routes[0];
+    for (const [step, assetId] of [
+      ["mix", route.tape.id],
+      ["O1", "retired"],
+      ["U160", route.upper.film.id],
+      ["T1.160-S", route.slitter.id],
+    ]) {
+      plan.orders[0].bookings = [{ batch: 1, step, assetId, at: 0 }];
+      const doc = normalizeDocument({ site, study: { plan, options } });
+      expect(doc.study!.plan).toEqual(plan);
+      expect(routesAvailable(doc.site, doc.study!)).toBe(true);
+      expect(compatible(doc.site, doc.study!)).toBe(false);
+      expect(() => serializeStudy({ site, plan, options })).toThrow(
+        /weekly plan/,
+      );
+    }
+  });
+
+  it("rejects malformed, duplicate or unassigned starts and an opening above capacity", () => {
+    const { site, plan, options } = fixture();
+    const row = {
+      batch: 1,
+      step: "mix",
+      assetId: weekRoutes(site).routes[0].upper.mixer.id,
+      at: 0,
+    };
+    for (const bookings of [
+      [],
+      [row, row],
+      [null],
+      {},
+      ...[
+        { batch: 0 },
+        { batch: 3 },
+        { at: -1 },
+        { at: 52 * WEEK },
+        { at: 1.5 },
+        { at: true },
+        { step: "U0" },
+        { step: "T1.1" },
+        { step: "S1" },
+        { step: "T161" },
+        { assetId: "" },
+        { result: "private" },
+      ].map((change) => [{ ...row, ...change }]),
+    ]) {
+      const orders = [{ ...plan.orders[0], bookings }];
+      expect(() =>
+        normalizeDocument({
+          site,
+          study: { plan: { ...plan, orders }, options },
+        }),
+      ).toThrow(/weekly plan/);
+    }
+    for (const freezerOpening of [0, 21, 22, -1, 0.5, 1_000_001]) {
+      const trial = { site, plan, options: { ...options, freezerOpening } };
+      if (freezerOpening === 0 || freezerOpening === 21)
+        expect(parseStudy(serializeStudy(trial)).options.freezerOpening).toBe(
+          freezerOpening,
+        );
+      else
+        expect(() => serializeStudy(trial)).toThrow(
+          /weekly plan|experiment settings/,
+        );
+    }
+    expect(
+      compatible(site, { plan, options: { ...options, freezerOpening: 22 } }),
+    ).toBe(false);
   });
 });
