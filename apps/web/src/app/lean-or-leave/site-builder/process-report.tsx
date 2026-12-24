@@ -1,3 +1,4 @@
+import { labelFor } from "./process-ports";
 import { useState, useMemo } from "react";
 import {
   ArrowUpRight,
@@ -209,6 +210,22 @@ export function ProcessReport({
           )}
         </section>
       </div>
+      {result.ownerMinutes && (
+        <section className="ps-panel" aria-label="Labor by owner">
+          <h3>Labor by owner</h3>
+          <div className="ps-tools">
+            {Object.entries(result.ownerMinutes).map(([name, n]) => (
+              <span key={name}>
+                {name} · <strong>{n} person-min</strong>
+              </span>
+            ))}
+          </div>
+          <p>
+            Assigned work only. People are drawn from the shift according to
+            qualifications, independent of the owner label.
+          </p>
+        </section>
+      )}
       {study && model.routeId && (
         <WeekEffect study={study} site={site} model={model} inspect={inspect} />
       )}
@@ -273,9 +290,7 @@ export function ProcessReport({
                   </span>
                   <span>
                     {x.outcome
-                      ? x.outcome === "yes"
-                        ? "Yes"
-                        : "No"
+                      ? labelFor(graph, b, x.outcome)
                       : x.state === "done"
                         ? elapsed(end - start)
                         : states[x.state]}

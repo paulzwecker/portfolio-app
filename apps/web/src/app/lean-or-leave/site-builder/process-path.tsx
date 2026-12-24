@@ -28,6 +28,7 @@ export function ProcessPath({
       <div className="ve-model">
         <V7Canvas
           key={parent}
+          graph={model}
           view={projectGraph(model, parent)}
           steps={steps}
           select={({ item }) =>

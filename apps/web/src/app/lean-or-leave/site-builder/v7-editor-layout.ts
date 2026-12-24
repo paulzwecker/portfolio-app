@@ -195,11 +195,28 @@ export function inlineGraph(
 }
 
 function ranks({ tiles, lines }: Pick<Level, "tiles" | "lines">) {
+  // A bounded repeat returns to the *test*, either directly or through a
+  // request. Ignore only the returning segment for layout, never for wiring.
+  const tests = new Set(
+    tiles.flatMap((t) =>
+      t.members
+        .filter((b) => b.kind === "activity" && (b.outcomes || b.measurement))
+        .map((b) => b.id),
+    ),
+  );
+  const retrySources = new Set(
+    lines.flatMap((l) => l.edges.filter((e) => e.retryLimit).map((e) => e.to)),
+  );
+  const forward = lines.filter((l) =>
+    l.edges.some(
+      (e) => !tests.has(e.to) || (!e.retryLimit && !retrySources.has(e.from)),
+    ),
+  );
   const remaining = new Set(tiles.map((t) => t.key));
   const result: string[][] = [];
   while (remaining.size) {
     const blocked = new Set(
-      lines.filter((line) => remaining.has(line.from)).map((line) => line.to),
+      forward.filter((line) => remaining.has(line.from)).map((line) => line.to),
     );
     let ready = [...remaining].filter((k) => !blocked.has(k));
     // A group can both feed and receive a step in the same graph.
@@ -261,6 +278,7 @@ function layoutLevels(
   wide: boolean,
   w: number,
   h: number,
+  heights: ReadonlyMap<string, number>,
 ) {
   const points = new Map<string, Point>();
   const frames: GroupFrame[] = [];
@@ -281,10 +299,11 @@ function layoutLevels(
     const rows = ranks(level).map((rank) => {
       const boxes = rank.map((key): Box => {
         const inner = levels.get(key);
+        const cardHeight = heights.get(key) ?? h;
         if (!inner)
           return {
-            length: wide ? w : h,
-            span: wide ? h : w,
+            length: wide ? w : cardHeight,
+            span: wide ? cardHeight : w,
             place: (a, b) => points.set(key, point(a, b)),
           };
         const child = measure(inner);
@@ -345,26 +364,38 @@ function layoutLevels(
 
 // Lay out in world coordinates. Resizing an inspector only changes the camera.
 // Long chains read left to right on a monitor and top to bottom on a phone.
-export function diagramLayout(view: Projection, wide: boolean) {
-  if (view.levels) {
-    const { w, h } = cardSize(750);
-    return layoutLevels(view.levels, wide, w, h);
-  }
-  const { points, w, h } = layoutGraph(view, 750, true);
+// The right-hand port rail grows with the number of named outputs. Keep the
+// space for each connector even when the editor switches to a portrait layout.
+export function portHeight(count: number) {
+  return Math.max(98, count * 30 + 8);
+}
+export function diagramLayout(
+  view: Projection,
+  wide: boolean,
+  heights: ReadonlyMap<string, number> = new Map(),
+) {
+  const { w, h } = cardSize(750);
+  if (view.levels) return layoutLevels(view.levels, wide, w, h, heights);
   const frames: GroupFrame[] = [];
   const auto = new Map<string, Point>();
-  for (const { key, item } of view.tiles) {
-    const p = points.get(key)!;
-    auto.set(
-      key,
-      item.position ??
-        (wide
-          ? {
-              x: Math.round((p.y - 18) / (h + 46)) * (w + 68) + 24,
-              y: Math.round(((p.x - 375 + w / 2) / (w + 18)) * (h + 28)) + 240,
-            }
-          : p),
-    );
+  const items = new Map(view.tiles.map(({ key, item }) => [key, item]));
+  let along = wide ? 24 : 18;
+  for (const row of ranks(view)) {
+    const gap = wide ? 28 : 18;
+    const sizes = row.map((k) => heights.get(k) ?? h);
+    const span = wide ? sizes.reduce((n, size) => n + size, 0) : row.length * w;
+    let across =
+      (wide ? 240 + h / 2 : 375) - (span + gap * (row.length - 1)) / 2;
+    row.forEach((key, i) => {
+      const point = Math.round(across);
+      auto.set(
+        key,
+        items.get(key)?.position ??
+          (wide ? { x: along, y: point } : { x: point, y: along }),
+      );
+      across += (wide ? sizes[i] : w) + gap;
+    });
+    along += wide ? w + 68 : Math.max(...sizes) + 46;
   }
   const values = [...auto.values()];
   if (!values.length)
@@ -372,7 +403,10 @@ export function diagramLayout(view: Projection, wide: boolean) {
   const x = Math.min(...values.map((p) => p.x)) - 26,
     y = Math.min(...values.map((p) => p.y)) - 26;
   const width = Math.max(...values.map((p) => p.x)) + w + 26 - x;
-  const height = Math.max(...values.map((p) => p.y)) + h + 26 - y;
+  const height =
+    Math.max(...[...auto].map(([key, p]) => p.y + (heights.get(key) ?? h))) +
+    26 -
+    y;
   return { points: auto, frames, w, h, x, y, width, height };
 }
 

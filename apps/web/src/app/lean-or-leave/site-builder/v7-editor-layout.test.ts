@@ -3,6 +3,7 @@ import {
   changeLevel,
   expandedGraph,
   diagramLayout,
+  portHeight,
   dissolve,
   groupTiles,
   hierarchy,
@@ -232,6 +233,69 @@ describe("Process canvas geometry", () => {
       expect(graph).toEqual(before);
     },
   );
+
+  it.each([true, false])(
+    "keeps six outcome connectors clear of neighbours and inside nested frames (wide=%s)",
+    (wide) => {
+      const heights = new Map([["b:decision", portHeight(6)]]);
+      const root = projectGraph(plan);
+      for (const view of [
+        projectGraph(plan, "prep"),
+        inlineGraph(plan, root, new Set(["prep", "warm"])),
+      ]) {
+        const { points, w, h, x, y, width, height, frames } = diagramLayout(
+          view,
+          wide,
+          heights,
+        );
+        const decision = points.get("b:decision")!;
+        expect(portHeight(6)).toBeGreaterThan(h);
+        expect(decision.x).toBeGreaterThanOrEqual(x);
+        expect(decision.x + w).toBeLessThanOrEqual(x + width);
+        expect(decision.y + portHeight(6)).toBeLessThanOrEqual(y + height);
+        for (const [key, p] of points) {
+          if (key === "b:decision") continue;
+          expect(
+            Math.abs(decision.x - p.x) >= w ||
+              decision.y + portHeight(6) <= p.y ||
+              p.y + h <= decision.y,
+          ).toBe(true);
+        }
+        const prep = frames.find((f) => f.tile.item.id === "prep");
+        if (prep)
+          expect(decision.y + portHeight(6)).toBeLessThan(prep.y + prep.height);
+      }
+    },
+  );
+
+  it("lays out the test before the decision even when a later step requests another sample", () => {
+    const graph: ProcessGraph = {
+      groups: [],
+      blocks: [
+        { id: "gate", name: "Disposition", kind: "decision" },
+        { id: "request", name: "Request retest", kind: "message" },
+        {
+          id: "test",
+          name: "Test",
+          kind: "activity",
+          outcomes: [
+            { id: "pass", name: "Passed", probability: 80 },
+            { id: "repeat", name: "Retest", probability: 20 },
+          ],
+        },
+      ],
+      edges: [
+        { from: "test", to: "gate", kind: "information" },
+        { from: "gate", to: "request", when: "repeat", retryLimit: 1 },
+        { from: "request", to: "test", kind: "control" },
+      ],
+    };
+    const view = projectGraph(graph);
+    const { points } = diagramLayout(view, true);
+    expect(points.get("b:test")!.x).toBeLessThan(points.get("b:gate")!.x);
+    expect(points.get("b:gate")!.x).toBeLessThan(points.get("b:request")!.x);
+    expect(view.lines).toHaveLength(3);
+  });
 
   it("shows cross-group transitions without mixing local and overview positions", () => {
     const draft = structuredClone(plan);

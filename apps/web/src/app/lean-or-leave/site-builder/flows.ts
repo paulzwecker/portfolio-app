@@ -1,3 +1,4 @@
+import { flowOwners } from "./model";
 import { activeProductionSample } from "./sample-plan";
 import type { Asset, Endpoint, Flow, Product, Site } from "./model";
 
@@ -19,6 +20,7 @@ function validEndpoint(e: Endpoint, site: Site) {
 export function validFlow(f: Flow, site: Site): boolean {
   if (
     !f ||
+    (f.owner !== undefined && !flowOwners.includes(f.owner)) ||
     typeof f.id !== "string" ||
     !f.id.trim() ||
     typeof f.name !== "string" ||

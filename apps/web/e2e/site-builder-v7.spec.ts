@@ -135,9 +135,11 @@ test("a visitor groups a heating activity, changes its state machine and compare
   );
   await expect(heat).toBeVisible();
   await click("Transitions");
-  await expect(editor.getByRole("complementary")).toContainText("Unload oven");
+  await expect(
+    editor.getByRole("complementary", { name: "Process properties" }),
+  ).toContainText("Unload oven");
   await editor
-    .getByRole("complementary")
+    .getByRole("complementary", { name: "Process properties" })
     .getByRole("button", { name: /Unload oven/ })
     .click();
   await expect(editor.getByLabel("Block name")).toHaveValue("Unload oven");

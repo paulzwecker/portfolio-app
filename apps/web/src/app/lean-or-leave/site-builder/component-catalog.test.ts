@@ -102,6 +102,8 @@ describe("Process component library", () => {
     expect(run.events.some((e) => e.reason === "Signal · Load ready")).toBe(
       true,
     );
-    expect(basicBlock("decision", "Decision").blocks[0].condition).toBe("warm");
+    expect(
+      basicBlock("decision", "Decision").blocks[0].condition,
+    ).toBeUndefined();
   });
 });

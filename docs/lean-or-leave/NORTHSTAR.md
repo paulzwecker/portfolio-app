@@ -16,6 +16,8 @@
 - **People** verwaltet Schichten, Qualifikationen, Einteilungen und Pausenregeln. **Processes** legt je Tätigkeit fest, wann welche Besetzung erforderlich ist, ob eine Anlage selbstständig weiterläuft und wie eine Übergabe erfolgt.
 - **Library** enthält gemeinsame Prozessdefinitionen. Ein Produkt verknüpft etwa den Wareneingang mit seinen Materialien und seinem Lagerziel. Eine Änderung am gemeinsamen Ablauf gilt für alle verknüpften Verwendungen im Entwurf. Vor dem Speichern sieht die Planerin, welche Produkte betroffen sind. Eine eigene Variante entsteht durch bewusstes Abkoppeln. Bereits gespeicherte Kopien bleiben bis zur ausdrücklichen Zuordnung unabhängig.
 
+Die Planerin baut einen neuen Ablauf aus einem leeren Diagramm auf. Die Ein- und Ausgänge eines Bausteins zeigen, was dieser verarbeitet und liefert. Eine Laborprüfung definiert beispielsweise die möglichen Ergebnisse und ihre Wahrscheinlichkeiten. Eine nachfolgende Entscheidung übernimmt diese Ergebnisse. Spätere Monte-Carlo-Versuche sollen genau diese Parameter variieren und die Folgen für Nachprüfungen, Personalbedarf und Liefertermine zeigen.
+
 Zwei Lieferungen nutzen dieselbe Regel, haben aber jeweils eigene Prüfergebnisse und Freigaben. Beide konkurrieren um die tatsächlich vorhandenen Prüfplätze. Auch ein produktübergreifend genutztes Rohstofflos behält seine Identität. Eine Prüfung je Los wird bei der zweiten Verwendung desselben Loses nicht erneut fällig.
 
 ### Plan · Kampagnen je Anlage festlegen

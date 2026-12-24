@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { MessageSquare, Package, Trash2 } from "lucide-react";
 import { canExchange, endpointKey, validFlow } from "./flows";
-import { names, type Endpoint, type Flow, type Site } from "./model";
+import {
+  flowOwners,
+  names,
+  type Endpoint,
+  type Flow,
+  type Site,
+} from "./model";
 import "./flow-dialog.css";
 
 function trimEndpoint(endpoint: Endpoint): Endpoint {
@@ -215,6 +221,23 @@ export function FlowDialog({
                 </select>
               </label>
             )}
+            <label>
+              Owner
+              <select
+                value={draft.owner ?? ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    owner: flowOwners.find((o) => o === e.target.value),
+                  })
+                }
+              >
+                <option value="">Unassigned</option>
+                {flowOwners.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
             <div className="sbfd-pair">
               <label>
                 people

@@ -1,4 +1,6 @@
-import { isMachine, type Site } from "./model";
+import { flowOwners, isMachine, type Site } from "./model";
+import { retryPaths } from "./process-results";
+import { resolveMaterial, resultSource, outputs } from "./process-ports";
 import { acceptsMaterial } from "./places";
 import type {
   ProcessBlock,
@@ -98,6 +100,9 @@ function rules(x: Record<string, unknown>) {
     (x.condition === undefined || conditions.some((c) => c === x.condition))
   );
 }
+function validOwner(value: unknown) {
+  return value === undefined || flowOwners.some((owner) => owner === value);
+}
 function block(x: Record<string, unknown>) {
   return (
     kinds.some((k) => k === x.kind) &&
@@ -105,6 +110,28 @@ function block(x: Record<string, unknown>) {
       optional,
     ) &&
     position(x.position) &&
+    validOwner(x.owner) &&
+    (x.maxMinutes === undefined || int(x.maxMinutes)) &&
+    (x.inputRequired === undefined || typeof x.inputRequired === "boolean") &&
+    (x.outcomes === undefined ||
+      identified(
+        x.outcomes,
+        6,
+        (o) =>
+          typeof o.probability === "number" &&
+          o.probability >= 0 &&
+          o.probability <= 100,
+      )) &&
+    (x.measurement === undefined ||
+      (object(x.measurement) &&
+        text(x.measurement.name, 240) &&
+        text(x.measurement.unit) &&
+        Number.isFinite(x.measurement.value))) &&
+    (x.compare === undefined ||
+      (object(x.compare) &&
+        text(x.compare.operator) &&
+        ["lt", "lte", "eq", "gte", "gt"].includes(x.compare.operator) &&
+        Number.isFinite(x.compare.value))) &&
     rules(x) &&
     (x.priority === undefined || int(x.priority, 100)) &&
     (x.people === undefined || int(x.people, 30)) &&
@@ -151,7 +178,11 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
           e.kind === "material" ||
           e.kind === "information" ||
           e.kind === "control") &&
-        (e.when === undefined || e.when === "yes" || e.when === "no"),
+        validOwner(e.owner) &&
+        (e.people === undefined || int(e.people, 30)) &&
+        (e.minutes === undefined || int(e.minutes)) &&
+        (e.retryLimit === undefined || int(e.retryLimit, 10, 1)) &&
+        (e.when === undefined || (text(e.when) && !!e.when.trim())),
     )
   )
     return false;
@@ -220,6 +251,12 @@ function stateIssues(b: ProcessBlock, site: Site, issues: string[]) {
   }
 }
 
+// Resolve wired pickup and material without writing inferred defaults to the model.
+export function effectiveBlock(graph: ProcessGraph, block: ProcessBlock) {
+  if (block.kind !== "transport" || !block.inputRequired) return block;
+  return { ...block, ...resolveMaterial(graph, block) };
+}
+
 export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   if (!isProcessGraph(graph))
     return ["Invalid process. Check groups, IDs and value ranges."];
@@ -239,6 +276,8 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   const degree = new Map(graph.blocks.map((b) => [b.id, 0]));
   const blocks = new Map(graph.blocks.map((b) => [b.id, b]));
 
+  const retries = retryPaths(graph, issues);
+  const returns = new Set([...retries.values()].map((r) => r.back));
   for (const edge of graph.edges) {
     const b = blocks.get(edge.from);
     if (!b || !blocks.has(edge.to)) {
@@ -251,10 +290,15 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
       continue;
     }
     if (edge.when && b.kind !== "decision")
-      issues.push(b.name + " · Only decisions can have yes and no paths.");
+      issues.push(b.name + " · Only decisions can have result paths.");
+    if (edge.people && !edge.minutes)
+      issues.push(b.name + " · Enter the duration of this staffed handover.");
     outgoing.add(edge.to);
+    if (returns.has(edge)) continue;
     degree.set(edge.to, degree.get(edge.to)! + 1);
   }
+  // Exclude the validated return paths only from the acyclicity check.
+  for (const edge of returns) next.get(edge.from)?.delete(edge.to);
   const sources = graph.blocks.filter((b) => !degree.get(b.id));
   for (const b of sources) {
     for (const id of next.get(b.id)!) {
@@ -265,10 +309,11 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   }
   if (sources.length !== graph.blocks.length)
     issues.push(
-      "The process contains a loop. Use a state machine for repeated steps.",
+      "The process contains a loop. Set a retry limit on the decision output or use a state machine.",
     );
 
-  for (const b of graph.blocks) {
+  for (const original of graph.blocks) {
+    const b = effectiveBlock(graph, original);
     if (!b.name.trim()) issues.push("A block needs a name.");
     if (b.assetId && !assets.has(b.assetId) && !resources.has(b.assetId))
       issues.push(b.name + " · Missing resource.");
@@ -284,6 +329,33 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
       issues.push(
         b.name + " · Control blocks cannot use resources or take time.",
       );
+    if (b.inputRequired) {
+      const deliveries = graph.edges.filter(
+        (e) => e.to === b.id && !returns.has(e) && e.kind === "material",
+      );
+      for (const delivery of deliveries) {
+        const sender = blocks.get(delivery.from);
+        if (
+          sender &&
+          (sender.kind === "decision" ||
+            outputs(graph, sender).every((port) => port.kind === "information"))
+        )
+          issues.push(
+            b.name + " · A signal or test result cannot supply material.",
+          );
+      }
+      if (!deliveries.length)
+        issues.push(
+          b.name +
+            (b.kind === "transport"
+              ? " · Connect a material input."
+              : " · Connect a sample using a material flow."),
+        );
+      if (deliveries.length > 1)
+        issues.push(
+          b.name + " · Use a separate block for each material input.",
+        );
+    }
     if (b.kind === "transport") {
       if (b.materialId) {
         for (const endpoint of [b.from, b.to]) {
@@ -302,16 +374,84 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
       else if ([b.from, b.to].some((p) => !assets.has(p) && !resources.has(p)))
         issues.push(b.name + " · Missing transfer location.");
     }
-    if (b.kind === "decision") {
-      const edges = graph.edges.filter((e) => e.from === b.id);
-      if (!validCondition(b, site))
-        issues.push(b.name + " · Incomplete decision rule.");
+    if (
+      b.maxMinutes !== undefined &&
+      (b.kind !== "activity" ||
+        b.states?.length ||
+        b.times?.length ||
+        b.maxMinutes < (b.minutes ?? 0))
+    )
+      issues.push(
+        b.name +
+          " · Use a maximum at least as long as the duration on an activity without states or a timing matrix.",
+      );
+    if (b.outcomes) {
       if (
-        edges.length !== 2 ||
-        !edges.some((e) => e.when === "yes") ||
-        !edges.some((e) => e.when === "no")
+        !["activity", "decision"].includes(b.kind) ||
+        b.measurement ||
+        b.compare ||
+        b.condition
       )
-        issues.push(b.name + " · Connect one yes path and one no path.");
+        issues.push(b.name + " · Choose one result type.");
+      const names = b.outcomes.map((o) => o.name.trim().toLowerCase());
+      if (
+        names.length < 2 ||
+        names.includes("") ||
+        new Set(names).size !== names.length
+      )
+        issues.push(
+          b.name + " · Give each of at least two results a unique name.",
+        );
+      if (
+        Math.abs(b.outcomes.reduce((sum, o) => sum + o.probability, 0) - 100) >
+        1e-8
+      )
+        issues.push(b.name + " · Result probabilities must total 100%.");
+    }
+    if (b.measurement && (b.kind !== "activity" || !b.measurement.name.trim()))
+      issues.push(b.name + " · Give this activity a named measurement.");
+    if (b.compare && (b.kind !== "decision" || b.condition))
+      issues.push(b.name + " · Choose one decision rule.");
+    if (b.kind === "decision") {
+      const incoming =
+        !b.condition && !b.outcomes ? resultSource(graph, b) : undefined;
+      const options = b.outcomes ?? incoming?.outcomes;
+      if (
+        incoming &&
+        graph.edges.some((e) => e.to === b.id && e.kind === "material")
+      )
+        issues.push(b.name + " · Connect the result as information.");
+      if (b.condition && !validCondition(b, site))
+        issues.push(b.name + " · Incomplete decision rule.");
+      if (!b.condition && !options && !incoming?.measurement) {
+        issues.push(
+          b.name + " · Connect one test result or define a decision rule.",
+        );
+      } else {
+        if (!!incoming?.measurement !== !!b.compare)
+          issues.push(
+            b.name +
+              " · A numerical comparison requires a measurement and threshold.",
+          );
+        const edges = graph.edges.filter((e) => e.from === b.id);
+        const expected = options?.map((o) => o.id) ?? ["yes", "no"];
+        const missing = expected.filter(
+          (id) => !edges.some((e) => e.when === id),
+        );
+        if (edges.length !== expected.length || missing.length) {
+          const message = options
+            ? missing.length
+              ? "Connect outputs for " +
+                options
+                  .filter((o) => missing.includes(o.id))
+                  .map((o) => o.name)
+                  .join(", ") +
+                "."
+              : "Use each output exactly once."
+            : "Connect one yes path and one no path.";
+          issues.push(b.name + " · " + message);
+        }
+      }
     }
     if (
       b.times &&

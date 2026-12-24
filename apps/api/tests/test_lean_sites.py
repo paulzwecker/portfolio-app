@@ -573,3 +573,55 @@ def test_invalid_component_metadata_blocks_publication(shared: dict[str, Any]) -
     graph = {"groups": [{"shared": shared}]}
     with pytest.raises(ValueError):
         public_twin({"site": {**SITE, "workflows": [{"graph": graph}]}})
+
+
+def test_public_twin_preserves_decision_parameters_and_excludes_private_extensions() -> None:
+    result = {"id": "pass", "name": "Approved", "probability": 97.5}
+    rule = {"operator": "lt", "value": 2.5}
+    measurement = {"value": 1.2, "name": "Thickness", "unit": "mm"}
+    graph = {
+        "blocks": [
+            {
+                "id": "test",
+                "outcomes": [{**result, "private": "secret"}],
+                "inputRequired": True,
+                "maxMinutes": 60,
+                "owner": "Lab",
+            },
+            {"id": "measure", "measurement": {**measurement, "private": "secret"}},
+            {"id": "gate", "compare": {**rule, "private": "secret"}},
+        ],
+        "edges": [
+            {
+                "from": "gate",
+                "to": "test",
+                "when": "pass",
+                "owner": "Quality",
+                "people": 1,
+                "minutes": 2,
+                "retryLimit": 1,
+                "private": "secret",
+            }
+        ],
+    }
+    doc = {
+        "site": {
+            **SITE,
+            "workflows": [{"graph": graph}],
+            "processComponents": [{"id": "test", "name": "Test", "graph": graph}],
+        }
+    }
+    projected = public_twin(doc)
+    assert "secret" not in str(projected)
+    for field in ("processComponents", "workflows"):
+        public = projected["site"][field][0]["graph"]
+        assert public["blocks"][0]["outcomes"] == [result]
+        assert public["blocks"][0]["owner"] == "Lab"
+        assert public["blocks"][1]["measurement"] == measurement
+        assert public["blocks"][2]["compare"] == rule
+        assert public["edges"][0]["retryLimit"] == 1
+        assert public["edges"][0]["owner"] == "Quality"
+    assert public_twin(projected) == projected
+    graph["edges"][0]["owner"] = "private name"
+    with pytest.raises(ValueError, match="process owner"):
+        public_twin(doc)

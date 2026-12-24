@@ -1,3 +1,4 @@
+import { linkBlocks } from "./process-ports";
 import { uid, type Flow, type Product, type Site } from "./model";
 import {
   isProcessGraph,
@@ -51,6 +52,7 @@ export function flowBlock(flow: Flow): ProcessBlock {
   const attrs = {
     id: uid(),
     name: flow.name,
+    owner: flow.owner,
     minutes: Math.round(flow.minutes ?? 0),
     people: flow.people,
   };
@@ -143,33 +145,17 @@ export function addFragment(
   }));
   const roots = blocks.filter((b) => !edges.some((e) => e.to === b.id));
   if (!blocks.length || (after && roots.length !== 1)) return;
-  if (after) {
-    const outgoing = target.edges.filter((e) => e.from === after.id);
-    if (after.kind === "decision" && outgoing.length >= 2) return;
-    const first = roots[0];
-    edges.push({
-      from: after.id,
-      to: first.id,
-      kind:
-        after.kind === "message" || first.kind === "message"
-          ? "information"
-          : after.kind === "transport" || first.kind === "transport"
-            ? "material"
-            : "control",
-      when:
-        after.kind === "decision"
-          ? outgoing.some((e) => e.when === "yes")
-            ? "no"
-            : "yes"
-          : undefined,
-    });
-  }
   const graph: ProcessGraph = {
     groups: [...target.groups, ...groups],
     blocks: [...target.blocks, ...blocks],
     edges: [...target.edges, ...edges],
     resources,
   };
+  if (after) {
+    const linked = linkBlocks(graph, after, roots[0].id);
+    if (typeof linked === "string" || !isProcessGraph(linked)) return;
+    return { graph: linked, first: roots[0].id };
+  }
   if (!isProcessGraph(graph)) return;
   return { graph, first: (roots[0] ?? blocks[0]).id };
 }

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Boxes,
+  CircleCheck,
   PanelRight,
   UnfoldHorizontal,
   FoldHorizontal,
@@ -18,7 +19,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { uid, type Point, type Site } from "./model";
+import { isMachine, uid, type Point, type Site } from "./model";
 import {
   validateProcess,
   type ProcessBlock,
@@ -29,7 +30,6 @@ import {
 import {
   projectGraph,
   inlineGraph,
-  expandedGraph,
   hierarchy,
   changeLevel,
   dissolve,
@@ -37,13 +37,7 @@ import {
   type Tile,
 } from "./v7-editor-layout";
 import { V7Canvas, kinds, ProcessLevels } from "./v7-editor-canvas";
-import {
-  BlockFields,
-  Choice,
-  Field,
-  ResourceFields,
-  StateMachine,
-} from "./v7-editor-fields";
+import { BlockFields, Choice, Field, StateMachine } from "./v7-editor-fields";
 import { BlockLinks, GroupLinks, linkBlocks } from "./v7-editor-links";
 import { ComponentLibrary, COMPONENT_DRAG } from "./component-library";
 import { addFragment } from "./process-library";
@@ -58,6 +52,12 @@ import {
   validLinks,
 } from "./shared-process";
 import { LinkedSettings, SharedEditor, ShareGroup } from "./shared-properties";
+import { ResourceNavigator, resourceUses } from "./resource-navigator";
+import { basicBlock } from "./component-catalog";
+import { outputs } from "./process-ports";
+import { GroupTrialDialog } from "./group-trial-dialog";
+import { FlaskConical } from "lucide-react";
+import { QuickInsert, FlowDialog } from "./process-pickers";
 import "./v7-editor.css";
 
 type Tab = "Block" | "Transitions" | "States";
@@ -99,14 +99,23 @@ export function V7Editor({
   onFocusStation,
 }: Props) {
   const { groups, blocks, edges } = model;
-  const [editingId, editShared] = useState<string>();
+  const [editingShared, editShared] = useState<{
+    id: string;
+    graph?: ProcessGraph;
+    selected?: string;
+  }>();
+  const [testing, testGroup] = useState(false);
+  const [edge, editEdge] = useState<ProcessEdge>();
+  const [quick, quickInsert] = useState<{
+    source: string;
+    port?: string;
+    position: Point;
+  }>();
   const [level, setLevel] = useState(
     blocks.find((b) => b.id === initialBlockId)?.groupId,
   );
-  const [expanded, expand] = useState(false);
   const [inline, setInline] = useState(new Set<string>());
-  const [overview, setOverview] = useState(new Map<string, Point>());
-  const [reuse, setReuse] = useState(false);
+  const [reuse, setReuse] = useState(true);
   const [details, showDetails] = useState(!!initialBlockId && !editing);
   const [arranged, refit] = useState(0);
   const [attach, setAttach] = useState(false);
@@ -114,13 +123,19 @@ export function V7Editor({
   const [picked, selectBlock] = useState(initialBlockId);
   function pick(id?: string) {
     selectBlock(id);
+    setAttach(false);
     onOperation?.(undefined);
     showDetails(!!id);
     onPick(id);
   }
   const [tab, setTab] = useState<Tab>("Block");
   const [resources, setResources] = useState(false);
+  const [resource, highlight] = useState<string>();
+  const used = resources ? resourceUses(site, model) : [];
+  const selectedResource = used.find((r) => r.key === resource);
+  const [dropTarget, markTarget] = useState<string>();
   const [source, linkFrom] = useState<string>();
+  const [output, setOutput] = useState<string>();
   const [error, warn] = useState("");
   const [creating, add] = useState<"block" | "group">("block");
   const [inserting, insert] = useState<ProcessEdge>();
@@ -134,19 +149,21 @@ export function V7Editor({
   const start = blocks.find((b) => b.id === source);
   const tree = hierarchy(model);
   const levelView = projectGraph(model, parent);
-  const nested = levelView.tiles.some(
-    (t) => !("kind" in t.item) && t.members.length,
-  );
-  const full = expanded && nested;
-  const view = full
-    ? expandedGraph(model, parent, overview)
-    : inlineGraph(model, levelView, inline);
+  // Every visible group uses the same framed projection, including Expand all.
+  const expandable = new Set<string>();
+  for (const tile of levelView.tiles)
+    for (const b of tile.members)
+      for (const g of tree.path(b.groupId)) expandable.add(g.id);
+  for (const g of tree.path(parent)) expandable.delete(g.id);
+  const nested = expandable.size > 0;
+  const full = nested && [...expandable].every((id) => inline.has(id));
+  const view = inlineGraph(model, levelView, inline);
   const block = blocks.find(
     (b) => b.id === picked && view.visible.get(b.id) === "b:" + b.id,
   );
 
   const definitions = site.processComponents ?? [];
-  const activeDef = definitions.find((c) => c.id === editingId);
+  const activeDef = definitions.find((c) => c.id === editingShared?.id);
   const owningGroup = linkedRoot(model, block?.groupId ?? parent);
   const localGroup = linkedRoot(model, parent);
   const def = definitions.find(
@@ -189,8 +206,12 @@ export function V7Editor({
     showDetails(true);
     warn("");
   }
-  function addLinkedGroup(id: string, position?: Point) {
-    if (!library || localGroup || locked) return;
+  function addLinkedGroup(id: string, position?: Point, targetGroup = parent) {
+    if (!library) return;
+    if (linkedRoot(model, targetGroup))
+      return warn(
+        "A shared process can contain ordinary groups. Detach this use before adding another linked process.",
+      );
     if (!library.canAdd)
       return warn(
         "Remove an unused process variant before saving a new canvas.",
@@ -200,27 +221,17 @@ export function V7Editor({
       : receivingExample(site);
     if (!component) return warn("Choose an existing shared process.");
     if (!id && definitions.length >= limit) return warn("The library is full.");
-    const instance = insertShared(model, component, parent, position);
+    const instance = insertShared(model, component, targetGroup, position);
     if (typeof instance === "string") return warn(instance);
-    let next = instance.graph;
-    if (attach && block) {
-      const roots = next.blocks
-        .slice(blocks.length)
-        .filter((b) => !next.edges.some((e) => e.to === b.id));
-      if (roots.length !== 1)
-        return warn(
-          "This process needs a single entry to connect automatically.",
-        );
-      const attached = linkBlocks(next, block, roots[0].id);
-      if (typeof attached === "string") return warn(attached);
-      next = attached;
-    }
+    const next = connectInsertion(instance.graph);
+    if (typeof next === "string") return warn(next);
     const target = id
       ? site
       : { ...site, processComponents: [...definitions, component] };
     if (!validLinks(next, target.processComponents ?? []))
       return warn("Check the selected component.");
     library.changeGraph(next, target);
+    linkFrom(undefined);
     openGroup(instance.root);
     showDetails(true);
   }
@@ -234,7 +245,6 @@ export function V7Editor({
   }
   // Inserts and saved drag positions are relative to one group's own canvas.
   function focusLevel() {
-    expand(false);
     setInline(new Set());
     if (block) setLevel(block.groupId);
   }
@@ -251,19 +261,66 @@ export function V7Editor({
   function focusPane(editor = false) {
     if (editor) requestAnimationFrame(() => side.current?.scrollTo(0, 0));
   }
-  function insertComponent(part: ProcessGraph, position?: Point) {
-    const result = addFragment(model, part, parent, attach ? block : undefined);
+  // Keep the exact port selected on the canvas when the next step is
+  // chosen from the library rather than an existing destination.
+  function connectInsertion(graph: ProcessGraph) {
+    const origin = start ?? (attach ? block : undefined);
+    if (!origin) return graph;
+    const roots = graph.blocks
+      .slice(blocks.length)
+      .filter((b) => !graph.edges.some((e) => e.to === b.id && !e.retryLimit));
+    if (roots.length !== 1)
+      return "This component needs a single entry to connect automatically.";
+    return linkBlocks(graph, origin, roots[0].id, start ? output : undefined);
+  }
+  function insertComponent(
+    part: ProcessGraph,
+    position?: Point,
+    target = parent,
+  ) {
+    // A linked group is a view of one shared definition. Adding a block
+    // starts a draft there and still requires the explicit Apply to all.
+    const shared = linkedRoot(model, target);
+    if (shared?.shared) {
+      if (start)
+        return warn(
+          "Connect to an existing step here or edit the shared process first.",
+        );
+      const component = definitions.find(
+        (d) => d.id === shared.shared!.componentId,
+      );
+      if (!component || !library)
+        return warn("Open the shared process to edit these steps.");
+      const key = (localId?: string) =>
+        shared.shared!.members.find((m) => m.id === localId)?.key;
+      const after =
+        attach && block
+          ? component.graph.blocks.find((b) => b.id === key(block.id))
+          : undefined;
+      const draft = addFragment(component.graph, part, key(target), after);
+      if (!draft)
+        return warn("Check the connections and size of this shared process.");
+      editShared({
+        id: component.id,
+        graph: draft.graph,
+        selected: draft.first,
+      });
+      return;
+    }
+    const result = addFragment(model, part, target);
     if (!result) {
       warn(
         "Check component size and connections. A linked component needs a single entry and an available output.",
       );
       return;
     }
-    const { graph, first } = result;
+    const graph = connectInsertion(result.graph);
+    if (typeof graph === "string") return warn(graph);
+    const { first } = result;
     const added = graph.blocks.slice(blocks.length);
     const roots = [
-      ...graph.groups.slice(groups.length).filter((g) => g.parentId === parent),
-      ...added.filter((b) => b.groupId === parent),
+      ...graph.groups.slice(groups.length).filter((g) => g.parentId === target),
+      ...added.filter((b) => b.groupId === target),
     ];
     if (position)
       roots.forEach((root, i) => {
@@ -277,19 +334,38 @@ export function V7Editor({
       return;
     }
     onChange(graph);
-    setReuse(false);
-    expand(false);
     setResources(false);
     linkFrom(undefined);
     warn("");
-    if (added.some((b) => b.id === first && b.groupId === parent)) {
+    if (target && target !== parent)
+      setInline(new Set([...inline, ...tree.path(target).map((g) => g.id)]));
+    if (added.some((b) => b.id === first && b.groupId === target)) {
       pick(first);
       setTab("Block");
       focusPane(true);
     } else pick(undefined);
   }
+  // Frames intentionally ignore pointer events for panning. Target the
+  // innermost matching frame in screen coordinates, even after zooming.
+  function dropGroup(e: React.DragEvent<HTMLDivElement>) {
+    const groups =
+      e.currentTarget.querySelectorAll<HTMLElement>("[data-drop-group]");
+    let match: HTMLElement | undefined;
+    for (const node of groups) {
+      const r = node.getBoundingClientRect();
+      if (
+        e.clientX >= r.left &&
+        e.clientX <= r.right &&
+        e.clientY >= r.top &&
+        e.clientY <= r.bottom &&
+        (!match || node.offsetWidth < match.offsetWidth)
+      )
+        match = node;
+    }
+    return match;
+  }
   function drop(e: React.DragEvent<HTMLDivElement>) {
-    if (!e.dataTransfer.types.includes(COMPONENT_DRAG) || localGroup) return;
+    if (!e.dataTransfer.types.includes(COMPONENT_DRAG)) return;
     e.preventDefault();
     const world = e.currentTarget.querySelector<HTMLElement>(
       "[data-diagram-world]",
@@ -297,6 +373,17 @@ export function V7Editor({
     if (!world || !world.offsetWidth) return;
     const bounds = world.getBoundingClientRect();
     const scale = bounds.width / world.offsetWidth;
+    markTarget(undefined);
+    const target = dropGroup(e)?.dataset.dropGroup ?? parent;
+    // The automatic layout of a framed group is independent of the stored
+    // positions inside that group's own coordinate system.
+    const position =
+      target !== parent || view.levels
+        ? undefined
+        : {
+            x: Math.round((e.clientX - bounds.left) / scale - 110),
+            y: Math.round((e.clientY - bounds.top) / scale - 49),
+          };
     const data = e.dataTransfer.getData(COMPONENT_DRAG);
     let part: unknown;
     try {
@@ -310,10 +397,7 @@ export function V7Editor({
       "sharedId" in part &&
       typeof part.sharedId === "string"
     ) {
-      addLinkedGroup(part.sharedId, {
-        x: Math.round((e.clientX - bounds.left) / scale - 110),
-        y: Math.round((e.clientY - bounds.top) / scale - 49),
-      });
+      addLinkedGroup(part.sharedId, position, target);
       return;
     }
     if (
@@ -328,25 +412,18 @@ export function V7Editor({
       warn("Choose a component from the library.");
       return;
     }
-    insertComponent(part, {
-      x: (e.clientX - bounds.left) / scale - 110,
-      y: (e.clientY - bounds.top) / scale - 49,
-    });
+    insertComponent(part, position, target);
   }
   function openGroup(id?: string) {
-    expand(false);
     if (id !== parent) setInline(new Set());
     pick(undefined);
-    setReuse(false);
     setLevel(id);
     setResources(false);
     warn("");
     focusPane();
   }
   function choose(id: string, section: Tab = "Block") {
-    expand(false);
     pick(id);
-    setReuse(false);
     if (!view.levels || view.visible.get(id) !== "b:" + id) {
       setInline(new Set());
       setLevel(blocks.find((b) => b.id === id)?.groupId);
@@ -373,7 +450,6 @@ export function V7Editor({
   function create(data: FormData) {
     const name = String(data.get("name") ?? "").trim();
     if (!name) return;
-    setReuse(false);
     const id = uid();
     if (creating === "group") {
       onChange(
@@ -385,21 +461,42 @@ export function V7Editor({
       );
       openGroup(id);
     } else {
-      const item: ProcessBlock = { id, name, kind, groupId: parent };
-      if (kind === "decision") item.condition = "warm";
+      const item: ProcessBlock = {
+        ...basicBlock(kind, name).blocks[0],
+        id,
+        groupId: parent,
+      };
       const next = [...edges];
       if (inserting && next.includes(inserting)) {
-        next.splice(
-          next.indexOf(inserting),
-          1,
-          { ...inserting, to: id },
-          {
-            from: id,
-            to: inserting.to,
-            kind: "control",
-            when: kind === "decision" ? "yes" : undefined,
-          },
-        );
+        const input = {
+          ...inserting,
+          to: id,
+          kind: item.inputRequired ? ("material" as const) : inserting.kind,
+        };
+        if (item.inputRequired && inserting.kind === "information") {
+          popup.current?.close();
+          return warn("A transport needs a material input.");
+        }
+        next.splice(next.indexOf(inserting), 1, input);
+        const port = outputs(
+          { ...model, blocks: [...blocks, item], edges: next },
+          item,
+        )[0];
+        const destination = blocks.find((b) => b.id === inserting.to);
+        if (destination?.inputRequired && port?.kind === "information") {
+          popup.current?.close();
+          return warn(
+            "Choose a step that delivers material to this destination.",
+          );
+        }
+        next.push({
+          from: id,
+          to: inserting.to,
+          kind: destination?.inputRequired
+            ? "material"
+            : (port?.kind ?? "control"),
+          when: kind === "decision" ? port?.id : undefined,
+        });
       }
       const updated = { ...model, blocks: [...blocks, item], edges: next };
       if (block && !inserting && data.has("after")) {
@@ -421,10 +518,6 @@ export function V7Editor({
   }
   function move(tile: Tile, position: Point) {
     const id = tile.item.id;
-    if (full) {
-      setOverview(new Map(overview).set(id, position));
-      return;
-    }
     if ("kind" in tile.item)
       onChange({
         ...model,
@@ -438,10 +531,6 @@ export function V7Editor({
   }
   function autoPlace() {
     refit((n) => n + 1);
-    if (full) {
-      setOverview(new Map());
-      return;
-    }
     onChange({
       ...model,
       blocks: blocks.map((b) =>
@@ -458,7 +547,11 @@ export function V7Editor({
       blocks: blocks.map((b) => (b === block ? { ...b, ...patch } : b)),
     });
   }
-  function connect(to: string, origin = start ?? block) {
+  function connect(
+    to: string,
+    origin = start ?? block,
+    choice = start ? output : undefined,
+  ) {
     if (!origin || !to) return;
     const owner = linkedRoot(model, origin.groupId);
     if (owner?.shared?.members.some((m) => m.id === to)) {
@@ -466,13 +559,16 @@ export function V7Editor({
       warn("Open Edit shared process to connect two steps inside this group.");
       return;
     }
-    const result = linkBlocks(model, origin, to);
+    const result = linkBlocks(model, origin, to, choice);
     if (typeof result === "string") {
       warn(result);
       return;
     }
     onChange(result);
-    choose(origin.id, "Transitions");
+    const target = result.blocks.find((b) => b.id === to);
+    if (target?.kind === "decision") choose(target.id);
+    else if (origin.kind === "decision") choose(origin.id);
+    else choose(origin.id, "Transitions");
   }
   function changeParent(id: string) {
     const value = id || undefined;
@@ -540,7 +636,11 @@ export function V7Editor({
       <div className="ve-editor ve-board">
         <SharedEditor
           site={site}
-          def={activeDef}
+          def={
+            editingShared?.graph
+              ? { ...activeDef, graph: editingShared.graph }
+              : activeDef
+          }
           close={() => editShared(undefined)}
           save={(next) => {
             library.save(next);
@@ -553,6 +653,8 @@ export function V7Editor({
               site={site}
               model={graph}
               caption={activeDef.name}
+              productId={productId}
+              initialBlockId={editingShared?.selected}
               onChange={change}
               onPick={() => {}}
             />
@@ -565,7 +667,7 @@ export function V7Editor({
     <section
       className="ve-editor ve-board"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !popup.current?.open) {
+        if (e.key === "Escape" && !popup.current?.open && !edge && !quick) {
           linkFrom(undefined);
           openGroup(parent);
         }
@@ -586,12 +688,39 @@ export function V7Editor({
         ))}
       </datalist>
       <div className="ve-top">
+        <button
+          type="button"
+          className="ve-button ve-library-toggle"
+          aria-label="Component library"
+          aria-expanded={reuse}
+          onClick={() => {
+            setReuse(!reuse);
+            if (
+              board.current &&
+              board.current.clientWidth <= 860 &&
+              (details || editing)
+            ) {
+              setReuse(true);
+              setResources(false);
+              showDetails(false);
+              onOperation?.(undefined);
+            }
+          }}
+        >
+          <Layers /> Library
+        </button>
         <ProcessLevels
           path={tree.path(parent)}
           openGroup={openGroup}
           caption={caption}
         />
         <div className="ve-controls">
+          {!!blocks.length && !problems.length && (
+            <span className="ve-valid" title="Ready to simulate">
+              <CircleCheck />
+              <span>Ready to simulate</span>
+            </span>
+          )}
           <button
             type="button"
             className="ve-button"
@@ -599,8 +728,8 @@ export function V7Editor({
             title="Manage resources"
             onClick={() => {
               setResources(!resources);
+              highlight(undefined);
               showDetails(!resources);
-              setReuse(false);
               onOperation?.(undefined);
               linkFrom(undefined);
               warn("");
@@ -624,23 +753,6 @@ export function V7Editor({
           <button
             type="button"
             className="ve-button"
-            disabled={locked || !!localGroup || !!start || blocks.length >= 512}
-            aria-label="Component library"
-            aria-expanded={reuse}
-            onClick={() => {
-              focusLevel();
-              setReuse(!reuse);
-              setAttach(!!block && !edges.some((e) => e.from === block.id));
-              setResources(false);
-              showDetails(false);
-              onOperation?.(undefined);
-            }}
-          >
-            <Layers /> Library
-          </button>
-          <button
-            type="button"
-            className="ve-button"
             aria-label="New block"
             disabled={locked || !!localGroup || !!start || blocks.length >= 512}
             onClick={() => openForm("block")}
@@ -654,7 +766,7 @@ export function V7Editor({
         <details className="ve-validation">
           <summary>
             <TriangleAlert /> Model check · {problems.length}{" "}
-            {problems.length === 1 ? "Note" : "issues"}
+            {problems.length === 1 ? "issue" : "issues"} · Review
           </summary>
           <ul>
             {problems.map((issue, i) => {
@@ -703,7 +815,7 @@ export function V7Editor({
       {start && (
         <div className="ve-banner" role="status">
           <Link2 />
-          Choose a destination for “{start.name}”. You can still open groups.
+          Connect “{start.name}” to a block or choose a library item.
           <button
             type="button"
             className="ve-button"
@@ -713,10 +825,13 @@ export function V7Editor({
           </button>
         </div>
       )}
-      <div className="ve-work">
+      <div
+        className="ve-work"
+        data-resources={resources && details && !editing}
+      >
         {reuse && (
           <div className="ve-tray">
-            {block && (
+            {block && !locked && !start && (
               <label className="ve-attach">
                 <input
                   type="checkbox"
@@ -730,7 +845,8 @@ export function V7Editor({
               site={site}
               product={product}
               model={model}
-              onLink={library ? addLinkedGroup : undefined}
+              onLink={library && !localGroup ? addLinkedGroup : undefined}
+              shared={!!localGroup}
               onInsert={insertComponent}
               onClose={() => setReuse(false)}
             />
@@ -739,10 +855,18 @@ export function V7Editor({
         <div
           className="ve-model"
           onDrop={drop}
+          onDragLeave={(e) => {
+            if (
+              !(e.relatedTarget instanceof Node) ||
+              !e.currentTarget.contains(e.relatedTarget)
+            )
+              markTarget(undefined);
+          }}
           onDragOver={(e) => {
             if (e.dataTransfer.types.includes(COMPONENT_DRAG)) {
               e.preventDefault();
               e.dataTransfer.dropEffect = "copy";
+              markTarget(dropGroup(e)?.dataset.dropGroup);
             }
           }}
         >
@@ -750,15 +874,49 @@ export function V7Editor({
             <select
               aria-label="Jump to block"
               value=""
-              onChange={(e) => e.target.value && choose(e.target.value)}
+              title="Find a block or expand a group"
+              onChange={(e) => {
+                const id = e.target.value;
+                if (!id) return;
+                if (!expandable.has(id)) choose(id);
+                else if (view.levels?.has("g:" + id)) toggleInline(id);
+                else {
+                  // A fitted diagram may be too small to touch its buttons.
+                  // Expand hidden ancestors along with the requested group.
+                  const next = new Set(inline);
+                  for (const g of tree.path(id))
+                    if (expandable.has(g.id)) next.add(g.id);
+                  setInline(next);
+                }
+              }}
             >
-              <option value="">Find a block · {blocks.length}</option>
-              {blocks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {tree.label(b.groupId)} › {b.name}
-                </option>
-              ))}
+              <option value="">
+                {nested ? "Find a block or group" : "Find a block"} ·{" "}
+                {blocks.length}
+              </option>
+              {nested && (
+                <optgroup label="Groups">
+                  {[...expandable].map((id) => (
+                    <option key={id} value={id}>
+                      {view.levels?.has("g:" + id) ? "Collapse" : "Expand"} ·{" "}
+                      {tree.label(id)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Blocks">
+                {blocks.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {tree.label(b.groupId)} › {b.name}
+                  </option>
+                ))}
+              </optgroup>
             </select>
+            {dropTarget && (
+              <span className="ve-drop" role="status">
+                Add to {groups.find((g) => g.id === dropTarget)?.name}
+              </span>
+            )}
             {nested && (
               <button
                 type="button"
@@ -769,10 +927,8 @@ export function V7Editor({
                     : "Show every step and connection at this level"
                 }
                 onClick={() => {
-                  const next = !full;
                   openGroup(parent);
-                  setInline(new Set());
-                  expand(next);
+                  setInline(full ? new Set() : expandable);
                 }}
               >
                 {full ? <FoldHorizontal /> : <UnfoldHorizontal />}
@@ -782,6 +938,17 @@ export function V7Editor({
             {!view.levels && view.tiles.some((t) => t.item.position) && (
               <button type="button" title="Auto-arrange" onClick={autoPlace}>
                 <Scan /> Arrange
+              </button>
+            )}
+            {group && (
+              <button
+                type="button"
+                aria-label="Test group"
+                title="Test this group in isolation"
+                onClick={() => testGroup(true)}
+              >
+                <FlaskConical />
+                <span className="ve-wide">Test group</span>
               </button>
             )}
             {group &&
@@ -829,19 +996,44 @@ export function V7Editor({
             </button>
           </div>
           <V7Canvas
+            graph={model}
             linked={linked}
+            highlighted={
+              selectedResource &&
+              new Set(selectedResource.blocks.map((b) => b.id))
+            }
+            linkingPort={start ? output : undefined}
+            editEdge={(connection) => {
+              const owner = linkedRoot(
+                model,
+                blocks.find((b) => b.id === connection.from)?.groupId,
+              );
+              if (owner?.shared?.members.some((m) => m.id === connection.to)) {
+                choose(connection.from);
+                warn("Edit the shared process to change this connection.");
+                return;
+              }
+              editEdge(connection);
+            }}
             view={view}
             labels={labels}
             fitKey={JSON.stringify([parent, arranged, full])}
-            port={(from, to) => {
-              if (to)
-                connect(
-                  to,
-                  blocks.find((b) => b.id === from),
-                );
-              else {
+            port={(from, to, port, drop) => {
+              const origin = blocks.find((b) => b.id === from);
+              if (to) connect(to, origin, port);
+              else if (drop) {
+                if (linkedRoot(model, origin?.groupId)) {
+                  choose(from);
+                  warn(
+                    "Edit the shared process to add a step here, or connect to a product block.",
+                  );
+                  return;
+                }
+                linkFrom(undefined);
+                quickInsert({ source: from, port, position: drop });
+              } else {
+                setOutput(port);
                 linkFrom(from);
-                setReuse(false);
                 onOperation?.(undefined);
                 showDetails(false);
                 warn("");
@@ -853,7 +1045,7 @@ export function V7Editor({
                 : block?.id
             }
             move={view.levels ? undefined : move}
-            toggleInline={full ? undefined : toggleInline}
+            toggleInline={toggleInline}
             linking={start?.id}
             select={({ item }) => {
               if (!("kind" in item)) openGroup(item.id);
@@ -900,7 +1092,7 @@ export function V7Editor({
                   root={owningGroup}
                   def={def}
                   save={onChange}
-                  edit={() => editShared(def.id)}
+                  edit={() => editShared({ id: def.id })}
                 />
                 {block && (
                   <>
@@ -910,12 +1102,14 @@ export function V7Editor({
                       to the rest of the product here.
                     </p>
                     <BlockLinks
+                      editFlow={editEdge}
                       model={model}
                       block={block}
                       save={onChange}
                       navigate={(id) => choose(id, "Transitions")}
                       link={connect}
                       begin={() => {
+                        setOutput(undefined);
                         linkFrom(block.id);
                         showDetails(false);
                       }}
@@ -926,7 +1120,28 @@ export function V7Editor({
               </>
             )}
             {resources ? (
-              <ResourceFields model={model} onChange={onChange} />
+              <ResourceNavigator
+                model={model}
+                rows={used}
+                selected={selectedResource}
+                select={(key) => {
+                  highlight(key);
+                  const resource = used.find((row) => row.key === key);
+                  if (
+                    resource &&
+                    !resource.blocks.some((b) => view.visible.has(b.id))
+                  ) {
+                    setLevel(undefined);
+                    setInline(new Set());
+                  }
+                }}
+                jump={(id) => {
+                  refit((n) => n + 1);
+                  setLevel(blocks.find((b) => b.id === id)?.groupId);
+                  setInline(new Set());
+                  choose(id);
+                }}
+              />
             ) : locked ? null : block && properties ? (
               <div className="ve-panel" key={block.id}>
                 {operation && (
@@ -975,12 +1190,14 @@ export function V7Editor({
                 </div>
                 {tab === "Transitions" ? (
                   <BlockLinks
+                    editFlow={editEdge}
                     model={model}
                     block={block}
                     save={onChange}
                     navigate={(id) => choose(id, "Transitions")}
                     link={connect}
                     begin={() => {
+                      setOutput(undefined);
                       linkFrom(block.id);
                       showDetails(false);
                       warn("");
@@ -992,7 +1209,22 @@ export function V7Editor({
                   <StateMachine {...properties} />
                 ) : (
                   <>
-                    <BlockFields {...properties} />
+                    <BlockFields {...properties} saveGraph={onChange} />
+                    {product &&
+                      block.assetId &&
+                      block.kind === "activity" &&
+                      site.assets.some(
+                        (a) => a.id === block.assetId && isMachine(a),
+                      ) &&
+                      !product.steps.some((s) =>
+                        s.machines.includes(block.assetId!),
+                      ) && (
+                        <p role="status">
+                          No qualified operation for {product.name} on this
+                          machine. You can try the activity here. Qualify
+                          production in Equipment before scheduling.
+                        </p>
+                      )}
                     {locationField}
                     {block.kind === "transport" &&
                       block.from &&
@@ -1100,6 +1332,41 @@ export function V7Editor({
           </aside>
         )}
       </div>
+      {testing && group && (
+        <GroupTrialDialog
+          model={model}
+          group={group}
+          site={site}
+          productId={productId}
+          close={() => testGroup(false)}
+        />
+      )}
+      {quick && (
+        <QuickInsert
+          site={site}
+          model={model}
+          {...quick}
+          save={(next, id) => {
+            onChange(next);
+            setLevel(next.blocks.find((b) => b.id === id)?.groupId);
+            setInline(new Set());
+            pick(id);
+            setTab("Block");
+            setResources(false);
+            linkFrom(undefined);
+            quickInsert(undefined);
+          }}
+          close={() => quickInsert(undefined)}
+        />
+      )}
+      {edge && (
+        <FlowDialog
+          model={model}
+          edge={edge}
+          save={onChange}
+          close={() => editEdge(undefined)}
+        />
+      )}
       <dialog
         ref={popup}
         className="ve-dialog"
@@ -1194,7 +1461,8 @@ export function V7Editor({
                 disabled={
                   edges.length >= 1024 ||
                   (block.kind === "decision" &&
-                    edges.filter((e) => e.from === block.id).length >= 2)
+                    edges.filter((e) => e.from === block.id).length >=
+                      outputs(model, block).length)
                 }
                 defaultChecked={
                   edges.length < 1024 && !edges.some((e) => e.from === block.id)

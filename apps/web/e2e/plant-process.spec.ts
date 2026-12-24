@@ -59,7 +59,6 @@ test("a product flow can be edited in context and reused in a new product model"
     page.getByLabel("Select a process model").locator("option:checked"),
   ).toHaveText(/Inspect release/);
   await button("Close variants").click();
-  await button("Component library").click();
   await page.getByLabel("Search components").fill("Notify quality team");
   await page.getByRole("button", { name: /^Add Notify quality team/ }).click();
   await expect(page.getByLabel("Block name")).toHaveValue(

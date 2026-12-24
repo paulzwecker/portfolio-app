@@ -1,0 +1,71 @@
+.ve-editor .vp-results,
+.ve-editor .vp-flow {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.ve-editor .vp-results {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--canvas);
+  font-size: 12px;
+}
+.ve-editor .vp-results p,
+.ve-editor .vp-flow p {
+  margin: 0;
+}
+.vp-total {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.vp-total span[data-valid] {
+  text-align: right;
+  color: var(--action);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  max-width: 60%;
+}
+.vp-total span[data-valid="true"] {
+  color: var(--positive-signal);
+}
+.vp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(78px, 32%) 24px;
+  align-items: end;
+  gap: 6px;
+}
+.vp-row button {
+  padding: 0;
+}
+.vp-sizes {
+  display: flex;
+  border-radius: 4px;
+  overflow: hidden;
+  height: 6px;
+}
+.vp-sizes i {
+  background: var(--positive-signal);
+}
+.vp-sizes i:nth-child(2n) {
+  background: var(--action);
+}
+.vp-sizes i:nth-child(3n) {
+  background: var(--muted);
+}
+.vp-sizes i + i {
+  border-left: 1px solid var(--paper);
+}
+.vp-row input,
+.vp-results input {
+  min-width: 0;
+  width: 100%;
+}
+.ve-editor .vp-results .ve-link {
+  justify-content: flex-start;
+}

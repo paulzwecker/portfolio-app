@@ -730,3 +730,48 @@
 .ve-editor .ve-controls {
   flex-wrap: wrap;
 }
+
+.rn-panel {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rn-panel .cl-search {
+  margin: 0;
+}
+.ve-editor .rn-panel input[type="search"] {
+  padding-left: 34px;
+}
+.rn-panel section {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.ve-editor .rn-row,
+.rn-panel .ve-jump {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 8px;
+  border-radius: 8px;
+}
+.ve-editor .rn-row[aria-expanded="true"],
+.rn-panel button:hover {
+  color: var(--action);
+  background: var(--soft);
+}
+.rn-panel button span {
+  flex: 1;
+}
+.rn-panel .ve-jump {
+  padding-left: 26px;
+}
+.rn-panel small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.rn-panel b {
+  font-weight: 600;
+  font-size: 12px;
+}

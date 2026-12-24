@@ -14,6 +14,16 @@
 2. **Im Kontext lesen.** Nur den Wareneingang aufklappen, darin eine Prüfung öffnen und den Rest des Werks kompakt lassen. Ein- und ausgehende Materialwege und Signale bleiben erkennbar. Auf- und Zuklappen verändert weder Zeiten noch Verbindungen.
 3. **Leerfahrt erkennen.** In der bisherigen Wiedergabe das Paket bei der Ankunft absetzen. Die bisher fest angesetzte Rückfahrt als leeres Fahrzeug kennzeichnen. Diese Darstellung erhält zunächst die Zeitrechnung der Referenzwoche.
 
+### V14.1 bis V14.3 · Vom leeren Diagramm zum Versuch
+
+**In der PR umgesetzt.** [Laborfall zum Nachbauen](BEISPIELWERK.md#eine-laborentscheidung-selbst-zeichnen)
+
+- **V14.1** hält die Bibliothek auf allen Ebenen verfügbar, erhält die Gruppenrahmen und macht Ressourcen im Diagramm auffindbar. [Bedienung prüfen](../../apps/web/e2e/plant-workspace.spec.ts).
+- **V14.2** ergänzt passende Anschlussmöglichkeiten, beschriftete Entscheidungsausgänge, direkte Pfeilbearbeitung und [Gruppentests](../../apps/web/src/app/lean-or-leave/site-builder/group-trial.test.ts).
+- **V14.3** führt eigene Prüfergebnisse, Messwertvergleiche, begrenzte Nachprüfungen und Arbeit auf Übergaben aus. [Browserfall](../../apps/web/e2e/plant-results.spec.ts) und [Simulationsfälle](../../apps/web/src/app/lean-or-leave/site-builder/process-results.test.ts) prüfen die Pfade und ihren Personalaufwand.
+
+**Spätere Versuchsreihen.** Nach der Anbindung an die Werkswoche die Wahrscheinlichkeiten und Zeitspannen aus dem gemeinsamen Modell für Monte-Carlo-Versuche verwenden. Für Varianten dieselben Startwerte vergleichen und die Verteilung von Freigabezeit, Personalstunden und OTIF auswerten. Bisher werden Einzelversuche ausgeführt.
+
 ### V15 · Dieselben Regeln im Einzelversuch und in der Woche
 
 Zuerst eine Lieferung im Einzelversuch und in einer sonst leeren Woche prüfen. Bei gleichen Randbedingungen müssen Ablauf und Freigabezeit übereinstimmen. Der zusätzliche Schritt bindet die vorgesehene Person. Dann zwei Lieferungen gleichzeitig an einem Prüfplatz anmelden. Die zweite wartet nachvollziehbar auf den Platz. Eine Sperre der ersten Lieferung darf die Freigabe der zweiten nicht verhindern.

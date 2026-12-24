@@ -130,13 +130,11 @@ test("components on a blank product can be wired and moved at different zoom lev
   await click("Create product");
   const flow = page.getByRole("region", { name: "Flow diagram" });
   await expect(button(page, "Simulate")).toBeDisabled();
-  await click("Component library");
   const activity = page.getByRole("button", { name: /^Add Activity ·/ });
   if (isMobile) await activity.click();
   else await activity.dragTo(flow, { targetPosition: { x: 270, y: 170 } });
   await expect(page.getByLabel("Block name")).toHaveValue("Activity");
   await click("Close selection");
-  await click("Component library");
   const event = page.getByRole("button", { name: /^Add Event ·/ });
   if (isMobile) await event.click();
   else await event.dragTo(flow, { targetPosition: { x: 680, y: 290 } });

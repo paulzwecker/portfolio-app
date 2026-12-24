@@ -9,7 +9,6 @@ async function create(page: Page, name: string) {
   await page.getByText("Blank canvas", { exact: true }).click();
   await page.getByLabel("Product name").fill(name);
   await click(page, "Create product");
-  await click(page, "Component library");
   await page.getByRole("button", { name: /^Add Receiving · Linked/ }).click();
   await expect(
     page.getByRole("button", { name: "Edit shared process" }),

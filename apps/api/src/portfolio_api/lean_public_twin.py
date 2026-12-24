@@ -44,6 +44,13 @@ def _text(value: Any) -> str:
     return value
 
 
+def _owner(value: Any) -> str:
+    name = _text(value)
+    if name not in ("Planning", "Warehouse", "Lab", "Quality", "Production", "Maintenance"):
+        raise ValueError("Invalid process owner")
+    return name
+
+
 _strings = _list(_text)
 _position = _object("x y")
 _inputs = _list(_object("materialId name amount unit basis"))
@@ -95,13 +102,17 @@ def _graph(group: Project) -> Project:
         blocks=_list(
             _object(
                 "id name groupId kind minutes people assetId skillId from to materialId "
-                "signal condition value priority",
+                "signal condition value priority inputRequired maxMinutes",
+                owner=_owner,
+                outcomes=_list(_object("id name probability")),
+                measurement=_object("name value unit"),
+                compare=_object("operator value"),
                 position=_position,
                 times=_list(_object("people minutes")),
                 states=_list(_object("id name minutes signal next condition value otherwise")),
             )
         ),
-        edges=_list(_object("from to when kind name")),
+        edges=_list(_object("from to when kind name people minutes retryLimit", owner=_owner)),
         resources=_list(_object("id name capacity")),
     )
 
@@ -156,6 +167,7 @@ def public_twin(document: Fields) -> Fields:
             flows=_list(
                 _object(
                     "id name minutes people kind materialId method channel",
+                    owner=_owner,
                     **{"from": endpoint, "to": endpoint},
                 )
             ),

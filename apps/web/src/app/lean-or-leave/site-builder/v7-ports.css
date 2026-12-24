@@ -1,0 +1,175 @@
+/* Keep hit areas larger than the drawn wire at fit and at high zoom. */
+.vp-edge-hit {
+  stroke: transparent;
+  stroke-width: 13px;
+  fill: none;
+  pointer-events: stroke;
+  cursor: pointer;
+  vector-effect: non-scaling-stroke;
+}
+.vp-edge-tag {
+  pointer-events: all;
+  cursor: pointer;
+}
+.vp-edge-tag rect {
+  stroke: var(--line);
+}
+.vp-edge:hover .ve-line,
+.vp-edge:focus-within .ve-line {
+  color: var(--action);
+  stroke-width: 3px;
+}
+.vp-edge:hover .vp-edge-tag rect,
+.vp-edge:focus-within .vp-edge-tag rect {
+  stroke: var(--action);
+}
+.vp-wire {
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
+.ve-editor .ve-tile[data-ports="true"] {
+  padding-right: 107px;
+}
+.ve-editor .ve-tile[data-ports="true"] .ve-hint {
+  display: none;
+}
+.ve-editor .ve-tile[data-ports="true"] strong {
+  -webkit-line-clamp: 3;
+}
+.ve-editor .ve-tile[data-ports="true"] small {
+  font-size: 11px;
+}
+.ve-editor .ve-tile[data-match="false"] {
+  opacity: 0.42;
+}
+.ve-editor .ve-tile[data-match="true"],
+.ve-editor .ve-tile[data-compatible="true"] {
+  border-color: var(--positive-signal);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--positive-signal) 23%, transparent);
+}
+.ve-editor .ve-tile[data-compatible="false"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.ve-editor .ve-tile[data-missing="true"] small {
+  color: var(--signal);
+  white-space: normal;
+  line-height: 1.15;
+}
+.vp-input {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  background: var(--paper);
+  border: 2px solid var(--muted);
+}
+.vp-input[data-missing="true"] {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 4px var(--soft);
+}
+.vp-input[data-compatible="true"] {
+  border-color: var(--positive-signal);
+  background: var(--positive-signal);
+  box-shadow: 0 0 0 4px var(--paper);
+}
+.ve-editor .ve-canvas button.vp-out {
+  --vp-color: var(--action);
+  margin: 0;
+  overflow: visible;
+}
+.ve-editor .ve-canvas button.vp-out[data-kind="material"] {
+  --vp-color: var(--positive-signal);
+}
+.ve-editor
+  .ve-canvas
+  button.vp-out[data-kind="control"]:not([data-named="true"]) {
+  --vp-color: var(--muted);
+}
+.ve-editor button.vp-out[data-used="true"] {
+  cursor: pointer;
+}
+.ve-editor button.vp-out[data-named="true"],
+.vp-fixed {
+  position: absolute;
+  transform: translate(calc(-100% + 13px), -50%);
+  width: 111px;
+  height: 26px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  border-radius: 6px;
+}
+.ve-editor button.vp-out strong,
+.vp-fixed {
+  text-align: right;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--inset);
+}
+.ve-editor button.vp-out strong {
+  width: 92px;
+  padding: 4px 8px 4px 3px;
+  border-radius: 6px;
+}
+.vp-fixed {
+  display: block;
+  line-height: 26px;
+  padding-right: 6px;
+  width: 94px;
+  transform: translate(calc(-100% - 5px), -50%);
+}
+.ve-editor button.vp-out span {
+  position: absolute;
+  right: 13px;
+  transform: translate(50%, -50%);
+  top: 50%;
+  border-color: var(--vp-color);
+}
+.ve-editor button.vp-out[data-used="true"] span,
+.ve-editor button.vp-out:hover span,
+.ve-editor button.vp-out:focus-visible span {
+  background: var(--vp-color);
+}
+.ve-editor button.vp-out:hover strong,
+.ve-editor button.vp-out:focus-visible strong,
+.vp-fixed[data-taken="true"] {
+  background: var(--soft);
+  color: var(--action);
+}
+.vp-chooser {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 16px;
+  margin: auto;
+  width: min(440px, 92vw);
+  max-height: 72dvh;
+  overflow: auto;
+}
+.vp-chooser::backdrop {
+  background: #10162480;
+}
+.vp-chooser button {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.vp-fixed {
+  pointer-events: none;
+}
+.vp-input[data-target="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  pointer-events: auto;
+}

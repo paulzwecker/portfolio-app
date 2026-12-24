@@ -1,3 +1,4 @@
+import { laboratory } from "./process-ports";
 import { canExchange, streamItems } from "./flows";
 import {
   isMachine,
@@ -40,13 +41,121 @@ export function basicBlock(kind: ProcessKind, name: string) {
     id: kind,
     kind,
     name,
-    condition: kind === "decision" ? "warm" : undefined,
+    inputRequired: kind === "transport" || undefined,
   });
+}
+
+// This example uses the same editable outcomes, physical inputs and connections as
+// a blank canvas. It adds no product-specific cases to the simulator.
+function releaseExample(labId?: string): ProcessGraph {
+  const test = laboratory();
+  const [pass, fail, retest] = test.outcomes!;
+  const lab = labId ?? "qc-bench";
+  const blocks: ProcessBlock[] = [
+    {
+      id: "goods",
+      name: "Goods receipt",
+      kind: "activity",
+      minutes: 5,
+      people: 1,
+      owner: "Warehouse",
+      assetId: "qc-dock",
+    },
+    {
+      id: "store",
+      name: "Stage lot",
+      kind: "transport",
+      from: "qc-dock",
+      to: "qc-rack",
+      inputRequired: true,
+      owner: "Warehouse",
+      minutes: 10,
+      people: 1,
+    },
+    {
+      id: "sample",
+      name: "Take sample",
+      kind: "activity",
+      inputRequired: true,
+      owner: "Lab",
+      minutes: 5,
+      people: 1,
+    },
+    {
+      id: "trip",
+      name: "Deliver sample",
+      kind: "transport",
+      from: "qc-dock",
+      to: lab,
+      owner: "Warehouse",
+      minutes: 5,
+      people: 1,
+      inputRequired: true,
+    },
+    { ...test, id: "test", assetId: lab },
+    { id: "route", name: "Disposition", kind: "decision" },
+    {
+      id: "release",
+      name: "Release stock",
+      kind: "message",
+      owner: "Quality",
+      to: "Production",
+      signal: "Stock released",
+    },
+    {
+      id: "hold",
+      name: "Quarantine lot",
+      kind: "message",
+      owner: "Quality",
+      to: "Warehouse",
+      signal: "Lot on hold",
+    },
+  ];
+  return {
+    groups: [{ id: "check", name: "Sample release and retest" }],
+    resources: [
+      { id: "qc-dock", name: "Receipt dock", capacity: 1 },
+      { id: "qc-rack", name: "Staging rack", capacity: 1 },
+      ...(labId ? [] : [{ id: lab, name: "Test bench", capacity: 1 }]),
+    ],
+    blocks: blocks.map((b) => ({ ...b, groupId: "check" })),
+    edges: [
+      { from: "goods", to: "store", kind: "material" },
+      { from: "goods", to: "sample", kind: "material" },
+      { from: "sample", to: "trip", kind: "material" },
+      { from: "trip", to: "test", kind: "material" },
+      {
+        from: "test",
+        to: "route",
+        kind: "information",
+        name: "Review test report",
+        minutes: 3,
+        people: 1,
+        owner: "Quality",
+      },
+      { from: "store", to: "release", kind: "material" },
+      { from: "route", to: "release", kind: "information", when: pass.id },
+      { from: "route", to: "hold", kind: "information", when: fail.id },
+      {
+        from: "route",
+        to: "test",
+        kind: "control",
+        when: retest.id,
+        retryLimit: 1,
+      },
+    ],
+  };
 }
 
 function patterns(site: Site): ComponentItem[] {
   const lab = site.assets.find((a) => a.kind === "lab");
   return [
+    {
+      name: "Sample release and retest",
+      detail: "Route a lab result · Released, quarantined or retested",
+      icon: "pattern",
+      part: () => releaseExample(lab?.id),
+    },
     {
       name: "Inspect a batch",
       detail: "Test a sample, then issue a hold or release",
@@ -294,6 +403,65 @@ export function componentCatalog(
       )
     : [];
   return [
+    {
+      name: "Material & testing",
+      items: [
+        {
+          name: "Goods receipt",
+          icon: "activity",
+          detail: "Receive a material lot",
+          part: () =>
+            single({
+              id: "goods",
+              name: "Goods receipt",
+              kind: "activity",
+              owner: "Warehouse",
+              people: 1,
+              minutes: 5,
+            }),
+        },
+        {
+          name: "Take sample",
+          icon: "activity",
+          detail: "Draw a sample from the lot",
+          part: () =>
+            single({
+              id: "sample",
+              name: "Take sample",
+              kind: "activity",
+              inputRequired: true,
+              owner: "Lab",
+              people: 1,
+              minutes: 5,
+            }),
+        },
+        {
+          name: "Laboratory test",
+          icon: "activity",
+          detail: "Sample in · editable results and probabilities",
+          part: () =>
+            single({
+              ...laboratory(),
+              assetId: site.assets.find((a) => a.kind === "lab")?.id,
+            }),
+        },
+        {
+          name: "Put into storage",
+          icon: "transport",
+          detail: "Move a material to a storage location",
+          part: () =>
+            single({
+              id: "store",
+              name: "Put into storage",
+              kind: "transport",
+              inputRequired: true,
+              owner: "Warehouse",
+              people: 1,
+              minutes: 10,
+            }),
+        },
+      ],
+    },
     {
       name: "Starter processes",
       hint: "Open the group to adjust the example times and signals.",

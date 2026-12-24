@@ -1,0 +1,79 @@
+import { fragment } from "./process-library";
+import { labelFor, resolveMaterial } from "./process-ports";
+import type { ProcessBlock, ProcessGraph, ProcessGroup } from "./process-v7";
+
+type Boundary = { id: string; name: string };
+
+// Run the selected subtree in isolation. Boundary events are observation
+// points, not another activation of the surrounding product's work.
+export function groupTrial(source: ProcessGraph, group: ProcessGroup | string) {
+  const root = typeof group === "string" ? group : group.id;
+  const graph = structuredClone(fragment(source, "g:" + root));
+  const inside = new Set(graph.blocks.map((b) => b.id));
+  const blocks = new Map(source.blocks.map((b) => [b.id, b]));
+  const inputs: Boundary[] = [];
+  const outputs: Boundary[] = [];
+  const incoming = new Map<string, Boundary>();
+  const taken = new Set([...blocks.keys(), ...source.groups.map((g) => g.id)]);
+  let counter = 0;
+  function boundary(name: string): Boundary {
+    let id: string;
+    do id = "trial-port-" + ++counter;
+    while (taken.has(id));
+    return { id, name: name.slice(0, 240) };
+  }
+
+  for (const g of graph.groups) if (g.id === root) delete g.parentId;
+  // Resolve upstream stock and pickup references before removing external
+  // tasks. A stub must never reserve the original machine or deliver twice.
+  for (const b of graph.blocks) {
+    if (b.kind === "transport" && b.inputRequired)
+      Object.assign(b, resolveMaterial(source, b));
+  }
+  graph.resources = structuredClone(
+    source.resources?.filter((r) =>
+      graph.blocks.some(
+        (b) => b.assetId === r.id || b.from === r.id || b.to === r.id,
+      ),
+    ),
+  );
+
+  for (const edge of source.edges) {
+    if (inside.has(edge.from) === inside.has(edge.to)) continue;
+    const from = blocks.get(edge.from);
+    const to = blocks.get(edge.to);
+    if (!from || !to) {
+      // Keep invalid references visible to the normal validation pass.
+      graph.edges.push({ ...edge });
+      continue;
+    }
+    const { name, kind, when } = edge;
+    const path = when && labelFor(source, from, when);
+    if (inside.has(edge.to)) {
+      // Multiple consumers see the same synthetic reading or sampled result.
+      const reading =
+        from.kind === "activity" && (from.outcomes || from.measurement);
+      let port = reading ? incoming.get(from.id) : undefined;
+      if (!port) {
+        port = boundary([from.name, path, name].filter(Boolean).join(" · "));
+        const input: ProcessBlock = { ...port, kind: "event" };
+        if (reading) {
+          input.kind = "activity";
+          input.outcomes = structuredClone(from.outcomes);
+          input.measurement = structuredClone(from.measurement);
+          incoming.set(from.id, port);
+        } else if (from.kind === "message" || from.kind === "event")
+          input.signal = from.signal;
+        inputs.push(port);
+        graph.blocks.push(input);
+      }
+      graph.edges.push({ from: port.id, to: to.id, kind, name });
+    } else {
+      const port = boundary([path, name, to.name].filter(Boolean).join(" · "));
+      outputs.push(port);
+      graph.blocks.push({ ...port, kind: "event" });
+      graph.edges.push({ from: from.id, to: port.id, kind, name, when });
+    }
+  }
+  return { graph, inputs, outputs };
+}

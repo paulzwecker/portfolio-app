@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import {
   Boxes,
+  FlaskConical,
+  ChevronsUpDown,
   ChevronRight,
   Component,
   Factory,
@@ -38,6 +40,7 @@ const icons = { group: Layers, equipment: Factory, pattern: Component };
 
 type Props = {
   site: Site;
+  shared?: boolean;
   product?: Product;
   onLink?: (id: string) => void;
   model: ProcessGraph;
@@ -52,13 +55,16 @@ export function ComponentLibrary({
   onInsert,
   onLink,
   onClose,
+  shared,
 }: Props) {
+  const [browse, setBrowse] = useState(false);
+  const linked = !!onLink;
   const sections = useMemo(() => {
     const categories = [
       basicSection(),
       ...componentCatalog(site, product, model),
     ];
-    if (onLink) {
+    if (linked) {
       const entries: ComponentSection = {
         name: "Shared processes",
         items: (site.processComponents ?? []).map((def) => ({
@@ -77,10 +83,10 @@ export function ComponentLibrary({
           sharedId: "",
           part: () => ({ groups: [], blocks: [], edges: [] }),
         });
-      categories.splice(1, 0, entries);
+      categories.splice(2, 0, entries);
     }
     return categories;
-  }, [site, product, model, onLink]);
+  }, [site, product, model, linked]);
   const [query, search] = useState("");
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const searching = terms.length > 0;
@@ -97,22 +103,38 @@ export function ComponentLibrary({
     })
     .filter((section) => section.items.length || (!searching && section.hint));
   const count = results.reduce((sum, section) => sum + section.items.length, 0);
+  const description = shared
+    ? "Adding a step opens a shared draft for review."
+    : onLink
+      ? "Click or drag to add. Shared processes stay linked."
+      : "Click or drag to add a copy.";
   return (
     <aside
       className="component-library"
+      data-browse={browse}
       aria-label="Component library"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
           if (query) search("");
+          else if (browse) setBrowse(false);
           else onClose();
         }
       }}
     >
       <div className="cl-head">
         <strong>
-          <Boxes size={17} />
-          Component library
+          <span>
+            <Boxes size={17} /> Component library
+          </span>
+          <button
+            type="button"
+            className="cl-browse"
+            onClick={() => setBrowse(!browse)}
+            aria-expanded={browse}
+          >
+            <ChevronsUpDown /> {browse ? "Compact" : "Browse"}
+          </button>
           <button
             type="button"
             aria-label="Close component library"
@@ -121,11 +143,7 @@ export function ComponentLibrary({
             <X size={17} />
           </button>
         </strong>
-        <p>
-          {onLink
-            ? "Shared processes stay linked. Other items add a copy."
-            : "Click or drag to add a copy."}
-        </p>
+        <p>{description}</p>
         <div className="cl-search">
           <Search size={15} />
           <input
@@ -151,8 +169,17 @@ export function ComponentLibrary({
             section={section}
             simple={section.name === sections[0].name}
             searching={searching}
-            onLink={onLink}
-            onInsert={onInsert}
+            onLink={
+              onLink &&
+              ((id) => {
+                setBrowse(false);
+                onLink(id);
+              })
+            }
+            onInsert={(part) => {
+              setBrowse(false);
+              onInsert(part);
+            }}
           />
         ))}
       </div>
@@ -176,7 +203,10 @@ function Category({
 }) {
   const { name, hint, items: matches } = section;
   const [open, setOpen] = useState(
-    simple || searching || name === "Shared processes",
+    simple ||
+      searching ||
+      name === "Shared processes" ||
+      name === "Material & testing",
   );
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -190,11 +220,16 @@ function Category({
         <div className="cl-items" data-simple={simple}>
           {matches.map(({ icon, name, detail, part, sharedId }, index) => {
             const Icon =
-              sharedId !== undefined
-                ? Link2
-                : icon === "group" || icon === "equipment" || icon === "pattern"
-                  ? icons[icon]
-                  : kinds[icon][1];
+              name === "Laboratory test" &&
+              section.name === "Material & testing"
+                ? FlaskConical
+                : sharedId !== undefined
+                  ? Link2
+                  : icon === "group" ||
+                      icon === "equipment" ||
+                      icon === "pattern"
+                    ? icons[icon]
+                    : kinds[icon][1];
             return (
               <button
                 key={index}

@@ -16,7 +16,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [V14 · Verknüpfte Prozessgruppen](docs/lean-or-leave/ROADMAP.md#v14--verknüpfte-prozessgruppen) verbindet den Wareneingang mehrerer Produkte im Einzelversuch. Die Gruppen lassen sich einzeln aufklappen. Die Leerfahrt ist als solche erkennbar. Gäste experimentieren im Tab, der Eigentümer veröffentlicht bewusst einen geprüften Stand. In V15 die Freigabe mit zwei Lieferungen und einem Prüfplatz im Wochenlauf prüfen.
+**Lean Lab** · [V14 · Verknüpfte Prozessgruppen](docs/lean-or-leave/ROADMAP.md#v14--verknüpfte-prozessgruppen) verbindet den Wareneingang mehrerer Produkte im Einzelversuch. [V14.1 bis V14.3](docs/lean-or-leave/ROADMAP.md#v141-bis-v143--vom-leeren-diagramm-zum-versuch) ergänzen Gruppenversuche, benannte Entscheidungsausgänge, begrenzte Nachprüfungen und Personalaufwand für Übergaben. Gäste experimentieren im Tab, der Eigentümer veröffentlicht bewusst einen geprüften Stand. In V15 die Freigabe mit zwei Lieferungen und einem Prüfplatz im Wochenlauf prüfen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

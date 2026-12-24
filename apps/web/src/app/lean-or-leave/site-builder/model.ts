@@ -145,7 +145,17 @@ export type Step = {
   sample?: SampleWorkflow;
 };
 export type Endpoint = { assetId: string } | { role: string };
+export const flowOwners = [
+  "Planning",
+  "Warehouse",
+  "Lab",
+  "Quality",
+  "Production",
+  "Maintenance",
+] as const;
+export type FlowOwner = (typeof flowOwners)[number];
 export type Flow = {
+  owner?: FlowOwner;
   id: string;
   name: string;
   from: Endpoint;

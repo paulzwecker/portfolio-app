@@ -24,6 +24,16 @@ Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wäh
 2. „Edit shared process“ öffnet die gemeinsame Definition. Die Produktnamen vor dem Speichern kontrollieren. „Release stock“ öffnen, unter „Transitions“ den Ausgang zu „Put into storage“ wählen und mit „Edit transition → Insert block between“ eine Aktivität von 20 Minuten einfügen.
 3. „Apply to all“ übernimmt die Änderung für beide. Im Einzelversuch ohne weitere Wartezeiten dauert der normale Pfad jetzt 20 Minuten länger. Bei `incoming-hold` führt der Weg weiterhin in die Quarantäne. Mit „Detach this use“ eine Variante lösen und die nächste Änderung nur bei den verknüpften Verwendungen prüfen.
 
+### Eine Laborentscheidung selbst zeichnen
+
+1. „Processes → New product → Blank canvas“ öffnen. Aus „Material & testing“ die Blöcke „Goods receipt“ und „Laboratory test“ einfügen. Dann „Decision“ und zwei Aktivitäten hinzufügen. Die Aktivitäten „Release stock“ und „Quarantine lot“ nennen.
+2. Vom Rand des Wareneingangs zum Labor ziehen. Den Ergebnisausgang des Labors mit „Decision“ verbinden. Auf dem Telefon erst den Ausgang und dann den Zielblock antippen.
+3. „Passed“ mit „Release stock“ und „Failed“ mit „Quarantine lot“ verbinden. „Inconclusive“ zurück auf die Prüfung ziehen. Am Rückpfeil die Höchstzahl der Nachprüfungen prüfen. Die beispielhaften 95, 3 und 2 Prozent im Laborblock ändern. Die Summe muss 100 Prozent ergeben.
+4. Den Pfeil vom Labor zur Entscheidung anklicken. Als zusätzliche Arbeit für die Berichtsprüfung „Quality“, drei Minuten und eine Person eintragen. Im Durchlauf ohne Nachprüfung fallen bei Quality drei Personenminuten an, bei einer Nachprüfung sechs.
+5. „Simulate → Scenario inputs“ öffnen. Beim ersten Prüfergebnis nacheinander „Failed“ und „Passed“ vorgeben und jeweils den übersprungenen Pfad verfolgen. Bei „Inconclusive“ bleibt der Wareneingang einmalig. Die zweite Laborprüfung zieht ein eigenes Ergebnis.
+
+Für einen schnelleren Einstieg das Bibliotheksbeispiel „Sample release and retest“ auf eine leere Zeichenfläche ziehen. Es enthält zusätzlich eine Probenfahrt und die parallele Bereitstellung des Loses. Den Gruppentitel öffnen und „Test group“ wählen. Das Beispiel lässt sich wie jeder selbst angelegte Ablauf verändern.
+
 ### Eine Rolle verfolgen
 
 Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon auswählen, „Simulate“ anklicken und unter „Use team from“ die Frühschicht beibehalten.

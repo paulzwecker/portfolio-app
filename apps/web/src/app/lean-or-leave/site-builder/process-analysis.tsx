@@ -110,7 +110,13 @@ export function ProcessAnalysis({
       b.condition === "signal" ||
       (b.signal && (!("kind" in b) || b.kind === "wait")),
   );
+  const tests = item.graph.blocks.filter((b) => b.outcomes?.length);
+  const sampling =
+    tests.length > 0 ||
+    item.graph.blocks.some((b) => b.maxMinutes !== undefined);
   const changed = !!(
+    options?.seed !== undefined ||
+    Object.values(options?.forcedOutcomes ?? {}).some(Boolean) ||
     options?.productId ||
     options?.warm !== undefined ||
     options?.suspect ||
@@ -223,13 +229,67 @@ export function ProcessAnalysis({
               </label>
             </div>
           </div>
-          {(byProduct || check || signals || changed) && (
+          {(sampling || byProduct || check || signals || changed) && (
             <details className="ps-extra">
               <summary>
                 <Settings2 size={15} /> Scenario inputs
                 {changed && <strong>Modified</strong>}
               </summary>
               <div className="ps-tools">
+                {sampling && (
+                  <>
+                    <label>
+                      Random seed
+                      <input
+                        type="number"
+                        step={1}
+                        min={1}
+                        max={2147483647}
+                        key={settings.seed ?? 1}
+                        defaultValue={settings.seed ?? 1}
+                        onBlur={(e) => {
+                          const el = e.currentTarget;
+                          if (el.validity.valid && el.valueAsNumber > 0)
+                            set({ seed: el.valueAsNumber });
+                          else el.value = String(settings.seed ?? 1);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="ps-btn"
+                      onClick={() =>
+                        set({ seed: ((settings.seed ?? 1) % 2147483647) + 1 })
+                      }
+                    >
+                      Next draw
+                    </button>
+                    {tests.map((b) => (
+                      <label key={b.id}>
+                        {b.name} · First result
+                        <select
+                          value={settings.forcedOutcomes?.[b.id] ?? ""}
+                          onChange={(e) => {
+                            const forcedOutcomes = {
+                              ...settings.forcedOutcomes,
+                            };
+                            if (e.target.value)
+                              forcedOutcomes[b.id] = e.target.value;
+                            else delete forcedOutcomes[b.id];
+                            set({ forcedOutcomes });
+                          }}
+                        >
+                          <option value="">Sample by probability</option>
+                          {b.outcomes!.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name} · {o.probability}%
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                  </>
+                )}
                 {byProduct && (
                   <label>
                     Product for decision rules
@@ -304,6 +364,13 @@ export function ProcessAnalysis({
                   </label>
                 )}
               </div>
+              {sampling && (
+                <p>
+                  The same seed repeats the same draws. Override the first
+                  result to try a path. Retests still use the configured
+                  probabilities.
+                </p>
+              )}
               <p>
                 These inputs change the path through the model. The step times
                 come from the model. The production week keeps its own orders
