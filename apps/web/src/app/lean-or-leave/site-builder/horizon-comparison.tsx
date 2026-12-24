@@ -336,7 +336,7 @@ export function HorizonComparison({
       </div>
       <p>
         {pinned
-          ? "Both runs use orders and dates from the saved baseline. The variant uses current plant settings and campaigns."
+          ? "Both runs use orders and dates from the saved baseline. The variant uses current plant settings, campaigns and process checks on matching orders."
           : "The baseline uses shift pattern A and the current plant map. The variant uses your selected experiment."}
       </p>
       {session && (
@@ -355,9 +355,10 @@ export function HorizonComparison({
       )}
       {year && (
         <p>
-          Week 1 stays unchanged. Both runs use the same backlog for the next 51
-          weeks. Lots and queues carry over between weeks. The simulation starts
-          empty · 364 days · Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
+          Week 1 uses the selected orders. Both runs use the same backlog for
+          the next 51 weeks. Future orders use standard checks. Lots and queues
+          carry over between weeks. The simulation starts empty · 364 days ·
+          Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
         </p>
       )}
       {year ? <Year input={input} /> : <Week input={input} />}

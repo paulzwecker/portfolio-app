@@ -45,7 +45,17 @@ export type TrialTimings = {
   transfer: Partial<Record<"upper" | "lower" | "tape", number>>;
   samples: Map<string, import("./model").SamplePlan>;
 };
+export const MAX_PROCESS_SEED = 2_147_483_647;
+export type ProcessBinding = {
+  modelId: string;
+  groupId?: string;
+  releaseId: string;
+  stage: "delivery" | "receiving" | "resin";
+  seed?: number;
+  deliveryId?: string;
+};
 export type WeekOrder = {
+  process?: ProcessBinding;
   id: string;
   routeId: string;
   batches: number;
@@ -109,6 +119,7 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  blockId?: string;
   assetId: string;
   lotId: string;
   start: number;
@@ -144,6 +155,14 @@ export type WeekItem = {
   expires: number;
 };
 export type WeekLot = {
+  process?: {
+    modelId: string;
+    started: number;
+    seed: number;
+    result: import("./process-v7").ProcessResult;
+    released?: boolean;
+    sharedWith?: string;
+  };
   lengthM?: number;
   id: string;
   orderId: string;

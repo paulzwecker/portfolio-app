@@ -28,6 +28,7 @@ export function ProcessAnalysis({
   study,
   trial,
   onTrial,
+  tryWeek,
   back,
   edit,
 }: {
@@ -35,6 +36,7 @@ export function ProcessAnalysis({
   study?: Scenario;
   trial?: ProcessTrial;
   onTrial: (trial: ProcessTrial, productId?: string) => void;
+  tryWeek: (modelId: string, seed: number) => void;
   back: () => void;
   edit: (modelId?: string, blockId?: string) => void;
 }) {
@@ -151,6 +153,14 @@ export function ProcessAnalysis({
           <button className="ps-btn" onClick={() => inspect(run?.blockId)}>
             <Pencil size={15} /> Edit model
           </button>
+          {site.workflows?.some((w) => w.id === item.id) && (
+            <button
+              className="ps-btn"
+              onClick={() => tryWeek(item.id, settings.seed ?? 1)}
+            >
+              Try in empty week
+            </button>
+          )}
         </header>
         {((item.routeId && !routes.some((r) => r.id === item.routeId)) ||
           (base && !site.products.some((p) => p.id === base))) && (
@@ -373,8 +383,8 @@ export function ProcessAnalysis({
               )}
               <p>
                 These inputs change the path through the model. The step times
-                come from the model. The production week keeps its own orders
-                and shift schedule.
+                come from the model. A weekly run uses its own shift schedule
+                and draws. These scenario overrides apply here only.
               </p>
               {item.id === "training" && (
                 <p>

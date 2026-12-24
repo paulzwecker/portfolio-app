@@ -2,11 +2,13 @@ import { isMachine, type Site } from "./model";
 import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
+  MAX_PROCESS_SEED,
   WEEK,
   type WeekOptions,
   type WeekPlan,
 } from "./week-model";
 import { planningRoutes } from "./week-defaults";
+import { processIssues } from "./week-process";
 
 export type WeekStudy = { site: Site; plan: WeekPlan; options: WeekOptions };
 export const MAX_STUDY_BYTES = 2_000_000;
@@ -46,6 +48,44 @@ function positive(n: unknown, max = 1_000_000_000) {
 
 function code(id: unknown): id is string {
   return typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id);
+}
+
+// Drafts may outlive a workflow. Check the binding's shape here and resolve
+// its references only when running, exporting or publishing a study.
+function validRoute(order: Record<string, unknown>, available?: Set<string>) {
+  const { routeId, process } = order;
+  if (typeof routeId !== "string") return false;
+  if (process !== undefined) {
+    const ref = (id: unknown, max = 160) =>
+      typeof id === "string" && id.length <= max && !!id.trim();
+    if (
+      !shape(
+        process,
+        ["stage", "modelId", "releaseId"],
+        ["groupId", "seed", "deliveryId"],
+      ) ||
+      !ref(process.modelId) ||
+      !ref(process.releaseId, 600) ||
+      (process.groupId !== undefined && !ref(process.groupId)) ||
+      (process.seed !== undefined &&
+        !integer(process.seed, 1, MAX_PROCESS_SEED)) ||
+      (process.deliveryId !== undefined &&
+        (process.stage !== "receiving" || !code(process.deliveryId)))
+    )
+      return false;
+    if (process.stage === "delivery")
+      return (
+        routeId === "" &&
+        order.target === undefined &&
+        order.tolerance === undefined &&
+        order.filmM === undefined &&
+        order.tapeM === undefined &&
+        order.commitmentId === undefined
+      );
+    if (process.stage !== "receiving" && process.stage !== "resin")
+      return false;
+  }
+  return !!routeId.trim() && (!available || available.has(routeId));
 }
 
 export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
@@ -116,7 +156,7 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
       !shape(
         order,
         ["id", "routeId", "release", "due", "batches", "priority"],
-        ["target", "tolerance", "filmM", "tapeM", "commitmentId"],
+        ["target", "tolerance", "filmM", "tapeM", "commitmentId", "process"],
       ) ||
       !code(order.id) ||
       ids.has(order.id) ||
@@ -130,8 +170,7 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
           !contracts.has(order.id) ||
           contracts.get(order.id)?.target !== order.target ||
           contracts.get(order.id)?.tolerance !== order.tolerance)) ||
-      typeof order.routeId !== "string" ||
-      (available && !available.has(order.routeId)) ||
+      !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
       !integer(order.release, 0, WEEK - 1) ||
@@ -213,6 +252,8 @@ export function parseStudy(text: string): WeekStudy {
         MAX_BATCHES +
         " batches.",
     );
+  const [issue] = processIssues(site, data.plan);
+  if (issue) throw new Error("Check the weekly process. " + issue);
   return { site, plan: data.plan, options: data.options };
 }
 

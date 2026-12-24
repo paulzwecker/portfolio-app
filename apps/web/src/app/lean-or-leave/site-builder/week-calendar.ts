@@ -1,3 +1,4 @@
+import type { WeekProcesses } from "./week-process-runtime";
 import { shiftName } from "./model";
 import { SupportRuntime } from "./support-runtime";
 import { recordRest } from "./material-balance";
@@ -55,6 +56,35 @@ type Service = "lab" | "logistics";
 
 export class WeekCalendar {
   now = 0;
+  processes?: WeekProcesses;
+
+  processTeam() {
+    const shift = (["Früh", "Spät", "Nacht"] as Shift[])[
+      Math.floor(this.now / 480) % 3
+    ];
+    return this.support
+      .workersForShift(this.workers, this.now)
+      .filter((p) => p.shift === shift);
+  }
+
+  // Modelled work and recipe work reserve the very same lab and machine.
+  processSlot(asset: Asset) {
+    if (isMachine(asset))
+      return this.held.has(asset.id) || this.active.has(asset.id)
+        ? undefined
+        : asset.id;
+    for (let i = 1; i <= Math.min(asset.capacity, this.options.labSlots); i++) {
+      const label = "Lab " + asset.id + " " + i;
+      if ((this.available.get(label) ?? 0) <= this.now) return label;
+    }
+  }
+  processLock(asset: Asset, slot: string, locked: boolean) {
+    if (isMachine(asset)) {
+      if (locked) this.held.add(slot);
+      else this.held.delete(slot);
+    } else if (locked) this.available.set(slot, Infinity);
+    else this.available.delete(slot);
+  }
   private samples: Sampling[] = [];
   sample(job: Sampling) {
     this.samples.push(job);
@@ -134,6 +164,7 @@ export class WeekCalendar {
       extra.crew,
       extra.itemId,
       extra.resource,
+      extra.blockId,
     ]);
     const prev = this.lastEvent.get(key);
     if (prev && prev.end === start && extra.crew) {
@@ -319,9 +350,13 @@ export class WeekCalendar {
     const key = JSON.stringify([
       Math.floor(this.now / 480),
       ...this.active.keys(),
+      ...(this.processes?.occupied.keys() ?? []),
     ]);
     if (this.lastStaff?.key === key) return this.lastStaff;
-    const workers = this.support.workersForShift(this.workers, this.now);
+    const roster = this.support.workersForShift(this.workers, this.now);
+    const workers = this.processes?.occupied.size
+      ? roster.filter((p) => !this.processes!.occupied.has(p.id))
+      : roster;
     let working: Asset[] = [];
     const selected: Sampling[] = [];
     const sampling = new Map<Sampling, string[]>();
@@ -378,7 +413,11 @@ export class WeekCalendar {
     // the same station. Represent the latter by extra staffing slots.
     const { paused, assigned, sampling } = this.assignments(shift);
 
-    let until = Math.min(this.end, (Math.floor(this.now / 480) + 1) * 480);
+    let until = Math.min(
+      this.end,
+      (Math.floor(this.now / 480) + 1) * 480,
+      this.processes?.next ?? Infinity,
+    );
     for (const e of this.timers) until = Math.min(until, e.at);
     for (const [id, t] of this.active) {
       if (paused.has(id)) continue;
@@ -477,6 +516,7 @@ export class WeekCalendar {
         this.result.setup += until - this.now;
       } else t.left -= until - this.now;
     }
+    this.processes?.workUntil(until);
     this.now = until;
   }
   run() {
@@ -502,6 +542,7 @@ export class WeekCalendar {
         if (index < 0) break;
         this.timers.splice(index, 1)[0].call();
       }
+      this.processes?.dispatch();
       if (this.samples.some((j) => j.lot.status !== "open")) {
         this.samples = this.samples.filter((j) => j.lot.status === "open");
         this.lastStaff = undefined;

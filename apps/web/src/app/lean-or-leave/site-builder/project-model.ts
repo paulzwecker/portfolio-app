@@ -4,6 +4,7 @@ import { parseProject } from "./storage";
 import type { WeekPlan, WeekOptions } from "./week-model";
 import { validOptions, validPlan } from "./week-study";
 import { planningRoutes } from "./week-defaults";
+import { processIssues } from "./week-process";
 
 export type Scenario = { plan: WeekPlan; options: WeekOptions };
 export type ProjectDocument = { site: Site; study?: Scenario };
@@ -76,12 +77,17 @@ export function codedSite(site: Site): Site {
 }
 // Keep outdated plans while the owner repairs a route. Never silently change
 // the order mix or reproduce a study against a different plant.
-export function compatible(site: Site, study: Scenario) {
+export function routesAvailable(site: Site, study: Scenario) {
   const routes = new Set(planningRoutes(site).routes.map((r) => r.id));
   return (
     validPlan(study.plan, routes) &&
     (!study.options.fasterAsset ||
       site.assets.some((a) => a.id === study.options.fasterAsset))
+  );
+}
+export function compatible(site: Site, study: Scenario) {
+  return (
+    routesAvailable(site, study) && !processIssues(site, study.plan).length
   );
 }
 export function normalizeDocument(data: unknown): ProjectDocument {

@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. Als Nächstes prüfen wir denselben Ablauf in der Werkswoche. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen künftig dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. Als Nächstes folgt die Belegung je Anlage. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -22,13 +22,15 @@
 - **V14.2** ergänzt passende Anschlussmöglichkeiten, beschriftete Entscheidungsausgänge, direkte Pfeilbearbeitung und [Gruppentests](../../apps/web/src/app/lean-or-leave/site-builder/group-trial.test.ts).
 - **V14.3** führt eigene Prüfergebnisse, Messwertvergleiche, begrenzte Nachprüfungen und Arbeit auf Übergaben aus. [Browserfall](../../apps/web/e2e/plant-results.spec.ts) und [Simulationsfälle](../../apps/web/src/app/lean-or-leave/site-builder/process-results.test.ts) prüfen die Pfade und ihren Personalaufwand.
 
-**Spätere Versuchsreihen.** Nach der Anbindung an die Werkswoche die Wahrscheinlichkeiten und Zeitspannen aus dem gemeinsamen Modell für Monte-Carlo-Versuche verwenden. Für Varianten dieselben Startwerte vergleichen und die Verteilung von Freigabezeit, Personalstunden und OTIF auswerten. Bisher werden Einzelversuche ausgeführt.
+**Spätere Versuchsreihen.** Nach der Anbindung an die Werkswoche die Wahrscheinlichkeiten und Zeitspannen aus dem gemeinsamen Modell für Monte-Carlo-Versuche verwenden. Für Varianten dieselben Startwerte vergleichen und die Verteilung von Freigabezeit, Personalstunden und OTIF auswerten. Einzelversuche und Wochenläufe lassen sich bereits mit festem Startwert wiederholen.
 
 ### V15 · Dieselben Regeln im Einzelversuch und in der Woche
 
-Zuerst eine Lieferung im Einzelversuch und in einer sonst leeren Woche prüfen. Bei gleichen Randbedingungen müssen Ablauf und Freigabezeit übereinstimmen. Der zusätzliche Schritt bindet die vorgesehene Person. Dann zwei Lieferungen gleichzeitig an einem Prüfplatz anmelden. Die zweite wartet nachvollziehbar auf den Platz. Eine Sperre der ersten Lieferung darf die Freigabe der zweiten nicht verhindern.
+**Auf PR #192 umgesetzt.** [Zwei Lieferungen an einem Prüfplatz](BEISPIELWERK.md#zwei-lieferungen-an-einem-prüfplatz) · [Grenzen und Zuordnung](ARCHITEKTUR.md#modellierte-lieferungen-und-prüfungen) · [Kalendertests](../../apps/web/src/app/lean-or-leave/site-builder/week-process.test.ts) · [Browserprüfung](../../apps/web/e2e/plant-week-process.spec.ts)
 
-Die gemeinsame Definition ersetzt je umgestelltem Schritt die bisherige Sonderregel der Woche. Eine Prüfung je Los zählt genau einmal. Für noch nicht unterstützte Pfade die Grenze vor dem Start anzeigen. Die bisherige Referenzwoche dient als Gegenprobe. Im 52-Wochen-Lauf dieselbe Regel über den Wochenwechsel prüfen. Offene Lose und Ressourcenbindungen bleiben erhalten.
+Im kontrollierten Test stimmen Einzelversuch und leere Woche überein. Bei einem Prüfplatz und zwei gleichzeitigen Prüfungen à 20 Minuten wird das erste Los in Minute 20 gesperrt. Das zweite erhält in Minute 40 die Freigabe. Die unabhängige Entscheidung und eine bewusst gemeinsam genutzte Lieferung sind getrennte Fälle. Im 52-Wochen-Versuch wartet der zweite Auftrag am Montag 15 Minuten auf den noch belegten Prüfplatz.
+
+Die Zuordnung ersetzt am Produktionsauftrag die Eingangsprüfung oder die Harzprüfung. Eigene Lieferaufträge zählen für die Termintreue. Die Referenzwoche ohne Zuordnung bleibt unverändert. Geprüft sind auch Gruppenwechsel, Nachprüfung, Schichtübergabe, Beschäftigungszeit am Stichtag, Materialbezug, Speicherung und Desktop- und Mobilansicht. Die fachliche Abnahme am realen Werk bleibt offen.
 
 ### V16 · Belegung je Anlage und entkoppelte Kampagnen
 

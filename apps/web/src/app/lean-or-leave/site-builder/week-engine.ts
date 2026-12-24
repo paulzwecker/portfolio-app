@@ -12,6 +12,8 @@ import {
 } from "./sample-plan";
 import type { Asset, Material, Site, Step } from "./model";
 import { packBatch, drumPacking, mouldPacking } from "./packaging";
+import { WeekProcesses } from "./week-process-runtime";
+import { compileProcesses } from "./week-process";
 import { weekRoutes } from "./week-routes";
 import { WeekCalendar, minutes } from "./week-calendar";
 import {
@@ -31,6 +33,7 @@ import {
 
 type Call = () => void;
 type Demand = {
+  index: number;
   lot: WeekLot;
   route: ProductionRoute;
   order: WeekOrder;
@@ -109,7 +112,7 @@ function materialDemand(
     }));
     lot.plannedArea = pairs * rolls * length * width;
   }
-  return { lot, order, route, pairs, rolls, length, width };
+  return { index, lot, order, route, pairs, rolls, length, width };
 }
 
 // Deterministic event calendar. Full-lot reservations avoid circular waits
@@ -164,6 +167,11 @@ export function simulatePeriod(
   };
   const { routes, sales } = weekRoutes(site);
   const choices = [...routes, ...sales];
+  const scheduleModels = compileProcesses(site, plan, choices);
+  if (scheduleModels.issues.length) {
+    result.issues.push(...scheduleModels.issues);
+    return result;
+  }
   const calendar = new WeekCalendar(
     site,
     options,
@@ -216,7 +224,43 @@ export function simulatePeriod(
     );
     return result;
   }
+  if (scheduleModels.models.size)
+    calendar.processes = new WeekProcesses(
+      site,
+      calendar,
+      scheduleModels.models,
+    );
+  function holdReason(lot: WeekLot) {
+    const res = lot.process!.result;
+    return res.issues[0] ?? "Process held · Release step not reached";
+  }
+  const deliveries: { order: WeekOrder; index: number; lot: WeekLot }[] = [];
   for (const order of plan.orders) {
+    if (order.process?.stage === "delivery") {
+      const model = site.workflows!.find(
+        (m) => m.id === order.process!.modelId,
+      )!;
+      for (let index = 0; index < order.batches; index++) {
+        const lot: WeekLot = {
+          id: order.id + "-" + (index + 1),
+          orderId: order.id,
+          routeId: "",
+          product: model.name,
+          kg: 0,
+          packs: "Delivery",
+          units: [],
+          items: [],
+          area: 0,
+          plannedArea: 0,
+          usedKg: 0,
+          status: "open",
+          reason: "Delivery expected",
+        };
+        result.lots.push(lot);
+        deliveries.push({ order, lot, index });
+      }
+      continue;
+    }
     const base = choices.find((r) => r.id === order.routeId);
     const route = base && routeForOrder(base, order);
     if (base && !route) {
@@ -266,11 +310,13 @@ export function simulatePeriod(
       const missingLab =
         !crewLab &&
         (site.recipeVersion !== 6 ||
-          b.sample ||
+          (order.process?.stage !== "resin" && b.sample) ||
           rollSamples.some(({ sample }) => sample));
       const insufficient =
         !options.sampleStaff &&
-        ((b.sample && b.sample.people > b.mixer.crew) ||
+        ((order.process?.stage !== "resin" &&
+          b.sample &&
+          b.sample.people > b.mixer.crew) ||
           rollSamples.some(
             ({ sample, machine }) => (sample?.people ?? 0) > machine.crew,
           ));
@@ -285,6 +331,18 @@ export function simulatePeriod(
               : "Not enough staff to collect the sample.";
       }
     }
+  }
+  deliveries.sort((a, b) => a.order.priority - b.order.priority);
+  for (const { order, lot, index } of deliveries) {
+    calendar.at(order.release, () => {
+      lot.start = calendar.now;
+      lot.reason = "Delivery in progress";
+      calendar.processes!.start(lot, order, index, (released) => {
+        lot.end = calendar.now;
+        lot.status = released ? "complete" : "blocked";
+        lot.reason = released ? "Delivery released" : holdReason(lot);
+      });
+    });
   }
   const log = calendar.log.bind(calendar);
   const now = () => calendar.now;
@@ -344,6 +402,7 @@ export function simulatePeriod(
   }
 
   function schedule({
+    index,
     lot,
     order,
     route: r,
@@ -365,9 +424,9 @@ export function simulatePeriod(
         if (lot.status === "open") call();
       });
     }
-    function failAt(at: number, reason: string, asset: Asset) {
+    function failAt(at: number, reason: string, asset: Asset, held = false) {
       if (lot.status !== "open") return;
-      lot.status = "expired";
+      lot.status = held ? "blocked" : "expired";
       lot.end = at;
       lot.reason = reason;
       if (lot.batchEnd !== undefined && lot.mixerFree === undefined) {
@@ -398,7 +457,7 @@ export function simulatePeriod(
       release(lot, freezer);
       release(lot, destination);
       if (index !== -1 && now() < end) assign();
-      log(lot, asset.id, "loss", reason, at, at + 1);
+      if (!held) log(lot, asset.id, "loss", reason, at, at + 1);
     }
     const limit = until(b.material);
     function checkAge() {
@@ -916,42 +975,67 @@ export function simulatePeriod(
         );
       }
     }
-    const ready = calendar.support.prepareMixer(
-      b.mixRecipe,
-      order.release,
-      lot.id,
-      order.id,
-    );
-    if (ready > order.release) {
-      lot.reason = "Receiving and oven";
-      log(lot, mixer.id, "wait", lot.reason, order.release, ready);
-    }
-    calendar.at(ready, () => {
-      lot.reason = "Waiting for " + mixer.name;
-      calendar.enqueue({
-        lot,
-        priority,
-        machine: mixer,
-        recipe: b.mixRecipe,
-        runMinutes: timings?.work["mix"],
-        resin: r.resin,
-        label: b.mixStep.name,
-        begin: () => {
-          lot.reason = "Resin production in progress";
-        },
-        done: () => {
-          lot.batchEnd = now();
-          lot.reason = "Lot awaiting pickup";
-          calendar.held.add(mixer.id);
-          checkAge();
-          qc(mixer, b.mixStep, () => {
-            lot.labEnd = now();
-            releaseGate();
-          });
-          after(b.unload, () => occupy(lot, freezer, () => transfer(true)));
-        },
+    if (order.process?.stage === "receiving") {
+      calendar.at(order.release, () => {
+        lot.reason = "Receiving inspection";
+        calendar.processes!.start(lot, order, index, (released) => {
+          if (!released) {
+            lot.status = "blocked";
+            lot.reason = holdReason(lot);
+            lot.end = now();
+            return;
+          }
+          prepare(now(), true);
+        });
       });
-    });
+    } else prepare(order.release, false);
+
+    function prepare(requested: number, received: boolean) {
+      const ready = calendar.support.prepareMixer(
+        b.mixRecipe,
+        requested,
+        lot.id,
+        order.id,
+        received ? scheduleModels.models.get(order)!.materials : undefined,
+      );
+      if (ready > requested) {
+        lot.reason = received ? "Oven and supply" : "Receiving and oven";
+        log(lot, mixer.id, "wait", lot.reason, requested, ready);
+      }
+      calendar.at(ready, () => {
+        lot.reason = "Waiting for " + mixer.name;
+        calendar.enqueue({
+          lot,
+          priority,
+          machine: mixer,
+          recipe: b.mixRecipe,
+          runMinutes: timings?.work["mix"],
+          resin: r.resin,
+          label: b.mixStep.name,
+          begin: () => {
+            lot.reason = "Resin production in progress";
+          },
+          done: () => {
+            lot.batchEnd = now();
+            lot.reason = "Lot awaiting pickup";
+            calendar.held.add(mixer.id);
+            checkAge();
+            if (lot.status !== "open") return;
+            const approved = () => {
+              lot.labEnd = now();
+              releaseGate();
+            };
+            if (order.process?.stage === "resin") {
+              calendar.processes!.start(lot, order, index, (released) => {
+                if (released) approved();
+                else failAt(now(), holdReason(lot), mixer, true);
+              });
+            } else qc(mixer, b.mixStep, approved);
+            after(b.unload, () => occupy(lot, freezer, () => transfer(true)));
+          },
+        });
+      });
+    }
   }
   const starts = new Map<number, Demand[]>();
   for (const d of demands)

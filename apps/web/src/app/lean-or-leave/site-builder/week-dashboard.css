@@ -143,6 +143,9 @@
   align-content: space-between;
   gap: 2px;
 }
+.ww-kpis + :is(.ww-lab, .ww-alert, .wtrace, .wplan) {
+  margin-top: 14px;
+}
 .ww-kpis > div + div {
   border-left: 1px solid #ffffff36;
 }

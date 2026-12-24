@@ -197,16 +197,22 @@ export class SupportRuntime {
     requested: number,
     lotId: string,
     orderId = lotId,
+    received?: ReadonlySet<string>,
   ) {
     if (!this.settings.enabled) return requested;
     const s = this.settings.oven;
-    const release = requested - s.lead;
+    // A modeled receipt has just completed. No earlier preheating or
+    // duplicate incoming inspections can be booked for the covered batch.
+    const release = received ? requested : requested - s.lead;
     let ready = release;
     const ids = new Set(recipe.inputs.map((i) => i.materialId));
     for (const id of ids) {
       const material = id && this.materials.get(id);
       if (!material) continue;
-      const verified = this.receipt(material, release, lotId, orderId);
+      const verified =
+        received && (!received.size || received.has(material.id))
+          ? release
+          : this.receipt(material, release, lotId, orderId);
       if (verified > this.end) return verified;
       if (s.enabled && material.warm > 0) {
         const slot = earliest(this.oven);

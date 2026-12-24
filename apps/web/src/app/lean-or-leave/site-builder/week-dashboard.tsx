@@ -27,6 +27,7 @@ import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { WeekMap } from "./week-map";
 import { WeekPlanner } from "./week-planner";
+import { processIssues } from "./week-process";
 import { WeekTrace } from "./week-trace";
 import { WeekSettings } from "./week-settings";
 import { serializeStudy, parseStudy, type WeekStudy } from "./week-study";
@@ -40,7 +41,7 @@ import type {
 import "./week-dashboard.css";
 
 import {
-  compatible,
+  routesAvailable,
   type Scenario,
   type ProjectDocument,
 } from "./project-model";
@@ -114,6 +115,10 @@ export function WeekDashboard({
   onLocate,
 }: Props) {
   const [preview, setPreview] = useState<WeekStudy>();
+  const [deliveryModel, setDeliveryModel] = useState<{
+    id: string;
+    seed: number;
+  }>();
   const [source, choose] = useState("site");
   const [imported, setImported] = useState<WeekStudy>();
   const [revision, update] = useState(0);
@@ -202,7 +207,23 @@ export function WeekDashboard({
     }
   }
   const comparison = tab === 4 && current.recipeVersion === 6;
-  const stale = source === "site" && study && !compatible(site, study);
+  const stale = source === "site" && study && !routesAvailable(site, study);
+  function explore(trial: WeekStudy, modelId?: string, seed = 1) {
+    setPreview(trial);
+    setDeliveryModel(modelId ? { id: modelId, seed } : undefined);
+    save((prev) => ({
+      ...prev,
+      v7: {
+        plan: trial.plan,
+        options: trial.options,
+        own: trial.options,
+      },
+    }));
+    choose("v7");
+    update((n) => n + 1);
+    onMode("week");
+    navigate(modelId ? 1 : 0);
+  }
   if (mode === "process")
     return (
       <ProcessAnalysis
@@ -211,6 +232,17 @@ export function WeekDashboard({
         trial={trial}
         onTrial={onTrial}
         edit={onEditModel}
+        tryWeek={(modelId, seed) =>
+          explore(
+            {
+              site,
+              plan: { orders: [], campaign: 1 },
+              options: presets(site)[0].options,
+            },
+            modelId,
+            seed,
+          )
+        }
         back={() => onMode("week")}
       />
     );
@@ -231,21 +263,7 @@ export function WeekDashboard({
           </header>
           <BaselineV7
             site={site.weekProfile === "v7" ? site : undefined}
-            onExplore={(trial) => {
-              setPreview(trial);
-              save((prev) => ({
-                ...prev,
-                v7: {
-                  plan: trial.plan,
-                  options: trial.options,
-                  own: trial.options,
-                },
-              }));
-              choose("v7");
-              update((n) => n + 1);
-              onMode("week");
-              navigate(0);
-            }}
+            onExplore={(trial) => explore(trial)}
           />
         </div>
       </div>
@@ -337,7 +355,7 @@ export function WeekDashboard({
                   title="Export experiment"
                   aria-label="Export experiment"
                   onClick={exportFile}
-                  disabled={!routes.length}
+                  disabled={!plan.orders.length}
                 >
                   <Download size={17} />
                 </button>
@@ -394,8 +412,11 @@ export function WeekDashboard({
             thawing area after the final withdrawal.
           </p>
           <p>
-            All inspections end in release. This model excludes random
-            breakdowns and maintenance.{" "}
+            Standard checks always release the lot. A process added in Orders
+            must reach its selected release step. A standalone delivery
+            contributes to order completion and uses plant resources without
+            producing slit tapes or resin. This model excludes random breakdowns
+            and maintenance.{" "}
             {current.recipeVersion === 6 &&
               "Rewinding stock can occupy staff, vehicles and labs. It adds no released area."}{" "}
             If a lot expires, previously released slit tapes stay released.
@@ -449,9 +470,9 @@ export function WeekDashboard({
               )
             )}
           </section>
-        ) : routes.length ? (
+        ) : routes.length || current.workflows?.length || plan.orders.length ? (
           <>
-            {!visitor && onCopy && (
+            {!visitor && onCopy && !!plan.orders.length && (
               <div className="ww-db">
                 {source === "site" &&
                   onStudy &&
@@ -474,6 +495,8 @@ export function WeekDashboard({
             <WeekRun
               key={source + "-" + revision}
               own={preset?.own}
+              initialModel={source === "v7" ? deliveryModel : undefined}
+              edit={source === "site" ? onEditModel : undefined}
               {...{
                 site: current,
                 routes,
@@ -513,6 +536,8 @@ export function WeekDashboard({
 }
 
 type RunProps = {
+  initialModel?: { id: string; seed: number };
+  edit?: Props["onEditModel"];
   source: string;
   site: Site;
   routes: ReturnType<typeof planningRoutes>["routes"];
@@ -523,7 +548,33 @@ type RunProps = {
   navigate: (i: number) => void;
   set: (p: WeekPlan, o: WeekOptions) => void;
 };
-function WeekRun({
+function WeekRun(props: RunProps) {
+  const { site, plan, options, routes, initialModel, set, navigate } = props;
+  const checks = useMemo(() => processIssues(site, plan), [site, plan]);
+  if (!plan.orders.length || checks.length)
+    return (
+      <>
+        {checks.length > 0 && (
+          <div className="ww-alert" role="alert">
+            <b>Check processes before running the week</b>
+            {checks.map((message, i) => (
+              <p key={i}>{message}</p>
+            ))}
+          </div>
+        )}
+        <WeekPlanner
+          {...{ site, initialModel, routes, plan }}
+          onChange={(p) => {
+            set(p, options);
+            navigate(1);
+          }}
+        />
+      </>
+    );
+  return <ScheduledWeek {...props} />;
+}
+
+function ScheduledWeek({
   source,
   site,
   routes,
@@ -533,6 +584,7 @@ function WeekRun({
   tab,
   navigate,
   set,
+  edit,
 }: RunProps) {
   const [minute, seek] = useState(4 * 1440 + 45);
   const [station, locate] = useState<string>();
@@ -561,6 +613,18 @@ function WeekRun({
     [proposal, plan, site],
   );
   const base = fixed[0].run;
+  const deliveriesOnly = plan.orders.every(
+    (o) => o.process?.stage === "delivery",
+  );
+  const processes = custom.lots.filter(
+    (l) => l.process && !l.process.sharedWith,
+  );
+  const held = processes.filter((l) => l.process?.released === false);
+  const released = processes.filter((l) => l.process?.released);
+  const effort = processes.reduce(
+    (sum, lot) => sum + lot.process!.result.personMinutes,
+    0,
+  );
   const delta = custom.area - base.area;
   const cut = custom.lots.flatMap((l) =>
     l.items.filter((i) => i.kind === "slit"),
@@ -690,36 +754,58 @@ function WeekRun({
       ) : (
         <>
           <div className="ww-kpis" aria-label="Weekly results" role="region">
-            <div>
-              <span>Slit tapes · Released</span>
-              <strong>{area(custom.area)}</strong>
-              <small>
-                {area(custom.plannedArea)} planned
-                {custom.plannedSaleKg > 0 &&
-                  selected !== fixed[0] &&
-                  " · " + signed(delta) + " m² vs A"}
-              </small>
-            </div>
-            {custom.plannedSaleKg > 0 ? (
-              <div>
-                <span>Resin · Direct sales</span>
-                <strong>{qty(custom.saleKg)} kg</strong>
-                <small>
-                  {qty(custom.plannedSaleKg)} kg planned
-                  {selected !== fixed[0] &&
-                    " · " + signed(custom.saleKg - base.saleKg) + " kg vs A"}
-                </small>
-              </div>
+            {deliveriesOnly ? (
+              <>
+                <div>
+                  <span>Deliveries released</span>
+                  <strong>
+                    {released.length} / {custom.lots.length}
+                  </strong>
+                  <small>{held.length} held</small>
+                </div>
+                <div>
+                  <span>Process labor</span>
+                  <strong>{duration(effort)}</strong>
+                  <small>{qty(effort)} person-min</small>
+                </div>
+              </>
             ) : (
-              <div>
-                <span>Compared with current state</span>
-                <strong>{signed(delta)} m²</strong>
-                <small>
-                  {base.area
-                    ? signed(Math.round((delta / base.area) * 1000) / 10) + " %"
-                    : "Baseline has no output"}
-                </small>
-              </div>
+              <>
+                <div>
+                  <span>Slit tapes · Released</span>
+                  <strong>{area(custom.area)}</strong>
+                  <small>
+                    {area(custom.plannedArea)} planned
+                    {custom.plannedSaleKg > 0 &&
+                      selected !== fixed[0] &&
+                      " · " + signed(delta) + " m² vs A"}
+                  </small>
+                </div>
+                {custom.plannedSaleKg > 0 ? (
+                  <div>
+                    <span>Resin · Direct sales</span>
+                    <strong>{qty(custom.saleKg)} kg</strong>
+                    <small>
+                      {qty(custom.plannedSaleKg)} kg planned
+                      {selected !== fixed[0] &&
+                        " · " +
+                          signed(custom.saleKg - base.saleKg) +
+                          " kg vs A"}
+                    </small>
+                  </div>
+                ) : (
+                  <div>
+                    <span>Compared with current state</span>
+                    <strong>{signed(delta)} m²</strong>
+                    <small>
+                      {base.area
+                        ? signed(Math.round((delta / base.area) * 1000) / 10) +
+                          " %"
+                        : "Baseline has no output"}
+                    </small>
+                  </div>
+                )}
+              </>
             )}
             <div>
               <span>On-time delivery</span>
@@ -734,11 +820,35 @@ function WeekRun({
                 {measure(custom)} / {custom.lots.length}
               </strong>
               <small>
-                {custom.lots.filter((l) => l.status === "expired").length} lost
-                to outtime
+                {deliveriesOnly
+                  ? custom.lots.filter((l) => l.status === "open").length +
+                    " open"
+                  : custom.lots.filter((l) => l.status === "expired").length +
+                    " lost to outtime"}
               </small>
             </div>
           </div>
+          {!!processes.length && tab === 0 && (
+            <div className="ww-lab">
+              <GitFork size={18} />
+              <span>
+                <b>
+                  {processes.length}{" "}
+                  {processes.length === 1 ? "process run" : "process runs"}
+                </b>{" "}
+                · {released.length} released · {held.length} held ·{" "}
+                {qty(effort)} person-min
+              </span>
+              <button
+                onClick={() => {
+                  const lot = held[0] ?? processes[0];
+                  inspect(lot.id, lot.process!.started);
+                }}
+              >
+                Trace process <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
           {(pending > 0 || labStop) && (tab === 0 || tab === 2) && (
             <div className="ww-lab">
               <FlaskConical size={18} />
@@ -847,6 +957,7 @@ function WeekRun({
           )}
           {tab === 1 && (
             <WeekPlanner
+              site={site}
               routes={routes}
               plan={plan}
               run={custom}
@@ -898,6 +1009,9 @@ function WeekRun({
           )}
           {tab === 3 && id && (
             <WeekTrace
+              site={site}
+              edit={edit}
+              plan={plan}
               run={custom}
               routes={routes}
               lotId={id}
@@ -949,7 +1063,10 @@ function Activity({
             onClick={() => inspect(e.lotId, minute, e)}
           >
             <b>{customerLots.has(e.lotId) ? e.lotId : "Rework"}</b>
-            <span>{site.assets.find((a) => a.id === e.assetId)?.name}</span>
+            <span>
+              {site.assets.find((a) => a.id === e.assetId)?.name ??
+                (e.blockId ? "Process" : e.assetId)}
+            </span>
             <span>{e.label}</span>
             <small>until {stamp(e.end)}</small>
             {customerLots.has(e.lotId) && <ArrowRight size={14} />}

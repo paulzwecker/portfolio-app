@@ -34,6 +34,16 @@ Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wäh
 
 Für einen schnelleren Einstieg das Bibliotheksbeispiel „Sample release and retest“ auf eine leere Zeichenfläche ziehen. Es enthält zusätzlich eine Probenfahrt und die parallele Bereitstellung des Loses. Den Gruppentitel öffnen und „Test group“ wählen. Das Beispiel lässt sich wie jeder selbst angelegte Ablauf verändern.
 
+### Zwei Lieferungen an einem Prüfplatz
+
+1. Im leeren Produkt „Sample release and retest“ einfügen. Für eine eindeutige Gegenprobe „Laboratory test“ auf 100 % Passed, 0 % Failed und 0 % Inconclusive setzen. Unter „Simulate“ die Dauer und den Startwert merken.
+2. „Try in empty week“ öffnet eine Versuchskopie. Als „Release step“ den Ausgang „Release stock“ wählen und „Schedule delivery“ anklicken. Bei gleicher Besetzung und freiem Labor entspricht die verstrichene Zeit dem Einzelversuch. Der Startwert wird übernommen. Manuelle Ergebnisvorgaben und Startsignale gelten nur im Einzelversuch.
+3. Unter „Orders“ die Zahl der „Deliveries“ auf zwei erhöhen. In „Lot tracking“ D01-2 auswählen. Bei einem Prüfplatz wartet es, bis D01-1 den Platz freigibt. Über den Wartegrund zum ersten Los wechseln. Die Prüfung, das Ergebnis und die Personenminuten für die Berichtsprüfung sind je Los sichtbar.
+4. Über „Leave experiment“ zum eigenen Werk zurückkehren. Die Versuchskopie verändert den Auftragsbestand im Werk nicht. Für einen Versuch mit Sperre ein zweites Produkt mit 100 % Failed anlegen und unter „Orders → Add delivery“ beide Produkte mit demselben Labor einplanen. Den Sperrpfad am ersten Los und die unabhängige Freigabe am zweiten verfolgen.
+5. Für einen bestehenden Produktionsauftrag unter „Simulation → Orders“ gegebenenfalls „Unlock week“ wählen. Den Auftrag öffnen, „Use process“ wählen und den Wareneingang oder die Harzprüfung ersetzen. Modell, optional eine Gruppe und den erfolgreichen Ausgang wählen. „Apply process“ aktualisiert die Woche. „Restore standard check“ setzt die Prüfung zurück.
+
+**Gemeinsame Lieferung.** Bei zwei Aufträgen mit demselben Wareneingang und denselben betroffenen Materialien unter „Shared delivery ID“ dieselbe Kennung eintragen. Im Folgeauftrag verweist „Checked once“ auf das zuerst geprüfte Los. Bei unterschiedlichen Lieferungen das Feld leer lassen. Ohne Materialbezug ersetzt das Modell alle Eingangsprüfungen der Charge. Mit Materialbezug bleiben die anderen Zutaten bei ihrer Standardprüfung.
+
 ### Eine Rolle verfolgen
 
 Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon auswählen, „Simulate“ anklicken und unter „Use team from“ die Frühschicht beibehalten.

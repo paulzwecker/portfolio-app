@@ -303,6 +303,53 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.wplan-process {
+  margin: 14px 0;
+  padding: clamp(12px, 1.6vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+.wplan-detail .wplan-process {
+  padding-inline: 0;
+  padding-bottom: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+.wplan-process-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 10px;
+  margin-block: 12px;
+}
+.wplan-process p {
+  margin-block: 6px;
+  max-width: 90ch;
+}
+.wplan-process .wplan-buttons {
+  margin-top: 12px;
+  display: flex;
+  width: auto;
+}
+@media (max-width: 570px) {
+  .wplan-buttons:has(.wplan-add:nth-child(4)) .wplan-add {
+    grid-column: span 1;
+    padding-inline: 5px;
+  }
+}
+.wplan .wplan-link {
+  min-height: 38px;
+  padding: 6px 12px;
+  font-weight: 650;
+  color: var(--action);
+  background: var(--soft);
+}
+.wplan .wplan-link:hover:enabled {
+  text-decoration: underline;
+}
+.wplan-detail fieldset {
+  min-width: 0;
+}
 .wplan-buttons {
   align-items: flex-end;
   gap: 10px;

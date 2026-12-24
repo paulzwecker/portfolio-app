@@ -309,6 +309,16 @@
   }
 }
 @media (max-width: 720px) {
+  .ps-analysis > .ps-head h2 {
+    flex-basis: 100%;
+  }
+  .ps-analysis > .ps-head select {
+    order: 0;
+  }
+  .ps-analysis > .ps-head button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
   .ps-head h2 {
     flex: 1;
   }

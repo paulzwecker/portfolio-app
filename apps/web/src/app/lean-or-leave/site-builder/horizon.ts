@@ -113,7 +113,17 @@ export function compareHorizon(
     throw Error("The order backlog does not cover this period.");
   const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
   const a = summarizeHorizon(baseline, baselineRun, weeks);
+  // Freeze quantities, routes and due dates from the baseline. A modeled
+  // check on that same order is a change to the process being compared.
+  const current = new Map(variant.plan.orders.map((o) => [o.id, o]));
+  const orders = baseline.plan.orders.map((order) => {
+    const alt = current.get(order.id);
+    return alt && alt.routeId === order.routeId && alt.process !== order.process
+      ? { ...order, process: alt.process }
+      : order;
+  });
   const identical =
+    orders.every((o, i) => o === baseline.plan.orders[i]) &&
     baseline.site === variant.site &&
     JSON.stringify(baseline.options) === JSON.stringify(variant.options) &&
     baseline.plan.campaign === variant.plan.campaign &&
@@ -121,8 +131,9 @@ export function compareHorizon(
       JSON.stringify(variant.plan.campaigns);
   if (identical) return { a, b: a, weeks };
   comparing?.();
-  const adjusted = plans.map((plan) => ({
+  const adjusted = plans.map((plan, i) => ({
     ...plan,
+    orders: i === 0 ? orders : plan.orders,
     campaign: variant.plan.campaign,
     campaigns: variant.plan.campaigns,
   }));

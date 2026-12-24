@@ -4,6 +4,7 @@ The web engine owns Site and WeekStudy validation. Publishing is a separate
 boundary: never copy a draft object wholesale, even inside a recipe or a state.
 """
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -152,6 +153,21 @@ _options = _object(
 )
 
 
+def _week_release(graph: Fields, release: str, group: str | None) -> bool:
+    # A release is either a real block or the stable ID of a group output.
+    # Check against projected data before disclosing a draft's references.
+    if group is not None and not any(g.get("id") == group for g in graph.get("groups", [])):
+        return False
+    if any(b.get("id") == release for b in graph.get("blocks", [])):
+        return True
+    if group is not None and release.startswith("out:"):
+        for edge in graph.get("edges", []):
+            port = [edge.get("from"), edge.get("to"), edge.get("when")]
+            if release == "out:" + json.dumps(port, ensure_ascii=False, separators=(",", ":")):
+                return True
+    return False
+
+
 def public_twin(document: Fields) -> Fields:
     # Preserve equality of information-flow endpoints without sharing the
     # free-text notification recipients, which can contain personal details.
@@ -232,6 +248,39 @@ def public_twin(document: Fields) -> Fields:
             if key in asset_ids and type(value) is int and 1 <= value <= 8
         }
 
+    # Keep one shared receipt across orders without publishing a supplier's lot code.
+    deliveries: dict[str, str] = {}
+    graphs = {w["id"]: w.get("graph", {}) for w in site.get("workflows", []) if "id" in w}
+
+    def process(value: Any) -> Fields:
+        binding = _object(
+            "seed",
+            stage=_text,
+            modelId=_text,
+            groupId=_text,
+            releaseId=_text,
+            deliveryId=_text,
+        )(value)
+        stage = binding.get("stage")
+        seed = binding.get("seed", 1)
+        if (
+            stage not in ("delivery", "receiving", "resin")
+            or type(seed) is not int
+            or not 1 <= seed <= 2_147_483_647
+            or not _week_release(
+                graphs.get(binding.get("modelId"), {}),
+                binding.get("releaseId", ""),
+                binding.get("groupId"),
+            )
+        ):
+            raise ValueError("Invalid weekly process")
+        if "deliveryId" in binding:
+            code = binding["deliveryId"]
+            if stage != "receiving" or not code.strip():
+                raise ValueError("Invalid shared delivery")
+            binding["deliveryId"] = deliveries.setdefault(code, f"D{len(deliveries) + 1:03}")
+        return binding
+
     study = _object(
         "",
         plan=_object(
@@ -240,7 +289,8 @@ def public_twin(document: Fields) -> Fields:
             orders=_list(
                 _object(
                     "id routeId batches release due priority target tolerance filmM tapeM "
-                    "commitmentId"
+                    "commitmentId",
+                    process=process,
                 )
             ),
             commitments=_list(_object("id productId week target tolerance priority due")),

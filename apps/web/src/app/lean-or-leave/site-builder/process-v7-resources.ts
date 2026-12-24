@@ -11,7 +11,7 @@ type Stock = {
   inbound: Map<ProcessBlock, string | undefined>;
 };
 
-// Local to one process instance. Material places track individual load units.
+// One pool per trial or production calendar. Material places track load units.
 // Initial occupancy has no unit-level breakdown. Incoming is a capacity test,
 // not an actual inbound shipment. Machine capacity is a speed or mass, not slots.
 export function processResources(
@@ -22,7 +22,7 @@ export function processResources(
   const shift = options.shift ?? "Früh";
   const people = site.people.filter((p) => p.shift === shift);
   const helpers = options.extraPeople ?? 0;
-  const limit =
+  let limit =
     Math.min(options.crewLimit ?? people.length, people.length) + helpers;
   const occupied = new Map<string, ProcessBlock>();
   const stations = new Map(site.assets.map((a) => [a.id, a]));
@@ -44,7 +44,7 @@ export function processResources(
     slots.set(id, slots.get(id)! + delta);
   }
   const busy = new Map<string, Set<ProcessBlock>>();
-  const workers: Person[] = [...people].sort(
+  let workers: Person[] = [...people].sort(
     (a, b) => a.skills.length - b.skills.length,
   );
   const staff = new Map(site.people.map((p) => [p.id, p]));
@@ -199,5 +199,31 @@ export function processResources(
       );
     return "";
   }
-  return { reserve, release, available };
+  function abort(b: ProcessBlock, crew: string[]) {
+    for (const id of crew) occupied.delete(id);
+    if (b.kind === "transport" && stock.get(b.to!)?.inbound.delete(b))
+      change(b.to!, 1);
+    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+  }
+  // A shift change replaces the team, never the material or station locks.
+  function changeShift(team: Person[]) {
+    occupied.clear();
+    workers = [...team].sort((a, b) => a.skills.length - b.skills.length);
+    limit = workers.length;
+  }
+  function takeOver(block: ProcessBlock, count: number) {
+    const crew = available(block).slice(0, count);
+    if (crew.length !== count) return [];
+    for (const id of crew) occupied.set(id, block);
+    return crew;
+  }
+  return {
+    reserve,
+    release,
+    available,
+    abort,
+    changeShift,
+    takeOver,
+    occupied,
+  };
 }
