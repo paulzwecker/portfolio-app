@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link2, Pencil, Unlink, X } from "lucide-react";
 import type { Site } from "./model";
 import type {
@@ -14,6 +14,8 @@ import {
   updateShared,
   usesOf,
 } from "./shared-process";
+import { weekRoutes } from "./week-routes";
+import { workflowProduct } from "./werk-process";
 import { Choice } from "./v7-editor-fields";
 import "./shared-properties.css";
 
@@ -59,6 +61,26 @@ export function ShareGroup({
   );
 }
 
+// A product can use the same definition several times, and a route-based
+// variant can have an implicit product. Count actual models, not their labels.
+function useAffectedModels(site: Site, componentId: string) {
+  return useMemo(() => {
+    const uses = usesOf(site, componentId);
+    const models = [...new Set(uses.map(({ workflow }) => workflow))];
+    const routes = models.some((w) => w.routeId && !w.productId)
+      ? weekRoutes(site).routes
+      : [];
+    const names = models.map((w) => {
+      const owner = workflowProduct(w, routes);
+      const product = site.products.find((p) => p.id === owner);
+      return product && product.name !== w.name
+        ? product.name + " · " + w.name
+        : w.name;
+    });
+    return { count: uses.length, names };
+  }, [site, componentId]);
+}
+
 export function LinkedSettings({
   site,
   model,
@@ -73,7 +95,7 @@ export function LinkedSettings({
     ...site.assets.filter((a) => a.kind !== "wall" && a.kind !== "road"),
   ];
   const materials = site.materials ?? [];
-  const uses = usesOf(site, def.id);
+  const { count, names } = useAffectedModels(site, def.id);
   const inputs = def.graph.blocks.filter(
     (b) => b.kind === "transport" || (b.kind === "activity" && b.materialId),
   );
@@ -82,11 +104,9 @@ export function LinkedSettings({
       <strong>
         <Link2 /> {def.name}
       </strong>
-      <p>
-        {uses.length === 1
-          ? "Linked to the library"
-          : uses.length + " linked uses"}{" "}
-        · Changes to the shared steps apply across products.
+      <p className="sc-affected">
+        <b>{count === 1 ? "1 linked use" : count + " linked uses"}</b>
+        {" · "}Editing shared steps updates {names.join(", ")}.
       </p>
       <button type="button" className="ve-button ve-primary" onClick={edit}>
         <Pencil /> Edit shared process
@@ -181,16 +201,7 @@ export function SharedEditor({ site, def, close, save, children }: EditProps) {
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  const names = [
-    ...new Set(
-      usesOf(site, def.id).map(({ workflow: w }) => {
-        const product = site.products.find((p) => p.id === w.productId);
-        return product && product.name !== w.name
-          ? product.name + " · " + w.name
-          : w.name;
-      }),
-    ),
-  ];
+  const { names } = useAffectedModels(site, def.id);
   function apply() {
     const next = updateShared(site, { ...draft, name: draft.name.trim() });
     if (typeof next === "string") warn(next);

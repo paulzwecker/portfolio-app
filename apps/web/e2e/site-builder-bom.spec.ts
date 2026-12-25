@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("the campus keeps batch mass separate from capacity and previews one variable roll without changing a run", async ({
@@ -16,7 +17,7 @@ test("the campus keeps batch mass separate from capacity and previews one variab
     await field(label).fill(value);
     await field(label).press("Enter");
   };
-  await button("Equipment editor").click();
+  await openModel(page, "Equipment editor");
   await select("M1");
   await expect(field("Fixed batch size")).toHaveValue("200");
   await expect(field("Quantity Base resin B")).toHaveValue("40");

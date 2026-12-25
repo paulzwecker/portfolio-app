@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 import { emptySite } from "../src/app/lean-or-leave/site-builder/example";
 
@@ -89,7 +90,7 @@ test("the public plant only reads the published snapshot, even in a browser with
   await expect(name).toHaveValue(original);
   await button("Redo").click();
   await expect(name).toHaveValue("Visitor");
-  await button("Simulation").click();
+  await button("Simulate").click();
   await expect(
     page.getByRole("region", { name: "Weekly results" }),
   ).toBeVisible();
@@ -97,6 +98,8 @@ test("the public plant only reads the published snapshot, even in a browser with
   await expect(result).toContainText("64,000 m²");
   await expect(result).toContainText("5,000 kg");
   await expect(result).toContainText("21 / 25");
+  await button("Compare").click();
+  await button("Custom experiment").click();
   await button("B · Production 24/7").click();
   await expect(result).toContainText("64,000 m²");
   await expect(result).toContainText("22 / 25");
@@ -132,7 +135,7 @@ test("visitors can inspect the slow coating grade, edit its rate and follow a di
     page.getByRole("button", { name, exact: true });
   await page.getByLabel("Fit building").selectOption("p3");
   await expect(page.locator('[data-asset="F1"]')).toBeVisible();
-  await button("Equipment editor").click();
+  await openModel(page, "Equipment editor");
   if (isMobile) await page.getByLabel("Select equipment").selectOption("F1");
   else await button("F1").click();
   await page
@@ -143,7 +146,8 @@ test("visitors can inspect the slow coating grade, edit its rate and follow a di
   await rate.fill("20");
   await rate.press("Enter");
   await expect(page.getByText(/50 min of production/)).toBeVisible();
-  await button("Simulation").click();
+  await button("Simulate").click();
+  await button("Replay").click();
   await button("Lot tracking").click();
   await page.getByLabel("Select lot").selectOption("A03-1");
   await expect(page.locator(".wtrace")).toContainText("Direct sale");

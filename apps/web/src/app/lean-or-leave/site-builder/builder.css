@@ -1123,3 +1123,112 @@
     display: inline;
   }
 }
+
+.sb-workspace {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex: 1;
+}
+.sb-model-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 6px;
+  width: 90px;
+  flex: none;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.sb-model-tools button,
+.sb-model-title,
+.sb-delivery-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-radius: 8px;
+  flex-direction: column;
+}
+.sb-model-tools button:hover {
+  background: var(--canvas);
+}
+.sb-model-tools button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--action);
+}
+.sb-model-title,
+.sb-model-shade,
+.sb-header .sb-model-chevron {
+  display: none;
+}
+.sb-history {
+  display: contents;
+}
+.sb-header nav[aria-label] button {
+  font-size: 14px;
+  min-height: 39px;
+  gap: 7px;
+  justify-content: center;
+}
+.sb-delivery-link {
+  color: var(--action);
+  padding: 7px 0;
+  font-size: 13px;
+  align-self: start;
+}
+@media (max-width: 720px) {
+  .sb-workspace {
+    flex-direction: column;
+  }
+  .sb-header nav[aria-label] button {
+    flex: 1 1 0;
+    font-size: 13px;
+    gap: 5px;
+    flex-direction: row;
+  }
+  .sb-header nav[aria-label] button svg {
+    display: block;
+  }
+  .sb-model-tools {
+    display: none;
+  }
+  .sb-model-title {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .sb-model-tools[data-expanded="true"] {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 31;
+    width: 100%;
+    display: flex;
+    gap: 2px;
+    box-shadow: 0 14px 28px #15233826;
+    border-radius: 0 0 14px 14px;
+  }
+  .sb-model-tools button {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 13px;
+    font-size: 14px;
+    padding-inline: 16px;
+  }
+  .sb-model-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: #13213542;
+  }
+}

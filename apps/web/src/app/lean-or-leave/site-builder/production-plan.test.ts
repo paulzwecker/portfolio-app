@@ -145,7 +145,10 @@ describe("Production plan comparison", () => {
         week: 1,
         frozen: true,
         change: () => {},
-        inspect: () => {},
+        view: {},
+        setView: () => {},
+        openOrder: () => {},
+        open: () => {},
       }),
     );
     expect(html).toContain("No handover");

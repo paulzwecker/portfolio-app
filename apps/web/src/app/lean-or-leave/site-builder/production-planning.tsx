@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
-  ChartGantt,
-  ChartNoAxesColumn,
-  ClipboardList,
   Forklift,
   Copy,
   LockKeyhole,
   Snowflake,
 } from "lucide-react";
-import type { ReplayFocus } from "./week-review";
+import { replayPoint, type ReplayFocus } from "./week-review";
+import { ShiftReview, type ShiftSelection } from "./week-review-panel";
+import type { Period } from "./planning-session";
+import { ResultLinks } from "./result-links";
+import type { ColdView } from "./planning-results";
+import { qty } from "./packaging";
 import { DispatchReview } from "./dispatch-review";
 import { FlowSettings } from "./week-settings";
-import { WeekPlanner } from "./week-planner";
+
 import { type WeekStudy } from "./week-study";
 import {
   WEEK,
@@ -20,7 +22,7 @@ import {
   type WeekOptions,
   type ProductionRoute,
 } from "./week-model";
-import { simulateWeek } from "./week-engine";
+
 import { machineCapacity, type ScheduledOperation } from "./week-capacity";
 import {
   campaignTrial,
@@ -38,17 +40,29 @@ import { Schedule } from "./planning-schedule";
 import { CapacityTable, ColdChain, Comparison } from "./planning-results";
 import "./production-planning.css";
 
-const modes = [
-  ["Schedule", ChartGantt],
-  ["Capacity", ChartNoAxesColumn],
-  ["Cold chain", Snowflake],
-  ["Orders", ClipboardList],
-  ["Dispatch", Forklift],
-] as const;
+export type PlanningView =
+  | "schedule"
+  | "capacity"
+  | "orders"
+  | "stock"
+  | "dispatch"
+  | "shifts"
+  | "results"
+  | "weekly";
 type Props = WeekStudy & {
-  initialFocus?: ReplayFocus;
+  mode: PlanningView;
+  show: (mode: PlanningView, orderId?: string) => void;
+  period: Period;
+  setPeriod: (period: Period) => void;
+  trace?: ReplayFocus;
+  setTrace: (point?: ReplayFocus) => void;
   routes: ProductionRoute[];
-  change: (plan: WeekPlan, options: WeekOptions) => void;
+  change: (
+    plan: WeekPlan,
+    options: WeekOptions,
+    title?: string,
+    period?: Period,
+  ) => void;
   copy: (study: WeekStudy, demo?: boolean | "staggered") => void;
   demo: boolean;
   staggered: boolean;
@@ -58,15 +72,28 @@ type Props = WeekStudy & {
 
 export function ProductionPlanning(props: Props) {
   const { site, plan, options, routes, trial, inspect, copy, change } = props;
-  const multi = plan.orders.some((o) => o.due > WEEK);
-  const campaign = props.staggered && !props.initialFocus;
-  const [trace, setTrace] = useState(props.initialFocus);
-  const [mode, show] = useState(campaign ? 2 : 0);
-  const [weeks, period] = useState(
-    multi ? Math.ceil(Math.max(...plan.orders.map((o) => o.due)) / WEEK) : 1,
-  );
-  const [demand, include] = useState(multi ? "carry" : "pool");
-  const [week, focus] = useState(campaign ? 2 : 1);
+  const { mode, show, period, setPeriod, trace, setTrace } = props;
+  const { week, weeks, demand } = period;
+  const [coldView, setColdView] = useState<ColdView>({});
+  const [flowOpen, toggleFlow] = useState(false);
+  const [returnWeek, rememberWeek] = useState<number>();
+  const [map, openMap] = useState(false);
+  const [shift, chooseShift] = useState<ShiftSelection>({
+    index: 0,
+    role: "warehouse",
+  });
+  const [filter, setFilter] = useState<{ day: number; order?: string }>({
+    day: -1,
+  });
+  const [origin, remember] = useState<{
+    asset: string;
+    selection: string;
+    filter: typeof filter;
+    trace?: ReplayFocus;
+    week: number;
+  }>();
+  const campaign = props.staggered;
+  const focus = (n: number) => setPeriod({ ...period, week: n });
   const [asset, choose] = useState("");
   const [selection, pick] = useState("");
   const [warning, warn] = useState("");
@@ -94,10 +121,6 @@ export function ProductionPlanning(props: Props) {
     }),
     [site, plan, options, weeks, demand],
   );
-  const weekRun = useMemo(
-    () => (mode === 3 ? simulateWeek(site, plan, options) : undefined),
-    [site, plan, options, mode],
-  );
   const frozen = !!plan.frozen;
   const study = { site, plan, options };
   const planningWeek = Math.min(week, weeks);
@@ -108,9 +131,14 @@ export function ProductionPlanning(props: Props) {
   );
   const selectPeriod = (n: number) => {
     setTrace(undefined);
-    period(n);
-    if (n < 3 && demand === "repeat") include("carry");
-    focus(Math.min(n, week));
+    setPeriod({
+      weeks: n,
+      week: Math.min(n, week),
+      demand: n < 3 && demand === "repeat" ? "carry" : demand,
+    });
+    setFilter({ day: -1 });
+    rememberWeek(undefined);
+    remember(undefined);
     pick("");
   };
   function edit(
@@ -123,199 +151,250 @@ export function ProductionPlanning(props: Props) {
       const updated = moveOperations(plan, operations, op, at, scope);
       if (updated === plan) return;
       setTrace(undefined);
-      change(updated, options);
+      const toWeek = at === undefined ? week : 1 + Math.floor(at / WEEK);
+      change(
+        updated,
+        options,
+        op.assetId + (at === undefined ? " target removal" : " move"),
+        { ...period, weeks: Math.max(weeks, toWeek), week: toWeek },
+      );
       warn("");
-      if (at !== undefined) {
-        const toWeek = 1 + Math.floor(at / WEEK);
-        if (toWeek > weeks) period(toWeek);
-        focus(toWeek);
-      }
       pick(op.id);
     } catch (e) {
       warn(e instanceof Error ? e.message : "Choose another planned time.");
     }
   }
+  if (mode === "weekly" || mode === "orders") return null;
+  const schedule = mode === "schedule";
+  function open(point: ReplayFocus, target: "dispatch" | "schedule" | "map") {
+    focus(Math.min(weeks, 1 + Math.floor(point.minute / WEEK)));
+    setTrace(point);
+    openMap(target === "map");
+    choose("");
+    pick("");
+    setFilter({ day: -1 });
+    show(target === "schedule" ? "schedule" : "dispatch");
+  }
+  const flowSettings = !frozen && (
+    <FlowSettings
+      {...{ site, options }}
+      expanded={flowOpen}
+      toggle={toggleFlow}
+      onChange={(o) => {
+        setTrace(undefined);
+        change(plan, o);
+      }}
+    />
+  );
   return (
-    <section className="pp" aria-label="Production planning">
-      <div className="pp-head">
-        <nav className="pp-tabs" aria-label="Planning views">
-          {modes.map(([label, Icon], i) => (
+    <section className="pp" aria-label="Production planning" data-view={mode}>
+      {returnWeek !== undefined && mode !== "stock" && (
+        <button
+          className="pp-link ft-return"
+          onClick={() => {
+            focus(Math.min(weeks, returnWeek));
+            rememberWeek(undefined);
+            show("stock");
+          }}
+        >
+          ← Back to freezer · Week {returnWeek}
+        </button>
+      )}
+      {origin && !schedule && (
+        <button
+          className="pp-link ft-return"
+          onClick={() => {
+            choose(origin.asset);
+            pick(origin.selection);
+            setFilter(origin.filter);
+            setTrace(origin.trace);
+            focus(Math.min(weeks, origin.week));
+            remember(undefined);
+            show("schedule");
+          }}
+        >
+          ← Back to schedule
+        </button>
+      )}
+      {schedule && (
+        <div className="pp-head">
+          <div className="pp-tools">
             <button
-              key={label}
-              aria-pressed={i === mode}
-              onClick={() => show(i)}
+              className="pp-link"
+              onClick={() => {
+                remember({ asset, selection, filter, week, trace });
+                show("stock");
+              }}
             >
-              <Icon size={15} />
-              {label}
+              <Snowflake size={15} />
+              Cold chain
             </button>
-          ))}
-        </nav>
-        <div className="pp-tools">
-          {frozen && (
-            <span>
-              <LockKeyhole size={13} /> Frozen week
-            </span>
-          )}
-          {!trial && (
-            <button className="pp-button" onClick={() => copy(study)}>
-              <Copy size={14} />
-              Try a copy
+            <button
+              className="pp-link"
+              onClick={() => {
+                remember({ asset, selection, filter, week, trace });
+                openMap(false);
+                show("dispatch");
+              }}
+            >
+              <Forklift size={15} />
+              Dispatch
             </button>
-          )}
-          {route && !trial && (
-            <button className="pp-button" onClick={startDemo}>
-              Try M2 → F2 <ArrowUpRight size={14} />
-            </button>
-          )}
-          {(!trial || props.demo) &&
-            plan.orders.some((o) =>
-              routes.some((r) => r.id === o.routeId && !("kind" in r)),
-            ) && (
-              <button
-                className="pp-button pp-cta"
-                onClick={() => {
-                  try {
-                    copy(staggeredTrial(study, routes), "staggered");
-                  } catch (e) {
-                    warn(
-                      e instanceof Error
-                        ? e.message
-                        : "Check the production routes.",
-                    );
-                  }
-                }}
-              >
-                Three-week campaign <ArrowUpRight size={14} />
+          </div>
+          <div className="pp-tools">
+            {frozen && (
+              <span>
+                <LockKeyhole size={13} /> Frozen week
+              </span>
+            )}
+            {!trial && (
+              <button className="pp-button" onClick={() => copy(study)}>
+                <Copy size={14} />
+                Try a copy
               </button>
             )}
+            {route && !trial && (
+              <button className="pp-button" onClick={startDemo}>
+                Try M2 → F2 <ArrowUpRight size={14} />
+              </button>
+            )}
+            {!trial &&
+              plan.orders.some((o) =>
+                routes.some((r) => r.id === o.routeId && !("kind" in r)),
+              ) && (
+                <button
+                  className="pp-button pp-cta"
+                  onClick={() => {
+                    try {
+                      copy(staggeredTrial(study, routes), "staggered");
+                    } catch (e) {
+                      warn(
+                        e instanceof Error
+                          ? e.message
+                          : "Check the production routes.",
+                      );
+                    }
+                  }}
+                >
+                  Three-week campaign <ArrowUpRight size={14} />
+                </button>
+              )}
+          </div>
         </div>
-      </div>
+      )}
       {warning && <p role="alert">{warning}</p>}
-      {mode === 3 ? (
-        <div>
-          {weekRun?.issues.length ? (
-            <p role="alert">{weekRun.issues[0]}</p>
-          ) : null}
-          <WeekPlanner
-            {...{ site, plan, routes, inspect }}
-            run={weekRun}
-            onChange={(p) => {
-              setTrace(undefined);
-              change(p, options);
-            }}
-          />
-        </div>
-      ) : !plan.orders.length ? (
-        <button className="pp-button" onClick={() => show(3)}>
+      {!plan.orders.length ? (
+        <button className="pp-button" onClick={() => show("orders")}>
           Plan the first order
         </button>
       ) : (
         <>
-          <div className="pp-toolbar">
-            <div className="pp-tools">
-              <label>
-                Horizon{" "}
-                <select
-                  aria-label="Planning horizon"
-                  value={weeks}
-                  onChange={(e) => selectPeriod(+e.target.value)}
-                >
-                  {Array.from({ length: 52 }, (_, i) => (
-                    <option key={i} value={i + 1}>
-                      {i ? i + 1 + " weeks" : "1 week"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {weeks > 1 && (
+          {mode !== "results" && (
+            <div className="pp-toolbar">
+              <div className="pp-tools">
                 <label>
-                  Demand{" "}
+                  Horizon{" "}
                   <select
-                    aria-label="Follow-up demand"
-                    value={demand}
-                    onChange={(e) => {
-                      setTrace(undefined);
-                      include(e.target.value);
-                    }}
+                    aria-label="Planning horizon"
+                    value={weeks}
+                    onChange={(e) => selectPeriod(+e.target.value)}
                   >
-                    <option value="pool">Include backlog</option>
-                    <option value="carry">Week 1 orders only</option>
-                    <option value="repeat" disabled={weeks < 3}>
-                      Repeat weekly · 2 weeks to finish
-                    </option>
-                  </select>
-                </label>
-              )}
-              {weeks > 1 && mode !== 1 && (
-                <label>
-                  View{" "}
-                  <select
-                    aria-label="Visible week"
-                    value={planningWeek}
-                    onChange={(e) => {
-                      focus(+e.target.value);
-                      pick("");
-                    }}
-                  >
-                    {Array.from({ length: weeks }, (_, i) => (
-                      <option value={i + 1} key={i}>
-                        Week {i + 1}
+                    {Array.from({ length: 52 }, (_, i) => (
+                      <option key={i} value={i + 1}>
+                        {i ? i + 1 + " weeks" : "1 week"}
                       </option>
                     ))}
                   </select>
                 </label>
+                {weeks > 1 && (
+                  <label>
+                    Demand{" "}
+                    <select
+                      aria-label="Follow-up demand"
+                      value={demand}
+                      onChange={(e) => {
+                        setTrace(undefined);
+                        setPeriod({
+                          ...period,
+                          demand: e.target.value as Period["demand"],
+                        });
+                      }}
+                    >
+                      <option value="pool">Include backlog</option>
+                      <option value="carry">Week 1 orders only</option>
+                      <option value="repeat" disabled={weeks < 3}>
+                        Repeat weekly · 2 weeks to finish
+                      </option>
+                    </select>
+                  </label>
+                )}
+                {weeks > 1 && mode !== "capacity" && (
+                  <label>
+                    View{" "}
+                    <select
+                      aria-label="Visible week"
+                      value={planningWeek}
+                      onChange={(e) => {
+                        focus(+e.target.value);
+                        setTrace(undefined);
+                        openMap(false);
+                        pick("");
+                      }}
+                    >
+                      {Array.from({ length: weeks }, (_, i) => (
+                        <option value={i + 1} key={i}>
+                          Week {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              {schedule && (
+                <div className="pp-tools">
+                  <span>
+                    {plan.orders.length}{" "}
+                    {plan.orders.length === 1 ? "order" : "orders"} in week 1 ·{" "}
+                    {targets} planned {targets === 1 ? "start" : "starts"}
+                  </span>
+                  {!!targets && !frozen && (
+                    <button
+                      className="pp-link"
+                      onClick={() => {
+                        change(withoutTargets(plan), options, "target removal");
+                        warn("");
+                        pick("");
+                      }}
+                    >
+                      Clear targets
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-            <div className="pp-tools">
-              <span>
-                {plan.orders.length}{" "}
-                {plan.orders.length === 1 ? "order" : "orders"} in week 1 ·{" "}
-                {targets} planned {targets === 1 ? "start" : "starts"}
-              </span>
-              {!!targets && !frozen && (
-                <button
-                  className="pp-link"
-                  onClick={() => {
-                    change(withoutTargets(plan), options);
-                    warn("");
-                    pick("");
-                  }}
-                >
-                  Clear targets
-                </button>
-              )}
-            </div>
-          </div>
-          {frozen && (
+          )}
+          {schedule && frozen && (
             <p className="pp-note">
               This plan is frozen. Try a copy to move work while keeping the
               original schedule.
             </p>
           )}
-          {campaign && (
+          {schedule && campaign && (
             <p className="pp-note">
               Trial copy · Initial targets put mixing in week 1, film in week 2
               and tape in week 3. Tape deadlines start in week 3. The slitter
               takes available rolls. Use Flow settings to test a stoppage.
             </p>
           )}
-          {demand === "repeat" && weeks > 1 && (
+          {mode !== "results" && demand === "repeat" && weeks > 1 && (
             <p className="pp-caption">
               Week 1 demand and targets repeat for {Math.max(1, weeks - 2)}{" "}
               weekly releases. The final two weeks allow production and
               collections to finish.
             </p>
           )}
-          {!frozen && (
-            <FlowSettings
-              {...{ site, options }}
-              onChange={(o) => {
-                setTrace(undefined);
-                change(plan, o);
-              }}
-            />
-          )}
-          {props.demo && (
+          {schedule && flowSettings}
+          {schedule && props.demo && (
             <p className="pp-note">
               This two-batch trial starts with 300 freezer slots and no
               follow-up orders. Move the whole order on F2 to test longer
@@ -326,8 +405,7 @@ export function ProductionPlanning(props: Props) {
             <button
               className="pp-link"
               onClick={() => {
-                period(lastWeek);
-                focus(lastWeek);
+                setPeriod({ ...period, week: lastWeek, weeks: lastWeek });
               }}
             >
               Targets extend beyond this view. Show through week {lastWeek} →
@@ -335,35 +413,136 @@ export function ProductionPlanning(props: Props) {
           )}
           <Calculate input={input}>
             {(report) => {
-              if (mode === 2)
+              if (mode === "stock")
                 return (
                   <ColdChain
-                    {...{ report, site, options, routes, inspect, frozen }}
+                    {...{ report, site, options, routes, frozen }}
                     week={planningWeek}
-                    change={(opts) => change(plan, opts)}
+                    flowSettings={flowSettings}
+                    view={coldView}
+                    setView={setColdView}
+                    openOrder={(id) => show("orders", id)}
+                    open={(point, target) => {
+                      rememberWeek(week);
+                      open(point, target);
+                    }}
+                    change={(opts) => change(plan, opts, "storage settings")}
                   />
                 );
               if (report.issues.length)
                 return (
                   <p role="alert">{report.issues.slice(0, 3).join(" ")}</p>
                 );
-              if (mode === 4)
+              if (mode === "results") {
+                const run = report.run;
+                const blocked = run.lots.filter(
+                  (l) => l.status === "blocked" || l.status === "expired",
+                );
+                return (
+                  <>
+                    <div
+                      className="ww-kpis"
+                      role="region"
+                      aria-label="Campaign results"
+                    >
+                      <div>
+                        <span>Released tape</span>
+                        <strong>{qty(run.area)} m²</strong>
+                        <small>{qty(run.plannedArea)} m² planned</small>
+                      </div>
+                      <div>
+                        <span>On-time delivery</span>
+                        <strong>
+                          {run.onTime} / {run.totalOrders}
+                        </strong>
+                        <small>Across {weeks} weeks</small>
+                      </div>
+                      <div>
+                        <span>Completed lots</span>
+                        <strong>
+                          {
+                            run.lots.filter((l) => l.status === "complete")
+                              .length
+                          }{" "}
+                          / {run.lots.length}
+                        </strong>
+                        <small>{blocked.length} blocked or expired</small>
+                      </div>
+                      <div>
+                        <span>Direct sales</span>
+                        <strong>{qty(run.saleKg)} kg</strong>
+                        <small>{qty(run.plannedSaleKg)} kg planned</small>
+                      </div>
+                    </div>
+                    <ResultLinks
+                      campaign
+                      run={run}
+                      site={site}
+                      options={options}
+                      week={week}
+                      stock={() => show("stock")}
+                      review={() => {
+                        openMap(false);
+                        show("dispatch");
+                      }}
+                    />
+                    {blocked.length > 0 && (
+                      <div className="ww-lab">
+                        <span>
+                          {blocked[0].reason ??
+                            "Check arrivals, handovers and pickups."}
+                        </span>
+                      </div>
+                    )}
+                    {flowSettings}
+                    <Comparison {...{ site, report, weeks }} />
+                  </>
+                );
+              }
+              if (mode === "shifts") {
+                const traceEvent = (
+                  at: number,
+                  event?: import("./week-model").WeekEvent,
+                  map = false,
+                ) => {
+                  const lot = report.run.lots.find(
+                    (l) => l.id === event?.lotId,
+                  );
+                  if (event && lot)
+                    open(replayPoint(lot, event, at), map ? "map" : "dispatch");
+                };
+                return (
+                  <section className="wr pp-card" aria-label="Shift log">
+                    <ShiftReview
+                      site={site}
+                      plan={plan}
+                      run={report.run}
+                      week={week}
+                      shift={{
+                        ...shift,
+                        index: (week - 1) * 21 + (shift.index % 21),
+                      }}
+                      chooseShift={chooseShift}
+                      inspect={(_, at, event) => traceEvent(at, event)}
+                      jump={(at, _, event) => traceEvent(at, event, true)}
+                    />
+                  </section>
+                );
+              }
+              if (mode === "dispatch")
                 return (
                   <DispatchReview
                     {...{ site, report, week: planningWeek }}
                     initialFocus={trace}
-                    schedule={(point) => {
-                      focus(
-                        Math.min(weeks, 1 + Math.floor(point.minute / WEEK)),
-                      );
-                      choose("");
-                      pick("");
+                    initialMap={map}
+                    onFocus={(point, map) => {
                       setTrace(point);
-                      show(0);
+                      openMap(!!map);
                     }}
+                    schedule={(point) => open(point, "schedule")}
                   />
                 );
-              if (mode === 1)
+              if (mode === "capacity")
                 return (
                   <CapacityTable
                     {...{ input, report }}
@@ -371,7 +550,9 @@ export function ProductionPlanning(props: Props) {
                       choose(id);
                       focus(wi);
                       pick("");
-                      show(0);
+                      setTrace(undefined);
+                      setFilter({ day: -1 });
+                      show("schedule");
                     }}
                   />
                 );
@@ -386,10 +567,12 @@ export function ProductionPlanning(props: Props) {
               return (
                 <>
                   <Schedule
+                    filterState={filter}
+                    setFilter={setFilter}
                     initialFocus={trace}
                     review={(point) => {
-                      setTrace(point);
-                      show(4);
+                      remember({ asset, selection, filter, week, trace });
+                      open(point, "dispatch");
                     }}
                     {...{
                       site,
@@ -410,7 +593,10 @@ export function ProductionPlanning(props: Props) {
                     edit={(op, at, scope) =>
                       edit(report.operations, op, at, scope)
                     }
-                    cold={() => show(2)}
+                    cold={() => {
+                      remember({ asset, selection, filter, week, trace });
+                      show("stock");
+                    }}
                   />
                   <Comparison {...{ site, report }} weeks={weeks} />
                 </>

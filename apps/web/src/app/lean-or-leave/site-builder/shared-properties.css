@@ -24,6 +24,11 @@
 .sc-box p {
   margin: 0;
 }
+.sc-box .sc-affected {
+  overflow-wrap: anywhere;
+  max-height: 7em;
+  overflow: auto;
+}
 .sc-params {
   display: grid;
   gap: 8px;

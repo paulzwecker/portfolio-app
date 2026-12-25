@@ -1,10 +1,11 @@
+import { openModel } from "./plant-navigation";
 import { test, expect, type Page } from "@playwright/test";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 test.beforeEach(async ({ page }) => {
   await page.goto("/lean-lab/factory-twin/plant");
-  await button(page, "Processes").click();
+  await openModel(page, "Processes");
 });
 
 test("Library follows the current group, including shared drafts", async ({

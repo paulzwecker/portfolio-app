@@ -16,7 +16,10 @@ import type { ReplayFocus } from "./week-review";
 import { SAT22, SUN22 } from "./week-calendar";
 
 type Edit = (op: Operation, at: number | undefined, scope: MoveScope) => void;
+type Filter = { day: number; order?: string };
 type Props = {
+  filterState: Filter;
+  setFilter: (filter: Filter) => void;
   initialFocus?: ReplayFocus;
   review?: (point: ReplayFocus) => void;
   site: Site;
@@ -46,6 +49,8 @@ const starts = (o: Operation) =>
         (o.actualStart > o.plannedStart ? " later" : " earlier");
 
 export function Schedule({
+  filterState,
+  setFilter,
   site,
   plan,
   initialFocus,
@@ -62,26 +67,30 @@ export function Schedule({
   cold,
   production24,
 }: Props) {
-  const [day, zoom] = useState(-1);
+  const { day } = filterState;
+  const zoom = (day: number) => setFilter({ ...filterState, day });
   const point =
     initialFocus &&
     initialFocus.minute >= (week - 1) * WEEK &&
     initialFocus.minute < week * WEEK
       ? initialFocus
       : undefined;
-  const [order, filter] = useState(() => {
-    const linked =
-      point &&
-      report.operations.find(
-        (op) =>
-          op.week === 1 &&
-          (op.lotId === point.lotId || op.lotId === "W1-" + point.lotId),
-      );
-    return linked &&
-      plan.orders.some((o) => o.routeId && o.id === linked.orderId)
-      ? linked.orderId
-      : "";
-  });
+  const order =
+    filterState.order ??
+    (() => {
+      const linked =
+        point &&
+        report.operations.find(
+          (op) =>
+            op.week === 1 &&
+            (op.lotId === point.lotId || op.lotId === "W1-" + point.lotId),
+        );
+      return linked &&
+        plan.orders.some((o) => o.routeId && o.id === linked.orderId)
+        ? linked.orderId
+        : "";
+    })();
+  const filter = (order: string) => setFilter({ ...filterState, order });
   const first = (week - 1) * WEEK;
   const from = first + Math.max(0, day) * 1440;
   const span = day < 0 ? WEEK : 1440;

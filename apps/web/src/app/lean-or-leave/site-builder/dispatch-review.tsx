@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChartGantt, MapPin } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
@@ -27,6 +27,12 @@ const categories = {
   empty: "Empty",
 };
 type Category = keyof typeof categories;
+// Keep the recorded event as the anchor when the user scrubs the map
+// outside its time interval or switches back to the full event stream.
+type DispatchFocus = ReplayFocus & {
+  streamLane?: Category;
+  mapMinute?: number;
+};
 export function streamCategory(e: WeekEvent): Category {
   if (e.stopIndex !== undefined) return "stop";
   if (delay(e)) return "wait";
@@ -46,9 +52,10 @@ type StreamProps = {
   due?: number;
   events: WeekEvent[];
   from?: number;
-  initialFocus?: ReplayFocus;
-  schedule?: (point: ReplayFocus) => void;
-  map: (event: WeekEvent, at: number) => void;
+  initialFocus?: DispatchFocus;
+  schedule?: (point: DispatchFocus) => void;
+  onFocus?: (point: DispatchFocus) => void;
+  map: (event: WeekEvent, at: number, lane?: Category) => void;
 };
 
 // The ribbon shows real overlaps. Its lanes are event filters, not sums of
@@ -61,10 +68,11 @@ export function LotStream({
   initialFocus,
   from = 0,
   schedule,
+  onFocus,
   map,
 }: StreamProps) {
-  const [picked, pick] = useState<WeekEvent>();
-  const [filter, show] = useState<Category>();
+  const [picked, setPicked] = useState<WeekEvent>();
+  const [filter, show] = useState(initialFocus?.streamLane);
   const groups = new Map<Category, WeekEvent[]>();
   for (const e of events) {
     const key = streamCategory(e);
@@ -87,6 +95,17 @@ export function LotStream({
     from,
     remembered === event && initialFocus ? initialFocus.minute : event.start,
   );
+  function pick(next: WeekEvent, streamLane?: Category) {
+    setPicked(next);
+    onFocus?.({
+      ...replayPoint(
+        lot,
+        next,
+        next === event ? at : Math.max(from, next.start),
+      ),
+      streamLane,
+    });
+  }
   const timelineStart = Math.max(from, events[0].start);
   const timelineEnd = Math.min(
     from + WEEK,
@@ -125,8 +144,7 @@ export function LotStream({
                 onClick={() => {
                   const next = key === active ? undefined : key;
                   show(next);
-                  if (next && !lane.includes(event)) pick(lane[0]);
-                  else pick(event);
+                  pick(next && !lane.includes(event) ? lane[0] : event, next);
                 }}
               >
                 <span>{categories[key]}</span>
@@ -155,14 +173,14 @@ export function LotStream({
         <button
           aria-label="Previous stream event"
           disabled={!index}
-          onClick={() => pick(list[index - 1])}
+          onClick={() => pick(list[index - 1], active)}
         >
           <ArrowLeft size={16} />
         </button>
         <select
           aria-label="Stream event"
           value={index}
-          onChange={(e) => pick(list[+e.target.value])}
+          onChange={(e) => pick(list[+e.target.value], active)}
         >
           {list.map((e, i) => (
             <option key={i} value={i}>
@@ -174,7 +192,7 @@ export function LotStream({
         <button
           aria-label="Next stream event"
           disabled={index >= list.length - 1}
-          onClick={() => pick(list[index + 1])}
+          onClick={() => pick(list[index + 1], active)}
         >
           <ArrowRight size={16} />
         </button>
@@ -204,12 +222,16 @@ export function LotStream({
         </div>
         <div>
           {names.has(event.assetId) && (
-            <button onClick={() => map(event, at)}>
+            <button onClick={() => map(event, at, active)}>
               <MapPin size={15} /> Map at {clock(at)}
             </button>
           )}
           {schedule && (
-            <button onClick={() => schedule(replayPoint(lot, event, at))}>
+            <button
+              onClick={() =>
+                schedule({ ...replayPoint(lot, event, at), streamLane: active })
+              }
+            >
               <ChartGantt size={15} /> Machine plan
             </button>
           )}
@@ -296,8 +318,10 @@ type ReviewProps = {
   site: Site;
   report: PlanningReport;
   week: number;
-  initialFocus?: ReplayFocus;
-  schedule: (point: ReplayFocus) => void;
+  initialFocus?: DispatchFocus;
+  initialMap?: boolean;
+  onFocus?: (point: DispatchFocus, map?: boolean) => void;
+  schedule: (point: DispatchFocus) => void;
 };
 
 export function DispatchReview(props: ReviewProps) {
@@ -309,6 +333,8 @@ function DispatchWeek({
   report,
   week,
   initialFocus,
+  initialMap,
+  onFocus,
   schedule,
 }: ReviewProps) {
   const summary = useMemo(() => dispatchWeek(report, week), [report, week]);
@@ -336,10 +362,20 @@ function DispatchWeek({
         }
       : initialFocus;
   const [chosen, select] = useState(knownFocus?.lotId);
-  const [view, replay] = useState<{ event: WeekEvent; minute: number }>();
+
   const selected = lots.find(({ lot }) => lot.id === chosen) ?? lots[0];
   const lot = selected?.lot;
   const stream = lot ? (events.get(lot.id) ?? []) : [];
+  const [view, replay] = useState<
+    { event: WeekEvent; minute: number } | undefined
+  >(() => {
+    const event = initialMap && focusedEvent(stream, knownFocus);
+    if (event && knownFocus)
+      return { event, minute: knownFocus.mapMinute ?? knownFocus.minute };
+  });
+  useEffect(() => {
+    if (initialMap) mapContainer.current?.scrollIntoView({ block: "start" });
+  }, [initialMap]);
   const hours = (t: number) => qty(Math.round(t / 0.6) / 100) + " h";
   const activity = view && stream.includes(view.event) ? view : undefined;
   return (
@@ -389,8 +425,27 @@ function DispatchWeek({
               aria-label="Dispatch lot"
               value={lot.id}
               onChange={(e) => {
-                select(e.target.value);
+                const next = lots.find((row) => row.lot.id === e.target.value);
+                if (!next) return;
+                select(next.lot.id);
                 replay(undefined);
+                const list = events.get(next.lot.id) ?? [];
+                const event =
+                  next.due === undefined
+                    ? list[0]
+                    : deliveryEvidence(list, next.due);
+                // A due lot can have no recorded activity yet. Remember its
+                // identity without fabricating a production event.
+                onFocus?.(
+                  event
+                    ? replayPoint(next.lot, event, Math.max(from, event.start))
+                    : {
+                        lotId: next.lot.id,
+                        orderId: next.lot.orderId,
+                        minute: from,
+                        assetId: "",
+                      },
+                );
               }}
             >
               {lots.map(({ lot, missed }) => (
@@ -417,7 +472,15 @@ function DispatchWeek({
             initialFocus={knownFocus}
             events={stream}
             due={selected.due}
-            map={(event, minute) => {
+            onFocus={(point) => {
+              replay(undefined);
+              onFocus?.(point);
+            }}
+            map={(event, minute, streamLane) => {
+              onFocus?.(
+                { ...replayPoint(lot, event, minute), streamLane },
+                true,
+              );
               replay({ event, minute });
               requestAnimationFrame(() =>
                 mapContainer.current?.scrollIntoView({ block: "start" }),
@@ -434,7 +497,24 @@ function DispatchWeek({
                 focus={activity.event}
                 initialStation={activity.event.assetId}
                 minute={activity.minute}
-                seek={(minute) => replay({ ...activity, minute })}
+                seek={(minute) => {
+                  replay({ ...activity, minute });
+                  const event = activity.event;
+                  const at =
+                    minute >= event.start &&
+                    minute < event.end &&
+                    minute < from + WEEK
+                      ? minute
+                      : Math.max(from, event.start);
+                  onFocus?.(
+                    {
+                      ...replayPoint(lot, event, at),
+                      streamLane: knownFocus?.streamLane,
+                      mapMinute: minute,
+                    },
+                    true,
+                  );
+                }}
               />
             </div>
           )}

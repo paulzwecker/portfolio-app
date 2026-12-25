@@ -1,71 +1,65 @@
 import { useMemo } from "react";
+import { ArrowRight, Check } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
 import { WEEK, type WeekResult } from "./week-model";
 import { stockHistory, type PairMargin } from "./buffer-history";
+import type { storageReport } from "./production-plan";
+import "./freezer.css";
 
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export function StockChart({
   run,
   control,
-  asset,
+  store,
   week,
-  capacity,
   minute,
   seek,
-  stored,
-  counts,
+  showLots,
 }: {
   run: WeekResult;
   control: WeekResult;
-  asset: string;
+  store: ReturnType<typeof storageReport>[number];
   week: number;
-  capacity: number;
   minute: number;
   seek: (m: number) => void;
-  stored: number;
-  counts: { film: number; tape: number; finished: number };
+  showLots: () => void;
 }) {
+  const { asset, stored, counts, capacity, opening, booked, free } = store;
   const { spans, peak, peakAt, average } = useMemo(
-    () => stockHistory(run, asset, week),
-    [run, asset, week],
+    () => stockHistory(run, asset.id, week),
+    [run, asset.id, week],
   );
   const comparison = useMemo(
-    () => (run === control ? undefined : stockHistory(control, asset, week)),
-    [run, control, asset, week],
+    () => (run === control ? undefined : stockHistory(control, asset.id, week)),
+    [run, control, asset.id, week],
   );
   const max = Math.max(1, Math.min(capacity, Math.ceil(peak / 5) * 5));
+  const resin = stored - counts.film - counts.tape - counts.finished;
   const stock = [
-    ["resin", "Resin", stored - counts.film - counts.tape - counts.finished],
+    ["resin", "Resin", resin],
     ["film", "Film", counts.film],
     ["tape", "Master rolls", counts.tape],
     ["finished", "Finished goods", counts.finished],
   ] as const;
+  const from = (week - 1) * WEEK;
+  const selected = minute === peakAt;
   return (
-    <section className="pp-history" aria-label="Physical freezer stock">
+    <section
+      className="pp-history pp-freezer"
+      aria-label="Physical freezer stock"
+    >
       <div className="pp-heading">
-        <b>Physical stock · {qty(stored)} slots</b>
-        <span>
-          Weekly average {qty(Math.round(average * 10) / 10)}
-          <button className="pp-link" onClick={() => seek(peakAt)}>
-            Peak {peak} at {clock((week - 1) * WEEK + peakAt)}
-          </button>
-        </span>
-      </div>
-      {comparison && (
-        <p className="pp-caption">
-          Same deadlines without machine targets · Average{" "}
-          {qty(Math.round(comparison.average * 10) / 10)} · Peak{" "}
-          {comparison.peak} slots
-        </p>
-      )}
-      <div className="pp-legend">
-        {stock.map(([kind, label, n]) => (
-          <span key={kind}>
-            <i data-stock={kind} />
-            {label} <b>{n}</b>
-          </span>
-        ))}
+        <div>
+          <strong>
+            {qty(stored)} <span>/ {qty(capacity)}</span>
+          </strong>
+          <small>
+            Physical stock
+            <span className="sr-only"> · {qty(stored)} slots</span>
+          </small>
+        </div>
+        <b>{clock(from + minute)}</b>
       </div>
       <div className="pp-bars">
         <svg
@@ -112,9 +106,9 @@ export function StockChart({
           type="range"
           min={0}
           max={WEEK - 1}
-          aria-label="Inspect physical stock"
+          aria-label="Stock time"
           value={minute}
-          aria-valuetext={clock((week - 1) * WEEK + minute)}
+          aria-valuetext={clock(from + minute) + " · " + qty(stored) + " slots"}
           onChange={(e) => seek(+e.target.value)}
         />
       </div>
@@ -125,13 +119,70 @@ export function StockChart({
           </button>
         ))}
       </div>
-      <small>
-        Scale 0–{max} slots · Move across the chart to inspect stock. Opening
-        reservations and loads still in transit are excluded.
-      </small>
+      <div className="pp-stock-info">
+        <button
+          className="pp-peak"
+          disabled={!peak}
+          aria-pressed={selected}
+          onClick={() => seek(peakAt)}
+        >
+          Peak {qty(peak)} · {clock(from + peakAt)}
+          {selected ? <Check size={16} /> : <ArrowRight size={16} />}
+        </button>
+        <div aria-live="polite">
+          <div className="pp-legend">
+            {stock.map(([kind, label, n]) => (
+              <span key={kind}>
+                <i data-stock={kind} />
+                {label} <b>{qty(n)}</b>
+              </span>
+            ))}
+          </div>
+          <small>
+            {qty(booked - stored)} reserved, physically empty
+            {opening ? " · " + qty(opening) + " opening" : ""} · {qty(free)} of{" "}
+            {qty(capacity)} slots free
+          </small>
+          {store.kg > 0 && (
+            <small>
+              {qty(resin)} {resin === 1 ? "slot" : "slots"} · {qty(store.kg)} kg
+              {resin < stored ? " resin" : ""}
+            </small>
+          )}
+          {counts.film > 0 && <small>1 film per slot in this run</small>}
+        </div>
+      </div>
+      <button className="pp-link" disabled={!stored} onClick={showLots}>
+        {stored
+          ? selected
+            ? "Show lots at peak"
+            : "Show lots at this time"
+          : "No lots in the freezer"}
+        {!!stored && <ArrowRight size={15} />}
+      </button>
+      <details>
+        <summary>Stock details · Scale 0–{max} slots</summary>
+        <p>
+          Move across the chart to inspect stock. The curve counts plan lots
+          inside the freezer. It excludes opening reservations and loads still
+          in transit. Each film occupies one slot in this model.
+        </p>
+        <p>
+          Weekly average {qty(Math.round(average * 10) / 10)} slots · Peak
+          including reservations across the full run {qty(store.peak)} slots
+        </p>
+        {comparison && (
+          <p>
+            Same deadlines without machine targets · Average{" "}
+            {qty(Math.round(comparison.average * 10) / 10)} · Peak{" "}
+            {comparison.peak} slots
+          </p>
+        )}
+      </details>
     </section>
   );
 }
+
 export function PairMargins({ rows }: { rows: PairMargin[] }) {
   return (
     <div className="pp-margins">

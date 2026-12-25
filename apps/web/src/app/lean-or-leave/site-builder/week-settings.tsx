@@ -228,10 +228,17 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
 
 // Planning and simulation edit the same study fields. Keep the extra controls
 // collapsed while editing the Gantt or comparing storage at a point in time.
-export function FlowSettings(props: Props) {
+export function FlowSettings(
+  props: Props & { expanded?: boolean; toggle?: (open: boolean) => void },
+) {
   return (
     <div className="wsetting wsetting-plan">
-      <Group label="Flow settings" icon={SlidersHorizontal}>
+      <Group
+        label="Flow settings"
+        icon={SlidersHorizontal}
+        expanded={props.expanded}
+        toggle={props.toggle}
+      >
         <div className="wsetting-section">
           <strong>Buffers and pickup</strong>
           <BufferSettings {...props} />

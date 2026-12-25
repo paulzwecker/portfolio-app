@@ -14,11 +14,19 @@ function day(minutes: number) {
     .join(":");
   return "Day " + (d > 0 ? "+" : "") + d + (rest ? " · +" + clock : "");
 }
-export function Procurement({ site, study }: { site: Site; study?: Scenario }) {
+export function Procurement({
+  site,
+  study,
+  expanded,
+}: {
+  site: Site;
+  study?: Scenario;
+  expanded?: boolean;
+}) {
   const plan = useMemo(() => procurementPlan(site, study?.plan), [site, study]);
   const deliveries = plan.lines.filter((row) => row.containers > 0);
   return (
-    <details className="sb-receipts">
+    <details className="sb-receipts" open={expanded}>
       <summary>
         Delivery plan{" "}
         <span>

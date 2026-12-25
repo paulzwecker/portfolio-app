@@ -1,4 +1,4 @@
-import { annualPlans } from "./commitment";
+import { planningSeries, type PlanningHorizon } from "./production-plan";
 import { bookingIssues, pruneBookings } from "./week-bookings";
 import { planningRoutes } from "./week-defaults";
 import { simulatePeriod } from "./week-engine";
@@ -10,7 +10,8 @@ import type { WeekStudy } from "./week-study";
 export type HorizonInput = { baseline: WeekStudy; variant: WeekStudy };
 export type HorizonResult = ReturnType<typeof compareHorizon>;
 export type HorizonMetrics = ReturnType<typeof summarizeHorizon>;
-export type YearMessage =
+export type HorizonRequest = { input: HorizonInput; period: PlanningHorizon };
+export type HorizonMessage =
   { comparing: true } | { error: string } | { result: HorizonResult };
 
 const ratio = (x: number, y: number) => (y > 0 ? (100 * x) / y : undefined);
@@ -100,21 +101,7 @@ export function summarizeHorizon(
   };
 }
 
-// Annual demand is drawn exactly once, using the baseline's qualification map
-// and seed. Both runs keep the same customer orders and original first week.
-export function compareHorizon(
-  { baseline, variant }: HorizonInput,
-  weeks: 1 | 52,
-  comparing?: () => void,
-) {
-  const plans =
-    weeks === 1
-      ? [baseline.plan]
-      : annualPlans(baseline.site, baseline.plan, weeks);
-  if (plans.length !== weeks)
-    throw Error("The order backlog does not cover this period.");
-  const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
-  const a = summarizeHorizon(baseline, baselineRun, weeks);
+export function comparisonOrders({ baseline, variant }: HorizonInput) {
   // Freeze quantities, routes and due dates from the baseline. A modeled
   // check or a planned start on the same order is a scenario change.
   const current = new Map(variant.plan.orders.map((o) => [o.id, o]));
@@ -154,18 +141,41 @@ export function compareHorizon(
     }
     return pruneBookings(projected, route);
   });
+  return { orders, invalidBookings };
+}
+
+// Draw demand once from the starting qualifications, order book and seed.
+// Repeated weeks use the same edited bookings as week 1, unlike new backlog jobs.
+export function compareHorizon(
+  input: HorizonInput,
+  period: 1 | 52 | PlanningHorizon,
+  comparing?: () => void,
+) {
+  const { baseline, variant } = input;
+  const horizon =
+    typeof period === "number" ? { weeks: period, backlog: true } : period;
+  const { weeks } = horizon;
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52)
+    throw Error("Choose a period between one and 52 weeks.");
+  const plans = planningSeries({ ...baseline, ...horizon });
+  if (plans.length !== weeks)
+    throw Error("The order backlog does not cover this period.");
+  const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
+  const a = summarizeHorizon(baseline, baselineRun, weeks);
+  const { orders, invalidBookings } = comparisonOrders(input);
   const identical =
-    orders.every((o, i) => o === baseline.plan.orders[i]) &&
-    baseline.site === variant.site &&
+    !invalidBookings.length &&
+    JSON.stringify(orders) === JSON.stringify(baseline.plan.orders) &&
+    JSON.stringify(baseline.site) === JSON.stringify(variant.site) &&
     JSON.stringify(baseline.options) === JSON.stringify(variant.options) &&
     baseline.plan.campaign === variant.plan.campaign &&
     JSON.stringify(baseline.plan.campaigns) ===
       JSON.stringify(variant.plan.campaigns);
   if (identical) return { a, b: a, weeks };
   comparing?.();
-  const adjusted = plans.map((plan, i) => ({
+  const adjusted = plans.map((plan) => ({
     ...plan,
-    orders: i === 0 ? orders : plan.orders,
+    orders: plan === baseline.plan ? orders : plan.orders,
     campaign: variant.plan.campaign,
     campaigns: variant.plan.campaigns,
   }));

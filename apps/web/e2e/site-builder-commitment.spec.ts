@@ -11,7 +11,7 @@ test("the planner keeps a frozen week, adjusts paired lengths and brings an awar
     await field(label).press("Enter");
   };
   await page.goto("/lean-lab/factory-twin/plant#campus");
-  await button("Simulation").click();
+  await button("Simulate").click();
   await button("Orders").click();
   const orders = page.locator(".wplan > ol > li");
   await expect(orders).toHaveCount(15);

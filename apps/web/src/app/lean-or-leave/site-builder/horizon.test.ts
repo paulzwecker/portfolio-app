@@ -2,6 +2,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { campusSite } from "./campus";
+import { baselineV7Study } from "./baseline-v7";
+import { comparisonChanges, shiftPresets } from "./comparison-inputs";
+import {
+  campaignTrial,
+  demoRoute,
+  planningReport,
+  staggeredTrial,
+} from "./production-plan";
 import { compareHorizon, summarizeHorizon } from "./horizon";
 import { HorizonComparison } from "./horizon-comparison";
 import { standardWeek, planningRoutes, weekPlan } from "./week-defaults";
@@ -19,6 +27,122 @@ function fixture(): WeekStudy {
 }
 
 describe("horizon comparison", () => {
+  it("uses the active plant inputs for the first baseline", () => {
+    const variant = baselineV7Study();
+    const baseline = structuredClone(variant);
+    expect(shiftPresets(variant.site)[0].options).toEqual(variant.options);
+    expect(comparisonChanges({ baseline, variant })).toEqual({
+      rows: [],
+      excluded: false,
+    });
+    const { a, b } = compareHorizon({ baseline, variant }, 1);
+    expect(a).toMatchObject({
+      area: 64000,
+      otif: 84,
+      deliveries: 21,
+      orders: 25,
+    });
+    expect(b).toEqual(a);
+    const html = renderToStaticMarkup(
+      createElement(HorizonComparison, variant),
+    );
+    expect(html).toContain("Baseline and variant use the same inputs.");
+    expect(html).toContain("0 pp");
+    expect(html).not.toContain("+4,000 m²");
+  });
+
+  it("switches calendars without losing logistics, sampling, freezer rules or technical stops", () => {
+    const fixture = baselineV7Study();
+    const baseline = staggeredTrial(
+      fixture,
+      planningRoutes(fixture.site).routes,
+    );
+    Object.assign(baseline.options, {
+      outageAsset: "S2",
+      outageStart: 1450,
+      outageMinutes: 90,
+      freezerOpening: 11,
+    });
+    const [a, b, c] = shiftPresets(baseline.site, baseline.options);
+    expect(a.options).toEqual(baseline.options);
+    expect(b.options).toEqual({ ...baseline.options, production24: true });
+    expect(c.options).toEqual({
+      ...baseline.options,
+      production24: true,
+      lab24: true,
+      logistics24: true,
+    });
+    expect(shiftPresets(baseline.site, c.options)[0].options).toEqual(
+      a.options,
+    );
+    expect(
+      comparisonChanges({
+        baseline,
+        variant: { ...baseline, options: c.options },
+      }),
+    ).toEqual({
+      excluded: false,
+      rows: ["Production 24/7", "Logistics 24/7", "Lab 24/7"].map((name) => ({
+        name,
+        before: "Off",
+        after: "On",
+      })),
+    });
+  });
+
+  it("shows effective settings and flags order changes excluded from both runs", () => {
+    const baseline = fixture();
+    const variant = structuredClone(baseline);
+    variant.plan.orders.pop();
+    variant.options.vehicles = 2;
+    variant.options.sampleStaff = true;
+    variant.options.slitterStops = 0;
+    variant.options.pickupHours = 24;
+    variant.plan.orders[0].bookings = [
+      { batch: 1, step: "mix", assetId: "M1", at: WEEK },
+    ];
+    const { rows, excluded } = comparisonChanges({ baseline, variant });
+    expect(excluded).toBe(true);
+    expect(rows).toEqual([
+      { name: "Vehicles", before: "1", after: "2" },
+      { name: "Pickup interval (h)", before: "0", after: "24" },
+      { name: "Shift staff for sampling", before: "Off", after: "On" },
+      { name: "Start · A01-1 · mix", before: "–", after: "M1 · W2 Mon 06:00" },
+    ]);
+  });
+
+  it.each([
+    { weeks: 3, backlog: false, repeat: false },
+    { weeks: 6, backlog: false, repeat: true },
+    { weeks: 3, backlog: true, repeat: false },
+  ])(
+    "matches the plan window and future demand $weeks / $backlog / $repeat",
+    (period) => {
+      const { site, options } = baselineV7Study();
+      const baseline = campaignTrial(
+        site,
+        demoRoute(planningRoutes(site).routes)!,
+        options,
+      );
+      if (period.backlog) delete baseline.plan.commitments;
+      const variant = structuredClone(baseline);
+      for (const start of variant.plan.orders[0].bookings!)
+        start.at += 2 * WEEK;
+      const { a, b } = compareHorizon({ baseline, variant }, period);
+      for (const [study, summary] of [
+        [baseline, a],
+        [variant, b],
+      ] as const) {
+        const expected = planningReport({ ...study, ...period }).run;
+        expect(summary).toEqual(
+          summarizeHorizon(study, expected, period.weeks),
+        );
+        expect(summary.buckets).toHaveLength(period.weeks);
+      }
+      expect(a.buckets[0]).toBeGreaterThan(b.buckets[0]);
+      if (period.repeat) expect(a.orders).toBe(4);
+    },
+  );
   it("matches the weekly engine, keeps demand fixed and adds distinct commercial units", () => {
     const baseline = fixture();
     const snapshot = JSON.stringify(baseline);
@@ -126,7 +250,7 @@ describe("horizon comparison", () => {
     expect(html).toContain("Variant ·");
     expect(html).toContain("Opening stock exceeds capacity");
     expect(html).not.toContain("Released area");
-    expect(html).not.toContain("of released slit tapes");
+    expect(html).not.toContain("Change versus baseline");
   });
 
   it("uses added and removed process stages without replacing pinned demand", () => {

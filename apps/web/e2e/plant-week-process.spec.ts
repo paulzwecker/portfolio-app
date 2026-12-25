@@ -37,7 +37,7 @@ test("the lab model runs on an empty calendar and leads to its actual process hi
 }) => {
   const click = (name: string) => button(page, name).click();
   await setLabOutcome(page, "pass");
-  await click("Simulate");
+  await click("Test this process");
   await page.getByText("Scenario inputs", { exact: true }).click();
   await click("Next draw");
   await click("Try in empty week");
@@ -61,6 +61,8 @@ test("the lab model runs on an empty calendar and leads to its actual process hi
   await expect(
     page.getByRole("region", { name: "Weekly results" }),
   ).toContainText("Process labor");
+  await click("Simulate");
+  await click("Replay");
   await click("Lot tracking");
   await page.getByLabel("Select lot").selectOption("D01-2");
   const trace = page.getByRole("region", { name: "Process run" });
@@ -92,7 +94,7 @@ test("an order can replace a receipt check and then restore its standard rule", 
 }) => {
   const click = (name: string) => button(page, name).click();
   await setLabOutcome(page, "fail");
-  await click("Simulation");
+  await click("Simulate");
   await click("Orders");
   if (await button(page, "Unlock week").isVisible()) await click("Unlock week");
   const initial = await page

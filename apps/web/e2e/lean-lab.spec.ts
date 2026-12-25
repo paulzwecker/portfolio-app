@@ -57,18 +57,11 @@ test("Factory Twin links both plant entries to the tab guide", async ({
   await open.first().click();
   const guide = page.getByRole("dialog", { name: "Quick guide" });
   await expect(guide).toBeVisible({ timeout: 45000 });
-  for (const name of [
-    "Plant map",
-    "Processes",
-    "People",
-    "Equipment",
-    "Materials",
-    "Simulation",
-  ])
+  for (const name of ["Model", "Plan", "Simulate"])
     await expect(
       guide.getByRole("button", { name, exact: true }),
     ).toBeVisible();
-  await guide.getByRole("button", { name: "Simulation" }).click();
+  await guide.getByRole("button", { name: "Simulate" }).click();
   await expect(page).toHaveURL(new RegExp(plant + "$"));
   await expect(
     page.getByRole("heading", { name: "Production week", exact: true }),

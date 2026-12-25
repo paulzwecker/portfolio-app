@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -58,6 +58,16 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - **Planung und Bestand.** „Three-week campaign“ erstellt eine Versuchskopie. „Cold chain“ zeigt Harz, Ober- und Unterfilme, Mutterrollen und Fertigware im Tagesverlauf sowie den Vorsprung vor der Tape Line. „Flow settings“ erlaubt einen technischen Stopp und mehrere Fehlerschnitte je Rolle.
 - **Logistik.** Gemeinsame Fahrzeuge und Fahrer übernehmen Materialfahrten vom Lager bis zum Versand. Nach A → B folgt bei Bedarf eine Leerfahrt B → C vor der nächsten Lieferung C → D. Aufnahme, Fahrt und Absetzen belegen Fahrer und Fahrzeug. Für Prozessblöcke und Laborproben gelten weiterhin deren eigene Ressourcen.
 - **Auswertung.** In „Dispatch“ eine verspätete Lieferung auswählen und die aufgezeichneten Tätigkeiten, Meldungen, Wartezeiten und Transporte verfolgen. Karte und Anlagenplan übernehmen Los und Zeitpunkt. Die Beurteilung anhand echter Schichtprotokolle und ein Nutzertest der Ansicht stehen aus.
+
+### V17.1 · Model, Plan und Simulate
+
+**Auf PR #192 umgesetzt.** Die Werkskarte bleibt der Einstieg. „Plan“ öffnet den Anlagenplan und führt zum gemeinsamen Auftragsbuch mit Lieferplanung. „Simulate“ führt von den Ergebnissen zu Wiedergabe und Vergleich. Bisherige Direktlinks bleiben gültig.
+
+- **Arbeitsstand.** [Bereichswechsel und Undo](../../apps/web/e2e/plant-continuity.spec.ts) prüfen einen F2-Termin unabhängig von P001s Qualifikation sowie Woche 4 und einen S2-Stopp im Sechswochenversuch. [Modellbearbeitung](../../apps/web/e2e/plant-model-links.spec.ts) prüft den Rückweg zum Prozess und die Produktauswahl.
+- **Vergleiche.** Im unveränderten Beispielwerk ergeben Referenz und aktiver Lauf jeweils 64.000 m² und 21 von 25 termingerechten Aufträgen. [Schichtvarianten](../../apps/web/src/app/lean-or-leave/site-builder/comparison-inputs.ts) erhalten die Logistikeinstellungen. Der Kontrolllauf ohne vorgegebene Starts bleibt separat.
+- **Vom Bestand zum Los.** Der [Browsertest](../../apps/web/e2e/plant-freezer.spec.ts) verfolgt aus Woche 2 den Film W1-A01-1-O1 bis zur Fahrt in Woche 3 und wieder zum Höchststand. [Beispiel und Zeiten](BEISPIELWERK.md#dreiwochenversuch).
+
+**Noch offen.** Mit Anwendern ohne Einweisung dieselben drei Aufgaben in V17 und V17.1 vergleichen. F2 verschieben und zurücknehmen, den Freezer-Höchststand erklären und die verspätete Ankunft beider Filme von W1-A01-1 untersuchen. Je Aufgabe Erfolg, Fehlwege und Hilfestellungen festhalten.
 
 ### V18 · Pausen und Ablösung
 

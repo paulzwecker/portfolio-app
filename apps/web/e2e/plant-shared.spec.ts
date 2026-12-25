@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { test, expect, type Page } from "@playwright/test";
 
 const click = (page: Page, name: string) =>
@@ -17,7 +18,7 @@ async function create(page: Page, name: string) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/lean-lab/factory-twin/plant");
-  await click(page, "Processes");
+  await openModel(page, "Processes");
 });
 
 test("one reviewed edit updates two products while a detached copy keeps its own timing", async ({
@@ -33,6 +34,9 @@ test("one reviewed edit updates two products while a detached copy keeps its own
   const stored = await destination.inputValue();
   await create(page, "Second");
   await expect(destination).toHaveValue("");
+  const affected = page.locator(".sc-affected");
+  await expect(affected).toContainText("First, Second");
+  await expect(affected).not.toContainText("Detached");
   await click(page, "Edit shared process");
   const edit = page.getByRole("dialog", { name: "Edit shared process" });
   await expect(edit).toContainText("First, Second");

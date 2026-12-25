@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("Materials filters the catalogue and saves a receipt rule, slot size and test plan", async ({
@@ -7,7 +8,7 @@ test("Materials filters the catalogue and saves a receipt rule, slot size and te
   await page.goto("/lean-lab/factory-twin/plant");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Materials").click();
+  await openModel(page, "Materials");
   const table = page.getByRole("table", { name: "Materials" });
   if (isMobile) await button("Full table").click();
   await button("Sort by Containers per slot").click();
@@ -41,7 +42,7 @@ test("Materials filters the catalogue and saves a receipt rule, slot size and te
     "After receipt · Per order",
   );
   const plan = page.locator(".sb-receipts summary");
-  await plan.click();
+  await button("View delivery plan in Orders →").click();
   const firstDelivery = page
     .getByRole("region", { name: "Planned deliveries" })
     .getByRole("row")
@@ -52,6 +53,7 @@ test("Materials filters the catalogue and saves a receipt rule, slot size and te
   await expect(firstDelivery.getByRole("cell").first()).toHaveText("Day -8");
   await expect(firstDelivery.getByRole("cell").last()).toHaveText("3");
   await plan.click();
+  await openModel(page, "Materials");
   await button("Base resin · Edit").click();
   await expect(edit.getByLabel("Containers per slot")).toHaveValue("3");
   await expect(edit.getByLabel("Delivery lead time (days)")).toHaveValue("8");

@@ -80,7 +80,7 @@ test("a blank product can route a test result to a named output and repeat a tes
       name: /^Edit connection · Laboratory test → Decision · Quality/,
     }),
   ).toHaveCount(1);
-  await click("Simulate");
+  await click("Test this process");
   await page.getByText("Scenario inputs", { exact: false }).first().click();
   const input = page.getByRole("combobox", {
     name: "Laboratory test · First result",

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openModel } from "./plant-navigation";
 
 test("the session baseline survives a tab switch and the annual worker compares the same orders", async ({
   page,
@@ -9,16 +10,18 @@ test("the session baseline survives a tab switch and the annual worker compares 
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.goto("/lean-lab/factory-twin/plant#campus");
-  await button("Simulation").click();
-  await button("Week & year").click();
+  await button("Simulate").click();
+  await button("Compare").click();
   const week = page.getByRole("region", { name: "Weekly comparison" });
   await expect(week).toContainText("OEE · Slitter");
   await button("Set as baseline").click();
-  await button("Equipment editor").click();
-  await button("Simulation").click();
-  await button("Live plant").click();
+  await openModel(page, "Equipment editor");
+  await button("Simulate").click();
+  await button("Compare").click();
   await button("C · Plant 24/7").click();
-  await button("Week & year").click();
+  await expect(
+    page.getByText("3 changed inputs", { exact: false }),
+  ).toBeVisible();
   await expect(button("Update baseline")).toBeVisible();
   await expect(week).toContainText("OTIF");
   await button("Year · 52 weeks").click();
@@ -37,4 +40,55 @@ test("the session baseline survives a tab switch and the annual worker compares 
   await button("Week").click();
   await expect(week).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("the initial plant and the staggered campaign each compare against their actual inputs", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/lean-lab/factory-twin/plant");
+  await button("Simulate").click();
+  await button("Compare").click();
+  const week = page.getByRole("region", { name: "Weekly comparison" });
+  const metric = (name: string) =>
+    week.getByRole("row").filter({ hasText: name }).locator("td");
+  await expect(metric("Released area")).toHaveText([
+    "64,000 m²",
+    "64,000 m²",
+    "0 m²",
+  ]);
+  await expect(metric("OTIF")).toHaveText(["84 %", "84 %", "0 pp"]);
+  await button("Set as baseline").click();
+  await button("Plan").click();
+  await button("Three-week campaign").click();
+  await button("Simulate").click();
+  await button("Compare").click();
+  await expect(button("Plan · 3 weeks")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(button("Set as baseline")).toBeVisible();
+  const active = page.getByRole("region", { name: "Planning horizon results" });
+  await expect(
+    active
+      .getByRole("row")
+      .filter({ hasText: "Released area" })
+      .locator("td")
+      .last(),
+  ).toHaveText("0 m²");
+  await button("C · Plant 24/7").click();
+  const comparison = page.getByRole("region", { name: "Compare horizons" });
+  await expect(comparison.locator("dt")).toHaveText([
+    "Production 24/7",
+    "Logistics 24/7",
+    "Lab 24/7",
+  ]);
+  await expect(active.getByRole("slider")).toHaveAttribute("max", "2");
+  await button("Set as baseline").click();
+  await expect(comparison).toContainText(
+    "Baseline and variant use the same inputs.",
+  );
+  await button("Use starting baseline").click();
+  await expect(comparison.locator("dt")).toHaveCount(3);
 });

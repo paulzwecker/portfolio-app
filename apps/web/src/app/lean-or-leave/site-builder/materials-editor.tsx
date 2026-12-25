@@ -1,7 +1,5 @@
 import { usePortfolioTable } from "@/components/features/portfolio/portfolio-table";
 import { MaterialTable, defaultMaterialColumns } from "./material-table";
-import { Procurement } from "./procurement";
-import type { Scenario } from "./project-model";
 import {
   containersPerSlot,
   inspectionTrigger,
@@ -705,11 +703,11 @@ export function MaterialDialog({
 
 export function MaterialsEditor({
   site,
-  study,
+  openOrders,
   onChange,
 }: {
   site: Site;
-  study?: Scenario;
+  openOrders: () => void;
   onChange: (site: Site) => void;
 }) {
   const controls = usePortfolioTable(
@@ -730,7 +728,9 @@ export function MaterialsEditor({
           <Plus size={17} /> Add material
         </button>
       </header>
-      <Procurement site={site} study={study} />
+      <button className="sb-delivery-link" onClick={openOrders}>
+        View delivery plan in Orders →
+      </button>
       <MaterialTable site={site} controls={controls} edit={select} />
       <p className="sbm-help">
         Select a material to edit its packaging, storage or test plan. For real

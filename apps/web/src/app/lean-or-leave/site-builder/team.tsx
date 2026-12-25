@@ -11,6 +11,7 @@ import {
   Moon,
   Pencil,
   Pin,
+  PinOff,
   Sun,
   Sunrise,
   Trash2,
@@ -67,8 +68,10 @@ function SkillControl({
       : state === "Qualified"
         ? "Assign to this machine"
         : "Add qualification";
-  return (
+  const primary = useRef<HTMLButtonElement>(null);
+  const cycle = (
     <button
+      ref={primary}
       type="button"
       aria-label={`${person.name} · ${asset.name} · ${state}`}
       aria-pressed={state !== "Not qualified"}
@@ -79,9 +82,28 @@ function SkillControl({
       {showName && asset.name}
     </button>
   );
+  if (showName) return cycle;
+  return (
+    <div className="sbt-cell">
+      {cycle}
+      {state === "Assigned" && (
+        <button
+          type="button"
+          title="Unassign, keep skill"
+          aria-label={`Unassign, keep skill · ${person.name} · ${asset.name}`}
+          onClick={() => {
+            primary.current?.focus();
+            update({ ...person, assignment: undefined });
+          }}
+        >
+          <PinOff size={16} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
 }
 
-function Legend() {
+function Legend({ showRelease = false }: { showRelease?: boolean }) {
   return (
     <div className="sbt-legend">
       <b>Click to cycle</b>
@@ -95,8 +117,14 @@ function Legend() {
       </span>
       <span>
         <SkillMark state="Not qualified" />
-        Clear
+        Clear both
       </span>
+      {showRelease && (
+        <span>
+          <PinOff size={15} aria-hidden />
+          Unassign, keep skill
+        </span>
+      )}
     </div>
   );
 }
@@ -244,15 +272,19 @@ function Profile({
 
 export function Team({
   coded = false,
+  machineId,
   site,
   onChange,
 }: {
   coded?: boolean;
+  machineId?: string;
   site: Site;
   onChange: (site: Site) => void;
 }) {
   const [shift, setShift] = useState<Shift>("Früh");
   const [profile, setProfile] = useState<Person | null>(null);
+  const [first, prioritize] = useState(machineId ? "station." + machineId : "");
+  const table = useRef<HTMLDivElement>(null);
   const machines = site.assets.filter(isMachine);
   const coverage = shifts.map((current) =>
     staffing(machines, site.people, current),
@@ -301,6 +333,19 @@ export function Team({
     "person",
     "ascending",
   );
+  // Place the chosen machine next to the pinned name without changing saved
+  // columns, the shift's staffing order, or the user's active filters.
+  const visibleStations = columns.filter(
+    ({ id }) => station.has(id) && controls.selected.includes(id),
+  );
+  const preferred = visibleStations.find(({ id }) => id === first);
+  const ordered = preferred
+    ? [
+        columns[0],
+        preferred,
+        ...columns.slice(1).filter((c) => c !== preferred),
+      ]
+    : columns;
   function update(person: Person) {
     const next = site.people.some(({ id }) => id === person.id)
       ? site.people.map((item) => (item.id === person.id ? person : item))
@@ -384,11 +429,35 @@ export function Team({
           </p>
         </div>
       </div>
-      <Legend />
-      <div className="sbt-table sbt-sheet">
+      <div className="sbt-key">
+        <Legend showRelease />
+        {visibleStations.length > 0 && (
+          <label>
+            Show first
+            <select
+              aria-label="Show machine first"
+              value={preferred?.id ?? ""}
+              onChange={(e) => {
+                prioritize(e.currentTarget.value);
+                table.current
+                  ?.querySelector('[role="region"]')
+                  ?.scrollTo({ left: 0 });
+              }}
+            >
+              <option value="">Default order</option>
+              {visibleStations.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <div className="sbt-table sbt-sheet" ref={table}>
         <PortfolioTable
           controls={controls}
-          columns={columns}
+          columns={ordered}
           rows={people}
           pinned="person"
           dense

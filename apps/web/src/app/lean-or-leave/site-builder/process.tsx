@@ -656,7 +656,7 @@ export function Process({
   initialAsset,
   initialProduct,
   workflow,
-  onLocate,
+  onLocate: locate,
   onOpenRecipe,
   rememberProduct,
   onSimulate,
@@ -707,6 +707,10 @@ export function Process({
   const linkedBlock =
     step &&
     model?.graph.blocks.find((b) => operations?.get(b.id) === step.id)?.id;
+  function onLocate(id: string) {
+    if (product) rememberProduct(product.id);
+    locate(id);
+  }
   function closeOperation() {
     setStepId(undefined);
     setLinking(false);
@@ -949,7 +953,7 @@ export function Process({
           <span>New product</span>
         </button>
         {product && (
-          <>
+          <div className="pb-selectors">
             <select
               aria-label="Operations"
               value={step?.id ?? ""}
@@ -981,7 +985,7 @@ export function Process({
               picked={stationKey}
               choose={chooseStation}
             />
-          </>
+          </div>
         )}
         <div className="pb-end">
           {site.recipeVersion === 6 && (
@@ -1004,12 +1008,13 @@ export function Process({
           </button>
           <button
             className="pb-run"
-            title="Run this process in Simulation"
+            aria-label="Test this process"
+            title="Test this process. Use Simulate for the whole plan."
             disabled={!model.graph.blocks.length}
             onClick={() => onSimulate(model.id, blockId, product?.id)}
           >
             <Play />
-            Simulate
+            Test<span> this process</span>
           </button>
         </div>
       </div>
@@ -1228,6 +1233,7 @@ export function Process({
                             (section === "Bill of materials" ||
                               section === "Phases") && (
                               <StageRecipe
+                                initialMachine={initialAsset}
                                 site={site}
                                 product={product}
                                 step={step}

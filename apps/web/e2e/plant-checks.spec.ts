@@ -19,7 +19,7 @@ async function prepare(page: Page, id: string) {
   await page.getByLabel("Product name").fill("Release protocol");
   await click(page, "Create product");
   await page.getByRole("button", { name: /^Add Receiving · Linked/ }).click();
-  await click(page, "Simulation");
+  await click(page, "Simulate");
   await openOrder(page, id);
   await click(page, "Use process");
 }

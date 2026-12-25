@@ -33,7 +33,7 @@ test("trace the additional output and on-time order to different lots", async ({
     await x.press("Tab");
   }
   await click(page, "Close selection");
-  await click(page, "Simulation");
+  await click(page, "Simulate");
   await click(page, "Orders");
   if (await page.getByRole("button", { name: "Unlock week" }).isVisible())
     await click(page, "Unlock week");
@@ -46,6 +46,7 @@ test("trace the additional output and on-time order to different lots", async ({
     .getByRole("combobox", { name: "Release step", exact: true })
     .selectOption({ label: "Release stock" });
   await click(page, "Apply process");
+  await click(page, "Simulate");
   await click(page, "Week review");
   const review = page.getByRole("region", { name: "Week review" });
   await expect(review).toContainText("+2,000 m²");

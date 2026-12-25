@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test, type Page } from "@playwright/test";
 
 const button = (page: Page, name: string) =>
@@ -14,7 +15,7 @@ test("The Plant exposes the reference week and distinguishes output from capacit
   page,
 }) => {
   await page.goto("/lean-lab/factory-twin/plant");
-  await button(page, "Simulation").click();
+  await button(page, "Simulate").click();
   await button(page, "Baseline").click();
   const week = page.getByRole("region", { name: "Baseline week" });
   const forecast = page.getByRole("region", {
@@ -70,8 +71,8 @@ test("a visitor groups a heating activity, changes its state machine and compare
   await expect(button(page, "Bottleneck analysis")).toHaveCount(0);
   await expect(page.getByLabel("Use team from")).toHaveCount(0);
   await expect(button(page, "Run")).toHaveCount(0);
-  await click("Simulate");
-  await expect(button(page, "Simulation")).toHaveAttribute(
+  await click("Test this process");
+  await expect(button(page, "Simulate")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -98,7 +99,7 @@ test("a visitor groups a heating activity, changes its state machine and compare
   });
   await minutes.fill("15");
   await minutes.press("Enter");
-  await click("Simulate");
+  await click("Test this process");
   await expect(duration).toHaveText("49 h 40 min");
   await click("Undo");
   await expect(duration).toHaveText("49 h 25 min");
@@ -129,10 +130,7 @@ test("a visitor groups a heating activity, changes its state machine and compare
     .getByRole("button", { name: "Hold temperature" })
     .click();
   await expect(editor.getByRole("navigation")).toContainText(group);
-  await expect(button(page, "Processes")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(button(page, "Model")).toHaveAttribute("aria-pressed", "true");
   await expect(heat).toBeVisible();
   await click("Transitions");
   await expect(
@@ -147,13 +145,13 @@ test("a visitor groups a heating activity, changes its state machine and compare
   expect(
     await editor.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
-  await click("Simulate");
+  await click("Test this process");
   await expect(duration).toHaveText("41 h 5 min");
   await click("Edit model");
   await expect(editor.getByLabel("Block name")).toHaveValue("Unload oven");
   await page.reload();
   await expect(editor.getByLabel("Jump to block")).not.toContainText(group);
-  await click("Simulate");
+  await click("Test this process");
   await expect(duration).toHaveText("49 h 25 min");
 });
 
@@ -162,7 +160,7 @@ test("the map finds linked activities and a new signal can hold and release the 
 }) => {
   const click = (name: string) => button(page, name).click();
   await page.goto("/lean-lab/factory-twin/plant");
-  await click("Processes");
+  await openModel(page, "Processes");
   await page.getByLabel("Product", { exact: true }).selectOption("h2-a-c");
   await click("Open group · Resin production");
   await click("Open group · Preparation");
@@ -189,7 +187,7 @@ test("the map finds linked activities and a new signal can hold and release the 
   const signal = page.getByLabel("Wait for signal");
   await signal.fill("Batch release");
   await signal.press("Enter");
-  await click("Simulate");
+  await click("Test this process");
   await expect(page.getByText("Time until blocked")).toBeVisible();
   await expect(
     page.locator(".ps-lanes button").filter({ hasText: "Approve filling" }),
@@ -229,7 +227,7 @@ test("the product rule and team matrix act on the same short training model", as
   await expect(leadTime(page)).toHaveText("15 min");
   await page.getByLabel("Process model", { exact: true }).selectOption("line1");
   await expect(crew).toHaveValue("4");
-  await button(page, "Processes").click();
+  await openModel(page, "Processes");
   await expect(page.getByLabel("Product", { exact: true })).toHaveValue(
     "h1-a-g",
   );
@@ -254,7 +252,7 @@ test("a longer M2 state replays only the matched route against the unchanged ord
     .getByLabel("Minutes in state");
   await minutes.fill("490");
   await minutes.press("Enter");
-  await button(page, "Simulate").click();
+  await button(page, "Test this process").click();
   const week = page.getByRole("region", { name: "Weekly impact" });
   await expect(week).toContainText("21 → 19 of 25");
   await expect(week).toContainText("64,000 → 63,000 m²");

@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("support processes inherit material data and change rework demand in the live week", async ({
@@ -6,7 +7,7 @@ test("support processes inherit material data and change rework demand in the li
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.goto("/lean-lab/factory-twin/plant#campus");
-  await button("Processes").click();
+  await openModel(page, "Processes");
   await button("Plant services").click();
   const panel = page.getByRole("region", { name: "Plant services" });
   const fits = () =>
@@ -35,7 +36,8 @@ test("support processes inherit material data and change rework demand in the li
   await expect(page.getByLabel("Operations", { exact: true })).toContainText(
     "Resin H1 mixing",
   );
-  await button("Simulation").click();
+  await button("Simulate").click();
+  await button("Replay").click();
   const details = page.locator(".sbu-results");
   await expect(details.locator("summary")).toContainText("of 21 rolls");
   await details.locator("summary").click();

@@ -50,6 +50,9 @@ test("review a loaded trip in week three, keep its time and lot on the map and m
   await expect(
     stream.getByLabel("Stream event").locator("option:checked"),
   ).toHaveText(recorded);
+  await expect(
+    stream.getByRole("button", { name: "Loaded", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await fits(page);
 });
 
@@ -78,8 +81,7 @@ test("follow a weekly delay from order impact to its station and schedule", asyn
 test("inspect one driver's assignments on one truck", async ({ page }) => {
   await page.goto("/lean-lab/factory-twin/plant#planning");
   await click(page, "Three-week campaign");
-  await click(page, "Simulation");
-  await click(page, "Week review");
+  await click(page, "Replay");
   await click(page, "Shift log");
   await page.getByLabel("Work area", { exact: true }).selectOption("warehouse");
   await page.getByLabel("Shift operator").selectOption("Driver 1");
@@ -90,4 +92,27 @@ test("inspect one driver's assignments on one truck", async ({ page }) => {
   await expect(rows.filter({ hasNotText: "Driver 1" })).toHaveCount(0);
   await expect(rows.filter({ hasNotText: "Vehicle 1" })).toHaveCount(0);
   await fits(page);
+});
+
+test("restore the manually selected dispatch lot and event after reviewing results", async ({
+  page,
+}) => {
+  await page.goto("/lean-lab/factory-twin/plant#planning");
+  await click(page, "Dispatch");
+  const lot = page.getByLabel("Dispatch lot");
+  await lot.selectOption("A22-1");
+  const event = page.getByLabel("Stream event", { exact: true });
+  await event.selectOption({ index: 3 });
+  const selected = await event.locator("option:checked").innerText();
+  await click(page, "Results");
+  await click(page, "Replay");
+  await expect(lot).toHaveValue("A22-1");
+  await expect(event.locator("option:checked")).toHaveText(selected);
+  await click(page, "Next stream event");
+  const next = await event.locator("option:checked").innerText();
+  expect(next).not.toEqual(selected);
+  await click(page, "Results");
+  await click(page, "Replay");
+  await expect(lot).toHaveValue("A22-1");
+  await expect(event.locator("option:checked")).toHaveText(next);
 });

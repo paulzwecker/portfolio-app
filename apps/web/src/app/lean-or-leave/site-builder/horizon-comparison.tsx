@@ -2,35 +2,69 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { ChartNoAxesCombined, LoaderCircle, Pin } from "lucide-react";
-import { standardWeek } from "./week-defaults";
+import { comparisonChanges } from "./comparison-inputs";
+import type { PlanningHorizon } from "./production-plan";
 import { DEFAULT_SEED } from "./commitment";
 import {
   compareHorizon,
   type HorizonInput,
+  type HorizonRequest,
   type HorizonResult,
-  type YearMessage,
+  type HorizonMessage,
 } from "./horizon";
 import type { WeekStudy } from "./week-study";
 import "./horizon.css";
 
-type Reference = { source: string; study: WeekStudy };
+type Reference = {
+  identity?: unknown;
+  start: WeekStudy;
+  pinned?: WeekStudy;
+};
 const Context = createContext<{
-  reference?: Reference;
-  keep: (v?: Reference) => void;
+  references: Record<string, Reference>;
+  keep: (source: string, value: Reference) => void;
 } | null>(null);
 
-// The provider lives above the editor tabs but is remounted for a different
-// project. The snapshot never enters local storage, exports or cloud drafts.
+// Remounted for each project. Sources retain independent snapshots while
+// switching views. New imports and fresh copies replace only their own slot.
 export function HorizonSession({ children }: { children: ReactNode }) {
-  const [reference, keep] = useState<Reference>();
+  const [references, set] = useState<Record<string, Reference>>({});
+  function keep(source: string, value: Reference) {
+    set((previous) => ({ ...previous, [source]: value }));
+  }
   return (
-    <Context.Provider value={{ reference, keep }}>{children}</Context.Provider>
+    <Context.Provider value={{ references, keep }}>{children}</Context.Provider>
   );
+}
+
+// Capture in the dashboard, before an edit in Plan or Results. Waiting for the
+// first visit to Compare would lose the very change we want to measure.
+export function useComparisonStart(
+  { site, plan, options }: WeekStudy,
+  source: string,
+  identity?: unknown,
+) {
+  const session = useContext(Context);
+  useLayoutEffect(() => {
+    const prior = session?.references[source];
+    if (
+      !session ||
+      (prior &&
+        prior.identity === identity &&
+        (prior.start.plan.orders.length || !plan.orders.length))
+    )
+      return;
+    session.keep(source, {
+      identity,
+      start: structuredClone({ site, plan, options }),
+    });
+  }, [session, source, identity, site, plan, options]);
 }
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 })
@@ -105,7 +139,7 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
       </div>
       <div className="wh-scale">
         <span>{weekly ? "Week 1" : "Monday"}</span>
-        <span>{weekly ? "Week 52" : "Sunday"}</span>
+        <span>{weekly ? "Week " + weeks : "Sunday"}</span>
       </div>
     </div>
   );
@@ -149,11 +183,27 @@ function Results({ result }: { result: HorizonResult }) {
   return (
     <div
       role="region"
-      aria-label={weeks === 52 ? "Annual results" : "Weekly comparison"}
+      aria-label={
+        weeks === 52
+          ? "Annual results"
+          : weeks === 1
+            ? "Weekly comparison"
+            : "Planning horizon results"
+      }
     >
-      <div className="wh-summary">
-        <strong>{delta(a.area, b.area, "m²")}</strong> of released slit tapes in{" "}
-        {weeks === 52 ? "52 weeks" : "one week"}
+      <div
+        className="wh-summary"
+        role="group"
+        aria-label="Change versus baseline"
+      >
+        <div>
+          <span>Released area change</span>
+          <strong>{delta(a.area, b.area, "m²")}</strong>
+        </div>
+        <div>
+          <span>OTIF change</span>
+          <strong>{delta(a.otif, b.otif, "%")}</strong>
+        </div>
       </div>
       <div className="ww-grid">
         <table>
@@ -253,12 +303,20 @@ function Results({ result }: { result: HorizonResult }) {
   );
 }
 
-function Year({ input }: { input: HorizonInput }) {
+function MultiWeek({
+  input,
+  period,
+}: {
+  input: HorizonInput;
+  period: PlanningHorizon;
+}) {
   const [reply, receive] = useState<{
     input: HorizonInput;
-    data: YearMessage;
+    period: PlanningHorizon;
+    data: HorizonMessage;
   }>();
-  const message = reply?.input === input ? reply.data : undefined;
+  const message =
+    reply?.input === input && reply.period === period ? reply.data : undefined;
   useEffect(() => {
     let worker: Worker | undefined;
     let active = true;
@@ -266,9 +324,9 @@ function Year({ input }: { input: HorizonInput }) {
       if (active)
         receive({
           input,
+          period,
           data: {
-            error:
-              "Unable to start the annual run. Switch to week view and try the year again.",
+            error: "Unable to start the comparison. Switch to Week and retry.",
           },
         });
       worker?.terminate();
@@ -277,13 +335,13 @@ function Year({ input }: { input: HorizonInput }) {
       worker = new Worker(new URL("./horizon.worker.ts", import.meta.url), {
         type: "module",
       });
-      worker.onmessage = ({ data }: MessageEvent<YearMessage>) => {
-        if (active) receive({ input, data });
+      worker.onmessage = ({ data }: MessageEvent<HorizonMessage>) => {
+        if (active) receive({ input, period, data });
         if (!("comparing" in data)) worker?.terminate();
       };
       worker.onerror = error;
       worker.onmessageerror = error;
-      worker.postMessage(input);
+      worker.postMessage({ input, period } satisfies HorizonRequest);
     } catch {
       queueMicrotask(error);
     }
@@ -291,14 +349,14 @@ function Year({ input }: { input: HorizonInput }) {
       active = false;
       worker?.terminate();
     };
-  }, [input]);
+  }, [input, period]);
   if (message && "result" in message)
     return <Results result={message.result} />;
   if (message && "error" in message) return <p role="alert">{message.error}</p>;
   return (
     <div role="status" className="wh-running">
-      <LoaderCircle size={16} /> {message ? "Variant" : "Baseline"} running · 52
-      weeks
+      <LoaderCircle size={16} /> {message ? "Variant" : "Baseline"} running ·{" "}
+      {period.weeks} weeks
     </div>
   );
 }
@@ -308,23 +366,79 @@ function Week({ input }: { input: HorizonInput }) {
   return <Results result={result} />;
 }
 
+function Changes({ input }: { input: HorizonInput }) {
+  const { rows, excluded } = useMemo(() => comparisonChanges(input), [input]);
+  return (
+    <div className="wh-changes">
+      {excluded && (
+        <p className="wh-locked">
+          The order book differs. Both runs keep baseline demand, routes and
+          deadlines. Set a new baseline to include your order changes.
+        </p>
+      )}
+      {rows.length ? (
+        <details open={rows.length <= 3}>
+          <summary>
+            {rows.length === 1
+              ? "1 changed input"
+              : rows.length + " changed inputs"}{" "}
+            · Baseline → Variant
+          </summary>
+          <dl>
+            {rows.map(({ name, before, after }, i) => (
+              <div key={i}>
+                <dt>{name}</dt>
+                <dd>
+                  {before} <span>→</span> <b>{after}</b>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ) : (
+        <p>
+          {excluded
+            ? "No changes applied to the comparison."
+            : "Baseline and variant use the same inputs."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const week: PlanningHorizon = { weeks: 1, backlog: false };
+const year: PlanningHorizon = { weeks: 52, backlog: true };
+
 export function HorizonComparison({
   site,
   plan,
   options,
   source = "site",
-}: WeekStudy & { source?: string }) {
+  horizon,
+}: WeekStudy & { source?: string; horizon?: PlanningHorizon }) {
   const session = useContext(Context);
-  const pinned =
-    session?.reference?.source === source ? session.reference.study : undefined;
-  const [year, change] = useState(false);
-  const input = useMemo(
-    () => ({
-      baseline: pinned ?? { site, plan, options: standardWeek() },
-      variant: { site, plan, options },
-    }),
-    [site, plan, options, pinned],
+  const reference = session?.references[source];
+  const pinned = reference?.pinned;
+  const baseline = pinned ?? reference?.start;
+  const [mode, change] = useState<"week" | "plan" | "year">("plan");
+  const { weeks, backlog, repeat } = horizon ?? week;
+  const active = useMemo(
+    () => ({ weeks, backlog, repeat }),
+    [weeks, backlog, repeat],
   );
+  const showPlan = weeks > 1 && !(weeks === 52 && backlog && !repeat);
+  const period =
+    mode === "year"
+      ? year
+      : mode === "week" || weeks === 1
+        ? week
+        : showPlan
+          ? active
+          : year;
+  const input = useMemo(() => {
+    const variant = { site, plan, options };
+    return { baseline: baseline ?? variant, variant };
+  }, [site, plan, options, baseline]);
   return (
     <section className="ww-card wh-comparison" aria-label="Compare horizons">
       <div className="wh-heading">
@@ -332,42 +446,86 @@ export function HorizonComparison({
           <ChartNoAxesCombined size={17} /> Effect of changes
         </h3>
         <div role="group" aria-label="Simulation horizon">
-          <button aria-pressed={!year} onClick={() => change(false)}>
+          {showPlan && (
+            <button
+              aria-pressed={period === active}
+              onClick={() => change("plan")}
+            >
+              Plan · {weeks} weeks
+            </button>
+          )}
+          <button aria-pressed={period === week} onClick={() => change("week")}>
             Week
           </button>
-          <button aria-pressed={year} onClick={() => change(true)}>
+          <button aria-pressed={period === year} onClick={() => change("year")}>
             Year · 52 weeks
           </button>
         </div>
       </div>
       <p>
-        {pinned
-          ? "Both runs use orders and dates from the saved baseline. The variant uses current plant settings, campaigns, planned starts and process checks on matching orders."
-          : "The baseline uses shift pattern A and the current plant map. The variant uses your selected experiment."}
+        {pinned ? "Pinned baseline" : "Starting baseline"} ·{" "}
+        {input.baseline.plan.orders.length}{" "}
+        {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
+        {period.weeks > 1 &&
+          (period.repeat
+            ? " · Repeat weekly with two weeks to finish"
+            : period.backlog
+              ? " · Include backlog"
+              : " · Week 1 orders only")}
+        {period.weeks === 1 && weeks > 1 && " · First week only"}
       </p>
-      {session && (
+      <Changes input={input} />
+      {session && reference && (
         <div className="wh-tools">
           <button
             onClick={() =>
-              session.keep({ source, study: structuredClone(input.variant) })
+              session.keep(source, {
+                ...reference,
+                pinned: structuredClone(input.variant),
+              })
             }
           >
             <Pin size={14} />
             {pinned ? "Update baseline" : "Set as baseline"}
           </button>
-          {pinned && <button onClick={() => session.keep()}>Back to A</button>}
-          <span>Kept in this tab until you switch projects or reload.</span>
+          {pinned && (
+            <button
+              onClick={() =>
+                session.keep(source, { ...reference, pinned: undefined })
+              }
+            >
+              Use starting baseline
+            </button>
+          )}
+          <span>For this experiment in this tab only.</span>
         </div>
       )}
-      {year && (
-        <p>
-          Week 1 uses the selected orders. Both runs use the same backlog for
-          the next 51 weeks. Future orders use standard checks. Lots and queues
-          carry over between weeks. Opening stock occupies freezer slots for all
-          364 days · Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
-        </p>
+      {period.weeks > 1 ? (
+        <MultiWeek input={input} period={period} />
+      ) : (
+        <Week input={input} />
       )}
-      {year ? <Year input={input} /> : <Week input={input} />}
+      <details>
+        <summary>What stays fixed?</summary>
+        <p>
+          Both runs use baseline orders, routes, quantities and due dates. The
+          variant uses the current plant, settings, campaigns, process checks
+          and machine starts on matching orders.
+        </p>
+        {period.weeks > 1 && (
+          <p>
+            Lots and queues carry over between weeks. Opening stock occupies
+            freezer slots for the full run.
+            {period.backlog && !period.repeat && (
+              <>
+                {" "}
+                Both runs use the same backlog with standard checks for future
+                orders · Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
+              </>
+            )}
+          </p>
+        )}
+      </details>
     </section>
   );
 }

@@ -187,32 +187,41 @@ export function staggeredTrial(
   };
 }
 
-export function planningReport({
+export type PlanningHorizon = Pick<
+  PlanningInput,
+  "weeks" | "backlog" | "repeat"
+>;
+
+// The schedule and both sides of Compare must use the same release calendar.
+export function planningSeries({
   site,
   plan,
-  options,
   weeks,
   backlog,
   repeat,
-}: PlanningInput) {
-  const plans =
-    weeks === 1
-      ? [plan]
-      : repeat
-        ? Array.from({ length: weeks }, (_, i) =>
-            i === 0 || i + 2 < weeks
-              ? plan
-              : { campaign: plan.campaign, orders: [] },
-          )
-        : backlog
-          ? annualPlans(site, plan, weeks)
-          : [
-              plan,
-              ...Array.from({ length: weeks - 1 }, () => ({
-                campaign: plan.campaign,
-                orders: [],
-              })),
-            ];
+}: PlanningHorizon & Pick<WeekStudy, "site" | "plan">): WeekPlan[] {
+  return weeks === 1
+    ? [plan]
+    : repeat
+      ? Array.from({ length: weeks }, (_, i) =>
+          i === 0 || i + 2 < weeks
+            ? plan
+            : { campaign: plan.campaign, orders: [] },
+        )
+      : backlog
+        ? annualPlans(site, plan, weeks)
+        : [
+            plan,
+            ...Array.from({ length: weeks - 1 }, () => ({
+              campaign: plan.campaign,
+              orders: [],
+            })),
+          ];
+}
+
+export function planningReport(input: PlanningInput) {
+  const { site, plan, options, repeat } = input;
+  const plans = planningSeries(input);
   const run = simulatePeriod(site, plans, options);
   const changed = plan.orders.some((o) => o.bookings?.length);
   const control = changed
@@ -253,11 +262,15 @@ export function storageReport(
         reserved.filter((e) => !e.stock).map((e) => e.lotId),
       );
       const rolls = new Set(reserved.map((e) => e.itemId));
+      // Keep the load IDs behind the displayed physical count. An inbound
+      // reservation alone must never appear in the freezer drilldown.
+      const present = new Map<string, Set<string>>();
       const counts = { film: 0, tape: 0, finished: 0 };
       let stored = 0,
         kg = 0;
       for (const lot of run.lots) {
         if (!ids.has(lot.id)) continue;
+        const loads = new Set<string>();
         for (const row of lot.items) {
           if (
             !rolls.has(row.id) ||
@@ -274,6 +287,7 @@ export function storageReport(
                 : "film"
           ]++;
           stored++;
+          loads.add(row.id);
         }
         if (resin.has(lot.id))
           for (const u of lot.units) {
@@ -284,10 +298,13 @@ export function storageReport(
             ) {
               stored++;
               kg += u.kg;
+              loads.add(u.id);
             }
           }
+        if (loads.size) present.set(lot.id, loads);
       }
       return {
+        present,
         counts,
         asset,
         capacity,

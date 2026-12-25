@@ -58,8 +58,18 @@
   color: var(--ink);
   font-weight: 550;
 }
+.wh-summary > div {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  white-space: nowrap;
+}
+.wh-summary > div + div {
+  border-inline-start: 1px solid var(--rule);
+  padding-inline-start: 14px;
+}
 .wh-summary strong {
-  font-size: 20px;
+  font-size: clamp(17px, 3vw, 22px);
   letter-spacing: -0.7px;
   color: var(--action);
 }
@@ -165,5 +175,69 @@
   }
   .wh-comparison .ww-grid th {
     hyphens: auto;
+  }
+}
+.wh-comparison .wh-changes {
+  margin-bottom: 12px;
+}
+.wh-comparison .wh-changes details {
+  padding: 10px 12px;
+  margin-top: 6px;
+  border: 0;
+  background: var(--inset);
+  border-radius: 9px;
+}
+.wh-changes summary {
+  color: var(--action);
+  cursor: pointer;
+}
+.wh-changes dl {
+  margin: 8px 0 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.wh-changes dl > div {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+}
+.wh-changes dd {
+  margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wh-changes dd b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.wh-comparison .wh-locked {
+  border-inline-start: 3px solid var(--orange);
+  padding-left: 10px;
+}
+@media (max-width: 600px) {
+  .wh-summary {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .wh-summary > div + div {
+    padding-inline-start: 9px;
+  }
+  .wh-heading [role="group"] {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .wh-heading button {
+    flex: 1 1 auto;
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .wh-tools button,
+  .wh-comparison p,
+  .wh-changes summary {
+    font-size: 13px;
   }
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Snowflake } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
@@ -20,6 +20,7 @@ import {
 } from "./production-plan";
 import { awaitingCollection, filmMargins } from "./buffer-history";
 import { StockChart, PairMargins } from "./stock-chart";
+import { FreezerLoad, type OpenTrace } from "./freezer-load";
 import type { Site } from "./model";
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
@@ -228,6 +229,16 @@ export function CapacityTable({
   );
 }
 
+export type ColdView = {
+  minute?: number;
+  filter?: string;
+  all?: boolean;
+  asset?: string;
+  settings?: boolean;
+  lotId?: string;
+  itemId?: string;
+};
+
 type ColdProps = {
   site: Site;
   options: WeekOptions;
@@ -236,7 +247,11 @@ type ColdProps = {
   week: number;
   frozen: boolean;
   change: (o: WeekOptions) => void;
-  inspect: (id: string) => void;
+  open: OpenTrace;
+  openOrder: (id: string) => void;
+  flowSettings?: React.ReactNode;
+  view: ColdView;
+  setView: (view: ColdView) => void;
 };
 export function ColdChain({
   site,
@@ -246,61 +261,84 @@ export function ColdChain({
   week,
   frozen,
   change,
-  inspect,
+  open,
+  openOrder,
+  flowSettings,
+  view,
+  setView,
 }: ColdProps) {
-  const [minute, seek] = useState(1440);
-  const [all, more] = useState(false);
-  const [filter, show] = useState("all");
+  const { minute = 1440, all, filter = "all" } = view;
+  const update = (patch: ColdView) => setView({ ...view, ...patch });
+  const list = useRef<HTMLDivElement>(null);
+  const current = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // When returning from the map or plan, bring the open lot back into view.
+    current.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const { run } = report;
   const at = (week - 1) * WEEK + minute;
+  // Only week-one operations correspond to editable rows in the order book.
+  const sourceOrder =
+    view.lotId &&
+    report.operations.find((op) => op.week === 1 && op.lotId === view.lotId)
+      ?.orderId;
   const byRoute = useMemo(
     () => new Map(routes.map((r) => [r.id, r])),
     [routes],
   );
   const stores = storageReport(site, options, run, at);
-  const [first] = stores;
+  const store = stores.find((s) => s.asset.id === view.asset) ?? stores[0];
   const margins = useMemo(() => filmMargins(report), [report]);
   const waiting = awaitingCollection(run.lots, at);
   const pairs = [...margins.values()].flat();
   const measured = pairs.filter((r) => r.release !== undefined);
   const lost = measured.filter((r) => r.release! > r.target);
-  const delayed = measured.filter(
-    (r) =>
-      r.release! <= r.target &&
-      r.available !== undefined &&
-      r.available > r.target,
-  );
+  const delayed = new Map<string, string>();
+  let latePairs = 0;
+  for (const [lotId, rows] of margins) {
+    for (const row of rows) {
+      if (
+        row.release !== undefined &&
+        row.release <= row.target &&
+        row.available !== undefined &&
+        row.available > row.target
+      ) {
+        latePairs++;
+        if (!delayed.has(lotId))
+          delayed.set(lotId, lotId + "-O" + row.step.slice(1));
+      }
+    }
+  }
   const detailed = options.rollBuffers || options.pickupHours;
   const constraints = useMemo(() => lotConstraints(run), [run]);
-  const traces = useMemo(
-    () =>
-      new Map(
-        report.operations
-          .filter((op) => op.week === 1 && op.editable)
-          .map((op) => [op.lotId, op.orderId + "-" + op.batch]),
-      ),
-    [report.operations],
-  );
-  const reservations = new Set(stores.flatMap((s) => Array.from(s.reserved)));
+  const [error, warn] = useState("");
+  if (!store) return <p>No freezer in this plant.</p>;
+  const reservations = store.reserved;
   const entries = run.lots
-    .filter(
-      (l) =>
-        byRoute.has(l.routeId) &&
-        (filter === "reserved"
-          ? reservations.has(l.id)
-          : filter === "issues"
-            ? constraints.has(l.id)
-            : reservations.has(l.id) ||
-              (l.start !== undefined &&
-                l.start < week * WEEK &&
-                (l.end ?? Infinity) >= (week - 1) * WEEK) ||
-              (l.start === undefined && constraints.has(l.id))),
-    )
+    .filter((l) => {
+      if (!byRoute.has(l.routeId)) return false;
+      if (filter === "inside") return store.present.has(l.id);
+      if (filter === "reserved") return reservations.has(l.id);
+      if (filter === "issues") return constraints.has(l.id);
+      if (filter === "delayed") return delayed.has(l.id);
+      return (
+        reservations.has(l.id) ||
+        (l.start !== undefined &&
+          l.start < week * WEEK &&
+          (l.end ?? Infinity) >= (week - 1) * WEEK) ||
+        (l.start === undefined && constraints.has(l.id))
+      );
+    })
     .sort(
       (a, b) => Number(reservations.has(b.id)) - Number(reservations.has(a.id)),
     );
-  const [error, warn] = useState("");
-  if (!first) return <p>No freezer in this plant.</p>;
+  const chooseFilter = (value: string) =>
+    update({ filter: value, lotId: undefined, itemId: undefined, all: false });
+  function revealLots(value: string) {
+    chooseFilter(value);
+    list.current?.focus({ preventScroll: true });
+    list.current?.scrollIntoView({ block: "start" });
+  }
   return (
     <section className="pp-card" aria-label="Freezer reservations">
       <div className="pp-heading">
@@ -308,9 +346,62 @@ export function ColdChain({
           <Snowflake size={16} />
           Freezer · Week {week}
         </h3>
-        {!frozen && (
+        {stores.length > 1 && (
+          <select
+            aria-label="Freezer"
+            value={store.asset.id}
+            onChange={(e) =>
+              update({
+                asset: e.target.value,
+                lotId: undefined,
+                itemId: undefined,
+              })
+            }
+          >
+            {stores.map((s) => (
+              <option key={s.asset.id} value={s.asset.id}>
+                {s.asset.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {report.issues.length ? (
+        <p role="alert">{report.issues[0]}</p>
+      ) : (
+        <StockChart
+          {...{ run, week, minute, store }}
+          control={report.control}
+          seek={(value) =>
+            update({ minute: value, lotId: undefined, itemId: undefined })
+          }
+          showLots={() => revealLots("inside")}
+        />
+      )}
+      {!frozen && (
+        <details
+          className="pp-storage-settings"
+          open={!!view.settings}
+          onToggle={(e) => {
+            if (e.currentTarget.open !== !!view.settings)
+              update({ settings: e.currentTarget.open });
+          }}
+        >
+          <summary>Storage settings</summary>
+          <p>
+            Opening stock reserves extra slots in each freezer for the whole
+            run. The capacity override applies to every freezer. Incoming loads
+            reserve their places before pickup. Those places stay reserved until
+            the last load departs.
+          </p>
           <form
-            key={String(options.freezerSlots) + "-" + options.freezerOpening}
+            key={
+              store.asset.id +
+              "-" +
+              String(options.freezerSlots) +
+              "-" +
+              options.freezerOpening
+            }
             className="pp-tools"
             onSubmit={(e) => {
               e.preventDefault();
@@ -340,7 +431,7 @@ export function ColdChain({
                 min={1}
                 max={1000000}
                 required
-                defaultValue={first.capacity}
+                defaultValue={store.capacity}
               />
             </label>
             <label>
@@ -374,83 +465,12 @@ export function ColdChain({
               </button>
             )}
           </form>
-        )}
-      </div>
-      <p className="pp-caption">
-        Opening stock reserves extra slots in each freezer for the whole run.
-        The capacity override applies to every freezer. Incoming loads reserve
-        their places before pickup. Those places stay reserved until the last
-        load departs.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      {report.issues.length ? (
-        <p role="alert">{report.issues[0]}</p>
-      ) : (
+          {error && <p role="alert">{error}</p>}
+        </details>
+      )}
+      {flowSettings}
+      {!report.issues.length && (
         <>
-          <div className="pp-slider">
-            <b>{clock(at)}</b>
-            <input
-              type="range"
-              min="0"
-              max={WEEK - 1}
-              aria-label="Stock time"
-              aria-valuetext={clock(at)}
-              value={minute}
-              onChange={(e) => seek(+e.target.value)}
-            />
-          </div>
-          {stores.map((s) => (
-            <div key={s.asset.id}>
-              <div className="pp-heading">
-                <b>{s.asset.name}</b>
-                <span>
-                  {qty(s.free)} of {qty(s.capacity)} slots free
-                </span>
-              </div>
-              {detailed ? (
-                <StockChart
-                  {...{ run, week, minute, seek }}
-                  control={report.control}
-                  asset={s.asset.id}
-                  stored={s.stored}
-                  counts={s.counts}
-                  capacity={s.capacity}
-                />
-              ) : null}
-              <div className="pp-stockbar">
-                <i style={{ width: (100 * s.opening) / s.capacity + "%" }} />
-                <i style={{ width: (100 * s.stored) / s.capacity + "%" }} />
-                <i
-                  style={{
-                    width: (100 * (s.booked - s.stored)) / s.capacity + "%",
-                  }}
-                />
-              </div>
-              <div className="pp-facts">
-                <div>
-                  <small>Opening reservations</small>
-                  <b>{qty(s.opening)} slots</b>
-                </div>
-                <div>
-                  <small>In freezer · plan lots</small>
-                  <b>
-                    {qty(s.stored)} slots · {qty(s.kg)} kg
-                    {detailed ? " resin" : ""}
-                  </b>
-                </div>
-                <div>
-                  <small>Reserved, physically empty</small>
-                  <b>{qty(s.booked - s.stored)} slots</b>
-                </div>
-                <div>
-                  <small>Peak across horizon</small>
-                  <b>
-                    {qty(s.peak)} / {qty(s.capacity)}
-                  </b>
-                </div>
-              </div>
-            </div>
-          ))}
           {detailed ? (
             <div className="pp-goods">
               <b>Released, still on site · {clock(at)}</b>
@@ -482,7 +502,7 @@ export function ColdChain({
                 </div>
                 <div>
                   <small>On time, arrived late</small>
-                  <b>{delayed.length}</b>
+                  <b>{latePairs}</b>
                 </div>
                 <div>
                   <small>Pair not released</small>
@@ -494,20 +514,36 @@ export function ColdChain({
                 arrival with the booked start. Expand a lot for individual
                 times.
               </small>
+              {latePairs > 0 && (
+                <button
+                  className="pp-link pp-delayed"
+                  onClick={() => revealLots("delayed")}
+                >
+                  Inspect late arrivals <ArrowRight size={14} />
+                </button>
+              )}
             </div>
           )}
-          <div className="pp-heading">
+          <div className="pp-heading pp-allocations" ref={list} tabIndex={-1}>
             <h3>
-              {detailed ? "Lot allocations" : "Resin allocations"} ·{" "}
-              {entries.length}
+              {filter === "inside"
+                ? "In freezer · " + clock(at)
+                : filter === "delayed"
+                  ? "Late arrivals · Full run"
+                  : detailed
+                    ? "Lot allocations"
+                    : "Resin allocations"}{" "}
+              · {entries.length}
             </h3>
             <select
-              aria-label="Resin allocations"
+              aria-label={detailed ? "Lot allocations" : "Resin allocations"}
               value={filter}
-              onChange={(e) => show(e.target.value)}
+              onChange={(e) => chooseFilter(e.target.value)}
             >
               <option value="all">Active this week</option>
+              <option value="inside">In freezer now</option>
               <option value="reserved">Reserved now</option>
+              <option value="delayed">Late film arrivals</option>
               <option value="issues">All conflicts</option>
             </select>
           </div>
@@ -519,45 +555,77 @@ export function ColdChain({
           {!entries.length && <p>No lots in this selection.</p>}
           {(all ? entries : entries.slice(0, 20)).map((l) => {
             const route = byRoute.get(l.routeId)!;
-            const dest = isSale(route) ? route.shipping : route.upper.film;
+
             const timing =
               detailed && l.lastDraw !== undefined && l.lastDraw <= at
                 ? undefined
                 : resinTiming(l, route, at);
             const leads = margins.get(l.id);
-            const frozen = l.items.filter(
-              (i) =>
-                i.frozen !== undefined &&
-                i.frozen <= at &&
-                (i.exit === undefined || i.exit > at) &&
-                reservations.has(l.id),
-            );
+            const present = store.present.get(l.id);
+            const frozen = l.items.filter((item) => present?.has(item.id));
+            const dest = isSale(route)
+              ? route.shipping
+              : filter === "delayed"
+                ? route.tape
+                : !frozen.length
+                  ? route.upper.film
+                  : frozen.every(
+                        (r) => r.kind === "upper" || r.kind === "lower",
+                      )
+                    ? route.tape
+                    : frozen.every((r) => r.kind === "tape")
+                      ? route.slitter
+                      : frozen.every((r) => r.kind === "slit")
+                        ? route.dispatch
+                        : undefined;
+            const expanded = view.lotId === l.id;
             const done = l.end !== undefined && l.end <= at;
-            const trace = traces.get(l.id);
             const reasons = constraints.get(l.id);
             const stamp = (n?: number) =>
               n === undefined ? "Pending" : clock(n);
             return (
-              <details key={l.id} className="pp-lot">
-                <summary>
+              <details
+                key={l.id}
+                className="pp-lot"
+                open={expanded}
+                ref={expanded ? current : undefined}
+              >
+                <summary
+                  onClick={(e) => {
+                    e.preventDefault();
+                    update({
+                      lotId: expanded ? undefined : l.id,
+                      itemId: undefined,
+                    });
+                  }}
+                >
                   <b>
-                    {l.id} → {dest.name}
+                    {l.id}
+                    {dest && " → " + dest.name}
                   </b>
                   <span>
-                    {qty(l.kg)} kg · {l.units.length}{" "}
-                    {l.units.length === 1 ? "slot" : "slots"}
-                    {detailed ? " resin" : ""}
+                    {frozen.length || filter === "delayed" ? (
+                      l.product
+                    ) : (
+                      <>
+                        {qty(l.kg)} kg · {l.units.length}{" "}
+                        {l.units.length === 1 ? "slot" : "slots"}
+                        {detailed ? " resin" : ""}
+                      </>
+                    )}
                   </span>
                   <span>
                     {frozen.length
                       ? frozen.length + " rolls in freezer"
-                      : reservations.has(l.id)
-                        ? "Reserved"
-                        : done
-                          ? l.status
-                          : timing
-                            ? "Out of freezer"
-                            : "No reservation"}
+                      : present
+                        ? present.size + " in freezer"
+                        : reservations.has(l.id)
+                          ? "Reserved"
+                          : done
+                            ? l.status
+                            : timing
+                              ? "Out of freezer"
+                              : "No reservation"}
                   </span>
                   <span>
                     {timing && !done
@@ -566,6 +634,31 @@ export function ColdChain({
                       : "–"}
                   </span>
                 </summary>
+                {expanded && (
+                  <FreezerLoad
+                    site={site}
+                    lot={l}
+                    events={run.events}
+                    at={at}
+                    freezer={store.asset.id}
+                    present={filter === "delayed" ? undefined : present}
+                    margins={leads}
+                    selected={
+                      view.itemId ??
+                      (filter === "delayed" ? delayed.get(l.id) : undefined)
+                    }
+                    pick={(itemId) => update({ itemId })}
+                    open={open}
+                  />
+                )}
+                {expanded && sourceOrder && (
+                  <button
+                    className="pp-link"
+                    onClick={() => openOrder(sourceOrder)}
+                  >
+                    Open order {sourceOrder}
+                  </button>
+                )}
                 {reasons && (
                   <p className="pp-note">{Array.from(reasons).join(" · ")}</p>
                 )}
@@ -605,16 +698,11 @@ export function ColdChain({
                       · Frozen {stamp(row.frozen)} · Left {stamp(row.exit)}
                     </p>
                   ))}
-                {!!trace && (
-                  <button className="pp-link" onClick={() => inspect(trace)}>
-                    Trace week 1 lot <ArrowRight size={14} />
-                  </button>
-                )}
               </details>
             );
           })}
           {entries.length > 20 && (
-            <button className="pp-link" onClick={() => more(!all)}>
+            <button className="pp-link" onClick={() => update({ all: !all })}>
               {all ? "Show first 20" : "Show all lots"}
             </button>
           )}

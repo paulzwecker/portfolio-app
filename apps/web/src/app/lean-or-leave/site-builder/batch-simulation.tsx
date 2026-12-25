@@ -26,15 +26,21 @@ import { BatchReplay } from "./batch-replay";
 import "./batch-simulation.css";
 
 type Props = {
+  initialBatch?: { productId: string; machineId?: string };
   site: Site;
   onProcess: (productId?: string) => void;
   onLocate: (id: string) => void;
 };
-export function BatchSimulation({ site, onProcess, onLocate }: Props) {
+export function BatchSimulation({
+  initialBatch,
+  site,
+  onProcess,
+  onLocate,
+}: Props) {
   const [demo, preview] = useState(false);
   const [example] = useState(exampleSite);
   const source = demo ? example : site;
-  const [productId, chooseProduct] = useState("");
+  const [productId, chooseProduct] = useState(initialBatch?.productId ?? "");
   const [routeId, chooseRoute] = useState("");
   const product =
     source.products.find((p) => p.id === productId) ?? source.products[0];
@@ -49,7 +55,16 @@ export function BatchSimulation({ site, onProcess, onLocate }: Props) {
           },
     [source, product],
   );
-  const route = routes.find((r) => r.id === routeId) ?? routes[0];
+  const route =
+    routes.find((r) => r.id === routeId) ??
+    (!demo && productId === initialBatch?.productId
+      ? routes.find(
+          (r) =>
+            r.mixer.id === initialBatch?.machineId ||
+            r.film.id === initialBatch?.machineId,
+        )
+      : undefined) ??
+    routes[0];
   function toggle() {
     preview(!demo);
     chooseProduct("");

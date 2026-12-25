@@ -19,8 +19,7 @@
     .pp-legend,
     .pp-legend span,
     .pp-edit,
-    h3,
-    .pp-slider
+    h3
   ) {
   display: flex;
   align-items: center;
@@ -107,13 +106,15 @@
 .pp-toolbar {
   margin: 10px 0;
 }
-.pp :is(.pp-toolbar, .pp-card) label {
+.pp :is(.pp-toolbar, .pp-card) label:not(:where(.wsetting *)) {
   font-size: 12px;
   min-width: 0;
   color: var(--muted);
   font-weight: 550;
 }
-.pp :is(.pp-toolbar, .pp-card) :is(select, input:not([type="range"])) {
+.pp
+  :is(.pp-toolbar, .pp-card)
+  :is(select, input:not([type="range"])):not(:where(.wsetting *)) {
   font-size: 13px;
   color: var(--ink);
   font-weight: 550;
@@ -148,7 +149,7 @@
   font-weight: 680;
   letter-spacing: -0.3px;
 }
-.pp .pp-card summary {
+.pp .pp-card summary:not(:where(.wsetting *)) {
   cursor: pointer;
   font-weight: 600;
   min-height: 32px;
@@ -438,33 +439,6 @@
 .pp button.pp-machine:hover {
   background: var(--canvas);
 }
-.pp-stockbar {
-  display: flex;
-  height: 12px;
-  overflow: hidden;
-  border-radius: 5px;
-  background: var(--inset);
-  margin: 8px 0;
-}
-.pp-stockbar i {
-  background: var(--target);
-}
-.pp-stockbar i:nth-child(2) {
-  background: var(--actual);
-}
-.pp-stockbar i:last-child {
-  background: var(--change);
-}
-.pp .pp-slider {
-  background: var(--canvas);
-  padding: 14px;
-  border-radius: 8px;
-  margin: 16px 0;
-  gap: 20px;
-}
-.pp-slider input {
-  flex: 1;
-}
 .pp-lot {
   border-top: 1px solid var(--line);
 }
@@ -614,12 +588,6 @@
 }
 .pp-history {
   margin-block: 12px;
-}
-.pp-history .pp-heading > span {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
 }
 .pp-history .pp-legend {
   margin: 4px 0 12px;

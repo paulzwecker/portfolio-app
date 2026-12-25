@@ -92,7 +92,7 @@ test("inspect freezer reservations, block storage and restore the original plan"
   await expect(freezer).toContainText("298 of 300 slots free");
   await expect(freezer).toContainText("2 slots · 500 kg");
   await select(page, "Resin allocations").selectOption("reserved");
-  const lots = freezer.locator("details");
+  const lots = freezer.locator(".pp-lot");
   await expect(lots).toHaveCount(2);
   const first = lots.filter({ hasText: "A01-1" });
   await expect(first.locator("summary")).toContainText("Paused");
@@ -100,6 +100,7 @@ test("inspect freezer reservations, block storage and restore the original plan"
   await expect(first).toContainText("Film start Wed 06:00");
   await fits(page);
 
+  await freezer.getByText("Storage settings", { exact: true }).click();
   await opening.fill("301");
   await button(page, "Apply storage").click();
   await expect(freezer.getByRole("alert")).toHaveText(
@@ -153,6 +154,7 @@ test("move all F2 starts to week 3 and carry both frozen lots through week 2", a
   await lot.locator("summary").click();
   await expect(lot).toContainText("Film start W3 Wed 06:00");
   await fits(page);
+  await button(page, "Plan").click();
   await button(page, "Capacity").click();
   const booked = button(page, "Show operations · F2").locator(
     "[data-label=Booked]",

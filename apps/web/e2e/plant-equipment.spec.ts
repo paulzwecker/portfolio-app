@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("Equipment creates a recipe, adds materials and scales an independent copy", async ({
@@ -15,7 +16,7 @@ test("Equipment creates a recipe, adds materials and scales an independent copy"
     if (isMobile) await select("Select equipment").selectOption(id);
     else await button(id).click();
   }
-  await button("Equipment editor").click();
+  await openModel(page, "Equipment editor");
   await pick("M1");
   const tab = page.getByRole("tab", { name: "Recipes & BOM" });
   await expect(tab).toHaveAttribute("aria-selected", "true");

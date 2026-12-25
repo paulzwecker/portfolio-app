@@ -1,0 +1,160 @@
+import { clock } from "./batch-engine";
+import { comparisonOrders, type HorizonInput } from "./horizon";
+import type { Site } from "./model";
+import { standardWeek } from "./week-defaults";
+import { orderProcesses, type WeekOptions, type WeekOrder } from "./week-model";
+
+// Site defaults apply once. A shift choice changes only the three calendars.
+export function shiftPresets(site: Site, active?: WeekOptions) {
+  const options =
+    active ??
+    (site.weekProfile === "v7"
+      ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
+      : standardWeek());
+  const base = {
+    ...options,
+    production24: false,
+    logistics24: false,
+    lab24: false,
+  };
+  return [
+    { name: "A · Current state", options: base },
+    { name: "B · Production 24/7", options: { ...base, production24: true } },
+    {
+      name: "C · Plant 24/7",
+      options: { ...base, production24: true, logistics24: true, lab24: true },
+    },
+  ];
+}
+
+const labels: Record<keyof WeekOptions, string> = {
+  production24: "Production 24/7",
+  logistics24: "Logistics 24/7",
+  lab24: "Lab 24/7",
+  dynamicLogistics: "Shared vehicles and drivers",
+  drivers: "Drivers",
+  vehicles: "Vehicles",
+  vehicleSlots: "Slots per vehicle",
+  returnMinutes: "Empty travel (min)",
+  rollBuffers: "Freeze waiting rolls",
+  slitterStops: "Stops per master roll",
+  pickupHours: "Pickup interval (h)",
+  outageAsset: "Technical stop",
+  outageStart: "Stop start",
+  outageMinutes: "Stop duration (min)",
+  sampleStaff: "Shift staff for sampling",
+  bypass: "Prioritise lots that fit",
+  labSlots: "Test stations per lab",
+  labMinutes: "Test duration (min)",
+  coldMinutes: "Freezer time (min)",
+  freezerSlots: "Freezer slots",
+  freezerOpening: "Occupied slots at start",
+  thawSlots: "Thawing slots",
+  crewBonus: "Extra staff per shift",
+  fasterAsset: "10% faster",
+  packaging: "Packaging",
+  width: "Width (m)",
+};
+
+function optionValue(o: WeekOptions, key: keyof WeekOptions) {
+  switch (key) {
+    case "sampleStaff":
+    case "rollBuffers":
+    case "dynamicLogistics":
+      return o[key] ?? false;
+    case "pickupHours":
+    case "slitterStops":
+    case "freezerOpening":
+      return o[key] ?? 0;
+    case "freezerSlots":
+    case "thawSlots":
+      return o[key] ?? "Plant map";
+    case "drivers":
+      return o.dynamicLogistics ? (o.drivers ?? o.vehicles) : undefined;
+    case "outageStart":
+      return o[key] === undefined ? undefined : clock(o[key]);
+    default:
+      return o[key];
+  }
+}
+
+export type InputChange = { name: string; before: string; after: string };
+function describe(v: unknown) {
+  if (v === undefined) return "–";
+  if (typeof v === "boolean") return v ? "On" : "Off";
+  if (typeof v === "object") return "Present";
+  return String(v);
+}
+
+function collect(rows: InputChange[], name: string, a: unknown, b: unknown) {
+  if (a === b) return;
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    const left = a as Record<string, unknown>,
+      right = b as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+      const field = key.replace(/([a-z])([A-Z])/g, "$1 $2");
+      collect(rows, name + " · " + field, left[key], right[key]);
+    }
+    return;
+  }
+  rows.push({ name, before: describe(a), after: describe(b) });
+}
+
+function orderInputs(o: WeekOrder) {
+  const starts = Object.fromEntries(
+    (o.bookings ?? []).map((b) => [
+      o.id + "-" + b.batch + " · " + b.step,
+      b.assetId + " · " + clock(b.at),
+    ]),
+  );
+  const checks = Object.fromEntries(orderProcesses(o).map((p) => [p.stage, p]));
+  return { starts, checks };
+}
+
+// Only show starts and checks the engine actually applies. Reordering the
+// booking list during a move must not make every other operation look edited.
+export function comparisonChanges(input: HorizonInput) {
+  const { baseline: a, variant: b } = input;
+  const rows: InputChange[] = [];
+  for (const key of Object.keys(labels) as (keyof WeekOptions)[]) {
+    collect(
+      rows,
+      labels[key],
+      optionValue(a.options, key),
+      optionValue(b.options, key),
+    );
+  }
+  collect(rows, "Campaign size", a.plan.campaign, b.plan.campaign);
+  collect(rows, "Campaign", a.plan.campaigns ?? {}, b.plan.campaigns ?? {});
+  const { orders } = comparisonOrders(input);
+  for (const [i, order] of orders.entries()) {
+    const before = orderInputs(a.plan.orders[i]),
+      after = orderInputs(order);
+    collect(rows, "Start", before.starts, after.starts);
+    collect(rows, order.id + " · Check", before.checks, after.checks);
+  }
+  // The target order mix, assignments and deadlines stay fixed in both runs.
+  const excluded =
+    JSON.stringify(orders) !== JSON.stringify(b.plan.orders) ||
+    JSON.stringify(a.plan.commitments) !== JSON.stringify(b.plan.commitments) ||
+    a.plan.seed !== b.plan.seed;
+  for (const key of [
+    "assets",
+    "products",
+    "materials",
+    "people",
+    "workflows",
+    "processComponents",
+  ] as const) {
+    const byId = (site: Site) =>
+      Object.fromEntries((site[key] ?? []).map((item) => [item.id, item]));
+    collect(
+      rows,
+      key === "assets" ? "Equipment" : key,
+      byId(a.site),
+      byId(b.site),
+    );
+  }
+  collect(rows, "Support", a.site.support, b.site.support);
+  return { rows, excluded };
+}

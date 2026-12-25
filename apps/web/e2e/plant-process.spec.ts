@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { test, expect } from "@playwright/test";
 
 test("a product flow can be edited in context and reused in a new product model", async ({
@@ -6,7 +7,7 @@ test("a product flow can be edited in context and reused in a new product model"
   await page.goto("/lean-lab/factory-twin/plant");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Processes").click();
+  await openModel(page, "Processes");
   const product = page.getByLabel("Product", { exact: true });
   await product.selectOption("h1-b-g");
   const inspector = page.getByRole("complementary", {
@@ -75,11 +76,11 @@ test("a product flow can be edited in context and reused in a new product model"
   ).toHaveText(/Inspect release/);
 
   await button("Close variants").click();
-  await button("Simulate").click();
+  await button("Test this process").click();
   await expect(
     page.getByLabel("Process model", { exact: true }).locator("option:checked"),
   ).toHaveText(/Inspect release/);
   await expect(page.getByText("Scenario inputs")).toHaveCount(0);
-  await button("Processes").click();
+  await openModel(page, "Processes");
   await expect(product).toHaveValue("h1-b-g");
 });

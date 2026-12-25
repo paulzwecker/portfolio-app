@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ClipboardCheck,
   BookOpen,
   MapPin,
@@ -39,6 +40,7 @@ type Props = {
   onLocate: (id: string) => void;
   machineId?: string;
   initialRecipe?: string;
+  onBackToProcess?: () => void;
   onSelect: (id: string) => void;
 };
 type Machine = Asset & { kind: MachineKind };
@@ -257,6 +259,7 @@ function MachineDetails({
   machine,
   onChange,
   onLocate,
+  onBackToProcess,
   initialRecipe,
   matrix,
   showMatrix,
@@ -267,6 +270,11 @@ function MachineDetails({
 }) {
   const Icon = icons[machine.kind];
   const id = useId();
+  const recipePanel = useRef<HTMLElement>(null);
+  const fromProcess = !!initialRecipe && !!onBackToProcess;
+  useLayoutEffect(() => {
+    if (fromProcess) recipePanel.current?.scrollIntoView({ block: "start" });
+  }, [fromProcess]);
   const edit = (patch: Partial<Asset>) =>
     onChange(replaceAsset(site, machine, { ...machine, ...patch }));
   const mixer = machine.kind === "mixer";
@@ -365,7 +373,12 @@ function MachineDetails({
           </details>
         )}
       </section>
-      <section className="sbma-wide">
+      <section className="sbma-wide" ref={recipePanel}>
+        {onBackToProcess && (
+          <button className="sbma-map" type="button" onClick={onBackToProcess}>
+            <ArrowLeft size={16} /> Back to process
+          </button>
+        )}
         <div
           className="sbma-tabs"
           role="tablist"

@@ -2,6 +2,7 @@
 import { useThemeSync } from "@/components/app/theme-selector";
 import { HorizonSession } from "./horizon-comparison";
 import {
+  Activity,
   useCallback,
   useEffect,
   useRef,
@@ -73,7 +74,13 @@ import {
 import { Intake } from "./intake-panel";
 import { intakeSummary } from "./intake-summary";
 import { withExampleSources, pruneEvidence } from "./intake-provenance";
-type Snapshot = { past: Site[]; site: Site; future: Site[] };
+type ModelChange = { site: Site; area: number; epoch: number };
+type Snapshot = {
+  past: ModelChange[];
+  site: Site;
+  future: ModelChange[];
+  epoch: number;
+};
 type Confirmation = { title: string; description: string; apply: () => void };
 const nav = [
   ["Plant map", Map, "Place buildings, machines and pickup points on the map."],
@@ -86,16 +93,22 @@ const nav = [
   ["Equipment", Cog, "Set recipes and changeover times for each machine."],
   ["Materials", Boxes, "Set packaging, storage limits and quality checks."],
   [
-    "Simulation",
+    "Simulate",
     Play,
     "Find bottlenecks in one process or compare a full week of orders.",
   ],
   [
-    "Planning",
+    "Plan",
     ChartGantt,
     "Schedule production, check machine capacity and reserve resin for a later campaign.",
   ],
 ] as const;
+const tasks = [
+  ["Model", Factory, 0],
+  ["Plan", ChartGantt, 6],
+  ["Simulate", Play, 5],
+] as const;
+
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const sheet = () => window.matchMedia("(max-width: 720px)").matches;
 const subscribe = () => () => {};
@@ -171,23 +184,22 @@ export function FactoryTwin({
       </div>
     );
   return (
-    <HorizonSession key={session.key}>
-      <Editor
-        visitor
-        twin={session}
-        owner={owner}
-        onReset={() =>
-          start({
-            ...session,
-            draft: session.initial.document,
-            key: session.key + 1,
-          })
-        }
-        onRestore={(initial, draft) =>
-          start({ initial, draft, key: session.key + 1 })
-        }
-      />
-    </HorizonSession>
+    <Editor
+      key={session.key}
+      visitor
+      twin={session}
+      owner={owner}
+      onReset={() =>
+        start({
+          ...session,
+          draft: session.initial.document,
+          key: session.key + 1,
+        })
+      }
+      onRestore={(initial, draft) =>
+        start({ initial, draft, key: session.key + 1 })
+      }
+    />
   );
 }
 function Workspace() {
@@ -242,9 +254,7 @@ function Workspace() {
       </div>
     );
   return (
-    <HorizonSession key={loaded.key}>
-      <Editor project={loaded.project} activate={activate} />
-    </HorizonSession>
+    <Editor key={loaded.key} project={loaded.project} activate={activate} />
   );
 }
 type EditorProps =
@@ -284,9 +294,10 @@ function Editor({
     () => twin?.draft.study ?? project?.document.study,
   );
   const [library, open] = useState<{ selected?: ProjectDocument }>();
-  const [{ past, site, future }, set] = useState<Snapshot>({
+  const [{ past, site, future, epoch }, set] = useState<Snapshot>({
     past: [],
     site: first.site,
+    epoch: 0,
     future: [],
   });
   const cloud = useCloud(project, site, study);
@@ -314,6 +325,43 @@ function Editor({
           ? 1
           : 0,
   );
+  const [lastTask, rememberTask] = useState(tab);
+  const [modelTab, rememberModel] = useState(tab === 1 ? 1 : 0);
+  const [modelMenu, expandModel] = useState(false);
+  const [processKey, resetProcess] = useState(0);
+  const [batch, chooseBatch] = useState<{
+    productId: string;
+    machineId?: string;
+  }>();
+  const [historyHost, setHistoryHost] = useState<HTMLDivElement | null>(null);
+  const [temporary, setTemporary] = useState(false);
+  useEffect(() => {
+    if (!temporary) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [temporary]);
+  const [ordersLink, requestOrders] = useState(0);
+  const analysis = tab === 5 || tab === 6;
+  const processTest = tab === 5 && simulation === "process";
+  const modelHistory = !analysis || processTest;
+  const canUndo = !!past.length && (!processTest || past.at(-1)?.area === 1);
+  const canRedo = !!future.length && (!processTest || future[0]?.area === 1);
+  if (analysis && lastTask !== tab) rememberTask(tab);
+  const [opened, markOpen] = useState({
+    process: tab === 1,
+    dashboard: analysis,
+  });
+  if ((tab === 1 && !opened.process) || (analysis && !opened.dashboard))
+    markOpen({
+      process: opened.process || tab === 1,
+      dashboard: opened.dashboard || analysis,
+    });
+  if (tab < 5 && modelTab !== tab) rememberModel(tab);
+
   const [selected, select] = useState<string | undefined>(() =>
     !visitor && !sheet() && site.assets.some((a) => a.id === "M3")
       ? "M3"
@@ -335,6 +383,7 @@ function Editor({
       }
       if (["#prozesse", "#processes"].includes(window.location.hash)) {
         focusFlow({});
+        resetProcess((k) => k + 1);
         go(1);
       }
       if (
@@ -356,6 +405,7 @@ function Editor({
     return () => window.removeEventListener("hashchange", navigate);
   }, [visitor]);
   const [initialProduct, focusProduct] = useState<string>();
+  const [fromProcess, setFromProcess] = useState(false);
   const [recipeKey, focusRecipe] = useState<string>();
   const [machineId, chooseMachine] = useState<string>();
   const [showSite, setShowSite] = useState(false);
@@ -389,15 +439,24 @@ function Editor({
   );
   function show(t: number) {
     focusRecipe(undefined);
+    setFromProcess(false);
+    expandModel(false);
     go(t);
     menu(false);
     arm(undefined);
     if (narrow()) toggle(false);
     if (t === 5 || t === 6) simulate("week");
-    if (t === 1) {
-      focusFlow(undefined);
-      jump(undefined);
-    }
+  }
+  function openProcess(
+    productId?: string,
+    assetId?: string,
+    flow?: WorkflowFocus,
+  ) {
+    show(1);
+    focusFlow(flow);
+    jump(assetId);
+    if (productId) focusProduct(productId);
+    resetProcess((k) => k + 1);
   }
   function find(a?: Asset) {
     if (!a) return;
@@ -405,10 +464,11 @@ function Editor({
     go(0);
     locate((prev) => ({ key: prev.key + 1, asset: a }));
   }
-  function edit(next: Site) {
+  function edit(next: Site, replace = false) {
     if (next === site) return;
     set((s) => ({
-      past: [...s.past.slice(-49), s.site],
+      past: [...s.past.slice(-49), { site: s.site, area: tab, epoch: s.epoch }],
+      epoch: replace ? s.epoch + 1 : s.epoch,
       site: project || twin ? codedSite(next) : pruneEvidence(next),
       future: [],
     }));
@@ -417,9 +477,13 @@ function Editor({
     set((s) =>
       s.past.length
         ? {
-            site: s.past.at(-1)!,
+            site: s.past.at(-1)!.site,
+            epoch: s.past.at(-1)!.epoch,
             past: s.past.slice(0, -1),
-            future: [s.site, ...s.future],
+            future: [
+              { site: s.site, epoch: s.epoch, area: s.past.at(-1)!.area },
+              ...s.future,
+            ],
           }
         : s,
     );
@@ -428,8 +492,12 @@ function Editor({
     set((s) =>
       s.future.length
         ? {
-            site: s.future[0],
-            past: [...s.past, s.site],
+            site: s.future[0].site,
+            epoch: s.future[0].epoch,
+            past: [
+              ...s.past,
+              { site: s.site, epoch: s.epoch, area: s.future[0].area },
+            ],
             future: s.future.slice(1),
           }
         : s,
@@ -442,7 +510,9 @@ function Editor({
       description:
         "This replaces your local draft. You can undo it or export a permanent copy first.",
       apply: () => {
-        edit(next);
+        edit(next, true);
+        setTemporary(false);
+        resetProcess((k) => k + 1);
         chooseMachine(undefined);
         show(0);
         pick();
@@ -589,19 +659,36 @@ function Editor({
       )
         return;
       if (e.key === "Escape") {
-        if (file) menu(false);
+        if (modelMenu) expandModel(false);
+        else if (file) menu(false);
         else if (tool) arm(undefined);
         else if (tab === 0) pick();
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      if (
+        modelHistory &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "z"
+      ) {
         e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
+        if (e.shiftKey) {
+          if (canRedo) redo();
+        } else if (canUndo) undo();
       }
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [confirm, help, file, tool, tab, pick]);
+  }, [
+    confirm,
+    help,
+    file,
+    tool,
+    tab,
+    pick,
+    modelHistory,
+    canUndo,
+    canRedo,
+    modelMenu,
+  ]);
   function dismiss() {
     if (help && window.location.hash === "#guide") {
       // The welcome link is a one-time entry action, not part of a shared draft.
@@ -637,19 +724,25 @@ function Editor({
           </div>
         </div>
         <nav ref={areaLinks} aria-label="Plant areas">
-          {nav.map(([title, Icon], i) => (
+          {tasks.map(([title, Icon, area]) => (
             <button
               key={title}
-              aria-label={title === "Equipment" ? "Equipment editor" : title}
-              aria-pressed={tab === i}
-              onClick={() => show(i)}
+              aria-pressed={area === 0 ? !analysis : tab === area}
+              onClick={() => {
+                if (area === 0) {
+                  show(modelTab);
+                  if (sheet()) expandModel(analysis || !modelMenu);
+                } else show(area);
+              }}
             >
-              <Icon size={17} />
+              <Icon size={17} aria-hidden="true" />
               <span>{title}</span>
-              {(i === 0 || i === 4) && (
-                <span className="sb-short">
-                  {i === 0 ? "Plant" : "Material"}
-                </span>
+              {area === 0 && (
+                <ChevronDown
+                  size={14}
+                  className="sb-model-chevron"
+                  aria-hidden="true"
+                />
               )}
             </button>
           ))}
@@ -672,24 +765,37 @@ function Editor({
               {warning ? "Unsaved" : cloud.status}
             </span>
           )}
-          <button
-            className="sb-icon"
-            aria-label="Undo"
-            disabled={!past.length}
-            onClick={undo}
-            title="Undo"
-          >
-            <Undo2 size={18} />
-          </button>
-          <button
-            className="sb-icon"
-            aria-label="Redo"
-            disabled={!future.length}
-            onClick={redo}
-            title="Redo"
-          >
-            <Redo2 size={18} />
-          </button>
+          <div className="sb-history" ref={setHistoryHost} />
+          {modelHistory && (
+            <>
+              <button
+                className="sb-icon"
+                aria-label="Undo"
+                disabled={!canUndo}
+                onClick={undo}
+                title={
+                  canUndo
+                    ? "Undo " + nav[past.at(-1)!.area]?.[0] + " change"
+                    : "Undo model change"
+                }
+              >
+                <Undo2 size={18} />
+              </button>
+              <button
+                className="sb-icon"
+                aria-label="Redo"
+                disabled={!canRedo}
+                onClick={redo}
+                title={
+                  canRedo
+                    ? "Redo " + nav[future[0].area]?.[0] + " change"
+                    : "Redo model change"
+                }
+              >
+                <Redo2 size={18} />
+              </button>
+            </>
+          )}
           {visitor ? (
             <button
               className="sb-icon"
@@ -853,161 +959,232 @@ function Editor({
           {warning}
         </div>
       )}
-      <div className="sb-content">
-        {tab === 0 && (
+      <div className="sb-workspace">
+        {!analysis && (
           <>
-            {palette && (
-              <>
-                <button
-                  className="sb-backdrop sb-mobile"
-                  onClick={() => toggle(false)}
-                  aria-label="Hide palette"
-                />
-                <Palette
-                  site={site}
-                  active={selected}
-                  onClose={() => toggle(false)}
-                  tool={tool}
-                  onFind={find}
-                  onTool={(k) => {
-                    arm(k === tool ? undefined : k);
-                    if (narrow()) {
-                      toggle(false);
-                      select(undefined);
-                      setShowSite(false);
-                    }
-                  }}
-                />
-              </>
+            <button
+              className="sb-model-title"
+              aria-label={`Model tools · ${nav[tab]?.[0] ?? "Plant data"}`}
+              aria-expanded={modelMenu}
+              onClick={() => expandModel(!modelMenu)}
+            >
+              {nav[tab]?.[0] ?? "Plant data"} <ChevronDown size={15} />
+            </button>
+            {modelMenu && (
+              <button
+                className="sb-model-shade"
+                aria-label="Close model tools"
+                onClick={() => expandModel(false)}
+              />
             )}
-            <Canvas
-              key={(project?.work_id ?? "local") + ":" + focus.key}
-              planKey={visitor ? null : (project?.work_id ?? "local")}
-              focus={focus.asset}
-              onWeek={visitor ? () => show(5) : undefined}
-              site={site}
-              asset={asset}
-              tool={tool}
-              onPick={pick}
-              onChange={edit}
-              onPlace={insert}
-              onAbort={() => arm(undefined)}
-              onSite={() => {
-                pick();
-                setShowSite(true);
-              }}
-              palette={palette}
-              onPalette={() => toggle(!palette)}
-            />
-            {(asset || showSite) && (
-              <aside
-                className="sb-side"
-                aria-label="Properties"
-                key={asset?.id ?? "site"}
-              >
-                <Inspector
-                  onBlock={(modelId, blockId) => {
-                    show(1);
-                    focusFlow({ modelId, blockId });
-                  }}
-                  asset={asset}
-                  site={site}
-                  onClose={() => pick()}
-                  onChange={edit}
-                  onDuplicate={duplicate}
-                  onFind={find}
-                  onRemove={remove}
-                  onEquipment={() => {
-                    show(3);
-                    chooseMachine(asset?.id);
-                  }}
-                  onProcess={() => {
-                    show(1);
-                    focusProduct(undefined);
-                    jump(asset?.id);
-                  }}
-                />
-              </aside>
-            )}
+            <nav
+              aria-label="Model tools"
+              className="sb-model-tools"
+              data-expanded={modelMenu}
+            >
+              {[0, 1, 3, 2, 4].map((i) => {
+                const [title, Icon, description] = nav[i];
+                return (
+                  <button
+                    key={title}
+                    title={description}
+                    aria-pressed={tab === i}
+                    aria-label={i === 3 ? "Equipment editor" : title}
+                    onClick={() => show(i)}
+                  >
+                    <Icon size={19} aria-hidden="true" />
+                    {title}
+                  </button>
+                );
+              })}
+            </nav>
           </>
         )}
-        {tab === 1 && (
-          <Process
-            workflow={workflow}
-            rememberProduct={focusProduct}
-            onSimulate={(modelId, blockId, productId) => {
-              if (productId) focusProduct(productId);
-              setTrial((prev) =>
-                prev?.modelId === modelId
-                  ? { ...prev, blockId }
-                  : { modelId, blockId },
-              );
-              show(5);
-              simulate("process");
-            }}
-            key={workflow ? "blocks" : "main"}
-            site={site}
-            onChange={edit}
-            initialProduct={workflow ? undefined : initialProduct}
-            onOpenRecipe={(assetId, key) => {
-              show(3);
-              chooseMachine(assetId);
-              focusRecipe(key);
-            }}
-            initialAsset={stepAsset}
-            onLocate={(id) => find(site.assets.find((a) => a.id === id))}
-          />
-        )}
-        {tab === 2 && (
-          <Team coded={!!project || !!twin} site={site} onChange={edit} />
-        )}
-        {tab === 3 && (
-          <MachinesEditor
-            machineId={machineId}
-            initialRecipe={recipeKey}
-            onSelect={(id) => {
-              focusRecipe(undefined);
-              chooseMachine(id);
-            }}
-            site={site}
-            onChange={edit}
-            onLocate={(id) => find(site.assets.find((a) => a.id === id))}
-          />
-        )}
-        {tab === 4 && (
-          <MaterialsEditor site={site} study={study} onChange={edit} />
-        )}
-        {!visitor && tab === 7 && (
-          <Intake site={site} onChange={edit} onLocate={find} onOpen={show} />
-        )}
-        {(tab === 5 || tab === 6) && (
-          <WeekDashboard
-            planning={tab === 6}
-            openSimulation={() => show(5)}
-            openPlanning={() => show(6)}
-            mode={simulation}
-            onMode={simulate}
-            trial={trial}
-            onTrial={(trial, productId) => {
-              setTrial(trial);
-              if (productId) focusProduct(productId);
-            }}
-            onEditModel={(modelId, blockId) => {
-              show(1);
-              if (modelId) focusFlow({ modelId, blockId });
-            }}
-            study={study}
-            visitor={visitor}
-            onStudy={project || visitor ? saveStudy : undefined}
-            onCopy={visitor ? undefined : (selected) => open({ selected })}
-            site={site}
-            onProcess={(id) => {
-              show(1);
-              focusProduct(id);
-            }}
-            onLocate={(id) => find(site.assets.find((a) => a.id === id))}
-          />
-        )}
+        <div className="sb-content">
+          {tab === 0 && (
+            <>
+              {palette && (
+                <>
+                  <button
+                    className="sb-backdrop sb-mobile"
+                    onClick={() => toggle(false)}
+                    aria-label="Hide palette"
+                  />
+                  <Palette
+                    site={site}
+                    active={selected}
+                    onClose={() => toggle(false)}
+                    tool={tool}
+                    onFind={find}
+                    onTool={(k) => {
+                      arm(k === tool ? undefined : k);
+                      if (narrow()) {
+                        toggle(false);
+                        select(undefined);
+                        setShowSite(false);
+                      }
+                    }}
+                  />
+                </>
+              )}
+              <Canvas
+                key={(project?.work_id ?? "local") + ":" + focus.key}
+                planKey={visitor ? null : (project?.work_id ?? "local")}
+                focus={focus.asset}
+                onWeek={visitor ? () => show(5) : undefined}
+                site={site}
+                asset={asset}
+                tool={tool}
+                onPick={pick}
+                onChange={edit}
+                onPlace={insert}
+                onAbort={() => arm(undefined)}
+                onSite={() => {
+                  pick();
+                  setShowSite(true);
+                }}
+                palette={palette}
+                onPalette={() => toggle(!palette)}
+              />
+              {(asset || showSite) && (
+                <aside
+                  className="sb-side"
+                  aria-label="Properties"
+                  key={asset?.id ?? "site"}
+                >
+                  <Inspector
+                    onBlock={(modelId, blockId) => {
+                      openProcess(undefined, undefined, { modelId, blockId });
+                    }}
+                    asset={asset}
+                    site={site}
+                    onClose={() => pick()}
+                    onChange={edit}
+                    onDuplicate={duplicate}
+                    onFind={find}
+                    onRemove={remove}
+                    onEquipment={(key) => {
+                      show(3);
+                      focusRecipe(key);
+                      chooseMachine(asset?.id);
+                    }}
+                    activeProduct={initialProduct}
+                    onProcess={(id) => openProcess(id, asset?.id)}
+                    onBatch={(productId) => {
+                      focusProduct(productId);
+                      chooseBatch({ productId, machineId: asset?.id });
+                      show(5);
+                      simulate("batch");
+                    }}
+                  />
+                </aside>
+              )}
+            </>
+          )}
+          {opened.process && (
+            <Activity mode={tab === 1 ? "visible" : "hidden"}>
+              <Process
+                workflow={workflow}
+                rememberProduct={focusProduct}
+                onSimulate={(modelId, blockId, productId) => {
+                  if (productId) focusProduct(productId);
+                  setTrial((prev) =>
+                    prev?.modelId === modelId
+                      ? { ...prev, blockId }
+                      : { modelId, blockId },
+                  );
+                  show(5);
+                  simulate("process");
+                }}
+                key={processKey}
+                site={site}
+                onChange={edit}
+                initialProduct={workflow ? undefined : initialProduct}
+                onOpenRecipe={(assetId, key) => {
+                  show(3);
+                  chooseMachine(assetId);
+                  setFromProcess(true);
+                  focusRecipe(key);
+                }}
+                initialAsset={stepAsset}
+                onLocate={(id) => find(site.assets.find((a) => a.id === id))}
+              />
+            </Activity>
+          )}
+          {tab === 2 && (
+            <Team
+              machineId={machineId}
+              coded={!!project || !!twin}
+              site={site}
+              onChange={edit}
+            />
+          )}
+          {tab === 3 && (
+            <MachinesEditor
+              onBackToProcess={fromProcess ? () => show(1) : undefined}
+              machineId={machineId}
+              initialRecipe={recipeKey}
+              onSelect={(id) => {
+                focusRecipe(undefined);
+                chooseMachine(id);
+              }}
+              site={site}
+              onChange={edit}
+              onLocate={(id) => find(site.assets.find((a) => a.id === id))}
+            />
+          )}
+          {tab === 4 && (
+            <MaterialsEditor
+              site={site}
+              openOrders={() => {
+                requestOrders((n) => n + 1);
+                show(6);
+              }}
+              onChange={edit}
+            />
+          )}
+          {!visitor && tab === 7 && (
+            <Intake site={site} onChange={edit} onLocate={find} onOpen={show} />
+          )}
+          {opened.dashboard && (
+            <Activity mode={analysis ? "visible" : "hidden"}>
+              <HorizonSession key={epoch}>
+                <WeekDashboard
+                  historyHost={
+                    analysis && simulation === "week" ? historyHost : null
+                  }
+                  onTemporary={setTemporary}
+                  ordersLink={ordersLink}
+                  initialBatch={batch}
+                  planning={lastTask === 6}
+                  openSimulation={() => show(5)}
+                  openPlanning={() => show(6)}
+                  mode={simulation}
+                  onMode={simulate}
+                  trial={trial}
+                  onTrial={(trial, productId) => {
+                    setTrial(trial);
+                    if (productId) focusProduct(productId);
+                  }}
+                  onEditModel={(modelId, blockId) => {
+                    if (modelId)
+                      openProcess(undefined, undefined, { modelId, blockId });
+                    else show(1);
+                  }}
+                  study={study}
+                  visitor={visitor}
+                  onStudy={project || visitor ? saveStudy : undefined}
+                  onCopy={
+                    visitor ? undefined : (selected) => open({ selected })
+                  }
+                  site={site}
+                  onProcess={(id) => openProcess(id)}
+                  onLocate={(id) => find(site.assets.find((a) => a.id === id))}
+                />
+              </HorizonSession>
+            </Activity>
+          )}
+        </div>
       </div>
       {note && (
         <div role="status" className="sb-toast">
@@ -1047,13 +1224,13 @@ function Editor({
         ) : help ? (
           <>
             <p>
-              Choose a tab to get started.{" "}
+              Model the plant, plan orders and simulate the same schedule.{" "}
               {visitor
                 ? "Use the help icon to reopen this guide."
                 : "Find this guide in the Project menu."}
             </p>
             <nav aria-label="Choose a plant area">
-              {nav.map(([title, Icon, description], index) => (
+              {tasks.map(([title, Icon, area], index) => (
                 <button
                   key={title}
                   aria-label={title}
@@ -1061,7 +1238,7 @@ function Editor({
                   onClick={() => {
                     modal.current?.close();
                     dismiss();
-                    show(index);
+                    show(area);
                     areaLinks.current
                       ?.querySelectorAll("button")
                       [index]?.focus();
@@ -1069,7 +1246,11 @@ function Editor({
                 >
                   <Icon size={20} aria-hidden="true" />
                   <b>{title}</b>
-                  <span id={"sb-tip-" + index}>{description}</span>
+                  <span id={"sb-tip-" + index}>
+                    {area === 0
+                      ? "Explore the map, processes, equipment, people and materials."
+                      : nav[area][2]}
+                  </span>
                   <ArrowUpRight size={16} aria-hidden="true" />
                 </button>
               ))}

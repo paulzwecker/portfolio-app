@@ -130,6 +130,33 @@
   color: var(--ink);
   background: var(--paper);
 }
+.sbt-key,
+.sbt-key label,
+.sbt-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sbt-key {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sbt-key label {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+  white-space: nowrap;
+}
+.sbt-key select {
+  max-width: min(200px, 60vw);
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 7px;
+  font-weight: 500;
+}
 .sbt-legend {
   color: var(--muted);
   font-size: 13px;
@@ -199,6 +226,19 @@
   align-items: center;
   width: 100%;
   min-height: 46px;
+}
+.sbt-cell {
+  gap: 0;
+}
+.sbt-sheet .sbt-cell button {
+  min-width: 36px;
+}
+.sbt-sheet .sbt-cell button + button {
+  color: var(--muted-foreground);
+}
+.sbt-sheet .sbt-cell button + button:hover {
+  color: var(--action);
+  background: var(--paper);
 }
 .sbt-sheet tbody th button {
   justify-content: space-between;
@@ -338,9 +378,19 @@
     font-size: 12px;
   }
   .sbt-legend {
-    font-size: 11px;
-    gap: 10px;
-    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .sbt-key label {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .sbt-key select {
+    flex: 1;
+    min-height: 40px;
+    font-size: 16px;
+  }
+  .sbt-sheet .sbt-cell button {
+    min-width: 44px;
   }
   .sbt-legend span {
     gap: 4px;

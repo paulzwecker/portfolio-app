@@ -5,6 +5,7 @@ test("the vehicle returns empty after unloading at the freezer", async ({
 }) => {
   await page.goto("/lean-or-leave/site-builder#week");
   await page.getByLabel("Plant model").selectOption("reference");
+  await page.getByRole("button", { name: "Replay", exact: true }).click();
   const map = page.getByRole("region", { name: "Plant map over time" });
   const tap = (name: string) =>
     map.getByRole("button", { name, exact: true }).click();

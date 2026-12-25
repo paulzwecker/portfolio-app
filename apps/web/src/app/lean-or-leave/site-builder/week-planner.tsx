@@ -42,6 +42,7 @@ import "./week-planner.css";
 
 type Props = {
   site: Site;
+  initialOrder?: string;
   initialModel?: { id: string; seed: number };
   routes: ProductionRoute[];
   plan: WeekPlan;
@@ -445,6 +446,7 @@ function OrderDetails({
 export function WeekPlanner({
   site,
   initialModel,
+  initialOrder,
   routes,
   plan,
   run,
@@ -452,9 +454,10 @@ export function WeekPlanner({
   inspect,
 }: Props) {
   const [opened, open] = useState<string | undefined>(
-    plan.orders.length === 1 && plan.orders[0].process?.stage === "delivery"
-      ? plan.orders[0].id
-      : undefined,
+    initialOrder ??
+      (plan.orders.length === 1 && plan.orders[0].process?.stage === "delivery"
+        ? plan.orders[0].id
+        : undefined),
   );
   const [adding, addDelivery] = useState(!plan.orders.length);
   const expanded = useRef<HTMLLIElement>(null);

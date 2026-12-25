@@ -1,11 +1,34 @@
 import { BaselineV7 } from "./baseline-v7-panel";
-import { HorizonComparison } from "./horizon-comparison";
+import { useComparisonStart, HorizonComparison } from "./horizon-comparison";
 import { SupportResults } from "./support-results";
-import { useMemo, useRef, useState } from "react";
+import {
+  Activity as KeepView,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { shiftPresets as presets } from "./comparison-inputs";
+import {
+  initialPeriod,
+  travel,
+  changePlan,
+  type PlanHistory,
+  type Period,
+  type Snapshot,
+} from "./planning-session";
+import { ResultLinks } from "./result-links";
+import { Procurement } from "./procurement";
 import {
   ArrowLeft,
   ArrowRight,
-  CalendarDays,
+  Undo2,
+  Redo2,
+  Snowflake,
+  ChartGantt,
+  ChartNoAxesColumn,
+  Map as PlantMap,
   ChartNoAxesCombined,
   ClipboardList,
   Download,
@@ -24,14 +47,14 @@ import { qty } from "./packaging";
 import { campusSite } from "./campus";
 import { withExampleSources } from "./intake-provenance";
 import { weekExample } from "./week-routes";
-import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
+import { planningRoutes, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { LotStream } from "./dispatch-review";
 import { focusedEvent, replayPoint, type ReplayFocus } from "./week-review";
 import { WeekMap } from "./week-map";
 import { WeekPlanner } from "./week-planner";
 import { staggeredTrial } from "./production-plan";
-import { ProductionPlanning } from "./production-planning";
+import { ProductionPlanning, type PlanningView } from "./production-planning";
 import { processIssues } from "./week-process";
 import {
   TimingTrace,
@@ -58,6 +81,10 @@ import {
 } from "./project-model";
 type Props = {
   planning?: boolean;
+  ordersLink: number;
+  historyHost: HTMLDivElement | null;
+  onTemporary: (temporary: boolean) => void;
+  initialBatch?: { productId: string; machineId?: string };
   openSimulation?: () => void;
   openPlanning?: () => void;
   mode: "week" | "batch" | "baseline" | "process";
@@ -73,42 +100,23 @@ type Props = {
   onProcess: (productId?: string) => void;
   onLocate: (id: string) => void;
 };
-const nav = [
-  ["Live plant", Factory],
-  ["Orders", CalendarDays],
-  ["Experiments", FlaskConical],
-  ["Lot tracking", GitFork],
-  ["Week & year", ChartNoAxesCombined],
-  ["Week review", ClipboardList],
+const planTools = [
+  ["schedule", "Schedule", ChartGantt],
+  ["orders", "Orders", ClipboardList],
+  ["capacity", "Capacity", ChartNoAxesColumn],
 ] as const;
-function presets(site: Site) {
-  const base =
-    site.weekProfile === "v7"
-      ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
-      : standardWeek();
-  return [
-    { name: "A · Current state", options: base },
-    {
-      name: "B · Production 24/7",
-      options: { ...base, production24: true },
-    },
-    {
-      name: "C · Plant 24/7",
-      options: {
-        ...base,
-        production24: true,
-        logistics24: true,
-        lab24: true,
-      },
-    },
-  ];
-}
+const replayTools = [
+  [0, "Live plant", Factory],
+  [3, "Lot tracking", GitFork],
+  [8, "Dispatch", PlantMap],
+  [9, "Shift log", ClipboardList],
+] as const;
+const emptyHistory: PlanHistory = { past: [], future: [] };
+type Stored = Scenario & { period?: Period; history?: PlanHistory };
 const equivalent = (a: WeekOptions, b: WeekOptions) =>
   (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).every(
     (k) => a[k] === b[k],
   );
-const isPreset = (site: Site, o: WeekOptions) =>
-  presets(site).some((s) => equivalent(s.options, o));
 const signed = (v: number) => (v > 0 ? "+" : "") + qty(v);
 const area = (n: number) => qty(n) + " m²";
 const measure = (run: WeekResult) =>
@@ -116,6 +124,10 @@ const measure = (run: WeekResult) =>
 const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 
 export function WeekDashboard({
+  ordersLink,
+  historyHost,
+  onTemporary,
+  initialBatch,
   planning,
   openSimulation,
   openPlanning,
@@ -163,19 +175,27 @@ export function WeekDashboard({
     return site;
   }, [source, imported, site, preview, copy]);
   const { routes, issues } = useMemo(() => planningRoutes(current), [current]);
-  const [tab, go] = useState(0);
+  const [requestedTab, go] = useState(6);
+  const [replayTab, chooseReplay] = useState(0);
+  const [scheduleKey, focusSchedule] = useState(0);
+  const [linkedOrder, linkOrder] = useState<string>();
+  const [orderReturn, returnTo] = useState<number>();
+  const [planTab, setPlanTab] = useState<"schedule" | "capacity" | "orders">(
+    "schedule",
+  );
+  const [lastOrders, readOrders] = useState(0);
+  const [delivery, expandDelivery] = useState(false);
+  if (lastOrders !== ordersLink) {
+    readOrders(ordersLink);
+    linkOrder(undefined);
+    returnTo(undefined);
+    expandDelivery(true);
+    setPlanTab("orders");
+  }
+  const [focusKey, retarget] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
-  const [saved, save] = useState<
-    Record<string, { plan: WeekPlan; options: WeekOptions; own?: WeekOptions }>
-  >(
-    study
-      ? {
-          site: {
-            ...study,
-            own: isPreset(site, study.options) ? undefined : study.options,
-          },
-        }
-      : {},
+  const [saved, save] = useState<Record<string, Stored>>(
+    study ? { site: study } : {},
   );
   const preset = saved[source];
   const plan = useMemo(
@@ -186,10 +206,105 @@ export function WeekDashboard({
     () => preset?.options ?? presets(current)[0].options,
     [preset, current],
   );
+  const pin =
+    source === "schedule"
+      ? copy
+      : source === "v7"
+        ? preview
+        : source === "import"
+          ? imported
+          : undefined;
+  useComparisonStart({ site: current, plan, options }, source, pin);
+  const temporary = source === "schedule" || source === "v7";
+  useEffect(() => onTemporary(temporary), [temporary, onTemporary]);
+  const period =
+    preset?.period ??
+    initialPeriod(plan, source === "schedule" && copy?.demo === "staggered");
+  const history = preset?.history ?? emptyHistory;
+  const snapshot = { plan, options, period };
+  const multi = period.weeks > 1;
+  const horizon = {
+    weeks: period.weeks,
+    repeat: period.demand === "repeat",
+    backlog: period.demand === "pool",
+  };
   const initialFocus =
     trace?.source === source && trace.plan === plan && trace.options === options
       ? trace.point
       : undefined;
+  const setTrace = (point?: ReplayFocus) =>
+    follow(point ? { point, plan, options, source } : undefined);
+  function setPeriod(period: Period) {
+    save((prev) => ({
+      ...prev,
+      [source]: { ...prev[source], plan, options, period },
+    }));
+  }
+  function apply(next: Snapshot, history: PlanHistory) {
+    if (source === "site")
+      onStudy?.({ plan: next.plan, options: next.options });
+    save((prev) => ({ ...prev, [source]: { ...next, history } }));
+    follow(undefined);
+  }
+  function step(direction: keyof PlanHistory) {
+    const target = travel(history, snapshot, direction);
+    if (target) apply(target.snapshot, target.history);
+  }
+  useEffect(() => {
+    if (mode !== "week") return;
+    const keys = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "z" ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "dialog,input,textarea,select,[contenteditable=true]",
+          ))
+      )
+        return;
+      event.preventDefault();
+      step(event.shiftKey ? "future" : "past");
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  });
+  // Weekly-only screens must never silently replace a campaign.
+  const tab = multi && [0, 3, 5].includes(requestedTab) ? 8 : requestedTab;
+  const activeTab = planning ? 1 : tab;
+  const replay = [0, 3, 8, 9].includes(tab);
+  const section: PlanningView = planning
+    ? planTab
+    : tab === 7
+      ? "stock"
+      : tab === 8
+        ? "dispatch"
+        : tab === 9
+          ? "shifts"
+          : tab === 6 && multi
+            ? "results"
+            : "weekly";
+  const weekly = section === "weekly" || section === "orders";
+  function show(next: PlanningView, orderId?: string) {
+    scroll.current?.scrollTo(0, 0);
+    if (next === "orders" || next === "capacity" || next === "schedule") {
+      linkOrder(orderId);
+      returnTo(next === "orders" && !planning ? tab : undefined);
+      setPlanTab(next);
+      expandDelivery(false);
+      if (!planning) openPlanning?.();
+    } else {
+      navigate(
+        next === "stock"
+          ? 7
+          : next === "dispatch"
+            ? 8
+            : next === "shifts"
+              ? 9
+              : 6,
+      );
+    }
+  }
   function trySchedule(trial: WeekStudy, demo: boolean | "staggered" = false) {
     setCopy({
       origin: source === "schedule" ? (copy?.origin ?? "site") : source,
@@ -201,26 +316,50 @@ export function WeekDashboard({
       schedule: {
         plan: { ...trial.plan, frozen: false },
         options: trial.options,
-        own: trial.options,
+        period: demo ? initialPeriod(trial.plan, demo === "staggered") : period,
       },
     }));
     choose("schedule");
     update((n) => n + 1);
-    navigate(0);
+    setPlanTab("schedule");
+    if (demo === "staggered") navigate(7);
+    else {
+      go(6);
+      show("schedule");
+    }
   }
-  function set(plan: WeekPlan, options: WeekOptions) {
-    if (source === "site") onStudy?.({ plan, options });
-    save((prev) => ({
-      ...prev,
-      [source]: {
-        plan,
-        options,
-        own: isPreset(current, options) ? prev[source]?.own : options,
-      },
-    }));
+  function set(
+    nextPlan: WeekPlan,
+    nextOptions: WeekOptions,
+    title?: string,
+    nextPeriod = period,
+  ) {
+    if (nextPlan === plan && equivalent(options, nextOptions) && preset) return;
+    const label =
+      title ??
+      (nextPlan !== plan
+        ? "order change"
+        : options.outageMinutes !== nextOptions.outageMinutes ||
+            options.outageAsset !== nextOptions.outageAsset
+          ? "technical stop"
+          : options.production24 !== nextOptions.production24 ||
+              options.lab24 !== nextOptions.lab24 ||
+              options.logistics24 !== nextOptions.logistics24
+            ? "shift change"
+            : "settings change");
+    apply(
+      { plan: nextPlan, options: nextOptions, period: nextPeriod },
+      changePlan(history, snapshot, label),
+    );
   }
   function navigate(i: number) {
+    if (i === 1) {
+      show("orders");
+      return;
+    }
+    if ([0, 3, 8, 9].includes(i)) chooseReplay(i);
     go(i);
+    if (planning) openSimulation?.();
     scroll.current?.scrollTo(0, 0);
   }
   function exportFile() {
@@ -249,13 +388,13 @@ export function WeekDashboard({
         import: {
           plan: study.plan,
           options: study.options,
-          own: isPreset(study.site, study.options) ? undefined : study.options,
         },
       }));
       update((n) => n + 1);
       choose("import");
       warn("");
-      navigate(0);
+      if (planning) show("schedule");
+      else navigate(6);
     } catch (e) {
       warn(
         e instanceof Error ? e.message : "Could not read this experiment file.",
@@ -263,7 +402,8 @@ export function WeekDashboard({
     }
   }
   const comparison = !planning && tab === 4 && current.recipeVersion === 6;
-  const stale = source === "site" && study && !routesAvailable(site, study);
+  const stale =
+    source === "site" && preset && !routesAvailable(site, preset, routes);
   function explore(trial: WeekStudy, modelId?: string, seed = 1) {
     setPreview(trial);
     setDeliveryModel(modelId ? { id: modelId, seed } : undefined);
@@ -272,16 +412,17 @@ export function WeekDashboard({
       v7: {
         plan: trial.plan,
         options: trial.options,
-        own: trial.options,
       },
     }));
     choose("v7");
     update((n) => n + 1);
     onMode("week");
-    navigate(modelId ? 1 : 0);
+    navigate(modelId ? 1 : 6);
   }
-  if (mode === "process")
-    return (
+  const [hasWeek, rememberWeek] = useState(mode === "week");
+  if (!hasWeek && mode === "week") rememberWeek(true);
+  const detail =
+    mode === "process" ? (
       <ProcessAnalysis
         site={site}
         study={study}
@@ -301,9 +442,7 @@ export function WeekDashboard({
         }
         back={() => onMode("week")}
       />
-    );
-  if (mode === "baseline")
-    return (
+    ) : mode === "baseline" ? (
       <div className="ww">
         <div className="ww-shell">
           <header className="ww-head">
@@ -323,357 +462,588 @@ export function WeekDashboard({
           />
         </div>
       </div>
-    );
-  if (mode === "batch")
-    return (
+    ) : mode === "batch" ? (
       <div className="ww-single">
         <button onClick={() => onMode("week")}>
           <ArrowLeft size={15} /> Back to production week
         </button>
         <BatchSimulation
+          key={JSON.stringify(initialBatch)}
+          initialBatch={initialBatch}
           site={site}
           onProcess={onProcess}
           onLocate={onLocate}
         />
       </div>
-    );
+    ) : null;
   return (
-    <div ref={scroll} className="ww">
-      <div className="ww-shell">
-        <header className="ww-head">
-          <div>
-            <small>
-              {planning
-                ? "Planning · " + current.name
-                : comparison
-                  ? "Simulation · 1 or 52 weeks"
-                  : "Simulation · 21 shifts"}
-            </small>
-            <h2>
-              {planning
-                ? "Production plan"
-                : comparison
-                  ? "Compare scenarios"
-                  : source === "v7"
-                    ? "Experiment copy"
-                    : "Production week"}
-            </h2>
-          </div>
-          <div className="ww-tools">
-            {!planning && (
-              <button onClick={() => onMode("baseline")}>Baseline</button>
-            )}
-            {(source === "v7" || source === "schedule") && (
-              <button
-                onClick={() => {
-                  choose(
-                    source === "schedule" ? (copy?.origin ?? "site") : "site",
-                  );
-                  navigate(0);
-                }}
-              >
-                Leave experiment
-              </button>
-            )}
-            {!visitor && (
-              <>
-                <select
-                  aria-label="Plant model"
-                  value={source}
-                  onChange={(e) => {
-                    choose(e.target.value);
-                    warn("");
-                    navigate(0);
-                  }}
-                >
-                  {preview && (
-                    <option value="v7">The Plant · Experiment copy</option>
-                  )}
-                  {copy && (
-                    <option value="schedule">Planning · Experiment copy</option>
-                  )}
-                  <option value="site">My plant · {site.name}</option>
-                  <option value="example">Prepreg campus · Example week</option>
-                  <option value="reference">Plant 07 · Reference week</option>
-                  {imported && (
-                    <option value="import">
-                      Import · {imported.site.name}
-                    </option>
-                  )}
-                </select>
-                <button
-                  title="Import experiment file"
-                  aria-label="Import experiment file"
-                  onClick={() => input.current?.click()}
-                >
-                  <FileUp size={17} />
-                </button>
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  hidden
-                  ref={input}
-                  onChange={(e) => {
-                    void load(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-                <button
-                  title="Export experiment"
-                  aria-label="Export experiment"
-                  onClick={exportFile}
-                  disabled={!plan.orders.length}
-                >
-                  <Download size={17} />
-                </button>
-              </>
-            )}
-            {!planning &&
-              source !== "schedule" &&
-              openPlanning &&
-              plan.orders.some((o) =>
-                routes.some((r) => r.id === o.routeId && !("kind" in r)),
-              ) && (
-                <button
-                  onClick={() => {
-                    try {
-                      trySchedule(
-                        staggeredTrial(
-                          { site: current, plan, options },
-                          routes,
-                        ),
-                        "staggered",
+    <>
+      {detail}
+      {hasWeek && (
+        <KeepView mode={mode === "week" ? "visible" : "hidden"}>
+          <div ref={scroll} className="ww">
+            <div className="ww-shell">
+              {historyHost &&
+                createPortal(
+                  <>
+                    {(["past", "future"] as const).map((direction) => {
+                      const title = history[direction].at(-1)?.title;
+                      const label = direction === "past" ? "Undo" : "Redo";
+                      return (
+                        <button
+                          key={direction}
+                          className="sb-icon"
+                          aria-label={label}
+                          disabled={!title}
+                          onClick={() => step(direction)}
+                          title={label + " " + (title ?? "plan change")}
+                        >
+                          {direction === "past" ? (
+                            <Undo2 size={18} />
+                          ) : (
+                            <Redo2 size={18} />
+                          )}
+                        </button>
                       );
-                      openPlanning();
-                    } catch (e) {
-                      warn(
-                        e instanceof Error
-                          ? e.message
-                          : "Check the production routes.",
-                      );
-                    }
-                  }}
-                >
-                  Three-week campaign <ArrowRight size={14} />
-                </button>
-              )}
-            {!planning && source === "site" && (
-              <button onClick={() => onMode("process")}>
-                <ChartNoAxesCombined size={16} /> Bottleneck analysis
-              </button>
-            )}
-            {!planning && (
-              <button onClick={() => onMode("batch")}>
-                Single batch <ArrowRight size={14} />
-              </button>
-            )}
-          </div>
-        </header>
-        {(source === "v7" || source === "schedule") && (
-          <p className="ww-notes">
-            This experiment is temporary. Changes here leave the plant’s
-            production week untouched.
-          </p>
-        )}
-        {!planning && (
-          <details className="ww-notes">
-            <summary>
-              <Info size={14} />{" "}
-              {source === "example" ? "Two-line example" : "Weekly model"} ·
-              Assumptions and storage
-            </summary>
-            <p>
-              {comparison
-                ? "A week runs from Monday at 06:00 to the next Monday at 06:00. In a full-year run, work in progress, materials and open orders carry over from week to week."
-                : "Monday at 06:00 to the next Monday at 06:00. The map shows simulated time. The figures cover the entire week."}{" "}
-              The run starts with no lots in progress. Opening freezer stock
-              stays reserved throughout.{" "}
-              {visitor
-                ? "Use the presets to compare production, lab and logistics coverage."
-                : "My plant uses the draft in the builder. Example weeks have their own routes and recipes."}
-            </p>
-            <p>
-              Both films in a pair use resin from the same lot. Paper, cores and
-              fibres are in stock.{" "}
-              {current.recipeVersion === 6 &&
-                "When plant services are active, receiving, oven time, transport and creeling can delay the start."}{" "}
-              The tape line needs both films released. The tape recipe sets the
-              number, length and width of master rolls per reference run. The
-              slitting bill of materials must match this length. Older recipes
-              use the length in the slitting bill of materials and a usable
-              width of 1 m. The area calculation does not deduct edge trim.
-            </p>
-            <p>
-              Shifts change every eight hours. At lot changes, matrix changeover
-              times add to the recipe phases. Pickups and retrievals share
-              vehicles and follow the logistics shift.{" "}
-              {options.dynamicLogistics
-                ? "Drivers and vehicles stay booked through unloading. Vehicles travel empty from the last drop-off to the next pickup as needed."
-                : "Vehicles return after each trip. Roll transfers have fixed times."}{" "}
-              Samples have fixed transport times. Each lot reserves its entire
-              loading area before transport. Leftover resin leaves the thawing
-              area after the final withdrawal.
-            </p>
-            <p>
-              Standard checks always release the lot. A process added in Orders
-              must reach its selected release step. A standalone delivery
-              contributes to order completion and uses plant resources without
-              producing slit tapes or resin. This model excludes random
-              breakdowns and maintenance.{" "}
-              {current.recipeVersion === 6 &&
-                "Rewinding stock can occupy staff, vehicles and labs. It adds no released area."}{" "}
-              If a lot expires, previously released slit tapes stay released.
-              Check the assumed times against plant data.
-            </p>
-            {routes.some((r) => "shipping" in r) && (
-              <p>
-                Direct sales use mixers, the lab, the freezer and logistics.
-                Resin goes straight from the freezer to shipping without
-                thawing. The model tracks resin in kg separately from slit tape
-                area.
-              </p>
-            )}
-            {!visitor && (
-              <p>
-                An experiment file includes the plant model, free text,
-                pseudonymised shift data, the plan and the selected scenario.
-                Review the file before sharing it. Importing a file or running a
-                simulation leaves the plant in the builder unchanged.
-              </p>
-            )}
-          </details>
-        )}
-        {error && (
-          <p role="alert" className="ww-alert">
-            {error}
-          </p>
-        )}
-        {stale ? (
-          <section className="ww-card ww-empty">
-            <h3>Check saved plan</h3>
-            <p>
-              A route or machine is missing. Correct the model or generate a new
-              plan for the available routes. This may remove some orders.{" "}
-              {visitor
-                ? "Check the plan before changing the routes."
-                : "Save your work first if needed."}
-            </p>
-            <button onClick={() => onProcess()}>Open processes</button>
-            {plan.frozen ? (
-              <button onClick={() => set({ ...plan, frozen: false }, options)}>
-                Unlock week
-              </button>
-            ) : (
-              routes.length > 0 && (
-                <button
-                  onClick={() =>
-                    set(weekPlan(routes), presets(site)[0].options)
-                  }
-                >
-                  Use default plan
-                </button>
-              )
-            )}
-          </section>
-        ) : planning ? (
-          <ProductionPlanning
-            key={source + "-" + revision}
-            site={current}
-            plan={plan}
-            options={options}
-            routes={routes}
-            change={set}
-            initialFocus={initialFocus}
-            copy={trySchedule}
-            trial={source === "schedule"}
-            demo={source === "schedule" && copy?.demo === true}
-            staggered={source === "schedule" && copy?.demo === "staggered"}
-            inspect={(id) => {
-              viewLot(id);
-              navigate(3);
-              openSimulation?.();
-            }}
-          />
-        ) : routes.length || current.workflows?.length || plan.orders.length ? (
-          <>
-            {!visitor && onCopy && !!plan.orders.length && (
-              <div className="ww-db">
-                {source === "site" &&
-                  onStudy &&
-                  (study ? (
-                    <span>Plan &amp; experiment</span>
-                  ) : (
-                    <button onClick={() => set(plan, options)}>
-                      Save weekly plan
+                    })}
+                  </>,
+                  historyHost,
+                )}
+              <header className="ft-session">
+                <div>
+                  <h2>
+                    {source === "schedule"
+                      ? copy?.demo === "staggered"
+                        ? "Three-week campaign"
+                        : copy?.demo
+                          ? "M2 → F2"
+                          : "Plan copy"
+                      : source === "v7"
+                        ? "Experiment copy"
+                        : planning
+                          ? "Production plan"
+                          : comparison
+                            ? "Compare scenarios"
+                            : multi
+                              ? "Campaign results"
+                              : "Production week"}
+                  </h2>
+                  <span>
+                    {temporary ? "Temporary copy · " : ""}Week {period.week} of{" "}
+                    {period.weeks}
+                    {period.demand === "repeat" ? " · Repeat weekly" : ""}
+                  </span>
+                </div>
+                <div className="ft-session-actions">
+                  {history.past.length > 0 && (
+                    <button className="ft-step" onClick={() => step("past")}>
+                      <Undo2 size={14} /> Undo {history.past.at(-1)?.title}
                     </button>
-                  ))}
-                <button
-                  onClick={() =>
-                    onCopy({ site: current, study: { plan, options } })
-                  }
-                >
-                  Save a copy of the experiment
-                </button>
-              </div>
-            )}
-            <WeekRun
-              key={source + "-" + revision}
-              selectedLot={selectedLot}
-              initialFocus={
-                initialFocus?.lotId === selectedLot ? initialFocus : undefined
-              }
-              schedule={
-                openPlanning
-                  ? (point) => {
-                      viewLot(point.lotId);
-                      follow({ point, plan, options, source });
-                      scroll.current?.scrollTo(0, 0);
-                      openPlanning();
+                  )}
+                  {temporary && (
+                    <button
+                      onClick={() => {
+                        choose(
+                          source === "schedule"
+                            ? (copy?.origin ?? "site")
+                            : "site",
+                        );
+                        setTrace(undefined);
+                        go(6);
+                        if (source === "schedule") show("schedule");
+                        else navigate(6);
+                      }}
+                    >
+                      Leave experiment
+                    </button>
+                  )}
+                  {!planning &&
+                    source !== "schedule" &&
+                    tab === 6 &&
+                    plan.orders.some((o) =>
+                      routes.some((r) => r.id === o.routeId && !("kind" in r)),
+                    ) && (
+                      <button
+                        className="ft-try"
+                        onClick={() => {
+                          try {
+                            trySchedule(
+                              staggeredTrial(
+                                { site: current, plan, options },
+                                routes,
+                              ),
+                              "staggered",
+                            );
+                          } catch (e) {
+                            warn(
+                              e instanceof Error
+                                ? e.message
+                                : "Check the production routes.",
+                            );
+                          }
+                        }}
+                      >
+                        Three-week campaign <ArrowRight size={14} />
+                      </button>
+                    )}
+                  {!visitor && (
+                    <div className="ww-tools">
+                      <select
+                        aria-label="Plant model"
+                        value={source}
+                        onChange={(e) => {
+                          choose(e.target.value);
+                          warn("");
+                          if (planning) show("schedule");
+                          else navigate(6);
+                        }}
+                      >
+                        {preview && (
+                          <option value="v7">
+                            The Plant · Experiment copy
+                          </option>
+                        )}
+                        {copy && (
+                          <option value="schedule">
+                            Planning · Experiment copy
+                          </option>
+                        )}
+                        <option value="site">My plant · {site.name}</option>
+                        <option value="example">
+                          Prepreg campus · Example week
+                        </option>
+                        <option value="reference">
+                          Plant 07 · Reference week
+                        </option>
+                        {imported && (
+                          <option value="import">
+                            Import · {imported.site.name}
+                          </option>
+                        )}
+                      </select>
+                      <button
+                        title="Import experiment file"
+                        aria-label="Import experiment file"
+                        onClick={() => input.current?.click()}
+                      >
+                        <FileUp size={17} />
+                      </button>
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        hidden
+                        ref={input}
+                        onChange={(e) => {
+                          void load(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                      <button
+                        title="Export experiment"
+                        aria-label="Export experiment"
+                        onClick={exportFile}
+                        disabled={!plan.orders.length}
+                      >
+                        <Download size={17} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </header>
+              {source === "schedule" &&
+                copy?.origin === "site" &&
+                copy.site !== site && (
+                  <div className="ww-lab">
+                    <span>
+                      The plant changed. This experiment still uses the previous
+                      model.
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (!routesAvailable(site, { plan, options })) {
+                          warn(
+                            "The edited plant no longer supports this plan. Keep the existing copy or start a new one.",
+                          );
+                          return;
+                        }
+                        setCopy({ ...copy, site });
+                        save((prev) => ({
+                          ...prev,
+                          schedule: { plan, options, period },
+                        }));
+                        setTrace(undefined);
+                        warn("");
+                      }}
+                    >
+                      Use updated model and reset comparison
+                    </button>
+                  </div>
+                )}
+              <nav
+                className="ft-views"
+                aria-label={planning ? "Planning views" : "Simulation views"}
+              >
+                {planning ? (
+                  planTools.map(([key, title, Icon]) => (
+                    <button
+                      key={key}
+                      aria-pressed={section === key}
+                      onClick={() => show(key)}
+                    >
+                      <Icon size={16} />
+                      {title}
+                    </button>
+                  ))
+                ) : (
+                  <>
+                    <button
+                      aria-pressed={!replay && tab !== 4 && tab !== 2}
+                      onClick={() => navigate(6)}
+                    >
+                      <ChartNoAxesCombined size={16} />
+                      Results
+                    </button>
+                    <button
+                      aria-pressed={replay}
+                      onClick={() =>
+                        navigate(multi && replayTab !== 9 ? 8 : replayTab)
+                      }
+                    >
+                      <PlantMap size={16} />
+                      Replay
+                    </button>
+                    <button
+                      aria-pressed={tab === 4 || tab === 2}
+                      onClick={() =>
+                        navigate(current.recipeVersion === 6 ? 4 : 2)
+                      }
+                    >
+                      <GitFork size={16} />
+                      Compare
+                    </button>
+                  </>
+                )}
+              </nav>
+              {!planning && replay && (
+                <nav className="ft-detail" aria-label="Replay tools">
+                  {replayTools.map(([i, title, Icon]) =>
+                    multi && (i === 0 || i === 3) ? null : (
+                      <button
+                        key={i}
+                        aria-pressed={tab === i}
+                        onClick={() => navigate(i)}
+                      >
+                        <Icon size={14} />
+                        {title}
+                      </button>
+                    ),
+                  )}
+                  {!multi && (
+                    <button onClick={() => navigate(5)}>Week review</button>
+                  )}
+                </nav>
+              )}
+              {!planning && (tab === 5 || tab === 7) && (
+                <nav className="ft-detail" aria-label="Result details">
+                  <button aria-pressed={tab === 7} onClick={() => navigate(7)}>
+                    <Snowflake size={15} />
+                    Freezer
+                  </button>
+                  {tab !== 7 && (
+                    <>
+                      {!multi && (
+                        <button
+                          aria-pressed={tab === 5}
+                          onClick={() => navigate(5)}
+                        >
+                          Week review
+                        </button>
+                      )}
+                      <button onClick={() => show("orders")}>Orders</button>
+                      {source === "site" && (
+                        <button onClick={() => onMode("process")}>
+                          Bottleneck analysis
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {tab === 7 && (
+                    <button onClick={() => navigate(8)}>Dispatch</button>
+                  )}
+                </nav>
+              )}
+              {planning &&
+                section === "orders" &&
+                orderReturn !== undefined && (
+                  <button
+                    className="ft-back"
+                    onClick={() => navigate(orderReturn)}
+                  >
+                    ← Back to{" "}
+                    {orderReturn === 7
+                      ? "freezer"
+                      : orderReturn === 3
+                        ? "lot"
+                        : orderReturn === 5
+                          ? "week review"
+                          : "results"}
+                  </button>
+                )}
+              {error && (
+                <p role="alert" className="ww-alert">
+                  {error}
+                </p>
+              )}
+              {stale ? (
+                <section className="ww-card ww-empty">
+                  <h3>Check saved plan</h3>
+                  <p>
+                    A route or machine is missing. Correct the model or generate
+                    a new plan for the available routes. This may remove some
+                    orders.{" "}
+                    {visitor
+                      ? "Check the plan before changing the routes."
+                      : "Save your work first if needed."}
+                  </p>
+                  <button onClick={() => onProcess()}>Open processes</button>
+                  {plan.frozen ? (
+                    <button
+                      onClick={() => set({ ...plan, frozen: false }, options)}
+                    >
+                      Unlock week
+                    </button>
+                  ) : (
+                    routes.length > 0 && (
+                      <button
+                        onClick={() =>
+                          set(weekPlan(routes), presets(site)[0].options)
+                        }
+                      >
+                        Use default plan
+                      </button>
+                    )
+                  )}
+                </section>
+              ) : routes.length ||
+                current.workflows?.length ||
+                plan.orders.length ||
+                planning ? (
+                <>
+                  <ProductionPlanning
+                    key={"plan-" + source + "-" + revision + "-" + scheduleKey}
+                    {...{
+                      site: current,
+                      plan,
+                      options,
+                      routes,
+                      period,
+                      setPeriod,
+                      mode: section,
+                      show,
+                      trace: initialFocus,
+                      setTrace,
+                    }}
+                    change={set}
+                    copy={trySchedule}
+                    trial={source === "schedule"}
+                    demo={source === "schedule" && copy?.demo === true}
+                    staggered={
+                      source === "schedule" && copy?.demo === "staggered"
                     }
-                  : undefined
-              }
-              own={preset?.own}
-              initialModel={source === "v7" ? deliveryModel : undefined}
-              edit={source === "site" ? onEditModel : undefined}
-              {...{
-                site: current,
-                routes,
-                plan,
-                options,
-                tab,
-                navigate,
-                set,
-                source,
-              }}
-            />
-          </>
-        ) : (
-          <section className="ww-card ww-empty">
-            <TriangleAlert size={20} />
-            <h3>No complete production route</h3>
-            <p>
-              A production route needs resin, top and bottom films, a tape line,
-              a slitter and a material output for slit tapes.
-            </p>
-            {issues.slice(0, 5).map((x) => (
-              <p key={x}>{x}</p>
-            ))}
-            {!visitor && (
-              <button onClick={() => choose("example")}>
-                Open example week
-              </button>
-            )}
-            {source === "site" && (
-              <button onClick={() => onProcess()}>Open processes</button>
-            )}
-          </section>
-        )}
-      </div>
-    </div>
+                    inspect={(id) => {
+                      viewLot(id);
+                      retarget((k) => k + 1);
+                      navigate(3);
+                    }}
+                  />
+                  {section === "orders" && (
+                    <Procurement
+                      site={current}
+                      study={{ plan, options }}
+                      expanded={delivery}
+                    />
+                  )}
+                  {!visitor && onCopy && !!plan.orders.length && (
+                    <div className="ww-db">
+                      {source === "site" &&
+                        onStudy &&
+                        (study ? (
+                          <span>Plan &amp; experiment</span>
+                        ) : (
+                          <button onClick={() => onStudy({ plan, options })}>
+                            Save weekly plan
+                          </button>
+                        ))}
+                      <button
+                        onClick={() =>
+                          onCopy({ site: current, study: { plan, options } })
+                        }
+                      >
+                        Save a copy of the experiment
+                      </button>
+                    </div>
+                  )}
+                  <KeepView mode={weekly ? "visible" : "hidden"}>
+                    <WeekRun
+                      key={source + "-" + revision + "-" + focusKey}
+                      horizon={horizon}
+                      selectedLot={selectedLot}
+                      linkedOrder={linkedOrder}
+                      openOrder={(id) => show("orders", id)}
+                      initialFocus={
+                        initialFocus?.lotId === selectedLot
+                          ? initialFocus
+                          : undefined
+                      }
+                      schedule={
+                        openPlanning
+                          ? (point) => {
+                              focusSchedule((k) => k + 1);
+                              viewLot(point.lotId);
+                              follow({ point, plan, options, source });
+                              scroll.current?.scrollTo(0, 0);
+                              setPeriod({
+                                ...period,
+                                week: Math.min(
+                                  period.weeks,
+                                  1 + Math.floor(point.minute / WEEK),
+                                ),
+                              });
+                              show("schedule");
+                            }
+                          : undefined
+                      }
+                      initialModel={source === "v7" ? deliveryModel : undefined}
+                      edit={source === "site" ? onEditModel : undefined}
+                      {...{
+                        site: current,
+                        routes,
+                        plan,
+                        options,
+                        tab: weekly ? activeTab : 6,
+                        navigate,
+                        set,
+                        source,
+                      }}
+                    />
+                  </KeepView>
+                </>
+              ) : (
+                <section className="ww-card ww-empty">
+                  <TriangleAlert size={20} />
+                  <h3>No complete production route</h3>
+                  <p>
+                    A production route needs resin, top and bottom films, a tape
+                    line, a slitter and a material output for slit tapes.
+                  </p>
+                  {issues.slice(0, 5).map((x) => (
+                    <p key={x}>{x}</p>
+                  ))}
+                  {!visitor && (
+                    <button onClick={() => choose("example")}>
+                      Open example week
+                    </button>
+                  )}
+                  {source === "site" && (
+                    <button onClick={() => onProcess()}>Open processes</button>
+                  )}
+                </section>
+              )}
+              {tab === 6 && !planning && (
+                <div className="ft-more ft-detail">
+                  <button onClick={() => show("orders")}>Orders</button>
+                  {source === "site" && (
+                    <button onClick={() => onMode("process")}>
+                      Bottleneck analysis
+                    </button>
+                  )}
+                  <button onClick={() => onMode("baseline")}>Baseline</button>
+                  <button onClick={() => onMode("batch")}>
+                    Single batch <ArrowRight size={14} />
+                  </button>
+                </div>
+              )}
+              {!planning && (tab === 6 || tab === 4) && (
+                <details className="ww-notes">
+                  <summary>
+                    <Info size={14} />{" "}
+                    {source === "example" ? "Two-line example" : "Weekly model"}{" "}
+                    · Assumptions and storage
+                  </summary>
+                  <p>
+                    {comparison
+                      ? "A week runs from Monday at 06:00 to the next Monday at 06:00. In a full-year run, work in progress, materials and open orders carry over from week to week."
+                      : "Monday at 06:00 to the next Monday at 06:00. The map shows simulated time. The figures cover the entire week."}{" "}
+                    The run starts with no lots in progress. Opening freezer
+                    stock stays reserved throughout.{" "}
+                    {visitor
+                      ? "Use the presets to compare production, lab and logistics coverage."
+                      : "My plant uses the draft in the builder. Example weeks have their own routes and recipes."}
+                  </p>
+                  <p>
+                    Both films in a pair use resin from the same lot. Paper,
+                    cores and fibres are in stock.{" "}
+                    {current.recipeVersion === 6 &&
+                      "When plant services are active, receiving, oven time, transport and creeling can delay the start."}{" "}
+                    The tape line needs both films released. The tape recipe
+                    sets the number, length and width of master rolls per
+                    reference run. The slitting bill of materials must match
+                    this length. Older recipes use the length in the slitting
+                    bill of materials and a usable width of 1 m. The area
+                    calculation does not deduct edge trim.
+                  </p>
+                  <p>
+                    Shifts change every eight hours. At lot changes, matrix
+                    changeover times add to the recipe phases. Pickups and
+                    retrievals share vehicles and follow the logistics shift.{" "}
+                    {options.dynamicLogistics
+                      ? "Drivers and vehicles stay booked through unloading. Vehicles travel empty from the last drop-off to the next pickup as needed."
+                      : "Vehicles return after each trip. Roll transfers have fixed times."}{" "}
+                    Samples have fixed transport times. Each lot reserves its
+                    entire loading area before transport. Leftover resin leaves
+                    the thawing area after the final withdrawal.
+                  </p>
+                  <p>
+                    Standard checks always release the lot. A process added in
+                    Orders must reach its selected release step. A standalone
+                    delivery contributes to order completion and uses plant
+                    resources without producing slit tapes or resin. This model
+                    excludes random breakdowns and maintenance.{" "}
+                    {current.recipeVersion === 6 &&
+                      "Rewinding stock can occupy staff, vehicles and labs. It adds no released area."}{" "}
+                    If a lot expires, previously released slit tapes stay
+                    released. Check the assumed times against plant data.
+                  </p>
+                  {routes.some((r) => "shipping" in r) && (
+                    <p>
+                      Direct sales use mixers, the lab, the freezer and
+                      logistics. Resin goes straight from the freezer to
+                      shipping without thawing. The model tracks resin in kg
+                      separately from slit tape area.
+                    </p>
+                  )}
+                  {!visitor && (
+                    <p>
+                      An experiment file includes the plant model, free text,
+                      pseudonymised shift data, the plan and the selected
+                      scenario. Review the file before sharing it. Importing a
+                      file or running a simulation leaves the plant in the
+                      builder unchanged.
+                    </p>
+                  )}
+                </details>
+              )}
+            </div>
+          </div>
+        </KeepView>
+      )}
+    </>
   );
 }
 
 type RunProps = {
+  linkedOrder?: string;
+  openOrder: (id: string) => void;
   selectedLot?: string;
   initialFocus?: ReplayFocus;
   schedule?: (point: ReplayFocus) => void;
@@ -684,7 +1054,7 @@ type RunProps = {
   routes: ReturnType<typeof planningRoutes>["routes"];
   plan: WeekPlan;
   options: WeekOptions;
-  own?: WeekOptions;
+  horizon: { weeks: number; repeat: boolean; backlog: boolean };
   tab: number;
   navigate: (i: number) => void;
   set: (p: WeekPlan, o: WeekOptions) => void;
@@ -716,6 +1086,8 @@ function WeekRun(props: RunProps) {
 }
 
 function ScheduledWeek({
+  linkedOrder,
+  openOrder,
   selectedLot,
   initialFocus,
   schedule,
@@ -724,7 +1096,7 @@ function ScheduledWeek({
   routes,
   plan,
   options,
-  own,
+  horizon,
   tab,
   navigate,
   set,
@@ -742,11 +1114,11 @@ function ScheduledWeek({
   const [pickedEvent, focusEvent] = useState<WeekEvent>();
   const fixed = useMemo(
     () =>
-      presets(site).map((x) => ({
+      presets(site, options).map((x) => ({
         ...x,
         run: simulateWeek(site, plan, x.options),
       })),
-    [site, plan],
+    [site, plan, options],
   );
   const selected = fixed.find((s) => equivalent(s.options, options));
   const custom = useMemo(
@@ -896,135 +1268,131 @@ function ScheduledWeek({
   }
   return (
     <>
-      <nav className="ww-tabs" aria-label="Production week">
-        {nav.map(([title, Icon], i) =>
-          i === 4 && site.recipeVersion !== 6 ? null : (
+      {(tab === 2 || tab === 4) && (
+        <div
+          className="ww-scenarios"
+          role="group"
+          aria-label="Compare shift patterns"
+        >
+          {fixed.map((s) => (
             <button
-              key={title}
-              aria-pressed={tab === i}
-              onClick={() => navigate(i)}
+              key={s.name}
+              aria-pressed={s === selected}
+              onClick={() => {
+                set(plan, s.options);
+                suggest(undefined);
+              }}
             >
-              <Icon size={16} />
-              {title}
+              {s.name}
             </button>
-          ),
-        )}
-      </nav>
-      <div
-        className="ww-scenarios"
-        role="group"
-        aria-label="Compare shift patterns"
-      >
-        {fixed.map((s) => (
+          ))}
           <button
-            key={s.name}
-            aria-pressed={s === selected}
+            aria-pressed={tab === 2}
             onClick={() => {
-              set(plan, s.options);
-              suggest(undefined);
+              navigate(2);
             }}
           >
-            {s.name}
+            <SlidersHorizontal size={14} />
+            Custom experiment
           </button>
-        ))}
-        <button
-          aria-pressed={!selected}
-          onClick={() => {
-            if (own) set(plan, own);
-            navigate(2);
-          }}
-        >
-          <SlidersHorizontal size={14} />
-          {selected ? "Custom experiment" : "Custom experiment · Active"}
-        </button>
-      </div>
+        </div>
+      )}
       {tab === 4 && site.recipeVersion === 6 ? (
         <HorizonComparison
           site={site}
           plan={plan}
           options={options}
           source={source}
+          horizon={horizon}
         />
       ) : (
         <>
-          <div className="ww-kpis" aria-label="Weekly results" role="region">
-            {deliveriesOnly ? (
-              <>
-                <div>
-                  <span>Deliveries released</span>
-                  <strong>
-                    {released.length} / {custom.lots.length}
-                  </strong>
-                  <small>{held.length} held</small>
-                </div>
-                <div>
-                  <span>Process labor</span>
-                  <strong>{duration(effort)}</strong>
-                  <small>{qty(effort)} person-min</small>
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <span>Slit tapes · Released</span>
-                  <strong>{area(custom.area)}</strong>
-                  <small>
-                    {area(custom.plannedArea)} planned
-                    {custom.plannedSaleKg > 0 &&
-                      selected !== fixed[0] &&
-                      " · " + signed(delta) + " m² vs A"}
-                  </small>
-                </div>
-                {custom.plannedSaleKg > 0 ? (
+          {horizon.weeks > 1 && tab !== 2 && (
+            <p className="ww-notes">
+              Week 1 detail · Return to Results for all {horizon.weeks} weeks.
+            </p>
+          )}
+          {!(horizon.weeks > 1 && tab === 2) && (
+            <div className="ww-kpis" aria-label="Weekly results" role="region">
+              {deliveriesOnly ? (
+                <>
                   <div>
-                    <span>Resin · Direct sales</span>
-                    <strong>{qty(custom.saleKg)} kg</strong>
+                    <span>Deliveries released</span>
+                    <strong>
+                      {released.length} / {custom.lots.length}
+                    </strong>
+                    <small>{held.length} held</small>
+                  </div>
+                  <div>
+                    <span>Process labor</span>
+                    <strong>{duration(effort)}</strong>
+                    <small>{qty(effort)} person-min</small>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <span>Slit tapes · Released</span>
+                    <strong>{area(custom.area)}</strong>
                     <small>
-                      {qty(custom.plannedSaleKg)} kg planned
-                      {selected !== fixed[0] &&
-                        " · " +
-                          signed(custom.saleKg - base.saleKg) +
-                          " kg vs A"}
+                      {area(custom.plannedArea)} planned
+                      {custom.plannedSaleKg > 0 &&
+                        selected !== fixed[0] &&
+                        " · " + signed(delta) + " m² vs shift A"}
                     </small>
                   </div>
-                ) : (
-                  <div>
-                    <span>Compared with current state</span>
-                    <strong>{signed(delta)} m²</strong>
-                    <small>
-                      {base.area
-                        ? signed(Math.round((delta / base.area) * 1000) / 10) +
-                          " %"
-                        : "Baseline has no output"}
-                    </small>
-                  </div>
-                )}
-              </>
-            )}
-            <div>
-              <span>On-time delivery</span>
-              <strong>
-                {custom.onTime} / {custom.totalOrders}
-              </strong>
-              <small>
-                {later ? later + " due after this week" : "Orders on time"}
-              </small>
+                  {custom.plannedSaleKg > 0 ? (
+                    <div>
+                      <span>Resin · Direct sales</span>
+                      <strong>{qty(custom.saleKg)} kg</strong>
+                      <small>
+                        {qty(custom.plannedSaleKg)} kg planned
+                        {selected !== fixed[0] &&
+                          " · " +
+                            signed(custom.saleKg - base.saleKg) +
+                            " kg vs shift A"}
+                      </small>
+                    </div>
+                  ) : (
+                    <div>
+                      <span>Compared with shift A</span>
+                      <strong>{signed(delta)} m²</strong>
+                      <small>
+                        {base.area
+                          ? signed(
+                              Math.round((delta / base.area) * 1000) / 10,
+                            ) + " %"
+                          : "Baseline has no output"}
+                      </small>
+                    </div>
+                  )}
+                </>
+              )}
+              <div>
+                <span>On-time delivery</span>
+                <strong>
+                  {custom.onTime} / {custom.totalOrders}
+                </strong>
+                <small>
+                  {later ? later + " due after this week" : "Orders on time"}
+                </small>
+              </div>
+              <div>
+                <span>Completed lots</span>
+                <strong>
+                  {measure(custom)} / {custom.lots.length}
+                </strong>
+                <small>
+                  {deliveriesOnly
+                    ? custom.lots.filter((l) => l.status === "open").length +
+                      " open"
+                    : custom.lots.filter((l) => l.status === "expired").length +
+                      " lost to outtime"}
+                </small>
+              </div>
             </div>
-            <div>
-              <span>Completed lots</span>
-              <strong>
-                {measure(custom)} / {custom.lots.length}
-              </strong>
-              <small>
-                {deliveriesOnly
-                  ? custom.lots.filter((l) => l.status === "open").length +
-                    " open"
-                  : custom.lots.filter((l) => l.status === "expired").length +
-                    " lost to outtime"}
-              </small>
-            </div>
-          </div>
-          {!!processes.length && tab === 0 && (
+          )}
+          {!!processes.length && (tab === 0 || tab === 6) && (
             <div className="ww-lab">
               <GitFork size={18} />
               <span>
@@ -1054,36 +1422,38 @@ function ScheduledWeek({
               </button>
             </div>
           )}
-          {(pending > 0 || labStop) && (tab === 0 || tab === 2) && (
-            <div className="ww-lab">
-              <FlaskConical size={18} />
-              <span>
-                {pending > 0 ? (
-                  <>
-                    From <b>{area(cutArea)}</b> of slit tapes cut,{" "}
-                    <b>{area(pending)}</b> still await release at 06:00 on
-                    Monday.
-                  </>
-                ) : (
-                  "Samples wait over the weekend while the lab is closed."
+          {horizon.weeks === 1 &&
+            (pending > 0 || labStop) &&
+            (tab === 0 || tab === 6 || tab === 2) && (
+              <div className="ww-lab">
+                <FlaskConical size={18} />
+                <span>
+                  {pending > 0 ? (
+                    <>
+                      From <b>{area(cutArea)}</b> of slit tapes cut,{" "}
+                      <b>{area(pending)}</b> still await release at 06:00 on
+                      Monday.
+                    </>
+                  ) : (
+                    "Samples wait over the weekend while the lab is closed."
+                  )}
+                </span>
+                {!options.lab24 && (
+                  <button
+                    onClick={() => {
+                      suggest({
+                        why: "Only the weekend lab closure changes. All other settings stay the same.",
+                        previous: options,
+                      });
+                      change({ ...options, lab24: true });
+                      navigate(2);
+                    }}
+                  >
+                    Test 24/7 lab <ArrowRight size={14} />
+                  </button>
                 )}
-              </span>
-              {!options.lab24 && (
-                <button
-                  onClick={() => {
-                    suggest({
-                      why: "Only the weekend lab closure changes. All other settings stay the same.",
-                      previous: options,
-                    });
-                    change({ ...options, lab24: true });
-                    navigate(2);
-                  }}
-                >
-                  Test 24/7 lab <ArrowRight size={14} />
-                </button>
-              )}
-            </div>
-          )}
+              </div>
+            )}
           {custom.issues.length > 0 && (
             <div className="ww-alert">
               {custom.issues.slice(0, 4).join(" ")}
@@ -1104,6 +1474,16 @@ function ScheduledWeek({
                 Check lot
               </button>
             </div>
+          )}
+          {tab === 6 && (
+            <ResultLinks
+              run={custom}
+              site={site}
+              options={options}
+              week={1}
+              stock={() => navigate(7)}
+              review={() => navigate(5)}
+            />
           )}
           {tab === 0 && (
             <>
@@ -1167,6 +1547,7 @@ function ScheduledWeek({
               routes={routes}
               plan={plan}
               run={custom}
+              initialOrder={linkedOrder}
               onChange={(p) => {
                 set(p, options);
                 suggest(undefined);
@@ -1204,12 +1585,19 @@ function ScheduledWeek({
                     </button>
                   </div>
                 )}
-                <Comparison
-                  fixed={fixed}
-                  run={custom}
-                  isOwn={!selected}
-                  inspect={inspect}
-                />
+                {horizon.weeks === 1 ? (
+                  <Comparison
+                    fixed={fixed}
+                    run={custom}
+                    isOwn={!selected}
+                    inspect={inspect}
+                  />
+                ) : (
+                  <p>
+                    Compare the {horizon.weeks}-week plan to see how changes
+                    affect the campaign.
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -1219,6 +1607,16 @@ function ScheduledWeek({
               run={custom}
             />
           )}
+          {tab === 3 &&
+            tracked &&
+            plan.orders.some((o) => o.id === tracked.orderId) && (
+              <button
+                className="ft-back"
+                onClick={() => openOrder(tracked.orderId)}
+              >
+                Open order {tracked.orderId}
+              </button>
+            )}
           {tab === 3 && id && tracked && (
             <WeekTrace
               site={site}

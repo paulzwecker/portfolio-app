@@ -319,7 +319,8 @@ function Milestones({ lot, baseline }: { lot: WeekLot; baseline: WeekLot }) {
   );
 }
 
-function ShiftReview({
+export function ShiftReview({
+  week = 1,
   site,
   shift,
   chooseShift,
@@ -327,6 +328,7 @@ function ShiftReview({
   inspect,
   jump,
 }: Common & {
+  week?: number;
   shift: ShiftSelection;
   chooseShift: (s: ShiftSelection) => void;
 }) {
@@ -368,11 +370,14 @@ function ShiftReview({
               chooseShift({ index: Number(e.target.value), role })
             }
           >
-            {Array.from({ length: WEEK / SHIFT }, (_, i) => (
-              <option key={i} value={i}>
-                {clock(i * SHIFT)} · {["Early", "Late", "Night"][i % 3]}
-              </option>
-            ))}
+            {Array.from({ length: WEEK / SHIFT }, (_, j) => {
+              const i = ((week - 1) * WEEK) / SHIFT + j;
+              return (
+                <option key={i} value={i}>
+                  {clock(i * SHIFT)} · {["Early", "Late", "Night"][i % 3]}
+                </option>
+              );
+            })}
           </select>
         </label>
         <label>

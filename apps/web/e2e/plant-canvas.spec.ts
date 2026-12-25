@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { test, expect, type Page } from "@playwright/test";
 
 const button = (page: Page, name: string) =>
@@ -14,7 +15,7 @@ async function lab(page: Page) {
 }
 test.beforeEach(async ({ page }) => {
   await page.goto("/lean-lab/factory-twin/plant");
-  await button(page, "Processes").click();
+  await openModel(page, "Processes");
 });
 
 test("Test lab fits both directions, including after zooming, filtering and opening a sample", async ({
@@ -98,7 +99,7 @@ test("a new prepreg product runs the connected receipt, lab and shipping path", 
     .first()
     .click();
   await expect(page.getByLabel("Block name")).toHaveValue("Request lab test");
-  await button(page, "Simulate").click();
+  await button(page, "Test this process").click();
   await expect(
     page.getByLabel("Process model", { exact: true }).locator("option:checked"),
   ).toHaveText("Orion QA");
@@ -113,7 +114,7 @@ test("a new prepreg product runs the connected receipt, lab and shipping path", 
   await button(page, "Edit model").click();
   await expect(page.getByLabel("Block name")).toHaveValue("Request lab test");
   await page.reload();
-  await button(page, "Processes").click();
+  await openModel(page, "Processes");
   await expect(page.getByLabel("Product", { exact: true })).not.toContainText(
     "Orion QA",
   );
@@ -129,15 +130,22 @@ test("components on a blank product can be wired and moved at different zoom lev
   await page.getByLabel("Product name").fill("Atlas");
   await click("Create product");
   const flow = page.getByRole("region", { name: "Flow diagram" });
-  await expect(button(page, "Simulate")).toBeDisabled();
+  await expect(button(page, "Test this process")).toBeDisabled();
+  // The fitted diagram recentres the first tile. Drop the second clear of
+  // its output port even when the Model tools take space on the left.
+  const width = await flow.evaluate((el) => el.clientWidth);
   const activity = page.getByRole("button", { name: /^Add Activity ·/ });
   if (isMobile) await activity.click();
-  else await activity.dragTo(flow, { targetPosition: { x: 270, y: 170 } });
+  else
+    await activity.dragTo(flow, {
+      targetPosition: { x: width * 0.25, y: 170 },
+    });
   await expect(page.getByLabel("Block name")).toHaveValue("Activity");
   await click("Close selection");
   const event = page.getByRole("button", { name: /^Add Event ·/ });
   if (isMobile) await event.click();
-  else await event.dragTo(flow, { targetPosition: { x: 680, y: 290 } });
+  else
+    await event.dragTo(flow, { targetPosition: { x: width * 0.82, y: 290 } });
   await click("Close selection");
   const port = button(page, "Connect from Activity");
   if (isMobile) {
