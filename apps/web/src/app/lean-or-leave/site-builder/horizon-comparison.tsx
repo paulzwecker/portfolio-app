@@ -21,7 +21,9 @@ import {
 import type { WeekStudy } from "./week-study";
 import "./horizon.css";
 
+type HorizonMode = "week" | "plan" | "year";
 type Reference = {
+  view?: PlanningHorizon & { mode: HorizonMode };
   identity?: unknown;
   start: WeekStudy;
   pinned?: WeekStudy;
@@ -77,6 +79,14 @@ function delta(a: number | undefined, b: number | undefined, unit: string) {
   return (d > 0 ? "+" : "") + value(d, unit === "%" ? "pp" : unit);
 }
 
+// Only label effects on measures where a larger result is preferable.
+// Mask sub-display differences, just as the value column does.
+function effect(a: number | undefined, b: number | undefined) {
+  if (a === undefined || b === undefined) return;
+  const change = Math.round((b - a) * 10);
+  return change > 0 ? "higher" : change < 0 ? "lower" : undefined;
+}
+
 function OutputTrend({ a, b, weeks }: HorizonResult) {
   const [position, setPosition] = useState(0);
   const weekly = weeks > 1;
@@ -93,6 +103,7 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
   const x = (100 * position) / (a.buckets.length - 1);
   return (
     <div className="wh-trend">
+      <h4>Released tape by {weekly ? "week" : "day"}</h4>
       <div className="wh-hint">
         <strong>{label}</strong>
         <span>Baseline {value(a.buckets[position], "m²")}</span>
@@ -120,6 +131,14 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
             vectorEffect="non-scaling-stroke"
           />
         </svg>
+        <i
+          className="wh-cursor"
+          aria-hidden="true"
+          style={{
+            left: x + "%",
+            bottom: (100 * b.buckets[position]) / scale + "%",
+          }}
+        />
         <input
           type="range"
           min={0}
@@ -145,38 +164,58 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
   );
 }
 
-function Results({ result }: { result: HorizonResult }) {
+function Results({
+  result,
+  input,
+}: {
+  result: HorizonResult;
+  input: HorizonInput;
+}) {
   const { a, b, weeks } = result;
   const [disposition, select] = useState<"kept" | "scrap">("scrap");
   if (a.issues.length || b.issues.length)
     return (
-      <div className="ww-alert" role="alert">
-        <strong>
-          Comparison unavailable. Check the orders and plant settings.
-        </strong>
-        {a.issues.length > 0 && <p>Baseline · {a.issues.join(" ")}</p>}
-        {b.issues.length > 0 && <p>Variant · {b.issues.join(" ")}</p>}
-      </div>
+      <>
+        <Changes input={input} />
+        <div className="ww-alert" role="alert">
+          <strong>
+            Comparison unavailable. Check the orders and plant settings.
+          </strong>
+          {a.issues.length > 0 && <p>Baseline · {a.issues.join(" ")}</p>}
+          {b.issues.length > 0 && <p>Variant · {b.issues.join(" ")}</p>}
+        </div>
+      </>
     );
   const left = new Map(a.remainders.map((r) => [r.key, r]));
   const right = new Map(b.remainders.map((r) => [r.key, r]));
   const remainders = new Map([...left, ...right]);
   type Column = number | undefined;
-  const row = (name: string, x: Column, y: Column, unit = "", key = name) => (
+  const row = (
+    name: string,
+    x: Column,
+    y: Column,
+    unit = "",
+    key = name,
+    highlight = false,
+  ) => (
     <tr key={key}>
       <th scope="row">{name}</th>
       <td>{value(x, unit)}</td>
       <td>{value(y, unit)}</td>
-      <td>{delta(x, y, unit)}</td>
+      <td data-effect={highlight ? effect(x, y) : undefined}>
+        {delta(x, y, unit)}
+      </td>
     </tr>
   );
+  const metric = (name: string, x: Column, y: Column, unit = "") =>
+    row(name, x, y, unit, name, true);
   const headers = (
     <thead>
       <tr>
         <th scope="col">Metric</th>
         <th scope="col">Baseline</th>
         <th scope="col">Variant</th>
-        <th scope="col">Difference</th>
+        <th scope="col">Change</th>
       </tr>
     </thead>
   );
@@ -195,32 +234,44 @@ function Results({ result }: { result: HorizonResult }) {
         className="wh-summary"
         role="group"
         aria-label="Change versus baseline"
+        aria-live="polite"
+        aria-atomic="true"
       >
         <div>
-          <span>Released area change</span>
-          <strong>{delta(a.area, b.area, "m²")}</strong>
+          <span>Released tape</span>
+          <strong data-effect={effect(a.area, b.area)}>
+            {delta(a.area, b.area, "m²")}
+          </strong>
         </div>
         <div>
-          <span>OTIF change</span>
-          <strong>{delta(a.otif, b.otif, "%")}</strong>
+          <span>OTIF</span>
+          <strong data-effect={effect(a.otif, b.otif)}>
+            {delta(a.otif, b.otif, "%")}
+          </strong>
         </div>
+        <p>
+          <span>On time and in full</span>{" "}
+          <b>
+            {number(a.deliveries)} → {number(b.deliveries)}
+          </b>{" "}
+          of {number(a.orders)}
+        </p>
       </div>
-      <div className="ww-grid">
-        <table>
-          {headers}
-          <tbody>
-            {row("Released area", a.area, b.area, "m²")}
-            {row("Direct sale", a.sale, b.sale, "kg")}
-            {row("OTIF", a.otif, b.otif, "%")}
-            {row("OEE · Slitter", a.oee, b.oee, "%")}
-          </tbody>
-        </table>
+      <Changes input={input} />
+      <div className="wh-outcomes">
+        <div className="ww-grid">
+          <table>
+            {headers}
+            <tbody>
+              {metric("Released area", a.area, b.area, "m²")}
+              {metric("OTIF", a.otif, b.otif, "%")}
+              {metric("Direct sale", a.sale, b.sale, "kg")}
+              {metric("OEE · Slitter", a.oee, b.oee, "%")}
+            </tbody>
+          </table>
+        </div>
+        <OutputTrend key={weeks} {...result} />
       </div>
-      <p>
-        {number(a.orders)} orders · {number(a.deliveries)} in the baseline and{" "}
-        {number(b.deliveries)} in the variant delivered on time and in full.
-      </p>
-      <OutputTrend key={weeks} {...result} />
       <details>
         <summary>Paper changes and material remnants</summary>
         <p>
@@ -351,19 +402,25 @@ function MultiWeek({
     };
   }, [input, period]);
   if (message && "result" in message)
-    return <Results result={message.result} />;
-  if (message && "error" in message) return <p role="alert">{message.error}</p>;
+    return <Results input={input} result={message.result} />;
   return (
-    <div role="status" className="wh-running">
-      <LoaderCircle size={16} /> {message ? "Variant" : "Baseline"} running ·{" "}
-      {period.weeks} weeks
-    </div>
+    <>
+      <Changes input={input} />
+      {message && "error" in message ? (
+        <p role="alert">{message.error}</p>
+      ) : (
+        <div role="status" className="wh-running">
+          <LoaderCircle size={16} /> {message ? "Variant" : "Baseline"} running
+          · {period.weeks} weeks
+        </div>
+      )}
+    </>
   );
 }
 
 function Week({ input }: { input: HorizonInput }) {
   const result = useMemo(() => compareHorizon(input, 1), [input]);
-  return <Results result={result} />;
+  return <Results input={input} result={result} />;
 }
 
 function Changes({ input }: { input: HorizonInput }) {
@@ -396,10 +453,11 @@ function Changes({ input }: { input: HorizonInput }) {
           </dl>
         </details>
       ) : (
-        <p>
+        <p className="wh-empty">
           {excluded
             ? "No changes applied to the comparison."
             : "Baseline and variant use the same inputs."}
+          {!excluded && " Choose a shift or edit a custom experiment."}
         </p>
       )}
     </div>
@@ -420,12 +478,26 @@ export function HorizonComparison({
   const reference = session?.references[source];
   const pinned = reference?.pinned;
   const baseline = pinned ?? reference?.start;
-  const [mode, change] = useState<"week" | "plan" | "year">("plan");
+
   const { weeks, backlog, repeat } = horizon ?? week;
   const active = useMemo(
     () => ({ weeks, backlog, repeat }),
     [weeks, backlog, repeat],
   );
+  // Keep the horizon when opening Custom experiment and returning. A changed
+  // schedule or new copy should start on its own planning horizon again.
+  const view = reference?.view;
+  const mode =
+    view &&
+    view.weeks === weeks &&
+    view.backlog === backlog &&
+    view.repeat === repeat
+      ? view.mode
+      : "plan";
+  function change(mode: HorizonMode) {
+    if (session && reference)
+      session.keep(source, { ...reference, view: { ...active, mode } });
+  }
   const showPlan = weeks > 1 && !(weeks === 52 && backlog && !repeat);
   const period =
     mode === "year"
@@ -443,7 +515,7 @@ export function HorizonComparison({
     <section className="ww-card wh-comparison" aria-label="Compare horizons">
       <div className="wh-heading">
         <h3>
-          <ChartNoAxesCombined size={17} /> Effect of changes
+          <ChartNoAxesCombined size={17} /> Change vs baseline
         </h3>
         <div role="group" aria-label="Simulation horizon">
           {showPlan && (
@@ -462,44 +534,45 @@ export function HorizonComparison({
           </button>
         </div>
       </div>
-      <p>
-        {pinned ? "Pinned baseline" : "Starting baseline"} ·{" "}
-        {input.baseline.plan.orders.length}{" "}
-        {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
-        {period.weeks > 1 &&
-          (period.repeat
-            ? " · Repeat weekly with two weeks to finish"
-            : period.backlog
-              ? " · Include backlog"
-              : " · Week 1 orders only")}
-        {period.weeks === 1 && weeks > 1 && " · First week only"}
-      </p>
-      <Changes input={input} />
-      {session && reference && (
-        <div className="wh-tools">
-          <button
-            onClick={() =>
-              session.keep(source, {
-                ...reference,
-                pinned: structuredClone(input.variant),
-              })
-            }
-          >
-            <Pin size={14} />
-            {pinned ? "Update baseline" : "Set as baseline"}
-          </button>
-          {pinned && (
+      <div className="wh-base">
+        <p>
+          {pinned ? "Pinned baseline" : "Starting baseline"} ·{" "}
+          {input.baseline.plan.orders.length}{" "}
+          {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
+          {period.weeks > 1 &&
+            (period.repeat
+              ? " · Repeat weekly with two weeks to finish"
+              : period.backlog
+                ? " · Include backlog"
+                : " · Week 1 orders only")}
+          {period.weeks === 1 && weeks > 1 && " · First week only"}
+        </p>
+        {session && reference && (
+          <div className="wh-tools">
             <button
+              title="Use the current variant as the reference for this experiment in this tab"
               onClick={() =>
-                session.keep(source, { ...reference, pinned: undefined })
+                session.keep(source, {
+                  ...reference,
+                  pinned: structuredClone(input.variant),
+                })
               }
             >
-              Use starting baseline
+              <Pin size={14} />
+              {pinned ? "Update baseline" : "Set as baseline"}
             </button>
-          )}
-          <span>For this experiment in this tab only.</span>
-        </div>
-      )}
+            {pinned && (
+              <button
+                onClick={() =>
+                  session.keep(source, { ...reference, pinned: undefined })
+                }
+              >
+                Use starting baseline
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {period.weeks > 1 ? (
         <MultiWeek input={input} period={period} />
       ) : (
@@ -508,7 +581,8 @@ export function HorizonComparison({
       <details>
         <summary>What stays fixed?</summary>
         <p>
-          Both runs use baseline orders, routes, quantities and due dates. The
+          A pinned baseline applies only to this experiment in this tab. Both
+          runs use baseline orders, routes, quantities and due dates. The
           variant uses the current plant, settings, campaigns, process checks
           and machine starts on matching orders.
         </p>

@@ -119,6 +119,8 @@ export function CapacityTable({
     from,
     to,
   );
+  const scheduled = rows.filter((r) => r.operations.length);
+  const overloaded = scheduled.filter((r) => r.missing > 0);
   const reference = new Map<string, number>();
   for (const e of report.control.events)
     if (e.kind === "setup")
@@ -145,6 +147,16 @@ export function CapacityTable({
             ))}
           </select>
         </div>
+        <div className="pp-load-summary">
+          <span>
+            {scheduled.length} of {rows.length} machines scheduled
+          </span>
+          {overloaded.length > 0 && (
+            <span className="pp-shortage">
+              Over capacity · {overloaded.map((r) => r.asset.name).join(", ")}
+            </span>
+          )}
+        </div>
         <div className="pp-matrix">
           <div className="pp-machine pp-label">
             <span>Machine</span>
@@ -169,6 +181,10 @@ export function CapacityTable({
               <button
                 className="pp-machine"
                 key={r.asset.id}
+                data-idle={
+                  !r.operations.length && !r.setup && !r.work && !r.stops
+                }
+                title={"Open " + r.asset.name + " in week " + wi}
                 onClick={() => open(r.asset.id, wi)}
                 aria-label={"Show operations · " + r.asset.name}
               >
@@ -216,11 +232,12 @@ export function CapacityTable({
         <details>
           <summary>How are hours calculated?</summary>
           <p>
-            Load is booked time divided by available hours. Missing hours are
-            the excess over the period. Simultaneous bookings may still conflict
-            within that period. Unfinished reference operations use recipe
-            estimates. Changeover and run time show simulated machine minutes in
-            this period, excluding breaks.
+            CO/C is changeover and cleaning time. Load is booked time divided by
+            available hours. Missing hours are the excess over the period.
+            Simultaneous bookings may still conflict within that period.
+            Unfinished reference operations use recipe estimates. Changeover and
+            run time show simulated machine minutes in this period, excluding
+            breaks.
           </p>
         </details>
       </section>

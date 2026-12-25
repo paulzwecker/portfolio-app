@@ -178,6 +178,8 @@ export function WeekDashboard({
   const [requestedTab, go] = useState(6);
   const [replayTab, chooseReplay] = useState(0);
   const [scheduleKey, focusSchedule] = useState(0);
+  const [restoredLot, restoreLot] = useState<string>();
+  const [resultsWeek, rememberResults] = useState<number>();
   const [linkedOrder, linkOrder] = useState<string>();
   const [orderReturn, returnTo] = useState<number>();
   const [planTab, setPlanTab] = useState<"schedule" | "capacity" | "orders">(
@@ -241,6 +243,7 @@ export function WeekDashboard({
     }));
   }
   function apply(next: Snapshot, history: PlanHistory) {
+    rememberResults(undefined);
     if (source === "site")
       onStudy?.({ plan: next.plan, options: next.options });
     save((prev) => ({ ...prev, [source]: { ...next, history } }));
@@ -288,6 +291,7 @@ export function WeekDashboard({
   function show(next: PlanningView, orderId?: string) {
     scroll.current?.scrollTo(0, 0);
     if (next === "orders" || next === "capacity" || next === "schedule") {
+      rememberResults(undefined);
       linkOrder(orderId);
       returnTo(next === "orders" && !planning ? tab : undefined);
       setPlanTab(next);
@@ -353,6 +357,8 @@ export function WeekDashboard({
     );
   }
   function navigate(i: number) {
+    restoreLot(undefined);
+    if (i !== 8 && i !== 3) rememberResults(undefined);
     if (i === 1) {
       show("orders");
       return;
@@ -361,6 +367,12 @@ export function WeekDashboard({
     go(i);
     if (planning) openSimulation?.();
     scroll.current?.scrollTo(0, 0);
+  }
+  function backToResults() {
+    if (resultsWeek !== undefined && resultsWeek !== period.week)
+      setPeriod({ ...period, week: Math.min(resultsWeek, period.weeks) });
+    navigate(6);
+    if (resultsWeek !== undefined && multi) restoreLot(initialFocus?.lotId);
   }
   function exportFile() {
     try {
@@ -529,8 +541,13 @@ export function WeekDashboard({
                               : "Production week"}
                   </h2>
                   <span>
-                    {temporary ? "Temporary copy · " : ""}Week {period.week} of{" "}
-                    {period.weeks}
+                    {temporary ? "Temporary copy · " : ""}
+                    {multi
+                      ? "Week " + period.week + " of " + period.weeks
+                      : plan.orders.length +
+                        " " +
+                        (plan.orders.length === 1 ? "order" : "orders") +
+                        " · 1 week"}
                     {period.demand === "repeat" ? " · Repeat weekly" : ""}
                   </span>
                 </div>
@@ -698,7 +715,7 @@ export function WeekDashboard({
                   <>
                     <button
                       aria-pressed={!replay && tab !== 4 && tab !== 2}
-                      onClick={() => navigate(6)}
+                      onClick={backToResults}
                     >
                       <ChartNoAxesCombined size={16} />
                       Results
@@ -772,6 +789,13 @@ export function WeekDashboard({
                   )}
                 </nav>
               )}
+              {!planning &&
+                resultsWeek !== undefined &&
+                (tab === 8 || tab === 3) && (
+                  <button className="ft-back" onClick={backToResults}>
+                    ← Back to results{multi ? " · Week " + resultsWeek : ""}
+                  </button>
+                )}
               {planning &&
                 section === "orders" &&
                 orderReturn !== undefined && (
@@ -844,6 +868,8 @@ export function WeekDashboard({
                       setTrace,
                     }}
                     change={set}
+                    restoredLot={restoredLot}
+                    onResultLot={rememberResults}
                     copy={trySchedule}
                     trial={source === "schedule"}
                     demo={source === "schedule" && copy?.demo === true}
@@ -887,6 +913,7 @@ export function WeekDashboard({
                     <WeekRun
                       key={source + "-" + revision + "-" + focusKey}
                       horizon={horizon}
+                      onResultLot={rememberResults}
                       selectedLot={selectedLot}
                       linkedOrder={linkedOrder}
                       openOrder={(id) => show("orders", id)}
@@ -1042,6 +1069,7 @@ export function WeekDashboard({
 }
 
 type RunProps = {
+  onResultLot: (week: number) => void;
   linkedOrder?: string;
   openOrder: (id: string) => void;
   selectedLot?: string;
@@ -1086,6 +1114,7 @@ function WeekRun(props: RunProps) {
 }
 
 function ScheduledWeek({
+  onResultLot,
   linkedOrder,
   openOrder,
   selectedLot,
@@ -1140,6 +1169,7 @@ function ScheduledWeek({
       .filter((p) => !p.sharedWith)
       .map((process) => ({ lot, process })),
   );
+  const expired = custom.lots.filter((l) => l.status === "expired").length;
   const held = processes.filter((p) => p.process.released === false);
   const released = processes.filter((p) => p.process.released);
   const effort = processes.reduce(
@@ -1312,7 +1342,7 @@ function ScheduledWeek({
               Week 1 detail · Return to Results for all {horizon.weeks} weeks.
             </p>
           )}
-          {!(horizon.weeks > 1 && tab === 2) && (
+          {(tab === 6 || tab === 1 || (tab === 2 && horizon.weeks === 1)) && (
             <div className="ww-kpis" aria-label="Weekly results" role="region">
               {deliveriesOnly ? (
                 <>
@@ -1332,7 +1362,7 @@ function ScheduledWeek({
               ) : (
                 <>
                   <div>
-                    <span>Slit tapes · Released</span>
+                    <span>Released tape</span>
                     <strong>{area(custom.area)}</strong>
                     <small>
                       {area(custom.plannedArea)} planned
@@ -1343,7 +1373,7 @@ function ScheduledWeek({
                   </div>
                   {custom.plannedSaleKg > 0 ? (
                     <div>
-                      <span>Resin · Direct sales</span>
+                      <span>Direct resin sales</span>
                       <strong>{qty(custom.saleKg)} kg</strong>
                       <small>
                         {qty(custom.plannedSaleKg)} kg planned
@@ -1374,7 +1404,12 @@ function ScheduledWeek({
                   {custom.onTime} / {custom.totalOrders}
                 </strong>
                 <small>
-                  {later ? later + " due after this week" : "Orders on time"}
+                  {later
+                    ? later + " due after this week"
+                    : custom.totalOrders
+                      ? Math.round((100 * custom.onTime) / custom.totalOrders) +
+                        "% on time and in full"
+                      : "No orders"}
                 </small>
               </div>
               <div>
@@ -1386,13 +1421,15 @@ function ScheduledWeek({
                   {deliveriesOnly
                     ? custom.lots.filter((l) => l.status === "open").length +
                       " open"
-                    : custom.lots.filter((l) => l.status === "expired").length +
-                      " lost to outtime"}
+                    : custom.lots.length === measure(custom)
+                      ? "All lots complete"
+                      : custom.lots.length - measure(custom) + " incomplete"}
+                  {expired > 0 && " · " + expired + " expired"}
                 </small>
               </div>
             </div>
           )}
-          {!!processes.length && (tab === 0 || tab === 6) && (
+          {!!processes.length && tab === 6 && (
             <div className="ww-lab">
               <GitFork size={18} />
               <span>
@@ -1424,7 +1461,7 @@ function ScheduledWeek({
           )}
           {horizon.weeks === 1 &&
             (pending > 0 || labStop) &&
-            (tab === 0 || tab === 6 || tab === 2) && (
+            (tab === 6 || tab === 2) && (
               <div className="ww-lab">
                 <FlaskConical size={18} />
                 <span>
@@ -1459,26 +1496,33 @@ function ScheduledWeek({
               {custom.issues.slice(0, 4).join(" ")}
             </div>
           )}
-          {custom.lots.some((l) => l.status === "blocked") && (
-            <div className="ww-alert">
-              {custom.lots.filter((l) => l.status === "blocked").length} blocked
-              lots · {custom.lots.find((l) => l.status === "blocked")?.reason}{" "}
-              <button
-                onClick={() =>
-                  inspect(
-                    custom.lots.find((l) => l.status === "blocked")!.id,
-                    0,
-                  )
-                }
-              >
-                Check lot
-              </button>
-            </div>
-          )}
+          {(tab === 2 || tab === 6) &&
+            custom.lots.some((l) => l.status === "blocked") && (
+              <div className="ww-alert">
+                {custom.lots.filter((l) => l.status === "blocked").length}{" "}
+                blocked lots ·{" "}
+                {custom.lots.find((l) => l.status === "blocked")?.reason}{" "}
+                <button
+                  onClick={() =>
+                    inspect(
+                      custom.lots.find((l) => l.status === "blocked")!.id,
+                      0,
+                    )
+                  }
+                >
+                  Check lot
+                </button>
+              </div>
+            )}
           {tab === 6 && (
             <ResultLinks
               run={custom}
               site={site}
+              plans={[plan]}
+              inspect={(lot, event, at) => {
+                onResultLot(1);
+                inspect(lot.id, at, event);
+              }}
               options={options}
               week={1}
               stock={() => navigate(7)}
@@ -1557,13 +1601,15 @@ function ScheduledWeek({
           )}
           {tab === 2 && (
             <div className="ww-experiment">
-              <WeekSettings options={options} onChange={change} site={site} />
+              <WeekSettings
+                options={options}
+                onChange={change}
+                site={site}
+                onCompare={
+                  site.recipeVersion === 6 ? () => navigate(4) : undefined
+                }
+              />
               <div className="ww-results">
-                {site.recipeVersion === 6 && (
-                  <button className="ww-year" onClick={() => navigate(4)}>
-                    Compare output, OTIF and OEE <ArrowRight size={16} />
-                  </button>
-                )}
                 {proposal && reference && (
                   <div className="ww-proposal">
                     <strong>{proposal.why}</strong>
@@ -1766,29 +1812,33 @@ function Comparison({
           All scenarios share the same order book. Your custom experiment may
           change opening stock or handling rules.
         </p>
-        <div className="ww-grid">
-          <table>
+        <div className="ww-grid wh-trials">
+          <table aria-label="Shift pattern results">
             <thead>
               <tr>
-                <th>Variant</th>
-                <th>Released output</th>
-                <th>vs A</th>
-                {run.plannedSaleKg > 0 && <th>Direct sale</th>}
-                <th>On time</th>
-                <th>Changeovers</th>
+                <th scope="col">Variant</th>
+                <th scope="col">Released output</th>
+                <th scope="col">Area vs A</th>
+                {run.plannedSaleKg > 0 && <th scope="col">Direct sale</th>}
+                <th scope="col">On time</th>
+                <th scope="col">Changeovers</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((s) => (
                 <tr key={s.name} data-on={s.run === run}>
-                  <th>{s.name}</th>
-                  <td>{area(s.run.area)}</td>
-                  <td>{signed(s.run.area - base.area)}</td>
-                  {run.plannedSaleKg > 0 && <td>{qty(s.run.saleKg)} kg</td>}
-                  <td>
+                  <th scope="row">{s.name}</th>
+                  <td data-label="Released output">{area(s.run.area)}</td>
+                  <td data-label="Area vs A">
+                    {signed(s.run.area - base.area)} m²
+                  </td>
+                  {run.plannedSaleKg > 0 && (
+                    <td data-label="Direct sale">{qty(s.run.saleKg)} kg</td>
+                  )}
+                  <td data-label="On time">
                     {s.run.onTime}/{s.run.totalOrders}
                   </td>
-                  <td>{duration(s.run.setup)}</td>
+                  <td data-label="Changeovers">{duration(s.run.setup)}</td>
                 </tr>
               ))}
             </tbody>

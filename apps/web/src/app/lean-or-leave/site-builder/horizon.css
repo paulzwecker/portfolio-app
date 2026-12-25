@@ -1,6 +1,7 @@
 .wh-comparison {
   margin-bottom: 14px;
 }
+.wh-base,
 .wh-heading,
 .wh-heading [role="group"],
 .wh-tools,
@@ -15,6 +16,7 @@
   flex-wrap: wrap;
 }
 .wh-heading,
+.wh-base,
 .wh-scale {
   justify-content: space-between;
 }
@@ -28,7 +30,7 @@
 .wh-tools button {
   min-height: 34px;
   padding: 5px 10px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   color: var(--action);
   border-radius: 7px;
@@ -37,24 +39,20 @@
   background: var(--action);
   color: var(--paper);
 }
-.wh-tools button {
-  background: var(--soft);
-}
 .wh-tools button:hover,
 .wh-heading button[aria-pressed="false"]:hover {
   box-shadow: inset 0 0 0 1px var(--action);
 }
-.wh-tools span,
 .wh-scale {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .wh-running,
 .wh-summary {
-  margin: 14px 0;
-  padding: 12px 14px;
+  margin: 10px 0 14px;
+  padding: 12px 16px;
   border-radius: 10px;
-  background: var(--soft);
+  background: var(--canvas);
   color: var(--ink);
   font-weight: 550;
 }
@@ -62,7 +60,7 @@
   display: grid;
   gap: 2px;
   flex: 1;
-  white-space: nowrap;
+  min-width: 0;
 }
 .wh-summary > div + div {
   border-inline-start: 1px solid var(--rule);
@@ -71,7 +69,21 @@
 .wh-summary strong {
   font-size: clamp(17px, 3vw, 22px);
   letter-spacing: -0.7px;
-  color: var(--action);
+  font-variant-numeric: tabular-nums;
+}
+.wh-comparison .wh-summary p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.wh-summary b {
+  color: var(--ink);
+}
+.wh-comparison [data-effect="higher"] {
+  color: var(--positive-signal);
+}
+.wh-comparison [data-effect="lower"] {
+  color: var(--signal);
 }
 .wh-running svg {
   animation: wh-turn 1s linear infinite;
@@ -98,10 +110,16 @@
 }
 .wh-comparison .ww-grid td:last-child {
   font-weight: 650;
-  color: var(--action);
 }
-.wh-trend {
-  padding: 10px 0 2px;
+.wh-outcomes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.wh-trend h4 {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 0 0 8px;
 }
 .wh-hint {
   gap: 4px 14px;
@@ -113,16 +131,16 @@
   width: 12px;
   height: 3px;
   margin-right: 5px;
-  background: var(--orange);
+  background: var(--route);
   vertical-align: middle;
 }
 .wh-hint span:last-child::before {
-  background: var(--route);
+  background: var(--positive-signal);
 }
 .wh-chart {
   position: relative;
   margin: 14px 8px 8px;
-  height: 82px;
+  height: 92px;
   background: repeating-linear-gradient(
     to top,
     var(--line) 0px,
@@ -139,14 +157,16 @@
 .wh-chart polyline {
   stroke-width: 2;
   fill: none;
-  stroke: var(--orange);
+  stroke: var(--route);
+  stroke-dasharray: 6 3;
   stroke-linejoin: round;
 }
 .wh-chart polyline + polyline {
-  stroke: var(--route);
+  stroke: var(--positive-signal);
+  stroke-dasharray: none;
 }
 .wh-chart line {
-  stroke: var(--rule);
+  stroke: var(--muted);
   stroke-width: 1;
   stroke-dasharray: 3 2;
 }
@@ -171,14 +191,14 @@
     padding: 8px 3px;
     white-space: normal;
     overflow-wrap: normal;
-    font-size: 11px;
+    font-size: 12px;
   }
   .wh-comparison .ww-grid th {
-    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 }
 .wh-comparison .wh-changes {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .wh-comparison .wh-changes details {
   padding: 10px 12px;
@@ -194,6 +214,9 @@
 .wh-changes dl {
   margin: 8px 0 0;
   max-height: 220px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0 24px;
   overflow: auto;
 }
 .wh-changes dl > div {
@@ -223,6 +246,12 @@
     padding: 10px;
     font-size: 12px;
   }
+  .wh-summary p {
+    flex: 0 0 100%;
+  }
+  .wh-summary > div:first-child {
+    flex: 1.35;
+  }
   .wh-summary > div + div {
     padding-inline-start: 9px;
   }
@@ -239,5 +268,152 @@
   .wh-comparison p,
   .wh-changes summary {
     font-size: 13px;
+  }
+}
+
+.wh-base {
+  margin-block: 6px;
+  gap: 4px 10px;
+}
+.wh-comparison .wh-base p {
+  margin: 0;
+  font-size: 13px;
+}
+.wh-comparison .wh-empty {
+  font-size: 13px;
+  margin-block: 4px;
+}
+.wh-tools button {
+  background: transparent;
+  padding-inline: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--rule);
+}
+.ww-shell .ww-scenarios button:last-child[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--action);
+}
+.ww-experiment {
+  margin-top: 12px;
+}
+.wh-edit-return {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  padding: 8px 13px;
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.wh-edit-return button {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-weight: 650;
+  font-size: 13px;
+  background: var(--soft);
+  color: var(--action);
+  min-height: 40px;
+  border-radius: 8px;
+}
+@media (min-width: 901px) {
+  .wh-outcomes {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: clamp(24px, 3.5vw, 56px);
+  }
+  .wh-summary p {
+    flex: 1;
+  }
+  .wh-trend {
+    align-self: center;
+    min-width: 0;
+  }
+}
+.wh-edit-return button:hover {
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.wh-cursor {
+  position: absolute;
+  transform: translate(-50%, 50%);
+  width: 10px;
+  height: 10px;
+  background: var(--positive-signal);
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--positive-signal);
+}
+.wh-summary p span {
+  display: block;
+}
+@media (max-width: 600px) {
+  .wh-base {
+    margin-block: 4px;
+  }
+  .wh-comparison .wh-changes details {
+    padding: 6px 10px;
+  }
+  .wh-changes dl {
+    margin-top: 4px;
+  }
+  .wh-changes dl > div {
+    padding: 2px 0;
+  }
+  .wh-tools {
+    gap: 4px;
+  }
+  .wh-comparison .wh-summary p {
+    line-height: 1.4;
+  }
+  .wh-summary p span {
+    display: inline;
+    margin-right: 4px;
+  }
+}
+
+.wh-trials {
+  container: trials / inline-size;
+}
+@container trials (max-width: 590px) {
+  .wh-trials thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .wh-trials :is(table, tbody) {
+    display: block;
+  }
+  .wh-trials tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    padding: 10px;
+  }
+  .wh-trials tr th {
+    grid-column: 1 / -1;
+  }
+  .wh-trials tr :is(th, td) {
+    border: 0;
+    font-size: 13px;
+    text-align: left;
+    white-space: normal;
+    padding: 0;
+  }
+  .wh-trials td::before {
+    content: attr(data-label) / "";
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
   }
 }

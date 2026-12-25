@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { ExternalLink, History, RotateCcw, X } from "lucide-react";
+import { ExternalLink, History, X } from "lucide-react";
 import { describe, listVersions, ProjectError, readCloud } from "./project-api";
 import {
   type ProjectDocument,
@@ -243,28 +243,5 @@ export function TwinControls({
         )}
       </dialog>
     </>
-  );
-}
-
-export function GuestControls({
-  offline,
-  reset,
-}: {
-  offline?: boolean;
-  reset: () => void;
-}) {
-  return (
-    <div className="ft-toolbar">
-      <strong>Guest</strong>
-      <span>
-        {offline
-          ? "Published plant unavailable. Showing the built-in example."
-          : "Changes stay in this tab"}
-      </span>
-      {offline && <button onClick={() => location.reload()}>Retry</button>}
-      <button aria-label="Reset plant" onClick={reset}>
-        <RotateCcw size={15} /> Reset
-      </button>
-    </div>
   );
 }

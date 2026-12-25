@@ -6,6 +6,7 @@ import {
   LockKeyhole,
   Snowflake,
 } from "lucide-react";
+import { clock } from "./batch-engine";
 import { replayPoint, type ReplayFocus } from "./week-review";
 import { ShiftReview, type ShiftSelection } from "./week-review-panel";
 import type { Period } from "./planning-session";
@@ -51,6 +52,8 @@ export type PlanningView =
   | "weekly";
 type Props = WeekStudy & {
   mode: PlanningView;
+  restoredLot?: string;
+  onResultLot: (week?: number) => void;
   show: (mode: PlanningView, orderId?: string) => void;
   period: Period;
   setPeriod: (period: Period) => void;
@@ -94,7 +97,8 @@ export function ProductionPlanning(props: Props) {
   }>();
   const campaign = props.staggered;
   const focus = (n: number) => setPeriod({ ...period, week: n });
-  const [asset, choose] = useState("");
+  const [asset, choose] = useState(props.demo ? "F2" : "");
+  const [lastMove, moved] = useState<{ plan: WeekPlan; text: string }>();
   const [selection, pick] = useState("");
   const [warning, warn] = useState("");
   const targets = plan.orders.reduce(
@@ -130,6 +134,7 @@ export function ProductionPlanning(props: Props) {
     1,
   );
   const selectPeriod = (n: number) => {
+    props.onResultLot();
     setTrace(undefined);
     setPeriod({
       weeks: n,
@@ -159,6 +164,24 @@ export function ProductionPlanning(props: Props) {
         { ...period, weeks: Math.max(weeks, toWeek), week: toWeek },
       );
       warn("");
+      const subject =
+        scope === "order"
+          ? "Order " + op.orderId
+          : scope === "lot"
+            ? "Lot " + op.lotId
+            : op.lotId + " · " + op.step;
+      moved({
+        plan: updated,
+        text:
+          subject +
+          " on " +
+          op.assetId +
+          (at === undefined
+            ? " · Direct sequence restored"
+            : " · " +
+              (scope === "operation" ? "Target " : "First target ") +
+              clock(at)),
+      });
       pick(op.id);
     } catch (e) {
       warn(e instanceof Error ? e.message : "Choose another planned time.");
@@ -216,69 +239,57 @@ export function ProductionPlanning(props: Props) {
           ← Back to schedule
         </button>
       )}
-      {schedule && (
+      {schedule && !trial && (
         <div className="pp-head">
-          <div className="pp-tools">
-            <button
-              className="pp-link"
-              onClick={() => {
-                remember({ asset, selection, filter, week, trace });
-                show("stock");
-              }}
-            >
-              <Snowflake size={15} />
-              Cold chain
-            </button>
-            <button
-              className="pp-link"
-              onClick={() => {
-                remember({ asset, selection, filter, week, trace });
-                openMap(false);
-                show("dispatch");
-              }}
-            >
-              <Forklift size={15} />
-              Dispatch
-            </button>
-          </div>
           <div className="pp-tools">
             {frozen && (
               <span>
                 <LockKeyhole size={13} /> Frozen week
               </span>
             )}
-            {!trial && (
-              <button className="pp-button" onClick={() => copy(study)}>
-                <Copy size={14} />
-                Try a copy
+            <button
+              aria-label="Try a copy"
+              className="pp-button"
+              onClick={() => copy(study)}
+            >
+              <Copy size={14} />
+              <span className="pp-wide">Try a copy</span>
+              <span className="pp-short">Copy</span>
+            </button>
+            {route && (
+              <button
+                aria-label="Try M2 → F2"
+                className="pp-button"
+                onClick={startDemo}
+              >
+                <span className="pp-wide">Try M2 → F2</span>
+                <span className="pp-short">M2 → F2</span>{" "}
+                <ArrowUpRight size={14} />
               </button>
             )}
-            {route && !trial && (
-              <button className="pp-button" onClick={startDemo}>
-                Try M2 → F2 <ArrowUpRight size={14} />
+            {plan.orders.some((o) =>
+              routes.some((r) => r.id === o.routeId && !("kind" in r)),
+            ) && (
+              <button
+                aria-label="Three-week campaign"
+                className="pp-button pp-cta"
+                onClick={() => {
+                  try {
+                    copy(staggeredTrial(study, routes), "staggered");
+                  } catch (e) {
+                    warn(
+                      e instanceof Error
+                        ? e.message
+                        : "Check the production routes.",
+                    );
+                  }
+                }}
+              >
+                <span className="pp-wide">Three-week campaign</span>
+                <span className="pp-short">3-week campaign</span>{" "}
+                <ArrowUpRight size={14} />
               </button>
             )}
-            {!trial &&
-              plan.orders.some((o) =>
-                routes.some((r) => r.id === o.routeId && !("kind" in r)),
-              ) && (
-                <button
-                  className="pp-button pp-cta"
-                  onClick={() => {
-                    try {
-                      copy(staggeredTrial(study, routes), "staggered");
-                    } catch (e) {
-                      warn(
-                        e instanceof Error
-                          ? e.message
-                          : "Check the production routes.",
-                      );
-                    }
-                  }}
-                >
-                  Three-week campaign <ArrowUpRight size={14} />
-                </button>
-              )}
           </div>
         </div>
       )}
@@ -313,6 +324,7 @@ export function ProductionPlanning(props: Props) {
                       aria-label="Follow-up demand"
                       value={demand}
                       onChange={(e) => {
+                        props.onResultLot();
                         setTrace(undefined);
                         setPeriod({
                           ...period,
@@ -335,6 +347,7 @@ export function ProductionPlanning(props: Props) {
                       aria-label="Visible week"
                       value={planningWeek}
                       onChange={(e) => {
+                        props.onResultLot();
                         focus(+e.target.value);
                         setTrace(undefined);
                         openMap(false);
@@ -381,9 +394,8 @@ export function ProductionPlanning(props: Props) {
           )}
           {schedule && campaign && (
             <p className="pp-note">
-              Trial copy · Initial targets put mixing in week 1, film in week 2
-              and tape in week 3. Tape deadlines start in week 3. The slitter
-              takes available rolls. Use Flow settings to test a stoppage.
+              Initial targets · Week 1 mixing → Week 2 film → Week 3 tape. The
+              slitter takes available rolls.
             </p>
           )}
           {mode !== "results" && demand === "repeat" && weeks > 1 && (
@@ -393,12 +405,15 @@ export function ProductionPlanning(props: Props) {
               collections to finish.
             </p>
           )}
-          {schedule && flowSettings}
-          {schedule && props.demo && (
+          {schedule && lastMove?.plan === plan && (
+            <p role="status" className="pp-confirm">
+              {lastMove.text}
+            </p>
+          )}
+          {schedule && props.demo && !lastMove && (
             <p className="pp-note">
-              This two-batch trial starts with 300 freezer slots and no
-              follow-up orders. Move the whole order on F2 to test longer
-              storage.
+              Move the order on F2 to week 3 to see how long both batches stay
+              in storage.
             </p>
           )}
           {lastWeek > weeks && (
@@ -451,11 +466,21 @@ export function ProductionPlanning(props: Props) {
                         <small>{qty(run.plannedArea)} m² planned</small>
                       </div>
                       <div>
+                        <span>Direct resin sales</span>
+                        <strong>{qty(run.saleKg)} kg</strong>
+                        <small>{qty(run.plannedSaleKg)} kg planned</small>
+                      </div>
+                      <div>
                         <span>On-time delivery</span>
                         <strong>
                           {run.onTime} / {run.totalOrders}
                         </strong>
-                        <small>Across {weeks} weeks</small>
+                        <small>
+                          {run.totalOrders > 0 &&
+                            Math.round((100 * run.onTime) / run.totalOrders) +
+                              "% · "}
+                          Across {weeks} weeks
+                        </small>
                       </div>
                       <div>
                         <span>Completed lots</span>
@@ -468,14 +493,26 @@ export function ProductionPlanning(props: Props) {
                         </strong>
                         <small>{blocked.length} blocked or expired</small>
                       </div>
-                      <div>
-                        <span>Direct sales</span>
-                        <strong>{qty(run.saleKg)} kg</strong>
-                        <small>{qty(run.plannedSaleKg)} kg planned</small>
-                      </div>
                     </div>
                     <ResultLinks
-                      campaign
+                      restoredLot={props.restoredLot}
+                      plans={report.plans}
+                      inspect={(lot, event, at) => {
+                        rememberWeek(undefined);
+                        remember(undefined);
+                        props.onResultLot(week);
+                        open(
+                          event
+                            ? replayPoint(lot, event, at)
+                            : {
+                                lotId: lot.id,
+                                orderId: lot.orderId,
+                                minute: at,
+                                assetId: "",
+                              },
+                          "dispatch",
+                        );
+                      }}
                       run={run}
                       site={site}
                       options={options}
@@ -486,14 +523,6 @@ export function ProductionPlanning(props: Props) {
                         show("dispatch");
                       }}
                     />
-                    {blocked.length > 0 && (
-                      <div className="ww-lab">
-                        <span>
-                          {blocked[0].reason ??
-                            "Check arrivals, handovers and pickups."}
-                        </span>
-                      </div>
-                    )}
                     {flowSettings}
                     <Comparison {...{ site, report, weeks }} />
                   </>
@@ -603,6 +632,34 @@ export function ProductionPlanning(props: Props) {
               );
             }}
           </Calculate>
+          {schedule && (
+            <div className="pp-related">
+              <div className="pp-tools">
+                <button
+                  className="pp-link"
+                  onClick={() => {
+                    remember({ asset, selection, filter, week, trace });
+                    show("stock");
+                  }}
+                >
+                  <Snowflake size={15} />
+                  Cold chain
+                </button>
+                <button
+                  className="pp-link"
+                  onClick={() => {
+                    remember({ asset, selection, filter, week, trace });
+                    openMap(false);
+                    show("dispatch");
+                  }}
+                >
+                  <Forklift size={15} />
+                  Dispatch
+                </button>
+              </div>
+              {flowSettings}
+            </div>
+          )}
         </>
       )}
     </section>

@@ -92,3 +92,43 @@ test("the initial plant and the staggered campaign each compare against their ac
   await button("Use starting baseline").click();
   await expect(comparison.locator("dt")).toHaveCount(3);
 });
+
+test("returning from a custom edit keeps the chosen horizon and contrasts gains with losses", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/lean-lab/factory-twin/plant#week");
+  await button("Compare").click();
+  await button("C · Plant 24/7").click();
+  const summary = page.getByRole("group", { name: "Change versus baseline" });
+  await expect(summary).toContainText("+8,000 m²");
+  await expect(summary).toContainText("+12 pp");
+  const week = page.getByRole("region", { name: "Weekly comparison" });
+  await expect(
+    week
+      .getByRole("row")
+      .filter({ hasText: "OEE · Slitter" })
+      .locator("td")
+      .last(),
+  ).toHaveAttribute("data-effect", "lower");
+  await expect(
+    week
+      .getByRole("row")
+      .filter({ hasText: "Released area" })
+      .locator("td")
+      .last(),
+  ).toHaveAttribute("data-effect", "higher");
+  await button("Plan").click();
+  await button("Three-week campaign").click();
+  await button("Compare").click();
+  await button("Week").click();
+  await button("Custom experiment").click();
+  await page.getByLabel("Lab 24/7", { exact: true }).uncheck();
+  await button("View comparison").click();
+  await expect(button("Week")).toHaveAttribute("aria-pressed", "true");
+  await expect(week).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Compare horizons" }).locator("dt"),
+  ).toHaveText(["Lab 24/7"]);
+});

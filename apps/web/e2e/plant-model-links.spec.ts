@@ -60,3 +60,25 @@ test("each single batch opens the product and route selected on the map", async 
     await openModel(page, "Plant map");
   }
 });
+
+test("the map opens compact buildings by keyboard and finds equipment directly", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/lean-lab/factory-twin/plant");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const mixer = button("Mixer · M2");
+  if (isMobile) {
+    await button("Building · 02 · Mixing").press("Enter");
+    await expect(mixer).toBeInViewport();
+    await button("Entire plant").click();
+  }
+  await page.getByLabel("Fit building or locate machine").selectOption("M2");
+  await expect(mixer).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Product on M2")).toBeVisible();
+  await button("Edit in Equipment").click();
+  await expect(page.getByLabel("Equipment name", { exact: true })).toHaveValue(
+    "M2",
+  );
+});

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import {
+  ArrowRight,
   FlaskConical,
   SlidersHorizontal,
   Snowflake,
@@ -16,12 +17,13 @@ import { weekRoutes } from "./week-routes";
 import "./week-settings.css";
 
 type Props = {
+  onCompare?: () => void;
   options: WeekOptions;
   onChange: (options: WeekOptions) => void;
   site: Site;
 };
 
-export function WeekSettings({ options: o, onChange, site }: Props) {
+export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
   const { routes, sales } = useMemo(() => weekRoutes(site), [site]);
   const first = routes[0]?.upper;
   const freezer = first?.freezer ?? sales[0]?.upper.freezer;
@@ -51,6 +53,14 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         <SlidersHorizontal size={17} />
         Experiment settings
       </h3>
+      {onCompare && (
+        <div className="wh-edit-return">
+          <span>Changes apply as you edit.</span>
+          <button onClick={onCompare}>
+            View comparison <ArrowRight size={15} />
+          </button>
+        </div>
+      )}
       <div className="wsetting-weekend">
         {toggle("Production 24/7", "production24")}
         {toggle("Lab 24/7", "lab24")}

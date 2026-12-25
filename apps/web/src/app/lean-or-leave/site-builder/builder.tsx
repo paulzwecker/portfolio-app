@@ -38,7 +38,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import "./builder.css";
-import { GuestControls, TwinControls } from "./twin-controls";
+import { TwinControls } from "./twin-controls";
 import { loadTwin, type Twin } from "./twin-api";
 import {
   type Asset,
@@ -111,6 +111,11 @@ const tasks = [
 
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const sheet = () => window.matchMedia("(max-width: 720px)").matches;
+function subscribeSheet(refresh: () => void) {
+  const query = window.matchMedia("(max-width: 720px)");
+  query.addEventListener("change", refresh);
+  return () => query.removeEventListener("change", refresh);
+}
 const subscribe = () => () => {};
 const sample = () => withExampleSources(campusSite());
 function initial() {
@@ -327,6 +332,7 @@ function Editor({
   );
   const [lastTask, rememberTask] = useState(tab);
   const [modelTab, rememberModel] = useState(tab === 1 ? 1 : 0);
+  const smallScreen = useSyncExternalStore(subscribeSheet, sheet, () => false);
   const [modelMenu, expandModel] = useState(false);
   const [processKey, resetProcess] = useState(0);
   const [batch, chooseBatch] = useState<{
@@ -346,6 +352,7 @@ function Editor({
   }, [temporary]);
   const [ordersLink, requestOrders] = useState(0);
   const analysis = tab === 5 || tab === 6;
+  if (modelMenu && (!smallScreen || analysis)) expandModel(false);
   const processTest = tab === 5 && simulation === "process";
   const modelHistory = !analysis || processTest;
   const canUndo = !!past.length && (!processTest || past.at(-1)?.area === 1);
@@ -372,6 +379,7 @@ function Editor({
   );
   useEffect(() => {
     function navigate() {
+      expandModel(false);
       if (window.location.hash === "#planning") {
         simulate("week");
         go(6);
@@ -409,7 +417,7 @@ function Editor({
   const [recipeKey, focusRecipe] = useState<string>();
   const [machineId, chooseMachine] = useState<string>();
   const [showSite, setShowSite] = useState(false);
-  const [palette, toggle] = useState(() => !narrow());
+  const [palette, toggle] = useState(() => !visitor && !narrow());
   const [tool, arm] = useState<Kind>();
   const [focus, locate] = useState<{ asset?: Asset; key: number }>({ key: 0 });
   const [stepAsset, jump] = useState<string>();
@@ -422,6 +430,17 @@ function Editor({
   const [note, notify] = useState("");
   const [confirm, ask] = useState<Confirmation>();
   const areaLinks = useRef<HTMLElement>(null);
+  const modelTools = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!modelMenu) return;
+    modelTools.current
+      ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+      ?.focus({ preventScroll: true });
+  }, [modelMenu]);
+  function closeModelMenu() {
+    expandModel(false);
+    areaLinks.current?.querySelector("button")?.focus({ preventScroll: true });
+  }
   const modal = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const asset = site.assets.find((a) => a.id === selected);
@@ -659,7 +678,7 @@ function Editor({
       )
         return;
       if (e.key === "Escape") {
-        if (modelMenu) expandModel(false);
+        if (modelMenu) closeModelMenu();
         else if (file) menu(false);
         else if (tool) arm(undefined);
         else if (tab === 0) pick();
@@ -718,20 +737,37 @@ function Editor({
           <div className="sb-logo">
             <Factory size={22} strokeWidth={2} />
           </div>
-          <div>
+          <div className="sb-name">
             <small>Factory Twin</small>
-            <h1>{visitor ? site.name : "Project archive"}</h1>
+            <h1 title={visitor ? site.name : undefined}>
+              {visitor ? site.name : "Project archive"}
+            </h1>
           </div>
+          {visitor && !owner && (
+            <div
+              className="sb-guest"
+              title="Guest changes are discarded on reload"
+            >
+              <strong>Guest</strong>
+              <span>Changes stay in this tab</span>
+            </div>
+          )}
         </div>
         <nav ref={areaLinks} aria-label="Plant areas">
           {tasks.map(([title, Icon, area]) => (
             <button
               key={title}
+              className={area === 0 ? "sb-model-title" : undefined}
+              aria-label={title}
+              aria-controls={
+                area === 0 && !analysis ? "sb-model-tools" : undefined
+              }
+              aria-expanded={area === 0 && smallScreen ? modelMenu : undefined}
               aria-pressed={area === 0 ? !analysis : tab === area}
               onClick={() => {
                 if (area === 0) {
                   show(modelTab);
-                  if (sheet()) expandModel(analysis || !modelMenu);
+                  if (smallScreen) expandModel(analysis || !modelMenu);
                 } else show(area);
               }}
             >
@@ -796,6 +832,24 @@ function Editor({
               </button>
             </>
           )}
+          {visitor && !owner && (
+            <button
+              type="button"
+              className="sb-icon sb-reset"
+              aria-label="Reset plant"
+              title="Reset plant and discard changes in this tab"
+              onClick={() =>
+                ask({
+                  title: "Reset plant?",
+                  description:
+                    "Discard all changes and experiments in this tab and return to the plant you opened?",
+                  apply: onReset,
+                })
+              }
+            >
+              <RotateCcw size={17} />
+            </button>
+          )}
           {visitor ? (
             <button
               className="sb-icon"
@@ -827,17 +881,14 @@ function Editor({
             onRestore={onRestore}
           />
         ) : (
-          <GuestControls
-            offline={twin.initial.offline}
-            reset={() =>
-              ask({
-                title: "Reset plant?",
-                description:
-                  "Discard all changes and experiments in this tab and return to the plant you opened?",
-                apply: onReset,
-              })
-            }
-          />
+          twin.initial.offline && (
+            <div className="ft-toolbar" role="status">
+              <span>
+                Published plant unavailable. Showing the built-in example.
+              </span>
+              <button onClick={() => location.reload()}>Retry</button>
+            </div>
+          )
         )
       ) : (
         <div className="lp-strip">
@@ -962,23 +1013,17 @@ function Editor({
       <div className="sb-workspace">
         {!analysis && (
           <>
-            <button
-              className="sb-model-title"
-              aria-label={`Model tools · ${nav[tab]?.[0] ?? "Plant data"}`}
-              aria-expanded={modelMenu}
-              onClick={() => expandModel(!modelMenu)}
-            >
-              {nav[tab]?.[0] ?? "Plant data"} <ChevronDown size={15} />
-            </button>
             {modelMenu && (
               <button
                 className="sb-model-shade"
                 aria-label="Close model tools"
-                onClick={() => expandModel(false)}
+                onClick={closeModelMenu}
               />
             )}
             <nav
               aria-label="Model tools"
+              ref={modelTools}
+              id="sb-model-tools"
               className="sb-model-tools"
               data-expanded={modelMenu}
             >
@@ -990,17 +1035,23 @@ function Editor({
                     title={description}
                     aria-pressed={tab === i}
                     aria-label={i === 3 ? "Equipment editor" : title}
-                    onClick={() => show(i)}
+                    onClick={() => {
+                      if (modelMenu) closeModelMenu();
+                      show(i);
+                    }}
                   >
                     <Icon size={19} aria-hidden="true" />
-                    {title}
+                    <span>
+                      {title}
+                      <small>{description}</small>
+                    </span>
                   </button>
                 );
               })}
             </nav>
           </>
         )}
-        <div className="sb-content">
+        <div className="sb-content" inert={modelMenu}>
           {tab === 0 && (
             <>
               {palette && (

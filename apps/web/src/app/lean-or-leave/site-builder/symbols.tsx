@@ -139,6 +139,8 @@ type SymbolProps = {
   active: boolean;
   ports: boolean;
   underlay?: boolean;
+  compact: boolean;
+  overviewKind?: Kind;
   onChoose: () => void;
 };
 export function AssetSymbol({
@@ -148,6 +150,8 @@ export function AssetSymbol({
   active,
   ports,
   underlay,
+  compact,
+  overviewKind,
   onChoose,
 }: SymbolProps) {
   const { x, y } = project(a, c, view),
@@ -158,7 +162,7 @@ export function AssetSymbol({
     hall = a.kind === "hall",
     wall = a.kind === "wall";
   const [bg, ink, outline] = marker(a, active);
-  const Icon = icons[a.kind] ?? Boxes;
+  const Icon = icons[overviewKind ?? a.kind] ?? Boxes;
   const show = w > 29 && h > 36;
   const slots = a.place ? a.place.occupied + "/" + a.capacity : "";
   const label =
@@ -173,7 +177,17 @@ export function AssetSymbol({
     Math.max(8, h * 0.55),
   );
   const compactName = a.name.split(" · ").at(-1) ?? a.name;
-  const badgeHeight = h < 60 ? 15 : w > 150 ? 23 : 19;
+  const wrap =
+    compactName.includes(" ") && compactName.length * 6 > w - 4 && h >= 30;
+  const parts = wrap
+    ? [
+        compactName.slice(0, compactName.indexOf(" ")),
+        compactName.slice(compactName.indexOf(" ") + 1),
+      ]
+    : [compactName];
+  const titleSpace = Math.max(3, Math.floor((w - 2) / 5.65));
+  const overviewIcon = h > (wrap ? 54 : 38);
+  const badgeHeight = h < 70 ? 18 : 23;
   const title = names[a.kind] + " · " + a.name;
   const sw = active ? 2 : 1.15;
   const handle = active && w > 8 && h > 8;
@@ -187,7 +201,10 @@ export function AssetSymbol({
       aria-label={title}
       aria-pressed={active}
       role="button"
-      tabIndex={0}
+      aria-describedby={compact ? "sb-building-hint" : undefined}
+      tabIndex={
+        x + w > 0 && y + h > 0 && x < view.width && y < view.height ? 0 : -1
+      }
       className="sb-asset"
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -255,7 +272,7 @@ export function AssetSymbol({
               )}
             </>
           )}
-          {w >= 120 && (
+          {!compact && (
             <>
               <rect
                 width={Math.min(w, Math.max(65, a.name.length * 7 + 27))}
@@ -268,51 +285,52 @@ export function AssetSymbol({
                 x="8"
                 y={-badgeHeight / 2 + 3.5}
                 fill="white"
-                fontSize={badgeHeight > 19 ? 12 : 10}
+                fontSize={badgeHeight > 19 ? 12 : 11}
                 fontWeight="650"
               >
-                {a.name.slice(0, Math.floor((w - 10) / 7))}
+                {(a.name.length * 7 > w - 10 ? compactName : a.name).slice(
+                  0,
+                  Math.floor((w - 10) / 7),
+                )}
               </text>
             </>
           )}
-          {w >= 36 && w < 120 && h > 18 && (
+          {compact && w >= 34 && h > 18 && (
             <>
               <rect
                 width={w}
                 height={h}
-                rx={2}
+                rx={3}
                 fill={active ? "#ae3c1b" : "var(--silver)"}
               />
-              {h > 30 && (
-                <Warehouse
+              {overviewIcon && (
+                <Icon
                   x={w / 2 - 7}
-                  y={h / 2 - 14}
+                  y={h / 2 - (wrap ? 21 : 15)}
                   width={14}
                   height={14}
                   stroke="white"
                 />
               )}
-              <text
-                x={w / 2}
-                y={h / 2 + (h > 30 ? 11 : 3)}
-                fontSize={Math.min(
-                  11,
-                  Math.max(8, (w - 4) / (compactName.length * 0.56)),
-                )}
-                {...(compactName.length * 5 > w - 4
-                  ? {
-                      textLength: w - 5,
-                      lengthAdjust: "spacingAndGlyphs" as const,
-                    }
-                  : {})}
-                fontWeight="bold"
-                textAnchor="middle"
-                fill="#fff"
-              >
-                {compactName.length > w / 3.5
-                  ? compactName.slice(0, Math.floor(w / 3.5) - 1) + "…"
-                  : compactName}
-              </text>
+              {parts.map((part, index) => (
+                <text
+                  key={index}
+                  x={w / 2}
+                  y={
+                    h / 2 +
+                    (overviewIcon ? 11 : 4) +
+                    (wrap ? (index ? 6 : -6) : 0)
+                  }
+                  fontSize={w > 90 ? 12 : 11}
+                  fontWeight="650"
+                  textAnchor="middle"
+                  fill="#fff"
+                >
+                  {part.length > titleSpace
+                    ? part.slice(0, titleSpace - 1) + "…"
+                    : part}
+                </text>
+              ))}
             </>
           )}
         </g>

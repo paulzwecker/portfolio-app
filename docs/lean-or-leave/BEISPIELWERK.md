@@ -68,6 +68,8 @@ Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe
 
 **OTIF im Werk** ergibt in der Basis 84 %. Alle Lose eines Auftrags müssen rechtzeitig freigegeben sein, bei Direktverkauf an den Versand übergeben. Die Gesamtmenge muss innerhalb von ±10 % liegen. Die Ankunft beim Kunden bleibt offen. Wartezeiten zählen je Tätigkeit, auch wenn sie sich überschneiden. Zwei Springer verkürzen das Warten hier ohne zusätzliche Gutfläche.
 
+**Einen Termin prüfen.** Unter **Simulate → Results** zeigt „Orders to check“ die vier betroffenen Aufträge. A22 wurde 18 Stunden und 48 Minuten zu spät fertig. Die Zeile öffnet die Aufzeichnung für Los A22-1. Über **Back to results** zurückkehren. Die sieben Balken unter „Freezer“ zeigen die höchste physische Belegung pro Produktionstag. Der erste Höchststand ist farbig markiert. Die Karte öffnet die Bestandsansicht mit den einzelnen Lagerbewegungen.
+
 **OEE-Schätzung** je Linie ergibt sich aus der freigegebenen Bahnlänge je Produkt geteilt durch dessen Rezepttempo. Die Summe dieser Idealzeiten wird durch 8.640 geplante Minuten geteilt. Auf F2 zählen beide Filmseiten mit zusammen 68.000 m und 3.727,3 Idealminuten (43,1 %). Auf T2 zählen 34.000 m einmal je Masterrolle mit 3.277,3 Idealminuten (37,9 %). Die Freigabe dient als Näherung für Qualität. Bei 24/7 steigt der Nenner auf 10.080 Minuten.
 
 ### Dreiwochenversuch
@@ -92,7 +94,7 @@ Das ist ein Belastungstest mit synthetischen Aufträgen. Beide Läufe haben dies
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.
 2. Unter **Schedule** die Anlage **F2** wählen. Oben steht die Sollbelegung, darunter der simulierte Verlauf. Unter **Capacity** die Wechselzeiten vergleichen und über die Anlagenzeile zurück zu den Arbeitsgängen springen. Der erste F2-Start verschiebt sich von Dienstag 10:45 auf Mittwoch 06:00. Die zweite Charge startet auf F2 um 12:34, 22 Minuten nach ihrer Sollzeit.
 3. Unter **Freezer** am Dienstag um 06:00 die Lose aufklappen. Zwei Kisten mit 500 kg insgesamt sind eingelagert, 298 Plätze sind frei. Die Outtime pausiert. Am Montag um 14:00 ist der erste Platz bereits reserviert, die erste Kiste aber noch unterwegs. Für den Engpasstest 300 Plätze als **Opening stock** eintragen und **Apply storage** drücken. Beide Lose melden fehlenden Platz. Anschließend den Anfangsbestand auf 0 zurücksetzen.
-4. Unter **Schedule** bei F2 den ersten Vorgang wählen. **Move → Order on F2**, **Week → 3**, Mittwoch 06:00 und **Set start** wählen. Über **View → Week 2** in **Freezer** die 500 kg prüfen. Der Liefertermin bleibt in Woche 1. **Leave experiment** führt zum ursprünglichen Auftragsbuch zurück.
+4. Unter **Schedule** ist F2 im Versuch schon ausgewählt. **Move → Order on F2**, **Week → 3** und Mittwoch 06:00 einstellen. In der Vorschau die zwölf Vorgänge und den ersten Start prüfen, dann **Set start** wählen. Über **View → Week 2** in **Freezer** die 500 kg prüfen. Der Liefertermin bleibt in Woche 1. **Leave experiment** führt zum ursprünglichen Auftragsbuch zurück.
 
 | Ergebnis im Beispiel                                | Direkte Folge | F2 am Mittwoch | F2 am Mittwoch in Woche 3 |
 | --------------------------------------------------- | ------------: | -------------: | ------------------------: |

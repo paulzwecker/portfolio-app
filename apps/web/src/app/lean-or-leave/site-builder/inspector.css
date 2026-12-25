@@ -376,3 +376,30 @@
 .sbi-destinations svg {
   flex-shrink: 0;
 }
+
+.sbi-pane .sbi-destinations button {
+  min-height: 40px;
+  font-size: 13px;
+}
+.sbi-pane .sbi-destinations > button {
+  color: var(--paper);
+  background: var(--ink);
+  justify-content: space-between;
+  padding-inline: 13px;
+}
+.sbi-pane .sbi-destinations > button:hover {
+  background: var(--action);
+}
+.sbi-pane .sbi-destinations .sbi-row button {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.sbi-pane .sbi-destinations .sbi-row button:hover {
+  color: var(--action);
+  background: var(--soft);
+}
+.sbi-pane .sbi-destinations .sbi-field {
+  gap: 7px;
+  font-size: 13px;
+}

@@ -37,6 +37,15 @@ type Props = {
   cold: () => void;
 };
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
 const two = (n: number) => String(n).padStart(2, "0");
 const label = (o: Operation) => o.lotId + " · " + o.step + " · " + o.label;
 const stamp = (t?: number) => (t === undefined ? "Pending" : clock(t));
@@ -157,6 +166,11 @@ export function Schedule({
     <section className="pp-card pp-schedule" aria-label="Machine schedule">
       <div className="pp-heading">
         <h3>Week {week} · Machine schedule</h3>
+        {day >= 0 && (
+          <button className="pp-link" onClick={() => zoom(-1)}>
+            ← Full week
+          </button>
+        )}
         <div className="pp-tools">
           <select
             aria-label="Schedule machine"
@@ -183,7 +197,8 @@ export function Schedule({
               .filter((o) => o.routeId)
               .map((o) => (
                 <option key={o.id} value={o.id}>
-                  Week 1 · {o.id}
+                  {report.plans.length > 1 ? "W1 · " : ""}
+                  {o.id}
                 </option>
               ))}
           </select>
@@ -229,7 +244,11 @@ export function Schedule({
             {point.label && " · " + point.label}
           </span>
         )}
-        <span>Each day starts at 06:00</span>
+        <span>
+          {day < 0
+            ? "Select a day to zoom in · 06:00 start"
+            : weekdays[day] + " 06:00 – " + weekdays[(day + 1) % 7] + " 06:00"}
+        </span>
       </div>
       <div
         className="pp-scroll"
@@ -239,6 +258,7 @@ export function Schedule({
       >
         <div
           className="pp-gantt"
+          data-week={day < 0}
           style={{ "--columns": day < 0 ? 7 : 6 } as React.CSSProperties}
         >
           <div className="pp-gantt-row pp-axis">
@@ -247,14 +267,28 @@ export function Schedule({
               {(day < 0
                 ? days
                 : ["06:00", "10:00", "14:00", "18:00", "22:00", "02:00"]
-              ).map((d) => (
-                <span key={d}>{d}</span>
-              ))}
+              ).map((d, i) =>
+                day < 0 ? (
+                  <button
+                    key={d}
+                    aria-label={"Zoom to " + weekdays[i]}
+                    onClick={() => zoom(i)}
+                  >
+                    {d}
+                  </button>
+                ) : (
+                  <span key={d}>{d}</span>
+                ),
+              )}
             </div>
           </div>
           {active.map(({ asset: a, operations, utilization }) => (
             <div className="pp-gantt-row" key={a.id}>
-              <button title={a.name} onClick={() => choose(asset ? "" : a.id)}>
+              <button
+                title={asset ? "Show all machines" : "Focus on " + a.name}
+                aria-pressed={!!asset}
+                onClick={() => choose(asset ? "" : a.id)}
+              >
                 <b>{a.name}</b>
                 <small>
                   {utilization === undefined
@@ -323,13 +357,20 @@ export function Schedule({
                                   : "")
                               }
                               data-move={movable}
+                              tabIndex={isSelected && i === 0 ? 0 : -1}
+                              aria-pressed={isSelected}
                               style={{
                                 left: width(s.start + lead - from),
                                 width: width(s.end - s.start),
                               }}
                               onClick={() => pick(op.id)}
                               onPointerDown={(e) => {
-                                if (!movable || e.button !== 0) return;
+                                if (
+                                  !movable ||
+                                  e.button !== 0 ||
+                                  e.pointerType === "touch"
+                                )
+                                  return;
                                 const el = e.currentTarget;
                                 el.setPointerCapture(e.pointerId);
                                 dragTo({
@@ -399,6 +440,8 @@ export function Schedule({
                                     : "pp-setup")
                               }
                               key={"a" + i}
+                              aria-pressed={isSelected}
+                              tabIndex={-1}
                               title={
                                 (s.stopIndex !== undefined
                                   ? "Defect cut · "
@@ -434,9 +477,20 @@ export function Schedule({
         </div>
       </div>
       <p className="pp-caption" aria-live="polite">
-        {drag
-          ? "Target · " + stamp(drag.at)
-          : "Select a bar or choose an operation below. Drag the upper bar to shift a target in 15-minute steps. Dashed bars are estimates."}
+        {drag ? (
+          "Target · " + stamp(drag.at)
+        ) : (
+          <>
+            Select a bar or choose an operation below.{" "}
+            {!plan.frozen && (
+              <span className="pp-mouse">
+                Drag a target in 15-minute steps.{" "}
+              </span>
+            )}
+            {options.some((o) => o.estimated && !o.booked) &&
+              "Dashed bars are estimates."}
+          </>
+        )}
       </p>
       {point && !sameLot.length && (
         <div className="pp-note">
@@ -533,7 +587,7 @@ export function Schedule({
               </b>
             </div>
             <div>
-              <small>Run time / CO/C</small>
+              <small>Run time / Changeover</small>
               <b>
                 {selected.actualStart === undefined
                   ? "–"
@@ -568,6 +622,7 @@ export function Schedule({
               <EditStart
                 key={selected.id + "-" + selected.plannedStart}
                 op={selected}
+                operations={report.operations}
                 edit={edit}
               />
             ) : (
@@ -579,10 +634,20 @@ export function Schedule({
             ))}
         </div>
       ) : (
-        <p className="pp-caption">
-          No operations in this selection. Change the order, machine or time
-          range.
-        </p>
+        <div className="pp-empty">
+          <span>No operations match this selection in week {week}.</span>
+          {(asset || order || day >= 0) && (
+            <button
+              className="pp-link"
+              onClick={() => {
+                setFilter({ day: -1, order: "" });
+                choose("");
+              }}
+            >
+              Show all operations
+            </button>
+          )}
+        </div>
       )}
       {!!conflicts.length && (
         <details className="pp-conflicts">
@@ -607,7 +672,15 @@ export function Schedule({
   );
 }
 
-function EditStart({ op, edit }: { op: Operation; edit: Edit }) {
+function EditStart({
+  op,
+  operations,
+  edit,
+}: {
+  op: Operation;
+  operations: Operation[];
+  edit: Edit;
+}) {
   const offset = (op.plannedStart % WEEK) + 360;
   const [week, choose] = useState(1 + Math.floor(op.plannedStart / WEEK));
   const [day, setDay] = useState(Math.floor(offset / 1440));
@@ -615,6 +688,17 @@ function EditStart({ op, edit }: { op: Operation; edit: Edit }) {
     two(Math.floor(offset / 60) % 24) + ":" + two(offset % 60),
   );
   const [scope, group] = useState<MoveScope>("operation");
+  const groupSize =
+    scope === "operation"
+      ? 1
+      : operations.filter(
+          (o) =>
+            o.editable &&
+            o.week === 1 &&
+            o.assetId === op.assetId &&
+            o.orderId === op.orderId &&
+            (scope === "order" || o.batch === op.batch),
+        ).length;
   const [hours, minutes] = time.split(":").map(Number);
   const at = day * 1440 + hours * 60 + minutes - 360;
   const valid = Number.isInteger(at) && at >= 0 && at < WEEK;
@@ -633,7 +717,7 @@ function EditStart({ op, edit }: { op: Operation; edit: Edit }) {
           value={scope}
           onChange={(e) => group(e.target.value as MoveScope)}
         >
-          <option value="operation">One operation</option>
+          <option value="operation">Operation</option>
           <option value="lot">Lot on {op.assetId}</option>
           <option value="order">Order on {op.assetId}</option>
         </select>
@@ -667,7 +751,7 @@ function EditStart({ op, edit }: { op: Operation; edit: Edit }) {
         </select>
       </label>
       <label>
-        Earliest start
+        {scope === "operation" ? "Earliest start" : "First start"}
         <input
           aria-label="Earliest start"
           type="time"
@@ -694,12 +778,21 @@ function EditStart({ op, edit }: { op: Operation; edit: Edit }) {
           Choose a time from Monday 06:00 through the following Monday 05:59.
         </span>
       )}
-      {scope !== "operation" && (
-        <span className="pp-caption">
-          The first operation in this group takes the selected time. The rest
-          follow in sequence on the same machine.
-        </span>
-      )}
+      {valid &&
+        (scope !== "operation" ||
+          (week - 1) * WEEK + at !== op.plannedStart) && (
+          <span className="pp-caption pp-preview" role="status">
+            {scope === "order"
+              ? "Order " + op.orderId
+              : scope === "lot"
+                ? "Lot " + op.lotId
+                : op.step}{" "}
+            · {groupSize} {groupSize === 1 ? "operation" : "operations"} on{" "}
+            {op.assetId} · {groupSize > 1 ? "First start" : "Target"}{" "}
+            <b>{clock((week - 1) * WEEK + at)}</b>
+            {groupSize > 1 && ". Remaining operations follow in sequence."}
+          </span>
+        )}
     </form>
   );
 }

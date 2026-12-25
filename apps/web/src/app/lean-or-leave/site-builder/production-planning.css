@@ -291,7 +291,6 @@
 }
 .pp-block[data-move="true"] {
   cursor: grab;
-  touch-action: none;
 }
 .pp-block[data-move="true"]:active {
   cursor: grabbing;
@@ -698,5 +697,239 @@
   }
   .pp .pp-toolbar select {
     max-width: calc(100% - 65px);
+  }
+}
+
+.pp .pp-short {
+  display: none;
+}
+.pp .pp-confirm {
+  color: var(--ink);
+  border-left: 3px solid var(--actual);
+  padding-left: 10px;
+  margin: 8px 0;
+  font-weight: 600;
+}
+.pp .pp-load-summary,
+.pp .pp-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.pp .pp-shortage {
+  color: var(--signal);
+  font-weight: 650;
+}
+.pp .pp-related > .pp-tools {
+  gap: 16px;
+}
+.pp .pp-related .pp-link {
+  min-height: 40px;
+}
+.pp .pp-preview b {
+  color: var(--ink);
+}
+.pp .pp-scroll,
+.pp .pp-matrix,
+.pp .pp-schedule {
+  font-variant-numeric: tabular-nums;
+}
+.pp .pp-axis > div > button {
+  text-align: center;
+  padding: 0;
+  border-right: 1px solid var(--line);
+  font-weight: 650;
+  color: var(--action);
+}
+.pp .pp-axis > div > button:is(:hover, :focus-visible) {
+  background: var(--soft);
+  text-decoration: underline;
+}
+.pp .pp-axis > div > button:focus-visible {
+  outline-offset: -3px;
+}
+@media (pointer: coarse) {
+  .pp .pp-mouse {
+    display: none;
+  }
+}
+@container (min-width:1100px) {
+  .pp .pp-head {
+    float: right;
+    border: 0;
+    padding: 0;
+    margin: 0 0 0 18px;
+  }
+  .pp .pp-head + .pp-toolbar {
+    justify-content: start;
+    gap: 14px;
+  }
+  .pp .pp-toolbar + * {
+    clear: both;
+  }
+}
+@container (max-width:740px) {
+  .pp .pp-head {
+    padding: 0;
+    border: none;
+    margin-bottom: 8px;
+  }
+  .pp .pp-head .pp-tools {
+    width: 100%;
+    display: flex;
+    gap: 6px;
+  }
+  .pp .pp-head .pp-button {
+    padding-inline: 7px;
+    min-height: 40px;
+    flex: auto;
+  }
+  .pp .pp-head svg,
+  .pp .pp-wide {
+    display: none;
+  }
+  .pp .pp-short {
+    display: inline;
+  }
+  .pp:is([data-view="schedule"], [data-view="capacity"])
+    .pp-toolbar
+    .pp-tools:first-child:has(label:nth-child(2)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+    gap: 6px;
+    width: 100%;
+  }
+  .pp[data-view="schedule"]
+    .pp-toolbar
+    .pp-tools:first-child:has(label:nth-child(3)) {
+    grid-template-columns: 1fr 1.65fr 1fr;
+  }
+  .pp:is([data-view="schedule"], [data-view="capacity"])
+    .pp-toolbar
+    .pp-tools:first-child:has(label:nth-child(2))
+    label {
+    display: grid;
+    gap: 3px;
+  }
+  .pp:is([data-view="schedule"], [data-view="capacity"])
+    .pp-toolbar
+    .pp-tools:first-child:has(label:nth-child(2))
+    select {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding-inline: 4px;
+  }
+  .pp .pp-schedule {
+    padding: 12px;
+  }
+  .pp .pp-schedule > .pp-heading .pp-tools {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: 1.15fr 1fr 1fr;
+    width: 100%;
+  }
+  .pp .pp-schedule > .pp-heading .pp-tools select {
+    width: 100%;
+    max-width: 100%;
+    grid-column: auto;
+    padding-inline: 4px;
+    min-height: 40px;
+  }
+  .pp .pp-schedule .pp-legend {
+    gap: 5px 10px;
+    margin: 9px 0;
+  }
+  .pp .pp-schedule .pp-legend span {
+    gap: 4px;
+  }
+  .pp .pp-schedule .pp-legend i {
+    width: 10px;
+  }
+  .pp .pp-gantt[data-week="true"] {
+    min-width: 0;
+  }
+  .pp .pp-gantt-row {
+    grid-template-columns: 82px minmax(0, 1fr);
+  }
+  .pp .pp-gantt-row > button {
+    padding-inline: 4px;
+  }
+  .pp .pp-gantt-row > button small {
+    font-size: 11px;
+  }
+  .pp .pp-axis {
+    height: 38px;
+  }
+  .pp .pp-axis > span {
+    padding: 10px 6px;
+  }
+  .pp .pp-axis > div > span {
+    padding: 10px 6px;
+  }
+  .pp .pp-schedule .pp-edit {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px;
+  }
+  .pp .pp-schedule .pp-edit :is(select, input, button) {
+    min-height: 40px;
+    width: 100%;
+  }
+  .pp .pp-schedule .pp-edit label:first-child {
+    grid-column: auto;
+  }
+  .pp .pp-schedule .pp-edit button.pp-link {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .pp .pp-schedule .pp-edit button.pp-cta {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .pp .pp-machine [data-label]::before {
+    font-size: 12px;
+  }
+  .pp .pp-machine[data-idle="true"] span[data-label]:nth-child(n + 5) {
+    display: none;
+  }
+  .pp .pp-machine {
+    font-size: 13px;
+  }
+}
+@container (max-width:360px) {
+  .pp .pp-schedule > .pp-heading .pp-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pp .pp-schedule > .pp-heading .pp-tools select:first-child {
+    grid-column: 1 / -1;
+  }
+  .pp[data-view="schedule"]
+    .pp-toolbar
+    .pp-tools:first-child:has(label:nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pp[data-view="schedule"]
+    .pp-toolbar
+    .pp-tools:first-child:has(label:nth-child(3))
+    label:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .pp .pp-schedule {
+    padding: 10px;
+  }
+  .pp .pp-head .pp-button {
+    padding-inline: 6px;
+  }
+  .pp .pp-gantt-row {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .pp .pp-axis > div > button {
+    font-size: 11px;
   }
 }

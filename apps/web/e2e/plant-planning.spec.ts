@@ -32,7 +32,7 @@ async function compare(
 
 async function filmTrial(page: Page) {
   await button(page, "Try M2 → F2").click();
-  await select(page, "Schedule machine").selectOption("F2");
+  await expect(select(page, "Schedule machine")).toHaveValue("F2");
   await expect(
     select(page, "Schedule operation").locator("option"),
   ).toHaveCount(12);
@@ -131,9 +131,15 @@ test("move all F2 starts to week 3 and carry both frozen lots through week 2", a
   await filmTrial(page);
   await select(page, "Move scope").selectOption("order");
   await select(page, "Target week").selectOption("3");
+  await expect(page.locator(".pp-preview")).toContainText(
+    "12 operations on F2 · First start W3 Wed 06:00",
+  );
   const worker = page.waitForEvent("worker");
   await button(page, "Set start").click();
   await worker;
+  await expect(page.locator(".pp-confirm")).toContainText(
+    "Order A01 on F2 · First target W3 Wed 06:00",
+  );
   await expect(select(page, "Planning horizon")).toHaveValue("3");
   await expect(select(page, "Visible week")).toHaveValue("3");
   await expect(
@@ -169,7 +175,8 @@ test("drag a film bar into a conflict, restore one target and clear the rest", a
   page,
 }) => {
   await filmTrial(page);
-  await select(page, "Schedule zoom").selectOption("2");
+  await button(page, "Zoom to Wednesday").click();
+  await expect(select(page, "Schedule zoom")).toHaveValue("2");
   const bar = page.getByRole("button", {
     name: /^Target F2 · A01-1 · O1 · .*Wed 06:00/,
   });
