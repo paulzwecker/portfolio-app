@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Site } from "./model";
 import type { Scenario } from "./project-model";
-import { procurementPlan } from "./procurement-plan";
+import { planningSeries } from "./production-plan";
+import { procurementPlan, plannedPurchases } from "./procurement-plan";
 import "./procurement.css";
 
 const format = (n: number) =>
@@ -23,7 +24,40 @@ export function Procurement({
   study?: Scenario;
   expanded?: boolean;
 }) {
-  const plan = useMemo(() => procurementPlan(site, study?.plan), [site, study]);
+  const input = study?.plan;
+  const options = study?.options;
+  const weeks = study?.period?.weeks ?? 1;
+  const demand = study?.period?.demand;
+  const plan = useMemo(() => {
+    if (!input || !options || weeks === 1)
+      return procurementPlan(site, input, options);
+    const plans = planningSeries({
+      site,
+      plan: input,
+      options,
+      weeks,
+      repeat: demand === "repeat",
+      backlog: demand === "pool",
+    });
+    return plannedPurchases(site, plans, options);
+  }, [site, input, options, weeks, demand]);
+  const delay = options?.receiptDelayHours ?? 0;
+  const [filter, select] = useState("");
+  const [page, go] = useState(0);
+  const materials = new Map(
+    plan.lines.map((l) => [l.material.id, l.material.name]),
+  );
+  const size = 100;
+  const selected =
+    plan.lines.length > size && materials.has(filter) ? filter : "";
+  const lines = selected
+    ? plan.lines.filter((l) => l.material.id === selected)
+    : plan.lines;
+  const current = Math.min(
+    page,
+    Math.max(0, Math.ceil(lines.length / size) - 1),
+  );
+  const start = current * size;
   const deliveries = plan.lines.filter((row) => row.containers > 0);
   return (
     <details className="sb-receipts" open={expanded}>
@@ -39,21 +73,59 @@ export function Procurement({
         </span>
       </summary>
       <p>
-        Day 0 starts Monday at 06:00. Materials are due at order release. The
+        Day 0 starts Monday at 06:00. Demand follows the consuming start.
+        Unscheduled work uses order release, pull slitting follows tape. The
         plan uses full slots at single-material locations first, then orders
         whole containers for the shortfall. Surplus carries forward.
       </p>
       <p>
-        {plan.orders} orders from the {study ? "current" : "suggested"}{" "}
-        production week. Shared slots and trial receipts are excluded. This
-        forecast does not place orders or book lab time.
+        {plan.orders} production orders · {study?.period?.weeks ?? 1} week
+        horizon. Only purchases need a receipt. The simulation waits for missing
+        inputs.
+        {delay > 0 && " Inbound delay · " + delay + " h."} No orders are sent.
       </p>
       {plan.issues.length > 0 && (
         <p role="alert">Excluded from this plan · {plan.issues.join(" · ")}</p>
       )}
+      {plan.lines.length > size && (
+        <div className="sb-receipt-pages">
+          <select
+            aria-label="Filter planned deliveries by material"
+            value={selected}
+            onChange={(e) => {
+              select(e.target.value);
+              go(0);
+            }}
+          >
+            <option value="">All materials</option>
+            {[...materials].map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span>
+            {start + 1}–{Math.min(start + size, lines.length)} of {lines.length}
+          </span>
+          {lines.length > size && (
+            <>
+              <button disabled={!current} onClick={() => go(current - 1)}>
+                Previous
+              </button>
+              <button
+                disabled={start + size >= lines.length}
+                onClick={() => go(current + 1)}
+              >
+                Next
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {plan.lines.length > 0 && (
         <div
           className="sb-receipt-list"
+          key={selected + "-" + current}
           tabIndex={0}
           role="region"
           aria-label="Planned deliveries"
@@ -75,10 +147,15 @@ export function Procurement({
               </tr>
             </thead>
             <tbody>
-              {plan.lines.map((r) => (
+              {lines.slice(start, start + size).map((r) => (
                 <tr key={JSON.stringify([r.need, r.material.id])}>
                   <th scope="row">{r.material.name}</th>
-                  <td>{r.containers ? day(r.arrival) : "In stock"}</td>
+                  <td>
+                    {r.containers ? day(r.arrival) : "Covered"}
+                    {r.containers > 0 && delay > 0 && (
+                      <small> → {day(r.arrival + 60 * delay)}</small>
+                    )}
+                  </td>
                   <td>{day(r.need)}</td>
                   <td>
                     {format(r.quantity)} {r.material.unit}

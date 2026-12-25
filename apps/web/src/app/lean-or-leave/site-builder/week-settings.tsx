@@ -9,9 +9,16 @@ import {
 import { Field, Group } from "./fields";
 import { isMachine, type Site } from "./model";
 import { WEEK, type WeekOptions } from "./week-model";
-import { acceptsOutage } from "./flow-settings";
+import {
+  acceptsOutage,
+  defaultDefectMinutes,
+  defaultPickupEarlyHours,
+  defaultPickupHour,
+  maxPickupEarlyHours,
+  maxReceiptDelayHours,
+  slitterDelay,
+} from "./flow-settings";
 import { Moment } from "./week-moment";
-import { DEFECT_MINUTES } from "./week-calendar";
 import { HANDLING_MINUTES } from "./week-logistics";
 import { weekRoutes } from "./week-routes";
 import "./week-settings.css";
@@ -250,7 +257,7 @@ export function FlowSettings(
         toggle={props.toggle}
       >
         <div className="wsetting-section">
-          <strong>Buffers and pickup</strong>
+          <strong>Buffers, slitter and pickup</strong>
           <BufferSettings {...props} />
         </div>
         <div className="wsetting-section">
@@ -270,6 +277,19 @@ function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
   return (
     <>
+      <Field
+        label="Inbound delay"
+        integer
+        unit="h"
+        min={0}
+        max={maxReceiptDelayHours}
+        value={o.receiptDelayHours ?? 0}
+        save={(receiptDelayHours) => set({ receiptDelayHours })}
+      />
+      <p>
+        Delays purchased materials after their planned receipt. Only shortages
+        need a delivery. Opening stock is available immediately.
+      </p>
       <label className="wsetting-toggle">
         Shared vehicles and drivers
         <input
@@ -361,7 +381,25 @@ function BufferSettings({ options: o, onChange }: Omit<Props, "site">) {
         value={o.slitterStops ?? 0}
         save={(slitterStops) => set({ slitterStops })}
       />
-      <p>Each defect cut stops the slitter for {DEFECT_MINUTES} minutes.</p>
+      {o.slitterStops ? (
+        <>
+          <Field
+            label="Defect cut duration"
+            unit="min"
+            integer
+            min={1}
+            max={1440}
+            value={o.defectMinutes ?? defaultDefectMinutes}
+            save={(defectMinutes) => set({ defectMinutes })}
+          />
+          <p>
+            Cuts add {slitterDelay(o)} min per master roll, spread evenly across
+            production.
+          </p>
+        </>
+      ) : (
+        <p>Set a stop count to include defect cuts during slitting.</p>
+      )}
       <Field
         label="Pickup interval"
         unit="h"
@@ -371,11 +409,41 @@ function BufferSettings({ options: o, onChange }: Omit<Props, "site">) {
         value={o.pickupHours ?? 0}
         save={(pickupHours) => set({ pickupHours })}
       />
-      <p>
-        {o.pickupHours
-          ? "Slots start Monday at 06:00 and follow the logistics calendar. Finished goods wait for an available pickup no earlier than 24 hours before the due date."
-          : "Zero means immediate handover. Set a truck interval to hold finished goods until pickup."}
-      </p>
+      {o.pickupHours ? (
+        <>
+          <label className="sbi-field">
+            Monday pickup time
+            <select
+              aria-label="Monday pickup time"
+              value={o.pickupHour ?? defaultPickupHour}
+              onChange={(e) => set({ pickupHour: Number(e.target.value) })}
+            >
+              {Array.from({ length: 24 }, (_, hour) => (
+                <option key={hour} value={hour}>
+                  {String(hour).padStart(2, "0")}:00
+                </option>
+              ))}
+            </select>
+          </label>
+          <Field
+            label="Maximum early pickup"
+            unit="h"
+            integer
+            min={0}
+            max={maxPickupEarlyHours}
+            value={o.pickupEarlyHours ?? defaultPickupEarlyHours}
+            save={(pickupEarlyHours) => set({ pickupEarlyHours })}
+          />
+          <p>
+            Trucks follow the interval from Monday and skip closed slots.
+            {o.pickupEarlyHours === 0
+              ? " Pickup is allowed from the due time."
+              : " The early window is measured back from the customer deadline."}
+          </p>
+        </>
+      ) : (
+        <p>Zero means immediate handover. Set an interval to plan pickups.</p>
+      )}
     </>
   );
 }

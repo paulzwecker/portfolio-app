@@ -61,7 +61,7 @@ test("the initial plant and the staggered campaign each compare against their ac
   await expect(metric("OTIF")).toHaveText(["84 %", "84 %", "0 pp"]);
   await button("Set as baseline").click();
   await button("Plan").click();
-  await button("Three-week campaign").click();
+  await button("Load example schedule").click();
   await button("Simulate").click();
   await button("Compare").click();
   await expect(button("Plan · 3 weeks")).toHaveAttribute(
@@ -120,7 +120,7 @@ test("returning from a custom edit keeps the chosen horizon and contrasts gains 
       .last(),
   ).toHaveAttribute("data-effect", "higher");
   await button("Plan").click();
-  await button("Three-week campaign").click();
+  await button("Load example schedule").click();
   await button("Compare").click();
   await button("Week 1").click();
   await button("Custom experiment").click();

@@ -54,7 +54,7 @@ test("preserve week four, repeated demand and an S2 stop across model, simulatio
   page,
 }) => {
   await page.goto(plant + "#planning");
-  await button(page, "Three-week campaign").click();
+  await button(page, "Load example schedule").click();
   await page.getByLabel("Planning horizon").selectOption("6");
   await page.getByLabel("Follow-up demand").selectOption("repeat");
   await page.getByLabel("Visible week").selectOption("4");
@@ -143,7 +143,7 @@ test("apply model changes to a trial explicitly and warn guests before reloading
   page,
 }) => {
   await page.goto(plant + "#planning");
-  await button(page, "Three-week campaign").click();
+  await button(page, "Load example schedule").click();
   await expect(
     page.getByRole("region", { name: "Physical freezer stock" }),
   ).toBeVisible();
@@ -226,7 +226,7 @@ test("clearly distinguish opening stock and booked orders from the delivery cuto
   page,
 }) => {
   await page.goto(plant + "#planning");
-  await button(page, "Three-week campaign").click();
+  await button(page, "Load example schedule").click();
   await button(page, "Compare").click();
   await button(page, "Week 1").click();
   const card = page.getByRole("group", { name: "Change versus baseline" });

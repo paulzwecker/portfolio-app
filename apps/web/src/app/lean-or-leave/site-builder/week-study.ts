@@ -1,3 +1,5 @@
+import { validPlanningRules } from "./planning-rules";
+import type { Period } from "./planning-session";
 import { isMachine, type Site } from "./model";
 import {
   flowKeys,
@@ -18,7 +20,12 @@ import { planningRoutes } from "./week-defaults";
 import { processIssues } from "./week-process";
 import { bookingIssues, freezerOpening, validBookings } from "./week-bookings";
 
-export type WeekStudy = { site: Site; plan: WeekPlan; options: WeekOptions };
+export type WeekStudy = {
+  period?: Period;
+  site: Site;
+  plan: WeekPlan;
+  options: WeekOptions;
+};
 export const MAX_STUDY_BYTES = 2_000_000;
 const format = { kind: "lean-or-leave-week", schema: 4, engine: 4 } as const;
 
@@ -121,8 +128,9 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
     !shape(
       p,
       ["campaign", "orders"],
-      ["frozen", "campaigns", "seed", "commitments"],
+      ["frozen", "campaigns", "seed", "commitments", "rules"],
     ) ||
+    (p.rules !== undefined && !validPlanningRules(p.rules)) ||
     !integer(p.campaign, 1, 8) ||
     (p.frozen !== undefined && typeof p.frozen !== "boolean") ||
     (p.seed !== undefined && !integer(p.seed, 1, 1_000_000)) ||
@@ -260,6 +268,12 @@ export function planningIssue(
   options: WeekOptions,
   routes = planningRoutes(site).routes,
 ) {
+  if (
+    Object.keys(plan.rules?.overrides ?? {}).some(
+      (id) => !site.products.some((p) => p.id === id),
+    )
+  )
+    return "A planning rule references a missing product.";
   const issue = flowSettingsIssue(site, options);
   if (issue) return issue;
   for (const asset of site.assets)
@@ -278,6 +292,23 @@ export function planningIssue(
   }
 }
 
+export function validPeriod(value: unknown): value is Period {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const { weeks, week, demand } = value as Period;
+  return (
+    Object.keys(value).length === 3 &&
+    Number.isInteger(weeks) &&
+    weeks >= 1 &&
+    weeks <= 52 &&
+    Number.isInteger(week) &&
+    week >= 1 &&
+    week <= weeks &&
+    (demand === "carry" ||
+      demand === "pool" ||
+      (demand === "repeat" && weeks >= 3))
+  );
+}
+
 export function parseStudy(text: string): WeekStudy {
   if (
     text.length > MAX_STUDY_BYTES ||
@@ -291,7 +322,12 @@ export function parseStudy(text: string): WeekStudy {
     throw new Error("The production week file does not contain valid JSON.");
   }
   if (
-    !shape(data, ["kind", "schema", "engine", "site", "plan", "options"]) ||
+    !shape(
+      data,
+      ["kind", "schema", "engine", "site", "plan", "options"],
+      ["period"],
+    ) ||
+    (data.period !== undefined && !validPeriod(data.period)) ||
     data.kind !== format.kind ||
     data.schema !== format.schema ||
     data.engine !== format.engine
@@ -325,14 +361,25 @@ export function parseStudy(text: string): WeekStudy {
   if (issue) throw new Error("Check the weekly process. " + issue);
   const conflict = planningIssue(site, data.plan, data.options, routes);
   if (conflict) throw new Error("Check the weekly plan. " + conflict);
-  return { site, plan: data.plan, options: data.options };
+  return {
+    site,
+    plan: data.plan,
+    options: data.options,
+    ...(data.period ? { period: data.period } : {}),
+  };
 }
 
 // Write only reproducible inputs. Validate the same representation on both paths.
-export function serializeStudy({ site, plan, options }: WeekStudy): string {
+export function serializeStudy({
+  site,
+  plan,
+  options,
+  period,
+}: WeekStudy): string {
   const json = JSON.stringify({
     ...format,
     site: withCodes(site),
+    period,
     plan,
     options,
   });

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { RuleBuffer } from "./planning-rules-panel";
 import { MapPanel } from "./map-panel";
 import { ArrowRight, Clock3, Snowflake } from "lucide-react";
 import { clock, duration } from "./batch-engine";
@@ -145,6 +146,17 @@ export function Schedule({
         options[0]));
   const currentLot =
     selected && report.run.lots.find((l) => l.id === selected.lotId);
+  const rule =
+    selected?.booked && plan.rules
+      ? report.targets.find(
+          (t) =>
+            t.week === selected.week &&
+            t.orderId === selected.orderId &&
+            t.batch === selected.batch &&
+            t.step === selected.step &&
+            t.assetId === selected.assetId,
+        )
+      : undefined;
   const marked =
     point && !selection && selected && sameLot.includes(selected)
       ? point
@@ -627,11 +639,17 @@ export function Schedule({
           <div className="pp-facts">
             <div>
               <small>
-                {selected.booked
-                  ? "Planned"
-                  : selected.estimated
-                    ? "Recipe estimate"
-                    : "Direct sequence"}
+                {rule
+                  ? {
+                      manual: "Manual start",
+                      product: "Product exception",
+                      plant: "Plant rule",
+                    }[rule.source]
+                  : selected.booked
+                    ? "Planned"
+                    : selected.estimated
+                      ? "Recipe estimate"
+                      : "Direct sequence"}
               </small>
               <b>
                 {clock(selected.plannedStart)} – {clock(selected.plannedEnd)}
@@ -658,6 +676,7 @@ export function Schedule({
               </b>
             </div>
           </div>
+          {rule && currentLot && <RuleBuffer target={rule} lot={currentLot} />}
           {!!stops.length && (
             <p className="pp-caption">
               {new Set(stops.map((e) => e.stopIndex)).size} defect stops ·{" "}
@@ -685,6 +704,10 @@ export function Schedule({
               <EditStart
                 key={selected.id + "-" + selected.plannedStart}
                 op={selected}
+                rules={!!plan.rules}
+                manual={
+                  selected.booked && (!plan.rules || rule?.source === "manual")
+                }
                 operations={report.operations}
                 edit={edit}
               />
@@ -808,10 +831,14 @@ function OperationPicker({
 
 function EditStart({
   op,
+  rules,
+  manual,
   operations,
   edit,
 }: {
   op: Operation;
+  rules: boolean;
+  manual: boolean;
   operations: Operation[];
   edit: Edit;
 }) {
@@ -901,13 +928,13 @@ function EditStart({
         <Clock3 size={14} />
         Set start
       </button>
-      {(op.booked || scope !== "operation") && (
+      {(manual || scope !== "operation") && (
         <button
           type="button"
           className="pp-link"
           onClick={() => edit(op, undefined, scope)}
         >
-          Restore direct
+          {rules ? "Clear manual start" : "Restore direct"}
         </button>
       )}
       {!valid && (

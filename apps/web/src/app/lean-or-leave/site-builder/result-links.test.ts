@@ -1,7 +1,8 @@
+import { staggeredTrial } from "./legacy-schedule.fixture";
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { stockHistory } from "./buffer-history";
-import { planningReport, staggeredTrial } from "./production-plan";
+import { planningReport } from "./production-plan";
 import { dailyPeaks, ordersToCheck } from "./result-links";
 import { planningRoutes } from "./week-defaults";
 import { simulateWeek } from "./week-engine";

@@ -174,7 +174,7 @@ test("a refreshed trial protects a changed horizon on leaving and starting anoth
 }) => {
   const click = (name: string) => button(page, name).click();
   await click("Plan");
-  await click("Three-week campaign");
+  await click("Load example schedule");
   const period = page.getByLabel("Planning horizon");
   await period.selectOption("6");
   await openModel(page, "People");

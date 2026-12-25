@@ -1,4 +1,9 @@
-import { planningSeries, type PlanningHorizon } from "./production-plan";
+import { repeatedPlan } from "./repeated-plan";
+import {
+  customerSeries,
+  releaseBacklog,
+  type PlanningHorizon,
+} from "./production-plan";
 import { bookingIssues, pruneBookings } from "./week-bookings";
 import { planningRoutes } from "./week-defaults";
 import { simulatePeriod } from "./week-engine";
@@ -160,7 +165,9 @@ export function compareHorizon(
   const { weeks } = horizon;
   if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52)
     throw Error("Choose a period between one and 52 weeks.");
-  const plans = planningSeries({ ...baseline, ...horizon });
+  const demand = customerSeries({ ...baseline, ...horizon });
+  const backlog = horizon.backlog && !horizon.repeat;
+  const plans = backlog ? releaseBacklog(baseline.site, demand) : demand;
   if (plans.length !== weeks)
     throw Error("The order backlog does not cover this period.");
   const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
@@ -171,17 +178,28 @@ export function compareHorizon(
     JSON.stringify(orders) === JSON.stringify(baseline.plan.orders) &&
     JSON.stringify(baseline.site) === JSON.stringify(variant.site) &&
     JSON.stringify(baseline.options) === JSON.stringify(variant.options) &&
+    JSON.stringify(baseline.plan.rules) ===
+      JSON.stringify(variant.plan.rules) &&
     baseline.plan.campaign === variant.plan.campaign &&
     JSON.stringify(baseline.plan.campaigns) ===
       JSON.stringify(variant.plan.campaigns);
   if (identical) return { a, b: a, weeks };
   comparing?.();
-  const adjusted = plans.map((plan) => ({
-    ...plan,
-    orders: plan === baseline.plan ? orders : plan.orders,
+  const first = {
+    ...baseline.plan,
+    orders,
+    rules: variant.plan.rules,
     campaign: variant.plan.campaign,
     campaigns: variant.plan.campaigns,
-  }));
+  };
+  const proposed = demand.map((plan, i) =>
+    i === 0
+      ? first
+      : horizon.repeat && plan.orders.length
+        ? repeatedPlan(first, i)
+        : { ...plan, campaign: first.campaign, campaigns: first.campaigns },
+  );
+  const adjusted = backlog ? releaseBacklog(variant.site, proposed) : proposed;
   const variantRun = simulatePeriod(variant.site, adjusted, variant.options);
   const b = summarizeHorizon(variant, variantRun, weeks);
   if (invalidBookings.length)

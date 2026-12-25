@@ -576,7 +576,7 @@ export function HorizonComparison({
           {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
           {period.weeks > 1 &&
             (period.repeat
-              ? " · Repeat weekly with two weeks to finish"
+              ? " · Same weekly releases as baseline"
               : period.backlog
                 ? " · Include backlog"
                 : " · Week 1 orders only")}

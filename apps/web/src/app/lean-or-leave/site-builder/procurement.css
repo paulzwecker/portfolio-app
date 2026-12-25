@@ -46,3 +46,27 @@
   background: var(--soft);
   font-size: 12px;
 }
+
+.sb-receipt-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 10px;
+}
+.sb-receipt-pages select {
+  max-width: min(100%, 22rem);
+  margin-right: auto;
+}
+.sb-receipt-pages button,
+.sb-receipt-pages select {
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  padding: 7px;
+}
+.sb-receipt-pages button:disabled {
+  opacity: 0.5;
+}

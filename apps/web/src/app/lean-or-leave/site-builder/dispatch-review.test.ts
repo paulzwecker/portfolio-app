@@ -1,9 +1,10 @@
+import { staggeredTrial } from "./legacy-schedule.fixture";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { dispatchWeek, streamCategory } from "./dispatch-review";
-import { planningReport, staggeredTrial } from "./production-plan";
+import { planningReport } from "./production-plan";
 import { planningRoutes } from "./week-defaults";
 import { tripProgress, WeekMap } from "./week-map";
 import { WEEK, type WeekEvent } from "./week-model";

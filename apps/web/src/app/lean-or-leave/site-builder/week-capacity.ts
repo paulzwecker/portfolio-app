@@ -1,8 +1,10 @@
 import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
+import type { RuleTarget } from "./planning-rules";
 import { canStaff } from "./staffing";
 import { bookingSteps } from "./week-bookings";
-import { DEFECT_MINUTES, SAT22, SUN22 } from "./week-calendar";
+import { SAT22, SUN22 } from "./week-calendar";
+import { slitterDelay } from "./flow-settings";
 import { planningRoutes } from "./week-defaults";
 import {
   WEEK,
@@ -143,7 +145,16 @@ export function plannedOperations(
   control: WeekResult,
   run: WeekResult,
   options?: WeekOptions,
+  estimates: RuleTarget[] = [],
 ): ScheduledOperation[] {
+  // Unpinned work such as on-demand slitting still follows its planned
+  // inputs. A control run without targets may cut the rolls weeks earlier.
+  const projected = new Map(
+    estimates.map((t) => [
+      JSON.stringify([t.week, t.orderId, t.batch, t.step, t.assetId]),
+      (t.week - 1) * WEEK + t.at,
+    ]),
+  );
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
   const machines = new Set(site.assets.filter(isMachine).map((a) => a.id));
   const baseline = machineWork(control, machines);
@@ -205,7 +216,7 @@ export function plannedOperations(
           );
           const cuts =
             !isSale(route) && route.slitter.id === assetId
-              ? (options?.slitterStops ?? 0) * DEFECT_MINUTES
+              ? slitterDelay(options)
               : 0;
           const remaining = estimated
             ? Math.max(
@@ -215,7 +226,16 @@ export function plannedOperations(
             : 0;
           const load = duration(ref) + remaining;
           latest = Math.max(offset + order.release, latest - load);
-          const start = at ?? ref[0]?.start ?? latest;
+          const operationId = JSON.stringify([
+            wi + 1,
+            order.id,
+            batch,
+            step,
+            assetId,
+          ]);
+          const estimate =
+            at === undefined ? projected.get(operationId) : undefined;
+          const start = at ?? estimate ?? ref[0]?.start ?? latest;
           const preserveBreaks = start === ref[0]?.start;
           const planned = preserveBreaks
             ? ref.map(({ start, end }) => ({ start, end }))
@@ -226,7 +246,7 @@ export function plannedOperations(
           rows.push({
             // The simulation adds a W1 prefix for multi-week runs. Opening
             // another week should keep the selected operation in view.
-            id: JSON.stringify([wi + 1, order.id, batch, step, assetId]),
+            id: operationId,
             lotId,
             orderId: order.id,
             week: wi + 1,
@@ -235,7 +255,7 @@ export function plannedOperations(
             assetId,
             label,
             booked: at !== undefined,
-            estimated,
+            estimated: estimated || estimate !== undefined,
             editable: true,
             complete: done.has(itemId ?? lotId),
             ...times(planned, actual),

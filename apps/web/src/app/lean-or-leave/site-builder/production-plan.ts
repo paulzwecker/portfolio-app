@@ -1,6 +1,7 @@
 import type { Site } from "./model";
 import {
   WEEK,
+  MAX_BATCHES,
   isSale,
   type WeekPlan,
   type WeekOptions,
@@ -8,10 +9,13 @@ import {
   type WeekLot,
   type ProductionRoute,
 } from "./week-model";
-import { annualPlans, routeForOrder } from "./commitment";
+import { planningLeadWeeks, scheduleRules } from "./planning-rules";
+import { planningRoutes } from "./week-defaults";
+import { repeatedPlan } from "./repeated-plan";
+import { annualPlans } from "./commitment";
 import { simulatePeriod } from "./week-engine";
 import { plannedOperations, type ScheduledOperation } from "./week-capacity";
-import { bookingSteps, freezerOpening } from "./week-bookings";
+import { freezerOpening } from "./week-bookings";
 import type { WeekStudy } from "./week-study";
 
 export type PlanningInput = WeekStudy & {
@@ -137,105 +141,125 @@ export function campaignTrial(
   };
 }
 
-// Keep the order mix and the plant. In this experiment the due day is in
-// the tape week. Each machine has a separate sequence of earliest starts.
-// Do not carry pre-existing manual targets into this temporary schedule.
-export function staggeredTrial(
-  { site, plan, options }: WeekStudy,
-  routes: ProductionRoute[],
-): WeekStudy {
-  const next = new Map<string, number>();
-  const byId = new Map(routes.map((r) => [r.id, r]));
-  const orders = plan.orders.map((order) => {
-    const base = byId.get(order.routeId);
-    if (!base || isSale(base)) return order;
-    const route = routeForOrder(base, order);
-    if (!route) throw Error("Check the web lengths for " + order.id + ".");
-    const bookings = [];
-    for (let batch = 1; batch <= order.batches; batch++) {
-      for (const { step, assetId, recipe } of bookingSteps(
-        order,
-        route,
-        batch,
-      )) {
-        if (step === "mix" || step.endsWith("-S")) continue;
-        const week = step.startsWith("T") ? 2 : 1;
-        const at = Math.max(
-          next.get(assetId) ?? 0,
-          week * WEEK + order.release,
-        );
-        bookings.push({ step, assetId, batch, at });
-        next.set(
-          assetId,
-          at + Math.ceil(recipe.phases.reduce((n, p) => n + p.minutes, 0)),
-        );
-      }
-    }
-    return { ...order, bookings, due: 2 * WEEK + ((order.due - 1) % WEEK) + 1 };
-  });
-  return {
-    site,
-    plan: { ...plan, frozen: false, orders },
-    options: {
-      ...options,
-      rollBuffers: true,
-      dynamicLogistics: true,
-      drivers: options.drivers ?? options.vehicles,
-      slitterStops: options.slitterStops ?? 3,
-      pickupHours: options.pickupHours ?? 24,
-    },
-  };
-}
-
 export type PlanningHorizon = Pick<
   PlanningInput,
   "weeks" | "backlog" | "repeat"
 >;
 
-// The schedule and both sides of Compare must use the same release calendar.
-export function planningSeries({
+type SeriesInput = PlanningHorizon &
+  Pick<WeekStudy, "site" | "plan" | "options">;
+
+export function repeatTail(site: Site, plan: WeekPlan) {
+  const rules = plan.rules;
+  if (!rules) return 2;
+  const ids = new Set(plan.orders.map((o) => o.routeId));
+  const products = new Set(
+    planningRoutes(site)
+      .routes.filter((r) => ids.has(r.id) && !isSale(r))
+      .map((r) => r.upper.product.id),
+  );
+  return Math.max(
+    0,
+    ...Array.from(products, (id) => planningLeadWeeks(site, rules, id)),
+  );
+}
+
+// Demand is sampled once, independently of the variant's qualifications and
+// operating parameters. Keep old repeat horizons reproducible for saved plans.
+export function customerSeries({
   site,
   plan,
   weeks,
   backlog,
   repeat,
-}: PlanningHorizon & Pick<WeekStudy, "site" | "plan">): WeekPlan[] {
-  return weeks === 1
-    ? [plan]
-    : repeat
-      ? Array.from({ length: weeks }, (_, i) =>
-          i === 0 || i + 2 < weeks
-            ? plan
-            : { campaign: plan.campaign, orders: [] },
+}: Omit<SeriesInput, "options">): WeekPlan[] {
+  if (weeks === 1) return [plan];
+  if (backlog && !repeat) return annualPlans(site, plan, weeks);
+  const tail = repeat ? repeatTail(site, plan) : 0;
+  return Array.from({ length: weeks }, (_, i) =>
+    i === 0
+      ? plan
+      : repeat && i + tail < weeks
+        ? repeatedPlan(plan, i)
+        : { campaign: plan.campaign, orders: [] },
+  );
+}
+
+// Only unplanned future commitments may be released earlier. Never move a
+// planner-entered release, change a due date or exceed the weekly lot limit.
+export function releaseBacklog(site: Site, demand: WeekPlan[]): WeekPlan[] {
+  const rules = demand[0]?.rules;
+  if (!rules || demand.length <= 1) return demand;
+  const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
+  const series = demand.map((p) => ({ ...p, orders: [...p.orders] }));
+  const counts = series.map((p) => p.orders.reduce((n, o) => n + o.batches, 0));
+  const ids = series.map((p) => new Set(p.orders.map((o) => o.id)));
+  for (let week = 1; week < series.length; week++) {
+    series[week].orders = series[week].orders.filter((order) => {
+      const route = routes.get(order.routeId);
+      if (!route || isSale(route)) return true;
+      const lead = planningLeadWeeks(site, rules, route.upper.product.id);
+      for (let earlier = Math.max(0, week - lead); earlier < week; earlier++) {
+        if (
+          counts[earlier] + order.batches > MAX_BATCHES ||
+          ids[earlier].has(order.id)
         )
-      : backlog
-        ? annualPlans(site, plan, weeks)
-        : [
-            plan,
-            ...Array.from({ length: weeks - 1 }, () => ({
-              campaign: plan.campaign,
-              orders: [],
-            })),
-          ];
+          continue;
+        series[earlier].orders.push({
+          ...order,
+          due: order.due + (week - earlier) * WEEK,
+        });
+        counts[earlier] += order.batches;
+        counts[week] -= order.batches;
+        ids[earlier].add(order.id);
+        return false;
+      }
+      return true;
+    });
+  }
+  return series;
+}
+
+export function rawPlanningSeries(
+  input: Omit<SeriesInput, "options"> & Partial<Pick<WeekStudy, "options">>,
+) {
+  const demand = customerSeries(input);
+  return input.backlog && !input.repeat
+    ? releaseBacklog(input.site, demand)
+    : demand;
+}
+
+export function planningSeries(
+  input: Omit<SeriesInput, "options"> & Partial<Pick<WeekStudy, "options">>,
+) {
+  return scheduleRules(input.site, rawPlanningSeries(input), input.options)
+    .plans;
 }
 
 export function planningReport(input: PlanningInput) {
-  const { site, plan, options, repeat } = input;
-  const plans = planningSeries(input);
+  const { site, options } = input;
+  const { plans, targets, conflicts, estimates } = scheduleRules(
+    site,
+    rawPlanningSeries(input),
+    options,
+  );
   const run = simulatePeriod(site, plans, options);
-  const changed = plan.orders.some((o) => o.bookings?.length);
+  const changed = plans.some((p) => p.orders.some((o) => o.bookings?.length));
   const control = changed
-    ? simulatePeriod(
-        site,
-        plans.map((p, i) => (i === 0 || repeat ? withoutTargets(p) : p)),
-        options,
-      )
+    ? simulatePeriod(site, plans.map(withoutTargets), options)
     : run;
   const issues = [...new Set([...run.issues, ...control.issues])];
   const operations = issues.length
     ? []
-    : plannedOperations(site, plans, control, run, options);
-  return { plans, run, control, operations, issues };
+    : plannedOperations(site, plans, control, run, options, estimates);
+  // An early release from the backlog can fall into week one, but it does not
+  // become a mutable order in the user's saved first-week book.
+  if (input.backlog && !input.repeat && input.plan.rules) {
+    const manual = new Set(input.plan.orders.map((o) => o.id));
+    for (const op of operations)
+      if (op.week === 1 && !manual.has(op.orderId)) op.editable = false;
+  }
+  return { plans, run, control, operations, issues, targets, conflicts };
 }
 
 export function storageReport(

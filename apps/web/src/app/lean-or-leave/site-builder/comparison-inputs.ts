@@ -1,4 +1,11 @@
+import type { GapRule } from "./planning-rules";
+import type { WeekStudy } from "./week-study";
 import { clock } from "./batch-engine";
+import {
+  defaultDefectMinutes,
+  defaultPickupEarlyHours,
+  defaultPickupHour,
+} from "./flow-settings";
 import { comparisonOrders, type HorizonInput } from "./horizon";
 import type { Site } from "./model";
 import { standardWeek } from "./week-defaults";
@@ -32,13 +39,17 @@ const labels: Record<keyof WeekOptions, string> = {
   logistics24: "Logistics 24/7",
   lab24: "Lab 24/7",
   dynamicLogistics: "Shared vehicles and drivers",
+  receiptDelayHours: "Inbound delay (h)",
   drivers: "Drivers",
   vehicles: "Vehicles",
   vehicleSlots: "Slots per vehicle",
   returnMinutes: "Empty travel (min)",
   rollBuffers: "Freeze waiting rolls",
   slitterStops: "Stops per master roll",
+  defectMinutes: "Defect cut duration (min)",
   pickupHours: "Pickup interval (h)",
+  pickupEarlyHours: "Maximum early pickup (h)",
+  pickupHour: "Monday pickup time",
   outageAsset: "Technical stop",
   outageStart: "Stop start",
   outageMinutes: "Stop duration (min)",
@@ -62,8 +73,25 @@ function optionValue(o: WeekOptions, key: keyof WeekOptions) {
     case "rollBuffers":
     case "dynamicLogistics":
       return o[key] ?? false;
+    case "defectMinutes":
+      return o.slitterStops
+        ? (o.defectMinutes ?? defaultDefectMinutes)
+        : defaultDefectMinutes;
+    case "pickupEarlyHours":
+      return o.pickupHours
+        ? (o.pickupEarlyHours ?? defaultPickupEarlyHours)
+        : defaultPickupEarlyHours;
+    case "pickupHour":
+      return (
+        String(
+          o.pickupHours
+            ? (o.pickupHour ?? defaultPickupHour)
+            : defaultPickupHour,
+        ).padStart(2, "0") + ":00"
+      );
     case "pickupHours":
     case "slitterStops":
+    case "receiptDelayHours":
     case "freezerOpening":
       return o[key] ?? 0;
     case "freezerSlots":
@@ -111,6 +139,35 @@ function orderInputs(o: WeekOrder) {
   return { starts, checks };
 }
 
+// Include the effective value when a rule is first enabled or removed.
+function intervals(study: WeekStudy) {
+  const values: Record<string, string> = {};
+  const policy = study.plan.rules;
+  if (!policy) return values;
+  function add(name: string, rule: GapRule | undefined) {
+    if (rule)
+      values[name] =
+        rule.value +
+        " " +
+        (rule.value === 1 ? rule.unit.slice(0, -1) : rule.unit);
+  }
+  add("Mixer → Film line", policy.film);
+  add("Film line → Tape line", policy.tape);
+  add("Tape line → Slitter", policy.slit);
+  add("Order → Next order", policy.cadence);
+  for (const [id, row] of Object.entries(policy.overrides ?? {})) {
+    const label =
+      (study.site.products.find((p) => p.id === id)?.name ?? id) +
+      " (" +
+      id +
+      ") · ";
+    add(label + "Mixer → Film line", row.film);
+    add(label + "Film line → Tape line", row.tape);
+    add(label + "Tape line → Slitter", row.slit);
+  }
+  return values;
+}
+
 // Only show starts and checks the engine actually applies. Reordering the
 // booking list during a move must not make every other operation look edited.
 export function comparisonChanges(input: HorizonInput) {
@@ -124,6 +181,7 @@ export function comparisonChanges(input: HorizonInput) {
       optionValue(b.options, key),
     );
   }
+  collect(rows, "Planning rules", intervals(a), intervals(b));
   collect(rows, "Campaign size", a.plan.campaign, b.plan.campaign);
   collect(rows, "Campaign", a.plan.campaigns ?? {}, b.plan.campaigns ?? {});
   const { orders } = comparisonOrders(input);

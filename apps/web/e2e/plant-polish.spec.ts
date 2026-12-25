@@ -40,7 +40,7 @@ test("inspect a campaign order in dispatch and return to week two", async ({
   page,
 }) => {
   await page.goto(plant + "#week");
-  await button(page, "Three-week campaign").click();
+  await button(page, "Load example schedule").click();
   await expect(page.getByLabel("Visible week")).toHaveValue("2");
   await button(page, "Results").click();
   await expect(button(page, "Freezer")).toContainText("Peak 120 / 120");
@@ -82,7 +82,7 @@ test("an order blocked before its first event opens its own lot and preserves th
   page,
 }) => {
   await page.goto(plant + "#week");
-  await button(page, "Three-week campaign").click();
+  await button(page, "Load example schedule").click();
   await page.getByText("Storage settings", { exact: true }).click();
   await page.getByLabel("Opening slots").fill("120");
   await button(page, "Apply storage").click();

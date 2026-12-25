@@ -123,6 +123,7 @@ export type Commitment = {
   due: number;
 };
 export type WeekPlan = {
+  rules?: import("./planning-rules").PlanningRules;
   orders: WeekOrder[];
   campaign: number;
   campaigns?: Record<string, number>;
@@ -132,10 +133,14 @@ export type WeekPlan = {
 };
 export type WeekOptions = {
   dynamicLogistics?: boolean;
+  receiptDelayHours?: number;
   drivers?: number;
   rollBuffers?: boolean;
   slitterStops?: number;
+  defectMinutes?: number;
   pickupHours?: number;
+  pickupEarlyHours?: number;
+  pickupHour?: number;
   outageAsset?: string;
   outageStart?: number;
   outageMinutes?: number;

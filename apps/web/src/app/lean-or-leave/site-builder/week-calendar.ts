@@ -1,4 +1,5 @@
 import { WeekLogistics, type Load } from "./week-logistics";
+import { defaultDefectMinutes } from "./flow-settings";
 import type { WeekProcesses } from "./week-process-runtime";
 import { shiftName } from "./model";
 import { SupportRuntime } from "./support-runtime";
@@ -27,8 +28,8 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 type Call = () => void;
 type Task = {
   runMinutes?: number;
-  stops?: number;
   bookedAt?: number;
+  receipt?: { at: number; material: string };
   lot: WeekLot;
   at: number;
   machine: Asset;
@@ -58,18 +59,18 @@ type Sampling = {
 type Deferred = { at: number; call: Call; last: boolean };
 type Service = NonNullable<WeekEvent["service"]>;
 
-export const DEFECT_MINUTES = 5;
-
 // Partition only productive time. A speed upgrade cannot shorten defect
 // cutting, and a shift change can interrupt either part of a roll.
-function workSegments(task: Task, faster: boolean): Active["work"] {
+function workSegments(task: Task, options: WeekOptions): Active["work"] {
+  const faster = task.machine.id === options.fasterAsset;
   const { phases } = task.recipe;
   const nominal = phases.reduce((v, p) => v + p.minutes, 0);
   const duration = Math.max(
     1,
     minutes(((task.runMinutes ?? nominal) * (faster ? 90 : 100)) / 100),
   );
-  const count = task.machine.kind === "slitter" ? (task.stops ?? 0) : 0;
+  const count =
+    task.machine.kind === "slitter" ? (options.slitterStops ?? 0) : 0;
   if (!count) return [{ left: duration }];
   // In timed recipes, the roll moves only during the production phase.
   // Older free-form recipes may provide just the total operation time.
@@ -84,7 +85,10 @@ function workSegments(task: Task, faster: boolean): Active["work"] {
       duration * ((before + (i * span) / (count + 1)) / nominal),
     );
     if (at > elapsed) segments.push({ left: at - elapsed });
-    segments.push({ left: DEFECT_MINUTES, stopIndex: i });
+    segments.push({
+      left: options.defectMinutes ?? defaultDefectMinutes,
+      stopIndex: i,
+    });
     elapsed = at;
   }
   if (elapsed < duration) segments.push({ left: duration - elapsed });
@@ -412,6 +416,20 @@ export class WeekCalendar {
       });
       return;
     }
+    const delivery = task.receipt;
+    if (delivery && delivery.at > this.now) {
+      const start = this.now;
+      const label = "Inbound · " + delivery.material;
+      this.at(Math.min(delivery.at, this.end), () => {
+        this.log(lot, machine.id, "wait", label, start, lot.end ?? this.now, {
+          itemId,
+        });
+        if (lot.status !== "open") return;
+        if (this.now < this.end) this.enqueue(task);
+        else lot.reason = label;
+      });
+      return;
+    }
     const q = this.queued.get(task.machine.id) ?? [];
     q.push({ ...task, at: this.now });
     this.queued.set(task.machine.id, q);
@@ -458,7 +476,7 @@ export class WeekCalendar {
       );
       this.active.set(id, {
         ...task,
-        work: workSegments(task, this.options.fasterAsset === id),
+        work: workSegments(task, this.options),
         setup: 0,
         started: false,
         processing: false,

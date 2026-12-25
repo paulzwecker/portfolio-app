@@ -92,6 +92,17 @@ export type PairMargin = {
   release?: number;
   available?: number;
 };
+export function filmPairTimes(lot: WeekLot, step: string) {
+  const films = ["O", "U"].map((side) =>
+    lot.items.find((r) => r.id === lot.id + "-" + side + step.slice(1)),
+  );
+  const last = (key: "release" | "available") => {
+    const a = films[0]?.[key],
+      b = films[1]?.[key];
+    if (a !== undefined && b !== undefined) return Math.max(a, b);
+  };
+  return { release: last("release"), available: last("available") };
+}
 export function filmMargins(report: PlanningReport) {
   const lots = new Map(report.run.lots.map((l) => [l.id, l]));
   const margins = new Map<string, PairMargin[]>();
@@ -99,20 +110,11 @@ export function filmMargins(report: PlanningReport) {
     if (!op.booked || !/^T\d+$/.test(op.step)) continue;
     const lot = lots.get(op.lotId);
     if (!lot) continue;
-    const films = ["O", "U"].map((side) =>
-      lot.items.find((r) => r.id === op.lotId + "-" + side + op.step.slice(1)),
-    );
-    const last = (key: "release" | "available") => {
-      const a = films[0]?.[key],
-        b = films[1]?.[key];
-      if (a !== undefined && b !== undefined) return Math.max(a, b);
-    };
     const list = margins.get(lot.id) ?? [];
     list.push({
       step: op.step,
       target: op.plannedStart,
-      release: last("release"),
-      available: last("available"),
+      ...filmPairTimes(lot, op.step),
     });
     margins.set(lot.id, list);
   }

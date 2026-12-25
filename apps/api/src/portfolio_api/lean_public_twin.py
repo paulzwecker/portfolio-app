@@ -161,6 +161,7 @@ _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
     "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
     "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
+    "defectMinutes pickupEarlyHours pickupHour receiptDelayHours "
     "outageAsset outageStart outageMinutes"
 )
 _bookings = _list(_object("batch at", step=_text, assetId=_text))
@@ -285,7 +286,11 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
     for key, low, high in [
         ("drivers", 1, 200),
         ("slitterStops", 0, 30),
+        ("defectMinutes", 1, 1440),
         ("pickupHours", 0, 168),
+        ("pickupEarlyHours", 0, _horizon // 60),
+        ("pickupHour", 0, 23),
+        ("receiptDelayHours", 0, 8760),
         ("outageStart", 0, _horizon - 1),
         ("outageMinutes", 1, _horizon),
     ]:
@@ -377,6 +382,46 @@ def public_twin(document: Fields) -> Fields:
     if document.get("study") is None:
         return {"site": site}
 
+    def planning_rules(value: Any) -> Fields:
+        transitions = {"film", "tape", "slit"}
+        stages = transitions | {"cadence"}
+        if not isinstance(value, dict) or set(value) - {"overrides"} != stages:
+            raise ValueError("Invalid planning rules")
+
+        def gap(name: str, raw: Any) -> Fields:
+            if not isinstance(raw, dict) or set(raw) != {"unit", "value"}:
+                raise ValueError("Invalid planning interval")
+            unit, amount = raw["unit"], raw["value"]
+            limits = {"hours": 8735, "days": 363, "weeks": 51}
+            if (
+                not isinstance(unit, str)
+                or unit not in limits
+                or (name == "cadence" and unit == "weeks")
+                or type(amount) is not int
+                or not 0 <= amount <= limits[unit]
+            ):
+                raise ValueError("Invalid planning interval")
+            return {"unit": unit, "value": amount}
+
+        result: Fields = {key: gap(key, value[key]) for key in sorted(stages)}
+        if "overrides" in value:
+            products = {p["id"] for p in site.get("products", []) if "id" in p}
+            overrides = value["overrides"]
+            if not isinstance(overrides, dict):
+                raise ValueError("Invalid planning overrides")
+            selected = {}
+            for product, rules in overrides.items():
+                if (
+                    product not in products
+                    or not isinstance(rules, dict)
+                    or not rules
+                    or set(rules) - transitions
+                ):
+                    raise ValueError("Invalid planning overrides")
+                selected[product] = {key: gap(key, item) for key, item in rules.items()}
+            result["overrides"] = selected
+        return result
+
     def campaigns(values: Any) -> Fields:
         if not isinstance(values, dict):
             raise ValueError("Expected campaigns")
@@ -456,6 +501,7 @@ def public_twin(document: Fields) -> Fields:
         plan=_object(
             "campaign frozen seed",
             campaigns=campaigns,
+            rules=planning_rules,
             orders=_list(order),
             commitments=_list(_object("id productId week target tolerance priority due")),
         ),

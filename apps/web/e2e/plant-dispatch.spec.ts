@@ -18,7 +18,7 @@ test("review a loaded trip in week three, keep its time and lot on the map and m
   page,
 }) => {
   await page.goto("/lean-lab/factory-twin/plant#planning");
-  await click(page, "Three-week campaign");
+  await click(page, "Load example schedule");
   await page.getByLabel("Visible week").selectOption("3");
   await click(page, "Dispatch");
   const stream = page.getByRole("region", { name: "Lot value stream" });
@@ -80,7 +80,7 @@ test("follow a weekly delay from order impact to its station and schedule", asyn
 
 test("inspect one driver's assignments on one truck", async ({ page }) => {
   await page.goto("/lean-lab/factory-twin/plant#planning");
-  await click(page, "Three-week campaign");
+  await click(page, "Load example schedule");
   await click(page, "Replay");
   await click(page, "Shift log");
   await page.getByLabel("Work area", { exact: true }).selectOption("warehouse");
@@ -121,7 +121,7 @@ test("both machine-plan traces follow the selected demand lot, item and visible 
   page,
 }) => {
   await page.goto("/lean-lab/factory-twin/plant#planning");
-  await click(page, "Three-week campaign");
+  await click(page, "Load example schedule");
   await click(page, "Plan");
   const machine = page.getByLabel("Schedule machine");
   const order = page.getByLabel("Schedule order");
@@ -151,7 +151,7 @@ test("an inactive dispatch lot stays selected across weeks until another lot is 
   page,
 }) => {
   await page.goto("/lean-lab/factory-twin/plant#planning");
-  await click(page, "Three-week campaign");
+  await click(page, "Load example schedule");
   const week = page.getByLabel("Visible week");
   await week.selectOption("1");
   await click(page, "Dispatch");

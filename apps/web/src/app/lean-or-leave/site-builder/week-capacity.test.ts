@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { campusSite } from "./campus";
+import { currentPlanning } from "./planning-rules";
+import { planningReport } from "./production-plan";
 import { defaultSupport } from "./support";
 import { SAT22, SUN22 } from "./week-calendar";
 import { machineCapacity, plannedOperations } from "./week-capacity";
@@ -32,6 +34,36 @@ function fixture() {
 }
 
 describe("Machine planning", () => {
+  it("forecasts available slitting after the planned tape run without pinning the slitter", () => {
+    const { site, options, direct } = fixture();
+    const report = planningReport({
+      site,
+      options: { ...options, rollBuffers: true },
+      plan: { ...direct, rules: currentPlanning },
+      weeks: 3,
+      backlog: false,
+    });
+    expect(report.issues).toEqual([]);
+    const tape = report.operations.find((op) => op.step === "T1")!;
+    expect(tape.plannedStart).toBe(2 * WEEK);
+    const cuts = report.operations.filter((op) => op.assetId === "S2");
+    expect(cuts).toHaveLength(2);
+    for (const cut of cuts) {
+      expect(cut).toMatchObject({ estimated: true, booked: false });
+      expect(cut.plannedStart).toBeGreaterThan(tape.plannedStart);
+    }
+    const capacity = (week: number) =>
+      machineCapacity(
+        site,
+        options,
+        report.run,
+        report.operations,
+        (week - 1) * WEEK,
+        week * WEEK,
+      ).find((c) => c.asset.id === "S2")!.booked;
+    expect(capacity(1)).toBe(0);
+    expect(capacity(3)).toBeGreaterThan(0);
+  });
   it("uses physical operations for a partial order, with two film sides and one pass for both master rolls", () => {
     const { site, options, control, direct } = fixture();
     const before = structuredClone({ site, control, direct });

@@ -1,12 +1,30 @@
 import { isMachine, type Asset, type Site } from "./model";
-import { WEEK } from "./week-model";
+import { WEEK, type WeekOptions } from "./week-model";
+
+// Omitted values retain the behaviour of previously saved plants.
+export const defaultDefectMinutes = 5;
+export const defaultPickupEarlyHours = 24;
+export const defaultPickupHour = 6;
+export const maxPickupEarlyHours = (52 * WEEK) / 60;
+export const maxReceiptDelayHours = 8760;
+
+export function slitterDelay(options?: WeekOptions) {
+  return (
+    (options?.slitterStops ?? 0) *
+    (options?.defectMinutes ?? defaultDefectMinutes)
+  );
+}
 
 export const flowKeys = [
   "dynamicLogistics",
+  "receiptDelayHours",
   "drivers",
   "rollBuffers",
   "slitterStops",
+  "defectMinutes",
   "pickupHours",
+  "pickupEarlyHours",
+  "pickupHour",
   "outageAsset",
   "outageStart",
   "outageMinutes",
@@ -31,9 +49,15 @@ export function validFlowSettings(o: Record<string, unknown>) {
     (o.dynamicLogistics === undefined ||
       typeof o.dynamicLogistics === "boolean") &&
     (o.rollBuffers === undefined || typeof o.rollBuffers === "boolean") &&
+    (o.receiptDelayHours === undefined ||
+      within(o.receiptDelayHours, 0, maxReceiptDelayHours)) &&
     (o.drivers === undefined || within(o.drivers, 1, 200)) &&
     (o.slitterStops === undefined || within(o.slitterStops, 0, 30)) &&
+    (o.defectMinutes === undefined || within(o.defectMinutes, 1, 1440)) &&
     (o.pickupHours === undefined || within(o.pickupHours, 0, 168)) &&
+    (o.pickupEarlyHours === undefined ||
+      within(o.pickupEarlyHours, 0, maxPickupEarlyHours)) &&
+    (o.pickupHour === undefined || within(o.pickupHour, 0, 23)) &&
     (o.outageAsset === undefined
       ? o.outageStart === undefined && o.outageMinutes === undefined
       : typeof o.outageAsset === "string" &&

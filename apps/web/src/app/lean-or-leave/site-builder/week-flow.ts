@@ -1,5 +1,6 @@
 import { SAT22, SUN22, minutes, type WeekCalendar } from "./week-calendar";
 import { HANDLING_MINUTES } from "./week-logistics";
+import { defaultPickupEarlyHours, defaultPickupHour } from "./flow-settings";
 import type { Asset, Material } from "./model";
 import {
   WEEK,
@@ -9,7 +10,7 @@ import {
 } from "./week-model";
 import type { weekStorage } from "./week-storage";
 
-// Pickup slots are anchored to Monday 06:00, not to the completion time.
+// The pickup cadence is anchored to a Monday hour in the plant calendar.
 // During shutdown skip unavailable slots without changing the cadence.
 export function collectionTime(
   ready: number,
@@ -18,9 +19,15 @@ export function collectionTime(
 ) {
   const interval = (options.pickupHours ?? 0) * 60;
   if (!interval) return ready;
-  let at = Math.ceil(Math.max(ready, due - 1440) / interval) * interval;
+  // Minute zero is Monday 06:00. An earlier anchor stays on the same
+  // grid even when the first slot was before the simulation started.
+  const anchor = ((options.pickupHour ?? defaultPickupHour) - 6) * 60;
+  const early = (options.pickupEarlyHours ?? defaultPickupEarlyHours) * 60;
+  const nextSlot = (time: number) =>
+    anchor + Math.ceil((time - anchor) / interval) * interval;
+  let at = nextSlot(Math.max(ready, due - early));
   while (!options.logistics24 && at % WEEK >= SAT22 && at % WEEK < SUN22)
-    at = Math.ceil((at - (at % WEEK) + SUN22) / interval) * interval;
+    at = nextSlot(at - (at % WEEK) + SUN22);
   return at;
 }
 

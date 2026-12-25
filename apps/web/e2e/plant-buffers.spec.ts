@@ -6,7 +6,7 @@ test("follow actual stock, repeat the campaign and return to the frozen plan", a
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.goto("/lean-lab/factory-twin/plant#planning");
-  await button("Three-week campaign").click();
+  await button("Load example schedule").click();
   const stock = page.getByRole("region", { name: "Physical freezer stock" });
   await expect(stock).toBeVisible();
   await expect(stock).toContainText("Peak 25 slots");
@@ -38,7 +38,7 @@ test("follow actual stock, repeat the campaign and return to the frozen plan", a
   await page
     .getByRole("button", { name: "Discard experiment", exact: true })
     .click();
-  await expect(button("Three-week campaign")).toBeVisible();
+  await expect(button("Load example schedule")).toBeVisible();
   await expect(page.getByLabel("Planning horizon")).toHaveValue("1");
 });
 
@@ -47,7 +47,7 @@ test("start a three-week campaign from the production week", async ({
 }) => {
   await page.goto("/lean-lab/factory-twin/plant#week");
   await page
-    .getByRole("button", { name: "Three-week campaign", exact: true })
+    .getByRole("button", { name: "Load example schedule", exact: true })
     .click();
   await expect(page.getByLabel("Visible week")).toHaveValue("2");
   await expect(

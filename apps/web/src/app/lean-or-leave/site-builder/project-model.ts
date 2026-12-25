@@ -4,7 +4,12 @@ import type { Site } from "./model";
 import { pruneEvidence } from "./intake-provenance";
 import { parseProject } from "./storage";
 import type { WeekPlan, WeekOptions } from "./week-model";
-import { planningIssue, validOptions, validPlan } from "./week-study";
+import {
+  validPeriod,
+  planningIssue,
+  validOptions,
+  validPlan,
+} from "./week-study";
 import { planningRoutes } from "./week-defaults";
 import { processIssues } from "./week-process";
 
@@ -115,19 +120,8 @@ export function normalizeDocument(data: unknown): ProjectDocument {
   const study: Scenario = { plan: v.plan, options: v.options };
   const { period, pinned } = v;
   if (period != null) {
-    if (!isRecord(period)) throw new Error("Check the planning horizon.");
-    const { weeks, week, demand } = period;
-    if (
-      !isVersion(weeks) ||
-      weeks > 52 ||
-      !isVersion(week) ||
-      week > weeks ||
-      (demand !== "pool" &&
-        demand !== "carry" &&
-        !(demand === "repeat" && weeks >= 3))
-    )
-      throw new Error("Check the planning horizon.");
-    study.period = { weeks, week, demand };
+    if (!validPeriod(period)) throw new Error("Check the planning horizon.");
+    study.period = period;
   }
   if (pinned != null) {
     if (

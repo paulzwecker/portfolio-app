@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -53,9 +53,9 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 
 ### V17 · Lagerlogistik, Wiedergabe und Dashboard
 
-**In der PR umgesetzt.** [Dreiwochenversuch](BEISPIELWERK.md#dreiwochenversuch) · [Berechnungsregeln](ARCHITEKTUR.md#lagerung-und-versand-in-v17) · [Bestand und Abholung](../../apps/web/src/app/lean-or-leave/site-builder/week-flow.test.ts) · [Fahrzeugdisposition](../../apps/web/src/app/lean-or-leave/site-builder/week-logistics.test.ts) · [Wiedergabe im Browser](../../apps/web/e2e/plant-dispatch.spec.ts).
+**In der PR umgesetzt.** [Beispielplanung](BEISPIELWERK.md#werksplanung-über-mehrere-wochen) · [Berechnungsregeln](ARCHITEKTUR.md#lagerung-und-versand-in-v17) · [Bestand und Abholung](../../apps/web/src/app/lean-or-leave/site-builder/week-flow.test.ts) · [Fahrzeugdisposition](../../apps/web/src/app/lean-or-leave/site-builder/week-logistics.test.ts) · [Wiedergabe im Browser](../../apps/web/e2e/plant-dispatch.spec.ts).
 
-- **Planung und Bestand.** „Three-week campaign“ erstellt eine Versuchskopie. „Cold chain“ zeigt Harz, Ober- und Unterfilme, Mutterrollen und Fertigware im Tagesverlauf sowie den Vorsprung vor der Tape Line. „Flow settings“ erlaubt einen technischen Stopp und mehrere Fehlerschnitte je Rolle.
+- **Planung und Bestand.** Seit V17.3 ist die Wochenfolge als Werksregel editierbar. „Cold chain“ zeigt Harz, Ober- und Unterfilme, Mutterrollen und Fertigware im Tagesverlauf sowie den Vorsprung vor der Tape Line. „Flow settings“ erlaubt einen technischen Stopp und mehrere Fehlerschnitte je Rolle.
 - **Logistik.** Gemeinsame Fahrzeuge und Fahrer übernehmen Materialfahrten vom Lager bis zum Versand. Nach A → B folgt bei Bedarf eine Leerfahrt B → C vor der nächsten Lieferung C → D. Aufnahme, Fahrt und Absetzen belegen Fahrer und Fahrzeug. Für Prozessblöcke und Laborproben gelten weiterhin deren eigene Ressourcen.
 - **Auswertung.** In „Dispatch“ eine verspätete Lieferung auswählen und die aufgezeichneten Tätigkeiten, Meldungen, Wartezeiten und Transporte verfolgen. Karte und Anlagenplan übernehmen Los und Zeitpunkt. Die Beurteilung anhand echter Schichtprotokolle und ein Nutzertest der Ansicht stehen aus.
 
@@ -65,7 +65,7 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 
 - **Arbeitsstand.** [Bereichswechsel und Undo](../../apps/web/e2e/plant-continuity.spec.ts) prüfen einen F2-Termin unabhängig von P001s Qualifikation sowie Woche 4 und einen S2-Stopp im Sechswochenversuch. [Modellbearbeitung](../../apps/web/e2e/plant-model-links.spec.ts) prüft den Rückweg zum Prozess und die Produktauswahl.
 - **Vergleiche.** Im unveränderten Beispielwerk ergeben Referenz und aktiver Lauf jeweils 64.000 m² und 21 von 25 termingerechten Aufträgen. [Schichtvarianten](../../apps/web/src/app/lean-or-leave/site-builder/comparison-inputs.ts) erhalten die Logistikeinstellungen. Der Kontrolllauf ohne vorgegebene Starts bleibt separat.
-- **Vom Bestand zum Los.** Der [Browsertest](../../apps/web/e2e/plant-freezer.spec.ts) verfolgt aus Woche 2 den Film W1-A01-1-O1 bis zur Fahrt in Woche 3 und wieder zum Höchststand. [Beispiel und Zeiten](BEISPIELWERK.md#dreiwochenversuch).
+- **Vom Bestand zum Los.** Der [Browsertest](../../apps/web/e2e/plant-freezer.spec.ts) verfolgt aus Woche 2 den Film W1-A01-1-O1 bis zur Fahrt in Woche 3 und wieder zum Höchststand. [Beispiel und Zeiten](BEISPIELWERK.md#werksplanung-über-mehrere-wochen).
 - **Bedienung.** „Find on map“ führt direkt zur Anlage. Vor dem Verschieben zeigt der [Terminversuch](../../apps/web/e2e/plant-planning.spec.ts) für F2 zwölf betroffene Vorgänge. In „Compare“ führt „View comparison“ zum gewählten Zeitraum zurück.
 - **Vom Ergebnis zur Ursache.** [Tests für Desktop und Smartphone](../../apps/web/e2e/plant-polish.spec.ts) prüfen den Weg von A22 zu A22-1, den Rücksprung zur gewählten Woche und ein gesperrtes Los ohne Aktivität. Das [Tagesdiagramm](../../apps/web/src/app/lean-or-leave/site-builder/result-links.test.ts) verwendet die höchste tatsächliche Belegung je Produktionstag ab 06:00 Uhr. „Replay“ hält die Wiedergabesteuerung auf dem ersten Bildschirm.
 
@@ -79,7 +79,15 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - **Anlagen und Rezepte.** [Vor dem Entzug einer Freigabe](../../apps/web/e2e/plant-equipment.spec.ts) sieht man an M1 vier betroffene Aufträge. Direktes Wiederherstellen bringt das Rezept mit 200 kg und alle 71 Routen zurück. Begonnene Rezepte bleiben pro Anlage im Tab.
 - **Los und Termin.** [Beide Wege aus F2](../../apps/web/e2e/plant-dispatch.spec.ts) verfolgen W1-A02-1. Auch ohne Ereignis in der gewählten Woche bleibt das Los ausgewählt. [Dicht liegende Vorgänge](../../apps/web/e2e/plant-planning.spec.ts) lassen sich am Touchscreen über eine Liste auswählen.
 - **Plan und Versuch.** [Ein Wechsel zu People](../../apps/web/e2e/plant-continuity.spec.ts) erhält die ausgewählte Schicht. Nach Übernahme einer geänderten Qualifikation lässt sich die Terminverschiebung weiterhin zurücknehmen. Änderungen am Versuch sind vor Verwerfen geschützt. [Private Entwürfe](../../apps/web/src/app/lean-or-leave/site-builder/twin-api.test.ts) enthalten Zeitraum, Woche, Bedarf und bei Bedarf die angeheftete Vergleichsbasis.
-- **Kennzahlen.** [Woche 1 im Dreiwochenversuch](BEISPIELWERK.md#dreiwochenversuch) zeigt die 25 Aufträge und die vier bis dahin fälligen separat. Die freie Freezer-Kapazität berücksichtigt auch Anfangsbestand und Reservierungen.
+- **Kennzahlen.** [Woche 1 im Beispielplan](BEISPIELWERK.md#werksplanung-über-mehrere-wochen) zeigt die 25 Aufträge und die vier bis dahin fälligen separat. Die freie Freezer-Kapazität berücksichtigt auch Anfangsbestand und Reservierungen.
+
+### V17.3 · Modulare Werksplanung
+
+**Auf PR #192 umgesetzt.** [Planungsregeln](ARCHITEKTUR.md#planungsregeln-ab-v173) steuern die Übergänge und den Auftragsabstand je Anlage. Werksstandard, Produktabweichungen und manuelle Fixierungen liegen getrennt vor. Die neue Regelvorschau ersetzt „Three-week campaign“. Für die [Beispielführung](BEISPIELWERK.md#werksplanung-über-mehrere-wochen) gibt es getrennte Beispieldaten.
+
+- [Plan, Beschaffung und Simulation](../../apps/web/src/app/lean-or-leave/site-builder/planning-integration.test.ts) prüfen 216 abgeleitete Starts bei unveränderten Kundenzusagen, Materialtermine je Arbeitsgang, den Eingang von Fasern und 48 zusätzliche Kundenaufträge in sechs Wochen.
+- [Bedienung](../../apps/web/e2e/plant-rules.spec.ts) prüft Vorschau, Konflikte, Produktabweichung, manuelle Fixierung, Rücknahme und Restpuffer auf Desktop und Mobilgeräten. Die Einstellungen für Transport, Rollenkühlung, Schnitte und Abholung bleiben separat.
+- **Offen.** Für V18 die Schichten, Pausen und Ablösung auf einen gemeinsamen Kalender stützen. Reale Anfangslose, Wartung und Betriebsdaten vor einer Bewertung von Planungsalternativen einbeziehen. Die reproduzierbaren Wiederholungen und die Vergleichsbasis sind Vorarbeiten für V20.
 
 ### V18 · Pausen und Ablösung
 

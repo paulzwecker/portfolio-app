@@ -1,15 +1,11 @@
+import { staggeredTrial } from "./legacy-schedule.fixture";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { campusSite } from "./campus";
 import { baselineV7Study } from "./baseline-v7";
 import { comparisonChanges, shiftPresets } from "./comparison-inputs";
-import {
-  campaignTrial,
-  demoRoute,
-  planningReport,
-  staggeredTrial,
-} from "./production-plan";
+import { campaignTrial, demoRoute, planningReport } from "./production-plan";
 import { compareHorizon, summarizeHorizon } from "./horizon";
 import { HorizonComparison } from "./horizon-comparison";
 import { standardWeek, planningRoutes, weekPlan } from "./week-defaults";
@@ -90,11 +86,30 @@ describe("horizon comparison", () => {
     });
   });
 
+  it("compares defect and pickup policies only while the matching operation is enabled", () => {
+    const baseline = fixture();
+    const variant = structuredClone(baseline);
+    variant.options.defectMinutes = 11;
+    variant.options.pickupEarlyHours = 0;
+    variant.options.pickupHour = 8;
+    expect(comparisonChanges({ baseline, variant }).rows).toEqual([]);
+    for (const study of [baseline, variant]) {
+      study.options.slitterStops = 2;
+      study.options.pickupHours = 24;
+    }
+    expect(comparisonChanges({ baseline, variant }).rows).toEqual([
+      { name: "Defect cut duration (min)", before: "5", after: "11" },
+      { name: "Maximum early pickup (h)", before: "24", after: "0" },
+      { name: "Monday pickup time", before: "06:00", after: "08:00" },
+    ]);
+  });
+
   it("shows effective settings and flags order changes excluded from both runs", () => {
     const baseline = fixture();
     const variant = structuredClone(baseline);
     variant.plan.orders.pop();
     variant.options.vehicles = 2;
+    variant.options.receiptDelayHours = 36;
     variant.options.sampleStaff = true;
     variant.options.slitterStops = 0;
     variant.options.pickupHours = 24;
@@ -104,6 +119,7 @@ describe("horizon comparison", () => {
     const { rows, excluded } = comparisonChanges({ baseline, variant });
     expect(excluded).toBe(true);
     expect(rows).toEqual([
+      { name: "Inbound delay (h)", before: "0", after: "36" },
       { name: "Vehicles", before: "1", after: "2" },
       { name: "Pickup interval (h)", before: "0", after: "24" },
       { name: "Shift staff for sampling", before: "Off", after: "On" },

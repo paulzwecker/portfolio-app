@@ -5,6 +5,7 @@ import {
   Copy,
   LockKeyhole,
   Snowflake,
+  SlidersHorizontal,
 } from "lucide-react";
 import { clock } from "./batch-engine";
 import { replayPoint, type ReplayFocus } from "./week-review";
@@ -27,7 +28,7 @@ import {
 import { machineCapacity, type ScheduledOperation } from "./week-capacity";
 import {
   campaignTrial,
-  staggeredTrial,
+  repeatTail,
   demoRoute,
   moveOperations,
   planningReport,
@@ -37,6 +38,8 @@ import {
   type PlanningResponse,
   type MoveScope,
 } from "./production-plan";
+import { RuleConflicts, RulesPanel } from "./planning-rules-panel";
+import { exampleSchedule } from "./example-schedule";
 import { Schedule } from "./planning-schedule";
 import { CapacityTable, ColdChain, Comparison } from "./planning-results";
 import "./production-planning.css";
@@ -78,6 +81,7 @@ export function ProductionPlanning(props: Props) {
   const { mode, show, period, setPeriod, trace, setTrace } = props;
   const { week, weeks, demand } = period;
   const [coldView, setColdView] = useState<ColdView>({});
+  const [rulesOpen, toggleRules] = useState(false);
   const [flowOpen, toggleFlow] = useState(false);
   const [returnWeek, rememberWeek] = useState<number>();
   const [map, openMap] = useState(false);
@@ -128,11 +132,7 @@ export function ProductionPlanning(props: Props) {
   const frozen = !!plan.frozen;
   const study = { site, plan, options };
   const planningWeek = Math.min(week, weeks);
-  const scheduled = plan.orders.flatMap((o) => o.bookings ?? []);
-  const lastWeek = scheduled.reduce(
-    (m, b) => Math.max(m, 1 + Math.floor(b.at / WEEK)),
-    1,
-  );
+  const tail = useMemo(() => repeatTail(site, plan), [site, plan]);
   const selectPeriod = (n: number) => {
     props.onResultLot();
     setTrace(undefined);
@@ -177,7 +177,9 @@ export function ProductionPlanning(props: Props) {
           " on " +
           op.assetId +
           (at === undefined
-            ? " · Direct sequence restored"
+            ? plan.rules
+              ? " · Manual start cleared"
+              : " · Direct sequence restored"
             : " · " +
               (scope === "operation" ? "Target " : "First target ") +
               clock(at)),
@@ -239,7 +241,7 @@ export function ProductionPlanning(props: Props) {
           ← Back to schedule
         </button>
       )}
-      {schedule && !trial && (
+      {schedule && (
         <div className="pp-head">
           <div className="pp-tools">
             {frozen && (
@@ -247,53 +249,85 @@ export function ProductionPlanning(props: Props) {
                 <LockKeyhole size={13} /> Frozen week
               </span>
             )}
-            <button
-              aria-label="Try a copy"
-              className="pp-button"
-              onClick={() => copy(study)}
-            >
-              <Copy size={14} />
-              <span className="pp-wide">Try a copy</span>
-              <span className="pp-short">Copy</span>
-            </button>
-            {route && (
+            {!frozen && (
               <button
-                aria-label="Try M2 → F2"
-                className="pp-button"
-                onClick={startDemo}
+                className="pp-button pp-cta"
+                aria-label="Planning rules"
+                aria-expanded={rulesOpen}
+                onClick={() => toggleRules(!rulesOpen)}
               >
-                <span className="pp-wide">Try M2 → F2</span>
-                <span className="pp-short">M2 → F2</span>{" "}
-                <ArrowUpRight size={14} />
+                <SlidersHorizontal size={14} />
+                Planning rules{plan.rules ? " · On" : ""}
               </button>
             )}
-            {plan.orders.some((o) =>
-              routes.some((r) => r.id === o.routeId && !("kind" in r)),
-            ) && (
-              <button
-                aria-label="Three-week campaign"
-                className="pp-button pp-cta"
-                onClick={() => {
-                  try {
-                    copy(staggeredTrial(study, routes), "staggered");
-                  } catch (e) {
-                    warn(
-                      e instanceof Error
-                        ? e.message
-                        : "Check the production routes.",
-                    );
-                  }
-                }}
-              >
-                <span className="pp-wide">Three-week campaign</span>
-                <span className="pp-short">3-week campaign</span>{" "}
-                <ArrowUpRight size={14} />
-              </button>
+            {!trial && (
+              <>
+                <button
+                  aria-label="Try a copy"
+                  className="pp-button"
+                  onClick={() => copy(study)}
+                >
+                  <Copy size={14} />
+                  <span className="pp-wide">Try a copy</span>
+                  <span className="pp-short">Copy</span>
+                </button>
+                {route && (
+                  <button
+                    aria-label="Try M2 → F2"
+                    className="pp-button"
+                    onClick={startDemo}
+                  >
+                    <span className="pp-wide">Try M2 → F2</span>
+                    <span className="pp-short">M2 → F2</span>{" "}
+                    <ArrowUpRight size={14} />
+                  </button>
+                )}
+                {site.weekProfile === "v7" && (
+                  <button
+                    aria-label="Load example schedule"
+                    className="pp-button"
+                    onClick={() => {
+                      try {
+                        copy(exampleSchedule(site, options), "staggered");
+                      } catch (e) {
+                        warn(
+                          e instanceof Error
+                            ? e.message
+                            : "Check the production routes.",
+                        );
+                      }
+                    }}
+                  >
+                    <span className="pp-wide">Load example schedule</span>
+                    <span className="pp-short">Example</span>
+                    <ArrowUpRight size={14} />
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
       )}
       {warning && <p role="alert">{warning}</p>}
+      {schedule && !frozen && rulesOpen && (
+        <RulesPanel
+          key={JSON.stringify(plan.rules)}
+          input={input}
+          routes={routes}
+          close={() => toggleRules(false)}
+          save={(next) => {
+            change(
+              next,
+              options,
+              next.rules ? "planning rules" : "rule removal",
+            );
+            setTrace(undefined);
+            pick("");
+            warn("");
+            toggleRules(false);
+          }}
+        />
+      )}
       {!plan.orders.length ? (
         <button className="pp-button" onClick={() => show("orders")}>
           Plan the first order
@@ -335,7 +369,13 @@ export function ProductionPlanning(props: Props) {
                       <option value="pool">Include backlog</option>
                       <option value="carry">Week 1 orders only</option>
                       <option value="repeat" disabled={weeks < 3}>
-                        Repeat weekly · 2 weeks to finish
+                        Repeat weekly
+                        {tail
+                          ? " · " +
+                            tail +
+                            (tail === 1 ? " week" : " weeks") +
+                            " to finish"
+                          : ""}
                       </option>
                     </select>
                   </label>
@@ -379,7 +419,8 @@ export function ProductionPlanning(props: Props) {
                   <span>
                     {plan.orders.length}{" "}
                     {plan.orders.length === 1 ? "order" : "orders"} in week 1 ·{" "}
-                    {targets} planned {targets === 1 ? "start" : "starts"}
+                    {targets} {plan.rules ? "manual" : "planned"}{" "}
+                    {targets === 1 ? "start" : "starts"}
                   </span>
                   {!!targets && !frozen && (
                     <button
@@ -390,7 +431,7 @@ export function ProductionPlanning(props: Props) {
                         pick("");
                       }}
                     >
-                      Clear targets
+                      {plan.rules ? "Clear manual starts" : "Clear targets"}
                     </button>
                   )}
                 </div>
@@ -405,15 +446,16 @@ export function ProductionPlanning(props: Props) {
           )}
           {schedule && campaign && (
             <p className="pp-note">
-              Initial targets · Week 1 mixing → Week 2 film → Week 3 tape. The
-              slitter takes available rolls.
+              Example schedule · Sample orders and flow settings. Customer dates
+              belong to the example.
             </p>
           )}
           {mode !== "results" && demand === "repeat" && weeks > 1 && (
             <p className="pp-caption">
-              Week 1 demand and targets repeat for {Math.max(1, weeks - 2)}{" "}
-              weekly releases. The final two weeks allow production and
-              collections to finish.
+              Week 1 demand and targets repeat for {Math.max(1, weeks - tail)}{" "}
+              weekly releases.
+              {tail > 0 &&
+                " The remaining time allows production and collections to finish."}
             </p>
           )}
           {schedule && lastMove?.plan === plan && (
@@ -426,16 +468,6 @@ export function ProductionPlanning(props: Props) {
               Move the order on F2 to week 3 to see how long both batches stay
               in storage.
             </p>
-          )}
-          {lastWeek > weeks && (
-            <button
-              className="pp-link"
-              onClick={() => {
-                setPeriod({ ...period, week: lastWeek, weeks: lastWeek });
-              }}
-            >
-              Targets extend beyond this view. Show through week {lastWeek} →
-            </button>
           )}
           <Calculate input={input}>
             {(report) => {
@@ -612,8 +644,48 @@ export function ProductionPlanning(props: Props) {
                 (planningWeek - 1) * WEEK,
                 planningWeek * WEEK,
               );
+              const lastWeek = report.plans[0].orders.reduce(
+                (max, order) =>
+                  (order.bookings ?? []).reduce(
+                    (w, b) => Math.max(w, 1 + Math.floor(b.at / WEEK)),
+                    max,
+                  ),
+                1,
+              );
               return (
                 <>
+                  {plan.rules && !rulesOpen && (
+                    <div className="pr-summary">
+                      <span>
+                        {
+                          report.targets.filter((t) => t.source !== "manual")
+                            .length
+                        }{" "}
+                        starts from rules ·{" "}
+                        {weeks === 1 ? "1 week" : weeks + " weeks"}
+                      </span>
+                      <RuleConflicts conflicts={report.conflicts} />
+                    </div>
+                  )}
+                  {lastWeek > weeks && (
+                    <button
+                      className="pp-link"
+                      onClick={() => {
+                        const n = Math.min(52, lastWeek);
+                        setTrace(undefined);
+                        pick("");
+                        setFilter({ day: -1 });
+                        setPeriod({
+                          week: n,
+                          weeks: n,
+                          demand: weeks === 1 ? "carry" : demand,
+                        });
+                      }}
+                    >
+                      Targets extend beyond this view. Show through week{" "}
+                      {Math.min(52, lastWeek)} →
+                    </button>
+                  )}
                   <Schedule
                     filterState={filter}
                     setFilter={setFilter}

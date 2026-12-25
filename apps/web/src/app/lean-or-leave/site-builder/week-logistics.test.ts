@@ -294,6 +294,34 @@ describe("Slitter interruptions and machine availability", () => {
     expect(run.lots[0].end).toBe(control.lots[0].end! + 90);
   });
 
+  it("uses the chosen cut duration for both roll work and unfinished capacity estimates", () => {
+    const { site, plan, options } = baselineV7Study();
+    plan.orders = [{ ...plan.orders[0], batches: 1, target: 1000 }];
+    options.slitterStops = 3;
+    options.fasterAsset = "S2";
+    options.defectMinutes = 11;
+    const run = simulateWeek(site, plan, options);
+    expect(run.issues).toEqual([]);
+    const slit = plannedOperations(site, [plan], run, run, options).filter(
+      (op) => op.assetId === "S2",
+    );
+    expect(slit.map((op) => op.stops)).toEqual([33, 33]);
+    // Booking the first roll outside the week leaves no reference work.
+    // The nominal load must still include all three defect cuts.
+    plan.orders[0].bookings = [
+      { batch: 1, assetId: "S2", step: "T1.1-S", at: 10080 },
+    ];
+    const unfinished = simulateWeek(site, plan, options);
+    expect(unfinished.issues).toEqual([]);
+    const estimate = (minutes: number) =>
+      plannedOperations(site, [plan], unfinished, unfinished, {
+        ...options,
+        defectMinutes: minutes,
+      }).find((op) => op.step === "T1.1-S")!;
+    expect(estimate(11).estimated).toBe(true);
+    expect(estimate(11).plannedEnd - estimate(5).plannedEnd).toBe(18);
+  });
+
   it("places even dense cuts inside the running web, after setup and before cleaning", () => {
     const { site, plan, options } = baselineV7Study();
     plan.orders = [{ ...plan.orders[0], batches: 1, target: 1000 }];

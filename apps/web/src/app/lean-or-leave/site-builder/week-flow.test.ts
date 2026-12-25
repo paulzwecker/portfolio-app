@@ -1,12 +1,8 @@
+import { staggeredTrial } from "./legacy-schedule.fixture";
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { planningRoutes } from "./week-defaults";
-import {
-  staggeredTrial,
-  planningReport,
-  coldMetrics,
-  storageReport,
-} from "./production-plan";
+import { planningReport, coldMetrics, storageReport } from "./production-plan";
 import {
   stockHistory,
   filmMargins,
@@ -209,6 +205,12 @@ describe("Three-week flow", () => {
     const fixed = ship(5760, {});
     expect(fixed.lots[0].units).toHaveLength(7);
     expect(fixed.lots[0].end).toBe(4320);
+    const early = ship(5760, { pickupEarlyHours: 48, pickupHour: 8 });
+    expect(early.lots[0].end).toBe(3000);
+    expect(early.onTime).toBe(1);
+    const late = ship(5760, { pickupEarlyHours: 0, pickupHour: 8 });
+    expect(late.lots[0].end).toBe(5880);
+    expect(late.onTime).toBe(0);
     const shared = ship(4320, {
       dynamicLogistics: true,
       vehicleSlots: 8,
@@ -323,6 +325,23 @@ describe("Three-week flow", () => {
       run.lots[0].items.filter((i) => i.kind === "slit" && i.frozen === first),
     ).toHaveLength(2);
     expect(atDock(first)).toMatchObject({ booked: 6, stored: 2, free: 0 });
+  });
+  it("keeps the Monday cadence across weekends and handles zero interval independently", () => {
+    const { options } = scenario({ pickupHour: 4, pickupEarlyHours: 48 });
+    // Monday 04:00 is two hours before this simulation starts. The next
+    // pickup is Tuesday 04:00. Sunday's 04:00 slot falls in the closure.
+    expect(collectionTime(0, 1440, options)).toBe(22 * 60);
+    expect(collectionTime(SAT22, WEEK, options)).toBe(WEEK - 120);
+    expect(collectionTime(SAT22, WEEK, { ...options, logistics24: true })).toBe(
+      6 * 1440 - 120,
+    );
+    expect(
+      collectionTime(7, WEEK, {
+        ...options,
+        pickupHours: 0,
+        pickupEarlyHours: 0,
+      }),
+    ).toBe(7);
   });
   it("counts a shipment only after the actual slot and skips closed slots", () => {
     const { options } = scenario();

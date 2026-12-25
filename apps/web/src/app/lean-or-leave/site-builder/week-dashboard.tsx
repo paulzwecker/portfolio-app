@@ -54,7 +54,7 @@ import { LotStream } from "./dispatch-review";
 import { focusedEvent, replayPoint, type ReplayFocus } from "./week-review";
 import { WeekMap } from "./week-map";
 import { WeekPlanner } from "./week-planner";
-import { staggeredTrial } from "./production-plan";
+import { exampleSchedule } from "./example-schedule";
 import { ProductionPlanning, type PlanningView } from "./production-planning";
 import { processIssues } from "./week-process";
 import {
@@ -417,7 +417,7 @@ export function WeekDashboard({
   }
   function exportFile() {
     try {
-      const data = serializeStudy({ plan, site: current, options });
+      const data = serializeStudy({ plan, site: current, options, period });
       const link = document.createElement("a");
       const url = URL.createObjectURL(
         new Blob([data], { type: "application/json" }),
@@ -439,6 +439,7 @@ export function WeekDashboard({
       save((prev) => ({
         ...prev,
         import: {
+          period: study.period,
           plan: study.plan,
           options: study.options,
         },
@@ -587,7 +588,7 @@ export function WeekDashboard({
                   <h2>
                     {source === "schedule"
                       ? copy?.demo === "staggered"
-                        ? "Three-week campaign"
+                        ? "Example schedule"
                         : copy?.demo
                           ? "M2 → F2"
                           : "Plan copy"
@@ -626,18 +627,13 @@ export function WeekDashboard({
                   {!planning &&
                     source !== "schedule" &&
                     tab === 6 &&
-                    plan.orders.some((o) =>
-                      routes.some((r) => r.id === o.routeId && !("kind" in r)),
-                    ) && (
+                    current.weekProfile === "v7" && (
                       <button
                         className="ft-try"
                         onClick={() => {
                           try {
                             trySchedule(
-                              staggeredTrial(
-                                { site: current, plan, options },
-                                routes,
-                              ),
+                              exampleSchedule(current, options),
                               "staggered",
                             );
                           } catch (e) {
@@ -649,7 +645,7 @@ export function WeekDashboard({
                           }
                         }}
                       >
-                        Three-week campaign <ArrowRight size={14} />
+                        Load example schedule <ArrowRight size={14} />
                       </button>
                     )}
                   {!visitor && (
@@ -941,7 +937,7 @@ export function WeekDashboard({
                   {section === "orders" && (
                     <Procurement
                       site={current}
-                      study={{ plan, options }}
+                      study={{ plan, options, period }}
                       expanded={delivery}
                     />
                   )}
@@ -1069,8 +1065,8 @@ export function WeekDashboard({
                       : "My plant uses the draft in the builder. Example weeks have their own routes and recipes."}
                   </p>
                   <p>
-                    Both films in a pair use resin from the same lot. Paper,
-                    cores and fibres are in stock.{" "}
+                    Both films in a pair use resin from the same lot. Purchased
+                    inputs use assigned stock and the delivery plan.{" "}
                     {current.recipeVersion === 6 &&
                       "When plant services are active, receiving, oven time, transport and creeling can delay the start."}{" "}
                     The tape line needs both films released. The tape recipe

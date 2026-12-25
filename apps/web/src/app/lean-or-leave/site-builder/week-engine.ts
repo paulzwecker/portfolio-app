@@ -4,6 +4,9 @@ import {
   pairsForBatch,
   routeForOrder,
 } from "./commitment";
+import { scheduleRules } from "./planning-rules";
+import { fibreId } from "./changeovers";
+import { plannedPurchases } from "./procurement-plan";
 import { recordRest } from "./material-balance";
 import {
   activeProductionSample,
@@ -21,16 +24,10 @@ import {
 } from "./week-process";
 import { weekStorage } from "./week-storage";
 import { collectionTime, rollFlow, stagingTime } from "./week-flow";
-import { flowSettingsIssue } from "./flow-settings";
+import { flowSettingsIssue, slitterDelay } from "./flow-settings";
 import { HANDLING_MINUTES } from "./week-logistics";
 import { weekRoutes } from "./week-routes";
-import {
-  WeekCalendar,
-  minutes,
-  SAT22,
-  SUN22,
-  DEFECT_MINUTES,
-} from "./week-calendar";
+import { WeekCalendar, minutes, SAT22, SUN22 } from "./week-calendar";
 import { bookingIssues, freezerOpening } from "./week-bookings";
 import {
   WEEK,
@@ -203,6 +200,14 @@ export function simulatePeriod(
 ): WeekResult {
   if (!plans.length || plans.length > 52)
     throw new RangeError("Select 1 to 52 weeks.");
+  // Validate workload before expanding physical batches and rolls.
+  const oversized = plans.some(
+    (p) =>
+      p.orders.some((o) => !Number.isInteger(o.batches) || o.batches < 1) ||
+      p.orders.reduce((n, o) => n + o.batches, 0) > MAX_BATCHES,
+  );
+  if (!oversized && plans[0].rules)
+    plans = scheduleRules(site, plans, options).plans;
   const end = plans.length * WEEK;
   const plan =
     plans.length === 1
@@ -273,6 +278,17 @@ export function simulatePeriod(
     result.peak[asset.id] = opening;
   }
   if (result.issues.length) return result;
+  if (oversized) {
+    result.issues.push(
+      "Check your entries. The limit is " + MAX_BATCHES + " lots per week.",
+    );
+    return result;
+  }
+  const { available: receipts, byInput } = plannedPurchases(
+    site,
+    plans,
+    options,
+  );
   const scheduleModels = compileProcesses(site, plan, choices);
   if (scheduleModels.issues.length) {
     result.issues.push(...scheduleModels.issues);
@@ -310,19 +326,16 @@ export function simulatePeriod(
   >();
   const crewLab = site.assets.find((a) => a.kind === "lab");
   if (
-    plans.some(
-      (p) =>
-        p.orders.some(
-          (o) =>
-            !Number.isInteger(o.batches) ||
-            o.batches < 1 ||
-            !Number.isInteger(o.release) ||
-            !Number.isInteger(o.due) ||
-            o.release < 0 ||
-            o.release >= WEEK ||
-            o.due <= o.release ||
-            o.due > 52 * WEEK,
-        ) || p.orders.reduce((n, o) => n + o.batches, 0) > MAX_BATCHES,
+    plans.some((p) =>
+      p.orders.some(
+        (o) =>
+          !Number.isInteger(o.release) ||
+          !Number.isInteger(o.due) ||
+          o.release < 0 ||
+          o.release >= WEEK ||
+          o.due <= o.release ||
+          o.due > 52 * WEEK,
+      ),
     ) ||
     new Set(plan.orders.map((o) => o.id)).size !== plan.orders.length ||
     [options.vehicles, options.labSlots, options.vehicleSlots].some(
@@ -510,6 +523,8 @@ export function simulatePeriod(
       });
     });
   }
+  const supportPlan = supportSettings(site);
+  const creelLead = supportPlan.creel.lead;
   const log = calendar.log.bind(calendar);
   const pickupWaits = new Map<WeekLot, string>();
   const now = () => calendar.now;
@@ -531,6 +546,7 @@ export function simulatePeriod(
     const destination = isSale(r) ? r.shipping : r.upper.thaw;
     const { priority } = order;
     const n = lot.units.length;
+    const receipt = (step: string) => receipts.get(lot.id + "-" + step);
     const bookings = new Map<string, number>();
     const week = order.release - (order.release % WEEK);
     for (const booking of order.bookings ?? []) {
@@ -1002,8 +1018,7 @@ export function simulatePeriod(
           minutes(
             timings?.work.slit ??
               route.slitRecipe.phases.reduce((n, p) => n + p.minutes, 0),
-          ) +
-          DEFECT_MINUTES * (options.slitterStops ?? 0);
+          ) + slitterDelay(options);
         const arrival = now() + travel;
         // A submitted job is already waiting for the slitter. Pull from
         // cold stock based on the work still ahead, not a fixed extra week.
@@ -1043,9 +1058,9 @@ export function simulatePeriod(
         priority,
         machine: slitter,
         bookedAt: bookings.get(id.slice(lot.id.length + 1)),
+        receipt: receipt(id.slice(lot.id.length + 1)),
         recipe: r.slitRecipe,
         runMinutes: timings?.work["slit"],
-        stops: options.slitterStops,
         resin: r.resin,
         itemId: id,
         label: "Slit Tapes",
@@ -1086,6 +1101,7 @@ export function simulatePeriod(
         priority,
         machine: tape,
         bookedAt: bookings.get(id.slice(lot.id.length + 1)),
+        receipt: receipt(id.slice(lot.id.length + 1)),
         recipe: r.tapeRecipe,
         runMinutes: timings?.work["tape"],
         resin: r.resin,
@@ -1139,12 +1155,59 @@ export function simulatePeriod(
       const { tape } = r;
       const { film, thaw } = r.upper;
       const pair: string[] = [];
-      const whenPrepared = calendar.support.whenTapeReady(
-        r.tapeRecipe,
-        lot,
-        tape,
-        b.product,
-      );
+      const target = bookings.get("T" + index);
+      const fibre = fibreId(r.tapeRecipe);
+      const fibreAt = fibre
+        ? byInput.get(lot.id + "-T" + index)?.get(fibre)
+        : undefined;
+      const incoming =
+        fibreAt !== undefined
+          ? {
+              at: fibreAt,
+              material:
+                site.materials?.find((m) => m.id === fibre)?.name ?? "Fibre",
+            }
+          : undefined;
+      // Request the creel against the same tape booking as the film pair.
+      // Delay allocation itself so future bookings cannot occupy a slot early.
+      const plannedPrep =
+        supportPlan.enabled && supportPlan.creel.enabled && target !== undefined
+          ? target - creelLead
+          : now();
+      const request = Math.max(now(), plannedPrep, incoming?.at ?? 0);
+      let prepared = false;
+      const startTape = () => {
+        if (prepared && pair.length === 2)
+          impregnate(r, index, [lot.id + "-O" + index, lot.id + "-U" + index]);
+      };
+      const requestCreel = () =>
+        calendar.support.whenTapeReady(
+          r.tapeRecipe,
+          lot,
+          tape,
+          b.product,
+          request > 0 && target !== undefined ? request : incoming?.at,
+        )(() => {
+          prepared = true;
+          startTape();
+        });
+      if (request > now()) {
+        if (incoming && incoming.at > Math.max(now(), plannedPrep)) {
+          const from = Math.max(now(), plannedPrep);
+          calendar.at(Math.min(request, end), () =>
+            log(
+              lot,
+              tape.id,
+              "wait",
+              "Inbound · " + incoming.material,
+              from,
+              Math.min(lot.end ?? end, request),
+              { itemId: lot.id + "-T" + index },
+            ),
+          );
+        }
+        after(request - now(), requestCreel);
+      } else requestCreel();
       for (const stage of ["upper", "lower"] as const) {
         const part = r[stage];
         const material = stage === "upper" ? r.upperMaterial : r.lowerMaterial;
@@ -1155,6 +1218,7 @@ export function simulatePeriod(
           priority,
           machine: film,
           bookedAt: bookings.get(id.slice(lot.id.length + 1)),
+          receipt: receipt(id.slice(lot.id.length + 1)),
           resin: r.resin,
           recipe: part.filmRecipe,
           runMinutes: timings?.work[stage],
@@ -1212,13 +1276,30 @@ export function simulatePeriod(
                   bookings.get("T" + index),
                   () => {
                     pair.push(id);
-                    if (pair.length === 2)
-                      whenPrepared(() =>
-                        impregnate(r, index, [
-                          lot.id + "-O" + index,
-                          lot.id + "-U" + index,
-                        ]),
+                    // Both films may expire while waiting for the scheduled
+                    // preparation window, before the tape job is enqueued.
+                    if (
+                      pair.length === 2 &&
+                      !prepared &&
+                      target !== undefined &&
+                      plannedPrep > now()
+                    ) {
+                      const from = now();
+                      calendar.at(Math.min(plannedPrep, end), () =>
+                        log(
+                          lot,
+                          tape.id,
+                          "wait",
+                          "Planned start · " +
+                            tape.name +
+                            " · Creel preparation",
+                          from,
+                          Math.min(lot.end ?? end, plannedPrep),
+                          { plannedAt: target, itemId: lot.id + "-T" + index },
+                        ),
                       );
+                    }
+                    startTape();
                   },
                 ),
               roll,
@@ -1373,9 +1454,16 @@ export function simulatePeriod(
       }
     }
     const received = stages?.get("receiving")?.materials;
+    const raw = receipt("mix");
+    const start = Math.max(order.release, raw?.at ?? 0);
+    if (raw && raw.at > order.release) {
+      lot.reason = "Inbound · " + raw.material;
+      log(lot, mixer.id, "wait", lot.reason, order.release, raw.at);
+    }
     if (received)
-      calendar.at(order.release, () => gate("receiving", () => prepare(now())));
-    else prepare(order.release);
+      calendar.at(start, () => gate("receiving", () => prepare(now())));
+    else if (raw && raw.at > now()) calendar.at(raw.at, () => prepare(start));
+    else prepare(start);
 
     function prepare(requested: number) {
       const support = calendar.support;
@@ -1389,6 +1477,7 @@ export function simulatePeriod(
         order.id,
         received,
         deferHeating,
+        byInput.get(lot.id + "-mix"),
       );
       if (preparedAt === undefined)
         return mixWhenReady(requested, checked, "Receiving");
@@ -1526,6 +1615,7 @@ export function simulatePeriod(
       !lot.reason.startsWith("No space available") &&
       !lot.reason.startsWith("Finished goods") &&
       lot.shipReady === undefined &&
+      !lot.reason.startsWith("Inbound ·") &&
       !lot.reason.startsWith("Planned start ·") &&
       !lot.processRuns?.some((p) => p.released === undefined)
     )

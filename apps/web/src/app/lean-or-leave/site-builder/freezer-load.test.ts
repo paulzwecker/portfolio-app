@@ -1,29 +1,25 @@
+import { exampleSchedule } from "./example-schedule";
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { filmMargins, stockHistory } from "./buffer-history";
 import { loadJourney } from "./freezer-load";
-import {
-  planningReport,
-  staggeredTrial,
-  storageReport,
-} from "./production-plan";
-import { planningRoutes } from "./week-defaults";
+import { planningReport, storageReport } from "./production-plan";
 import { WEEK } from "./week-model";
 import { focusedEvent } from "./week-review";
 
 describe("Freezer drilldown", () => {
   it("explains physical stock and follows the selected film from its peak into the next week", () => {
     const study = baselineV7Study();
-    const trial = staggeredTrial(study, planningRoutes(study.site).routes);
+    const trial = exampleSchedule(study.site, study.options);
     const report = planningReport({ ...trial, weeks: 3, backlog: false });
     const { run } = report;
     const stock = (t: number) =>
       storageReport(trial.site, trial.options, run, t)[0];
     const tuesday = stock(WEEK + 1440);
-    expect(tuesday).toMatchObject({ stored: 42, booked: 53, free: 67 });
+    expect(tuesday).toMatchObject({ stored: 40, booked: 47, free: 73 });
     expect(
       [...tuesday.present.values()].flatMap((ids) => [...ids]),
-    ).toHaveLength(42);
+    ).toHaveLength(40);
     const { peak, peakAt } = stockHistory(run, tuesday.asset.id, 2);
     const at = WEEK + peakAt;
     const store = stock(at);
@@ -56,12 +52,12 @@ describe("Freezer drilldown", () => {
     expect(point).toMatchObject({
       lotId: lot.id,
       itemId: id,
-      minute: 2 * WEEK + 90,
+      minute: 2 * WEEK + 944,
     });
     expect(focusedEvent(run.events, point)).toBe(trip);
     const pair = filmMargins(report).get(lot.id)![0];
     expect(pair.target - pair.release!).toBe(165 * 60 + 8);
-    expect(pair.available! - pair.target).toBe(16 * 60 + 46);
+    expect(pair.available! - pair.target).toBe(18 * 60 + 20);
     const lower = loadJourney(
       lot,
       lot.id + "-U1",

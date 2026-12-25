@@ -246,6 +246,7 @@ export class SupportRuntime {
     orderId: string,
     received: ReadonlySet<string> | undefined,
     deferHeating: boolean,
+    receipts?: ReadonlyMap<string, number>,
   ) {
     if (!this.settings.enabled)
       return { ready: requested, preparedAt: requested };
@@ -256,10 +257,14 @@ export class SupportRuntime {
       firstLoad = Math.min(firstLoad, at);
     };
     for (const material of this.mixerInputs(recipe)) {
+      const arrival = Math.max(
+        release,
+        receipts?.get(material.id) ?? -Infinity,
+      );
       const verified =
         received && (!received.size || received.has(material.id))
-          ? release
-          : this.receipt(material, release, lotId, orderId);
+          ? arrival
+          : this.receipt(material, arrival, lotId, orderId);
       if (verified > this.end) return { ready: verified };
       ready = Math.max(
         ready,
@@ -392,7 +397,13 @@ export class SupportRuntime {
     return this.reserveTape(recipe, requested, lotId, tapeId).ready;
   }
 
-  whenTapeReady(recipe: Recipe, lot: WeekLot, tape: Asset, product: Product) {
+  whenTapeReady(
+    recipe: Recipe,
+    lot: WeekLot,
+    tape: Asset,
+    product: Product,
+    earliestStart?: number,
+  ) {
     const cal = this.calendar!;
     const requested = cal.now;
     const { ready, incoming } = this.reserveTape(
@@ -401,6 +412,7 @@ export class SupportRuntime {
       lot.id,
       tape.id,
       cal.options.dynamicLogistics ? { lot, tape, product } : undefined,
+      earliestStart,
     );
     // Material preparation starts with the films. It may finish before or
     // after either film. The line can start only once all three are present.
@@ -431,6 +443,7 @@ export class SupportRuntime {
     lotId: string,
     tapeId: string,
     supply?: { lot: WeekLot; tape: Asset; product: Product },
+    earliestStart = -Infinity,
   ): FibreReservation {
     const s = this.settings.creel;
     const direct = { ready: requested, incoming: [] };
@@ -456,7 +469,11 @@ export class SupportRuntime {
     const loads = Math.max(0, Math.ceil((length - remaining) / spool - 1e-9));
     if (loads > 0) {
       const slot = earliest(this.creels);
-      const start = Math.max(this.creels[slot], requested - s.lead);
+      const start = Math.max(
+        earliestStart,
+        this.creels[slot],
+        requested - s.lead,
+      );
       const end = (this.creels[slot] = start + loads * s.minutes);
       this.totals.creelLoads += loads;
       this.event(
