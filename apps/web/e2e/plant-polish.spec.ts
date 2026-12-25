@@ -25,6 +25,13 @@ test("inspect the late order and replay the week without a second dashboard", as
   await button(page, "Live plant").click();
   await expect(results).toBeHidden();
   await expect(button(page, "Play week")).toBeInViewport();
+  await page.setViewportSize(
+    page.viewportSize()!.width > 720
+      ? { width: 1024, height: 760 }
+      : { width: 320, height: 690 },
+  );
+  await expect(button(page, "Play week")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Time in week")).toBeInViewport({ ratio: 1 });
   await button(page, "Play week").click();
   await expect(button(page, "Pause")).toBeVisible();
 });

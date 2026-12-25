@@ -827,7 +827,8 @@
   }
 }
 @media (max-width: 360px) {
-  .ft-views button svg {
+  .ft-views button svg,
+  .ft-detail button svg {
     display: none;
   }
 }
@@ -872,7 +873,7 @@
   gap: 4px;
   padding-right: 10px;
 }
-@media (min-width: 1050px) {
+@media (min-width: 920px) {
   .ww-shell > .wmap {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(340px, 27vw, 400px);
