@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { MapPanel } from "./map-panel";
 import { ArrowRight, Clock3, Snowflake } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { WEEK, type WeekPlan } from "./week-model";
@@ -12,7 +13,7 @@ import {
   type PlanningReport,
   type MoveScope,
 } from "./production-plan";
-import type { ReplayFocus } from "./week-review";
+import { replayPoint, type ReplayFocus } from "./week-review";
 import { SAT22, SUN22 } from "./week-calendar";
 
 type Edit = (op: Operation, at: number | undefined, scope: MoveScope) => void;
@@ -21,7 +22,8 @@ type Props = {
   filterState: Filter;
   setFilter: (filter: Filter) => void;
   initialFocus?: ReplayFocus;
-  review?: (point: ReplayFocus) => void;
+  review: (point: ReplayFocus) => void;
+  clearTrace: () => void;
   site: Site;
   plan: WeekPlan;
   report: PlanningReport;
@@ -64,6 +66,7 @@ export function Schedule({
   plan,
   initialFocus,
   review,
+  clearTrace,
   report,
   week,
   asset,
@@ -76,6 +79,9 @@ export function Schedule({
   cold,
   production24,
 }: Props) {
+  const touch = useRef(false);
+  const operationField = useRef<HTMLSelectElement>(null);
+  const [nearby, showNearby] = useState<Operation[]>();
   const { day } = filterState;
   const zoom = (day: number) => setFilter({ ...filterState, day });
   const point =
@@ -132,13 +138,17 @@ export function Schedule({
     ) ??
     sameLot.find((o) => o.assetId === point?.assetId) ??
     sameLot[0] ??
-    options.find((o) => o.booked) ??
-    options.find((o) => o.editable) ??
-    options[0];
+    (point
+      ? undefined
+      : (options.find((o) => o.booked) ??
+        options.find((o) => o.editable) ??
+        options[0]));
   const currentLot =
     selected && report.run.lots.find((l) => l.id === selected.lotId);
   const marked =
-    point && !selection && sameLot.includes(selected) ? point : undefined;
+    point && !selection && selected && sameLot.includes(selected)
+      ? point
+      : undefined;
   const stops = selected?.actual.filter((e) => e.stopIndex !== undefined) ?? [];
 
   const constraints = lotConstraints(report.run);
@@ -153,14 +163,43 @@ export function Schedule({
   }>();
   const width = (n: number) => (n / span) * 100 + "%";
   const stopped = first + SAT22 - from;
+  function selectTouch(id: string) {
+    pick(id);
+    showNearby(undefined);
+    requestAnimationFrame(() => {
+      operationField.current?.focus({ preventScroll: true });
+      operationField.current?.scrollIntoView({ block: "center" });
+    });
+  }
   const edit: Edit = (op, at, scope) => {
     if (day >= 0 && (at === undefined || at < from || at >= from + span))
       zoom(-1);
     save(op, at, scope);
   };
-  function openLot(id: string) {
-    const op = report.operations.find((o) => o.lotId === id);
-    if (op?.week === 1) inspect(op.orderId + "-" + op.batch);
+  function openLot(id: string, weeklyTrace = false) {
+    // The standalone week has a dedicated lot inspector. Campaign traces
+    // must use the exact run ID, including the demand week prefix.
+    if (weeklyTrace && report.plans.length === 1) {
+      inspect(id);
+      return;
+    }
+    const op = selected?.lotId === id ? selected : undefined;
+    if (op && marked) return review(marked);
+    const lot = report.run.lots.find((l) => l.id === id);
+    const event = op?.actual.find(
+      (e) => e.end > first && e.start < first + WEEK,
+    );
+    if (lot && event)
+      return review(replayPoint(lot, event, Math.max(first, event.start)));
+    review({
+      lotId: id,
+      orderId: lot?.orderId ?? op?.orderId ?? "",
+      assetId: op?.assetId ?? "",
+      minute: Math.max(
+        first,
+        Math.min(first + WEEK - 1, op?.plannedStart ?? first),
+      ),
+    });
   }
   return (
     <section className="pp-card pp-schedule" aria-label="Machine schedule">
@@ -188,6 +227,7 @@ export function Schedule({
             aria-label="Schedule order"
             value={order}
             onChange={(e) => {
+              clearTrace();
               filter(e.target.value);
               pick("");
             }}
@@ -296,7 +336,35 @@ export function Schedule({
                     : Math.round(utilization) + "% booked"}
                 </small>
               </button>
-              <div className="pp-lane">
+              <div
+                className="pp-lane"
+                onPointerDownCapture={(e) => {
+                  touch.current = e.pointerType === "touch";
+                }}
+                onClickCapture={(e) => {
+                  if (!touch.current || !e.detail) return;
+                  // A touch can hit an adjacent few-pixel bar or the gap
+                  // between two. Resolve the cluster before changing selection.
+                  e.stopPropagation();
+                  const lane = e.currentTarget.getBoundingClientRect();
+                  const choices = nearbyOperations(
+                    operations.filter(visible),
+                    from,
+                    span,
+                    (e.clientX - lane.left) / lane.width,
+                    16 / lane.width,
+                  );
+                  if (!choices.length) return;
+                  const hit = (e.target as HTMLElement).closest("button");
+                  if (
+                    choices.length === 1 &&
+                    hit &&
+                    hit.getBoundingClientRect().width >= 32
+                  )
+                    selectTouch(choices[0].id);
+                  else showNearby(choices);
+                }}
+              >
                 {point &&
                   point.minute >= from &&
                   point.minute < from + span && (
@@ -476,12 +544,25 @@ export function Schedule({
           ))}
         </div>
       </div>
+      {nearby && (
+        <OperationPicker
+          choices={nearby}
+          machine={stations.get(nearby[0].assetId) ?? nearby[0].assetId}
+          pick={selectTouch}
+          close={() => showNearby(undefined)}
+        />
+      )}
       <p className="pp-caption" aria-live="polite">
         {drag ? (
           "Target · " + stamp(drag.at)
         ) : (
           <>
-            Select a bar or choose an operation below.{" "}
+            <span className="pp-mouse">
+              Select a bar or choose an operation below.{" "}
+            </span>
+            <span className="pp-touch">
+              Tap near a bar to choose an operation.{" "}
+            </span>
             {!plan.frozen && (
               <span className="pp-mouse">
                 Drag a target in 15-minute steps.{" "}
@@ -495,11 +576,9 @@ export function Schedule({
       {point && !sameLot.length && (
         <div className="pp-note">
           No machine operation for {point.lotId} in this view.{" "}
-          {review && (
-            <button className="pp-link" onClick={() => review(point)}>
-              Return to value stream →
-            </button>
-          )}
+          <button className="pp-link" onClick={() => review(point)}>
+            Return to value stream →
+          </button>
         </div>
       )}
       {selected ? (
@@ -508,41 +587,25 @@ export function Schedule({
             <label>
               Operation · {options.length}
               <select
+                ref={operationField}
                 aria-label="Schedule operation"
                 value={selected.id}
                 onChange={(e) => pick(e.target.value)}
               >
                 {options.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {stations.get(o.assetId)} · {label(o)}
+                    {stations.get(o.assetId)} · {label(o)} ·{" "}
+                    {clock(o.plannedStart)}
                     {o.booked ? " · Planned" : ""}
                   </option>
                 ))}
               </select>
             </label>
             <div className="pp-tools">
-              {currentLot && review && (
+              {currentLot && (
                 <button
                   className="pp-link"
-                  onClick={() =>
-                    review(
-                      marked ?? {
-                        lotId: currentLot.id,
-                        orderId: currentLot.orderId,
-                        assetId: selected.assetId,
-                        minute: Math.max(
-                          first,
-                          Math.min(
-                            first + WEEK - 1,
-                            selected.actual.find(
-                              (e) => e.end > first && e.start < first + WEEK,
-                            )?.start ?? selected.plannedStart,
-                          ),
-                        ),
-                        itemId: selected.actual[0]?.itemId,
-                      },
-                    )
-                  }
+                  onClick={() => openLot(selected.lotId)}
                 >
                   Value stream <ArrowRight size={14} />
                 </button>
@@ -550,7 +613,7 @@ export function Schedule({
               {selected.week === 1 && selected.editable && (
                 <button
                   className="pp-link"
-                  onClick={() => openLot(selected.lotId)}
+                  onClick={() => openLot(selected.lotId, true)}
                 >
                   Trace week 1 lot <ArrowRight size={14} />
                 </button>
@@ -635,11 +698,14 @@ export function Schedule({
         </div>
       ) : (
         <div className="pp-empty">
-          <span>No operations match this selection in week {week}.</span>
-          {(asset || order || day >= 0) && (
+          {!point && (
+            <span>No operations match this selection in week {week}.</span>
+          )}
+          {(point || asset || order || day >= 0) && (
             <button
               className="pp-link"
               onClick={() => {
+                clearTrace();
                 setFilter({ day: -1, order: "" });
                 choose("");
               }}
@@ -660,7 +726,7 @@ export function Schedule({
               {report.operations.some(
                 (op) => op.lotId === id && op.week === 1 && op.editable,
               ) && (
-                <button className="pp-link" onClick={() => openLot(id)}>
+                <button className="pp-link" onClick={() => openLot(id, true)}>
                   Trace lot →
                 </button>
               )}
@@ -669,6 +735,74 @@ export function Schedule({
         </details>
       )}
     </section>
+  );
+}
+
+// Request one row per operation even when shifts split it into several bars.
+function nearbyOperations(
+  operations: Operation[],
+  from: number,
+  span: number,
+  fraction: number,
+  radius: number,
+) {
+  const minute = from + span * fraction;
+  const nearby: { op: Operation; distance: number }[] = [];
+  for (const op of operations) {
+    let distance = Infinity;
+    for (const s of [...op.planned, ...op.actual]) {
+      if (s.start >= from + span || s.end <= from) continue;
+      distance = Math.min(
+        distance,
+        Math.max(0, s.start - minute, minute - s.end),
+      );
+    }
+    if (distance <= radius * span) nearby.push({ op, distance });
+  }
+  return nearby.sort((a, b) => a.distance - b.distance).map(({ op }) => op);
+}
+
+function OperationPicker({
+  machine,
+  choices,
+  pick,
+  close,
+}: {
+  machine: string;
+  choices: Operation[];
+  pick: (id: string) => void;
+  close: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const matches = choices.filter((op) =>
+    label(op).toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  return (
+    <MapPanel title={machine + " · Nearby operations"} onClose={close}>
+      {choices.length > 6 && (
+        <input
+          type="search"
+          aria-label="Filter nearby operations"
+          placeholder="Find lot or operation"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      )}
+      <div className="pp-nearby">
+        {!matches.length && <p>No matching operations nearby.</p>}
+        {matches.map((op) => (
+          <button key={op.id} onClick={() => pick(op.id)}>
+            <b>{label(op)}</b>
+            <small>
+              Target {clock(op.plannedStart)} – {clock(op.plannedEnd)}
+              <br />
+              Simulated {stamp(op.actualStart)}
+              {op.actualEnd !== undefined && " – " + clock(op.actualEnd)}
+            </small>
+          </button>
+        ))}
+      </div>
+    </MapPanel>
   );
 }
 
@@ -710,6 +844,9 @@ function EditStart({
         if (valid) edit(op, (week - 1) * WEEK + at, scope);
       }}
     >
+      <strong className="pp-selected">
+        {op.assetId} · {op.lotId} · {op.step} · Target {clock(op.plannedStart)}
+      </strong>
       <label>
         Move
         <select

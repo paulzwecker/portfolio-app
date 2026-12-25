@@ -51,6 +51,8 @@ export type ProcessState = {
   otherwise?: string;
 };
 export type ProcessBlock = {
+  // Completing this block prevents the weekly check from releasing the lot.
+  hold?: true;
   outcomes?: ResultOption[];
   measurement?: Measurement;
   compare?: Comparison;

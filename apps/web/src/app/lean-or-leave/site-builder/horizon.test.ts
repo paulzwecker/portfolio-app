@@ -379,3 +379,17 @@ describe("horizon comparison", () => {
     expect(summarizeHorizon(input, model, 1).oee).toBeUndefined();
   });
 });
+
+it("separates all booked orders from the four due by the end of campaign week one", () => {
+  const base = baselineV7Study();
+  const trial = staggeredTrial(base, planningRoutes(base.site).routes);
+  const { a } = compareHorizon({ baseline: trial, variant: trial }, 1);
+  expect(a).toMatchObject({
+    orders: 25,
+    deliveries: 1,
+    otif: 4,
+    dueOrders: 4,
+    dueOnTime: 1,
+    dueRate: 25,
+  });
+});

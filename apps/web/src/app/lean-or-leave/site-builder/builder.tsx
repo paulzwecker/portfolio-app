@@ -38,6 +38,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import "./builder.css";
+import { useRecipeDrafts } from "./recipe-drafts";
 import { TwinControls } from "./twin-controls";
 import { loadTwin, type Twin } from "./twin-api";
 import {
@@ -81,7 +82,12 @@ type Snapshot = {
   future: ModelChange[];
   epoch: number;
 };
-type Confirmation = { title: string; description: string; apply: () => void };
+type Confirmation = {
+  action?: string;
+  title: string;
+  description: string;
+  apply: () => void;
+};
 const nav = [
   ["Plant map", Map, "Place buildings, machines and pickup points on the map."],
   [
@@ -340,16 +346,17 @@ function Editor({
     machineId?: string;
   }>();
   const [historyHost, setHistoryHost] = useState<HTMLDivElement | null>(null);
+  const recipeDrafts = useRecipeDrafts(epoch, site.assets);
   const [temporary, setTemporary] = useState(false);
   useEffect(() => {
-    if (!temporary) return;
+    if (!temporary && !recipeDrafts.pending) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [temporary]);
+  }, [temporary, recipeDrafts.pending]);
   const [ordersLink, requestOrders] = useState(0);
   const analysis = tab === 5 || tab === 6;
   if (modelMenu && (!smallScreen || analysis)) expandModel(false);
@@ -360,11 +367,17 @@ function Editor({
   if (analysis && lastTask !== tab) rememberTask(tab);
   const [opened, markOpen] = useState({
     process: tab === 1,
+    people: tab === 2,
     dashboard: analysis,
   });
-  if ((tab === 1 && !opened.process) || (analysis && !opened.dashboard))
+  if (
+    (tab === 1 && !opened.process) ||
+    (tab === 2 && !opened.people) ||
+    (analysis && !opened.dashboard)
+  )
     markOpen({
       process: opened.process || tab === 1,
+      people: opened.people || tab === 2,
       dashboard: opened.dashboard || analysis,
     });
   if (tab < 5 && modelTab !== tab) rememberModel(tab);
@@ -572,6 +585,9 @@ function Editor({
             : asset.crew
               ? "This removes the equipment approvals, recipes and qualifications. Material locations will be unassigned."
               : "This removes the object from the plant map.") +
+        (recipeDrafts.get(asset.id)
+          ? " This also discards its unfinished recipe."
+          : "") +
         (count
           ? " This also removes the associated value stream flows (" +
             count +
@@ -878,6 +894,8 @@ function Editor({
           <TwinControls
             initial={twin.initial}
             current={cloud.document}
+            temporary={temporary}
+            recipeOpen={recipeDrafts.pending}
             onRestore={onRestore}
           />
         ) : (
@@ -1162,16 +1180,25 @@ function Editor({
               />
             </Activity>
           )}
-          {tab === 2 && (
-            <Team
-              machineId={machineId}
-              coded={!!project || !!twin}
-              site={site}
-              onChange={edit}
-            />
+          {opened.people && (
+            <Activity key={epoch} mode={tab === 2 ? "visible" : "hidden"}>
+              <Team
+                machineId={machineId}
+                coded={!!project || !!twin}
+                site={site}
+                onChange={edit}
+              />
+            </Activity>
           )}
           {tab === 3 && (
             <MachinesEditor
+              plan={study?.plan}
+              previous={
+                past.at(-1)?.area === 3 && past.at(-1)?.epoch === epoch
+                  ? past.at(-1)?.site
+                  : undefined
+              }
+              drafts={recipeDrafts}
               onBackToProcess={fromProcess ? () => show(1) : undefined}
               machineId={machineId}
               initialRecipe={recipeKey}
@@ -1199,12 +1226,36 @@ function Editor({
           )}
           {opened.dashboard && (
             <Activity mode={analysis ? "visible" : "hidden"}>
-              <HorizonSession key={epoch}>
+              <HorizonSession
+                key={epoch}
+                draftPin={study?.pinned}
+                pinDraft={
+                  owner || project
+                    ? (pinned, active) => {
+                        saveStudy((prev) => ({
+                          ...prev,
+                          plan: active.plan,
+                          options: active.options,
+                          pinned,
+                        }));
+                      }
+                    : undefined
+                }
+              >
                 <WeekDashboard
                   historyHost={
                     analysis && simulation === "week" ? historyHost : null
                   }
                   onTemporary={setTemporary}
+                  confirmDiscard={(apply) =>
+                    ask({
+                      title: "Discard experiment?",
+                      description:
+                        "This temporary plan and its comparison will be lost. Changes to the plant will stay.",
+                      action: "Discard experiment",
+                      apply,
+                    })
+                  }
                   ordersLink={ordersLink}
                   initialBatch={batch}
                   planning={lastTask === 6}
@@ -1268,7 +1319,7 @@ function Editor({
                   dismiss();
                 }}
               >
-                Confirm
+                {confirm.action ?? "Confirm"}
               </button>
             </div>
           </>

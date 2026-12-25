@@ -92,6 +92,9 @@ test("preserve week four, repeated demand and an S2 stop across model, simulatio
   await expect(page.getByLabel("Shared vehicles and drivers")).toBeChecked();
   await expect(page.getByLabel("Freeze waiting rolls")).toBeChecked();
   await button(page, "Leave experiment").click();
+  await page
+    .getByRole("button", { name: "Discard experiment", exact: true })
+    .click();
   await expect(page.getByLabel("Planning horizon")).toHaveValue("1");
 });
 test("switch a one-week replay to the selected campaign and copy its planning horizon", async ({
@@ -159,7 +162,10 @@ test("apply model changes to a trial explicitly and warn guests before reloading
   await expect(comparison).toContainText(
     "Baseline and variant use the same inputs.",
   );
-  await expect(button(page, "Undo")).toBeDisabled();
+  await expect(button(page, "Undo")).toHaveAttribute(
+    "title",
+    "Undo shift change",
+  );
   const reloadBlocked = () =>
     page.evaluate(
       () =>
@@ -167,6 +173,9 @@ test("apply model changes to a trial explicitly and warn guests before reloading
     );
   await expect.poll(reloadBlocked).toBe(true);
   await button(page, "Leave experiment").click();
+  await page
+    .getByRole("button", { name: "Discard experiment", exact: true })
+    .click();
   await expect.poll(reloadBlocked).toBe(false);
 });
 
@@ -184,4 +193,56 @@ test("a weekly lot opens its order and returns to the same selection", async ({
   ).toBeVisible();
   await button(page, "← Back to lot").click();
   await expect(lot).toHaveValue("A02-1");
+});
+
+test("return to the same shift and undo a move after accepting an updated plant", async ({
+  page,
+}) => {
+  await page.goto(plant + "#planning");
+  await button(page, "Try M2 → F2").click();
+  await page.getByLabel("Move scope").selectOption("order");
+  const target = page.getByLabel("Target week", { exact: true });
+  await target.selectOption("3");
+  await button(page, "Set start").click();
+  await openModel(page, "People");
+  await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
+  await button(page, "P001 · F1 · Not qualified").click();
+  const night = page.getByRole("button", { name: /^Night/ });
+  await night.click();
+  await button(page, "Plan").click();
+  await button(page, "Use updated model and reset comparison").click();
+  await expect(target).toHaveValue("3");
+  await button(page, "Leave experiment").click();
+  await button(page, "Cancel").click();
+  await expect(target).toHaveValue("3");
+  await expect(button(page, "Undo")).toHaveAttribute("title", "Undo F2 move");
+  await button(page, "Undo").click();
+  await expect(target).toHaveValue("1");
+  await openModel(page, "People");
+  await expect(night).toHaveAttribute("aria-pressed", "true");
+});
+
+test("clearly distinguish opening stock and booked orders from the delivery cutoff", async ({
+  page,
+}) => {
+  await page.goto(plant + "#planning");
+  await button(page, "Three-week campaign").click();
+  await button(page, "Compare").click();
+  await button(page, "Week 1").click();
+  const card = page.getByRole("group", { name: "Change versus baseline" });
+  await expect(card).toContainText("of 25 orders · Week 1");
+  await expect(card).toContainText("of 4 (25 %");
+  await button(page, "Results").click();
+  await button(page, "Freezer").click();
+  await page.getByText("Storage settings", { exact: true }).click();
+  await page.getByLabel("Opening slots").fill("120");
+  await button(page, "Apply storage").click();
+  await expect(
+    page.getByRole("region", { name: "Physical freezer stock" }),
+  ).toContainText("0 of 120 slots free");
+  await button(page, "Results").click();
+  const stock = button(page, "Freezer");
+  await expect(stock).toContainText("0 of 120 slots free");
+  await expect(stock).toContainText("120 opening");
+  await expect(stock).not.toContainText("Peak 0 / 120");
 });

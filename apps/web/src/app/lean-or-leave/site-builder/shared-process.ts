@@ -432,6 +432,7 @@ export function receivingExample(site: Site): ProcessComponent {
           kind: "message",
           name: "Quarantine lot",
           signal: "lot-quarantined",
+          hold: true,
         },
         {
           id: "release",

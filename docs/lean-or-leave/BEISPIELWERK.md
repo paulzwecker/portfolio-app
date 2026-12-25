@@ -34,14 +34,18 @@ Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wäh
 
 Für einen schnelleren Einstieg das Bibliotheksbeispiel „Sample release and retest“ auf eine leere Zeichenfläche ziehen. Es enthält zusätzlich eine Probenfahrt und die parallele Bereitstellung des Loses. Den Gruppentitel öffnen und „Test group“ wählen. Das Beispiel lässt sich wie jeder selbst angelegte Ablauf verändern.
 
+Bei frei gezeichneten Sperrausgängen unter „Weekly check“ die Rolle „Always hold the lot“ setzen. Der Name eines eigenen Blocks allein legt seine Wirkung nicht fest. Die Vorlage „Sample release and retest“ kennzeichnet „Quarantine lot“ bereits als Sperre. Treffen Freigabe und Sperre gleichzeitig ein, bleibt das Los gesperrt.
+
 ### Zwei Lieferungen an einem Prüfplatz
 
 1. Im leeren Produkt „Sample release and retest“ einfügen. Für eine eindeutige Gegenprobe „Laboratory test“ auf 100 % Passed, 0 % Failed und 0 % Inconclusive setzen. Unter „Test this process“ die Dauer und den Startwert merken.
 2. „Try in empty week“ öffnet eine Versuchskopie. Als „Release step“ den Ausgang „Release stock“ wählen und „Schedule delivery“ anklicken. Bei gleicher Besetzung und freiem Labor entspricht die verstrichene Zeit dem Einzelversuch. Der Startwert wird übernommen. Manuelle Ergebnisvorgaben und Startsignale gelten nur im Einzelversuch.
 3. Unter „Orders“ die Zahl der „Deliveries“ auf zwei erhöhen. In „Lot tracking“ D01-2 auswählen. Bei einem Prüfplatz wartet es, bis D01-1 den Platz freigibt. Über den Wartegrund zum ersten Los wechseln. Die Prüfung, das Ergebnis und die Personenminuten für die Berichtsprüfung sind je Los sichtbar.
-4. Über „Leave experiment“ zum eigenen Werk zurückkehren. Die Versuchskopie verändert den Auftragsbestand im Werk nicht. Für einen Versuch mit Sperre ein zweites Produkt mit 100 % Failed anlegen und unter „Orders → Add delivery“ beide Produkte mit demselben Labor einplanen. Den Sperrpfad am ersten Los und die unabhängige Freigabe am zweiten verfolgen.
+4. Über „Leave experiment“ und bei Änderungen „Discard experiment“ zum eigenen Werk zurückkehren. Die Versuchskopie verändert den Auftragsbestand im Werk nicht. Für einen Versuch mit Sperre ein zweites Produkt mit 100 % Failed anlegen und unter „Orders → Add delivery“ beide Produkte mit demselben Labor einplanen. Den Sperrpfad am ersten Los und die unabhängige Freigabe am zweiten verfolgen.
 5. Für einen bestehenden Produktionsauftrag unter „Plan → Orders“ gegebenenfalls „Unlock week“ wählen. Den Auftrag öffnen und „Use process“ wählen. Stufe, Modell, optional eine Gruppe und den erfolgreichen Ausgang wählen. „Apply process“ aktualisiert die Woche. Mit „Add check“ eine weitere Stufe ergänzen. „Restore standard check“ setzt eine ersetzte Prüfung zurück. „Remove check“ entfernt einen zusätzlichen Schritt. Alle anderen Zuordnungen bleiben erhalten.
 6. Unter „Week review“ die Auswirkung prüfen. „Compare times“ zeigt beide Zeitpläne je Los. Der [Praxischeck](PRAXISCHECK-V15.1.md) führt vom Ergebnis über die betroffene Rolle zur Schicht.
+
+**Direkt aus dem Einzelversuch.** Im unveränderten Werk das Modell „Sample release and retest“ mit 100 % Failed testen. „Test this process → Apply to order“ öffnen, gegebenenfalls „Unlock week“ wählen und A01 auswählen. Als erfolgreicher Ausgang steht nur „Release stock“ zur Wahl. „Apply process“ öffnet „Week review“. Beide Lose bleiben gesperrt. Die Wochenleistung sinkt auf 60.000 m². Über „Undo“ die Zuordnung wieder aufheben.
 
 **Gemeinsame Lieferung.** Bei zwei Aufträgen mit demselben Wareneingang und denselben betroffenen Materialien unter „Shared delivery ID“ dieselbe Kennung eintragen. Im Folgeauftrag verweist „Checked once“ auf das zuerst geprüfte Los. Bei unterschiedlichen Lieferungen das Feld leer lassen. Ohne Materialbezug ersetzt das Modell alle Eingangsprüfungen der Charge. Mit Materialbezug bleiben die anderen Zutaten bei ihrer Standardprüfung.
 
@@ -88,6 +92,10 @@ Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe
 | Vollständig und termingerecht übergebene Aufträge |                       4 von 25 |                 2 von 25 |
 
 Das ist ein Belastungstest mit synthetischen Aufträgen. Beide Läufe haben dieselben Liefertermine, zwei Fahrzeuge, zwei Fahrer, drei Stopps zu je fünf Minuten pro Mutterrolle, tägliche Abholfenster und 120 Plätze ohne Anfangsbestand. Die zusätzlichen Fahrten und die Vorlaufzeiten binden Ressourcen. Im versetzten Lauf sind nach drei Wochen 6 Lose übergeben, 11 wegen abgelaufener Outtime beendet und 15 offen. Ein hoher Bestand belegt in diesem Modell noch keine ausreichende Versorgung der nächsten Linie. Für einen Werksvergleich fehlen vor allem gemessene Gebinde- und Stellplatzdaten, Fehlerschnitte, Transportzeiten und reale Abholfenster. Die [Berechnungsregeln](ARCHITEKTUR.md#lagerung-und-versand-in-v17) beschreiben die Annahmen.
+
+**Woche 1 einordnen.** Im unveränderten Dreiwochenversuch zeigt „Simulate → Compare → Week 1“ einen rechtzeitigen Abschluss bei 25 gebuchten Aufträgen (4 %). Bis zum Ende der ersten Woche sind erst vier Aufträge fällig. Bezogen auf diese vier sind es 25 %. Der erste Wert beschreibt das gesamte Auftragsbuch bis zum Stichtag, der zweite die Termintreue für die bereits fälligen Aufträge.
+
+**Freie Plätze prüfen.** Unter „Freezer → Storage settings“ alle 120 Plätze als Anfangsbestand setzen und mit „Apply storage“ bestätigen. Es bleiben null Plätze frei. Die Balken für die geplanten Lose erfassen die tatsächlich eingelagerten Mengen dieser Lose. Für die freien Plätze zählen zusätzlich Anfangsbestand und aktuell gültige Reservierungen. Die Höchstwerte können zu unterschiedlichen Zeiten auftreten.
 
 ### M2 und F2 getrennt planen
 

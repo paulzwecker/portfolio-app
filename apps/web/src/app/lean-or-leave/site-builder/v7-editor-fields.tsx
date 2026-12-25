@@ -1,5 +1,5 @@
 import { ActivityResults, DecisionFields } from "./process-result-fields";
-import { resolveMaterial } from "./process-ports";
+import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
 import { flowOwners, isMachine, uid, type Site } from "./model";
 import type {
@@ -313,7 +313,7 @@ export function BlockFields({
             label={kind === "wait" ? "Wait for signal" : "Send signal"}
             value={b.signal}
             list="v7-signals"
-            save={(signal) => change({ signal: signal || undefined })}
+            save={(signal) => change(signalChange(b, signal))}
             placeholder="e.g. Inspection request"
           />
           <p>
@@ -322,6 +322,24 @@ export function BlockFields({
               : "A signal with the same name can release a waiting step."}
           </p>
         </>
+      )}
+      {isHoldSignal(b) ? (
+        <p>
+          This signal puts a lot on hold in weekly checks. It cannot release a
+          lot.
+        </p>
+      ) : (
+        (b.hold || !model.edges.some((edge) => edge.from === b.id)) && (
+          <Choice
+            label="Weekly check"
+            value={b.hold ? "hold" : ""}
+            empty="Choose release on the order"
+            options={[{ id: "hold", name: "Always hold the lot" }]}
+            save={(value) =>
+              change({ hold: value === "hold" ? true : undefined })
+            }
+          />
+        )
       )}
       {states.length > 0 && (
         <p>The sequence under States determines the duration.</p>

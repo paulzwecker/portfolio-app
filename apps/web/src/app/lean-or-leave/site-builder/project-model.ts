@@ -1,3 +1,5 @@
+import type { Period } from "./planning-session";
+import type { WeekStudy } from "./week-study";
 import type { Site } from "./model";
 import { pruneEvidence } from "./intake-provenance";
 import { parseProject } from "./storage";
@@ -6,7 +8,12 @@ import { planningIssue, validOptions, validPlan } from "./week-study";
 import { planningRoutes } from "./week-defaults";
 import { processIssues } from "./week-process";
 
-export type Scenario = { plan: WeekPlan; options: WeekOptions };
+export type Scenario = {
+  plan: WeekPlan;
+  options: WeekOptions;
+  period?: Period;
+  pinned?: WeekStudy;
+};
 export type ProjectDocument = { site: Site; study?: Scenario };
 export type ProjectKind = "work" | "draft" | "variant";
 export type ProjectInfo = {
@@ -105,7 +112,38 @@ export function normalizeDocument(data: unknown): ProjectDocument {
   if (v == null) return { site };
   if (!isRecord(v) || !validPlan(v.plan) || !validOptions(v.options))
     throw new Error("Check the weekly plan.");
-  return { site, study: { plan: v.plan, options: v.options } };
+  const study: Scenario = { plan: v.plan, options: v.options };
+  const { period, pinned } = v;
+  if (period != null) {
+    if (!isRecord(period)) throw new Error("Check the planning horizon.");
+    const { weeks, week, demand } = period;
+    if (
+      !isVersion(weeks) ||
+      weeks > 52 ||
+      !isVersion(week) ||
+      week > weeks ||
+      (demand !== "pool" &&
+        demand !== "carry" &&
+        !(demand === "repeat" && weeks >= 3))
+    )
+      throw new Error("Check the planning horizon.");
+    study.period = { weeks, week, demand };
+  }
+  if (pinned != null) {
+    if (
+      !isRecord(pinned) ||
+      !validPlan(pinned.plan) ||
+      !validOptions(pinned.options) ||
+      !isRecord(pinned.site)
+    )
+      throw new Error("Check the pinned comparison.");
+    study.pinned = {
+      site: codedSite(parseProject(JSON.stringify(pinned.site))),
+      plan: pinned.plan,
+      options: pinned.options,
+    };
+  }
+  return { site, study };
 }
 export function asProject(data: unknown): Project {
   if (!isInfo(data) || !("document" in data))

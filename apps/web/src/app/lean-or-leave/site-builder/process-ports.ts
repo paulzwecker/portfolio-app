@@ -1,5 +1,6 @@
 import type {
   ProcessGraph,
+  ProcessResult,
   ProcessBlock,
   ProcessEdge,
   ResultOption,
@@ -15,6 +16,41 @@ const binary = [
   { id: "yes", name: "Yes" },
   { id: "no", name: "No" },
 ];
+
+// Templates saved before V17.2 have a signal but no explicit hold flag.
+// Keep these signal IDs in sync with the public projection in lean_public_twin.
+export function isHoldSignal(b: ProcessBlock) {
+  return (
+    b.kind === "message" &&
+    ["Lot on hold", "Batch on hold", "lot-quarantined", "On hold"].includes(
+      b.signal?.trim() ?? "",
+    )
+  );
+}
+
+// Preserve a legacy hold across a signal rename. Only the explicit
+// Weekly check setting should turn it back into a possible release.
+export function signalChange(
+  block: ProcessBlock,
+  signal: string,
+): Partial<ProcessBlock> {
+  return {
+    signal: signal || undefined,
+    ...(isHoldSignal(block) ? { hold: true } : {}),
+  };
+}
+
+export function holdsLot(b: ProcessBlock) {
+  return b.hold === true || isHoldSignal(b);
+}
+
+export function reachedHold(graph: ProcessGraph, result: ProcessResult) {
+  return graph.blocks.find(
+    (b) =>
+      holdsLot(b) &&
+      result.steps.some((s) => s.blockId === b.id && s.state === "done"),
+  );
+}
 
 export function labOutcomes(): ResultOption[] {
   return ["Passed", "Failed", "Inconclusive"].map((name, i) => ({

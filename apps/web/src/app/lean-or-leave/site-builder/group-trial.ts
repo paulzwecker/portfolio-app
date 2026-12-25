@@ -1,5 +1,5 @@
 import { fragment } from "./process-library";
-import { labelFor, resolveMaterial } from "./process-ports";
+import { holdsLot, labelFor, resolveMaterial } from "./process-ports";
 import type { ProcessBlock, ProcessGraph, ProcessGroup } from "./process-v7";
 
 type Boundary = { id: string; name: string };
@@ -71,7 +71,11 @@ export function groupTrial(source: ProcessGraph, group: ProcessGroup | string) {
     } else {
       const port = boundary([path, name, to.name].filter(Boolean).join(" · "));
       outputs.push(port);
-      graph.blocks.push({ ...port, kind: "event" });
+      graph.blocks.push({
+        ...port,
+        kind: "event",
+        ...(holdsLot(to) || holdsLot(from) ? { hold: true } : {}),
+      });
       graph.edges.push({ from: from.id, to: port.id, kind, name, when });
     }
   }

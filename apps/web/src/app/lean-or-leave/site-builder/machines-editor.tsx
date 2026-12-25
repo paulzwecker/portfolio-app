@@ -12,7 +12,12 @@ import { ChangeoverEditor } from "./changeover-editor";
 import { createAsset } from "./example";
 import { contained, replaceAsset } from "./geometry";
 import { Field } from "./fields";
-import { assignQualification, positionMachine, qualifyGroup } from "./machines";
+import { assignQualification, positionMachine } from "./machines";
+import { previewApproval } from "./machines-approval";
+import { EquipmentDialog } from "./machines-dialog";
+import { qty } from "./packaging";
+import type { RecipeDrafts } from "./recipe-drafts";
+import type { WeekPlan } from "./week-model";
 import { Maintenance } from "./maintenance";
 import {
   isMachine,
@@ -36,6 +41,9 @@ import "./machines.css";
 
 type Props = {
   site: Site;
+  previous?: Site;
+  plan?: WeekPlan;
+  drafts: RecipeDrafts;
   onChange: (site: Site) => void;
   onLocate: (id: string) => void;
   machineId?: string;
@@ -134,7 +142,13 @@ function Qualifications({
   machine,
   onChange,
   rework = false,
-}: Pick<Props, "site" | "onChange"> & { machine: Machine; rework?: boolean }) {
+  plan,
+  previous,
+}: Pick<Props, "site" | "onChange" | "plan" | "previous"> & {
+  machine: Machine;
+  rework?: boolean;
+}) {
+  const [review, ask] = useState<ReturnType<typeof previewApproval>>();
   const field = rework ? "rework" : "machines";
   if (!rework && site.recipeVersion === 6 && machine.kind !== "rewinder") {
     const groups = qualificationGroups(site, machine);
@@ -166,8 +180,15 @@ function Qualifications({
                     if (el) el.indeterminate = active > 0 && active < g.length;
                   }}
                   onChange={(e) => {
-                    onChange(
-                      qualifyGroup(site, machine, g, e.currentTarget.checked),
+                    ask(
+                      previewApproval(
+                        site,
+                        machine,
+                        g,
+                        e.currentTarget.checked,
+                        plan,
+                        previous,
+                      ),
                     );
                   }}
                 />
@@ -185,11 +206,76 @@ function Qualifications({
         </div>
         {!!groups.length && (
           <p>
-            Approval covers all operations for this material. Each new approval
-            copies the first available recipe and scales it for this machine.
-            Clearing approval removes its recipes and delivery permissions.
+            Review recipes and delivery permissions before applying a change.
             Adjust individual routes in Processes.
           </p>
+        )}
+        {review && (
+          <EquipmentDialog
+            title={review.action + " for " + review.material + "?"}
+            action={review.action}
+            cancel={() => ask(undefined)}
+            apply={() => {
+              onChange(review.next);
+              ask(undefined);
+            }}
+          >
+            <p>
+              <b>
+                {machine.name} · {review.operations}{" "}
+                {review.operations === 1 ? "operation" : "operations"}
+              </b>
+            </p>
+            <p>
+              {review.action === "Remove approval"
+                ? "This removes the listed recipes from these operations and revokes their delivery permissions."
+                : review.action === "Restore approval"
+                  ? "Reinstate the original recipes and delivery permissions from the last change."
+                  : "This is a new approval. Available recipes are copied and scaled. Add delivery permissions separately in Processes."}
+            </p>
+            {review.recipes.length > 0 && (
+              <ul>
+                {review.recipes.map((recipe) => (
+                  <li key={recipeUseKey(recipe)}>
+                    {recipe.name}
+                    {machine.kind === "mixer" &&
+                      recipe.inputs.length > 0 &&
+                      recipe.inputs.every(
+                        (i) => i.unit.trim().toLowerCase() === "kg",
+                      ) && (
+                        <b>
+                          {" "}
+                          ·{" "}
+                          {qty(
+                            recipe.inputs.reduce((n, i) => n + i.amount, 0),
+                          )}{" "}
+                          kg
+                        </b>
+                      )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p>
+              Delivery permissions affected · {review.permissions}
+              <br />
+              Planning routes ·{" "}
+              <b>
+                {review.before} → {review.after}
+              </b>
+            </p>
+            {!!review.orders?.length && (
+              <p className="sbma-impact">
+                <b>
+                  {review.action === "Remove approval"
+                    ? "Orders losing their route"
+                    : "Orders regaining their route"}
+                </b>
+                <br />
+                {review.orders.join(", ")}
+              </p>
+            )}
+          </EquipmentDialog>
         )}
       </details>
     );
@@ -256,6 +342,9 @@ function Qualifications({
 
 function MachineDetails({
   site,
+  previous,
+  plan,
+  drafts,
   machine,
   onChange,
   onLocate,
@@ -339,7 +428,13 @@ function MachineDetails({
       <section className="sbma-wide">
         {site.recipeVersion === 6 ? (
           machine.kind !== "rewinder" && (
-            <Qualifications site={site} machine={machine} onChange={onChange} />
+            <Qualifications
+              site={site}
+              machine={machine}
+              onChange={onChange}
+              previous={previous}
+              plan={plan}
+            />
           )
         ) : site.products.length > 6 ? (
           <details className="sbma-qualifications">
@@ -437,6 +532,7 @@ function MachineDetails({
           aria-labelledby={id + "recipes"}
         >
           <RecipeWorkspace
+            drafts={drafts}
             initialRecipe={initialRecipe}
             site={site}
             machine={machine}
@@ -509,7 +605,8 @@ export function MachinesEditor(props: Props) {
               >
                 {machines.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} · {names[m.kind]}
+                    {m.name} ·{" "}
+                    {props.drafts.get(m.id) ? "Recipe draft" : names[m.kind]}
                   </option>
                 ))}
               </select>
@@ -528,7 +625,9 @@ export function MachinesEditor(props: Props) {
               >
                 <Icon size={18} />
                 <strong>{m.name}</strong>
-                <span>{names[m.kind]}</span>
+                <span>
+                  {props.drafts.get(m.id) ? "Recipe draft" : names[m.kind]}
+                </span>
               </button>
             );
           })}

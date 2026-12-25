@@ -885,11 +885,11 @@
   }
   .pp .pp-schedule .pp-edit button.pp-link {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 4;
   }
   .pp .pp-schedule .pp-edit button.pp-cta {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
   }
   .pp .pp-machine [data-label]::before {
     font-size: 12px;
@@ -931,5 +931,39 @@
   }
   .pp .pp-axis > div > button {
     font-size: 11px;
+  }
+}
+
+.pp .pp-touch,
+.pp .pp-selected {
+  display: none;
+}
+.pp-nearby {
+  overflow-y: auto;
+  max-height: 54dvh;
+  overscroll-behavior: contain;
+}
+.pp-nearby button {
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  padding: 11px 6px;
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+.pp-nearby button:is(:hover, :focus-visible) {
+  background: var(--soft);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .pp .pp-touch {
+    display: inline;
+  }
+}
+@container (max-width:740px) {
+  .pp .pp-selected {
+    display: block;
+    grid-column: 1/-1;
   }
 }

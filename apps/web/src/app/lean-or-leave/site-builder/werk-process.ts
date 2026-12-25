@@ -440,6 +440,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   );
   add("finish", "hold", "Hold roll and notify QA", "message", {
     signal: "On hold",
+    hold: true,
     minutes: 5,
   });
   add("finish", "pack", "Pack", "activity", {

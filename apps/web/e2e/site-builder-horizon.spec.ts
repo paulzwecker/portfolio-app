@@ -122,11 +122,11 @@ test("returning from a custom edit keeps the chosen horizon and contrasts gains 
   await button("Plan").click();
   await button("Three-week campaign").click();
   await button("Compare").click();
-  await button("Week").click();
+  await button("Week 1").click();
   await button("Custom experiment").click();
   await page.getByLabel("Lab 24/7", { exact: true }).uncheck();
   await button("View comparison").click();
-  await expect(button("Week")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Week 1")).toHaveAttribute("aria-pressed", "true");
   await expect(week).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Compare horizons" }).locator("dt"),

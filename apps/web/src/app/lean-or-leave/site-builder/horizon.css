@@ -417,3 +417,13 @@
     color: var(--muted);
   }
 }
+.wh-mode-hint {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.wh-due {
+  display: block;
+  color: var(--ink);
+  margin-top: 4px;
+}

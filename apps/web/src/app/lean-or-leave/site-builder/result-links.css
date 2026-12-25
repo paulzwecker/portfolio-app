@@ -224,3 +224,6 @@
     display: none;
   }
 }
+.ft-stock-data strong[data-full="true"] {
+  color: var(--signal);
+}

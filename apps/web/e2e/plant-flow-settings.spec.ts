@@ -58,5 +58,8 @@ test("set a week 3 deadline, reserve a machine stop and keep flow settings on a 
   await control("Technical stop").selectOption("");
   await expect(control("Stop duration")).toHaveCount(0);
   await button("Leave experiment").click();
+  await page
+    .getByRole("button", { name: "Discard experiment", exact: true })
+    .click();
   await expect(page.getByText(/25 orders in week 1/)).toBeVisible();
 });

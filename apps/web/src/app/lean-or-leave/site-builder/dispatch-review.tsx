@@ -320,7 +320,7 @@ type ReviewProps = {
   week: number;
   initialFocus?: DispatchFocus;
   initialMap?: boolean;
-  onFocus?: (point: DispatchFocus, map?: boolean) => void;
+  onFocus: (point: DispatchFocus, map?: boolean) => void;
   schedule: (point: DispatchFocus) => void;
 };
 
@@ -351,27 +351,19 @@ function DispatchWeek({
     handling,
   } = summary;
   const mapContainer = useRef<HTMLDivElement>(null);
-  const knownFocus =
-    initialFocus &&
-    !lots.some(({ lot }) => lot.id === initialFocus.lotId) &&
-    report.plans.length > 1
-      ? {
-          ...initialFocus,
-          lotId: "W1-" + initialFocus.lotId,
-          itemId: initialFocus.itemId && "W1-" + initialFocus.itemId,
-        }
-      : initialFocus;
-  const [chosen, select] = useState(knownFocus?.lotId);
-
-  const selected = lots.find(({ lot }) => lot.id === chosen) ?? lots[0];
+  // An operation can be planned for a week with no recorded activity.
+  // Never substitute the first active lot for an explicit trace.
+  const selected = initialFocus
+    ? lots.find(({ lot }) => lot.id === initialFocus.lotId)
+    : lots[0];
   const lot = selected?.lot;
   const stream = lot ? (events.get(lot.id) ?? []) : [];
   const [view, replay] = useState<
     { event: WeekEvent; minute: number } | undefined
   >(() => {
-    const event = initialMap && focusedEvent(stream, knownFocus);
-    if (event && knownFocus)
-      return { event, minute: knownFocus.mapMinute ?? knownFocus.minute };
+    const event = initialMap && focusedEvent(stream, initialFocus);
+    if (event && initialFocus)
+      return { event, minute: initialFocus.mapMinute ?? initialFocus.minute };
   });
   useEffect(() => {
     if (initialMap) mapContainer.current?.scrollIntoView({ block: "start" });
@@ -417,45 +409,51 @@ function DispatchWeek({
           </small>
         </div>
       </div>
-      {lot ? (
+      {(lots.length > 0 || initialFocus) && (
+        <label>
+          Order and lot
+          <select
+            aria-label="Dispatch lot"
+            value={lot?.id ?? initialFocus?.lotId}
+            onChange={(e) => {
+              const next = lots.find((row) => row.lot.id === e.target.value);
+              if (!next) return;
+              replay(undefined);
+              const list = events.get(next.lot.id) ?? [];
+              const event =
+                next.due === undefined
+                  ? list[0]
+                  : deliveryEvidence(list, next.due);
+              // A due lot can have no recorded activity yet. Remember its
+              // identity without fabricating a production event.
+              onFocus(
+                event
+                  ? replayPoint(next.lot, event, Math.max(from, event.start))
+                  : {
+                      lotId: next.lot.id,
+                      orderId: next.lot.orderId,
+                      minute: from,
+                      assetId: "",
+                    },
+              );
+            }}
+          >
+            {!lot && initialFocus && (
+              <option value={initialFocus.lotId} disabled>
+                {initialFocus.lotId} · No activity in week {week}
+              </option>
+            )}
+            {lots.map(({ lot, missed }) => (
+              <option key={lot.id} value={lot.id}>
+                {lot.id} · {lot.product} ·{" "}
+                {missed ? "Missed deadline" : lot.status}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {lot && selected ? (
         <>
-          <label>
-            Order and lot
-            <select
-              aria-label="Dispatch lot"
-              value={lot.id}
-              onChange={(e) => {
-                const next = lots.find((row) => row.lot.id === e.target.value);
-                if (!next) return;
-                select(next.lot.id);
-                replay(undefined);
-                const list = events.get(next.lot.id) ?? [];
-                const event =
-                  next.due === undefined
-                    ? list[0]
-                    : deliveryEvidence(list, next.due);
-                // A due lot can have no recorded activity yet. Remember its
-                // identity without fabricating a production event.
-                onFocus?.(
-                  event
-                    ? replayPoint(next.lot, event, Math.max(from, event.start))
-                    : {
-                        lotId: next.lot.id,
-                        orderId: next.lot.orderId,
-                        minute: from,
-                        assetId: "",
-                      },
-                );
-              }}
-            >
-              {lots.map(({ lot, missed }) => (
-                <option key={lot.id} value={lot.id}>
-                  {lot.id} · {lot.product} ·{" "}
-                  {missed ? "Missed deadline" : lot.status}
-                </option>
-              ))}
-            </select>
-          </label>
           <p className="pp-caption">
             {selected.due !== undefined && "Due " + clock(selected.due) + " · "}
             {lot.shipReady !== undefined &&
@@ -469,18 +467,15 @@ function DispatchWeek({
           <LotStream
             key={lot.id}
             {...{ site, from, lot, schedule }}
-            initialFocus={knownFocus}
+            initialFocus={initialFocus}
             events={stream}
             due={selected.due}
             onFocus={(point) => {
               replay(undefined);
-              onFocus?.(point);
+              onFocus(point);
             }}
             map={(event, minute, streamLane) => {
-              onFocus?.(
-                { ...replayPoint(lot, event, minute), streamLane },
-                true,
-              );
+              onFocus({ ...replayPoint(lot, event, minute), streamLane }, true);
               replay({ event, minute });
               requestAnimationFrame(() =>
                 mapContainer.current?.scrollIntoView({ block: "start" }),
@@ -506,10 +501,10 @@ function DispatchWeek({
                     minute < from + WEEK
                       ? minute
                       : Math.max(from, event.start);
-                  onFocus?.(
+                  onFocus(
                     {
                       ...replayPoint(lot, event, at),
-                      streamLane: knownFocus?.streamLane,
+                      streamLane: initialFocus?.streamLane,
                       mapMinute: minute,
                     },
                     true,
@@ -519,6 +514,11 @@ function DispatchWeek({
             </div>
           )}
         </>
+      ) : initialFocus ? (
+        <p className="pp-note" role="status">
+          No recorded activity for {initialFocus.lotId} in week {week}. Choose
+          another week or return to the plan to review the target.
+        </p>
       ) : (
         <p>
           No lots are active or due this week. Choose another week to review

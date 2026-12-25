@@ -102,6 +102,7 @@ describe("Three-week flow", () => {
         const s = storageReport(input.site, input.options, run, at)[0];
         expect(s.stored).toBe(span.segments.at(-1)!.level);
         expect(s.free + s.booked + 3).toBe(s.capacity);
+        expect(span.booked).toBe(s.capacity - s.free);
         expect(s.stored).toBeLessThanOrEqual(s.booked);
         expect(s.free).toBeGreaterThanOrEqual(0);
       }

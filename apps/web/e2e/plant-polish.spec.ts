@@ -49,7 +49,11 @@ test("inspect a campaign order in dispatch and return to week two", async ({
   await expect(page.getByLabel("Dispatch lot")).toHaveValue("W1-A23-1");
   await button(page, "← Back to results · Week 2").click();
   await expect(first).toBeFocused();
-  await expect(page.getByText(/Temporary copy · Week 2 of 3/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "Freezer", exact: true })
+      .getByText(/Freezer · Week 2/),
+  ).toBeVisible();
   await button(page, "Freezer").click();
   await expect(
     page.getByRole("region", { name: "Physical freezer stock" }),
@@ -94,5 +98,9 @@ test("an order blocked before its first event opens its own lot and preserves th
   await order.click();
   await page.getByLabel("Visible week").selectOption("1");
   await button(page, "Results").click();
-  await expect(page.getByText(/Temporary copy · Week 1 of 3/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "Freezer", exact: true })
+      .getByText(/Freezer · Week 1/),
+  ).toBeVisible();
 });

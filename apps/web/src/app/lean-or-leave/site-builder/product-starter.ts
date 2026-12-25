@@ -173,6 +173,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
       kind: "message",
       name: "Quarantine lot and notify purchasing",
       signal: "lot-quarantined",
+      hold: true,
       minutes: intake.feedback,
     },
     {

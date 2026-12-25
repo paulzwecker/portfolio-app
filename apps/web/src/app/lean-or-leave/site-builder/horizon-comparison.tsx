@@ -28,20 +28,33 @@ type Reference = {
   start: WeekStudy;
   pinned?: WeekStudy;
 };
-const Context = createContext<{
-  references: Record<string, Reference>;
-  keep: (source: string, value: Reference) => void;
-} | null>(null);
+type DraftPin = {
+  draftPin?: WeekStudy;
+  pinDraft?: (pinned: WeekStudy | undefined, active: WeekStudy) => void;
+};
+const Context = createContext<
+  | (DraftPin & {
+      references: Record<string, Reference>;
+      keep: (source: string, value: Reference) => void;
+    })
+  | null
+>(null);
 
 // Remounted for each project. Sources retain independent snapshots while
 // switching views. New imports and fresh copies replace only their own slot.
-export function HorizonSession({ children }: { children: ReactNode }) {
+export function HorizonSession({
+  children,
+  draftPin,
+  pinDraft,
+}: DraftPin & { children: ReactNode }) {
   const [references, set] = useState<Record<string, Reference>>({});
   function keep(source: string, value: Reference) {
     set((previous) => ({ ...previous, [source]: value }));
   }
   return (
-    <Context.Provider value={{ references, keep }}>{children}</Context.Provider>
+    <Context.Provider value={{ references, keep, draftPin, pinDraft }}>
+      {children}
+    </Context.Provider>
   );
 }
 
@@ -67,6 +80,7 @@ export function useComparisonStart(
       start: structuredClone({ site, plan, options }),
     });
   }, [session, source, identity, site, plan, options]);
+  return !!session?.references[source]?.pinned;
 }
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 })
@@ -230,6 +244,7 @@ function Results({
             : "Planning horizon results"
       }
     >
+      <Changes input={input} />
       <div
         className="wh-summary"
         role="group"
@@ -254,10 +269,22 @@ function Results({
           <b>
             {number(a.deliveries)} → {number(b.deliveries)}
           </b>{" "}
-          of {number(a.orders)}
+          of {number(a.orders)} orders ·{" "}
+          {weeks === 1 ? "Week 1" : weeks + " weeks"}
+          {a.dueOrders < a.orders && (
+            <span className="wh-due">
+              {a.dueOrders ? (
+                <>
+                  Due by cutoff · {a.dueOnTime} → {b.dueOnTime} of {a.dueOrders}{" "}
+                  ({value(a.dueRate, "%")} → {value(b.dueRate, "%")})
+                </>
+              ) : (
+                "No orders due by cutoff"
+              )}
+            </span>
+          )}
         </p>
       </div>
-      <Changes input={input} />
       <div className="wh-outcomes">
         <div className="ww-grid">
           <table>
@@ -344,10 +371,12 @@ function Results({
           inconsistent reference values.
         </p>
         <p>
-          OTIF counts orders completed on time and within the agreed quantity
-          tolerance. A shipping check delays delivery until approval. Released
-          slit tape area counts even if shipping is on hold. Direct sales count
-          only at handover.
+          OTIF covers all orders, including later deadlines. The due-by-cutoff
+          figure only counts orders due by the end of the selected period. Both
+          require on-time delivery within the agreed quantity tolerance. A
+          shipping check delays delivery until approval. Released slit tape area
+          counts even if shipping is on hold. Direct sales count only at
+          handover.
         </p>
       </details>
     </div>
@@ -476,7 +505,8 @@ export function HorizonComparison({
 }: WeekStudy & { source?: string; horizon?: PlanningHorizon }) {
   const session = useContext(Context);
   const reference = session?.references[source];
-  const pinned = reference?.pinned;
+  const pinDraft = source === "site" ? session?.pinDraft : undefined;
+  const pinned = pinDraft ? session?.draftPin : reference?.pinned;
   const baseline = pinned ?? reference?.start;
 
   const { weeks, backlog, repeat } = horizon ?? week;
@@ -511,6 +541,11 @@ export function HorizonComparison({
     const variant = { site, plan, options };
     return { baseline: baseline ?? variant, variant };
   }, [site, plan, options, baseline]);
+  function setBaseline(pinned?: WeekStudy) {
+    if (pinDraft) pinDraft(pinned, input.variant);
+    else if (session && reference)
+      session.keep(source, { ...reference, pinned });
+  }
   return (
     <section className="ww-card wh-comparison" aria-label="Compare horizons">
       <div className="wh-heading">
@@ -527,7 +562,7 @@ export function HorizonComparison({
             </button>
           )}
           <button aria-pressed={period === week} onClick={() => change("week")}>
-            Week
+            {weeks > 1 ? "Week 1" : "Week"}
           </button>
           <button aria-pressed={period === year} onClick={() => change("year")}>
             Year · 52 weeks
@@ -545,28 +580,26 @@ export function HorizonComparison({
               : period.backlog
                 ? " · Include backlog"
                 : " · Week 1 orders only")}
-          {period.weeks === 1 && weeks > 1 && " · First week only"}
+          {period.weeks === 1 && weeks > 1 && (
+            <strong> · First week only</strong>
+          )}
+          {pinned && (pinDraft ? " · Private draft" : " · This tab only")}
         </p>
         {session && reference && (
           <div className="wh-tools">
             <button
-              title="Use the current variant as the reference for this experiment in this tab"
-              onClick={() =>
-                session.keep(source, {
-                  ...reference,
-                  pinned: structuredClone(input.variant),
-                })
+              title={
+                pinDraft
+                  ? "Include this reference in the private draft"
+                  : "Use the current variant as the reference in this tab"
               }
+              onClick={() => setBaseline(structuredClone(input.variant))}
             >
               <Pin size={14} />
               {pinned ? "Update baseline" : "Set as baseline"}
             </button>
             {pinned && (
-              <button
-                onClick={() =>
-                  session.keep(source, { ...reference, pinned: undefined })
-                }
-              >
+              <button onClick={() => setBaseline()}>
                 Use starting baseline
               </button>
             )}
@@ -581,8 +614,10 @@ export function HorizonComparison({
       <details>
         <summary>What stays fixed?</summary>
         <p>
-          A pinned baseline applies only to this experiment in this tab. Both
-          runs use baseline orders, routes, quantities and due dates. The
+          {pinDraft
+            ? "Save the draft to keep a pinned baseline privately."
+            : "A pinned baseline applies only to this experiment in this tab."}{" "}
+          Both runs use baseline orders, routes, quantities and due dates. The
           variant uses the current plant, settings, campaigns, process checks
           and machine starts on matching orders.
         </p>

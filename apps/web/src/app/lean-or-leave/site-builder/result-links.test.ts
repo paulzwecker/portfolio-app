@@ -57,11 +57,25 @@ describe("Results drill-down", () => {
     });
     expect(
       dailyPeaks({
-        peak: 6,
-        peakAt: 0,
-        average: 0,
         spans: [span(1439, 1440, 6), span(2800, 2900, 3), span(3000, 3001, 4)],
       }),
     ).toEqual([6, 3, 4, 0, 0, 0, 0]);
+  });
+});
+
+it("shows a full opening balance even when no new lots can enter the freezer", () => {
+  const base = baselineV7Study();
+  const trial = staggeredTrial(base, planningRoutes(base.site).routes);
+  const { run } = planningReport({
+    ...trial,
+    options: { ...trial.options, freezerOpening: 120 },
+    weeks: 3,
+    backlog: false,
+  });
+  const freezer = base.site.assets.find((a) => a.kind === "freezer")!;
+  expect(stockHistory(run, freezer.id, 2)).toMatchObject({
+    opening: 120,
+    peakBooked: 120,
+    peak: 0,
   });
 });

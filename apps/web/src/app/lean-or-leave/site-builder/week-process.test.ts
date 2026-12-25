@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { werkSite } from "./werk-v7";
+import { signalChange } from "./process-ports";
 import { componentCatalog } from "./component-catalog";
 import { simulateProcess, type ProcessGraph } from "./process-v7";
 import { SAT22, SUN22 } from "./week-calendar";
@@ -89,6 +90,75 @@ describe("Process orders on the plant clock", () => {
       expect(result.area + result.saleKg).toBe(0);
     }
     expect(site).toEqual(before);
+  });
+
+  it("keeps quarantine out of release bindings, even when renamed or restored from old plans", () => {
+    const { site, binding, order, run, plan } = setup();
+    const graph = componentCatalog(site, site.products[0], empty())
+      .flatMap((s) => s.items)
+      .find((i) => i.name === "Sample release and retest")!
+      .part();
+    site.workflows![0].graph = graph;
+    const test = graph.blocks.find((b) => b.id === "test")!;
+    test.outcomes!.forEach((o, i) => {
+      o.probability = i === 1 ? 100 : 0;
+    });
+    const hold = graph.blocks.find((b) => b.id === "hold")!;
+    expect(hold.hold).toBe(true);
+    hold.name = "Isolation";
+    order.batches = 2;
+    binding.releaseId = "release";
+    expect(run().lots.map((l) => l.status)).toEqual(["blocked", "blocked"]);
+    binding.releaseId = "hold";
+    expect(processIssues(site, plan)[0]).toContain(
+      "Isolation puts the lot on hold",
+    );
+    expect(run().issues[0]).toContain("Isolation");
+    binding.groupId = "check";
+    hold.signal = "Changed signal";
+    expect(inspectProcess(site, binding).releaseBlock).toBeUndefined();
+    delete hold.hold;
+    hold.signal = "  Lot on hold ";
+    expect(inspectProcess(site, binding).releaseBlock).toBeUndefined();
+    Object.assign(hold, signalChange(hold, "New QA notice"));
+    expect(hold.hold).toBe(true);
+    expect(inspectProcess(site, binding).releaseBlock).toBeUndefined();
+    expect(processIssues(site, plan)[0]).toContain(
+      "Isolation puts the lot on hold",
+    );
+  });
+
+  it("protects the group output leading to quarantine and accepts the release output", () => {
+    const { site, binding, plan } = setup();
+    site.workflows![0].graph = receivingExample(site).graph;
+    binding.groupId = "inspection";
+    binding.releaseId = 'out:["result","hold","yes"]';
+    expect(processIssues(site, plan)[0]).toContain(
+      "Quarantine lot puts the lot on hold",
+    );
+    binding.releaseId = 'out:["result","release","no"]';
+    expect(processIssues(site, plan)).toEqual([]);
+  });
+
+  it("a custom hold overrides a concurrent release after parallel work", () => {
+    const graph = check();
+    graph.blocks.push(
+      { id: "review", kind: "event", name: "Review", hold: true },
+      { id: "done", kind: "event", name: "Released" },
+    );
+    graph.edges.push(
+      { from: "test", to: "review" },
+      { from: "test", to: "done" },
+    );
+    const { binding, run } = setup(graph);
+    binding.releaseId = "done";
+    const result = run();
+    expect(result.issues).toEqual([]);
+    expect(result.lots[0]).toMatchObject({
+      status: "blocked",
+      process: { released: false },
+    });
+    expect(result.lots[0].reason).toContain("Lot held by Review");
   });
 
   it("shares one station, releases it on quarantine and never releases the wrong lot", () => {

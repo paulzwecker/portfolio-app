@@ -348,8 +348,19 @@ export function ProductionPlanning(props: Props) {
                       value={planningWeek}
                       onChange={(e) => {
                         props.onResultLot();
-                        focus(+e.target.value);
-                        setTrace(undefined);
+                        const nextWeek = +e.target.value;
+                        focus(nextWeek);
+                        // Preserve the tracked lot, not an event from a different week.
+                        setTrace(
+                          mode === "dispatch" && trace
+                            ? {
+                                lotId: trace.lotId,
+                                orderId: trace.orderId,
+                                minute: (nextWeek - 1) * WEEK,
+                                assetId: "",
+                              }
+                            : undefined,
+                        );
                         openMap(false);
                         pick("");
                       }}
@@ -479,7 +490,15 @@ export function ProductionPlanning(props: Props) {
                           {run.totalOrders > 0 &&
                             Math.round((100 * run.onTime) / run.totalOrders) +
                               "% · "}
-                          Across {weeks} weeks
+                          Across {weeks} weeks · All orders
+                          {run.dueOrders < run.totalOrders && (
+                            <>
+                              <br />
+                              {run.dueOrders
+                                ? `Due by cutoff · ${run.dueOnTime}/${run.dueOrders} (${Math.round((100 * run.dueOnTime) / run.dueOrders)}%)`
+                                : "None due by cutoff"}
+                            </>
+                          )}
                         </small>
                       </div>
                       <div>
@@ -599,6 +618,7 @@ export function ProductionPlanning(props: Props) {
                     filterState={filter}
                     setFilter={setFilter}
                     initialFocus={trace}
+                    clearTrace={() => setTrace(undefined)}
                     review={(point) => {
                       remember({ asset, selection, filter, week, trace });
                       open(point, "dispatch");

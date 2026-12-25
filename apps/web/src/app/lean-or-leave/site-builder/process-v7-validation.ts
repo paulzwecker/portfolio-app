@@ -111,6 +111,7 @@ function block(x: Record<string, unknown>) {
     ) &&
     position(x.position) &&
     validOwner(x.owner) &&
+    (x.hold === undefined || x.hold === true) &&
     (x.maxMinutes === undefined || int(x.maxMinutes)) &&
     (x.inputRequired === undefined || typeof x.inputRequired === "boolean") &&
     (x.outcomes === undefined ||

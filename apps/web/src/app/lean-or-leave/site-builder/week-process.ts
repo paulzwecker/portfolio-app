@@ -13,6 +13,7 @@ import type {
   ProcessStage,
   ProductionRoute,
 } from "./week-model";
+import { holdsLot } from "./process-ports";
 import { groupTrial } from "./group-trial";
 import { validateProcess, type ProcessGraph } from "./process-v7";
 import { workflowProduct } from "./werk-process";
@@ -23,7 +24,7 @@ type Inspection = {
   productId?: string;
   releaseBlock?: string;
   issues: string[];
-  exits: { id: string; name: string }[];
+  exits: { id: string; name: string; hold: boolean }[];
 };
 
 // Group tests create temporary boundary blocks in drawing order. The order
@@ -62,13 +63,20 @@ export function inspectProcess(
   const terminals = graph.blocks.filter(
     (b) => !graph.edges.some((e) => e.from === b.id),
   );
-  const exits = terminals.map(({ id, name }) => ({
-    id: boundary.get(id) ?? id,
-    name,
+  const exits = terminals.map((b) => ({
+    id: boundary.get(b.id) ?? b.id,
+    name: b.name,
+    hold: holdsLot(b),
   }));
+  const selected = terminals[exits.findIndex((e) => e.id === releaseId)];
   const releaseBlock =
-    terminals[exits.findIndex((e) => e.id === releaseId)]?.id;
-  if (!exits.length) issues.push("Add a terminal step for release.");
+    selected && !holdsLot(selected) ? selected.id : undefined;
+  if (selected && !releaseBlock)
+    issues.push(
+      selected.name + " puts the lot on hold. Choose a different release step.",
+    );
+  else if (!exits.some((x) => !x.hold))
+    issues.push("Add a terminal step that can release the lot.");
   else if (releaseId && !releaseBlock)
     issues.push("Select a valid release step.");
   if (

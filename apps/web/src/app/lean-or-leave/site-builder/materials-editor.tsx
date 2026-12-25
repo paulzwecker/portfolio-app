@@ -54,12 +54,14 @@ export function MaterialDialog({
   site,
   initial,
   save,
+  saveLabel = "Save",
   cancel,
   remove,
 }: {
   site: Site;
   initial: Material;
   save: (value: Material) => void;
+  saveLabel?: string;
   cancel: () => void;
   remove?: () => void;
 }) {
@@ -691,7 +693,7 @@ export function MaterialDialog({
                 </button>
               )}
               <button type="submit" className="sbm-primary">
-                Save
+                {saveLabel}
               </button>
             </>
           )}

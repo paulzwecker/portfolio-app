@@ -62,7 +62,9 @@ export function ordersToCheck(plans: WeekPlan[], run: WeekResult) {
 
 // Maxima follow the production day, starting at 06:00. A short stay
 // must remain visible even if the freezer is empty at both day boundaries.
-export function dailyPeaks(history: ReturnType<typeof stockHistory>) {
+export function dailyPeaks(history: {
+  spans: { start: number; end: number; segments: { level: number }[] }[];
+}) {
   return Array.from({ length: 7 }, (_, i) => {
     let peak = 0;
     for (const s of history.spans)
@@ -212,17 +214,24 @@ export function ResultLinks({
           aria-describedby={stockId + " " + stockId + "-days"}
         >
           <span className="ft-stock-title">
-            <Snowflake size={17} /> Freezer <ArrowRight size={16} />
+            <Snowflake size={17} /> {freezer?.name ?? "Freezer"} · Week {week}{" "}
+            <ArrowRight size={16} />
           </span>
           <span className="ft-stock-data" id={stockId}>
-            <strong>
-              Peak {history.peak} / {capacity}
+            <strong data-full={history.peakBooked >= capacity}>
+              {capacity - history.peakBooked} of {capacity} slots free at
+              tightest point
             </strong>
             <small>
-              {freezer?.name === "Freezer" ? "Physical slots" : freezer?.name}
-              {history.peak > 0
-                ? " · " + clock((week - 1) * WEEK + history.peakAt)
-                : ""}
+              {history.opening > 0 && <>{history.opening} opening · </>}
+              {history.peak > 0 ? (
+                <>
+                  Peak {history.peak} / {capacity} in planned stock ·{" "}
+                  {clock((week - 1) * WEEK + history.peakAt)}
+                </>
+              ) : (
+                "No new stock in the freezer"
+              )}
             </small>
           </span>
           <span className="ft-stock-bars" id={stockId + "-days"}>
@@ -234,7 +243,7 @@ export function ResultLinks({
                     height:
                       count > 0
                         ? "max(2px, calc(var(--bar-height) * " +
-                          count / history.peak +
+                          count / Math.max(1, capacity) +
                           "))"
                         : "1px",
                   }}
@@ -243,7 +252,9 @@ export function ResultLinks({
               </span>
             ))}
           </span>
-          <span className="ft-stock-caption">Occupied slots · Daily peak</span>
+          <span className="ft-stock-caption">
+            Daily peak · Plan lots only · Scale 0–{capacity}
+          </span>
         </button>
       )}
     </section>

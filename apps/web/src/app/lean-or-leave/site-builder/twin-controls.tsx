@@ -12,10 +12,14 @@ import "./twin.css";
 export function TwinControls({
   initial,
   current,
+  temporary,
+  recipeOpen,
   onRestore,
 }: {
   initial: Twin;
   current: ProjectDocument;
+  temporary: boolean;
+  recipeOpen: boolean;
   onRestore: (initial: Twin, draft: ProjectDocument) => void;
 }) {
   const [record, update] = useState(initial.record);
@@ -28,7 +32,8 @@ export function TwinControls({
   const dirty = saved.site !== current.site || saved.study !== current.study;
   const revision = record?.revision ?? 0;
   const live = record?.published_revision;
-  const blocked = busy || dirty || !record || revision === live;
+  const localOnly = temporary || recipeOpen;
+  const blocked = busy || dirty || !record || revision === live || localOnly;
   const validPlan = !saved.study || compatible(saved.site, saved.study);
   useEffect(() => {
     if (!dirty && !busy) return;
@@ -74,7 +79,7 @@ export function TwinControls({
     close();
   }
   async function restore(n: number) {
-    if (!record || dirty) return;
+    if (!record || dirty || localOnly) return;
     const previous = await readCloud(record.id, n);
     onRestore({ document: saved, record }, previous.document);
   }
@@ -96,6 +101,8 @@ export function TwinControls({
                 : record
                   ? "Draft saved"
                   : "Private draft"}
+          {temporary && <small>Experiment · this tab only</small>}
+          {recipeOpen && <small>Recipe in progress · this tab only</small>}
         </strong>
         <a
           href="?view=published"
@@ -123,6 +130,7 @@ export function TwinControls({
         </button>
         <button
           disabled={busy || (!dirty && !!record)}
+          title="Save the plant, plan, horizon and pinned baseline. Experiments and unfinished recipes stay in this tab."
           onClick={() => void run(save)}
         >
           Save draft
@@ -131,9 +139,11 @@ export function TwinControls({
           className="ft-primary"
           disabled={blocked}
           title={
-            dirty || !record
-              ? "Save the draft first"
-              : "Review before publishing"
+            localOnly
+              ? "Leave the experiment and finish any recipes first"
+              : dirty || !record
+                ? "Save the draft first"
+                : "Review before publishing"
           }
           onClick={() => {
             warn("");
@@ -176,7 +186,8 @@ export function TwinControls({
             </p>
             <p>
               Operator codes and anonymous role labels replace names. Notes,
-              sources and draft history stay private.
+              sources, draft history, the selected horizon and pinned baselines
+              stay private.
             </p>
             {!validPlan && (
               <p role="alert">
@@ -209,6 +220,11 @@ export function TwinControls({
               save replaces the draft. Restore opens an unsaved draft.
             </p>
             {dirty && <p>Save your changes before restoring a version.</p>}
+            {localOnly && (
+              <p>
+                Leave the experiment and finish any recipes before restoring.
+              </p>
+            )}
             {busy && <p role="status">Loading…</p>}
             {!record && <p>Save a draft to start its history.</p>}
             {alert}
@@ -224,7 +240,9 @@ export function TwinControls({
                     </small>
                   </div>
                   <button
-                    disabled={busy || dirty || v.revision === revision}
+                    disabled={
+                      busy || dirty || localOnly || v.revision === revision
+                    }
                     onClick={() => void run(() => restore(v.revision))}
                   >
                     Restore

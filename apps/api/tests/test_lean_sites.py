@@ -443,16 +443,24 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     assert other.get(path + "/versions/1").status_code == 404
     assert other.post(PUBLISH, json={"revision": 1}).status_code == 404
 
-    save = {"revision": 1, "document": DOCUMENT, "name": "Private project title"}
+    study = {
+        "plan": {"campaign": 2},
+        "options": {"packaging": "recipe"},
+        "period": {"weeks": 6, "week": 4, "demand": "repeat"},
+        "pinned": {"site": {**SITE, "name": "Private baseline"}, "plan": {}, "options": {}},
+    }
+    private = {"site": SITE, "study": study}
+    save = {"revision": 1, "document": private, "name": "Private project title"}
     updated = owner.put(TWIN_PATH, json=save).json()
     assert updated["revision"] == 2 and updated["published_revision"] == 1
-    assert updated["shared"] and owner.get(TWIN_PATH).json() == {**updated, "document": DOCUMENT}
+    assert updated["shared"] and owner.get(TWIN_PATH).json() == {**updated, "document": private}
     assert owner.put(TWIN_PATH, json=save).status_code == 409
     assert owner.post(PUBLISH, json={"revision": 1}).status_code == 409
     assert public.get(PUBLIC_TWIN_PATH).json() == first.json()
     assert owner.post(PUBLISH, json={"revision": 2}).json() == {"revision": 2}
     checkpoints = owner.get(path + "/versions").json()
     assert checkpoints[0]["revision"] == 2 and checkpoints[0]["label"] == "Published"
+    assert owner.get(path + "/versions/2").json()["document"] == private
     assert owner.post(PUBLISH, json={"revision": 2}).json() == {"revision": 2}
     assert owner.get(path + "/versions").json() == checkpoints
     assert owner.get(TWIN_PATH).json()["published_revision"] == 2
@@ -625,3 +633,31 @@ def test_public_twin_preserves_decision_parameters_and_excludes_private_extensio
     graph["edges"][0]["owner"] = "private name"
     with pytest.raises(ValueError, match="process owner"):
         public_twin(doc)
+
+
+def test_private_period_and_baseline_survive_storage_but_never_publication() -> None:
+    period = {"weeks": 6, "week": 4, "demand": "repeat"}
+    ref = {"site": {**SITE, "name": "Private scenario"}, "plan": {}, "options": {}}
+    study = {"plan": {"campaign": 2}, "options": {}, "period": period, "pinned": ref}
+    raw = {"site": SITE, "study": study}
+    draft = LeanDocument.model_validate(raw).model_dump(exclude_unset=True)
+    assert draft == raw
+    projected = public_twin(draft)
+    assert projected["study"] == {"plan": {"campaign": 2}, "options": {}}
+    assert "Private scenario" not in str(projected)
+    invalid_periods: list[dict[str, object]] = [
+        {"week": 7},
+        {"weeks": 2, "week": 1},
+        {"demand": "unknown"},
+        {"weeks": 53},
+    ]
+    for invalid in invalid_periods:
+        with pytest.raises(ValueError):
+            LeanDocument.model_validate(
+                {"site": SITE, "study": {**study, "period": {**period, **invalid}}}
+            )
+    unmasked = {**SITE, "people": [{**PERSON, "name": "Personal name"}]}
+    with pytest.raises(ValueError):
+        LeanDocument.model_validate(
+            {"site": SITE, "study": {**study, "pinned": {**ref, "site": unmasked}}}
+        )

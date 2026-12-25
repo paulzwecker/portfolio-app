@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { shiftPresets as presets } from "./comparison-inputs";
 import {
+  rebaseHistory,
   initialPeriod,
   travel,
   changePlan,
@@ -76,6 +77,7 @@ import "./week-dashboard.css";
 
 import {
   routesAvailable,
+  compatible,
   type Scenario,
   type ProjectDocument,
 } from "./project-model";
@@ -83,6 +85,7 @@ type Props = {
   planning?: boolean;
   ordersLink: number;
   historyHost: HTMLDivElement | null;
+  confirmDiscard: (apply: () => void) => void;
   onTemporary: (temporary: boolean) => void;
   initialBatch?: { productId: string; machineId?: string };
   openSimulation?: () => void;
@@ -112,7 +115,7 @@ const replayTools = [
   [9, "Shift log", ClipboardList],
 ] as const;
 const emptyHistory: PlanHistory = { past: [], future: [] };
-type Stored = Scenario & { period?: Period; history?: PlanHistory };
+type Stored = Scenario & { edited?: boolean; history?: PlanHistory };
 const equivalent = (a: WeekOptions, b: WeekOptions) =>
   (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).every(
     (k) => a[k] === b[k],
@@ -127,6 +130,7 @@ export function WeekDashboard({
   ordersLink,
   historyHost,
   onTemporary,
+  confirmDiscard,
   initialBatch,
   planning,
   openSimulation,
@@ -216,13 +220,34 @@ export function WeekDashboard({
         : source === "import"
           ? imported
           : undefined;
-  useComparisonStart({ site: current, plan, options }, source, pin);
+  const hasPin = useComparisonStart(
+    { site: current, plan, options },
+    source,
+    pin,
+  );
   const temporary = source === "schedule" || source === "v7";
   useEffect(() => onTemporary(temporary), [temporary, onTemporary]);
   const period =
     preset?.period ??
     initialPeriod(plan, source === "schedule" && copy?.demo === "staggered");
   const history = preset?.history ?? emptyHistory;
+  function beforeReplacingExperiment(proceed: () => void) {
+    if (temporary && (preset?.edited || hasPin)) confirmDiscard(proceed);
+    else proceed();
+  }
+  function leaveExperiment() {
+    const leave = () => {
+      choose(source === "schedule" ? (copy?.origin ?? "site") : "site");
+      if (source === "schedule") setCopy(undefined);
+      else setPreview(undefined);
+      setTrace(undefined);
+      warn("");
+      go(6);
+      if (source === "schedule") show("schedule");
+      else navigate(6);
+    };
+    beforeReplacingExperiment(leave);
+  }
   const snapshot = { plan, options, period };
   const multi = period.weeks > 1;
   const horizon = {
@@ -236,17 +261,33 @@ export function WeekDashboard({
       : undefined;
   const setTrace = (point?: ReplayFocus) =>
     follow(point ? { point, plan, options, source } : undefined);
-  function setPeriod(period: Period) {
+  function setPeriod(next: Period) {
+    if (
+      next.week === period.week &&
+      next.weeks === period.weeks &&
+      next.demand === period.demand
+    )
+      return;
+    if (source === "site" && plan.orders.length)
+      onStudy?.({ plan, options, period: next, pinned: study?.pinned });
     save((prev) => ({
       ...prev,
-      [source]: { ...prev[source], plan, options, period },
+      [source]: {
+        ...prev[source],
+        plan,
+        options,
+        period: next,
+        edited:
+          prev[source]?.edited ||
+          next.weeks !== period.weeks ||
+          next.demand !== period.demand,
+      },
     }));
   }
   function apply(next: Snapshot, history: PlanHistory) {
     rememberResults(undefined);
-    if (source === "site")
-      onStudy?.({ plan: next.plan, options: next.options });
-    save((prev) => ({ ...prev, [source]: { ...next, history } }));
+    if (source === "site") onStudy?.({ ...next, pinned: study?.pinned });
+    save((prev) => ({ ...prev, [source]: { ...next, history, edited: true } }));
     follow(undefined);
   }
   function step(direction: keyof PlanHistory) {
@@ -417,19 +458,22 @@ export function WeekDashboard({
   const stale =
     source === "site" && preset && !routesAvailable(site, preset, routes);
   function explore(trial: WeekStudy, modelId?: string, seed = 1) {
-    setPreview(trial);
-    setDeliveryModel(modelId ? { id: modelId, seed } : undefined);
-    save((prev) => ({
-      ...prev,
-      v7: {
-        plan: trial.plan,
-        options: trial.options,
-      },
-    }));
-    choose("v7");
-    update((n) => n + 1);
-    onMode("week");
-    navigate(modelId ? 1 : 6);
+    beforeReplacingExperiment(() => {
+      if (source === "schedule") setCopy(undefined);
+      setPreview(trial);
+      setDeliveryModel(modelId ? { id: modelId, seed } : undefined);
+      save((prev) => ({
+        ...prev,
+        v7: {
+          plan: trial.plan,
+          options: trial.options,
+        },
+      }));
+      choose("v7");
+      update((n) => n + 1);
+      onMode("week");
+      navigate(modelId ? 1 : 6);
+    });
   }
   const [hasWeek, rememberWeek] = useState(mode === "week");
   if (!hasWeek && mode === "week") rememberWeek(true);
@@ -441,6 +485,23 @@ export function WeekDashboard({
         trial={trial}
         onTrial={onTrial}
         edit={onEditModel}
+        orderPlan={
+          source === "site" && !stale
+            ? {
+                plan,
+                routes,
+                unlock: () =>
+                  set({ ...plan, frozen: false }, options, "unlock week"),
+                apply: (next, id) => {
+                  set(next, options, "check on " + id);
+                  linkOrder(id);
+                  update((n) => n + 1);
+                  onMode("week");
+                  navigate(multi ? 6 : 5);
+                },
+              }
+            : undefined
+        }
         tryWeek={(modelId, seed) =>
           explore(
             {
@@ -542,12 +603,14 @@ export function WeekDashboard({
                   </h2>
                   <span>
                     {temporary ? "Temporary copy · " : ""}
-                    {multi
-                      ? "Week " + period.week + " of " + period.weeks
-                      : plan.orders.length +
-                        " " +
-                        (plan.orders.length === 1 ? "order" : "orders") +
-                        " · 1 week"}
+                    {multi && !planning && (tab === 6 || comparison)
+                      ? period.weeks + " week plan"
+                      : multi
+                        ? "Week " + period.week + " of " + period.weeks
+                        : plan.orders.length +
+                          " " +
+                          (plan.orders.length === 1 ? "order" : "orders") +
+                          " · 1 week"}
                     {period.demand === "repeat" ? " · Repeat weekly" : ""}
                   </span>
                 </div>
@@ -558,21 +621,7 @@ export function WeekDashboard({
                     </button>
                   )}
                   {temporary && (
-                    <button
-                      onClick={() => {
-                        choose(
-                          source === "schedule"
-                            ? (copy?.origin ?? "site")
-                            : "site",
-                        );
-                        setTrace(undefined);
-                        go(6);
-                        if (source === "schedule") show("schedule");
-                        else navigate(6);
-                      }}
-                    >
-                      Leave experiment
-                    </button>
+                    <button onClick={leaveExperiment}>Leave experiment</button>
                   )}
                   {!planning &&
                     source !== "schedule" &&
@@ -673,11 +722,12 @@ export function WeekDashboard({
                   <div className="ww-lab">
                     <span>
                       The plant changed. This experiment still uses the previous
-                      model.
+                      model. Only compatible planning steps stay in Undo after
+                      updating.
                     </span>
                     <button
                       onClick={() => {
-                        if (!routesAvailable(site, { plan, options })) {
+                        if (!compatible(site, { plan, options })) {
                           warn(
                             "The edited plant no longer supports this plan. Keep the existing copy or start a new one.",
                           );
@@ -686,7 +736,13 @@ export function WeekDashboard({
                         setCopy({ ...copy, site });
                         save((prev) => ({
                           ...prev,
-                          schedule: { plan, options, period },
+                          schedule: {
+                            ...prev.schedule,
+                            plan,
+                            options,
+                            period,
+                            history: rebaseHistory(history, site),
+                          },
                         }));
                         setTrace(undefined);
                         warn("");
@@ -896,13 +952,18 @@ export function WeekDashboard({
                         (study ? (
                           <span>Plan &amp; experiment</span>
                         ) : (
-                          <button onClick={() => onStudy({ plan, options })}>
+                          <button
+                            onClick={() => onStudy({ plan, options, period })}
+                          >
                             Save weekly plan
                           </button>
                         ))}
                       <button
                         onClick={() =>
-                          onCopy({ site: current, study: { plan, options } })
+                          onCopy({
+                            site: current,
+                            study: { plan, options, period },
+                          })
                         }
                       >
                         Save a copy of the experiment
@@ -1160,7 +1221,7 @@ function ScheduledWeek({
     [proposal, plan, site],
   );
   const base = fixed[0].run;
-  const later = plan.orders.filter((o) => o.due > WEEK).length;
+  const later = custom.totalOrders - custom.dueOrders;
   const deliveriesOnly = plan.orders.every(
     (o) => o.process?.stage === "delivery",
   );
@@ -1299,33 +1360,40 @@ function ScheduledWeek({
   return (
     <>
       {(tab === 2 || tab === 4) && (
-        <div
-          className="ww-scenarios"
-          role="group"
-          aria-label="Compare shift patterns"
-        >
-          {fixed.map((s) => (
+        <>
+          <p className="wh-mode-hint">
+            Choosing a shift updates the active{" "}
+            {source === "site" ? "plan" : "experiment"} and its results. Use
+            Undo to revert.
+          </p>
+          <div
+            className="ww-scenarios"
+            role="group"
+            aria-label="Compare shift patterns"
+          >
+            {fixed.map((s) => (
+              <button
+                key={s.name}
+                aria-pressed={s === selected}
+                onClick={() => {
+                  set(plan, s.options);
+                  suggest(undefined);
+                }}
+              >
+                {s.name}
+              </button>
+            ))}
             <button
-              key={s.name}
-              aria-pressed={s === selected}
+              aria-pressed={tab === 2}
               onClick={() => {
-                set(plan, s.options);
-                suggest(undefined);
+                navigate(2);
               }}
             >
-              {s.name}
+              <SlidersHorizontal size={14} />
+              Custom experiment
             </button>
-          ))}
-          <button
-            aria-pressed={tab === 2}
-            onClick={() => {
-              navigate(2);
-            }}
-          >
-            <SlidersHorizontal size={14} />
-            Custom experiment
-          </button>
-        </div>
+          </div>
+        </>
       )}
       {tab === 4 && site.recipeVersion === 6 ? (
         <HorizonComparison
@@ -1404,12 +1472,21 @@ function ScheduledWeek({
                   {custom.onTime} / {custom.totalOrders}
                 </strong>
                 <small>
-                  {later
-                    ? later + " due after this week"
-                    : custom.totalOrders
-                      ? Math.round((100 * custom.onTime) / custom.totalOrders) +
-                        "% on time and in full"
-                      : "No orders"}
+                  {later ? (
+                    <>
+                      {Math.round((100 * custom.onTime) / custom.totalOrders)}%
+                      of all orders · {later} due after this week
+                      <br />
+                      {custom.dueOrders
+                        ? `Due this week · ${custom.dueOnTime}/${custom.dueOrders} (${Math.round((100 * custom.dueOnTime) / custom.dueOrders)}%)`
+                        : "None due this week"}
+                    </>
+                  ) : custom.totalOrders ? (
+                    Math.round((100 * custom.onTime) / custom.totalOrders) +
+                    "% on time and in full"
+                  ) : (
+                    "No orders"
+                  )}
                 </small>
               </div>
               <div>

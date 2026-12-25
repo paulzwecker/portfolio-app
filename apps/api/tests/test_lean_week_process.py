@@ -26,6 +26,39 @@ def project(*bindings: dict[str, Any]) -> dict[str, Any]:
     return project_orders(*({"process": binding} for binding in bindings))
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"hold": True},
+        {"kind": "message", "signal": "lot-quarantined"},
+        {"kind": "message", "signal": "  Lot on hold  "},
+    ],
+)
+def test_weekly_hold_cannot_be_published_as_a_release(fields: dict[str, Any]) -> None:
+    model = {
+        "id": "m",
+        "graph": {
+            "groups": [{"id": "qc"}],
+            "blocks": [{"id": "check", "groupId": "qc"}, {"id": "blocked", **fields}],
+            "edges": [{"from": "check", "to": "blocked"}],
+        },
+    }
+    site = {"workflows": [model]}
+    assert public_twin({"site": site}) == {"site": site}
+    for release in ["blocked", 'out:["check","blocked",null]']:
+        check = {"stage": "resin", "modelId": "m", "releaseId": release}
+        if release.startswith("out:"):
+            check["groupId"] = "qc"
+        with pytest.raises(ValueError, match="Invalid weekly process"):
+            public_twin({"site": site, "study": {"plan": {"orders": [{"process": check}]}}})
+
+
+def test_reject_invalid_public_hold_marker() -> None:
+    graph = {"blocks": [{"id": "held", "hold": "private"}]}
+    with pytest.raises(ValueError, match="Invalid process hold"):
+        public_twin({"site": {"workflows": [{"id": "m", "graph": graph}]}})
+
+
 def test_weekly_process_projection() -> None:
     check = {
         "stage": "receiving",

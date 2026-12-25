@@ -9,13 +9,20 @@ type Stock = (typeof categories)[number];
 export function stockHistory(run: WeekResult, freezer: string, week: number) {
   const from = (week - 1) * WEEK,
     to = from + WEEK;
-  const changes = new Map<number, Record<Stock, number>>();
-  function add(t: number, kind: Stock, n: number) {
-    const row = changes.get(t) ?? { resin: 0, film: 0, tape: 0, finished: 0 };
+  const changes = new Map<number, Record<Stock | "booked", number>>();
+  function add(t: number, kind: Stock | "booked", n: number) {
+    const row = changes.get(t) ?? {
+      resin: 0,
+      film: 0,
+      tape: 0,
+      finished: 0,
+      booked: 0,
+    };
     row[kind] += n;
     changes.set(t, row);
   }
-  add(from, "resin", 0);
+  const opening = run.opening?.[freezer] ?? 0;
+  add(from, "booked", opening);
   add(to, "resin", 0);
   const lots = new Map(run.lots.map((l) => [l.id, l]));
   for (const e of run.events) {
@@ -26,6 +33,9 @@ export function stockHistory(run: WeekResult, freezer: string, week: number) {
       e.start >= to
     )
       continue;
+    // A reservation consumes capacity even before the load arrives.
+    add(Math.max(from, e.start), "booked", e.units ?? 0);
+    add(Math.min(to, e.end), "booked", -(e.units ?? 0));
     const lot = lots.get(e.lotId);
     if (!lot) continue;
     const loads = e.stock
@@ -42,11 +52,15 @@ export function stockHistory(run: WeekResult, freezer: string, week: number) {
   }
   const time = [...changes.keys()].sort((a, b) => a - b);
   const current = { resin: 0, film: 0, tape: 0, finished: 0 };
-  let peak = 0,
+  let booked = 0,
+    peakBooked = 0,
+    peak = 0,
     peakAt = from,
     minutes = 0;
   const spans = time.slice(0, -1).map((start, i) => {
     const end = time[i + 1];
+    booked += changes.get(start)!.booked;
+    peakBooked = Math.max(peakBooked, booked);
     let level = 0;
     const segments = categories.map((kind) => {
       current[kind] += changes.get(start)![kind];
@@ -58,9 +72,16 @@ export function stockHistory(run: WeekResult, freezer: string, week: number) {
       peakAt = start;
     }
     minutes += level * (end - start);
-    return { start: start - from, end: end - from, segments };
+    return { start: start - from, end: end - from, segments, booked };
   });
-  return { spans, peak, peakAt: peakAt - from, average: minutes / WEEK };
+  return {
+    spans,
+    peak,
+    peakAt: peakAt - from,
+    average: minutes / WEEK,
+    opening,
+    peakBooked,
+  };
 }
 
 // The lead is measured before thawing and transport. A second timestamp

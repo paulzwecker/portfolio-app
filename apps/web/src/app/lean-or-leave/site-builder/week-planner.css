@@ -329,6 +329,24 @@
   margin-block: 6px;
   max-width: 90ch;
 }
+.wplan-outcomes {
+  display: flex;
+  gap: 6px 20px;
+  flex-wrap: wrap;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.wplan-outcomes b {
+  margin-right: 4px;
+  color: var(--action);
+}
+.wplan-outcomes span + span b {
+  color: var(--signal);
+}
 .wplan-process .wplan-buttons {
   margin-top: 12px;
   display: flex;

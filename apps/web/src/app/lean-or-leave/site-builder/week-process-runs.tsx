@@ -8,6 +8,7 @@ import type {
   WeekLot,
   WeekProcessRun,
 } from "./week-model";
+import { reachedHold } from "./process-ports";
 import { inspectProcess } from "./week-process";
 import { stageName } from "./week-process-editor";
 
@@ -59,6 +60,10 @@ export function WeekProcessRuns({
     (b) => !runs.some((r) => r.stage === b.stage),
   );
   const check = inspectProcess(site, current);
+  const hold =
+    check.graph &&
+    process?.released === false &&
+    reachedHold(check.graph, process.result);
   const model = site.workflows?.find((m) => m.id === current.modelId);
   const group = model?.graph.groups.find((g) => g.id === current.groupId);
   const release = check.exits.find((x) => x.id === current.releaseId);
@@ -93,7 +98,9 @@ export function WeekProcessRuns({
       <p>
         <b>{model?.name}</b>
         {group && " · " + group.name}
-        {release && " · Release via " + release.name}
+        {hold
+          ? " · Held by " + hold.name
+          : release && " · Release via " + release.name}
       </p>
       {process?.sharedWith ? (
         <button

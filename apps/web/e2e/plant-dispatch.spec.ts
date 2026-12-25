@@ -116,3 +116,60 @@ test("restore the manually selected dispatch lot and event after reviewing resul
   await expect(lot).toHaveValue("A22-1");
   await expect(event.locator("option:checked")).toHaveText(next);
 });
+
+test("both machine-plan traces follow the selected demand lot, item and visible week", async ({
+  page,
+}) => {
+  await page.goto("/lean-lab/factory-twin/plant#planning");
+  await click(page, "Three-week campaign");
+  await click(page, "Plan");
+  const machine = page.getByLabel("Schedule machine");
+  const order = page.getByLabel("Schedule order");
+  const operation = page
+    .getByLabel("Schedule operation")
+    .locator("option:checked");
+  await machine.selectOption("F2");
+  await order.selectOption("A02");
+  const selected = await operation.innerText();
+  expect(selected).toContain("W1-A02-1 · O1");
+  for (const link of ["Trace week 1 lot", "Value stream"]) {
+    await click(page, link);
+    await expect(page.getByLabel("Visible week")).toHaveValue("2");
+    await expect(page.getByLabel("Dispatch lot")).toHaveValue("W1-A02-1");
+    await expect(
+      page.getByLabel("Stream event").locator("option:checked"),
+    ).toContainText("W1-A02-1-O1");
+    await click(page, "← Back to schedule");
+    await expect(machine).toHaveValue("F2");
+    await expect(order).toHaveValue("A02");
+    await expect(operation).toHaveText(selected);
+  }
+  await fits(page);
+});
+
+test("an inactive dispatch lot stays selected across weeks until another lot is chosen", async ({
+  page,
+}) => {
+  await page.goto("/lean-lab/factory-twin/plant#planning");
+  await click(page, "Three-week campaign");
+  const week = page.getByLabel("Visible week");
+  await week.selectOption("1");
+  await click(page, "Dispatch");
+  const lot = page.getByLabel("Dispatch lot");
+  await lot.selectOption("W1-A21-1");
+  await week.selectOption("2");
+  await expect(lot).toHaveValue("W1-A21-1");
+  await expect(
+    page.getByText("No recorded activity for W1-A21-1 in week 2.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Lot value stream" }),
+  ).toHaveCount(0);
+  await lot.selectOption("W1-A02-1");
+  await expect(
+    page.getByRole("region", { name: "Lot value stream" }),
+  ).toContainText("W1-A02-1");
+  await fits(page);
+});

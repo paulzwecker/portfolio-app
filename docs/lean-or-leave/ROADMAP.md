@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -70,6 +70,16 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - **Vom Ergebnis zur Ursache.** [Tests für Desktop und Smartphone](../../apps/web/e2e/plant-polish.spec.ts) prüfen den Weg von A22 zu A22-1, den Rücksprung zur gewählten Woche und ein gesperrtes Los ohne Aktivität. Das [Tagesdiagramm](../../apps/web/src/app/lean-or-leave/site-builder/result-links.test.ts) verwendet die höchste tatsächliche Belegung je Produktionstag ab 06:00 Uhr. „Replay“ hält die Wiedergabesteuerung auf dem ersten Bildschirm.
 
 **Noch offen.** Mit Anwendern ohne Einweisung dieselben drei Aufgaben in V17 und V17.1 vergleichen. F2 verschieben und zurücknehmen, den Freezer-Höchststand erklären und die verspätete Ankunft beider Filme von W1-A01-1 untersuchen. Je Aufgabe Erfolg, Fehlwege und Hilfestellungen festhalten.
+
+### V17.2 · Bedienfehler verhindern und Änderungen nachvollziehen
+
+**Auf PR #192 umgesetzt.** Die folgenden Gegenproben verwenden das Beispielwerk. Ein Aufgabentest mit neuen Anwendern steht noch aus.
+
+- **Labor und Auftrag.** [Aus dem Prozess zu A01](../../apps/web/e2e/plant-week-process.spec.ts). Bei 100 % negativen Prüfungen sind beide Lose gesperrt. Die Wochenleistung fällt von 64.000 auf 60.000 m². Ein als Sperre markierter Ausgang kann keine Freigabe erteilen.
+- **Anlagen und Rezepte.** [Vor dem Entzug einer Freigabe](../../apps/web/e2e/plant-equipment.spec.ts) sieht man an M1 vier betroffene Aufträge. Direktes Wiederherstellen bringt das Rezept mit 200 kg und alle 71 Routen zurück. Begonnene Rezepte bleiben pro Anlage im Tab.
+- **Los und Termin.** [Beide Wege aus F2](../../apps/web/e2e/plant-dispatch.spec.ts) verfolgen W1-A02-1. Auch ohne Ereignis in der gewählten Woche bleibt das Los ausgewählt. [Dicht liegende Vorgänge](../../apps/web/e2e/plant-planning.spec.ts) lassen sich am Touchscreen über eine Liste auswählen.
+- **Plan und Versuch.** [Ein Wechsel zu People](../../apps/web/e2e/plant-continuity.spec.ts) erhält die ausgewählte Schicht. Nach Übernahme einer geänderten Qualifikation lässt sich die Terminverschiebung weiterhin zurücknehmen. Änderungen am Versuch sind vor Verwerfen geschützt. [Private Entwürfe](../../apps/web/src/app/lean-or-leave/site-builder/twin-api.test.ts) enthalten Zeitraum, Woche, Bedarf und bei Bedarf die angeheftete Vergleichsbasis.
+- **Kennzahlen.** [Woche 1 im Dreiwochenversuch](BEISPIELWERK.md#dreiwochenversuch) zeigt die 25 Aufträge und die vier bis dahin fälligen separat. Die freie Freezer-Kapazität berücksichtigt auch Anfangsbestand und Reservierungen.
 
 ### V18 · Pausen und Ablösung
 

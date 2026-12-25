@@ -119,6 +119,9 @@ test("inspect freezer reservations, block storage and restore the original plan"
   await expect(opening).toHaveValue("0");
   await expect(freezer).toContainText("2 slots · 500 kg");
   await button(page, "Leave experiment").click();
+  await page
+    .getByRole("button", { name: "Discard experiment", exact: true })
+    .click();
   await expect(
     page.getByText("25 orders in week 1 · 0 planned starts"),
   ).toBeVisible();
@@ -212,6 +215,45 @@ test("edit a copy while the original week stays frozen", async ({ page }) => {
   await button(page, "Set start").click();
   await expect(page.getByText(/· 1 planned start$/)).toBeVisible();
   await button(page, "Leave experiment").click();
+  await page
+    .getByRole("button", { name: "Discard experiment", exact: true })
+    .click();
   await expect(page.getByText(/This plan is frozen/)).toBeVisible();
   await expect(page.getByText(/· 0 planned starts/)).toBeVisible();
+});
+
+test("pick A10-1 directly with a mouse or resolve a near miss on the touch timeline", async ({
+  page,
+}, testInfo) => {
+  const bar = page.getByRole("button", {
+    name: /^Target M1 · A10-1 · mix · .*Mon 22:00$/,
+  });
+  const selected = select(page, "Schedule operation");
+  if (!testInfo.project.use.hasTouch) {
+    await bar.click();
+    await expect(selected.locator("option:checked")).toContainText(
+      "M1 · A10-1",
+    );
+    return;
+  }
+  const original = await selected.inputValue();
+  await bar.scrollIntoViewIfNeeded();
+  const box = (await bar.boundingBox())!;
+  const tap = () =>
+    page.touchscreen.tap(box.x + box.width / 2 + 4, box.y + box.height / 2);
+  await tap();
+  const dialog = page.getByRole("dialog", { name: "M1 · Nearby operations" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /A11-1/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(selected).toHaveValue(original);
+  await tap();
+  await dialog.getByRole("button", { name: /A10-1/ }).tap();
+  await expect(dialog).toHaveCount(0);
+  await expect(selected.locator("option:checked")).toContainText("M1 · A10-1");
+  await expect(page.locator(".pp-selected")).toContainText(
+    "M1 · A10-1 · mix · Target Mon 17:55",
+  );
+  await expect(page.locator(".pp-selected")).toBeInViewport();
+  await fits(page);
 });

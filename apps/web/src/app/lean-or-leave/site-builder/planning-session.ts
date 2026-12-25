@@ -1,4 +1,5 @@
-import type { Scenario } from "./project-model";
+import type { Site } from "./model";
+import { compatible, type Scenario } from "./project-model";
 import { WEEK, type WeekPlan } from "./week-model";
 
 export type Period = {
@@ -37,6 +38,18 @@ export function changePlan(
     past: [...history.past.slice(-49), { title, snapshot: current }],
     future: [],
   };
+}
+
+// A model refresh resets the comparison, not independent planning edits.
+// Stop at the first incompatible state rather than skipping history entries.
+export function rebaseHistory(history: PlanHistory, site: Site): PlanHistory {
+  function validTail(steps: Step[]) {
+    const invalid = steps.findLastIndex(
+      (step) => !compatible(site, step.snapshot),
+    );
+    return steps.slice(invalid + 1);
+  }
+  return { past: validTail(history.past), future: validTail(history.future) };
 }
 
 export function travel(

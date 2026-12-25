@@ -34,7 +34,7 @@ export function StockChart({
     () => (run === control ? undefined : stockHistory(control, asset.id, week)),
     [run, control, asset.id, week],
   );
-  const max = Math.max(1, Math.min(capacity, Math.ceil(peak / 5) * 5));
+  const max = Math.max(1, capacity);
   const resin = stored - counts.film - counts.tape - counts.finished;
   const stock = [
     ["resin", "Resin", resin],
@@ -52,11 +52,11 @@ export function StockChart({
       <div className="pp-heading">
         <div>
           <strong>
-            {qty(stored)} <span>/ {qty(capacity)}</span>
+            {qty(free)} <span>of {qty(capacity)} slots free</span>
           </strong>
           <small>
-            Physical stock
-            <span className="sr-only"> · {qty(stored)} slots</span>
+            Physical stock · {qty(stored)} slots
+            {opening > 0 && <> · {qty(opening)} opening</>}
           </small>
         </div>
         <b>{clock(from + minute)}</b>
@@ -78,6 +78,13 @@ export function StockChart({
         >
           {spans.map((s) => (
             <g key={s.start}>
+              <rect
+                x={s.start}
+                width={s.end - s.start}
+                y={max - s.booked}
+                height={s.booked}
+                fill="var(--rule)"
+              />
               {s.segments
                 .filter((k) => k.units > 0)
                 .map((k) => (
@@ -140,8 +147,8 @@ export function StockChart({
           </div>
           <small>
             {qty(booked - stored)} reserved, physically empty
-            {opening ? " · " + qty(opening) + " opening" : ""} · {qty(free)} of{" "}
-            {qty(capacity)} slots free
+            {opening + booked - stored > 0 &&
+              " · Grey includes opening stock and reservations"}
           </small>
           {store.kg > 0 && (
             <small>
@@ -157,15 +164,15 @@ export function StockChart({
           ? selected
             ? "Show lots at peak"
             : "Show lots at this time"
-          : "No lots in the freezer"}
+          : "No plan lots in the freezer"}
         {!!stored && <ArrowRight size={15} />}
       </button>
       <details>
         <summary>Stock details · Scale 0–{max} slots</summary>
         <p>
-          Move across the chart to inspect stock. The curve counts plan lots
-          inside the freezer. It excludes opening reservations and loads still
-          in transit. Each film occupies one slot in this model.
+          Move across the chart to inspect stock. Colours show plan lots inside
+          the freezer. Grey shows opening stock and reservations awaiting
+          arrival. Each film occupies one slot in this model.
         </p>
         <p>
           Weekly average {qty(Math.round(average * 10) / 10)} slots · Peak

@@ -8,7 +8,9 @@ export function RecipeMaterial({
   site,
   output,
   choose,
+  staged,
 }: {
+  staged?: boolean;
   site: Site;
   output?: string;
   choose: (material: Material) => void;
@@ -55,6 +57,7 @@ export function RecipeMaterial({
         <MaterialDialog
           site={site}
           initial={draft}
+          saveLabel={staged ? "Add to recipe" : undefined}
           cancel={() => setDraft(undefined)}
           save={(material) => {
             choose(material);

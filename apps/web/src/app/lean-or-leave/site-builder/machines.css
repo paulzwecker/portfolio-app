@@ -369,3 +369,38 @@
     font-size: 15px;
   }
 }
+
+.sbma-editor .sbma-dialog p {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.sbma-dialog ul {
+  margin-top: 12px;
+  padding-left: 18px;
+  list-style: disc;
+}
+.sbma-dialog > div {
+  flex-wrap: wrap;
+}
+.sbma-dialog .sbma-impact {
+  padding: 10px 12px;
+  background: var(--alert);
+  border-radius: 8px;
+  color: var(--signal);
+}
+@media (max-width: 810px) {
+  .sbma-content:has(.sbr-draft-actions) {
+    scroll-padding-bottom: 65px;
+  }
+  .sbr-create {
+    scroll-margin-top: 12px;
+  }
+  .sbr-draft-actions {
+    position: sticky;
+    bottom: -12px;
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    padding: 8px 12px;
+    margin-inline: -12px;
+  }
+}

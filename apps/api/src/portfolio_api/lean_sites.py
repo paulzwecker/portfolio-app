@@ -50,11 +50,6 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
-class LeanStudy(_Model):
-    plan: dict[str, Any]
-    options: dict[str, Any]
-
-
 class _Operator(_Model):
     id: str = Field(pattern=r"^P[0-9]{3,8}$")
     name: str
@@ -63,11 +58,10 @@ class _Operator(_Model):
     assignment: str | None = None
 
 
-class LeanDocument(_Model):
+class _Plant(_Model):
     # The web simulation engine validates the evolving Site/WeekPlan structures.
     # Preserve their JSON verbatim, including optional and future nested fields.
     site: dict[str, Any]
-    study: LeanStudy | None = None
 
     @model_validator(mode="after")
     def check_document(self) -> Self:
@@ -104,6 +98,36 @@ class LeanDocument(_Model):
         if b"\\u0000" in serialized:
             raise ValueError("Invalid document")
         return self
+
+
+class LeanPeriod(_Model):
+    weeks: int = Field(strict=True, ge=1, le=52)
+    week: int = Field(strict=True, ge=1, le=52)
+    demand: Literal["carry", "pool", "repeat"]
+
+    @model_validator(mode="after")
+    def check_period(self) -> Self:
+        if self.week > self.weeks or (self.demand == "repeat" and self.weeks < 3):
+            raise ValueError("Invalid planning horizon")
+        return self
+
+
+class LeanBaseline(_Plant):
+    # The comparison snapshot must meet the same operator privacy rules as the live site.
+    plan: dict[str, Any]
+    options: dict[str, Any]
+
+
+class LeanStudy(_Model):
+    plan: dict[str, Any]
+    options: dict[str, Any]
+    # Owner-only context. The public projection copies only plan and options.
+    period: LeanPeriod | None = None
+    pinned: LeanBaseline | None = None
+
+
+class LeanDocument(_Plant):
+    study: LeanStudy | None = None
 
 
 class LeanCreate(_Model):

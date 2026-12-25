@@ -280,6 +280,8 @@ export type WeekResult = {
   saleKg: number;
   onTime: number;
   totalOrders: number;
+  dueOrders: number;
+  dueOnTime: number;
   capacity: Record<string, number>;
   opening?: Record<string, number>;
   issues: string[];

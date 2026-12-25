@@ -12,13 +12,36 @@ async function openOrder(page: Page, id: string) {
   await click(page, "Order " + id + " · Edit");
 }
 
-async function prepare(page: Page, id: string) {
+async function prepare(page: Page, id: string, addFailure = false) {
   await page.goto("/lean-lab/factory-twin/plant#processes");
   await click(page, "New product");
   await page.getByText("Blank canvas", { exact: true }).click();
   await page.getByLabel("Product name").fill("Release protocol");
   await click(page, "Create product");
   await page.getByRole("button", { name: /^Add Receiving · Linked/ }).click();
+  if (addFailure) {
+    await click(page, "New product");
+    await page.getByText("Blank canvas", { exact: true }).click();
+    await page.getByLabel("Product name").fill("Failed inspection");
+    await click(page, "Create product");
+    await page
+      .getByLabel("Search components")
+      .fill("Sample release and retest");
+    await page
+      .getByRole("button", { name: /^Add Sample release and retest ·/ })
+      .first()
+      .click();
+    await click(page, "Open group · Sample release and retest");
+    await click(page, "Laboratory test");
+    for (const [i, chance] of ["0", "100", "0"].entries()) {
+      const field = page.getByLabel("Chance " + (i + 1) + " (%)", {
+        exact: true,
+      });
+      await field.fill(chance);
+      await field.press("Tab");
+    }
+    await click(page, "Close selection");
+  }
   await click(page, "Simulate");
   await openOrder(page, id);
   await click(page, "Use process");
@@ -92,7 +115,8 @@ test("one order can have several inspections and retain its per-roll histories",
 test("direct resin skips roll checks and a held shipment has no handover", async ({
   page,
 }) => {
-  await prepare(page, "A21");
+  test.setTimeout(80000);
+  await prepare(page, "A21", true);
   const stages = select(page, "Process stage");
   await expect(stages.getByRole("option")).toHaveText([
     "Receiving",
@@ -112,9 +136,17 @@ test("direct resin skips roll checks and a held shipment has no handover", async
     .getByRole("group", { name: "Shipping", exact: true })
     .getByRole("button", { name: "Change process" })
     .click();
-  await select(page, "Release step").selectOption({
-    label: "Yes · Quarantine lot",
+  // Group output ports preserve the semantics of the destination outside the group.
+  await expect(
+    select(page, "Release step").getByRole("option", { name: /Quarantine/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Process settings" }),
+  ).toContainText("Yes · Quarantine lot");
+  await select(page, "Process model").selectOption({
+    label: "Failed inspection",
   });
+  await select(page, "Release step").selectOption({ label: "Release stock" });
   await click(page, "Apply process");
   const held = page.getByRole("button", { name: /^A21-1 · Blocked/ });
   await expect(

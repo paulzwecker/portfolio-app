@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { GitBranch, Plus } from "lucide-react";
-import { filmDemand, routeForOrder } from "./commitment";
+import { filmDemand, routeForOrder, setOrders } from "./commitment";
 import type { Site } from "./model";
 import {
   MAX_PROCESS_SEED,
@@ -14,6 +14,8 @@ import {
   type WeekOrder,
   type WeekPlan,
 } from "./week-model";
+import { reachedHold } from "./process-ports";
+import type { ProcessResult } from "./process-v7";
 import { inspectProcess, processIssues } from "./week-process";
 
 export const stageName: Record<ProcessStage, string> = {
@@ -49,12 +51,124 @@ type Props = {
   current?: ProcessBinding;
   choices?: ProcessStage[];
   initialModel?: { id: string; seed: number };
+  trial?: ProcessResult;
   apply: (binding: ProcessBinding) => void;
   cancel: () => void;
 };
 
 function asChecks([process, ...rest]: ProcessBinding[]) {
   return { process, additionalProcesses: rest.length ? rest : undefined };
+}
+
+function addBinding(checks: ProcessBinding[], binding: ProcessBinding) {
+  return asChecks(
+    [...checks, binding].sort(
+      (a, b) => processStages.indexOf(a.stage) - processStages.indexOf(b.stage),
+    ),
+  );
+}
+
+function freeStages(
+  route: ProductionRoute | undefined,
+  checks: ProcessBinding[],
+) {
+  return route
+    ? productionProcessStages(route).filter(
+        (stage) => !checks.some((b) => b.stage === stage),
+      )
+    : [];
+}
+
+// The trial only proposes a new binding. An existing check is never replaced
+// here, and cancelling leaves the order book and its history unchanged.
+export type OrderPlan = Pick<Props, "plan" | "routes"> & {
+  apply: (plan: WeekPlan, id: string) => void;
+  unlock: () => void;
+};
+
+export function ApplyToOrder({
+  site,
+  target,
+  trial,
+  initialModel,
+  cancel,
+}: Pick<Props, "site" | "cancel"> & {
+  target: OrderPlan;
+  trial: ProcessResult;
+  initialModel: { id: string; seed: number };
+}) {
+  const [id, select] = useState("");
+  const { plan, routes } = target;
+  const orders = plan.orders.filter((o) => o.routeId);
+  const order = orders.find((o) => o.id === id);
+  const route = routes.find((r) => r.id === order?.routeId);
+  const checks = order ? orderProcesses(order) : [];
+  const choices = freeStages(route, checks);
+  return (
+    <section className="wplan" aria-label="Apply to order">
+      {plan.frozen ? (
+        <div className="wplan-buttons">
+          <p>Unlock the production week to change its orders.</p>
+          <button type="button" className="wplan-add" onClick={target.unlock}>
+            Unlock week
+          </button>
+        </div>
+      ) : !orders.length ? (
+        <p>Add a production order in Plan first.</p>
+      ) : (
+        <label>
+          Production order
+          <select
+            value={order?.id ?? ""}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="" disabled>
+              Choose an order
+            </option>
+            {orders.map((o) => (
+              <option value={o.id} key={o.id}>
+                {o.id} ·{" "}
+                {routes.find((r) => r.id === o.routeId)?.upper.product.name} ·{" "}
+                {o.batches} {o.batches === 1 ? "batch" : "batches"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!plan.frozen &&
+        order &&
+        (choices.length ? (
+          <WeekProcessEditor
+            key={order.id + "-" + initialModel.seed}
+            {...{
+              site,
+              plan,
+              routes,
+              order,
+              choices,
+              initialModel,
+              cancel,
+              trial,
+            }}
+            apply={(binding) => {
+              const updated = { ...order, ...addBinding(checks, binding) };
+              target.apply(
+                setOrders(
+                  plan,
+                  plan.orders.map((o) => (o === order ? updated : o)),
+                ),
+                order.id,
+              );
+            }}
+          />
+        ) : (
+          <p>
+            All stages already have a check. You can change them in Plan →
+            Orders.
+          </p>
+        ))}
+    </section>
+  );
 }
 
 function nextSeed(orders: WeekOrder[], routes: ProductionRoute[]) {
@@ -90,11 +204,8 @@ export function OrderChecks({
   const route = routes.find((r) => r.id === order.routeId);
   const checks = orderProcesses(order);
   const current = checks.find((b) => b.stage === editing);
-  const choices = route
-    ? productionProcessStages(route).filter(
-        (stage) => !checks.some((b) => b !== current && b.stage === stage),
-      )
-    : [];
+  const others = checks.filter((b) => b !== current);
+  const choices = freeStages(route, others);
   if (editing)
     return (
       <WeekProcessEditor
@@ -106,12 +217,7 @@ export function OrderChecks({
         choices={choices}
         cancel={() => configure(undefined)}
         apply={(binding) => {
-          const next = [...checks.filter((b) => b !== current), binding];
-          next.sort(
-            (a, b) =>
-              processStages.indexOf(a.stage) - processStages.indexOf(b.stage),
-          );
-          update(asChecks(next));
+          update(addBinding(others, binding));
           configure(undefined);
         }}
       />
@@ -186,6 +292,7 @@ export function WeekProcessEditor({
   routes,
   current,
   choices = [],
+  trial,
   initialModel,
   apply,
   cancel,
@@ -202,7 +309,20 @@ export function WeekProcessEditor({
   const route = routes.find((r) => r.id === order.routeId);
   const model = site.workflows?.find((m) => m.id === binding.modelId);
   const check = model && inspectProcess(site, binding, route);
-  const release = check?.exits.find((x) => x.id === binding.releaseId);
+  const release = check?.exits.find(
+    (x) => !x.hold && x.id === binding.releaseId,
+  );
+  const holds = check?.exits.filter((x) => x.hold) ?? [];
+  const preview =
+    trial && !binding.groupId && release && check?.graph
+      ? trial.complete &&
+        !reachedHold(check.graph, trial) &&
+        trial.steps.some((s) => s.blockId === release.id && s.state === "done")
+        ? "Released"
+        : trial.complete
+          ? "Held"
+          : "Incomplete"
+      : undefined;
   const issues = check?.issues ?? [];
   const isNew = !plan.orders.some((o) => o.id === order.id);
   const delivery = binding.stage === "delivery";
@@ -274,28 +394,30 @@ export function WeekProcessEditor({
             </select>
           </label>
         )}
-        <label>
-          Process model
-          <select
-            value={model?.id ?? ""}
-            onChange={(e) =>
-              change({
-                modelId: e.target.value,
-                groupId: undefined,
-                releaseId: "",
-              })
-            }
-          >
-            <option value="" disabled>
-              Choose a model
-            </option>
-            {site.workflows?.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
+        {(!initialModel || delivery) && (
+          <label>
+            Process model
+            <select
+              value={model?.id ?? ""}
+              onChange={(e) =>
+                change({
+                  modelId: e.target.value,
+                  groupId: undefined,
+                  releaseId: "",
+                })
+              }
+            >
+              <option value="" disabled>
+                Choose a model
               </option>
-            ))}
-          </select>
-        </label>
+              {site.workflows?.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {model && (
           <>
             <label>
@@ -327,17 +449,19 @@ export function WeekProcessEditor({
               Release step
               <select
                 value={release?.id ?? ""}
-                disabled={!check?.exits.length}
+                disabled={!check?.exits.some((x) => !x.hold)}
                 onChange={(e) => change({ releaseId: e.target.value })}
               >
                 <option value="" disabled>
                   Choose a successful exit
                 </option>
-                {check?.exits.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
+                {check?.exits
+                  .filter((x) => !x.hold)
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>
@@ -366,11 +490,27 @@ export function WeekProcessEditor({
           </>
         )}
       </div>
+      {check && (
+        <div className="wplan-outcomes" role="status">
+          <span>
+            <b>Release</b> {release?.name ?? "Choose a successful exit"}
+          </span>
+          <span>
+            <b>Hold</b>{" "}
+            {holds.length ? holds.map((x) => x.name).join(" · ") + " or " : ""}
+            any run that misses release
+          </span>
+          {preview && (
+            <span>
+              <b>Single trial</b> {preview}
+            </span>
+          )}
+        </div>
+      )}
       {initialModel && (
         <p>
-          Only the random seed carries over from the trial. The plant supplies
-          the shift teams. Trial overrides and initial signals stay in the
-          single run.
+          The plan uses the process and seed with the plant’s shift teams.
+          Forced results and initial signals apply only to the single trial.
         </p>
       )}
       {binding.groupId && (

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openModel } from "./plant-navigation";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -83,6 +84,9 @@ test("the lab model runs on an empty calendar and leads to its actual process hi
     ),
   ).toBe(true);
   await click("Leave experiment");
+  await page
+    .getByRole("button", { name: "Discard experiment", exact: true })
+    .click();
   await click("Orders");
   await expect(
     page.getByRole("button", { name: "Order D01 · Edit" }),
@@ -127,4 +131,65 @@ test("an order can replace a receipt check and then restore its standard rule", 
     initial,
     { useInnerText: true },
   );
+});
+
+test("apply a failed lab trial directly to the production order without approving quarantine", async ({
+  page,
+}) => {
+  const click = (name: string) => button(page, name).click();
+  await setLabOutcome(page, "fail");
+  await click("Test this process");
+  await click("Apply to order");
+  const panel = page.getByRole("region", {
+    name: "Apply to order",
+    exact: true,
+  });
+  if (await panel.getByRole("button", { name: "Unlock week" }).isVisible())
+    await click("Unlock week");
+  await panel.getByLabel("Production order").selectOption("A01");
+  const release = panel.getByRole("combobox", { name: "Release step" });
+  await expect(release.getByRole("option")).toHaveText([
+    "Choose a successful exit",
+    "Release stock",
+  ]);
+  await expect(panel.getByRole("status")).toContainText("Quarantine lot");
+  await expect(button(page, "Apply process")).toBeDisabled();
+  await release.selectOption({ label: "Release stock" });
+  await expect(panel.getByRole("status")).toContainText("Release stock");
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await click("Apply process");
+  const review = page.getByRole("region", { name: "Week review" });
+  await expect(review).toContainText("Effect of modeled checks");
+  await expect(review).toContainText("A01-1");
+  await expect(review).toContainText("A01-2");
+  await expect(review).toContainText("60,000 m²");
+  await click("Undo");
+  await expect(review).not.toContainText("Effect of modeled checks");
+});
+
+test("a refreshed trial protects a changed horizon on leaving and starting another lab run", async ({
+  page,
+}) => {
+  const click = (name: string) => button(page, name).click();
+  await click("Plan");
+  await click("Three-week campaign");
+  const period = page.getByLabel("Planning horizon");
+  await period.selectOption("6");
+  await openModel(page, "People");
+  await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
+  await click("P001 · F1 · Not qualified");
+  await click("Plan");
+  await click("Use updated model and reset comparison");
+  await click("Leave experiment");
+  const dialog = page.getByRole("dialog", { name: "Discard experiment?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(period).toHaveValue("6");
+  await openModel(page, "Processes");
+  await click("Test this process");
+  await click("Try in empty week");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await click("Plan");
+  await expect(period).toHaveValue("6");
 });

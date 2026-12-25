@@ -68,3 +68,42 @@ it("requires two separate opt-ins and limits the public model to safe values", (
     }),
   ).toThrow();
 });
+
+it("validates the visible week, demand and independent private comparison, including roster codes", () => {
+  const { site, study } = example();
+  const period = { weeks: 6, week: 4, demand: "repeat" };
+  const pinned = {
+    ...study,
+    site: { ...site, name: "Reference" },
+    options: { ...study.options, lab24: !study.options.lab24 },
+  };
+  const doc = { site, study: { ...study, period, pinned } };
+  const restored = normalizeDocument(JSON.parse(JSON.stringify(doc)));
+  expect(restored.study?.period).toEqual(period);
+  expect(restored.study?.pinned?.options).toEqual(pinned.options);
+  expect(
+    restored.study?.pinned?.site.people.every((p) => p.name === p.id),
+  ).toBe(true);
+  expect(restored.site.name).not.toEqual("Reference");
+  expect(normalizeDocument(restored)).toEqual(restored);
+  for (const patch of [
+    { week: 0 },
+    { week: 7 },
+    { weeks: 2, week: 1 },
+    { weeks: 53 },
+    { demand: "unavailable" },
+  ]) {
+    expect(() =>
+      normalizeDocument({
+        site,
+        study: { ...study, period: { ...period, ...patch } },
+      }),
+    ).toThrow("planning horizon");
+  }
+  expect(() =>
+    normalizeDocument({
+      site,
+      study: { ...study, pinned: { ...pinned, plan: {} } },
+    }),
+  ).toThrow("pinned comparison");
+});

@@ -109,6 +109,7 @@ function releaseExample(labId?: string): ProcessGraph {
       owner: "Quality",
       to: "Warehouse",
       signal: "Lot on hold",
+      hold: true,
     },
   ];
   return {
@@ -187,6 +188,7 @@ function patterns(site: Site): ComponentItem[] {
             from: lab?.id ?? "Lab",
             to: "Production",
             signal: "Batch on hold",
+            hold: true,
           },
           {
             id: "release",

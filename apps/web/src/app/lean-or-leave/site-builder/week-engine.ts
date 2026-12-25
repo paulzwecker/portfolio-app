@@ -228,6 +228,8 @@ export function simulatePeriod(
     saleKg: 0,
     onTime: 0,
     totalOrders: plan.orders.length,
+    dueOrders: plan.orders.filter((o) => o.due <= end).length,
+    dueOnTime: 0,
     issues: [],
     capacity: Object.create(null),
     peak: Object.create(null),
@@ -1543,8 +1545,10 @@ export function simulatePeriod(
         lots.reduce((sum, l) => sum + (l.saleKg ?? l.lengthM ?? 0), 0),
       ) &&
       lots.every((l) => l.status === "complete" && l.end! <= order.due)
-    )
+    ) {
       result.onTime++;
+      if (order.due <= end) result.dueOnTime++;
+    }
   }
   result.events.sort((a, b) => a.start - b.start || a.end - b.end);
   return result;

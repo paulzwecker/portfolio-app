@@ -35,6 +35,9 @@ test("follow actual stock, repeat the campaign and return to the frozen plan", a
   await page.getByLabel("Visible week").selectOption("3");
   await expect(stock).toBeVisible();
   await button("Leave experiment").click();
+  await page
+    .getByRole("button", { name: "Discard experiment", exact: true })
+    .click();
   await expect(button("Three-week campaign")).toBeVisible();
   await expect(page.getByLabel("Planning horizon")).toHaveValue("1");
 });

@@ -1,6 +1,7 @@
 import { MAX_PROCESS_SEED } from "./week-model";
 import { isMachine, type Asset, type Site } from "./model";
 import type { ProcessBlock, ProcessResource } from "./process-v7";
+import { reachedHold } from "./process-ports";
 import { processResources } from "./process-v7-resources";
 import { createScheduledProcess, simulateProcess } from "./process-v7-runtime";
 import type { WeekCalendar } from "./week-calendar";
@@ -163,7 +164,11 @@ export class WeekProcesses {
       engine,
       release: releaseBlock,
       visits: new Map(),
-      done: (released) => {
+      done: (approved) => {
+        // A parallel instruction to quarantine takes precedence over release.
+        const hold = approved && reachedHold(graph, run.result);
+        if (hold) run.result.issues.push("Lot held by " + hold.name);
+        const released = approved && !hold;
         run.released = released;
         done(run);
         if (!deliveryId) return;

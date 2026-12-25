@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft, Pencil, Settings2, Users } from "lucide-react";
 import { shiftName, type Site, type Shift } from "./model";
 import type { Scenario } from "./project-model";
@@ -11,6 +11,7 @@ import { ProcessPath } from "./process-path";
 import { ProcessReport } from "./process-report";
 import { simulateProcess, type ProcessOptions } from "./process-v7";
 import { workflowProduct } from "./werk-process";
+import { ApplyToOrder, type OrderPlan } from "./week-process-editor";
 import { weekRoutes } from "./week-routes";
 import "./process-studio.css";
 
@@ -29,6 +30,7 @@ export function ProcessAnalysis({
   trial,
   onTrial,
   tryWeek,
+  orderPlan,
   back,
   edit,
 }: {
@@ -37,9 +39,11 @@ export function ProcessAnalysis({
   trial?: ProcessTrial;
   onTrial: (trial: ProcessTrial, productId?: string) => void;
   tryWeek: (modelId: string, seed: number) => void;
+  orderPlan?: OrderPlan;
   back: () => void;
   edit: (modelId?: string, blockId?: string) => void;
 }) {
+  const [applying, setApplying] = useState<string>();
   const routes = useMemo(() => weekRoutes(site).routes, [site]);
   const models = useMemo(() => {
     const saved = site.workflows ?? [];
@@ -134,6 +138,7 @@ export function ProcessAnalysis({
             aria-label="Process model"
             value={item.id}
             onChange={(e) => {
+              setApplying(undefined);
               const modelId = e.target.value;
               onTrial(
                 { modelId },
@@ -154,14 +159,41 @@ export function ProcessAnalysis({
             <Pencil size={15} /> Edit model
           </button>
           {site.workflows?.some((w) => w.id === item.id) && (
-            <button
-              className="ps-btn"
-              onClick={() => tryWeek(item.id, settings.seed ?? 1)}
-            >
-              Try in empty week
-            </button>
+            <>
+              <button
+                className="ps-btn"
+                onClick={() => tryWeek(item.id, settings.seed ?? 1)}
+              >
+                Try in empty week
+              </button>
+              <button
+                className="ps-btn"
+                aria-expanded={applying === item.id}
+                onClick={() =>
+                  setApplying(applying === item.id ? undefined : item.id)
+                }
+              >
+                Apply to order
+              </button>
+            </>
           )}
         </header>
+        {applying === item.id &&
+          (orderPlan ? (
+            <ApplyToOrder
+              key={item.id}
+              site={site}
+              target={orderPlan}
+              trial={result}
+              initialModel={{ id: item.id, seed: settings.seed ?? 1 }}
+              cancel={() => setApplying(undefined)}
+            />
+          ) : (
+            <p className="ps-alert" role="status">
+              Return to the plant plan and resolve any missing routes before
+              attaching this check.
+            </p>
+          ))}
         {((item.routeId && !routes.some((r) => r.id === item.routeId)) ||
           (base && !site.products.some((p) => p.id === base))) && (
           <p role="alert" className="ps-alert">

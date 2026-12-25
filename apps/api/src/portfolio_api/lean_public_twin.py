@@ -97,6 +97,12 @@ _materials = _list(
 )
 
 
+def _hold(value: Any) -> bool:
+    if value is not True:
+        raise ValueError("Invalid process hold")
+    return True
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -106,6 +112,7 @@ def _graph(group: Project) -> Project:
                 "id name groupId kind minutes people assetId skillId from to materialId "
                 "signal condition value priority inputRequired maxMinutes",
                 owner=_owner,
+                hold=_hold,
                 outcomes=_list(_object("id name probability")),
                 measurement=_object("name value unit"),
                 compare=_object("operator value"),
@@ -176,13 +183,27 @@ def _week_release(graph: Fields, release: str, group: str | None) -> bool:
     # Check against projected data before disclosing a draft's references.
     if group is not None and not any(g.get("id") == group for g in graph.get("groups", [])):
         return False
-    if any(b.get("id") == release for b in graph.get("blocks", [])):
-        return True
+    # Older templates have only the signal, before the explicit hold flag.
+    signals = ("Lot on hold", "Batch on hold", "lot-quarantined", "On hold")
+    blocks = {b["id"]: b for b in graph.get("blocks", []) if "id" in b}
+
+    def can_release(block_id: str | None) -> bool:
+        block = blocks.get(block_id or "")
+        return bool(
+            block
+            and not block.get("hold")
+            and not (
+                block.get("kind") == "message" and _text(block.get("signal", "")).strip() in signals
+            )
+        )
+
+    if release in blocks:
+        return can_release(release)
     if group is not None and release.startswith("out:"):
         for edge in graph.get("edges", []):
             port = [edge.get("from"), edge.get("to"), edge.get("when")]
             if release == "out:" + json.dumps(port, ensure_ascii=False, separators=(",", ":")):
-                return True
+                return can_release(edge.get("from")) and can_release(edge.get("to"))
     return False
 
 
