@@ -373,10 +373,6 @@
   .wh-comparison .wh-summary p {
     line-height: 1.4;
   }
-  .wh-summary p span {
-    display: inline;
-    margin-right: 4px;
-  }
 }
 
 .wh-trials {
