@@ -12,10 +12,13 @@ import {
   type PlanningReport,
   type MoveScope,
 } from "./production-plan";
+import type { ReplayFocus } from "./week-review";
 import { SAT22, SUN22 } from "./week-calendar";
 
 type Edit = (op: Operation, at: number | undefined, scope: MoveScope) => void;
 type Props = {
+  initialFocus?: ReplayFocus;
+  review?: (point: ReplayFocus) => void;
   site: Site;
   plan: WeekPlan;
   report: PlanningReport;
@@ -45,6 +48,8 @@ const starts = (o: Operation) =>
 export function Schedule({
   site,
   plan,
+  initialFocus,
+  review,
   report,
   week,
   asset,
@@ -58,7 +63,25 @@ export function Schedule({
   production24,
 }: Props) {
   const [day, zoom] = useState(-1);
-  const [order, filter] = useState("");
+  const point =
+    initialFocus &&
+    initialFocus.minute >= (week - 1) * WEEK &&
+    initialFocus.minute < week * WEEK
+      ? initialFocus
+      : undefined;
+  const [order, filter] = useState(() => {
+    const linked =
+      point &&
+      report.operations.find(
+        (op) =>
+          op.week === 1 &&
+          (op.lotId === point.lotId || op.lotId === "W1-" + point.lotId),
+      );
+    return linked &&
+      plan.orders.some((o) => o.routeId && o.id === linked.orderId)
+      ? linked.orderId
+      : "";
+  });
   const first = (week - 1) * WEEK;
   const from = first + Math.max(0, day) * 1440;
   const span = day < 0 ? WEEK : 1440;
@@ -72,11 +95,34 @@ export function Schedule({
       op.planned.some((s) => s.start < from + span && s.end > from) ||
       op.actual.some((s) => s.start < from + span && s.end > from),
   );
+  const sameLot = point
+    ? options.filter(
+        (o) =>
+          o.lotId === point.lotId ||
+          (o.week === 1 && o.lotId === "W1-" + point.lotId),
+      )
+    : [];
   const selected =
     options.find((o) => o.id === selection) ??
+    sameLot.find(
+      (o) =>
+        o.assetId === point?.assetId &&
+        o.step === (point.itemId?.slice(point.lotId.length + 1) ?? "mix"),
+    ) ??
+    sameLot.find((o) =>
+      o.actual.some((e) => e.start <= point!.minute && point!.minute < e.end),
+    ) ??
+    sameLot.find((o) => o.assetId === point?.assetId) ??
+    sameLot[0] ??
     options.find((o) => o.booked) ??
     options.find((o) => o.editable) ??
     options[0];
+  const currentLot =
+    selected && report.run.lots.find((l) => l.id === selected.lotId);
+  const marked =
+    point && !selection && sameLot.includes(selected) ? point : undefined;
+  const stops = selected?.actual.filter((e) => e.stopIndex !== undefined) ?? [];
+
   const constraints = lotConstraints(report.run);
   const conflicts = Array.from(constraints);
   const stations = new Map(site.assets.map((a) => [a.id, a.name]));
@@ -163,6 +209,17 @@ export function Schedule({
           <i className="pp-hit" />
           Overlap
         </span>
+        {report.run.events.some((e) => e.stopIndex !== undefined) && (
+          <span>
+            <i className="pp-defect" /> Defect cut
+          </span>
+        )}
+        {point && (
+          <span className="pp-trace-label">
+            {point.lotId} · {clock(point.minute)}
+            {point.label && " · " + point.label}
+          </span>
+        )}
         <span>Each day starts at 06:00</span>
       </div>
       <div
@@ -197,6 +254,14 @@ export function Schedule({
                 </small>
               </button>
               <div className="pp-lane">
+                {point &&
+                  point.minute >= from &&
+                  point.minute < from + span && (
+                    <i
+                      className="pp-trace-time"
+                      style={{ left: width(point.minute - from) }}
+                    />
+                  )}
                 {!production24 &&
                   a.kind !== "mixer" &&
                   a.kind !== "rewinder" &&
@@ -318,12 +383,25 @@ export function Schedule({
                             <button
                               className={
                                 "pp-block " +
-                                (s.kind === "work" ? "pp-work" : "pp-setup")
+                                (s.stopIndex !== undefined
+                                  ? "pp-defect"
+                                  : s.kind === "work"
+                                    ? "pp-work"
+                                    : "pp-setup")
                               }
                               key={"a" + i}
-                              title={label(op) + " · " + stamp(s.start)}
+                              title={
+                                (s.stopIndex !== undefined
+                                  ? "Defect cut · "
+                                  : "") +
+                                label(op) +
+                                " · " +
+                                stamp(s.start)
+                              }
                               aria-label={
-                                "Simulated " +
+                                (s.stopIndex !== undefined
+                                  ? "Defect cut "
+                                  : "Simulated ") +
                                 op.assetId +
                                 " · " +
                                 label(op) +
@@ -351,6 +429,16 @@ export function Schedule({
           ? "Target · " + stamp(drag.at)
           : "Select a bar or choose an operation below. Drag the upper bar to shift a target in 15-minute steps. Dashed bars are estimates."}
       </p>
+      {point && !sameLot.length && (
+        <div className="pp-note">
+          No machine operation for {point.lotId} in this view.{" "}
+          {review && (
+            <button className="pp-link" onClick={() => review(point)}>
+              Return to value stream →
+            </button>
+          )}
+        </div>
+      )}
       {selected ? (
         <div className="pp-detail">
           <div className="pp-heading">
@@ -370,6 +458,32 @@ export function Schedule({
               </select>
             </label>
             <div className="pp-tools">
+              {currentLot && review && (
+                <button
+                  className="pp-link"
+                  onClick={() =>
+                    review(
+                      marked ?? {
+                        lotId: currentLot.id,
+                        orderId: currentLot.orderId,
+                        assetId: selected.assetId,
+                        minute: Math.max(
+                          first,
+                          Math.min(
+                            first + WEEK - 1,
+                            selected.actual.find(
+                              (e) => e.end > first && e.start < first + WEEK,
+                            )?.start ?? selected.plannedStart,
+                          ),
+                        ),
+                        itemId: selected.actual[0]?.itemId,
+                      },
+                    )
+                  }
+                >
+                  Value stream <ArrowRight size={14} />
+                </button>
+              )}
               {selected.week === 1 && selected.editable && (
                 <button
                   className="pp-link"
@@ -418,6 +532,12 @@ export function Schedule({
               </b>
             </div>
           </div>
+          {!!stops.length && (
+            <p className="pp-caption">
+              {new Set(stops.map((e) => e.stopIndex)).size} defect stops ·{" "}
+              {duration(selected.stops)} on the slitter.
+            </p>
+          )}
           {selected.overlap && (
             <p className="pp-note">
               Another operation is planned on this machine at the same time. The

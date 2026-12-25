@@ -109,10 +109,13 @@ export function precedingUse(wait: WeekEvent, events: WeekEvent[], site: Site) {
     (e) =>
       e.lotId === wait.lotId &&
       e.start === wait.end &&
-      e.assetId === wait.assetId &&
+      (e.assetId === wait.assetId ||
+        (wait.service === "logistics" &&
+          (e.to === wait.assetId || e.from === wait.assetId))) &&
       e.itemId === wait.itemId &&
       e.processStage === wait.processStage &&
       e.blockId === wait.blockId &&
+      (wait.service !== "logistics" || (e.kind === "move" && !!e.resource)) &&
       !delay(e),
   );
   if (!next) return;
@@ -130,7 +133,10 @@ export function precedingUse(wait: WeekEvent, events: WeekEvent[], site: Site) {
       e.start < wait.end &&
       e.lotId !== wait.lotId &&
       (wait.service
-        ? e.resource === next.resource && !delay(e)
+        ? !delay(e) &&
+          (wait.label === "Driver busy"
+            ? !!next.driverId && e.driverId === next.driverId
+            : e.resource === next.resource)
         : e.assetId === wait.assetId && ["work", "setup"].includes(e.kind)),
   );
   if (matches.length === 1) return matches[0];
@@ -215,6 +221,17 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       lot.reason,
     );
   }
+  add(
+    "Customer pickup",
+    events.filter((e) => e.label === "Customer pickup window"),
+    lot.pickupAt,
+    undefined,
+    lot.pickupAt === undefined
+      ? undefined
+      : lot.status === "complete"
+        ? "Collected"
+        : "Scheduled",
+  );
   gates(["shipping"]);
   // Queued or interrupted operations have an item ID before they produce
   // a roll. Keep them separate from a selected finished roll's genealogy.
@@ -378,6 +395,7 @@ export function shiftLog(
   shift: number,
   role: ShiftRole,
   person?: string,
+  vehicle?: string,
 ) {
   const start = shift * SHIFT,
     end = start + SHIFT;
@@ -388,6 +406,7 @@ export function shiftLog(
         e.start < end &&
         eventRole(site, e) === role &&
         (!person || e.crew?.includes(person)) &&
+        (!vehicle || e.resource === vehicle) &&
         e.kind !== "storage" &&
         e.kind !== "thaw",
     )
@@ -420,4 +439,65 @@ export function shiftLog(
       ),
   );
   return { rows, minutes, roster, parallel };
+}
+
+export type ReplayFocus = {
+  lotId: string;
+  orderId: string;
+  minute: number;
+  assetId: string;
+  itemId?: string;
+  phase?: WeekEvent["transportPhase"];
+  resource?: string;
+  label?: string;
+};
+
+export function replayPoint(
+  lot: WeekLot,
+  event: WeekEvent,
+  minute = event.start,
+): ReplayFocus {
+  return {
+    lotId: lot.id,
+    orderId: lot.orderId,
+    minute,
+    assetId: event.assetId,
+    itemId: event.itemId,
+    phase: event.transportPhase,
+    resource: event.resource,
+    label: event.label,
+  };
+}
+
+// A stored focus describes an event in a previous render of the same run.
+// When the plan changes, never reuse a stale event object as evidence.
+export function focusedEvent(events: WeekEvent[], point?: ReplayFocus) {
+  if (!point) return;
+  return events.find(
+    (e) =>
+      e.lotId === point.lotId &&
+      e.assetId === point.assetId &&
+      e.itemId === point.itemId &&
+      e.transportPhase === point.phase &&
+      (!point.resource || e.resource === point.resource) &&
+      (!point.label || point.label === e.label) &&
+      e.start <= point.minute &&
+      (point.minute < e.end || point.minute === e.start),
+  );
+}
+
+// Show evidence at the delivery deadline first, then an observed wait.
+// This deliberately does not claim that deleting this wait recovers the order.
+export function deliveryEvidence(events: WeekEvent[], due: number) {
+  const active = events.filter((e) => e.start <= due && due < e.end);
+  const waiting = (e: WeekEvent) => delay(e) && e.plannedAt === undefined;
+  return (
+    active.find(waiting) ??
+    active.find((e) => e.kind !== "storage") ??
+    events
+      .filter(waiting)
+      .sort((a, b) => b.end - b.start - (a.end - a.start))[0] ??
+    active[0] ??
+    events.at(-1)
+  );
 }

@@ -38,7 +38,7 @@ type TraceProps = {
   lotId: string;
   initialEvent?: WeekEvent;
   select: (id: string) => void;
-  jump: (minute: number, station?: string) => void;
+  jump: (minute: number, station?: string, event?: WeekEvent) => void;
   experiment: (event: WeekEvent) => void;
 };
 const status = {
@@ -192,6 +192,13 @@ export function WeekTrace({
             )}
           </div>
           {lot.reason && <p>{lot.reason}</p>}
+          {lot.shipReady !== undefined && (
+            <p>
+              Ready {clock(lot.shipReady)}
+              {lot.pickupAt !== undefined &&
+                " · Pickup slot " + clock(lot.pickupAt)}
+            </p>
+          )}
         </div>
         <Delays
           key={lot.id}
@@ -237,7 +244,7 @@ export function WeekTrace({
             return (
               <button
                 key={i}
-                onClick={openStep ?? (() => jump(e.start, e.assetId))}
+                onClick={openStep ?? (() => jump(e.start, e.assetId, e))}
                 disabled={!openStep && !station}
                 title={
                   openStep
@@ -369,8 +376,10 @@ function Delays({
             className="wtrace-related"
             onClick={() => select(prior.lotId)}
           >
-            {prior.lotId} used {prior.resource ?? name(prior.assetId)} until{" "}
-            {clock(prior.end)} · View lot →
+            {prior.lotId} used{" "}
+            {(e.label === "Driver busy" ? prior.driverId : prior.resource) ??
+              name(prior.assetId)}{" "}
+            until {clock(prior.end)} · View lot →
           </button>
         ) : (
           <button
@@ -388,7 +397,7 @@ function Delays({
       )}
       <div className="wtrace-actions">
         {site.assets.some((a) => a.id === e.assetId) && (
-          <button onClick={() => jump(e.start, e.assetId)}>
+          <button onClick={() => jump(e.start, e.assetId, e)}>
             <MapPin size={14} />
             Show in plant
           </button>
@@ -528,7 +537,16 @@ function History({
             <b>{item.id}</b> ·{" "}
             {item.release !== undefined
               ? "Outtime left at release " +
-                duration(Math.max(0, item.expires - item.release))
+                duration(
+                  Math.max(
+                    0,
+                    item.expires -
+                      item.release -
+                      (item.exit !== undefined && item.frozen !== undefined
+                        ? item.exit - item.frozen
+                        : 0),
+                  ),
+                )
               : item.expires <= WEEK
                 ? "Outtime expired"
                 : "Outtime ends " + clock(item.expires)}

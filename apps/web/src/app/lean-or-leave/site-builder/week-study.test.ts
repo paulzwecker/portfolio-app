@@ -95,7 +95,8 @@ describe("versioned week studies", () => {
         { routeId: "missing" },
         { batches: 9 },
         { priority: 0 },
-        { due: WEEK + 1 },
+        { due: 52 * WEEK + 1 },
+        { release: WEEK, due: WEEK + 1 },
         { release: -1 },
         { release: 1, due: 1 },
         { due: 1.5 },
@@ -122,6 +123,21 @@ describe("versioned week studies", () => {
       { returnMinutes: 1.5 },
       { coldMinutes: -1 },
       { freezerSlots: null },
+      { dynamicLogistics: 1 },
+      { drivers: 201 },
+      { drivers: 0 },
+      { rollBuffers: 0 },
+      { slitterStops: 31 },
+      { slitterStops: 1.5 },
+      { pickupHours: -1 },
+      { pickupHours: 169 },
+      { outageAsset: "F2" },
+      { outageStart: 0, outageMinutes: 120 },
+      { outageAsset: "F2", outageStart: 52 * WEEK, outageMinutes: 1 },
+      { outageAsset: "F2", outageStart: 0, outageMinutes: 0 },
+      { outageAsset: "F2", outageStart: 0, outageMinutes: 52 * WEEK + 1 },
+      { outageAsset: "F2", outageStart: false, outageMinutes: 1 },
+      { outageAsset: "invalid", outageStart: 0, outageMinutes: 90 },
       { crewBonus: 31 },
       { thawSlots: 0 },
       { width: 2 },
@@ -139,6 +155,65 @@ describe("versioned week studies", () => {
     expect(() =>
       serializeStudy({ ...s, options: { ...s.options, vehicleSlots: 0 } }),
     ).toThrow(/experiment settings/);
+  });
+
+  it("keeps flow assumptions and customer deadlines across stored studies", () => {
+    const { site, plan, options } = fixture();
+    plan.orders[0].due = 2 * WEEK + 6 * 1440;
+    plan.orders[1].due = 52 * WEEK;
+    const trial = {
+      plan,
+      options: {
+        ...options,
+        dynamicLogistics: true,
+        drivers: 1,
+        rollBuffers: true,
+        slitterStops: 3,
+        pickupHours: 24,
+        outageAsset: "F2",
+        outageStart: WEEK + 4 * 60,
+        outageMinutes: 480,
+      },
+    };
+    const doc = normalizeDocument({ site, study: trial });
+    expect(doc.study).toEqual(trial);
+    expect(compatible(doc.site, doc.study!)).toBe(true);
+    const saved = serializeStudy({ site, ...trial });
+    const copy = parseStudy(saved);
+    expect(copy).toMatchObject(trial);
+    expect(serializeStudy(copy)).toBe(saved);
+    const run = simulateWeek(copy.site, copy.plan, copy.options);
+    expect(run.issues).toEqual([]);
+    expect(run.lots.map((lot) => lot.status)).toEqual(
+      simulateWeek(site, plan, trial.options).lots.map((lot) => lot.status),
+    );
+  });
+
+  it("keeps stale outage assignments repairable and blocks simulation and publication", () => {
+    const { site, plan, options } = fixture();
+    for (const outageAsset of [
+      "retired",
+      weekRoutes(site).routes[0].upper.freezer.id,
+    ]) {
+      const study = {
+        plan,
+        options: {
+          ...options,
+          outageAsset,
+          outageStart: 0,
+          outageMinutes: 120,
+        },
+      };
+      const doc = normalizeDocument({ site, study });
+      expect(doc.study).toEqual(study);
+      expect(compatible(doc.site, doc.study!)).toBe(false);
+      expect(simulateWeek(site, plan, study.options).issues[0]).toMatch(
+        /technical stop/,
+      );
+      expect(() => serializeStudy({ site, ...study })).toThrow(
+        /technical stop/,
+      );
+    }
   });
 
   it("cannot reference a route removed from the attached plant", () => {

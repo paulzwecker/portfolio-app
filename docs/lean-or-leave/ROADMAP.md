@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**24. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. Als Nächstes folgt die Lagerlogistik. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -53,9 +53,11 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 
 ### V17 · Lagerlogistik, Wiedergabe und Dashboard
 
-**Logistik.** Ein gemeinsamer Fahrzeug- und Personalpool übernimmt Aufträge von der Annahme bis zum Versand. Nach einer Lieferung von A nach B fährt das Fahrzeug für einen Auftrag von C nach D zunächst leer von B nach C. Liegt die nächste Abholung in B, entfällt die Anfahrt. Eine Rückkehr zur Basis braucht einen eigenen Grund. Anfahrt, Aufnahme, Transport und Absetzen belegen Fahrzeug und Fahrer. Beide können jeweils nur einen Einsatz zugleich bedienen. Jede Ladung geht genau einmal am Ziel ein. Leerfahrten verändern keinen Bestand.
+**In der PR umgesetzt.** [Dreiwochenversuch](BEISPIELWERK.md#dreiwochenversuch) · [Berechnungsregeln](ARCHITEKTUR.md#lagerung-und-versand-in-v17) · [Bestand und Abholung](../../apps/web/src/app/lean-or-leave/site-builder/week-flow.test.ts) · [Fahrzeugdisposition](../../apps/web/src/app/lean-or-leave/site-builder/week-logistics.test.ts) · [Wiedergabe im Browser](../../apps/web/e2e/plant-dispatch.spec.ts).
 
-**Auswertung.** Im Dashboard eine verspätete Lieferung bis zur fehlenden Bereitstellung oder Labormeldung verfolgen. Der Sprung in Anlagenplan, Karte und Wertstrom erhält Auftrag, Los und Simulationszeit. Beladene Fahrt, Leerweg, Meldung, aktive Tätigkeit und Wartegrund unterscheiden. Planstunden und simulierte Produktionszeit getrennt zeigen. Die visuelle Darstellung im Wertstrom bleibt bis zum Nutzertest offen.
+- **Planung und Bestand.** „Three-week campaign“ erstellt eine Versuchskopie. „Cold chain“ zeigt Harz, Ober- und Unterfilme, Mutterrollen und Fertigware im Tagesverlauf sowie den Vorsprung vor der Tape Line. „Flow settings“ erlaubt einen technischen Stopp und mehrere Fehlerschnitte je Rolle.
+- **Logistik.** Gemeinsame Fahrzeuge und Fahrer übernehmen Materialfahrten vom Lager bis zum Versand. Nach A → B folgt bei Bedarf eine Leerfahrt B → C vor der nächsten Lieferung C → D. Aufnahme, Fahrt und Absetzen belegen Fahrer und Fahrzeug. Für Prozessblöcke und Laborproben gelten weiterhin deren eigene Ressourcen.
+- **Auswertung.** In „Dispatch“ eine verspätete Lieferung auswählen und die aufgezeichneten Tätigkeiten, Meldungen, Wartezeiten und Transporte verfolgen. Karte und Anlagenplan übernehmen Los und Zeitpunkt. Die Beurteilung anhand echter Schichtprotokolle und ein Nutzertest der Ansicht stehen aus.
 
 ### V18 · Pausen und Ablösung
 

@@ -594,3 +594,141 @@
     grid-template-columns: 1fr;
   }
 }
+.pp .pp-trace-label {
+  color: var(--action);
+  font-weight: 650;
+}
+.pp-trace-time {
+  position: absolute;
+  z-index: 2;
+  height: 100%;
+  border-left: 2px dashed var(--action);
+  pointer-events: none;
+}
+.pp .pp-defect {
+  background: var(--signal);
+}
+.pp-op .pp-defect {
+  top: 31px;
+  height: 12px;
+}
+.pp-history {
+  margin-block: 12px;
+}
+.pp-history .pp-heading > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.pp-history .pp-legend {
+  margin: 4px 0 12px;
+  gap: 5px 16px;
+}
+.pp-history .pp-legend span:last-child {
+  margin: 0;
+}
+.pp-history [data-stock] {
+  fill: var(--swatch);
+  background: var(--swatch);
+}
+.pp-history [data-stock="resin"] {
+  --swatch: var(--target);
+}
+.pp-history [data-stock="film"] {
+  --swatch: var(--actual);
+}
+.pp-history [data-stock="tape"] {
+  --swatch: var(--change);
+}
+.pp-history [data-stock="finished"] {
+  --swatch: light-dark(#905ea6, #ce9ce7);
+}
+.pp-history .pp-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.pp-bars {
+  position: relative;
+  height: 105px;
+  background:
+    repeating-linear-gradient(
+      to right,
+      var(--line) 0 1px,
+      transparent 1px calc(100% / 7)
+    ),
+    var(--canvas);
+  border-bottom: 1px solid var(--rule);
+}
+.pp-bars svg,
+.pp-bars input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pp-bars svg {
+  shape-rendering: crispEdges;
+}
+.pp .pp-bars input[type="range"] {
+  opacity: 0;
+  cursor: crosshair;
+  margin: 0;
+  padding: 0;
+}
+.pp-bars:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.pp-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 2px 0 6px;
+}
+.pp-days button {
+  font-size: 12px;
+  padding: 5px 0;
+  text-align: left;
+  color: var(--muted);
+}
+.pp-days button:hover {
+  color: var(--action);
+  text-decoration: underline;
+}
+.pp-goods,
+.pp-lead {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  background: var(--canvas);
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.pp-lead .pp-facts {
+  margin: 6px 0;
+}
+.pp-margins {
+  border-left: 2px solid var(--actual);
+  padding-left: 12px;
+}
+@container (max-width:600px) {
+  .pp .pp-tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .pp .pp-tabs button {
+    font-size: clamp(9px, 2.7cqw, 11px);
+    text-align: center;
+  }
+  .pp .pp-toolbar .pp-tools,
+  .pp .pp-toolbar label {
+    max-width: 100%;
+  }
+  .pp .pp-toolbar label {
+    display: flex;
+    align-items: center;
+  }
+  .pp .pp-toolbar select {
+    max-width: calc(100% - 65px);
+  }
+}

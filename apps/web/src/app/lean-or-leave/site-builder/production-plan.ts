@@ -8,13 +8,17 @@ import {
   type WeekLot,
   type ProductionRoute,
 } from "./week-model";
-import { annualPlans } from "./commitment";
+import { annualPlans, routeForOrder } from "./commitment";
 import { simulatePeriod } from "./week-engine";
 import { plannedOperations, type ScheduledOperation } from "./week-capacity";
-import { freezerOpening } from "./week-bookings";
+import { bookingSteps, freezerOpening } from "./week-bookings";
 import type { WeekStudy } from "./week-study";
 
-export type PlanningInput = WeekStudy & { weeks: number; backlog: boolean };
+export type PlanningInput = WeekStudy & {
+  weeks: number;
+  backlog: boolean;
+  repeat?: boolean;
+};
 export type PlanningReport = ReturnType<typeof planningReport>;
 export type PlanningResponse = { report: PlanningReport } | { error: string };
 export type MoveScope = "operation" | "lot" | "order";
@@ -133,35 +137,96 @@ export function campaignTrial(
   };
 }
 
+// Keep the order mix and the plant. In this experiment the due day is in
+// the tape week. Each machine has a separate sequence of earliest starts.
+// Do not carry pre-existing manual targets into this temporary schedule.
+export function staggeredTrial(
+  { site, plan, options }: WeekStudy,
+  routes: ProductionRoute[],
+): WeekStudy {
+  const next = new Map<string, number>();
+  const byId = new Map(routes.map((r) => [r.id, r]));
+  const orders = plan.orders.map((order) => {
+    const base = byId.get(order.routeId);
+    if (!base || isSale(base)) return order;
+    const route = routeForOrder(base, order);
+    if (!route) throw Error("Check the web lengths for " + order.id + ".");
+    const bookings = [];
+    for (let batch = 1; batch <= order.batches; batch++) {
+      for (const { step, assetId, recipe } of bookingSteps(
+        order,
+        route,
+        batch,
+      )) {
+        if (step === "mix" || step.endsWith("-S")) continue;
+        const week = step.startsWith("T") ? 2 : 1;
+        const at = Math.max(
+          next.get(assetId) ?? 0,
+          week * WEEK + order.release,
+        );
+        bookings.push({ step, assetId, batch, at });
+        next.set(
+          assetId,
+          at + Math.ceil(recipe.phases.reduce((n, p) => n + p.minutes, 0)),
+        );
+      }
+    }
+    return { ...order, bookings, due: 2 * WEEK + ((order.due - 1) % WEEK) + 1 };
+  });
+  return {
+    site,
+    plan: { ...plan, frozen: false, orders },
+    options: {
+      ...options,
+      rollBuffers: true,
+      dynamicLogistics: true,
+      drivers: options.drivers ?? options.vehicles,
+      slitterStops: options.slitterStops ?? 3,
+      pickupHours: options.pickupHours ?? 24,
+    },
+  };
+}
+
 export function planningReport({
   site,
   plan,
   options,
   weeks,
   backlog,
+  repeat,
 }: PlanningInput) {
   const plans =
     weeks === 1
       ? [plan]
-      : backlog
-        ? annualPlans(site, plan, weeks)
-        : [
-            plan,
-            ...Array.from({ length: weeks - 1 }, () => ({
-              campaign: plan.campaign,
-              orders: [],
-            })),
-          ];
+      : repeat
+        ? Array.from({ length: weeks }, (_, i) =>
+            i === 0 || i + 2 < weeks
+              ? plan
+              : { campaign: plan.campaign, orders: [] },
+          )
+        : backlog
+          ? annualPlans(site, plan, weeks)
+          : [
+              plan,
+              ...Array.from({ length: weeks - 1 }, () => ({
+                campaign: plan.campaign,
+                orders: [],
+              })),
+            ];
   const run = simulatePeriod(site, plans, options);
   const changed = plan.orders.some((o) => o.bookings?.length);
   const control = changed
-    ? simulatePeriod(site, [withoutTargets(plan), ...plans.slice(1)], options)
+    ? simulatePeriod(
+        site,
+        plans.map((p, i) => (i === 0 || repeat ? withoutTargets(p) : p)),
+        options,
+      )
     : run;
   const issues = [...new Set([...run.issues, ...control.issues])];
   const operations = issues.length
     ? []
     : plannedOperations(site, plans, control, run, options);
-  return { run, control, operations, issues };
+  return { plans, run, control, operations, issues };
 }
 
 export function storageReport(
@@ -184,10 +249,33 @@ export function storageReport(
       );
       const booked = reserved.reduce((n, e) => n + (e.units ?? 0), 0);
       const ids = new Set(reserved.map((e) => e.lotId));
+      const resin = new Set(
+        reserved.filter((e) => !e.stock).map((e) => e.lotId),
+      );
+      const rolls = new Set(reserved.map((e) => e.itemId));
+      const counts = { film: 0, tape: 0, finished: 0 };
       let stored = 0,
         kg = 0;
-      for (const lot of run.lots)
-        if (ids.has(lot.id))
+      for (const lot of run.lots) {
+        if (!ids.has(lot.id)) continue;
+        for (const row of lot.items) {
+          if (
+            !rolls.has(row.id) ||
+            row.frozen === undefined ||
+            row.frozen > at ||
+            (row.exit !== undefined && row.exit <= at)
+          )
+            continue;
+          counts[
+            row.kind === "slit"
+              ? "finished"
+              : row.kind === "tape"
+                ? "tape"
+                : "film"
+          ]++;
+          stored++;
+        }
+        if (resin.has(lot.id))
           for (const u of lot.units) {
             if (
               u.frozen !== undefined &&
@@ -198,7 +286,9 @@ export function storageReport(
               kg += u.kg;
             }
           }
+      }
       return {
+        counts,
         asset,
         capacity,
         opening,
@@ -222,7 +312,7 @@ export function coldMetrics(site: Site, run: WeekResult) {
   for (const e of run.events) {
     if (e.kind === "storage" && cold.has(e.assetId)) {
       slotMinutes += (e.end - e.start) * (e.units ?? 0);
-      reservations.set(e.lotId, e.end);
+      if (!e.stock) reservations.set(e.lotId, e.end);
     }
   }
   // Open reservations are clipped at the simulation horizon. Only count

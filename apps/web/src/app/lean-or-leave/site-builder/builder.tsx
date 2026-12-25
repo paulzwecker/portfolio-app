@@ -984,6 +984,7 @@ function Editor({
           <WeekDashboard
             planning={tab === 6}
             openSimulation={() => show(5)}
+            openPlanning={() => show(6)}
             mode={simulation}
             onMode={simulate}
             trial={trial}

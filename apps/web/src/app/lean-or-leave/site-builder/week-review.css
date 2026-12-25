@@ -267,11 +267,16 @@
   gap: 4px;
   padding-inline: 5px;
 }
+@container (min-width:581px) {
+  .wr-fields[data-vehicles="true"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 @container (max-width:580px) {
   .wr-fields {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .wr-fields label:last-child {
+  .wr-fields[data-vehicles="false"] label:last-child {
     grid-column: 1/-1;
   }
   .wr-event,

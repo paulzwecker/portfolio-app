@@ -1,4 +1,9 @@
 import { isMachine, type Site } from "./model";
+import {
+  flowKeys,
+  flowSettingsIssue,
+  validFlowSettings,
+} from "./flow-settings";
 import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
@@ -208,7 +213,7 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
       (order.bookings !== undefined &&
         !validBookings(order.bookings, order.batches)) ||
       !integer(order.release, 0, WEEK - 1) ||
-      !integer(order.due, order.release + 1, WEEK)
+      !integer(order.due, order.release + 1, 52 * WEEK)
     )
       return false;
     ids.add(order.id);
@@ -226,8 +231,9 @@ export function validOptions(o: unknown): o is WeekOptions {
     shape(
       o,
       [...flags, ...capacity, ...times, "crewBonus", "packaging", "width"],
-      [...storage, "fasterAsset", "sampleStaff", "freezerOpening"],
+      [...storage, ...flowKeys, "fasterAsset", "sampleStaff", "freezerOpening"],
     ) &&
+    validFlowSettings(o) &&
     (o.fasterAsset === undefined || typeof o.fasterAsset === "string") &&
     (o.sampleStaff === undefined || typeof o.sampleStaff === "boolean") &&
     flags.every((key) => typeof o[key] === "boolean") &&
@@ -254,6 +260,8 @@ export function planningIssue(
   options: WeekOptions,
   routes = planningRoutes(site).routes,
 ) {
+  const issue = flowSettingsIssue(site, options);
+  if (issue) return issue;
   for (const asset of site.assets)
     if (
       asset.kind === "freezer" &&

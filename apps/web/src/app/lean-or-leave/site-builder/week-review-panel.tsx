@@ -22,6 +22,7 @@ import {
 } from "./week-model";
 import {
   delay,
+  deliveryEvidence,
   eventRole,
   pendingItem,
   precedingUse,
@@ -41,12 +42,13 @@ type Common = {
   run: WeekResult;
   plan: WeekPlan;
   inspect: (id: string, at: number, event?: WeekEvent) => void;
-  jump: (at: number, station?: string) => void;
+  jump: (at: number, station?: string, event?: WeekEvent) => void;
 };
 export type ShiftSelection = {
   index: number;
   role: ShiftRole;
   person?: string;
+  vehicle?: string;
 };
 const sign = (n: number) => (n > 0 ? "+" : "") + qty(n);
 const when = (t?: number) => (t === undefined ? "–" : clock(t));
@@ -215,12 +217,20 @@ export function WeekReview(
                   type="button"
                   className="wr-lot"
                   key={lot.id}
-                  onClick={() =>
+                  onClick={() => {
+                    const e = deliveryEvidence(
+                      run.events.filter((e) => e.lotId === lot.id),
+                      order.due,
+                    );
                     props.inspect(
                       lot.id,
-                      lot.process?.started ?? lot.start ?? order.release,
-                    )
-                  }
+                      e?.start ??
+                        lot.process?.started ??
+                        lot.start ??
+                        order.release,
+                      e,
+                    );
+                  }}
                 >
                   <b>{lot.id}</b>
                   <span>
@@ -326,7 +336,21 @@ function ShiftReview({
     shift.person && full.roster.includes(shift.person)
       ? shift.person
       : undefined;
-  const log = person ? shiftLog(site, run, index, role, person) : full;
+  const vehicles = [
+    ...new Set(
+      full.rows.flatMap(({ event }) =>
+        event.resource?.startsWith("Vehicle ") ? [event.resource] : [],
+      ),
+    ),
+  ].sort();
+  const vehicle =
+    shift.vehicle && vehicles.includes(shift.vehicle)
+      ? shift.vehicle
+      : undefined;
+  const log =
+    person || vehicle
+      ? shiftLog(site, run, index, role, person, vehicle)
+      : full;
   const start = index * SHIFT;
   const names = new Map(site.assets.map((a) => [a.id, a.name]));
   const people = new Map(site.people.map((p) => [p.id, p.name]));
@@ -334,7 +358,7 @@ function ShiftReview({
   const visible = expanded ? log.rows : log.rows.slice(0, 20);
   return (
     <>
-      <div className="wr-fields">
+      <div className="wr-fields" data-vehicles={!!vehicles.length}>
         <label>
           Shift
           <select
@@ -380,17 +404,46 @@ function ShiftReview({
             aria-label="Shift operator"
             value={person ?? ""}
             onChange={(e) =>
-              chooseShift({ index, role, person: e.target.value || undefined })
+              chooseShift({
+                index,
+                role,
+                vehicle,
+                person: e.target.value || undefined,
+              })
             }
           >
             <option value="">All assignments</option>
             {full.roster.map((id) => (
               <option key={id} value={id}>
-                {people.get(id) ?? id} · {id}
+                {people.has(id) ? people.get(id) + " · " + id : id}
               </option>
             ))}
           </select>
         </label>
+        {!!vehicles.length && (
+          <label>
+            Vehicle
+            <select
+              aria-label="Shift vehicle"
+              value={vehicle ?? ""}
+              onChange={(e) =>
+                chooseShift({
+                  index,
+                  role,
+                  person,
+                  vehicle: e.target.value || undefined,
+                })
+              }
+            >
+              <option value="">All vehicles</option>
+              {vehicles.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       <div className="wr-head">
         <strong>
@@ -405,7 +458,9 @@ function ShiftReview({
       </div>
       <p>
         Intervals stop at the shift boundary. Only recorded operator assignments
-        contribute to labor. Equipment reservations and messages can overlap.
+        contribute to labor.{" "}
+        {vehicles.length > 0 && "Driver numbers identify staffed positions. "}{" "}
+        Equipment reservations and messages can overlap.
       </p>
       {log.parallel.length > 0 && (
         <p role="alert">Check {log.parallel.length} overlapping assignments.</p>
@@ -432,6 +487,12 @@ function ShiftReview({
                 <strong>{e.label}</strong>
                 <small>
                   {resource}
+                  {e.from &&
+                    e.to &&
+                    " · " +
+                      (names.get(e.from) ?? e.from) +
+                      " → " +
+                      (names.get(e.to) ?? e.to)}
                   {e.itemId ? " · " + e.itemId : ""}
                   {peopleOnDuty
                     ? " · " + peopleOnDuty
@@ -459,7 +520,7 @@ function ShiftReview({
                 {station && (
                   <button
                     aria-label={"Show " + resource + " at " + clock(from)}
-                    onClick={() => jump(from, e.assetId)}
+                    onClick={() => jump(from, e.assetId, e)}
                   >
                     <MapPin size={15} />
                   </button>
@@ -632,7 +693,7 @@ export function TimingTrace({
                     </div>
                     <div className="wr-actions">
                       {names.has(e.assetId) && (
-                        <button onClick={() => jump(e.start, e.assetId)}>
+                        <button onClick={() => jump(e.start, e.assetId, e)}>
                           <MapPin size={13} />
                           Plant
                         </button>

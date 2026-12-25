@@ -2,10 +2,11 @@ import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
 import { canStaff } from "./staffing";
 import { bookingSteps } from "./week-bookings";
-import { SAT22, SUN22 } from "./week-calendar";
+import { DEFECT_MINUTES, SAT22, SUN22 } from "./week-calendar";
 import { planningRoutes } from "./week-defaults";
 import {
   WEEK,
+  isSale,
   type WeekEvent,
   type WeekOptions,
   type WeekPlan,
@@ -38,6 +39,7 @@ export type ScheduledOperation = {
   complete: boolean;
   setup: number;
   work: number;
+  stops: number;
 };
 
 export type MachineCapacity = {
@@ -48,6 +50,7 @@ export type MachineCapacity = {
   utilization?: number;
   setup: number;
   work: number;
+  stops: number;
   operations: ScheduledOperation[];
 };
 
@@ -98,6 +101,7 @@ function completions(run: WeekResult) {
 
 function times(planned: Interval[], actual: WeekEvent[]) {
   const setup = duration(actual.filter((e) => e.kind === "setup"));
+  const stops = duration(actual.filter((e) => e.stopIndex !== undefined));
   return {
     planned,
     actual,
@@ -106,7 +110,8 @@ function times(planned: Interval[], actual: WeekEvent[]) {
     actualStart: actual[0]?.start,
     actualEnd: actual.at(-1)?.end,
     setup,
-    work: duration(actual) - setup,
+    stops,
+    work: duration(actual) - setup - stops,
     overlap: false,
   };
 }
@@ -198,10 +203,14 @@ export function plannedOperations(
                 100,
             ),
           );
+          const cuts =
+            !isSale(route) && route.slitter.id === assetId
+              ? (options?.slitterStops ?? 0) * DEFECT_MINUTES
+              : 0;
           const remaining = estimated
             ? Math.max(
                 0,
-                nominal - duration(ref.filter((e) => e.kind === "work")),
+                nominal + cuts - duration(ref.filter((e) => e.kind === "work")),
               )
             : 0;
           const load = duration(ref) + remaining;
@@ -291,6 +300,7 @@ export function machineCapacity(
       booked: 0,
       available: 0,
       work: 0,
+      stops: 0,
       setup: 0,
       missing: 0,
       operations: [],
@@ -304,6 +314,7 @@ export function machineCapacity(
     if (booked || op.actual.some((e) => clip(e) > 0)) row.operations.push(op);
     for (const e of op.actual) {
       if (e.kind === "setup") row.setup += clip(e);
+      else if (e.stopIndex !== undefined) row.stops += clip(e);
       else row.work += clip(e);
     }
   }
@@ -345,8 +356,16 @@ export function machineCapacity(
         for (const id of windows.get(start) ?? []) {
           if (qualified.has(id) || !workers.has(id)) count--;
         }
-        if (count >= asset.crew)
+        if (count >= asset.crew) {
           row.available += clip({ start, end: start + shift });
+          if (options.outageAsset === asset.id && options.outageMinutes) {
+            const outage = options.outageStart ?? 0;
+            row.available -= clip({
+              start: Math.max(start, outage),
+              end: Math.min(start + shift, outage + options.outageMinutes),
+            });
+          }
+        }
       }
     }
     row.missing = Math.max(0, row.booked - row.available);

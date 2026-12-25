@@ -237,3 +237,57 @@ def test_reject_invalid_freezer_opening(opening: Any) -> None:
     doc["study"]["options"]["freezerOpening"] = opening
     with pytest.raises(ValueError):
         public_twin(doc)
+
+
+def test_public_flow_settings_and_long_order_do_not_disclose_driver_or_notes() -> None:
+    doc = booked_site()
+    options = doc["study"]["options"]
+    options.update(
+        dynamicLogistics=True,
+        drivers=2,
+        rollBuffers=True,
+        slitterStops=3,
+        pickupHours=24,
+        outageAsset="S1",
+        outageStart=52 * 10080 - 1,
+        outageMinutes=120,
+    )
+    doc["study"]["plan"]["orders"][0].update(release=10, due=52 * 10080)
+    snapshot = public_twin(doc)
+    assert snapshot == doc
+    options.update(driverId="private", outageReason="private")
+    assert public_twin(doc) == snapshot
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"dynamicLogistics": 1},
+        {"rollBuffers": "private"},
+        {"drivers": False},
+        {"drivers": 0},
+        {"drivers": 201},
+        {"slitterStops": 1.5},
+        {"slitterStops": 31},
+        {"pickupHours": -1},
+        {"pickupHours": 169},
+        {"outageAsset": "F1"},
+        {"outageMinutes": 20},
+        {"outageStart": 0, "outageMinutes": 22},
+        {"outageAsset": "Z", "outageStart": 0, "outageMinutes": 30},
+        {"outageAsset": "private", "outageStart": 0, "outageMinutes": 30},
+        {"outageAsset": "T1", "outageStart": 52 * 10080, "outageMinutes": 30},
+        {"outageAsset": "M2", "outageStart": 10, "outageMinutes": 0},
+    ],
+)
+def test_reject_stale_or_malformed_flow_settings(change: dict[str, Any]) -> None:
+    doc = booked_site()
+    doc["study"]["options"].update(change)
+    with pytest.raises(ValueError):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize("due", [52 * 10080 + 1, 20, True, 30.5, "private"])
+def test_reject_invalid_order_deadlines(due: Any) -> None:
+    with pytest.raises(ValueError):
+        project_orders({"release": 20, "due": due})

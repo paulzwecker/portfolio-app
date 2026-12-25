@@ -180,6 +180,7 @@ export class WeekProcesses {
 
   private closed(block: ProcessBlock) {
     const { options, now } = this.cal;
+    if (this.cal.technicalStop(block.assetId)) return true;
     if (!this.cal.weekend(now)) return false;
     const asset = this.assets.get(block.assetId ?? "");
     return (
@@ -210,7 +211,11 @@ export class WeekProcesses {
       this.closed(block) &&
       (block.minutes || block.states?.length || block.times?.length)
     )
-      return wait("Weekend shutdown");
+      return wait(
+        this.cal.technicalStop(block.assetId)
+          ? "Technical stop"
+          : "Weekend shutdown",
+      );
     const asset = this.assets.get(block.assetId ?? "");
     const station =
       asset && (asset.kind === "lab" || isMachine(asset)) ? asset : undefined;
@@ -269,6 +274,10 @@ export class WeekProcesses {
     do {
       this.changed = false;
       for (const [b, s] of this.slots) {
+        if (s.crew.length && this.cal.technicalStop(b.assetId)) {
+          for (const id of s.crew) this.pool.occupied.delete(id);
+          s.crew = [];
+        }
         if (!s.crew.length && s.count && !this.closed(b))
           s.crew = this.pool.takeOver(b, s.count);
       }
@@ -312,7 +321,9 @@ export class WeekProcesses {
       this.cal.log(
         job.lot,
         station(b),
-        reason === "Weekend shutdown" ? "closed" : "wait",
+        reason === "Weekend shutdown" || reason === "Technical stop"
+          ? "closed"
+          : "wait",
         b.name + " · " + reason,
         now,
         until,
@@ -342,7 +353,9 @@ export class WeekProcesses {
         b.name +
           (retry ? " · Retry " + retry : "") +
           (pause === "closed"
-            ? " · Weekend shutdown"
+            ? this.cal.technicalStop(b.assetId)
+              ? " · Technical stop"
+              : " · Weekend shutdown"
             : pause
               ? " · Waiting for staff"
               : ""),
@@ -355,6 +368,7 @@ export class WeekProcesses {
           processStage: job.run.stage,
           processOwner: b.owner,
           itemId: job.run.itemId,
+          ...(b.kind === "message" && !pause && { signal: true }),
           ...(move && !pause ? { from: b.from, to: b.to, units: 1 } : {}),
         },
       );

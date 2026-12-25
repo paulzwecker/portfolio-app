@@ -26,8 +26,11 @@ import { withExampleSources } from "./intake-provenance";
 import { weekExample } from "./week-routes";
 import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
+import { LotStream } from "./dispatch-review";
+import { focusedEvent, replayPoint, type ReplayFocus } from "./week-review";
 import { WeekMap } from "./week-map";
 import { WeekPlanner } from "./week-planner";
+import { staggeredTrial } from "./production-plan";
 import { ProductionPlanning } from "./production-planning";
 import { processIssues } from "./week-process";
 import {
@@ -39,6 +42,7 @@ import { WeekTrace } from "./week-trace";
 import { WeekSettings } from "./week-settings";
 import { serializeStudy, parseStudy, type WeekStudy } from "./week-study";
 import { isMachine, type Site } from "./model";
+import { WEEK } from "./week-model";
 import type {
   WeekEvent,
   WeekOptions,
@@ -55,6 +59,7 @@ import {
 type Props = {
   planning?: boolean;
   openSimulation?: () => void;
+  openPlanning?: () => void;
   mode: "week" | "batch" | "baseline" | "process";
   onMode: (mode: Props["mode"]) => void;
   trial?: ProcessTrial;
@@ -113,6 +118,7 @@ const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 export function WeekDashboard({
   planning,
   openSimulation,
+  openPlanning,
   mode,
   onMode,
   trial,
@@ -135,9 +141,15 @@ export function WeekDashboard({
   const [copy, setCopy] = useState<{
     origin: string;
     site: Site;
-    demo: boolean;
+    demo: boolean | "staggered";
   }>();
   const [selectedLot, viewLot] = useState<string>();
+  const [trace, follow] = useState<{
+    point: ReplayFocus;
+    source: string;
+    plan: WeekPlan;
+    options: WeekOptions;
+  }>();
   const [imported, setImported] = useState<WeekStudy>();
   const [revision, update] = useState(0);
   const [error, warn] = useState("");
@@ -174,7 +186,11 @@ export function WeekDashboard({
     () => preset?.options ?? presets(current)[0].options,
     [preset, current],
   );
-  function trySchedule(trial: WeekStudy, demo = false) {
+  const initialFocus =
+    trace?.source === source && trace.plan === plan && trace.options === options
+      ? trace.point
+      : undefined;
+  function trySchedule(trial: WeekStudy, demo: boolean | "staggered" = false) {
     setCopy({
       origin: source === "schedule" ? (copy?.origin ?? "site") : source,
       site: trial.site,
@@ -412,6 +428,35 @@ export function WeekDashboard({
                 </button>
               </>
             )}
+            {!planning &&
+              source !== "schedule" &&
+              openPlanning &&
+              plan.orders.some((o) =>
+                routes.some((r) => r.id === o.routeId && !("kind" in r)),
+              ) && (
+                <button
+                  onClick={() => {
+                    try {
+                      trySchedule(
+                        staggeredTrial(
+                          { site: current, plan, options },
+                          routes,
+                        ),
+                        "staggered",
+                      );
+                      openPlanning();
+                    } catch (e) {
+                      warn(
+                        e instanceof Error
+                          ? e.message
+                          : "Check the production routes.",
+                      );
+                    }
+                  }}
+                >
+                  Three-week campaign <ArrowRight size={14} />
+                </button>
+              )}
             {!planning && source === "site" && (
               <button onClick={() => onMode("process")}>
                 <ChartNoAxesCombined size={16} /> Bottleneck analysis
@@ -461,10 +506,13 @@ export function WeekDashboard({
             <p>
               Shifts change every eight hours. At lot changes, matrix changeover
               times add to the recipe phases. Pickups and retrievals share
-              vehicles and follow the logistics shift. Rolls and samples have
-              fixed transport times in the main process. Each lot reserves its
-              entire loading area before transport. Leftover resin leaves the
-              thawing area after the final withdrawal.
+              vehicles and follow the logistics shift.{" "}
+              {options.dynamicLogistics
+                ? "Drivers and vehicles stay booked through unloading. Vehicles travel empty from the last drop-off to the next pickup as needed."
+                : "Vehicles return after each trip. Roll transfers have fixed times."}{" "}
+              Samples have fixed transport times. Each lot reserves its entire
+              loading area before transport. Leftover resin leaves the thawing
+              area after the final withdrawal.
             </p>
             <p>
               Standard checks always release the lot. A process added in Orders
@@ -535,9 +583,11 @@ export function WeekDashboard({
             options={options}
             routes={routes}
             change={set}
+            initialFocus={initialFocus}
             copy={trySchedule}
             trial={source === "schedule"}
-            demo={source === "schedule" && !!copy?.demo}
+            demo={source === "schedule" && copy?.demo === true}
+            staggered={source === "schedule" && copy?.demo === "staggered"}
             inspect={(id) => {
               viewLot(id);
               navigate(3);
@@ -569,6 +619,19 @@ export function WeekDashboard({
             <WeekRun
               key={source + "-" + revision}
               selectedLot={selectedLot}
+              initialFocus={
+                initialFocus?.lotId === selectedLot ? initialFocus : undefined
+              }
+              schedule={
+                openPlanning
+                  ? (point) => {
+                      viewLot(point.lotId);
+                      follow({ point, plan, options, source });
+                      scroll.current?.scrollTo(0, 0);
+                      openPlanning();
+                    }
+                  : undefined
+              }
               own={preset?.own}
               initialModel={source === "v7" ? deliveryModel : undefined}
               edit={source === "site" ? onEditModel : undefined}
@@ -612,6 +675,8 @@ export function WeekDashboard({
 
 type RunProps = {
   selectedLot?: string;
+  initialFocus?: ReplayFocus;
+  schedule?: (point: ReplayFocus) => void;
   initialModel?: { id: string; seed: number };
   edit?: Props["onEditModel"];
   source: string;
@@ -652,6 +717,8 @@ function WeekRun(props: RunProps) {
 
 function ScheduledWeek({
   selectedLot,
+  initialFocus,
+  schedule,
   source,
   site,
   routes,
@@ -665,14 +732,14 @@ function ScheduledWeek({
 }: RunProps) {
   const [shift, chooseShift] = useState<ShiftSelection>();
   const [fromReview, openTrace] = useState(!!selectedLot);
-  const [minute, seek] = useState(4 * 1440 + 45);
-  const [station, locate] = useState<string>();
+  const [minute, seek] = useState(initialFocus?.minute ?? 4 * 1440 + 45);
+  const [station, locate] = useState<string | undefined>(initialFocus?.assetId);
   const [lotId, select] = useState(selectedLot ?? "");
   const [proposal, suggest] = useState<{
     why: string;
     previous: WeekOptions;
   }>();
-  const [focus, focusEvent] = useState<WeekEvent>();
+  const [pickedEvent, focusEvent] = useState<WeekEvent>();
   const fixed = useMemo(
     () =>
       presets(site).map((x) => ({
@@ -692,6 +759,7 @@ function ScheduledWeek({
     [proposal, plan, site],
   );
   const base = fixed[0].run;
+  const later = plan.orders.filter((o) => o.due > WEEK).length;
   const deliveriesOnly = plan.orders.every(
     (o) => o.process?.stage === "delivery",
   );
@@ -707,7 +775,15 @@ function ScheduledWeek({
     0,
   );
   const tracked = custom.lots.find((l) => l.id === id);
-  function jump(at: number, assetId?: string) {
+  const focus =
+    pickedEvent && custom.events.includes(pickedEvent)
+      ? pickedEvent
+      : focusedEvent(custom.events, initialFocus);
+  function jump(at: number, assetId?: string, event?: WeekEvent) {
+    if (event) {
+      focusEvent(event);
+      select(event.lotId);
+    }
     locate(assetId);
     seek(at);
     navigate(0);
@@ -751,12 +827,38 @@ function ScheduledWeek({
     if (event.kind === "staff") {
       next = { crewBonus: Math.min(30, options.crewBonus + 1) };
       why = "Add one relief operator per shift.";
+    } else if (event.label === "Technical stop") {
+      next = {
+        outageAsset: undefined,
+        outageStart: undefined,
+        outageMinutes: undefined,
+      };
+      why = "Remove the technical stop from this run.";
     } else if (event.kind === "closed") {
-      if (event.label.includes("Logistics")) next = { logistics24: true };
+      if (event.service === "logistics" || event.label.includes("Logistics"))
+        next = { logistics24: true };
       else if (machine?.kind === "lab" || event.label.includes("Lab"))
         next = { lab24: true };
       else next = { production24: true };
       why = "Staff the affected shift at the weekend.";
+    } else if (event.label === "Driver busy") {
+      next = {
+        drivers: Math.min(200, (options.drivers ?? options.vehicles) + 1),
+      };
+      why = "Add one driver. The vehicle count stays the same.";
+    } else if (event.service === "logistics") {
+      next = {
+        vehicles: Math.min(200, options.vehicles + 1),
+        ...(options.dynamicLogistics && {
+          drivers: options.drivers ?? options.vehicles,
+        }),
+      };
+      why = "Test one extra vehicle.";
+    } else if (event.label === "Customer pickup window") {
+      next = {
+        pickupHours: Math.max(1, Math.floor((options.pickupHours ?? 1) / 2)),
+      };
+      why = "Test a shorter interval between customer pickups.";
     } else if (
       machine?.kind === "room" &&
       !site.products.some((p) => p.shippingId === machine.id)
@@ -904,7 +1006,9 @@ function ScheduledWeek({
               <strong>
                 {custom.onTime} / {custom.totalOrders}
               </strong>
-              <small>Orders on time</small>
+              <small>
+                {later ? later + " due after this week" : "Orders on time"}
+              </small>
             </div>
             <div>
               <span>Completed lots</span>
@@ -1009,6 +1113,7 @@ function ScheduledWeek({
                 minute={minute}
                 seek={seek}
                 initialStation={station}
+                focus={focus}
               />
               <Activity
                 run={custom}
@@ -1127,6 +1232,26 @@ function ScheduledWeek({
               jump={jump}
               experiment={test}
             >
+              <LotStream
+                key={"flow-" + id}
+                site={site}
+                lot={tracked}
+                due={plan.orders.find((o) => o.id === tracked.orderId)?.due}
+                events={custom.events.filter((e) => e.lotId === tracked.id)}
+                initialFocus={
+                  focus?.lotId === tracked.id
+                    ? replayPoint(
+                        tracked,
+                        focus,
+                        minute >= focus.start && minute < focus.end
+                          ? minute
+                          : focus.start,
+                      )
+                    : undefined
+                }
+                map={(event, at) => jump(at, event.assetId, event)}
+                schedule={schedule}
+              />
               <TimingTrace
                 key={id}
                 {...{ site, plan, inspect, edit, jump, showShift, fromReview }}
@@ -1240,8 +1365,8 @@ function Comparison({
           Compare scenarios
         </h3>
         <p>
-          All scenarios share the same orders, campaigns and opening stock. The
-          selected row is highlighted.
+          All scenarios share the same order book. Your custom experiment may
+          change opening stock or handling rules.
         </p>
         <div className="ww-grid">
           <table>

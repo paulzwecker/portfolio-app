@@ -37,7 +37,7 @@ export function summarizeHorizon(
     slitters.size * weeks * (WEEK - (options.production24 ? 0 : SUN22 - SAT22));
   const worked = run.events.reduce(
     (sum, e) =>
-      e.kind === "work" && slitters.has(e.assetId)
+      e.kind === "work" && e.stopIndex === undefined && slitters.has(e.assetId)
         ? sum + e.end - e.start
         : sum,
     0,

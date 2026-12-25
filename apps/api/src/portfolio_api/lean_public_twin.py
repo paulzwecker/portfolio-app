@@ -148,10 +148,13 @@ _support = _object(
     supply=_object("vehicles travel returnMinutes"),
     rework=_object("enabled daily source frozen order processing firstShift inbound outbound"),
 )
+_week_minutes = 7 * 24 * 60
+_horizon = 52 * _week_minutes
 _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
     "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
-    "packaging width"
+    "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
+    "outageAsset outageStart outageMinutes"
 )
 _bookings = _list(_object("batch at", step=_text, assetId=_text))
 _operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
@@ -238,7 +241,7 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
             type(batch) is not int
             or not 1 <= batch <= batches
             or type(at) is not int
-            or not 0 <= at < 52 * 7 * 24 * 60
+            or not 0 <= at < _horizon
             or not _operation.fullmatch(step)
             or any(int(i) > 160 for i in re.findall(r"[0-9]+", step))
             or (batch, step) in seen
@@ -252,6 +255,35 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
             kind = "slitter"
         if assets.get(asset) != kind or route.get(kind) != asset:
             raise ValueError("Invalid booking equipment")
+
+
+def _validate_flow_settings(site: Fields, options: Fields) -> None:
+    for key in ("dynamicLogistics", "rollBuffers"):
+        if key in options and type(options[key]) is not bool:
+            raise ValueError("Invalid flow setting")
+    for key, low, high in [
+        ("drivers", 1, 200),
+        ("slitterStops", 0, 30),
+        ("pickupHours", 0, 168),
+        ("outageStart", 0, _horizon - 1),
+        ("outageMinutes", 1, _horizon),
+    ]:
+        if key in options and (type(options[key]) is not int or not low <= options[key] <= high):
+            raise ValueError("Invalid flow setting")
+    # Never publish a free-form entry as a machine ID, even from a stale draft.
+    if {"outageAsset", "outageStart", "outageMinutes"}.intersection(options):
+        machine = _text(options.get("outageAsset"))
+        if (
+            "outageStart" not in options
+            or "outageMinutes" not in options
+            or not machine.strip()
+            or len(machine) > 160
+            or not any(
+                a.get("id") == machine and a.get("kind") in ("mixer", "film", "tape", "slitter")
+                for a in site.get("assets", [])
+            )
+        ):
+            raise ValueError("Invalid technical stop")
 
 
 def public_twin(document: Fields) -> Fields:
@@ -376,6 +408,15 @@ def public_twin(document: Fields) -> Fields:
 
     def order(value: Any) -> Fields:
         item = project_order(value)
+        if "due" in item:
+            release, due = item.get("release", 0), item["due"]
+            if (
+                type(release) is not int
+                or type(due) is not int
+                or not 0 <= release < _week_minutes
+                or not release < due <= _horizon
+            ):
+                raise ValueError("Invalid order due date")
         if "bookings" in item:
             _validate_bookings(site, item)
         if "additionalProcesses" in item:
@@ -400,6 +441,7 @@ def public_twin(document: Fields) -> Fields:
         options=_options,
     )(document["study"])
     options = study.get("options", {})
+    _validate_flow_settings(site, options)
     if "freezerOpening" in options:
         opening = options["freezerOpening"]
         if type(opening) is not int or not 0 <= opening <= 1_000_000:

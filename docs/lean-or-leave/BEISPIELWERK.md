@@ -70,6 +70,22 @@ Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe
 
 **OEE-Schätzung** je Linie ergibt sich aus der freigegebenen Bahnlänge je Produkt geteilt durch dessen Rezepttempo. Die Summe dieser Idealzeiten wird durch 8.640 geplante Minuten geteilt. Auf F2 zählen beide Filmseiten mit zusammen 68.000 m und 3.727,3 Idealminuten (43,1 %). Auf T2 zählen 34.000 m einmal je Masterrolle mit 3.277,3 Idealminuten (37,9 %). Die Freigabe dient als Näherung für Qualität. Bei 24/7 steigt der Nenner auf 10.080 Minuten.
 
+### Dreiwochenversuch
+
+1. Im unveränderten Beispielwerk **Planning → Three-week campaign** öffnen. Die Kopie enthält 25 Aufträge mit 32 Chargen. Früheste Starts liegen für Harz in Woche 1, für Filme in Woche 2 und für Tape in Woche 3. Die Liefertermine der Tape-Aufträge verschieben sich in der Kopie auf den jeweiligen Wochentag in Woche 3. Direktverkauf behält seine Termine.
+2. Unter **Cold chain → Week 2** auf **Peak** klicken. Am Samstag um 12:16 Uhr sind alle 120 Plätze belegt. Die Legende trennt Harz, Film, Mutterrollen und Fertigware. Öffnet man ein Los, lässt sich die Freigabe des Filmpaars mit seiner Ankunft an der Tape Line vergleichen.
+3. Unter **Dispatch** in Woche 3 ein Los wählen, eine Fahrt auswählen und zu Karte und Anlagenplan wechseln. Unter **Flow settings** etwa den Slitter S2 ab Montag 06:00 der dritten Woche für 2.880 Minuten stoppen und den Bestand an Mutterrollen erneut prüfen.
+4. Zum Vergleich mit überlappenden Kampagnen die Dauer auf mindestens vier Wochen erhöhen und **Repeat weekly · 2 weeks to finish** wählen. **Leave experiment** führt zurück zur Ausgangswoche.
+
+| Drei Wochen, einmaliger Auftragseingang           | Ohne vorgegebene Anlagenstarts | Mit versetzten Kampagnen |
+| ------------------------------------------------- | -----------------------------: | -----------------------: |
+| Tatsächliche Belegung im Mittel, Woche 2          |                    17,2 Plätze |              82,3 Plätze |
+| Höchstbestand in Woche 2                          |                      25 Plätze |               120 Plätze |
+| Freigegebene Fläche bis Ende Woche 3              |                      24.000 m² |                14.000 m² |
+| Vollständig und termingerecht übergebene Aufträge |                       4 von 25 |                 2 von 25 |
+
+Das ist ein Belastungstest mit synthetischen Aufträgen. Beide Läufe haben dieselben Liefertermine, zwei Fahrzeuge, zwei Fahrer, drei Stopps zu je fünf Minuten pro Mutterrolle, tägliche Abholfenster und 120 Plätze ohne Anfangsbestand. Die zusätzlichen Fahrten und die Vorlaufzeiten binden Ressourcen. Im versetzten Lauf sind nach drei Wochen 6 Lose übergeben, 11 wegen abgelaufener Outtime beendet und 15 offen. Ein hoher Bestand belegt in diesem Modell noch keine ausreichende Versorgung der nächsten Linie. Für einen Werksvergleich fehlen vor allem gemessene Gebinde- und Stellplatzdaten, Fehlerschnitte, Transportzeiten und reale Abholfenster. Die [Berechnungsregeln](ARCHITEKTUR.md#lagerung-und-versand-in-v17) beschreiben die Annahmen.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Planning → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.

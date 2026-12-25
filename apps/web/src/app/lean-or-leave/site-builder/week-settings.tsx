@@ -7,7 +7,11 @@ import {
 } from "lucide-react";
 import { Field, Group } from "./fields";
 import { isMachine, type Site } from "./model";
-import type { WeekOptions } from "./week-model";
+import { WEEK, type WeekOptions } from "./week-model";
+import { acceptsOutage } from "./flow-settings";
+import { Moment } from "./week-moment";
+import { DEFECT_MINUTES } from "./week-calendar";
+import { HANDLING_MINUTES } from "./week-logistics";
 import { weekRoutes } from "./week-routes";
 import "./week-settings.css";
 
@@ -56,6 +60,10 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           Sunday at 22:00. Mixers remain scheduled.
         </p>
       </div>
+      <Group label="Buffers, stops and pickup" icon={Snowflake}>
+        <BufferSettings options={o} onChange={onChange} />
+        <StopSettings site={site} options={o} onChange={onChange} />
+      </Group>
       <Group label="Equipment times" icon={SlidersHorizontal}>
         <label className="sbi-field">
           Reduce recipe time by 10%
@@ -78,33 +86,7 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         </p>
       </Group>
       <Group label="Logistics and packaging" icon={Truck}>
-        <div className="sbi-pair">
-          <Field
-            label="Vehicles"
-            integer
-            min={1}
-            max={200}
-            value={o.vehicles}
-            save={(vehicles) => set({ vehicles })}
-          />
-          <Field
-            label="Slots per vehicle"
-            integer
-            min={1}
-            max={200}
-            value={o.vehicleSlots}
-            save={(vehicleSlots) => set({ vehicleSlots })}
-          />
-        </div>
-        <Field
-          label="Return trip"
-          integer
-          unit="min"
-          min={0}
-          max={1_000_000}
-          value={o.returnMinutes}
-          save={(returnMinutes) => set({ returnMinutes })}
-        />
+        <VehicleSettings options={o} onChange={onChange} />
         <label className="sbi-field">
           Filling
           <select
@@ -241,5 +223,207 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         </p>
       </Group>
     </aside>
+  );
+}
+
+// Planning and simulation edit the same study fields. Keep the extra controls
+// collapsed while editing the Gantt or comparing storage at a point in time.
+export function FlowSettings(props: Props) {
+  return (
+    <div className="wsetting wsetting-plan">
+      <Group label="Flow settings" icon={SlidersHorizontal}>
+        <div className="wsetting-section">
+          <strong>Buffers and pickup</strong>
+          <BufferSettings {...props} />
+        </div>
+        <div className="wsetting-section">
+          <strong>Warehouse transport</strong>
+          <VehicleSettings {...props} />
+        </div>
+        <div className="wsetting-section">
+          <strong>Machine availability</strong>
+          <StopSettings {...props} />
+        </div>
+      </Group>
+    </div>
+  );
+}
+
+function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
+  const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
+  return (
+    <>
+      <label className="wsetting-toggle">
+        Shared vehicles and drivers
+        <input
+          type="checkbox"
+          checked={!!o.dynamicLogistics}
+          onChange={(e) =>
+            set({
+              dynamicLogistics: e.target.checked,
+              drivers: o.drivers ?? o.vehicles,
+            })
+          }
+        />
+      </label>
+      <div className="sbi-pair">
+        <Field
+          label="Vehicles"
+          integer
+          min={1}
+          max={200}
+          value={o.vehicles}
+          save={(vehicles) =>
+            set({
+              vehicles,
+              ...(o.dynamicLogistics && { drivers: o.drivers ?? o.vehicles }),
+            })
+          }
+        />
+        <Field
+          label="Slots per vehicle"
+          integer
+          min={1}
+          max={200}
+          value={o.vehicleSlots}
+          save={(vehicleSlots) => set({ vehicleSlots })}
+        />
+      </div>
+      <Field
+        label={o.dynamicLogistics ? "Empty approach" : "Return trip"}
+        integer
+        unit="min"
+        min={0}
+        max={1_000_000}
+        value={o.returnMinutes}
+        save={(returnMinutes) => set({ returnMinutes })}
+      />
+
+      {o.dynamicLogistics && (
+        <>
+          <Field
+            label="Drivers"
+            integer
+            min={1}
+            max={200}
+            value={o.drivers ?? o.vehicles}
+            save={(drivers) => set({ drivers })}
+          />
+          <p>
+            Each trip needs one vehicle and one driver. Vehicles start at their
+            first pickup. They drive empty to the next pickup if the location
+            changes. Loading and unloading take {HANDLING_MINUTES} minutes each.
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+function BufferSettings({ options: o, onChange }: Omit<Props, "site">) {
+  const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
+  return (
+    <>
+      <label className="wsetting-toggle">
+        Freeze waiting rolls
+        <input
+          type="checkbox"
+          checked={!!o.rollBuffers}
+          onChange={(e) => set({ rollBuffers: e.target.checked })}
+        />
+      </label>
+      <p>
+        Reserve one freezer slot per film or master roll when the next line has
+        a later start.
+      </p>
+      <Field
+        label="Stops per master roll"
+        integer
+        min={0}
+        max={30}
+        value={o.slitterStops ?? 0}
+        save={(slitterStops) => set({ slitterStops })}
+      />
+      <p>Each defect cut stops the slitter for {DEFECT_MINUTES} minutes.</p>
+      <Field
+        label="Pickup interval"
+        unit="h"
+        integer
+        min={0}
+        max={168}
+        value={o.pickupHours ?? 0}
+        save={(pickupHours) => set({ pickupHours })}
+      />
+      <p>
+        {o.pickupHours
+          ? "Slots start Monday at 06:00 and follow the logistics calendar. Finished goods wait for an available pickup no earlier than 24 hours before the due date."
+          : "Zero means immediate handover. Set a truck interval to hold finished goods until pickup."}
+      </p>
+    </>
+  );
+}
+
+function StopSettings({ site, options: o, onChange }: Props) {
+  const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
+  const machines = site.assets.filter(acceptsOutage);
+  return (
+    <>
+      <label className="sbi-field">
+        Technical stop
+        <select
+          aria-label="Technical stop"
+          value={o.outageAsset ?? ""}
+          onChange={(e) => {
+            const outageAsset = e.target.value || undefined;
+            set({
+              outageAsset,
+              outageStart: outageAsset ? (o.outageStart ?? 0) : undefined,
+              outageMinutes: outageAsset ? (o.outageMinutes ?? 480) : undefined,
+            });
+          }}
+        >
+          <option value="">No outage</option>
+          {o.outageAsset && !machines.some((a) => a.id === o.outageAsset) && (
+            <option value={o.outageAsset} disabled>
+              Missing machine
+            </option>
+          )}
+          {machines.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {o.outageAsset ? (
+        <>
+          <Moment
+            name="Stop start"
+            value={o.outageStart!}
+            min={0}
+            max={52 * WEEK - 1}
+            save={(outageStart) => set({ outageStart })}
+          />
+          <Field
+            label="Stop duration"
+            unit="min"
+            integer
+            min={1}
+            max={52 * WEEK}
+            value={o.outageMinutes!}
+            save={(outageMinutes) => set({ outageMinutes })}
+          />
+          <p>
+            One interruption pauses setup and production on this machine. Extend
+            the planning horizon to see later weeks.
+          </p>
+        </>
+      ) : (
+        <p>
+          Choose a machine to test how long the next line can keep running on
+          the available stock.
+        </p>
+      )}
+    </>
   );
 }

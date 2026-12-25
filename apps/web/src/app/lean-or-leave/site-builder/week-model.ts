@@ -15,6 +15,8 @@ export type WeekRoute = {
   resin: string;
   filmMove: number;
   rollMove: number;
+  dispatch: Asset;
+  dispatchMove: number;
   upperMaterial: Material;
   lowerMaterial: Material;
   rollMaterial: Material;
@@ -129,6 +131,14 @@ export type WeekPlan = {
   commitments?: Commitment[];
 };
 export type WeekOptions = {
+  dynamicLogistics?: boolean;
+  drivers?: number;
+  rollBuffers?: boolean;
+  slitterStops?: number;
+  pickupHours?: number;
+  outageAsset?: string;
+  outageStart?: number;
+  outageMinutes?: number;
   sampleStaff?: boolean;
   bypass: boolean;
   production24: boolean;
@@ -162,6 +172,13 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  signal?: boolean;
+  transportPhase?: "empty" | "pickup" | "loaded" | "dropoff";
+  driverId?: string;
+  progressStart?: number;
+  progressEnd?: number;
+  stopIndex?: number;
+  stock?: "film" | "tape" | "finished";
   // A planned wait reserves no staff or machine time.
   plannedAt?: number;
   processStage?: ProcessStage;
@@ -193,6 +210,10 @@ export type Unit = {
   consumed?: number;
 };
 export type WeekItem = {
+  frozen?: number;
+  exit?: number;
+  consumed?: number;
+  available?: number;
   id: string;
   // Several master rolls can share one tape-line operation.
   workId?: string;
@@ -216,6 +237,9 @@ export type WeekProcessRun = {
   sharedWith?: string;
 };
 export type WeekLot = {
+  lastDraw?: number;
+  shipReady?: number;
+  pickupAt?: number;
   process?: WeekProcessRun;
   processRuns?: WeekProcessRun[];
   lengthM?: number;

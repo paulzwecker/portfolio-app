@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { clock, duration } from "./batch-engine";
+import { Moment, days } from "./week-moment";
 import type { Site } from "./model";
 import {
   OrderChecks,
@@ -50,7 +51,6 @@ type Props = {
 };
 
 const priority = ["High", "Normal", "Low"];
-const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 const states = {
   open: "Open",
@@ -106,7 +106,14 @@ function LeadTimes({
     order,
     lots.reduce((n, l) => n + (l.saleKg ?? l.lengthM ?? 0), 0),
   );
-  const late = last === undefined || last > order.due || !matching;
+  const pending =
+    order.due > WEEK &&
+    last === undefined &&
+    lots.every((l) => l.status === "complete" || l.status === "open");
+  const late =
+    !pending &&
+    lots.length > 0 &&
+    (last === undefined || last > order.due || !matching);
   const result = !lots.length
     ? "No run yet"
     : last === undefined
@@ -163,82 +170,18 @@ function LeadTimes({
               />
             ),
         )}
-        <i
-          className="wplan-deadline"
-          style={{ left: "min(" + position(order.due) + "%, 100% - 2px)" }}
-        />
+        {order.due <= WEEK && (
+          <i
+            className="wplan-deadline"
+            style={{ left: "min(" + position(order.due) + "%, 100% - 2px)" }}
+          />
+        )}
       </span>
       <small>
         <span>{label}</span>
         <span data-late={late}>{result}</span>
       </small>
     </button>
-  );
-}
-
-// A workday runs 06:00 to 06:00, whereas inputs use local calendar days.
-function Moment({
-  name,
-  value,
-  min,
-  max,
-  save,
-}: {
-  name: string;
-  value: number;
-  min: number;
-  max: number;
-  save: (minute: number) => void;
-}) {
-  const day = (t: number) => Math.floor((t + 360) / 1440);
-  const first = (d: number) => d * 1440 - 360;
-  const current = day(value);
-  const times = [
-    ...new Set([
-      value,
-      ...Array.from({ length: 48 }, (_, i) => first(current) + i * 30),
-    ]),
-  ]
-    .filter((t) => t >= min && t <= max)
-    .sort((a, b) => a - b);
-  return (
-    <div className="wplan-time">
-      <label>
-        {name}
-        <select
-          aria-label={name + " · Day"}
-          value={current}
-          onChange={(e) => {
-            const moved = value + (Number(e.target.value) - current) * 1440;
-            const lower = Math.max(first(Number(e.target.value)), min);
-            const upper = Math.min(first(Number(e.target.value)) + 1439, max);
-            const start = Math.ceil(lower / 30) * 30;
-            const end = Math.floor(upper / 30) * 30;
-            save(start <= end ? Math.max(start, Math.min(end, moved)) : lower);
-          }}
-        >
-          {[...days, "Mon · W2"].map((d, i) => (
-            <option key={d} value={i} disabled={i < day(min) || i > day(max)}>
-              {d}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Time
-        <select
-          aria-label={name + " · Time"}
-          value={value}
-          onChange={(e) => save(Number(e.target.value))}
-        >
-          {times.map((t) => (
-            <option key={t} value={t}>
-              {clock(t).slice(-5)}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
   );
 }
 
@@ -378,14 +321,14 @@ function OrderDetails({
             name="Earliest start"
             value={order.release}
             min={0}
-            max={order.due - 1}
+            max={Math.min(order.due, WEEK) - 1}
             save={(release) => update({ release })}
           />
           <Moment
             name="Due date"
             value={order.due}
             min={order.release + 1}
-            max={WEEK}
+            max={52 * WEEK}
             save={(due) => update({ due })}
           />
         </div>
@@ -625,6 +568,8 @@ export function WeekPlanner({
       <p>
         {orders.length} {orders.length === 1 ? "Order" : "Orders"} · {batches}{" "}
         of {MAX_BATCHES} batches · Monday at 06:00 to the next Monday at 06:00
+        {orders.some((o) => o.due > WEEK) &&
+          ". Bars show week 1 only. Use Schedule to follow later work."}
       </p>
       {canAdd && adding && (
         <WeekProcessEditor

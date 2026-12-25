@@ -273,10 +273,13 @@
 }
 .wplan-time {
   min-width: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   grid-column: span 4;
+}
+.wplan-time label {
+  flex: 1 1 96px;
 }
 .wplan-actions {
   margin-top: 12px;

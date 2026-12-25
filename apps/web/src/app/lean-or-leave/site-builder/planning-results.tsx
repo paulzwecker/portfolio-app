@@ -18,6 +18,8 @@ import {
   type PlanningInput,
   type PlanningReport,
 } from "./production-plan";
+import { awaitingCollection, filmMargins } from "./buffer-history";
+import { StockChart, PairMargins } from "./stock-chart";
 import type { Site } from "./model";
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
@@ -195,7 +197,10 @@ export function CapacityTable({
                   {hours(reference.get(r.asset.id) ?? 0)}
                 </span>
                 <span data-label="CO/C plan">{hours(r.setup)}</span>
-                <span data-label="Run time">{hours(r.work)}</span>
+                <span data-label="Run time">
+                  {hours(r.work)}
+                  {r.stops > 0 && <small>+ {duration(r.stops)} cuts</small>}
+                </span>
                 <ArrowRight size={14} />
               </button>
             );
@@ -254,6 +259,18 @@ export function ColdChain({
   );
   const stores = storageReport(site, options, run, at);
   const [first] = stores;
+  const margins = useMemo(() => filmMargins(report), [report]);
+  const waiting = awaitingCollection(run.lots, at);
+  const pairs = [...margins.values()].flat();
+  const measured = pairs.filter((r) => r.release !== undefined);
+  const lost = measured.filter((r) => r.release! > r.target);
+  const delayed = measured.filter(
+    (r) =>
+      r.release! <= r.target &&
+      r.available !== undefined &&
+      r.available > r.target,
+  );
+  const detailed = options.rollBuffers || options.pickupHours;
   const constraints = useMemo(() => lotConstraints(run), [run]);
   const traces = useMemo(
     () =>
@@ -390,6 +407,16 @@ export function ColdChain({
                   {qty(s.free)} of {qty(s.capacity)} slots free
                 </span>
               </div>
+              {detailed ? (
+                <StockChart
+                  {...{ run, week, minute, seek }}
+                  control={report.control}
+                  asset={s.asset.id}
+                  stored={s.stored}
+                  counts={s.counts}
+                  capacity={s.capacity}
+                />
+              ) : null}
               <div className="pp-stockbar">
                 <i style={{ width: (100 * s.opening) / s.capacity + "%" }} />
                 <i style={{ width: (100 * s.stored) / s.capacity + "%" }} />
@@ -408,6 +435,7 @@ export function ColdChain({
                   <small>In freezer · plan lots</small>
                   <b>
                     {qty(s.stored)} slots · {qty(s.kg)} kg
+                    {detailed ? " resin" : ""}
                   </b>
                 </div>
                 <div>
@@ -423,8 +451,56 @@ export function ColdChain({
               </div>
             </div>
           ))}
+          {detailed ? (
+            <div className="pp-goods">
+              <b>Released, still on site · {clock(at)}</b>
+              <span>
+                {qty(waiting.area)} m² of slit tapes
+                {run.plannedSaleKg
+                  ? " · " + qty(waiting.kg) + " kg for direct sale"
+                  : ""}
+              </span>
+              <small>
+                Includes released material awaiting consolidation, shipment
+                approval or collection.
+              </small>
+            </div>
+          ) : null}
+          {pairs.length > 0 && (
+            <div className="pp-lead">
+              <b>Film lead before tape · Full run</b>
+              <div className="pp-facts">
+                <div>
+                  <small>Pairs released by target</small>
+                  <b>
+                    {measured.length - lost.length} / {pairs.length}
+                  </b>
+                </div>
+                <div>
+                  <small>Lead lost in production</small>
+                  <b>{lost.length}</b>
+                </div>
+                <div>
+                  <small>On time, arrived late</small>
+                  <b>{delayed.length}</b>
+                </div>
+                <div>
+                  <small>Pair not released</small>
+                  <b>{pairs.length - measured.length}</b>
+                </div>
+              </div>
+              <small>
+                Each tape start needs both films. Compare their last release and
+                arrival with the booked start. Expand a lot for individual
+                times.
+              </small>
+            </div>
+          )}
           <div className="pp-heading">
-            <h3>Resin allocations · {entries.length}</h3>
+            <h3>
+              {detailed ? "Lot allocations" : "Resin allocations"} ·{" "}
+              {entries.length}
+            </h3>
             <select
               aria-label="Resin allocations"
               value={filter}
@@ -444,7 +520,18 @@ export function ColdChain({
           {(all ? entries : entries.slice(0, 20)).map((l) => {
             const route = byRoute.get(l.routeId)!;
             const dest = isSale(route) ? route.shipping : route.upper.film;
-            const timing = resinTiming(l, route, at);
+            const timing =
+              detailed && l.lastDraw !== undefined && l.lastDraw <= at
+                ? undefined
+                : resinTiming(l, route, at);
+            const leads = margins.get(l.id);
+            const frozen = l.items.filter(
+              (i) =>
+                i.frozen !== undefined &&
+                i.frozen <= at &&
+                (i.exit === undefined || i.exit > at) &&
+                reservations.has(l.id),
+            );
             const done = l.end !== undefined && l.end <= at;
             const trace = traces.get(l.id);
             const reasons = constraints.get(l.id);
@@ -459,15 +546,18 @@ export function ColdChain({
                   <span>
                     {qty(l.kg)} kg · {l.units.length}{" "}
                     {l.units.length === 1 ? "slot" : "slots"}
+                    {detailed ? " resin" : ""}
                   </span>
                   <span>
-                    {reservations.has(l.id)
-                      ? "Reserved"
-                      : done
-                        ? l.status
-                        : timing
-                          ? "Out of freezer"
-                          : "No reservation"}
+                    {frozen.length
+                      ? frozen.length + " rolls in freezer"
+                      : reservations.has(l.id)
+                        ? "Reserved"
+                        : done
+                          ? l.status
+                          : timing
+                            ? "Out of freezer"
+                            : "No reservation"}
                   </span>
                   <span>
                     {timing && !done
@@ -495,6 +585,26 @@ export function ColdChain({
                     {stamp(u.exit)} · Arrived {stamp(u.arrived)}
                   </p>
                 ))}
+                {leads && <PairMargins rows={leads} />}
+                {detailed && !isSale(route) ? (
+                  <p>
+                    Ready at dispatch {stamp(l.shipReady)} · Pickup slot{" "}
+                    {stamp(l.pickupAt)} · Handover{" "}
+                    {l.status === "complete" ? stamp(l.end) : "–"}
+                  </p>
+                ) : null}
+                {detailed &&
+                  frozen.map((row) => (
+                    <p key={row.id}>
+                      {row.id} ·{" "}
+                      {row.kind === "slit"
+                        ? "Finished goods"
+                        : row.kind === "tape"
+                          ? "Master roll"
+                          : "Film"}{" "}
+                      · Frozen {stamp(row.frozen)} · Left {stamp(row.exit)}
+                    </p>
+                  ))}
                 {!!trace && (
                   <button className="pp-link" onClick={() => inspect(trace)}>
                     Trace week 1 lot <ArrowRight size={14} />

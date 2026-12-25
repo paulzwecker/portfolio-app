@@ -1,9 +1,11 @@
+import { WeekLogistics, type Load } from "./week-logistics";
 import type { WeekProcesses } from "./week-process-runtime";
 import { shiftName } from "./model";
 import { SupportRuntime } from "./support-runtime";
 import { recordRest } from "./material-balance";
 import {
   isMachine,
+  isProductionPhase,
   type Asset,
   type Site,
   type Recipe,
@@ -25,6 +27,7 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 type Call = () => void;
 type Task = {
   runMinutes?: number;
+  stops?: number;
   bookedAt?: number;
   lot: WeekLot;
   at: number;
@@ -38,7 +41,7 @@ type Task = {
   label: string;
 };
 type Active = Task & {
-  left: number;
+  work: { left: number; stopIndex?: number }[];
   setup: number;
   transition: string;
   started: boolean;
@@ -54,6 +57,39 @@ type Sampling = {
 };
 type Deferred = { at: number; call: Call; last: boolean };
 type Service = NonNullable<WeekEvent["service"]>;
+
+export const DEFECT_MINUTES = 5;
+
+// Partition only productive time. A speed upgrade cannot shorten defect
+// cutting, and a shift change can interrupt either part of a roll.
+function workSegments(task: Task, faster: boolean): Active["work"] {
+  const { phases } = task.recipe;
+  const nominal = phases.reduce((v, p) => v + p.minutes, 0);
+  const duration = Math.max(
+    1,
+    minutes(((task.runMinutes ?? nominal) * (faster ? 90 : 100)) / 100),
+  );
+  const count = task.machine.kind === "slitter" ? (task.stops ?? 0) : 0;
+  if (!count) return [{ left: duration }];
+  // In timed recipes, the roll moves only during the production phase.
+  // Older free-form recipes may provide just the total operation time.
+  const index = phases.findIndex(isProductionPhase);
+  const before =
+    index < 0 ? 0 : phases.slice(0, index).reduce((v, p) => v + p.minutes, 0);
+  const span = phases[index]?.minutes ?? nominal;
+  const segments: Active["work"] = [];
+  let elapsed = 0;
+  for (let i = 1; i <= count; i++) {
+    const at = Math.ceil(
+      duration * ((before + (i * span) / (count + 1)) / nominal),
+    );
+    if (at > elapsed) segments.push({ left: at - elapsed });
+    segments.push({ left: DEFECT_MINUTES, stopIndex: i });
+    elapsed = at;
+  }
+  if (elapsed < duration) segments.push({ left: duration - elapsed });
+  return segments;
+}
 
 export class WeekCalendar {
   now = 0;
@@ -98,6 +134,15 @@ export class WeekCalendar {
     } else if (locked) this.available.set(slot, Infinity);
     else this.available.delete(slot);
   }
+  technicalStop(assetId?: string) {
+    const { outageAsset, outageStart = 0, outageMinutes = 0 } = this.options;
+    return (
+      !!assetId &&
+      assetId === outageAsset &&
+      this.now >= outageStart &&
+      this.now < outageStart + outageMinutes
+    );
+  }
   private samples: Sampling[] = [];
   sample(job: Sampling) {
     this.samples.push(job);
@@ -109,6 +154,7 @@ export class WeekCalendar {
   private previous = new Map<string, LastRun & { count: number }>();
   private rolls: Map<string, number>;
   private workers: Site["people"];
+  private logistics?: WeekLogistics;
   private available = new Map<string, number>();
   private services: {
     lot: WeekLot;
@@ -125,7 +171,7 @@ export class WeekCalendar {
     key: string;
     sampling: Map<Sampling, string[]>;
     assigned: ReturnType<typeof staffing>["assigned"];
-    paused: Map<string, "staff" | "closed">;
+    paused: Map<string, "staff" | "closed" | "outage">;
   };
   constructor(
     site: Site,
@@ -151,6 +197,15 @@ export class WeekCalendar {
       }
     }
     this.support.start(this, this.workers);
+    const { outageAsset, outageStart = 0, outageMinutes } = options;
+    if (outageAsset && outageMinutes && outageMinutes > 0) {
+      // Split active jobs at both edges and rematch the available crew.
+      const reassign = () => {
+        this.lastStaff = undefined;
+      };
+      this.at(outageStart, reassign);
+      this.at(outageStart + outageMinutes, reassign);
+    }
   }
   at(at: number, call: Call, last = false) {
     if (at <= this.end) this.timers.push({ at, call, last });
@@ -188,7 +243,7 @@ export class WeekCalendar {
       extra.service,
     ]);
     const prev = this.lastEvent.get(key);
-    if (prev && prev.end === start && extra.crew) {
+    if (prev && prev.end === start && extra.crew && !extra.transportPhase) {
       prev.end = event.end;
       return;
     }
@@ -198,7 +253,10 @@ export class WeekCalendar {
   weekend(t: number) {
     return t % WEEK >= SAT22 && t % WEEK < SUN22;
   }
-  private nextStop(time: number) {
+  weekendEnd(time: number) {
+    return time - (time % WEEK) + SUN22;
+  }
+  nextStop(time: number) {
     const stop = time - (time % WEEK) + SAT22;
     return time >= stop ? stop + WEEK : stop;
   }
@@ -212,9 +270,26 @@ export class WeekCalendar {
     duration: number,
     label: string,
     done: Call,
-    move?: { from: string; to: string; units: number; depart: Call },
+    move?: Load,
     itemId?: string,
   ) {
+    if (move && kind === "logistics" && this.options.dynamicLogistics) {
+      this.logistics ??= new WeekLogistics(
+        this,
+        new Set(this.workers.map((w) => w.id)),
+      );
+      this.services.push(
+        this.logistics.request(
+          lot,
+          move,
+          minutes(duration),
+          label,
+          done,
+          itemId,
+        ),
+      );
+      return;
+    }
     const open = kind === "lab" ? this.options.lab24 : this.options.logistics24;
     const pool = kind === "lab" ? "Lab " + asset.id : "Vehicle";
     const slots = Array.from({ length: count }, (_, i) => pool + " " + (i + 1));
@@ -228,7 +303,7 @@ export class WeekCalendar {
           ? end
           : Math.min(
               end,
-              closed ? cursor - (cursor % WEEK) + SUN22 : this.nextStop(cursor),
+              closed ? this.weekendEnd(cursor) : this.nextStop(cursor),
             );
         this.log(
           lot,
@@ -282,7 +357,7 @@ export class WeekCalendar {
             n -= part;
           }
           if (n > 0) {
-            const restart = time - (time % WEEK) + SUN22;
+            const restart = this.weekendEnd(time);
             this.log(
               lot,
               asset.id,
@@ -371,7 +446,7 @@ export class WeekCalendar {
       if (!q.length || this.active.has(id) || this.held.has(id)) continue;
       const task = this.choose(id, q);
       q.splice(q.indexOf(task), 1);
-      const { machine, recipe, lot } = task;
+      const { machine, lot } = task;
       this.log(
         lot,
         id,
@@ -383,15 +458,7 @@ export class WeekCalendar {
       );
       this.active.set(id, {
         ...task,
-        left: Math.max(
-          1,
-          minutes(
-            ((task.runMinutes ??
-              recipe.phases.reduce((v, p) => v + p.minutes, 0)) *
-              (this.options.fasterAsset === id ? 90 : 100)) /
-              100,
-          ),
-        ),
+        work: workSegments(task, this.options.fasterAsset === id),
         setup: 0,
         started: false,
         processing: false,
@@ -433,8 +500,12 @@ export class WeekCalendar {
         continue;
       if (extend(job.asset, job.people)) selected.push(job);
     }
-    const paused = new Map<string, "staff" | "closed">();
+    const paused = new Map<string, "staff" | "closed" | "outage">();
     for (const [id, t] of this.active) {
+      if (this.technicalStop(id)) {
+        paused.set(id, "outage");
+        continue;
+      }
       if (
         t.machine.kind !== "mixer" &&
         !this.options.production24 &&
@@ -509,7 +580,7 @@ export class WeekCalendar {
         t.processing = true;
         t.begin();
       }
-      until = Math.min(until, this.now + (t.setup || t.left));
+      until = Math.min(until, this.now + (t.setup || t.work[0].left));
     }
     for (const e of this.timers) until = Math.min(until, e.at);
     for (const job of sampling.keys())
@@ -541,10 +612,12 @@ export class WeekCalendar {
         this.log(
           t.lot,
           id,
-          reason,
+          reason === "outage" ? "closed" : reason,
           reason === "staff"
             ? "Missing qualification · " + shiftName[shift]
-            : "Weekend shutdown",
+            : reason === "outage"
+              ? "Technical stop"
+              : "Weekend shutdown",
           this.now,
           until,
           { crew: [], itemId: t.itemId },
@@ -552,14 +625,16 @@ export class WeekCalendar {
         continue;
       }
       const change = t.setup > 0;
+      const stopIndex = change ? undefined : t.work[0].stopIndex;
       this.log(
         t.lot,
         id,
         change ? "setup" : "work",
-        change ? t.transition : t.label,
+        change ? t.transition : stopIndex ? "Defect cut " + stopIndex : t.label,
         this.now,
         until,
         {
+          ...(stopIndex && { stopIndex }),
           crew: assigned.get(id)!.map((person) => person.id),
           itemId: t.itemId,
         },
@@ -567,7 +642,10 @@ export class WeekCalendar {
       if (change) {
         t.setup -= until - this.now;
         this.result.setup += until - this.now;
-      } else t.left -= until - this.now;
+      } else {
+        t.work[0].left -= until - this.now;
+        if (!t.work[0].left) t.work.shift();
+      }
     }
     this.processes?.workUntil(until);
     this.now = until;
@@ -575,7 +653,7 @@ export class WeekCalendar {
   run() {
     for (;;) {
       for (const [id, t] of this.active) {
-        if (!t.left) {
+        if (!t.work.length) {
           const prior = this.previous.get(id);
           if (prior) prior.ended = this.now;
           this.active.delete(id);

@@ -269,6 +269,8 @@ function resolveSlitter(
     rollMaterial: roll.material,
     slitMaterial: finish.material,
     rollMove: roll.minutes,
+    dispatch: finish.to,
+    dispatchMove: finish.minutes,
   };
 }
 

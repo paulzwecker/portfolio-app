@@ -4,10 +4,14 @@ import {
   ChartGantt,
   ChartNoAxesColumn,
   ClipboardList,
+  Forklift,
   Copy,
   LockKeyhole,
   Snowflake,
 } from "lucide-react";
+import type { ReplayFocus } from "./week-review";
+import { DispatchReview } from "./dispatch-review";
+import { FlowSettings } from "./week-settings";
 import { WeekPlanner } from "./week-planner";
 import { type WeekStudy } from "./week-study";
 import {
@@ -20,6 +24,7 @@ import { simulateWeek } from "./week-engine";
 import { machineCapacity, type ScheduledOperation } from "./week-capacity";
 import {
   campaignTrial,
+  staggeredTrial,
   demoRoute,
   moveOperations,
   planningReport,
@@ -38,22 +43,30 @@ const modes = [
   ["Capacity", ChartNoAxesColumn],
   ["Cold chain", Snowflake],
   ["Orders", ClipboardList],
+  ["Dispatch", Forklift],
 ] as const;
 type Props = WeekStudy & {
+  initialFocus?: ReplayFocus;
   routes: ProductionRoute[];
   change: (plan: WeekPlan, options: WeekOptions) => void;
-  copy: (study: WeekStudy, demo?: boolean) => void;
+  copy: (study: WeekStudy, demo?: boolean | "staggered") => void;
   demo: boolean;
+  staggered: boolean;
   trial: boolean;
   inspect: (id: string) => void;
 };
 
 export function ProductionPlanning(props: Props) {
   const { site, plan, options, routes, trial, inspect, copy, change } = props;
-  const [mode, show] = useState(0);
-  const [weeks, period] = useState(1);
-  const [backlog, include] = useState(true);
-  const [week, focus] = useState(1);
+  const multi = plan.orders.some((o) => o.due > WEEK);
+  const campaign = props.staggered && !props.initialFocus;
+  const [trace, setTrace] = useState(props.initialFocus);
+  const [mode, show] = useState(campaign ? 2 : 0);
+  const [weeks, period] = useState(
+    multi ? Math.ceil(Math.max(...plan.orders.map((o) => o.due)) / WEEK) : 1,
+  );
+  const [demand, include] = useState(multi ? "carry" : "pool");
+  const [week, focus] = useState(campaign ? 2 : 1);
   const [asset, choose] = useState("");
   const [selection, pick] = useState("");
   const [warning, warn] = useState("");
@@ -71,8 +84,15 @@ export function ProductionPlanning(props: Props) {
     }
   }
   const input = useMemo(
-    () => ({ site, plan, options, weeks, backlog }),
-    [site, plan, options, weeks, backlog],
+    () => ({
+      site,
+      plan,
+      options,
+      weeks,
+      backlog: demand === "pool",
+      repeat: demand === "repeat",
+    }),
+    [site, plan, options, weeks, demand],
   );
   const weekRun = useMemo(
     () => (mode === 3 ? simulateWeek(site, plan, options) : undefined),
@@ -87,7 +107,9 @@ export function ProductionPlanning(props: Props) {
     1,
   );
   const selectPeriod = (n: number) => {
+    setTrace(undefined);
     period(n);
+    if (n < 3 && demand === "repeat") include("carry");
     focus(Math.min(n, week));
     pick("");
   };
@@ -100,6 +122,7 @@ export function ProductionPlanning(props: Props) {
     try {
       const updated = moveOperations(plan, operations, op, at, scope);
       if (updated === plan) return;
+      setTrace(undefined);
       change(updated, options);
       warn("");
       if (at !== undefined) {
@@ -140,10 +163,31 @@ export function ProductionPlanning(props: Props) {
             </button>
           )}
           {route && !trial && (
-            <button className="pp-button pp-cta" onClick={startDemo}>
+            <button className="pp-button" onClick={startDemo}>
               Try M2 → F2 <ArrowUpRight size={14} />
             </button>
           )}
+          {(!trial || props.demo) &&
+            plan.orders.some((o) =>
+              routes.some((r) => r.id === o.routeId && !("kind" in r)),
+            ) && (
+              <button
+                className="pp-button pp-cta"
+                onClick={() => {
+                  try {
+                    copy(staggeredTrial(study, routes), "staggered");
+                  } catch (e) {
+                    warn(
+                      e instanceof Error
+                        ? e.message
+                        : "Check the production routes.",
+                    );
+                  }
+                }}
+              >
+                Three-week campaign <ArrowUpRight size={14} />
+              </button>
+            )}
         </div>
       </div>
       {warning && <p role="alert">{warning}</p>}
@@ -155,7 +199,10 @@ export function ProductionPlanning(props: Props) {
           <WeekPlanner
             {...{ site, plan, routes, inspect }}
             run={weekRun}
-            onChange={(p) => change(p, options)}
+            onChange={(p) => {
+              setTrace(undefined);
+              change(p, options);
+            }}
           />
         </div>
       ) : !plan.orders.length ? (
@@ -185,11 +232,17 @@ export function ProductionPlanning(props: Props) {
                   Demand{" "}
                   <select
                     aria-label="Follow-up demand"
-                    value={backlog ? "pool" : "carry"}
-                    onChange={(e) => include(e.target.value === "pool")}
+                    value={demand}
+                    onChange={(e) => {
+                      setTrace(undefined);
+                      include(e.target.value);
+                    }}
                   >
                     <option value="pool">Include backlog</option>
                     <option value="carry">Week 1 orders only</option>
+                    <option value="repeat" disabled={weeks < 3}>
+                      Repeat weekly · 2 weeks to finish
+                    </option>
                   </select>
                 </label>
               )}
@@ -239,6 +292,29 @@ export function ProductionPlanning(props: Props) {
               original schedule.
             </p>
           )}
+          {campaign && (
+            <p className="pp-note">
+              Trial copy · Initial targets put mixing in week 1, film in week 2
+              and tape in week 3. Tape deadlines start in week 3. The slitter
+              takes available rolls. Use Flow settings to test a stoppage.
+            </p>
+          )}
+          {demand === "repeat" && weeks > 1 && (
+            <p className="pp-caption">
+              Week 1 demand and targets repeat for {Math.max(1, weeks - 2)}{" "}
+              weekly releases. The final two weeks allow production and
+              collections to finish.
+            </p>
+          )}
+          {!frozen && (
+            <FlowSettings
+              {...{ site, options }}
+              onChange={(o) => {
+                setTrace(undefined);
+                change(plan, o);
+              }}
+            />
+          )}
           {props.demo && (
             <p className="pp-note">
               This two-batch trial starts with 300 freezer slots and no
@@ -271,6 +347,22 @@ export function ProductionPlanning(props: Props) {
                 return (
                   <p role="alert">{report.issues.slice(0, 3).join(" ")}</p>
                 );
+              if (mode === 4)
+                return (
+                  <DispatchReview
+                    {...{ site, report, week: planningWeek }}
+                    initialFocus={trace}
+                    schedule={(point) => {
+                      focus(
+                        Math.min(weeks, 1 + Math.floor(point.minute / WEEK)),
+                      );
+                      choose("");
+                      pick("");
+                      setTrace(point);
+                      show(0);
+                    }}
+                  />
+                );
               if (mode === 1)
                 return (
                   <CapacityTable
@@ -294,6 +386,11 @@ export function ProductionPlanning(props: Props) {
               return (
                 <>
                   <Schedule
+                    initialFocus={trace}
+                    review={(point) => {
+                      setTrace(point);
+                      show(4);
+                    }}
                     {...{
                       site,
                       plan,
