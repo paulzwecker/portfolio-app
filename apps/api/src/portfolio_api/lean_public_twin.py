@@ -161,6 +161,8 @@ _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
     "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
     "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
+    "combineRolls prioritizeOuttime protectColdPickup maxQueueHours "
+    "reschedulePickup dispatchLeadMinutes "
     "defectMinutes pickupEarlyHours pickupHour receiptDelayHours "
     "outageAsset outageStart outageMinutes"
 )
@@ -280,11 +282,20 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
 
 
 def _validate_flow_settings(site: Fields, options: Fields) -> None:
-    for key in ("dynamicLogistics", "rollBuffers"):
+    for key in (
+        "dynamicLogistics",
+        "rollBuffers",
+        "combineRolls",
+        "prioritizeOuttime",
+        "protectColdPickup",
+        "reschedulePickup",
+    ):
         if key in options and type(options[key]) is not bool:
             raise ValueError("Invalid flow setting")
     for key, low, high in [
         ("drivers", 1, 200),
+        ("maxQueueHours", 1, 168),
+        ("dispatchLeadMinutes", 0, 10080),
         ("slitterStops", 0, 30),
         ("defectMinutes", 1, 1440),
         ("pickupHours", 0, 168),

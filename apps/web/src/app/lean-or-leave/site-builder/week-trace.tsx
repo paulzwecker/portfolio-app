@@ -1,3 +1,4 @@
+import { carries } from "./week-cargo";
 import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
@@ -14,9 +15,13 @@ import { qty } from "./packaging";
 import type { Site } from "./model";
 import { WeekProcessRuns } from "./week-process-runs";
 import { stageName } from "./week-process-editor";
-import { delay as waiting, pendingItem, precedingUse } from "./week-review";
 import {
-  WEEK,
+  cargoLabel,
+  delay as waiting,
+  pendingItem,
+  precedingUse,
+} from "./week-review";
+import {
   orderProcesses,
   type WeekEvent,
   type WeekItem,
@@ -267,7 +272,7 @@ export function WeekTrace({
                     <small>
                       {[
                         e.processStage && stageName[e.processStage],
-                        e.itemId,
+                        cargoLabel(e),
                         e.crew?.join(", "),
                         e.resource,
                       ]
@@ -276,7 +281,9 @@ export function WeekTrace({
                     </small>
                   )}
                 </span>
-                <span>{duration(elapsed(e))}</span>
+                <span>
+                  {e.kind === "loss" ? "Expired" : duration(elapsed(e))}
+                </span>
                 {openStep ? (
                   <Pencil size={14} />
                 ) : (
@@ -337,7 +344,8 @@ function Delays({
       t.assetId === e.assetId &&
       t.blockId === e.blockId &&
       t.processStage === e.processStage &&
-      (!e.itemId || e.itemId === t.itemId) &&
+      (!e.itemId || carries(t, e.itemId)) &&
+      t.kind !== "loss" &&
       !waiting(t) &&
       t.end > t.start,
   );
@@ -357,7 +365,7 @@ function Delays({
           <option key={i} value={i}>
             {duration(elapsed(d))} ·{" "}
             {d.processStage && stageName[d.processStage] + " · "}
-            {d.itemId && d.itemId + " · "}
+            {d.itemId && cargoLabel(d) + " · "}
             {name(d.assetId)} · {d.label} · {clock(d.start)}
           </option>
         ))}
@@ -368,7 +376,7 @@ function Delays({
         </b>{" "}
         · {name(e.assetId)} · {e.label}
         {e.processStage && " · " + stageName[e.processStage]}
-        {e.itemId ? " · " + e.itemId : ""}
+        {e.itemId ? " · " + cargoLabel(e) : ""}
       </p>
       {prior &&
         (lots.some((l) => l.id === prior.lotId) ? (
@@ -453,6 +461,7 @@ function History({
   const index = new Map(lot.items.map((i) => [i.id, i]));
   const item =
     index.get(itemId) ??
+    index.get(lot.expiredItemId ?? "") ??
     lot.items.find((i) => i.kind === "slit" && i.release !== undefined) ??
     lot.items.at(-1);
   const parents = ancestry(item, index);
@@ -535,21 +544,26 @@ function History({
           </p>
           <p>
             <b>{item.id}</b> ·{" "}
-            {item.release !== undefined
-              ? "Outtime left at release " +
-                duration(
-                  Math.max(
-                    0,
-                    item.expires -
-                      item.release -
-                      (item.exit !== undefined && item.frozen !== undefined
-                        ? item.exit - item.frozen
-                        : 0),
-                  ),
-                )
-              : item.expires <= WEEK
-                ? "Outtime expired"
-                : "Outtime ends " + clock(item.expires)}
+            {lot.expiredItemId === item.id
+              ? "Outtime expired · " + stamp(lot.end)
+              : lot.status !== "open" && item.release === undefined
+                ? pendingItem(lot, item.id)
+                : !Number.isFinite(item.expires)
+                  ? "No outtime limit"
+                  : item.release !== undefined
+                    ? "Outtime left at release " +
+                      duration(
+                        Math.max(
+                          0,
+                          item.expires -
+                            item.release -
+                            (item.exit !== undefined &&
+                            item.frozen !== undefined
+                              ? item.exit - item.frozen
+                              : 0),
+                        ),
+                      )
+                    : "Outtime ends " + clock(item.expires)}
           </p>
         </>
       ) : direct ? (

@@ -3,6 +3,8 @@ import { WEEK, type WeekOptions } from "./week-model";
 
 // Omitted values retain the behaviour of previously saved plants.
 export const defaultDefectMinutes = 5;
+export const defaultMaxQueueHours = 24;
+export const defaultDispatchLeadMinutes = 120;
 export const defaultPickupEarlyHours = 24;
 export const defaultPickupHour = 6;
 export const maxPickupEarlyHours = (52 * WEEK) / 60;
@@ -17,6 +19,12 @@ export function slitterDelay(options?: WeekOptions) {
 
 export const flowKeys = [
   "dynamicLogistics",
+  "combineRolls",
+  "prioritizeOuttime",
+  "maxQueueHours",
+  "protectColdPickup",
+  "reschedulePickup",
+  "dispatchLeadMinutes",
   "receiptDelayHours",
   "drivers",
   "rollBuffers",
@@ -48,6 +56,16 @@ export function validFlowSettings(o: Record<string, unknown>) {
   return (
     (o.dynamicLogistics === undefined ||
       typeof o.dynamicLogistics === "boolean") &&
+    (o.combineRolls === undefined || typeof o.combineRolls === "boolean") &&
+    (o.prioritizeOuttime === undefined ||
+      typeof o.prioritizeOuttime === "boolean") &&
+    (o.protectColdPickup === undefined ||
+      typeof o.protectColdPickup === "boolean") &&
+    (o.maxQueueHours === undefined || within(o.maxQueueHours, 1, 168)) &&
+    (o.reschedulePickup === undefined ||
+      typeof o.reschedulePickup === "boolean") &&
+    (o.dispatchLeadMinutes === undefined ||
+      within(o.dispatchLeadMinutes, 0, 10080)) &&
     (o.rollBuffers === undefined || typeof o.rollBuffers === "boolean") &&
     (o.receiptDelayHours === undefined ||
       within(o.receiptDelayHours, 0, maxReceiptDelayHours)) &&

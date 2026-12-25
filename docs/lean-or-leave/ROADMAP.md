@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -88,6 +88,14 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - [Plan, Beschaffung und Simulation](../../apps/web/src/app/lean-or-leave/site-builder/planning-integration.test.ts) prüfen 216 abgeleitete Starts bei unveränderten Kundenzusagen, Materialtermine je Arbeitsgang, den Eingang von Fasern und 48 zusätzliche Kundenaufträge in sechs Wochen.
 - [Bedienung](../../apps/web/e2e/plant-rules.spec.ts) prüft Vorschau, Konflikte, Produktabweichung, manuelle Fixierung, Rücknahme und Restpuffer auf Desktop und Mobilgeräten. Die Einstellungen für Transport, Rollenkühlung, Schnitte und Abholung bleiben separat.
 - **Offen.** Für V18 die Schichten, Pausen und Ablösung auf einen gemeinsamen Kalender stützen. Reale Anfangslose, Wartung und Betriebsdaten vor einer Bewertung von Planungsalternativen einbeziehen. Die reproduzierbaren Wiederholungen und die Vergleichsbasis sind Vorarbeiten für V20.
+
+### V17.4 · Outtime und Kühlkette
+
+**Auf PR #192 umgesetzt.** [Zeitkonten und Transportregeln](ARCHITEKTUR.md#outtime-und-disposition-ab-v174) gelten vom Mischende bis zur Übergabe. Das Beispiel lässt sich mit und ohne Sammelfahrten, Priorisierung, Schutz vor Schließzeiten und erneuter Abholplanung rechnen. Die [Ergebnisansicht](../../apps/web/e2e/plant-outtime.spec.ts) führt vom abgelaufenen Los zur betroffenen Einheit und zurück.
+
+- [Regressionstests](../../apps/web/src/app/lean-or-leave/site-builder/week-outtime.test.ts) prüfen die Vererbung auch ohne Lagerlogistik. [Versandtests](../../apps/web/src/app/lean-or-leave/site-builder/week-shipping.test.ts) trennen vollständig gekühlte von bereits begonnenen oder ungekühlten Ladungen.
+- [Vergleich](BEISPIELWERK.md#werksplanung-über-mehrere-wochen) mit identischen Aufträgen und unveränderten Materialgrenzen. Im Jahreslauf sinken die abgelaufenen Lose von 809 auf 526 und die offenen von 186 auf 117. Die tatsächliche Tape-Übergabe steigt von 28.000 auf 703.000 m².
+- **Offen.** Fahrten, Übergaben, Alter der Anfangsbestände und Umgang mit einzelnen abgelaufenen Rollen mit dem Werk abgleichen. Erst danach lassen sich Kapazitäts- und Pufferempfehlungen zuverlässig ableiten.
 
 ### V18 · Pausen und Ablösung
 

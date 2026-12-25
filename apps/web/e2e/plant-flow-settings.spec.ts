@@ -18,6 +18,10 @@ test("set a week 3 deadline, reserve a machine stop and keep flow settings on a 
   await expect(control("Inbound delay")).toHaveValue("0");
   await edit("Inbound delay", "12");
   await control("Shared vehicles and drivers").check();
+  await control("Combine compatible rolls").check();
+  await control("Earliest outtime first").check();
+  await edit("Priority window", "16");
+  await control("Keep loads cold during shutdown").check();
   await edit("Drivers", "1");
   await edit("Vehicles", "3");
   await expect(control("Drivers")).toHaveValue("1");
@@ -29,6 +33,9 @@ test("set a week 3 deadline, reserve a machine stop and keep flow settings on a 
   await expect(control("Maximum early pickup")).toHaveCount(0);
   await edit("Pickup interval", "24");
   await expect(control("Maximum early pickup")).toHaveValue("24");
+  await control("Rebook missed pickups").check();
+  await expect(control("Dispatch buffer")).toHaveValue("120");
+  await edit("Dispatch buffer", "75");
   await edit("Maximum early pickup", "0");
   await control("Monday pickup time").selectOption("8");
   await control("Technical stop").selectOption("S2");
@@ -64,6 +71,10 @@ test("set a week 3 deadline, reserve a machine stop and keep flow settings on a 
   if (!(await control("Technical stop").isVisible())) await flow.click();
   await expect(control("Drivers")).toHaveValue("1");
   await expect(control("Inbound delay")).toHaveValue("12");
+  await expect(control("Combine compatible rolls")).toBeChecked();
+  await expect(control("Priority window")).toHaveValue("16");
+  await expect(control("Keep loads cold during shutdown")).toBeChecked();
+  await expect(control("Dispatch buffer")).toHaveValue("75");
   await expect(control("Pickup interval")).toHaveValue("24");
   await expect(control("Monday pickup time")).toHaveValue("8");
   await expect(control("Maximum early pickup")).toHaveValue("0");

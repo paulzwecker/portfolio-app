@@ -1,3 +1,4 @@
+import { carries } from "./week-cargo";
 import { ChartGantt, MapPin, Route } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import type { PairMargin } from "./buffer-history";
@@ -33,7 +34,7 @@ export function loadJourney(
   const travel = activity.filter(
     (e) =>
       id &&
-      e.itemId === id &&
+      carries(e, id) &&
       e.kind === "move" &&
       (e.transportPhase === "loaded" || (!e.transportPhase && e.units !== 0)) &&
       e.from &&
@@ -43,16 +44,17 @@ export function loadJourney(
   const current =
     storage ??
     activity.find(
-      (e) => e.start <= at && e.end > at && (!id || e.itemId === id),
+      (e) => e.start <= at && e.end > at && (!id || carries(e, id)),
     );
   const event =
     trip ??
     current ??
-    activity.find((e) => e.itemId === id) ??
+    activity.find((e) => (id ? carries(e, id) : !e.itemId)) ??
     (!item ? activity.find((e) => !e.itemId) : undefined);
   const point =
     event &&
     replayPoint(lot, event, event === current && !trip ? at : event.start);
+  if (point && event && id && carries(event, id)) point.itemId = id;
   return { load, trip, storage, point };
 }
 

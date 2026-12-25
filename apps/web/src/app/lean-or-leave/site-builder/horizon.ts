@@ -79,6 +79,14 @@ export function summarizeHorizon(
   const names = new Map(site.materials?.map((m) => [m.id, m.name]));
   return {
     area: run.area,
+    handedOver: run.lots.reduce(
+      (sum, lot) => sum + (lot.status === "complete" ? lot.area : 0),
+      0,
+    ),
+    releasedOnExpiredLots: run.lots.reduce(
+      (sum, lot) => sum + (lot.status === "expired" ? lot.area : 0),
+      0,
+    ),
     sale: run.saleKg,
     deliveries: run.onTime,
     dueOrders: run.dueOrders,

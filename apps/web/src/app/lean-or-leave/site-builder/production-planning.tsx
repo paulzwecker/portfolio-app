@@ -11,6 +11,7 @@ import { clock } from "./batch-engine";
 import { replayPoint, type ReplayFocus } from "./week-review";
 import { ShiftReview, type ShiftSelection } from "./week-review-panel";
 import type { Period } from "./planning-session";
+import { LotBalance } from "./outtime-review";
 import { ResultLinks } from "./result-links";
 import type { ColdView } from "./planning-results";
 import { qty } from "./packaging";
@@ -83,6 +84,7 @@ export function ProductionPlanning(props: Props) {
   const [coldView, setColdView] = useState<ColdView>({});
   const [rulesOpen, toggleRules] = useState(false);
   const [flowOpen, toggleFlow] = useState(false);
+  const [expiryLot, returnExpiry] = useState<string>();
   const [returnWeek, rememberWeek] = useState<number>();
   const [map, openMap] = useState(false);
   const [shift, chooseShift] = useState<ShiftSelection>({
@@ -493,9 +495,6 @@ export function ProductionPlanning(props: Props) {
                 );
               if (mode === "results") {
                 const run = report.run;
-                const blocked = run.lots.filter(
-                  (l) => l.status === "blocked" || l.status === "expired",
-                );
                 return (
                   <>
                     <div
@@ -533,22 +532,20 @@ export function ProductionPlanning(props: Props) {
                           )}
                         </small>
                       </div>
-                      <div>
-                        <span>Completed lots</span>
-                        <strong>
-                          {
-                            run.lots.filter((l) => l.status === "complete")
-                              .length
-                          }{" "}
-                          / {run.lots.length}
-                        </strong>
-                        <small>{blocked.length} blocked or expired</small>
-                      </div>
+                      <LotBalance lots={run.lots} />
                     </div>
                     <ResultLinks
-                      restoredLot={props.restoredLot}
+                      restoredLot={
+                        props.restoredLot === expiryLot
+                          ? undefined
+                          : props.restoredLot
+                      }
+                      restoredExpiry={
+                        props.restoredLot === expiryLot ? expiryLot : undefined
+                      }
                       plans={report.plans}
-                      inspect={(lot, event, at) => {
+                      inspect={(lot, event, at, expiry) => {
+                        returnExpiry(expiry ? lot.id : undefined);
                         rememberWeek(undefined);
                         remember(undefined);
                         props.onResultLot(week);

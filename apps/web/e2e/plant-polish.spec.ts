@@ -44,9 +44,9 @@ test("inspect a campaign order in dispatch and return to week two", async ({
   await expect(page.getByLabel("Visible week")).toHaveValue("2");
   await button(page, "Results").click();
   await expect(button(page, "Freezer")).toContainText("Peak 120 / 120");
-  const first = button(page, "Inspect order W1-A23 · 24 h late · Lot W1-A23-1");
+  const first = button(page, "Inspect order W1-A24 · 24 h late · Lot W1-A24-1");
   await first.click();
-  await expect(page.getByLabel("Dispatch lot")).toHaveValue("W1-A23-1");
+  await expect(page.getByLabel("Dispatch lot")).toHaveValue("W1-A24-1");
   await button(page, "← Back to results · Week 2").click();
   await expect(first).toBeFocused();
   await expect(

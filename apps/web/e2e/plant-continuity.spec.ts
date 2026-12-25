@@ -231,7 +231,7 @@ test("clearly distinguish opening stock and booked orders from the delivery cuto
   await button(page, "Week 1").click();
   const card = page.getByRole("group", { name: "Change versus baseline" });
   await expect(card).toContainText("of 25 orders · Week 1");
-  await expect(card).toContainText("of 4 (25 %");
+  await expect(card).toContainText("of 4 (50 %");
   await expect(card.getByText(/^Due by cutoff/)).toHaveCSS("display", "block");
   await button(page, "Results").click();
   await button(page, "Freezer").click();

@@ -22,12 +22,19 @@ import {
   isInstantRecord,
   usesRollingPreparation,
 } from "./week-process";
+import { bookShipment } from "./week-shipping";
+import type { PickupWindow } from "./week-logistics";
 import { weekStorage } from "./week-storage";
-import { collectionTime, rollFlow, stagingTime } from "./week-flow";
+import {
+  collectionTime,
+  rollFlow,
+  stagingTime,
+  thawRequest,
+} from "./week-flow";
 import { flowSettingsIssue, slitterDelay } from "./flow-settings";
-import { HANDLING_MINUTES } from "./week-logistics";
+import { resinDeadline, rollDeadline, runningClock } from "./week-outtime";
 import { weekRoutes } from "./week-routes";
-import { WeekCalendar, minutes, SAT22, SUN22 } from "./week-calendar";
+import { WeekCalendar, minutes, SUN22 } from "./week-calendar";
 import { bookingIssues, freezerOpening } from "./week-bookings";
 import {
   WEEK,
@@ -58,9 +65,6 @@ type Demand = {
   length: number;
   width: number;
 };
-
-const until = (m: Material) =>
-  m.outtime === undefined ? Infinity : m.outtime * 60;
 
 function materialDemand(
   order: WeekOrder,
@@ -139,43 +143,6 @@ function materialDemand(
     lot.plannedArea = pairs * rolls * length * width;
   }
   return { index, pairOffset, lot, order, route, pairs, rolls, length, width };
-}
-
-// Work backwards from the first film setup through thawing and the final
-// delivery. This is the earliest request we make for the thawing area.
-// Actual transport still uses the shared vehicles and their opening hours.
-function requestThaw(
-  route: WeekRoute,
-  options: WeekOptions,
-  slots: number,
-  target: number,
-) {
-  const b = route.upper;
-  const vehicles = options.dynamicLogistics
-    ? Math.min(options.vehicles, options.drivers ?? options.vehicles)
-    : options.vehicles;
-  const waves = Math.ceil(slots / (options.vehicleSlots * vehicles));
-  const travel =
-    waves * minutes(b.outboundMinutes) +
-    (options.dynamicLogistics
-      ? waves * 4 * HANDLING_MINUTES + (waves - 1) * minutes(b.feed)
-      : 0) +
-    (waves - 1) * minutes(options.returnMinutes);
-  let arrival =
-    target -
-    minutes(b.feed) -
-    minutes((b.material.thaw + b.material.warm) * 60);
-  if (!options.logistics24)
-    for (
-      let week = Math.floor(arrival / WEEK) * WEEK;
-      week >= 0;
-      week -= WEEK
-    ) {
-      if (arrival <= week + SAT22) continue;
-      if (arrival - travel >= week + SUN22) break;
-      arrival -= Math.min(arrival, week + SUN22) - (week + SAT22);
-    }
-  return Math.max(0, arrival - travel);
 }
 
 // Deterministic event calendar. Full-lot reservations avoid circular waits
@@ -304,8 +271,6 @@ export function simulatePeriod(
   );
   const storage = weekStorage(calendar);
   const { free, occupy, release } = storage;
-  const buffered =
-    options.rollBuffers || !!options.pickupHours || options.dynamicLogistics;
   // A roll is in the slitter queue from release until cutting finishes,
   // even when it is on a truck, thawing or stopped on the machine.
   const inputs = new Map(
@@ -560,7 +525,14 @@ export function simulatePeriod(
     // resin immediately, so only defer thawing when every run has a target.
     const thawAt =
       !isSale(r) && films.length === pairs * 2
-        ? requestThaw(r, options, n, Math.min(...films.map(([, at]) => at)))
+        ? thawRequest(
+            Math.min(...films.map(([, at]) => at)),
+            b.outboundMinutes,
+            r.upper.feed,
+            b.material,
+            n,
+            options,
+          )
         : 0;
     let released = 0,
       draws = 0,
@@ -571,7 +543,13 @@ export function simulatePeriod(
         if (lot.status === "open") call();
       });
     }
-    function failAt(at: number, reason: string, asset: Asset, held = false) {
+    function failAt(
+      at: number,
+      reason: string,
+      asset: Asset,
+      held = false,
+      itemId?: string,
+    ) {
       if (lot.status !== "open") return;
       lot.status = held ? "blocked" : "expired";
       lot.end = at;
@@ -588,8 +566,11 @@ export function simulatePeriod(
         calendar.held.delete(mixer.id);
         lot.mixerFree = at;
       }
-      asset = storage.cancel(lot) ?? asset;
-      if (!held) log(lot, asset.id, "loss", reason, at, at + 1);
+      asset = storage.cancel(lot, itemId) ?? asset;
+      if (!held) {
+        lot.expiredItemId = itemId;
+        log(lot, asset.id, "loss", reason, at, at + 1, { itemId });
+      }
       // A held roll can interrupt a standard per-order sample from the
       // same batch. Let the next eligible batch provide the missing sample.
       for (const key of sharedTests) {
@@ -620,24 +601,14 @@ export function simulatePeriod(
       );
     }
 
-    const limit = until(b.material);
     function checkAge() {
       if (
         lot.status !== "open" ||
         lot.batchEnd === undefined ||
-        (buffered && !isSale(r) && filmOutputs === pairs * 2)
+        (!isSale(r) && filmOutputs === pairs * 2)
       )
         return;
-      // While frozen a unit has no running expiry timer. Re-evaluate the
-      // remaining budget on every departure. A shared lot uses the shortest.
-      let at = Infinity;
-      for (const u of lot.units) {
-        if (u.frozen !== undefined && u.exit === undefined) continue;
-        at = Math.min(
-          at,
-          lot.batchEnd + limit + ((u.exit ?? 0) - (u.frozen ?? 0)),
-        );
-      }
+      const { at, unitId } = resinDeadline(lot, b.material);
       if (!Number.isFinite(at)) return;
       if (at <= now()) {
         failAt(
@@ -648,6 +619,8 @@ export function simulatePeriod(
             : lot.ready === undefined || isSale(r)
               ? destination
               : r.upper.film,
+          false,
+          unitId,
         );
         return;
       }
@@ -819,39 +792,10 @@ export function simulatePeriod(
         assetId: asset.id,
         at: now(),
         area,
-        expires: Math.min(lot.expires ?? Infinity, now() + until(material)),
+        expires: rollDeadline(lot, material, parents, now()),
       };
-      if (buffered) {
-        // Each daughter keeps the tightest remaining budget of its inputs.
-        // Resin is no longer an active stock clock after the last draw.
-        const sources = lot.items.filter((p) => parents.includes(p.id));
-        if (sources.length) {
-          row.expires = Math.min(
-            now() + until(material),
-            ...sources.map((p) => p.expires),
-          );
-          for (const p of sources) p.consumed = now();
-        }
-      }
       lot.items.push(row);
-      if (buffered) {
-        expire(row);
-        return row;
-      }
-      if (row.expires < (lot.expires ?? Infinity))
-        calendar.at(
-          row.expires,
-          () => {
-            if (
-              row.release === undefined ||
-              (row.kind === "slit"
-                ? stages?.has("shipping")
-                : !lot.items.some((x) => x.parents.includes(row.id)))
-            )
-              failAt(now(), "Outtime · " + id, asset);
-          },
-          true,
-        );
+      expire(row);
       return row;
     }
     function expire(row: WeekItem) {
@@ -860,14 +804,9 @@ export function simulatePeriod(
       calendar.at(
         Math.max(now(), deadline),
         () => {
-          if (
-            row.consumed !== undefined ||
-            deadline !== row.expires ||
-            (row.frozen !== undefined && row.exit === undefined)
-          )
-            return;
+          if (!runningClock(row, deadline)) return;
           const asset = site.assets.find((a) => a.id === row.assetId) ?? mixer;
-          failAt(now(), "Outtime · " + row.id, asset);
+          failAt(now(), "Outtime · " + row.id, asset, false, row.id);
         },
         true,
       );
@@ -921,54 +860,49 @@ export function simulatePeriod(
           const coldUnits = finished.filter(
             (row) => row.frozen !== undefined,
           ).length;
-          const stageAt = stagingTime(
-            now(),
-            order.due,
-            dispatchMove,
-            [coldUnits, finished.length - coldUnits],
-            options,
-            "rolls",
-          );
           lot.reason = "Finished goods · Awaiting dispatch";
-          // Book the full lot before moving the first load. This prevents
-          // several partial lots from permanently occupying the shipping dock.
-          after(stageAt - now(), () =>
-            occupy(
+          bookShipment(
+            calendar,
+            storage,
+            {
               lot,
-              dispatch,
-              () => {
-                let staged = 0;
-                const size = options.dynamicLogistics
-                  ? options.vehicleSlots
-                  : 1;
-                for (const cold of [true, false]) {
-                  const group = finished.filter(
-                    (row) => (row.frozen !== undefined) === cold,
+              dock: dispatch,
+              due: order.due,
+              travel: dispatchMove,
+              cold: coldUnits,
+              warm: finished.length - coldUnits,
+              item: finished[0],
+            },
+            (window) => {
+              let staged = 0;
+              const size = options.dynamicLogistics ? options.vehicleSlots : 1;
+              for (const cold of [true, false]) {
+                const group = finished.filter(
+                  (row) => (row.frozen !== undefined) === cold,
+                );
+                for (let i = 0; i < group.length; i += size) {
+                  const rows = group.slice(i, i + size);
+                  flow.move(
+                    cold ? freezer : route.slitter,
+                    dispatch,
+                    rows[0],
+                    dispatchMove,
+                    () => {
+                      for (const row of rows) row.available = now();
+                      staged += rows.length;
+                      if (staged === finished.length)
+                        handover(dispatch, complete);
+                    },
+                    () => {
+                      if (cold) for (const row of rows) flow.take(row);
+                    },
+                    rows.length,
+                    rows,
+                    window,
                   );
-                  for (let i = 0; i < group.length; i += size) {
-                    const rows = group.slice(i, i + size);
-                    flow.move(
-                      cold ? freezer : route.slitter,
-                      dispatch,
-                      rows[0],
-                      dispatchMove,
-                      () => {
-                        for (const row of rows) row.available = now();
-                        staged += rows.length;
-                        if (staged === finished.length)
-                          handover(dispatch, complete);
-                      },
-                      () => {
-                        if (cold) for (const row of rows) flow.take(row);
-                      },
-                      rows.length,
-                    );
-                  }
                 }
-              },
-              finished[0],
-              finished.length,
-            ),
+              }
+            },
           );
         });
       };
@@ -1321,23 +1255,25 @@ export function simulatePeriod(
       );
       if (isSale(r)) {
         lot.reason = "Released · Shipping awaits pickup";
-        const request = stagingTime(
-          now(),
-          order.due,
-          b.outboundMinutes,
-          [n],
-          options,
-          "pallets",
+        bookShipment(
+          calendar,
+          storage,
+          {
+            lot,
+            dock: destination,
+            due: order.due,
+            travel: b.outboundMinutes,
+            cold: n,
+            warm: 0,
+          },
+          (window) => transfer(false, window),
         );
-        const send = () => occupy(lot, destination, () => transfer(false));
-        if (request <= now()) send();
-        else after(request - now(), send);
       } else {
         lot.reason = "Film orders ready";
         for (let i = 1; i <= pairs; i++) makePair(r, i);
       }
     }
-    function transfer(inbound: boolean) {
+    function transfer(inbound: boolean, window?: PickupWindow) {
       const from = inbound ? b.outbound : freezer;
       const to = inbound ? freezer : destination;
       const per = Math.min(
@@ -1426,6 +1362,8 @@ export function simulatePeriod(
             from: from.id,
             to: to.id,
             units: group.length,
+            resin: inbound,
+            window,
             depart: () => {
               // A weekend shutdown can split the event log for a single trip.
               if (!options.dynamicLogistics)

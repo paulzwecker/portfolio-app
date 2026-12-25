@@ -1,3 +1,4 @@
+import { ExpiryTrace } from "./outtime-review";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChartGantt, MapPin } from "lucide-react";
 import { clock, duration } from "./batch-engine";
@@ -5,6 +6,7 @@ import { qty } from "./packaging";
 import { WeekMap } from "./week-map";
 import { WEEK, type WeekEvent, type WeekLot } from "./week-model";
 import {
+  cargoLabel,
   delay,
   deliveryEvidence,
   focusedEvent,
@@ -18,6 +20,7 @@ import "./dispatch-review.css";
 const categories = {
   work: "Work",
   wait: "Wait",
+  expiry: "Outtime",
   stop: "Defect cut",
   storage: "Storage",
   lab: "Lab",
@@ -35,6 +38,7 @@ type DispatchFocus = ReplayFocus & {
 };
 export function streamCategory(e: WeekEvent): Category {
   if (e.stopIndex !== undefined) return "stop";
+  if (e.kind === "loss") return "expiry";
   if (delay(e)) return "wait";
   if (e.signal || e.label.startsWith("Notification ·")) return "signal";
   if (e.kind === "thaw" || e.kind === "storage") return "storage";
@@ -102,6 +106,7 @@ export function LotStream({
         lot,
         next,
         next === event ? at : Math.max(from, next.start),
+        initialFocus?.itemId,
       ),
       streamLane,
     });
@@ -185,7 +190,7 @@ export function LotStream({
           {list.map((e, i) => (
             <option key={i} value={i}>
               {clock(e.start)} · {e.label} · {place(e.assetId)}
-              {e.itemId && " · " + e.itemId}
+              {e.itemId && e.kind !== "loss" && " · " + cargoLabel(e)}
             </option>
           ))}
         </select>
@@ -204,14 +209,19 @@ export function LotStream({
             {marker}
           </strong>
           <small>
-            {clock(event.start)} – {clock(event.end)} ·{" "}
-            {duration(event.end - event.start)}
+            {event.kind === "loss"
+              ? "Expired " + clock(event.start)
+              : clock(event.start) +
+                " – " +
+                clock(event.end) +
+                " · " +
+                duration(event.end - event.start)}
             {event.start < from && " · Carried in"}
             {event.end > from + WEEK && " · Continues"}
           </small>
           <small>
             {[
-              event.itemId,
+              event.kind === "loss" ? undefined : cargoLabel(event),
               event.resource,
               event.driverId ?? event.crew?.join(", "),
               event.processOwner,
@@ -229,7 +239,10 @@ export function LotStream({
           {schedule && (
             <button
               onClick={() =>
-                schedule({ ...replayPoint(lot, event, at), streamLane: active })
+                schedule({
+                  ...replayPoint(lot, event, at, initialFocus?.itemId),
+                  streamLane: active,
+                })
               }
             >
               <ChartGantt size={15} /> Machine plan
@@ -237,6 +250,7 @@ export function LotStream({
           )}
         </div>
       </div>
+      {event.kind === "loss" && <ExpiryTrace lot={lot} events={events} />}
       <small>
         Select a row to filter events. Select it again to see all. Activities
         can overlap.
@@ -475,7 +489,13 @@ function DispatchWeek({
               onFocus(point);
             }}
             map={(event, minute, streamLane) => {
-              onFocus({ ...replayPoint(lot, event, minute), streamLane }, true);
+              onFocus(
+                {
+                  ...replayPoint(lot, event, minute, initialFocus?.itemId),
+                  streamLane,
+                },
+                true,
+              );
               replay({ event, minute });
               requestAnimationFrame(() =>
                 mapContainer.current?.scrollIntoView({ block: "start" }),
@@ -503,7 +523,7 @@ function DispatchWeek({
                       : Math.max(from, event.start);
                   onFocus(
                     {
-                      ...replayPoint(lot, event, at),
+                      ...replayPoint(lot, event, at, initialFocus?.itemId),
                       streamLane: initialFocus?.streamLane,
                       mapMinute: minute,
                     },

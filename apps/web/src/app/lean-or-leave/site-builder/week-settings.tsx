@@ -12,6 +12,8 @@ import { WEEK, type WeekOptions } from "./week-model";
 import {
   acceptsOutage,
   defaultDefectMinutes,
+  defaultMaxQueueHours,
+  defaultDispatchLeadMinutes,
   defaultPickupEarlyHours,
   defaultPickupHour,
   maxPickupEarlyHours,
@@ -351,6 +353,56 @@ function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
             first pickup. They drive empty to the next pickup if the location
             changes. Loading and unloading take {HANDLING_MINUTES} minutes each.
           </p>
+          <label className="wsetting-toggle">
+            Combine compatible rolls
+            <input
+              type="checkbox"
+              checked={!!o.combineRolls}
+              onChange={(e) => set({ combineRolls: e.target.checked })}
+            />
+          </label>
+          <p>
+            Share a trip when rolls from one lot are ready for the same route.
+            Vehicles leave without waiting for more rolls.
+          </p>
+          <label className="wsetting-toggle">
+            Earliest outtime first
+            <input
+              type="checkbox"
+              checked={!!o.prioritizeOuttime}
+              onChange={(e) => set({ prioritizeOuttime: e.target.checked })}
+            />
+          </label>
+          {o.prioritizeOuttime && (
+            <>
+              <Field
+                label="Priority window"
+                integer
+                unit="h"
+                min={1}
+                max={168}
+                value={o.maxQueueHours ?? defaultMaxQueueHours}
+                save={(maxQueueHours) => set({ maxQueueHours })}
+              />
+              <p>
+                Sort by expiry or the end of the window from each request,
+                whichever comes first. This gives older requests priority too.
+                Actual waits can be longer.
+              </p>
+            </>
+          )}
+          <label className="wsetting-toggle">
+            Keep loads cold during shutdown
+            <input
+              type="checkbox"
+              checked={!!o.protectColdPickup}
+              onChange={(e) => set({ protectColdPickup: e.target.checked })}
+            />
+          </label>
+          <p>
+            Leave frozen loads in storage if the trip cannot finish before
+            logistics closes. This can delay the next step.
+          </p>
         </>
       )}
     </>
@@ -440,6 +492,36 @@ function BufferSettings({ options: o, onChange }: Omit<Props, "site">) {
               ? " Pickup is allowed from the due time."
               : " The early window is measured back from the customer deadline."}
           </p>
+          {o.dynamicLogistics && (
+            <>
+              <label className="wsetting-toggle">
+                Rebook missed pickups
+                <input
+                  type="checkbox"
+                  checked={!!o.reschedulePickup}
+                  onChange={(e) => set({ reschedulePickup: e.target.checked })}
+                />
+              </label>
+              {o.reschedulePickup && (
+                <>
+                  <Field
+                    label="Dispatch buffer"
+                    integer
+                    unit="min"
+                    min={0}
+                    max={10080}
+                    value={o.dispatchLeadMinutes ?? defaultDispatchLeadMinutes}
+                    save={(dispatchLeadMinutes) => set({ dispatchLeadMinutes })}
+                  />
+                  <p>
+                    Request a vehicle this much earlier. If no vehicle can start
+                    in time, keep a fully frozen lot cold for the next pickup. A
+                    transfer already underway continues.
+                  </p>
+                </>
+              )}
+            </>
+          )}
         </>
       ) : (
         <p>Zero means immediate handover. Set an interval to plan pickups.</p>

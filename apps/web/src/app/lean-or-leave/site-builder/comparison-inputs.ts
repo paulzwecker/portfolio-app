@@ -3,6 +3,8 @@ import type { WeekStudy } from "./week-study";
 import { clock } from "./batch-engine";
 import {
   defaultDefectMinutes,
+  defaultMaxQueueHours,
+  defaultDispatchLeadMinutes,
   defaultPickupEarlyHours,
   defaultPickupHour,
 } from "./flow-settings";
@@ -39,6 +41,12 @@ const labels: Record<keyof WeekOptions, string> = {
   logistics24: "Logistics 24/7",
   lab24: "Lab 24/7",
   dynamicLogistics: "Shared vehicles and drivers",
+  combineRolls: "Combine compatible rolls",
+  prioritizeOuttime: "Earliest outtime first",
+  maxQueueHours: "Priority window (h)",
+  protectColdPickup: "Keep loads cold during shutdown",
+  reschedulePickup: "Rebook missed pickups",
+  dispatchLeadMinutes: "Dispatch buffer (min)",
   receiptDelayHours: "Inbound delay (h)",
   drivers: "Drivers",
   vehicles: "Vehicles",
@@ -69,6 +77,20 @@ const labels: Record<keyof WeekOptions, string> = {
 
 function optionValue(o: WeekOptions, key: keyof WeekOptions) {
   switch (key) {
+    case "combineRolls":
+    case "prioritizeOuttime":
+    case "protectColdPickup":
+      return !!o.dynamicLogistics && !!o[key];
+    case "maxQueueHours":
+      return o.dynamicLogistics && o.prioritizeOuttime
+        ? (o.maxQueueHours ?? defaultMaxQueueHours)
+        : undefined;
+    case "reschedulePickup":
+      return !!o.dynamicLogistics && !!o.pickupHours && !!o.reschedulePickup;
+    case "dispatchLeadMinutes":
+      return o.dynamicLogistics && o.pickupHours && o.reschedulePickup
+        ? (o.dispatchLeadMinutes ?? defaultDispatchLeadMinutes)
+        : undefined;
     case "sampleStaff":
     case "rollBuffers":
     case "dynamicLogistics":

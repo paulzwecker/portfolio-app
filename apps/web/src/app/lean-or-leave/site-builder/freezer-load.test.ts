@@ -16,10 +16,10 @@ describe("Freezer drilldown", () => {
     const stock = (t: number) =>
       storageReport(trial.site, trial.options, run, t)[0];
     const tuesday = stock(WEEK + 1440);
-    expect(tuesday).toMatchObject({ stored: 40, booked: 47, free: 73 });
+    expect(tuesday).toMatchObject({ stored: 46, booked: 51, free: 69 });
     expect(
       [...tuesday.present.values()].flatMap((ids) => [...ids]),
-    ).toHaveLength(40);
+    ).toHaveLength(46);
     const { peak, peakAt } = stockHistory(run, tuesday.asset.id, 2);
     const at = WEEK + peakAt;
     const store = stock(at);
@@ -52,12 +52,12 @@ describe("Freezer drilldown", () => {
     expect(point).toMatchObject({
       lotId: lot.id,
       itemId: id,
-      minute: 2 * WEEK + 944,
+      minute: 2 * WEEK - 305,
     });
     expect(focusedEvent(run.events, point)).toBe(trip);
     const pair = filmMargins(report).get(lot.id)![0];
-    expect(pair.target - pair.release!).toBe(165 * 60 + 8);
-    expect(pair.available! - pair.target).toBe(18 * 60 + 20);
+    expect(pair.target - pair.release!).toBe(164 * 60 + 2);
+    expect(pair.target - pair.available!).toBe(4 * 60 + 3);
     const lower = loadJourney(
       lot,
       lot.id + "-U1",
@@ -65,7 +65,10 @@ describe("Freezer drilldown", () => {
       at,
       store.asset.id,
     );
-    expect(lower.trip?.itemId).toBe(lot.id + "-U1");
-    expect(lower.trip).not.toBe(trip);
+    expect(lower.point?.itemId).toBe(lot.id + "-U1");
+    expect(lower.trip).toBe(trip);
+    expect(lower.trip?.itemIds).toContain(lot.id + "-U1");
+    expect(focusedEvent(run.events, lower.point)).toBe(trip);
+    expect(lot.status).toBe("complete");
   });
 });

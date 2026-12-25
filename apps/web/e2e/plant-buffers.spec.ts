@@ -9,7 +9,7 @@ test("follow actual stock, repeat the campaign and return to the frozen plan", a
   await button("Load example schedule").click();
   const stock = page.getByRole("region", { name: "Physical freezer stock" });
   await expect(stock).toBeVisible();
-  await expect(stock).toContainText("Peak 25 slots");
+  await expect(stock).toContainText("Peak 112 slots");
   await expect(page.getByLabel("Visible week")).toHaveValue("2");
   await stock.getByRole("button", { name: /^Peak / }).click();
   await expect(stock).toContainText("Physical stock · 120 slots");

@@ -143,22 +143,29 @@ export function weekStorage(calendar: WeekCalendar) {
   }
   // Withdraw a single request only while it is still queued. A load that
   // already has space booked must finish its journey before being shipped.
-  function withdraw(lot: WeekLot, asset: Asset, item: WeekItem) {
+  function withdraw(lot: WeekLot, asset: Asset, item?: WeekItem) {
     const index = pending.findIndex(
       ({ need }) =>
         need.lot === lot && need.asset === asset && need.item === item,
     );
     if (index < 0) return false;
     wait(pending.splice(index, 1)[0].need);
+    // A withdrawn FIFO head may have blocked a smaller load that fits now.
+    if (calendar.now < end) assign();
     return true;
   }
-  function cancel(lot: WeekLot) {
+  function cancel(lot: WeekLot, itemId?: string) {
     let at: Asset | undefined;
     for (let i = pending.length - 1; i >= 0; i--) {
       if (pending[i].need.lot !== lot) continue;
       const { need } = pending.splice(i, 1)[0];
       wait(need);
-      at = need.asset;
+      if (
+        !itemId ||
+        need.item?.id === itemId ||
+        (!need.item && lot.units.some((u) => u.id === itemId))
+      )
+        at = need.asset;
     }
     for (let i = held.length - 1; i >= 0; i--) {
       if (held[i].lot === lot) finish(held.splice(i, 1)[0]);

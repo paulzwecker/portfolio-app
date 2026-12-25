@@ -1,3 +1,4 @@
+import { carries } from "./week-cargo";
 import { usesRollingPreparation } from "./week-process";
 import { inTolerance } from "./commitment";
 import { simulateWeek } from "./week-engine";
@@ -94,7 +95,7 @@ export function reviewOrders(
 }
 
 export const delay = (e: WeekEvent) =>
-  ["wait", "closed", "staff", "blocked", "loss"].includes(e.kind);
+  ["wait", "closed", "staff", "blocked"].includes(e.kind);
 
 // Only follow a real handoff. A concurrent task at the same plant or an
 // unrelated task ending at that instant is not evidence of a dependency.
@@ -112,7 +113,8 @@ export function precedingUse(wait: WeekEvent, events: WeekEvent[], site: Site) {
       (e.assetId === wait.assetId ||
         (wait.service === "logistics" &&
           (e.to === wait.assetId || e.from === wait.assetId))) &&
-      e.itemId === wait.itemId &&
+      (wait.itemId ? carries(e, wait.itemId) : !e.itemId) &&
+      e.kind !== "loss" &&
       e.processStage === wait.processStage &&
       e.blockId === wait.blockId &&
       (wait.service !== "logistics" || (e.kind === "move" && !!e.resource)) &&
@@ -167,6 +169,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   const held = visits.find((v) => v.released === false);
   const output =
     byId.get(outputId ?? "") ??
+    byId.get(lot.expiredItemId ?? "") ??
     byId.get(held?.itemId ?? "") ??
     lot.items.reduce<(typeof lot.items)[number] | undefined>(
       (last, item) =>
@@ -239,7 +242,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
     const made = new Set(lot.items.flatMap((i) => [i.id, i.workId]));
     const pending = new Map<string, WeekEvent[]>();
     for (const e of events) {
-      if (!e.itemId || made.has(e.itemId)) continue;
+      if (e.kind === "loss" || !e.itemId || made.has(e.itemId)) continue;
       if (!pending.has(e.itemId)) pending.set(e.itemId, []);
       pending.get(e.itemId)!.push(e);
     }
@@ -261,7 +264,9 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       (v) => v.itemId === id && v.released === false,
     );
     const matching = events.filter(
-      (e) => e.itemId === id || (!!item.workId && e.itemId === item.workId),
+      (e) =>
+        e.kind !== "loss" &&
+        (carries(e, id) || (!!item.workId && carries(e, item.workId))),
     );
     add(
       {
@@ -441,6 +446,10 @@ export function shiftLog(
   return { rows, minutes, roster, parallel };
 }
 
+export function cargoLabel(event: WeekEvent) {
+  return event.itemIds?.join(", ") ?? event.itemId;
+}
+
 export type ReplayFocus = {
   lotId: string;
   orderId: string;
@@ -456,13 +465,17 @@ export function replayPoint(
   lot: WeekLot,
   event: WeekEvent,
   minute = event.start,
+  selectedItem?: string,
 ): ReplayFocus {
   return {
     lotId: lot.id,
     orderId: lot.orderId,
     minute,
     assetId: event.assetId,
-    itemId: event.itemId,
+    itemId:
+      selectedItem && carries(event, selectedItem)
+        ? selectedItem
+        : event.itemId,
     phase: event.transportPhase,
     resource: event.resource,
     label: event.label,
@@ -477,7 +490,7 @@ export function focusedEvent(events: WeekEvent[], point?: ReplayFocus) {
     (e) =>
       e.lotId === point.lotId &&
       e.assetId === point.assetId &&
-      e.itemId === point.itemId &&
+      (point.itemId ? carries(e, point.itemId) : !e.itemId) &&
       e.transportPhase === point.phase &&
       (!point.resource || e.resource === point.resource) &&
       (!point.label || point.label === e.label) &&

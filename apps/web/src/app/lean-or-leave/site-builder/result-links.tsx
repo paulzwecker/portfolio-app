@@ -18,10 +18,12 @@ import {
   type WeekResult,
   type WeekEvent,
 } from "./week-model";
+import { OuttimeReview } from "./outtime-review";
 import "./result-links.css";
 
 type Props = {
   restoredLot?: string;
+  restoredExpiry?: string;
   run: WeekResult;
   site: Site;
   plans: WeekPlan[];
@@ -29,7 +31,12 @@ type Props = {
   week: number;
   stock: () => void;
   review: () => void;
-  inspect: (lot: WeekLot, event: WeekEvent | undefined, at: number) => void;
+  inspect: (
+    lot: WeekLot,
+    event: WeekEvent | undefined,
+    at: number,
+    expiry?: boolean,
+  ) => void;
 };
 
 // Match the order calendar and the existing review. A multi-lot order
@@ -75,6 +82,7 @@ export function dailyPeaks(history: {
 }
 
 export function ResultLinks({
+  restoredExpiry,
   restoredLot,
   run,
   site,
@@ -117,6 +125,12 @@ export function ResultLinks({
   const peakDay = Math.floor((history?.peakAt ?? 0) / 1440);
   return (
     <section className="ft-follow" aria-label="Investigate results">
+      <OuttimeReview
+        lots={run.lots}
+        activity={activity}
+        restore={restoredExpiry}
+        inspect={(lot, event, at) => inspect(lot, event, at, true)}
+      />
       <div className="ft-delivery">
         <header>
           <h3>

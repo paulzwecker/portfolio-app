@@ -882,7 +882,8 @@ export function WeekMap({
                 </b>
                 <span>
                   {lot?.product ?? "Rework from roll stock"}{" "}
-                  {selected.itemId && " · " + selected.itemId}
+                  {selected.itemId &&
+                    " · " + (selected.itemIds?.join(", ") ?? selected.itemId)}
                 </span>
                 <span>
                   {clock(selected.start)} – {clock(selected.end)} ·{" "}

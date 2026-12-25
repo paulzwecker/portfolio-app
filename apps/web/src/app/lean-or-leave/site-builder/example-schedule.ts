@@ -15,6 +15,12 @@ export function exampleSchedule(site: Site, options: WeekOptions): WeekStudy {
       ...options,
       rollBuffers: true,
       dynamicLogistics: true,
+      // Explicitly opt the sample into the dispatch policies. Existing
+      // studies omit them and retain the original vehicle queue.
+      combineRolls: options.combineRolls ?? true,
+      prioritizeOuttime: options.prioritizeOuttime ?? true,
+      protectColdPickup: options.protectColdPickup ?? true,
+      reschedulePickup: options.reschedulePickup ?? true,
       drivers: options.drivers ?? options.vehicles,
       slitterStops: options.slitterStops ?? 3,
       pickupHours: options.pickupHours ?? 24,

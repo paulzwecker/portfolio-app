@@ -1,5 +1,5 @@
 import { SAT22, SUN22, minutes, type WeekCalendar } from "./week-calendar";
-import { HANDLING_MINUTES } from "./week-logistics";
+import { HANDLING_MINUTES, type PickupWindow } from "./week-logistics";
 import { defaultPickupEarlyHours, defaultPickupHour } from "./flow-settings";
 import type { Asset, Material } from "./model";
 import {
@@ -54,15 +54,55 @@ export function latestTransfer(
   }
   return arrival - work;
 }
-export function stagingTime(
+// Plan both legs separately. Thawing is continuous, but the journey from
+// the thawing area to the machine needs its own staffed driving window.
+// An empty approach is an allowance only. The fleet still determines the
+// actual departure, pickup and arrival of each load.
+export function thawRequest(
+  target: number,
+  withdrawal: number,
+  feed: number,
+  material: Material,
+  slots: number,
+  options: WeekOptions,
+) {
+  const dynamic = options.dynamicLogistics;
+  const fleet = dynamic
+    ? Math.min(options.vehicles, options.drivers ?? options.vehicles)
+    : options.vehicles;
+  const waves = Math.ceil(slots / (options.vehicleSlots * fleet));
+  const approach = minutes(options.returnMinutes);
+  const journey = (travel: number) =>
+    waves *
+      (minutes(travel) + (dynamic ? 2 * HANDLING_MINUTES + approach : 0)) +
+    (dynamic ? 0 : (waves - 1) * approach);
+  const stage = latestTransfer(
+    target,
+    dynamic ? journey(feed) : minutes(feed),
+    options,
+  );
+  return Math.max(
+    0,
+    latestTransfer(
+      stage - minutes((material.thaw + material.warm) * 60),
+      journey(withdrawal),
+      options,
+    ),
+  );
+}
+
+export function dispatchWindow(
   ready: number,
   due: number,
   travel: number,
   loadsByOrigin: number[],
   options: WeekOptions,
   mode: "pallets" | "rolls",
+  earliestSlot = 0,
+  lead = 0,
 ) {
-  if (!options.pickupHours) return ready;
+  if (!options.pickupHours)
+    return { request: ready, latest: ready, slot: ready };
   const fleet = options.dynamicLogistics
     ? Math.min(options.vehicles, options.drivers ?? options.vehicles)
     : options.vehicles;
@@ -85,15 +125,24 @@ export function stagingTime(
       (minutes(travel) +
         (options.dynamicLogistics ? 2 * HANDLING_MINUTES : 0)) +
     (waves - 1) * approach;
-  const slot = collectionTime(ready + work, due, options);
-  return Math.max(
+  const slot = collectionTime(
+    Math.max(earliestSlot, ready + work),
+    due,
+    options,
+  );
+  const latest = latestTransfer(slot, work, options);
+  const request = Math.max(
     ready,
     latestTransfer(
       slot,
-      work + (options.dynamicLogistics ? approach : 0),
+      work + (options.dynamicLogistics ? approach : 0) + lead,
       options,
     ),
   );
+  return { request, latest, slot };
+}
+export function stagingTime(...args: Parameters<typeof dispatchWindow>) {
+  return dispatchWindow(...args).request;
 }
 type Call = () => void;
 export function rollFlow(
@@ -114,6 +163,8 @@ export function rollFlow(
     done: Call,
     depart: Call = () => {},
     units = 1,
+    rolls = row ? [row] : undefined,
+    window?: PickupWindow,
   ) {
     const label = (row?.id ?? lot.id) + " → " + to.name;
     const loads = options.dynamicLogistics
@@ -140,6 +191,12 @@ export function rollFlow(
             from: from.id,
             to: to.id,
             units: load,
+            window,
+            rolls: rolls?.slice(
+              i * options.vehicleSlots,
+              i * options.vehicleSlots + load,
+            ),
+            resin: row ? undefined : true,
             depart: () => {
               if (++sent === loads) depart();
             },
@@ -207,13 +264,7 @@ export function rollFlow(
     }
     const warm = minutes((material.thaw + material.warm) * 60);
     freeze(from, row, travel, () => {
-      const leg =
-        minutes(travel) + (options.dynamicLogistics ? 2 * HANDLING_MINUTES : 0);
-      const request = latestTransfer(
-        latestTransfer(target, leg, options) - warm,
-        leg,
-        options,
-      );
+      const request = thawRequest(target, travel, travel, material, 1, options);
       after(Math.max(options.coldMinutes, request - calendar.now), () => {
         storage.occupy(
           lot,

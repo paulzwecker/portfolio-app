@@ -133,6 +133,12 @@ export type WeekPlan = {
 };
 export type WeekOptions = {
   dynamicLogistics?: boolean;
+  combineRolls?: boolean;
+  prioritizeOuttime?: boolean;
+  maxQueueHours?: number;
+  protectColdPickup?: boolean;
+  reschedulePickup?: boolean;
+  dispatchLeadMinutes?: number;
   receiptDelayHours?: number;
   drivers?: number;
   rollBuffers?: boolean;
@@ -177,6 +183,7 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  itemIds?: string[];
   signal?: boolean;
   transportPhase?: "empty" | "pickup" | "loaded" | "dropoff";
   driverId?: string;
@@ -242,6 +249,7 @@ export type WeekProcessRun = {
   sharedWith?: string;
 };
 export type WeekLot = {
+  expiredItemId?: string;
   lastDraw?: number;
   shipReady?: number;
   pickupAt?: number;

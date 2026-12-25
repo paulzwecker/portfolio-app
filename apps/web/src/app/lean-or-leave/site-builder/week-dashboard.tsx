@@ -19,6 +19,7 @@ import {
   type Period,
   type Snapshot,
 } from "./planning-session";
+import { LotBalance } from "./outtime-review";
 import { ResultLinks } from "./result-links";
 import { Procurement } from "./procurement";
 import {
@@ -122,8 +123,6 @@ const equivalent = (a: WeekOptions, b: WeekOptions) =>
   );
 const signed = (v: number) => (v > 0 ? "+" : "") + qty(v);
 const area = (n: number) => qty(n) + " m²";
-const measure = (run: WeekResult) =>
-  run.lots.filter((l) => l.status === "complete").length;
 const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 
 export function WeekDashboard({
@@ -1226,7 +1225,7 @@ function ScheduledWeek({
       .filter((p) => !p.sharedWith)
       .map((process) => ({ lot, process })),
   );
-  const expired = custom.lots.filter((l) => l.status === "expired").length;
+  const [expiryLot, returnExpiry] = useState<string>();
   const held = processes.filter((p) => p.process.released === false);
   const released = processes.filter((p) => p.process.released);
   const effort = processes.reduce(
@@ -1485,21 +1484,7 @@ function ScheduledWeek({
                   )}
                 </small>
               </div>
-              <div>
-                <span>Completed lots</span>
-                <strong>
-                  {measure(custom)} / {custom.lots.length}
-                </strong>
-                <small>
-                  {deliveriesOnly
-                    ? custom.lots.filter((l) => l.status === "open").length +
-                      " open"
-                    : custom.lots.length === measure(custom)
-                      ? "All lots complete"
-                      : custom.lots.length - measure(custom) + " incomplete"}
-                  {expired > 0 && " · " + expired + " expired"}
-                </small>
-              </div>
+              <LotBalance lots={custom.lots} />
             </div>
           )}
           {!!processes.length && tab === 6 && (
@@ -1592,7 +1577,11 @@ function ScheduledWeek({
               run={custom}
               site={site}
               plans={[plan]}
-              inspect={(lot, event, at) => {
+              restoredExpiry={
+                expiryLot === focus?.lotId ? expiryLot : undefined
+              }
+              inspect={(lot, event, at, expiry) => {
+                returnExpiry(expiry ? lot.id : undefined);
                 onResultLot(1);
                 inspect(lot.id, at, event);
               }}
@@ -1763,6 +1752,7 @@ function ScheduledWeek({
                         minute >= focus.start && minute < focus.end
                           ? minute
                           : focus.start,
+                        initialFocus?.itemId,
                       )
                     : undefined
                 }

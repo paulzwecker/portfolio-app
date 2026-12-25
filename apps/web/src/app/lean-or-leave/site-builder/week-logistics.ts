@@ -1,13 +1,107 @@
-import type { WeekCalendar } from "./week-calendar";
-import type { WeekEvent, WeekLot } from "./week-model";
+import { defaultMaxQueueHours } from "./flow-settings";
+import type { QueuedService, WeekCalendar } from "./week-calendar";
+import type { WeekEvent, WeekItem, WeekLot } from "./week-model";
 
 export const HANDLING_MINUTES = 2;
 
 type Call = () => void;
-export type Load = { from: string; to: string; units: number; depart: Call };
+// Shared by the vehicles of a single, fully refrigerated consignment.
+// Once the first vehicle is assigned, no part of the transfer can be undone.
+export type PickupWindow = {
+  latest: number;
+  started: boolean;
+  cancelled: boolean;
+};
+export type Load = {
+  window?: PickupWindow;
+  from: string;
+  to: string;
+  units: number;
+  depart: Call;
+  rolls?: WeekItem[];
+  // true: warm resin to storage or film, false: cold resin leaving storage.
+  resin?: boolean;
+};
+export type Transport = { load: Load; minutes: number; done: Call };
+const cold = (row: WeekItem) =>
+  row.frozen !== undefined && row.exit === undefined;
+
+// Source conditions remain fixed until departure. Ignore any pre-freeze
+// deadline until the clock resumes on withdrawal.
+function runningDeadline(lot: WeekLot, load: Load) {
+  let at = load.resin ? (lot.expires ?? Infinity) : Infinity;
+  for (const row of load.rolls ?? [])
+    if (!cold(row) && row.consumed === undefined)
+      at = Math.min(at, row.expires);
+  return at;
+}
+
+// Combine only independently released units of the same lot already waiting
+// for this leg. Never hold a truck to fill a missing place.
+function collect(
+  queue: QueuedService[],
+  index: number,
+  slots: number,
+  now: number,
+  first: Transport,
+) {
+  const { load } = first;
+  const eligible = (cargo: Load): cargo is Load & { rolls: WeekItem[] } =>
+    cargo.units > 0 &&
+    cargo.rolls?.length === cargo.units &&
+    cargo.rolls.every(
+      (r) =>
+        r.release !== undefined && r.release <= now && r.consumed === undefined,
+    );
+  if (!eligible(load) || load.units >= slots) return first;
+  const batch = [first];
+  const rows = [...load.rolls];
+  for (let j = index + 1; j < queue.length && rows.length < slots; j++) {
+    const candidate = queue[j];
+    const next = candidate.transport;
+    if (
+      !next ||
+      candidate.lot !== queue[index].lot ||
+      next.minutes !== first.minutes
+    )
+      continue;
+    const cargo = next.load;
+    if (
+      cargo.window !== load.window ||
+      cargo.window?.cancelled ||
+      cargo.from !== load.from ||
+      cargo.to !== load.to ||
+      cargo.units + rows.length > slots ||
+      !eligible(cargo) ||
+      cold(cargo.rolls[0]) !== cold(rows[0])
+    )
+      continue;
+    queue.splice(j--, 1);
+    candidate.stop();
+    rows.push(...cargo.rolls);
+    batch.push(next);
+  }
+  if (batch.length === 1) return first;
+  return {
+    load: {
+      ...load,
+      rolls: rows,
+      units: rows.length,
+      depart: () => batch.forEach((b) => b.load.depart()),
+    },
+    done: () => batch.forEach((b) => b.done()),
+  };
+}
+
 type Vehicle = { id: string; at?: string; busy: boolean };
 type Driver = { id: string; busy: boolean };
 type Phase = NonNullable<WeekEvent["transportPhase"]>;
+
+function approachMinutes(vehicle: Vehicle, from: string, duration: number) {
+  return vehicle.at !== undefined && vehicle.at !== from
+    ? Math.ceil(duration)
+    : 0;
+}
 
 // A driver slot represents one staffed position while logistics is open.
 // Positions belong to this pool only, not to the production roster.
@@ -52,7 +146,12 @@ export class WeekLogistics {
         reason,
         since,
         lot.end ?? cal.now,
-        { itemId, service: "logistics" },
+        {
+          itemId,
+          ...(load.rolls &&
+            load.rolls.length > 1 && { itemIds: load.rolls.map((r) => r.id) }),
+          service: "logistics",
+        },
       );
     };
     const wait = (next: string) => {
@@ -63,7 +162,7 @@ export class WeekLogistics {
       }
       return false;
     };
-    const tryStart = () => {
+    const tryStart = (queue: QueuedService[], index: number) => {
       if (!cal.options.logistics24 && cal.weekend(cal.now))
         return wait("Logistics during weekend shutdown");
       // A new vehicle starts at its first pickup. Prefer a truck already
@@ -75,12 +174,58 @@ export class WeekLogistics {
       if (!vehicle) return wait("Vehicle busy");
       const driver = this.drivers.find((d) => !d.busy);
       if (!driver) return wait("Driver busy");
+      const { options, now } = cal;
+      const window = load.window;
+      if (
+        window &&
+        !window.started &&
+        now + approachMinutes(vehicle, load.from, options.returnMinutes) >
+          window.latest
+      )
+        return wait("Pickup window · Approach too long");
+      if (
+        options.protectColdPickup &&
+        !options.logistics24 &&
+        (load.resin === false || load.rolls?.some(cold))
+      ) {
+        const approach = approachMinutes(
+          vehicle,
+          load.from,
+          options.returnMinutes,
+        );
+        const work = minutes + 2 * HANDLING_MINUTES + approach;
+        if (cal.crossesAvoidableStop(work))
+          return wait("Cold pickup · Waiting for a full driving window");
+      }
       stop();
+      if (window) window.started = true;
       vehicle.busy = driver.busy = true;
-      this.trip(vehicle, driver, lot, load, minutes, label, done, itemId);
+      const trip = options.combineRolls
+        ? collect(queue, index, options.vehicleSlots, now, transport)
+        : transport;
+      this.trip(
+        vehicle,
+        driver,
+        lot,
+        trip.load,
+        minutes,
+        label,
+        trip.done,
+        itemId,
+      );
       return true;
     };
-    return { lot, queued, stop, tryStart };
+    const transport = { load, minutes, done };
+    // Give even a frozen or untimed load a finite queue deadline. It
+    // can still wait for a vehicle, but newer work cannot starve it.
+    const deadline = cal.options.prioritizeOuttime
+      ? Math.min(
+          runningDeadline(lot, load),
+          load.window?.latest ?? Infinity,
+          queued + 60 * (cal.options.maxQueueHours ?? defaultMaxQueueHours),
+        )
+      : Infinity;
+    return { lot, queued, stop, tryStart, transport, deadline };
   }
 
   private trip(
@@ -103,6 +248,8 @@ export class WeekLogistics {
       resource: vehicle.id,
       driverId: driver.id,
       itemId,
+      ...(load.rolls &&
+        load.rolls.length > 1 && { itemIds: load.rolls.map((r) => r.id) }),
       service: "logistics" as const,
     };
     const phase = (kind: Phase, duration: number, finish: Call) => {
@@ -182,8 +329,8 @@ export class WeekLogistics {
           phase("dropoff", HANDLING_MINUTES, delivered),
         ),
       );
-    if (vehicle.at !== undefined && vehicle.at !== from)
-      phase("empty", Math.ceil(cal.options.returnMinutes), pickup);
+    const approach = approachMinutes(vehicle, from, cal.options.returnMinutes);
+    if (approach) phase("empty", approach, pickup);
     else pickup();
   }
 }

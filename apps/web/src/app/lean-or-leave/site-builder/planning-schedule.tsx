@@ -3,7 +3,7 @@ import { RuleBuffer } from "./planning-rules-panel";
 import { MapPanel } from "./map-panel";
 import { ArrowRight, Clock3, Snowflake } from "lucide-react";
 import { clock, duration } from "./batch-engine";
-import { WEEK, type WeekPlan } from "./week-model";
+import { WEEK, type WeekLot, type WeekPlan } from "./week-model";
 import type { Site } from "./model";
 import type {
   ScheduledOperation as Operation,
@@ -59,6 +59,34 @@ const starts = (o: Operation) =>
       ? "On time"
       : duration(Math.abs(o.actualStart - o.plannedStart)) +
         (o.actualStart > o.plannedStart ? " later" : " earlier");
+
+// A vehicle event can point at a secondary roll rather than its machine.
+// Prefer the producing operation or, when it lies outside the visible week,
+// the operation that actually consumed this item's material.
+export function cargoOperation(
+  operations: Operation[],
+  lot?: WeekLot,
+  point?: ReplayFocus,
+) {
+  if (!lot || !point?.itemId?.startsWith(point.lotId + "-")) return;
+  const id = lot.id + point.itemId.slice(point.lotId.length);
+  const own = lot.items.find((row) => row.id === id);
+  const step = lot.units.some((u) => u.id === id)
+    ? "mix"
+    : (own?.workId ?? id).slice(lot.id.length + 1);
+  const producer = operations.find(
+    (op) => op.lotId === lot.id && op.step === step,
+  );
+  if (producer) return producer;
+  const consumers = new Set(
+    lot.items
+      .filter((row) => row.parents.includes(id))
+      .map((row) => row.workId ?? row.id),
+  );
+  return operations.find(
+    (op) => op.lotId === lot.id && consumers.has(lot.id + "-" + op.step),
+  );
+}
 
 export function Schedule({
   filterState,
@@ -127,8 +155,12 @@ export function Schedule({
           (o.week === 1 && o.lotId === "W1-" + point.lotId),
       )
     : [];
+  const linkedLot = sameLot.length
+    ? report.run.lots.find((l) => l.id === sameLot[0].lotId)
+    : undefined;
   const selected =
     options.find((o) => o.id === selection) ??
+    cargoOperation(sameLot, linkedLot, point) ??
     sameLot.find(
       (o) =>
         o.assetId === point?.assetId &&
@@ -294,6 +326,9 @@ export function Schedule({
           <span className="pp-trace-label">
             {point.lotId} · {clock(point.minute)}
             {point.label && " · " + point.label}
+            {point.itemId &&
+              !point.label?.includes(point.itemId) &&
+              " · " + point.itemId}
           </span>
         )}
         <span>

@@ -1,4 +1,4 @@
-import { WeekLogistics, type Load } from "./week-logistics";
+import { WeekLogistics, type Load, type Transport } from "./week-logistics";
 import { defaultDefectMinutes } from "./flow-settings";
 import type { WeekProcesses } from "./week-process-runtime";
 import { shiftName } from "./model";
@@ -95,6 +95,16 @@ function workSegments(task: Task, options: WeekOptions): Active["work"] {
   return segments;
 }
 
+export type QueuedService = {
+  lot: WeekLot;
+  lab?: string;
+  queued: number;
+  tryStart: (queue: QueuedService[], index: number) => boolean;
+  stop: Call;
+  transport?: Transport;
+  deadline?: number;
+};
+
 export class WeekCalendar {
   now = 0;
   processes?: WeekProcesses;
@@ -160,13 +170,7 @@ export class WeekCalendar {
   private workers: Site["people"];
   private logistics?: WeekLogistics;
   private available = new Map<string, number>();
-  private services: {
-    lot: WeekLot;
-    lab?: string;
-    queued: number;
-    tryStart: () => boolean;
-    stop: Call;
-  }[] = [];
+  private services: QueuedService[] = [];
   private lastEvent = new Map<string, WeekEvent>();
   held = new Set<string>();
   readonly support: SupportRuntime;
@@ -264,7 +268,15 @@ export class WeekCalendar {
     const stop = time - (time % WEEK) + SAT22;
     return time >= stop ? stop + WEEK : stop;
   }
-  // FCFS reservations are made only when a request is actually ready.
+  crossesAvoidableStop(work: number) {
+    // Jobs exceeding the entire staffed window must span a closure.
+    // Deferring them each week would starve an otherwise feasible trip.
+    return (
+      work <= WEEK - (SUN22 - SAT22) &&
+      this.now + work > this.nextStop(this.now)
+    );
+  }
+  // Reservations are made only when a request is actually ready.
   // A job that crosses the scheduled stop resumes at the next staffed minute.
   service(
     lot: WeekLot,
@@ -282,16 +294,22 @@ export class WeekCalendar {
         this,
         new Set(this.workers.map((w) => w.id)),
       );
-      this.services.push(
-        this.logistics.request(
-          lot,
-          move,
-          minutes(duration),
-          label,
-          done,
-          itemId,
-        ),
+      const request = this.logistics.request(
+        lot,
+        move,
+        minutes(duration),
+        label,
+        done,
+        itemId,
       );
+      // Stable FCFS ties. Never preempt an active vehicle or reorder lab jobs.
+      const before = Number.isFinite(request.deadline)
+        ? this.services.findIndex(
+            (e) => e.transport && (e.deadline ?? Infinity) > request.deadline,
+          )
+        : -1;
+      if (before < 0) this.services.push(request);
+      else this.services.splice(before, 0, request);
       return;
     }
     const open = kind === "lab" ? this.options.lab24 : this.options.logistics24;
@@ -711,8 +729,13 @@ export class WeekCalendar {
       }
       for (let i = 0; i < this.services.length;) {
         const entry = this.services[i];
-        if (entry.lot.status !== "open" || this.now === this.end) entry.stop();
-        else if (!entry.tryStart()) {
+        if (
+          entry.lot.status !== "open" ||
+          entry.transport?.load.window?.cancelled ||
+          this.now === this.end
+        )
+          entry.stop();
+        else if (!entry.tryStart(this.services, i)) {
           i++;
           continue;
         }

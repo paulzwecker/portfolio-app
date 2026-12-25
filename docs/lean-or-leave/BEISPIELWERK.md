@@ -80,21 +80,26 @@ Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe
 
 1. **Plan → Planning rules** öffnen. Die aktuelle Planungsmethode ordnet Mischen, Film und Tape aufeinanderfolgenden Planwochen zu. **Apply rules** übernimmt nur die Abstände. Im bisherigen Einwochenplan kollidieren die neuen Startvorgaben mit 21 Kundenterminen. Diese Termine bleiben unverändert. **Show through week 3** erweitert die Ansicht. Die Rollenkühlung in **Flow settings** separat prüfen. **Undo** nimmt eine Änderung zurück.
 2. Für einen vollständig vorgegebenen Beispieldatensatz **Load example schedule** wählen. Die temporäre Kopie verwendet eigene Liefertermine, 25 Aufträge mit 32 Chargen, zwei Fahrzeuge und Fahrer, drei Stopps zu je fünf Minuten pro Mutterrolle, tägliche Abholfenster und 120 Plätze ohne Anfangsbestand. Die Regeln bleiben editierbar.
-3. In **Freezer** sind am Dienstag um 06:00 Uhr in Woche 2 bereits 40 Plätze belegt, sieben weitere reserviert und 73 frei. Auf **Peak** klicken. Am Freitag um 20:41 Uhr belegen 120 Filme alle Plätze.
-4. Über **Show lots at peak** das Los **W1-A01-1** öffnen. Das erste Filmpaar ist 165 Stunden und 8 Minuten vor dem geplanten Tapestart am Montag der dritten Woche um 06:00 Uhr freigegeben. Erst Dienstag um 00:20 Uhr sind beide Filme an T2 verfügbar. **Open order A01** führt zum Auftrag. Über **Back to freezer** zurückkehren. Bei ausgewähltem Oberfilm **W1-A01-1-O1** zeigt **Show on map** die Fahrt am Montag um 21:44 Uhr. **Machine plan** übernimmt den Zeitpunkt.
-5. Unter **Dispatch** in Woche 3 eine Fahrt auswählen und zu Karte und Anlagenplan wechseln. Unter **Flow settings** den Slitter S2 ab Montag 06:00 der dritten Woche zum Beispiel für 2.880 Minuten stoppen und den Bestand an Mutterrollen erneut prüfen.
-6. Zum Vergleich mit überlappenden Kampagnen die Dauer auf mindestens vier Wochen erhöhen und **Repeat weekly** wählen. **Leave experiment** führt zurück zur Ausgangswoche.
+3. In **Freezer** sind am Dienstag um 06:00 Uhr in Woche 2 bereits 46 Plätze belegt, fünf weitere reserviert und 69 frei. Auf **Peak** klicken. Am Freitag um 00:46 Uhr belegen 120 Filme alle Plätze.
+4. Über **Show lots at peak** das Los **W1-A01-1** öffnen. Das erste Filmpaar ist 164 Stunden und 2 Minuten vor dem geplanten Tapestart am Montag der dritten Woche um 06:00 Uhr freigegeben. Um 01:57 Uhr sind beide Filme an T2 verfügbar, 4 Stunden und 3 Minuten vor Plan. **Open order A01** führt zum Auftrag. Über **Back to freezer** zurückkehren. Bei ausgewähltem Oberfilm **W1-A01-1-O1** zeigt **Show on map** die Sammelfahrt am Montag um 00:55 Uhr. **Machine plan** übernimmt den Zeitpunkt.
+5. Über **Simulate → Results** die Zeile **Outtime** öffnen. Die sechs abgelaufenen Lose verteilen sich auf fünf Fälle bei Filmen und einen bei einer Mutterrolle. Einen Fall antippen, das auslösende Material und seine letzten Wartezeiten in **Dispatch** prüfen und zu den Ergebnissen zurückkehren. Die letzte Wartezeit allein erklärt den Verlust oft nur zum Teil.
+6. In **Plan → Flow settings** jeweils nur eine Regel ändern. Bei unveränderten Aufträgen z. B. **Dispatch buffer** zwischen 0, 120 und 240 Minuten variieren und Übergaben, offene Lose und Termintreue zusammen vergleichen. Als weiteren Versuch den Slitter S2 ab Montag 06:00 der dritten Woche für 2.880 Minuten stoppen und den Bestand an Mutterrollen erneut prüfen.
+7. Zum Vergleich mit überlappenden Kampagnen die Dauer auf mindestens vier Wochen erhöhen und **Repeat weekly** wählen. **Leave experiment** führt zurück zur Ausgangswoche.
 
 | Drei Wochen, einmaliger Auftragseingang           | Ohne vorgegebene Anlagenstarts | Mit Planungsregeln |
 | ------------------------------------------------- | -----------------------------: | -----------------: |
-| Tatsächliche Belegung im Mittel, Woche 2          |                    17,2 Plätze |        85,3 Plätze |
-| Höchstbestand in Woche 2                          |                      25 Plätze |         120 Plätze |
-| Freigegebene Fläche bis Ende Woche 3              |                      24.000 m² |          17.000 m² |
-| Vollständig und termingerecht übergebene Aufträge |                       4 von 25 |           1 von 25 |
+| Tatsächliche Belegung im Mittel, Woche 2          |                    91,2 Plätze |        91,1 Plätze |
+| Höchstbestand in Woche 2                          |                     112 Plätze |         120 Plätze |
+| Freigegebene Fläche bis Ende Woche 3              |                      65.500 m² |          53.000 m² |
+| Tatsächlich übergebene Tape-Fläche                |                      38.000 m² |          28.000 m² |
+| Lose mit abgelaufener Outtime                     |                              6 |                  6 |
+| Vollständig und termingerecht übergebene Aufträge |                      12 von 25 |           9 von 25 |
 
-Das Beispiel ist ein Belastungstest mit synthetischen Aufträgen. Im Lauf mit Planungsregeln sind nach drei Wochen fünf Lose übergeben, 17 wegen abgelaufener Outtime beendet und zehn offen. Die [Berechnungsregeln](ARCHITEKTUR.md#planungsregeln-ab-v173) beschreiben die Annahmen. Für Empfehlungen an die reale Planung fehlen vor allem echte Anfangsbestände, Freigabezeiten und Abholfenster.
+Das Beispiel ist ein Belastungstest mit synthetischen Aufträgen. Beide Varianten verwenden dieselben [Transport- und Versandregeln](ARCHITEKTUR.md#outtime-und-disposition-ab-v174). Im Lauf mit Planungsregeln sind nach drei Wochen 18 Lose übergeben, sechs wegen abgelaufener Outtime beendet und acht offen. Mit V17.3 waren es fünf übergebene, 17 abgelaufene und zehn offene Lose. Die 100 Stunden Materialgrenze und 18 Stunden Auftauzeit sind unverändert.
 
-**Woche 1 einordnen.** Im Beispieldatensatz zeigt „Simulate → Compare → Week 1“ einen rechtzeitigen Abschluss bei 25 gebuchten Aufträgen (4 %). Bis zum Ende der ersten Woche sind vier Aufträge fällig. Bezogen auf diese vier sind es 25 %.
+**Woche 1 einordnen.** Im Beispieldatensatz zeigt „Simulate → Compare → Week 1“ zwei rechtzeitige Abschlüsse bei 25 gebuchten Aufträgen (8 %). Bis zum Ende der ersten Woche sind vier Aufträge fällig. Bezogen auf diese vier sind es 50 %.
+
+**Jahreslauf.** Über 52 Wochen mit Auftragsbestand und ohne wöchentliche Wiederholung bleiben 563 Aufträge, 1.081 Lose und 7.308 Sollstarts gleich. Die Zahl der abgelaufenen Lose sinkt von 809 in V17.3 auf 526 in V17.4. 438 Lose sind übergeben und 117 offen. Die Fahrzeuge sind im Modell rund 97 % der besetzten Zeit gebunden. Zur Überprüfung im Werk fehlen insbesondere reale Transportzeiten je Teilstrecke, Beladungen, Kühlbuchungen, Anfangsbestände, Freigaben und Abholfenster. Eine Schätzung des tatsächlichen Ausschusses ist daraus nicht möglich.
 
 **Freie Plätze prüfen.** Unter „Freezer → Storage settings“ alle 120 Plätze als Anfangsbestand setzen und mit „Apply storage“ bestätigen. Es bleiben null Plätze frei. Die Balken für die geplanten Lose erfassen die tatsächlich eingelagerten Mengen dieser Lose. Für die freien Plätze zählen zusätzlich Anfangsbestand und aktuell gültige Reservierungen. Die Höchstwerte können zu unterschiedlichen Zeiten auftreten.
 

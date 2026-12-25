@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { legacyCampus } from "./campus";
+import { exampleSchedule } from "./example-schedule";
+import { planningReport } from "./production-plan";
+import { HANDLING_MINUTES, type PickupWindow } from "./week-logistics";
 import { SAT22, SUN22, WeekCalendar } from "./week-calendar";
 import { machineCapacity, plannedOperations } from "./week-capacity";
 import { standardWeek } from "./week-defaults";
@@ -8,6 +11,7 @@ import { simulateWeek } from "./week-engine";
 import {
   WEEK,
   type WeekEvent,
+  type WeekItem,
   type WeekLot,
   type WeekOptions,
 } from "./week-model";
@@ -60,7 +64,7 @@ function fixture(settings: Partial<WeekOptions> = {}, end = WEEK) {
     );
     return row;
   };
-  return { cal, result, departed, delivered, move };
+  return { site, cal, result, departed, delivered, move };
 }
 
 function checkPool(events: WeekEvent[]) {
@@ -426,5 +430,298 @@ describe("Slitter interruptions and machine availability", () => {
     options.outageMinutes = 20;
     const closed = machineCapacity(site, options, run, [], SAT22 - 10, SUN22);
     expect(closed.find((c) => c.asset.id === "F2")?.available).toBe(5);
+  });
+});
+
+describe("Cold-chain dispatch policies", () => {
+  function pending(settings: Partial<WeekOptions> = {}, end = WEEK) {
+    const f = fixture({ vehicles: 1, logistics24: false, ...settings }, end);
+    const { cal, result } = f;
+    const departures: [string, number][] = [];
+    const arrivals: [string, number][] = [];
+    const send = (
+      owner: WeekLot,
+      id: string,
+      cargo: Partial<WeekItem> | boolean = {},
+      at = 0,
+      travel = 10,
+      to = "Y",
+      window?: PickupWindow,
+    ) => {
+      const row: WeekItem = {
+        id,
+        assetId: "X",
+        parents: [],
+        at,
+        release: at,
+        kind: "upper",
+        area: 1,
+        expires: 300,
+        ...(typeof cargo === "boolean" ? {} : cargo),
+      };
+      cal.at(at, () =>
+        cal.service(
+          owner,
+          "logistics",
+          f.site.assets[0],
+          cal.options.vehicles,
+          travel,
+          id,
+          () => arrivals.push([id, cal.now]),
+          {
+            from: "X",
+            window,
+            to,
+            units: 1,
+            ...(typeof cargo === "boolean"
+              ? { resin: cargo }
+              : { rolls: [row] }),
+            depart: () => departures.push([id, cal.now]),
+          },
+          id,
+        ),
+      );
+    };
+    const loaded = () =>
+      result.events.filter((e) => e.transportPhase === "loaded");
+    return { ...f, send, departures, arrivals, loaded };
+  }
+
+  it("fills spare slots from released units already waiting and keeps each handoff and wait", () => {
+    const { cal, result, departures, arrivals, send, loaded } = pending({
+      combineRolls: true,
+      vehicleSlots: 2,
+    });
+    const owner = lot("A");
+    send(owner, "first");
+    send(owner, "upper", {}, 1);
+    send(owner, "lower", { kind: "lower" }, 4);
+    send(owner, "extra", {}, 4);
+    cal.run();
+    expect(departures).toEqual([
+      ["first", 2],
+      ["upper", 23],
+      ["lower", 23],
+      ["extra", 44],
+    ]);
+    expect(arrivals).toEqual([
+      ["first", 14],
+      ["upper", 35],
+      ["lower", 35],
+      ["extra", 56],
+    ]);
+    expect(loaded().map((e) => e.units)).toEqual([1, 2, 1]);
+    expect(loaded()[1]).toMatchObject({
+      itemId: "upper",
+      itemIds: ["upper", "lower"],
+    });
+    const phases = result.events.filter(
+      (e) => e.itemId === "upper" && e.transportPhase,
+    );
+    expect(phases.map((e) => e.transportPhase)).toEqual([
+      "empty",
+      "pickup",
+      "loaded",
+      "dropoff",
+    ]);
+    for (const phase of phases)
+      expect(phase.itemIds).toEqual(["upper", "lower"]);
+    expect(result.loadedTrips).toBe(3);
+    expect(
+      result.events
+        .filter((e) => e.kind === "wait" && e.end === 14)
+        .map((e) => [e.itemId, e.start]),
+    ).toEqual([
+      ["upper", 1],
+      ["lower", 4],
+    ]);
+    checkPool(result.events);
+  });
+
+  it("keeps pickup windows independent and skips a cancelled companion load", () => {
+    const { cal, send, loaded, arrivals } = pending({
+      combineRolls: true,
+      vehicleSlots: 4,
+    });
+    const owner = lot("A");
+    const slot = { latest: 100, started: false, cancelled: false };
+    const separate = { ...slot };
+    send(owner, "first", { frozen: 0 }, 0, 10, "Y", slot);
+    send(owner, "cancelled", { frozen: 0 }, 0, 10, "Y", {
+      ...slot,
+      cancelled: true,
+    });
+    send(owner, "other", { frozen: 0 }, 0, 10, "Y", separate);
+    cal.run();
+    expect(arrivals.map(([id]) => id)).toEqual(["first", "other"]);
+    expect(loaded().map((e) => e.units)).toEqual([1, 1]);
+    expect(separate.started).toBe(true);
+  });
+
+  it("keeps other lots, routes, durations, held inputs and cold states separate", () => {
+    const { cal, send, loaded } = pending({
+      combineRolls: true,
+      vehicleSlots: 8,
+    });
+    const owner = lot("A");
+    send(owner, "A1");
+    send(lot("B"), "B1");
+    send(owner, "A2", {}, 0, 10, "Z");
+    send(owner, "A3", {}, 0, 11);
+    send(owner, "A4", { release: undefined });
+    send(owner, "A5", { frozen: 0 });
+    cal.run();
+    expect(loaded().map((e) => e.units)).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  it("skips a cancelled combined request even when its empty approach has started", () => {
+    const { cal, send, loaded, arrivals } = pending({
+      combineRolls: true,
+      vehicleSlots: 3,
+    });
+    const owner = lot("A");
+    send(lot("B"), "B");
+    send(owner, "A1");
+    send(owner, "A2");
+    cal.at(18, () => {
+      owner.status = "expired";
+      owner.end = cal.now;
+    });
+    send(lot("C"), "C");
+    cal.run();
+    expect(loaded().map((e) => e.itemId)).toEqual(["B", "C"]);
+    expect(arrivals).toEqual([
+      ["B", 14],
+      ["C", 35],
+    ]);
+  });
+
+  it("ranks only active cargo deadlines, preserves ties, and never interrupts a trip", () => {
+    const { cal, send, loaded } = pending({ prioritizeOuttime: true });
+    const resin = { ...lot("resin"), expires: 36 };
+    send(lot("B"), "busy");
+    send(resin, "cold resin", false, 1);
+    send(lot("C"), "cold film", { frozen: 0, expires: 3 }, 1);
+    send(lot("D"), "later", { expires: 200 }, 2);
+    send(lot("E"), "thawed", { frozen: 0, exit: 1, expires: 100 }, 2);
+    send(lot("F"), "tie", { expires: 100 }, 3);
+    send(resin, "warm resin", true, 4);
+    cal.run();
+    expect(loaded().map((e) => e.itemId)).toEqual([
+      "busy",
+      "warm resin",
+      "thawed",
+      "tie",
+      "later",
+      "cold resin",
+      "cold film",
+    ]);
+  });
+
+  it("ages frozen requests into the same queue as warm loads without altering actual outtime", () => {
+    const order = (maxQueueHours: number) => {
+      const { cal, send, loaded } = pending({
+        prioritizeOuttime: true,
+        maxQueueHours,
+      });
+      send(lot("A"), "occupied", {}, 0, 70);
+      send(lot("B"), "frozen", { frozen: 0, expires: 5 }, 1);
+      send(lot("C"), "urgent", { expires: 110 }, 60);
+      cal.run();
+      return loaded().map((e) => e.itemId);
+    };
+    expect(order(1)).toEqual(["occupied", "frozen", "urgent"]);
+    expect(order(2)).toEqual(["occupied", "urgent", "frozen"]);
+  });
+
+  it("allows unrelated work while keeping frozen rolls on site through a closure", () => {
+    const { cal, send, departures, arrivals, result } = pending({
+      protectColdPickup: true,
+    });
+    send(lot("A"), "first");
+    // A seven-minute approach, two handlings and ten minutes of driving need 21 min.
+    send(lot("B"), "cold", { frozen: 0 }, SAT22 - 20);
+    send(lot("C"), "warm", {}, SAT22 - 20, 5);
+    cal.run();
+    expect(departures).toEqual([
+      ["first", 2],
+      ["warm", SAT22 - 11],
+      ["cold", SUN22 + 9],
+    ]);
+    expect(arrivals.at(-1)).toEqual(["cold", SUN22 + 21]);
+    expect(result.events).toContainEqual(
+      expect.objectContaining({
+        kind: "wait",
+        label: "Cold pickup · Waiting for a full driving window",
+        itemId: "cold",
+      }),
+    );
+    expect(result.events).toContainEqual(
+      expect.objectContaining({
+        kind: "closed",
+        start: SAT22,
+        end: SUN22,
+        itemId: "cold",
+      }),
+    );
+  });
+
+  it("admits a cold resin trip finishing at shutdown and falls back for unavoidable closures", () => {
+    const { cal, send, arrivals, departures } = pending(
+      { protectColdPickup: true },
+      3 * WEEK,
+    );
+    send(lot("A"), "exact", false, SAT22 - 14);
+    send(lot("B"), "too long", false, SUN22, WEEK);
+    cal.run();
+    expect(arrivals[0]).toEqual(["exact", SAT22]);
+    expect(departures[1]).toEqual(["too long", SUN22 + 9]);
+    expect(arrivals[1]).toEqual([
+      "too long",
+      SUN22 + 11 + WEEK + (SUN22 - SAT22),
+    ]);
+  });
+
+  it("keeps every physical clock on a shared trip between the freezer and the lines", () => {
+    const { site, options } = baselineV7Study();
+    const study = exampleSchedule(site, options);
+    const { run } = planningReport({
+      ...study,
+      plan: { ...study.plan, orders: study.plan.orders.slice(0, 1) },
+      options: {
+        ...study.options,
+        combineRolls: true,
+        prioritizeOuttime: true,
+        protectColdPickup: true,
+      },
+      weeks: 3,
+      backlog: false,
+      repeat: false,
+    });
+    expect(run.issues).toEqual([]);
+    const shared = run.events.filter(
+      (e) => e.transportPhase === "loaded" && e.itemIds,
+    );
+    expect(shared.some((e) => e.from === "TK")).toBe(true);
+    expect(shared.some((e) => e.to === "TK")).toBe(true);
+    for (const e of shared) {
+      const owner = run.lots.find((l) => l.id === e.lotId)!;
+      expect(new Set(e.itemIds).size).toBe(e.units);
+      expect(e.units).toBeLessThanOrEqual(options.vehicleSlots);
+      for (const id of e.itemIds!) {
+        const row = owner.items.find((i) => i.id === id)!;
+        expect(row.release).toBeLessThanOrEqual(e.start);
+        if (e.from === "TK" && e.progressStart === 0)
+          expect(row.exit).toBe(e.start);
+        const arrival = e.end + HANDLING_MINUTES;
+        if (
+          e.to === "TK" &&
+          e.progressEnd === 1 &&
+          arrival < (owner.end ?? Infinity)
+        )
+          expect(row.frozen).toBe(arrival);
+      }
+    }
+    checkPool(run.events);
   });
 });

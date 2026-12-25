@@ -21,6 +21,7 @@ import {
   type WeekResult,
 } from "./week-model";
 import {
+  cargoLabel,
   delay,
   deliveryEvidence,
   eventRole,
@@ -480,10 +481,11 @@ export function ShiftReview({
             <article key={i} data-delay={delay(e)}>
               <div>
                 <b>
-                  {clock(from).slice(-5)} – {clock(to).slice(-5)}
+                  {clock(from).slice(-5)}
+                  {e.kind !== "loss" && " – " + clock(to).slice(-5)}
                 </b>
                 <small>
-                  {duration(to - from)}
+                  {e.kind === "loss" ? "Expired" : duration(to - from)}
                   {from > e.start ? " · Carried in" : ""}
                   {to < e.end ? " · Continues" : ""}
                 </small>
@@ -498,7 +500,7 @@ export function ShiftReview({
                       (names.get(e.from) ?? e.from) +
                       " → " +
                       (names.get(e.to) ?? e.to)}
-                  {e.itemId ? " · " + e.itemId : ""}
+                  {e.itemId ? " · " + cargoLabel(e) : ""}
                   {peopleOnDuty
                     ? " · " + peopleOnDuty
                     : !delay(e)
@@ -687,9 +689,13 @@ export function TimingTrace({
                     <div>
                       <strong>{e.label}</strong>
                       <small>
-                        {clock(e.start)} – {clock(e.end)} ·{" "}
-                        {duration(e.end - e.start)} ·{" "}
-                        {e.resource ?? names.get(e.assetId) ?? e.assetId}
+                        {clock(e.start)}
+                        {e.kind !== "loss" &&
+                          " – " +
+                            clock(e.end) +
+                            " · " +
+                            duration(e.end - e.start)}{" "}
+                        · {e.resource ?? names.get(e.assetId) ?? e.assetId}
                         {e.processOwner && e.assetId !== e.processOwner
                           ? " · " + e.processOwner
                           : ""}

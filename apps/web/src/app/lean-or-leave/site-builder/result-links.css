@@ -13,7 +13,7 @@
   border-radius: 14px;
   padding: 0 18px;
 }
-.ft-delivery:only-child {
+.ft-delivery:last-child {
   grid-column: 1/-1;
 }
 .ft-delivery header,

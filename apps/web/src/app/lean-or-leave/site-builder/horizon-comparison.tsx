@@ -291,6 +291,7 @@ function Results({
             {headers}
             <tbody>
               {metric("Released area", a.area, b.area, "m²")}
+              {metric("Tape handed over", a.handedOver, b.handedOver, "m²")}
               {metric("OTIF", a.otif, b.otif, "%")}
               {metric("Direct sale", a.sale, b.sale, "kg")}
               {metric("OEE · Slitter", a.oee, b.oee, "%")}
@@ -353,6 +354,12 @@ function Results({
               {row("Open lots", a.open, b.open)}
               {row("Blocked lots", a.blocked, b.blocked)}
               {row("Outtime exceeded", a.loss, b.loss)}
+              {row(
+                "Released on expired lots",
+                a.releasedOnExpiredLots,
+                b.releasedOnExpiredLots,
+                "m²",
+              )}
               {(a.rework !== undefined || b.rework !== undefined) &&
                 row("Rework completed", a.rework, b.rework)}
             </tbody>
@@ -375,8 +382,9 @@ function Results({
           figure only counts orders due by the end of the selected period. Both
           require on-time delivery within the agreed quantity tolerance. A
           shipping check delays delivery until approval. Released slit tape area
-          counts even if shipping is on hold. Direct sales count only at
-          handover.
+          counts even if shipping is on hold or the lot expires later. Tape
+          handed over counts completed lots, including late deliveries. Direct
+          sales count only at handover.
         </p>
       </details>
     </div>
