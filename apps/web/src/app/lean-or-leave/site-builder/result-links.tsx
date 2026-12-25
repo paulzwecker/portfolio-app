@@ -59,6 +59,7 @@ export function ordersToCheck(plans: WeekPlan[], run: WeekResult) {
         const lot =
           lots.find((l) => l.status === "blocked") ??
           lots.find((l) => l.status === "expired") ??
+          lots.find((l) => l.status === "partial") ??
           lots.find((l) => l.status === "open") ??
           lots.toSorted((a, b) => (b.end ?? 0) - (a.end ?? 0))[0];
         return [{ id, due, status, lot }];

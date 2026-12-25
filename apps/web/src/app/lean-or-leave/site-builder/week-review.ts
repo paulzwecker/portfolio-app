@@ -17,6 +17,7 @@ export function statusOf(order: WeekOrder, lots: WeekLot[]) {
   if (!lots.length) return "No lots";
   if (lots.some((l) => l.status === "blocked")) return "Held";
   if (lots.some((l) => l.status === "expired")) return "Expired";
+  if (lots.some((l) => l.status === "partial")) return "Partial";
   if (
     lots.length !== order.batches ||
     lots.some((l) => l.status !== "complete" || l.end === undefined)
@@ -214,12 +215,11 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       );
     }
   };
-  // A downstream expiry closes the lot, even when the mixer finished days ago.
-  if (lot.status === "expired") {
+  if (lot.status === "expired" || lot.rollLosses?.length) {
     add(
       "Outtime",
       events.filter((e) => e.kind === "loss"),
-      lot.end,
+      lot.rollLosses?.[0]?.at ?? lot.end,
       undefined,
       lot.reason,
     );
@@ -231,9 +231,11 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
     undefined,
     lot.pickupAt === undefined
       ? undefined
-      : lot.status === "complete"
-        ? "Collected"
-        : "Scheduled",
+      : lot.status === "partial"
+        ? "Partial handover"
+        : lot.status === "complete"
+          ? "Collected"
+          : "Scheduled",
   );
   gates(["shipping"]);
   // Queued or interrupted operations have an item ID before they produce
@@ -278,7 +280,11 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       matching,
       rejected ? rejected.started + rejected.result.duration : item.release,
       id,
-      item.release !== undefined ? "Released" : pendingItem(lot, id),
+      item.removedAt !== undefined
+        ? "Excluded"
+        : item.release !== undefined
+          ? "Released"
+          : pendingItem(lot, id),
     );
     for (const p of item.parents
       .slice()

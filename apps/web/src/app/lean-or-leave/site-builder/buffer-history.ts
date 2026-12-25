@@ -127,7 +127,12 @@ export function awaitingCollection(lots: WeekLot[], at: number) {
   for (const lot of lots) {
     if (lot.end !== undefined && lot.end <= at) continue;
     for (const row of lot.items)
-      if (row.kind === "slit" && row.release !== undefined && row.release <= at)
+      if (
+        row.kind === "slit" &&
+        row.release !== undefined &&
+        row.release <= at &&
+        (row.removedAt === undefined || row.removedAt > at)
+      )
         area += row.area;
     if (lot.plannedSaleKg && lot.labEnd !== undefined && lot.labEnd <= at)
       kg += lot.plannedSaleKg;

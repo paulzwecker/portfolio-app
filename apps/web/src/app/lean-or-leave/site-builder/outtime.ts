@@ -12,23 +12,29 @@ export const stages = {
 export type OuttimeStage = keyof typeof stages;
 
 export function lotBalance(lots: WeekLot[]) {
-  const count = { open: 0, blocked: 0, complete: 0, expired: 0 };
+  const count = { open: 0, blocked: 0, complete: 0, partial: 0, expired: 0 };
   for (const lot of lots) count[lot.status]++;
   return count;
 }
 
-// One terminal record per expired lot. Earlier releases, bookings, the
-// longest delay and the machine reporting the loss are not causal evidence.
-export function expiryRecord(lot: WeekLot, events: WeekEvent[]) {
-  if (lot.status !== "expired") return;
+// A partial lot can have multiple independent expiries. An unmatched
+// film is unavailable for its pair, but did not itself run out of time.
+export function expiryRecord(
+  lot: WeekLot,
+  events: WeekEvent[],
+  selected?: string,
+) {
+  const id = selected ?? lot.expiredItemId ?? lot.rollLosses?.[0]?.itemId;
+  const loss = lot.rollLosses?.find((x) => x.itemId === id);
+  if (!loss && (lot.status !== "expired" || id !== lot.expiredItemId)) return;
+  const at = loss?.at ?? lot.end;
   const event = events.find(
     (e) =>
       e.kind === "loss" &&
       e.lotId === lot.id &&
-      (lot.end === undefined || e.start === lot.end),
+      (at === undefined || e.start === at) &&
+      (id === undefined || id === e.itemId),
   );
-  const at = lot.end ?? event?.start;
-  const id = lot.expiredItemId ?? event?.itemId;
   const item = lot.items.find((i) => i.id === id);
   const unit = lot.units.find((u) => u.id === id);
   const row = item ?? unit;
@@ -74,6 +80,7 @@ export function expiryRecord(lot: WeekLot, events: WeekEvent[]) {
   );
   return {
     lot,
+    loss,
     event,
     stage,
     id,
@@ -94,8 +101,14 @@ export function outtimeReview(
 ) {
   const rows = lots
     .flatMap((lot) => {
-      const row = expiryRecord(lot, activity.get(lot.id) ?? []);
-      return row ? [row] : [];
+      const items = new Set(lot.rollLosses?.map((loss) => loss.itemId));
+      if (lot.status === "expired" && lot.expiredItemId)
+        items.add(lot.expiredItemId);
+      const events = activity.get(lot.id) ?? [];
+      return (items.size ? [...items] : [undefined]).flatMap((id) => {
+        const row = expiryRecord(lot, events, id);
+        return row ? [row] : [];
+      });
     })
     .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
   const counts = { resin: 0, film: 0, tape: 0, slit: 0, unknown: 0 };

@@ -7,6 +7,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Field, Group } from "./fields";
+import { ColdChainSettings } from "./cold-chain-settings";
 import { isMachine, type Site } from "./model";
 import { WEEK, type WeekOptions } from "./week-model";
 import {
@@ -82,6 +83,9 @@ export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
       <Group label="Buffers, stops and pickup" icon={Snowflake}>
         <BufferSettings options={o} onChange={onChange} />
         <StopSettings site={site} options={o} onChange={onChange} />
+      </Group>
+      <Group label="Cold chain and transport" icon={Snowflake}>
+        <ColdChainSettings site={site} options={o} onChange={onChange} />
       </Group>
       <Group label="Equipment times" icon={SlidersHorizontal}>
         <label className="sbi-field">
@@ -269,6 +273,8 @@ export function FlowSettings(
         <div className="wsetting-section">
           <strong>Machine availability</strong>
           <StopSettings {...props} />
+          <strong>Cold chain and transport</strong>
+          <ColdChainSettings {...props} />
         </div>
       </Group>
     </div>

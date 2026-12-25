@@ -700,7 +700,14 @@ export function ColdChain({
                   <p>
                     Ready at dispatch {stamp(l.shipReady)} · Pickup slot{" "}
                     {stamp(l.pickupAt)} · Handover{" "}
-                    {l.status === "complete" ? stamp(l.end) : "–"}
+                    {l.status === "partial"
+                      ? "Partial · " +
+                        qty(l.handedOverArea!) +
+                        " m² · " +
+                        stamp(l.end)
+                      : l.status === "complete"
+                        ? stamp(l.end)
+                        : "–"}
                   </p>
                 ) : null}
                 {detailed &&

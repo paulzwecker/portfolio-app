@@ -13,7 +13,8 @@ import {
   type Shift,
 } from "./model";
 import { changeTime, paperRolls, type LastRun } from "./changeover-time";
-import { staffing } from "./staffing";
+import { canStaff, staffing } from "./staffing";
+import { stopped, stoppedAt } from "./week-isolation";
 import {
   WEEK,
   type WeekResult,
@@ -25,6 +26,9 @@ import {
 export const SAT22 = 5 * 1440 + 16 * 60;
 export const SUN22 = SAT22 + 1440;
 export const minutes = (n: number) => Math.max(0, Math.ceil(n));
+const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
+const shiftAt = (time: number) => shifts[Math.floor(time / 480) % 3];
+const shiftEnd = (time: number) => (Math.floor(time / 480) + 1) * 480;
 type Call = () => void;
 type Task = {
   runMinutes?: number;
@@ -41,6 +45,8 @@ type Task = {
   itemId?: string;
   label: string;
 };
+const runnable = ({ lot, itemId }: Pick<Task, "lot" | "itemId">) =>
+  lot.status === "open" && !stopped(lot, itemId);
 type Active = Task & {
   work: { left: number; stopIndex?: number }[];
   setup: number;
@@ -110,9 +116,7 @@ export class WeekCalendar {
   processes?: WeekProcesses;
 
   processTeam() {
-    const shift = (["Früh", "Spät", "Nacht"] as Shift[])[
-      Math.floor(this.now / 480) % 3
-    ];
+    const shift = shiftAt(this.now);
     return this.support
       .workersForShift(this.workers, this.now)
       .filter((p) => p.shift === shift);
@@ -148,15 +152,74 @@ export class WeekCalendar {
     } else if (locked) this.available.set(slot, Infinity);
     else this.available.delete(slot);
   }
-  technicalStop(assetId?: string) {
+  technicalStop(assetId?: string, at = this.now) {
     const { outageAsset, outageStart = 0, outageMinutes = 0 } = this.options;
     return (
       !!assetId &&
       assetId === outageAsset &&
-      this.now >= outageStart &&
-      this.now < outageStart + outageMinutes
+      at >= outageStart &&
+      at < outageStart + outageMinutes
     );
   }
+
+  // Work already on the machine and jobs with released inputs can push
+  // a booking back. Future bookings do not reserve the machine. Only the
+  // current changeover is known, so queued setups are observed on recheck.
+  machineReadyAt(machine: Asset, target = this.now): number {
+    if (!Number.isFinite(target)) return Infinity;
+    const { id, crew } = machine;
+    const active = this.active.get(id);
+    let work =
+      active && runnable(active)
+        ? active.work.reduce((n, part) => n + part.left, active.setup)
+        : 0;
+    for (const task of this.queued.get(id) ?? []) {
+      if (runnable(task))
+        for (const part of workSegments(task, this.options)) work += part.left;
+    }
+
+    // Forecast against the shift roster without claiming shared workers.
+    // Actual dispatch still arbitrates competing stations and sampling.
+    const available = (team: Site["people"], shift: Shift) =>
+      team.filter((p) => p.shift === shift && canStaff(p, id)).length >= crew;
+    if (!shifts.some((shift) => available(this.workers, shift)))
+      return Infinity;
+    const stop =
+      this.options.outageAsset === id && this.options.outageMinutes
+        ? (this.options.outageStart ?? 0)
+        : Infinity;
+    let at = this.now;
+    const next = this.processes?.next;
+    if (this.held.has(id) && next !== undefined && Number.isFinite(next))
+      at = Math.max(at, next);
+    for (;;) {
+      if (!work) at = Math.max(at, target);
+      if (this.technicalStop(id, at)) {
+        at = stop + this.options.outageMinutes!;
+        continue;
+      }
+      if (
+        !this.options.production24 &&
+        machine.kind !== "mixer" &&
+        this.weekend(at)
+      ) {
+        at = this.weekendEnd(at);
+        continue;
+      }
+      if (
+        !available(this.support.workersForShift(this.workers, at), shiftAt(at))
+      ) {
+        at = shiftEnd(at);
+        continue;
+      }
+      if (!work) return at;
+      const until = Math.min(shiftEnd(at), at < stop ? stop : Infinity);
+      const used = Math.min(work, until - at);
+      work -= used;
+      at += used;
+    }
+  }
+
   private samples: Sampling[] = [];
   sample(job: Sampling) {
     this.samples.push(job);
@@ -227,6 +290,8 @@ export class WeekCalendar {
     end: number,
     extra: Partial<WeekEvent> = {},
   ) {
+    if (kind === "wait")
+      end = Math.min(end, stoppedAt(lot, extra.itemId) ?? end);
     if (start >= this.end || start >= end) return;
     const event = {
       assetId,
@@ -420,6 +485,7 @@ export class WeekCalendar {
     // A future booking is not a lock. Other work can use this machine
     // meanwhile, and a late material release must still delay its start.
     const { bookedAt, lot, machine, itemId } = task;
+    if (!runnable(task)) return;
     if (bookedAt !== undefined && bookedAt > this.now) {
       const ready = this.now;
       const label = "Planned start · " + machine.name + " · " + task.label;
@@ -428,7 +494,7 @@ export class WeekCalendar {
           plannedAt: bookedAt,
           itemId,
         });
-        if (lot.status !== "open") return;
+        if (!runnable(task)) return;
         if (this.now < this.end) this.enqueue(task);
         else lot.reason = label;
       });
@@ -442,7 +508,7 @@ export class WeekCalendar {
         this.log(lot, machine.id, "wait", label, start, lot.end ?? this.now, {
           itemId,
         });
-        if (lot.status !== "open") return;
+        if (!runnable(task)) return;
         if (this.now < this.end) this.enqueue(task);
         else lot.reason = label;
       });
@@ -566,16 +632,14 @@ export class WeekCalendar {
     return (this.lastStaff = { key, paused, assigned, sampling });
   }
   private advance() {
-    const shift = (["Früh", "Spät", "Nacht"] as Shift[])[
-      Math.floor(this.now / 480) % 3
-    ];
+    const shift = shiftAt(this.now);
     // Match all sampling and plant jobs together, including two jobs for
     // the same station. Represent the latter by extra staffing slots.
     const { paused, assigned, sampling } = this.assignments(shift);
 
     let until = Math.min(
       this.end,
-      (Math.floor(this.now / 480) + 1) * 480,
+      shiftEnd(this.now),
       this.processes?.next ?? Infinity,
     );
     for (const e of this.timers) until = Math.min(until, e.at);
@@ -693,7 +757,7 @@ export class WeekCalendar {
           const prior = this.previous.get(id);
           if (prior) prior.ended = this.now;
           this.active.delete(id);
-          if (t.lot.status === "open") t.done();
+          if (runnable(t)) t.done();
         }
       }
       const finished = this.samples.filter((j) => !j.left);
@@ -719,13 +783,9 @@ export class WeekCalendar {
         this.lastStaff = undefined;
       }
       for (const [id, t] of this.active)
-        if (t.lot.status !== "open") this.active.delete(id);
+        if (!runnable(t)) this.active.delete(id);
       for (const [id, q] of this.queued) {
-        if (q.length)
-          this.queued.set(
-            id,
-            q.filter((t) => t.lot.status === "open"),
-          );
+        if (q.length) this.queued.set(id, q.filter(runnable));
       }
       for (let i = 0; i < this.services.length;) {
         const entry = this.services[i];

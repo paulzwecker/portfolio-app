@@ -48,6 +48,7 @@ type TraceProps = {
 };
 const status = {
   complete: "Complete",
+  partial: "Partial handover",
   blocked: "Blocked",
   expired: "Outtime exceeded",
   open: "Open",
@@ -131,6 +132,8 @@ export function WeekTrace({
           <p>
             {delivery ? "Delivery" : stages.map((m) => m.name).join(" → ")} ·{" "}
             {status[lot.status]}
+            {lot.status === "partial" &&
+              " · " + qty(lot.handedOverArea!) + " m²"}
           </p>
           <div className="wtrace-values">
             {delivery ? (
@@ -546,24 +549,28 @@ function History({
             <b>{item.id}</b> ·{" "}
             {lot.expiredItemId === item.id
               ? "Outtime expired · " + stamp(lot.end)
-              : lot.status !== "open" && item.release === undefined
-                ? pendingItem(lot, item.id)
-                : !Number.isFinite(item.expires)
-                  ? "No outtime limit"
-                  : item.release !== undefined
-                    ? "Outtime left at release " +
-                      duration(
-                        Math.max(
-                          0,
-                          item.expires -
-                            item.release -
-                            (item.exit !== undefined &&
-                            item.frozen !== undefined
-                              ? item.exit - item.frozen
-                              : 0),
-                        ),
-                      )
-                    : "Outtime ends " + clock(item.expires)}
+              : item.removedAt !== undefined
+                ? (lot.rollLosses?.some((l) => l.itemId === item.id)
+                    ? "Outtime expired · "
+                    : "Paired film excluded · ") + stamp(item.removedAt)
+                : lot.status !== "open" && item.release === undefined
+                  ? pendingItem(lot, item.id)
+                  : !Number.isFinite(item.expires)
+                    ? "No outtime limit"
+                    : item.release !== undefined
+                      ? "Outtime left at release " +
+                        duration(
+                          Math.max(
+                            0,
+                            item.expires -
+                              item.release -
+                              (item.exit !== undefined &&
+                              item.frozen !== undefined
+                                ? item.exit - item.frozen
+                                : 0),
+                          ),
+                        )
+                      : "Outtime ends " + clock(item.expires)}
           </p>
         </>
       ) : direct ? (

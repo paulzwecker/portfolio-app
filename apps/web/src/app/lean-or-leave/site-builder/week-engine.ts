@@ -22,6 +22,9 @@ import {
   isInstantRecord,
   usesRollingPreparation,
 } from "./week-process";
+import { isolate, stopped } from "./week-isolation";
+import { travelTime } from "./week-travel";
+import { pullWhenReady } from "./week-pull";
 import { bookShipment } from "./week-shipping";
 import type { PickupWindow } from "./week-logistics";
 import { weekStorage } from "./week-storage";
@@ -523,20 +526,40 @@ export function simulatePeriod(
     );
     // All film runs draw from one lot. A still unbooked run may need the
     // resin immediately, so only defer thawing when every run has a target.
-    const thawAt =
+    const resinTarget =
       !isSale(r) && films.length === pairs * 2
-        ? thawRequest(
-            Math.min(...films.map(([, at]) => at)),
-            b.outboundMinutes,
-            r.upper.feed,
+        ? Math.min(...films.map(([, at]) => at))
+        : undefined;
+    const outboundTravel = travelTime(
+      options,
+      freezer,
+      destination,
+      b.outboundMinutes,
+    );
+    const resinRequest = (at: number) =>
+      isSale(r)
+        ? 0
+        : thawRequest(
+            at,
+            outboundTravel,
+            travelTime(options, destination, r.upper.film, r.upper.feed),
             b.material,
             n,
             options,
-          )
-        : 0;
-    let released = 0,
-      draws = 0,
+          );
+    const thawAt = resinTarget === undefined ? 0 : resinRequest(resinTarget);
+    let draws = 0,
       filmOutputs = 0;
+    let required = pairs * rolls;
+    const drawn = new Set<string>();
+    function finishDraw() {
+      if (++draws === pairs * 2) {
+        lot.lastDraw = now();
+        if (result.remainders)
+          recordRest(result.remainders, b.material, lot.kg - lot.usedKg, "kg");
+        after(0, () => release(lot, destination));
+      }
+    }
     const sharedTests = new Set<string>();
     function after(delay: number, call: Call) {
       calendar.at(now() + minutes(delay), () => {
@@ -641,6 +664,7 @@ export function simulatePeriod(
     ) {
       const finish = () => {
         if (lot.status !== "open") return;
+        if (item?.removedAt !== undefined) return;
         if (item) item.release = now();
         done();
       };
@@ -804,8 +828,40 @@ export function simulatePeriod(
       calendar.at(
         Math.max(now(), deadline),
         () => {
-          if (!runningClock(row, deadline)) return;
+          if (lot.status !== "open" || !runningClock(row, deadline)) return;
           const asset = site.assets.find((a) => a.id === row.assetId) ?? mixer;
+          if (options.isolateExpiredRolls && !isSale(r)) {
+            const { partner, bundles } = isolate(
+              lot,
+              row,
+              now(),
+              rolls,
+              length * width,
+            );
+            required -= bundles;
+            if (required > 0) {
+              // A missing film cancels its tape run. Close the matching
+              // resin draw if the other film has not yet been made.
+              if (partner && !lot.items.some((i) => i.id === partner)) {
+                filmOutputs++;
+                if (!drawn.has(partner)) finishDraw();
+              }
+              queues.get(r.slitter.id)?.delete(row);
+              const at =
+                storage.isolate(lot, r.dispatch, required, row) ?? asset;
+              log(
+                lot,
+                at.id,
+                "loss",
+                "Isolated · " + row.id,
+                now(),
+                now() + 1,
+                { itemId: row.id },
+              );
+              tryShip(r);
+              return;
+            }
+          }
           failAt(now(), "Outtime · " + row.id, asset, false, row.id);
         },
         true,
@@ -830,108 +886,142 @@ export function simulatePeriod(
       after(lot.pickupAt - now(), done);
     }
     const finished: WeekItem[] = [];
+    const survivors = () =>
+      finished.filter((row) => row.removedAt === undefined);
     let coldShipment: ReturnType<typeof storage.shipment> | undefined;
-    function finishLot(route: WeekRoute, bundle: WeekItem) {
-      const { dispatch, dispatchMove } = route;
+    let shipping = false;
+    let checkStaged: Call | undefined;
+    const dispatchTimes = (route: WeekRoute): [number, number] => [
+      travelTime(options, freezer, route.dispatch, route.dispatchMove),
+      travelTime(options, route.slitter, route.dispatch, route.dispatchMove),
+    ];
+    function tryShip(route: WeekRoute) {
+      if (lot.status !== "open" || !required) return;
+      if (shipping) return checkStaged?.();
+      if (survivors().length !== required) return;
+      shipping = true;
+      const { dispatch } = route;
+      let dockKey: WeekItem | undefined;
       const complete = () => {
+        const delivered = survivors();
+        if (!delivered.length || delivered.length !== required) return;
         lot.end = now();
-        lot.status = "complete";
-        lot.reason =
-          options.pickupHours || options.dynamicLogistics
-            ? "Slit tapes handed over"
-            : stages?.has("shipping")
-              ? "Slit tapes approved for shipment"
-              : "All slit tapes released";
-        for (const row of finished) {
+        if (lot.rollLosses?.length) {
+          lot.status = "partial";
+          lot.handedOverArea = delivered.reduce((n, row) => n + row.area, 0);
+          lot.handedOverLength = delivered.length * length;
+          lot.reason =
+            "Partial handover · " +
+            delivered.length +
+            " of " +
+            pairs * rolls +
+            " bundles";
+        } else {
+          lot.status = "complete";
+          lot.reason =
+            options.pickupHours || options.dynamicLogistics
+              ? "Slit tapes handed over"
+              : stages?.has("shipping")
+                ? "Slit tapes approved for shipment"
+                : "All slit tapes released";
+        }
+        for (const row of delivered) {
           row.consumed = now();
           if (dispatch.kind === "freezer") release(lot, dispatch, row);
         }
-        if (dispatch.kind !== "freezer") release(lot, dispatch, finished[0]);
+        if (dispatch.kind !== "freezer") release(lot, dispatch, dockKey);
       };
-      const ready = () => {
-        finished.push(bundle);
-        if (++released !== pairs * rolls) return;
-        gate("shipping", () => {
-          if (!options.pickupHours && !options.dynamicLogistics)
-            return complete();
-          if (dispatch.kind === "freezer") return handover(dispatch, complete);
-          // Keep the lot cold until its shipping window approaches. The
-          // final transport to dispatch must finish before the truck cutoff.
-          const coldUnits = finished.filter(
-            (row) => row.frozen !== undefined,
-          ).length;
-          lot.reason = "Finished goods · Awaiting dispatch";
-          bookShipment(
-            calendar,
-            storage,
-            {
-              lot,
-              dock: dispatch,
-              due: order.due,
-              travel: dispatchMove,
-              cold: coldUnits,
-              warm: finished.length - coldUnits,
-              item: finished[0],
-            },
-            (window) => {
-              let staged = 0;
-              const size = options.dynamicLogistics ? options.vehicleSlots : 1;
-              for (const cold of [true, false]) {
-                const group = finished.filter(
-                  (row) => (row.frozen !== undefined) === cold,
+      gate("shipping", () => {
+        if (!options.pickupHours && !options.dynamicLogistics)
+          return complete();
+        if (dispatch.kind === "freezer") return handover(dispatch, complete);
+        const goods = survivors();
+        const coldUnits = goods.filter(
+          (row) => row.frozen !== undefined,
+        ).length;
+        dockKey = goods[0];
+        lot.reason = "Finished goods · Awaiting dispatch";
+        bookShipment(
+          calendar,
+          storage,
+          {
+            lot,
+            dock: dispatch,
+            due: order.due,
+            travel: dispatchTimes(route),
+            cold: coldUnits,
+            warm: goods.length - coldUnits,
+            item: dockKey,
+            remaining: () => required,
+          },
+          (window) => {
+            checkStaged = () => {
+              if (
+                lot.shipReady === undefined &&
+                survivors().every((row) => row.available !== undefined)
+              )
+                handover(dispatch, complete);
+            };
+            const size = options.dynamicLogistics ? options.vehicleSlots : 1;
+            for (const cold of [true, false]) {
+              const group = survivors().filter(
+                (row) => (row.frozen !== undefined) === cold,
+              );
+              for (let i = 0; i < group.length; i += size) {
+                const rows = group.slice(i, i + size);
+                flow.move(
+                  cold ? freezer : route.slitter,
+                  dispatch,
+                  rows[0],
+                  route.dispatchMove,
+                  () => {
+                    for (const row of rows)
+                      if (row.removedAt === undefined) row.available = now();
+                    checkStaged?.();
+                  },
+                  () => {
+                    if (cold)
+                      for (const row of rows)
+                        if (row.removedAt === undefined) flow.take(row);
+                  },
+                  rows.length,
+                  rows,
+                  window,
                 );
-                for (let i = 0; i < group.length; i += size) {
-                  const rows = group.slice(i, i + size);
-                  flow.move(
-                    cold ? freezer : route.slitter,
-                    dispatch,
-                    rows[0],
-                    dispatchMove,
-                    () => {
-                      for (const row of rows) row.available = now();
-                      staged += rows.length;
-                      if (staged === finished.length)
-                        handover(dispatch, complete);
-                    },
-                    () => {
-                      if (cold) for (const row of rows) flow.take(row);
-                    },
-                    rows.length,
-                    rows,
-                    window,
-                  );
-                }
               }
-            },
-          );
-        });
+            }
+          },
+        );
+      });
+    }
+    function finishLot(route: WeekRoute, bundle: WeekItem) {
+      const { dispatch, dispatchMove } = route;
+      const ready = () => {
+        if (bundle.removedAt !== undefined) return;
+        finished.push(bundle);
+        tryShip(route);
       };
       if (
         dispatch.kind === "freezer" &&
         (options.pickupHours || options.dynamicLogistics)
       ) {
-        coldShipment ??= storage.shipment(lot, dispatch, pairs * rolls);
+        coldShipment ??= storage.shipment(lot, dispatch, required);
         coldShipment(bundle, () =>
           flow.move(route.slitter, dispatch, bundle, dispatchMove, () => {
+            if (bundle.removedAt !== undefined) return;
             bundle.frozen = now();
             ready();
           }),
         );
       } else if (options.pickupHours) {
         flow.freeze(route.slitter, bundle, dispatchMove, ready);
-        // A full freezer must not force two partial shipments to wait for
-        // each other's cold slots. When staging is due, remaining uncollected
-        // bundles may go straight from slitting to the reserved dock. Their
-        // outtime has continued to run throughout the wait.
+        // Keep a direct path for bundles still waiting on a freezer slot.
         const stageAt = stagingTime(
           now(),
           order.due,
-          dispatchMove,
-          // Allow time for one more partial trip when both origins
-          // may be needed. The actual split is known at dispatch.
-          [1, pairs * rolls - 1],
+          dispatchTimes(route),
+          required,
           options,
-          "rolls",
         );
         after(stageAt - now(), () => {
           if (storage.withdraw(lot, freezer, bundle)) ready();
@@ -953,7 +1043,7 @@ export function simulatePeriod(
             timings?.work.slit ??
               route.slitRecipe.phases.reduce((n, p) => n + p.minutes, 0),
           ) + slitterDelay(options);
-        const arrival = now() + travel;
+        const arrival = now() + travelTime(options, tape, slitter, travel);
         // A submitted job is already waiting for the slitter. Pull from
         // cold stock based on the work still ahead, not a fixed extra week.
         // The next roll may wait at the machine while a predecessor is
@@ -1087,7 +1177,7 @@ export function simulatePeriod(
     }
     function makePair(r: WeekRoute, index: number) {
       const { tape } = r;
-      const { film, thaw } = r.upper;
+      const { film } = r.upper;
       const pair: string[] = [];
       const target = bookings.get("T" + index);
       const fibre = fibreId(r.tapeRecipe);
@@ -1111,10 +1201,15 @@ export function simulatePeriod(
       const request = Math.max(now(), plannedPrep, incoming?.at ?? 0);
       let prepared = false;
       const startTape = () => {
-        if (prepared && pair.length === 2)
+        if (
+          prepared &&
+          pair.length === 2 &&
+          !stopped(lot, lot.id + "-T" + index)
+        )
           impregnate(r, index, [lot.id + "-O" + index, lot.id + "-U" + index]);
       };
       const requestCreel = () =>
+        !stopped(lot, lot.id + "-T" + index) &&
         calendar.support.whenTapeReady(
           r.tapeRecipe,
           lot,
@@ -1171,17 +1266,8 @@ export function simulatePeriod(
               lot.usedKg += take;
               if (u.kg - u.usedKg < 1e-8) u.consumed = now();
             }
-            if (++draws === pairs * 2) {
-              lot.lastDraw = now();
-              if (result.remainders)
-                recordRest(
-                  result.remainders,
-                  b.material,
-                  lot.kg - lot.usedKg,
-                  "kg",
-                );
-              after(0, () => release(lot, thaw));
-            }
+            if (options.isolateExpiredRolls) drawn.add(id);
+            finishDraw();
           },
           done: () => {
             filmOutputs++;
@@ -1262,7 +1348,7 @@ export function simulatePeriod(
             lot,
             dock: destination,
             due: order.due,
-            travel: b.outboundMinutes,
+            travel: outboundTravel,
             cold: n,
             warm: 0,
           },
@@ -1289,7 +1375,7 @@ export function simulatePeriod(
           "logistics",
           from,
           options.vehicles,
-          inbound ? b.inbound : b.outboundMinutes,
+          inbound ? travelTime(options, from, to, b.inbound) : outboundTravel,
           from.name + " → " + to.name,
           () => {
             for (const u of group)
@@ -1311,9 +1397,20 @@ export function simulatePeriod(
                   lot.reason = "In freezer · Waiting for lab release";
                   releaseGate();
                 } else {
-                  lot.reason =
-                    "Waiting for thawing space · " + destination.name;
-                  occupy(lot, destination, () => transfer(false));
+                  pullWhenReady(
+                    calendar,
+                    {
+                      lot,
+                      machine: r.upper.film,
+                      target: resinTarget,
+                      requestAt: resinRequest,
+                    },
+                    () => {
+                      lot.reason =
+                        "Waiting for thawing space · " + destination.name;
+                      occupy(lot, destination, () => transfer(false));
+                    },
+                  );
                 }
               });
             } else if (isSale(r)) {
@@ -1493,7 +1590,9 @@ export function simulatePeriod(
             releaseGate();
           };
           qc(mixer, b.mixStep, approved);
-          after(b.unload, () => occupy(lot, freezer, () => transfer(true)));
+          after(travelTime(options, mixer, b.outbound, b.unload), () =>
+            occupy(lot, freezer, () => transfer(true)),
+          );
         },
       });
     }

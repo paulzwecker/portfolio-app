@@ -162,9 +162,10 @@ _options = _object(
     "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
     "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
     "combineRolls prioritizeOuttime protectColdPickup maxQueueHours "
-    "reschedulePickup dispatchLeadMinutes "
+    "reschedulePickup dispatchLeadMinutes followMachine stagingBufferMinutes isolateExpiredRolls "
     "defectMinutes pickupEarlyHours pickupHour receiptDelayHours "
-    "outageAsset outageStart outageMinutes"
+    "outageAsset outageStart outageMinutes",
+    travelTimes=_list(_object("from to minutes")),
 )
 _bookings = _list(_object("batch at", step=_text, assetId=_text))
 _operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
@@ -281,7 +282,55 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
             raise ValueError("Invalid booking equipment")
 
 
+def _validate_travel_times(site: Fields, legs: list[Fields]) -> None:
+    # Only public material endpoints can be named. The web engine additionally
+    # checks equipment qualifications and the exact operational routes.
+    kinds = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
+    pending: set[tuple[str, str]] = set()
+    for leg in legs:
+        start, end = _text(leg.get("from")), _text(leg.get("to"))
+        minutes = leg.get("minutes")
+        if (
+            start == end
+            or (start, end) in pending
+            or any(not k.strip() or len(k) > 160 or k not in kinds for k in (start, end))
+            or type(minutes) is not int
+            or not 0 <= minutes <= _week_minutes
+        ):
+            raise ValueError("Invalid transport leg")
+        pending.add((start, end))
+    for product in site.get("products", []):
+        if not pending:
+            break
+        moves = {
+            (f.get("from", {}).get("assetId"), f.get("to", {}).get("assetId"))
+            for f in product.get("flows", [])
+            if f.get("kind") == "material"
+        }
+        pending.difference_update(moves)
+        # Cold detours are derived from the product's physical route and may
+        # not have a dedicated flow in the editor.
+        cold = {a for a, b in moves if kinds.get(a) == "freezer" and kinds.get(b) == "room"}
+        thaw = {b for a, b in moves if a in cold and kinds.get(b) == "room"}
+        outputs = {a for a, b in moves if kinds.get(a) in ("film", "tape", "slitter")}
+        inputs = {b for a, b in moves if kinds.get(b) in ("tape", "slitter")}
+        docks = {b for a, b in moves if kinds.get(a) == "slitter" and kinds.get(b) != "freezer"}
+        pending = {
+            (a, b)
+            for a, b in pending
+            if not (
+                (a in outputs and b in cold)
+                or (a in thaw and b in inputs)
+                or (a in cold and b in docks)
+            )
+        }
+    if pending:
+        raise ValueError("Unknown transport leg")
+
+
 def _validate_flow_settings(site: Fields, options: Fields) -> None:
+    if options.get("travelTimes"):
+        _validate_travel_times(site, options["travelTimes"])
     for key in (
         "dynamicLogistics",
         "rollBuffers",
@@ -289,6 +338,8 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
         "prioritizeOuttime",
         "protectColdPickup",
         "reschedulePickup",
+        "followMachine",
+        "isolateExpiredRolls",
     ):
         if key in options and type(options[key]) is not bool:
             raise ValueError("Invalid flow setting")
@@ -296,6 +347,7 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
         ("drivers", 1, 200),
         ("maxQueueHours", 1, 168),
         ("dispatchLeadMinutes", 0, 10080),
+        ("stagingBufferMinutes", 0, _week_minutes),
         ("slitterStops", 0, 30),
         ("defectMinutes", 1, 1440),
         ("pickupHours", 0, 168),

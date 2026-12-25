@@ -1,3 +1,4 @@
+import { handedOver } from "./week-isolation";
 import { repeatedPlan } from "./repeated-plan";
 import {
   customerSeries,
@@ -67,7 +68,8 @@ export function summarizeHorizon(
         // Exact cutoff completions belong to the shift that just ended.
         const index = Math.max(0, Math.ceil(item.release / step) - 1);
         buckets[index] += item.area;
-      } else if (lot.status === "open") pending += ideal;
+      } else if (lot.status === "open" && item.removedAt === undefined)
+        pending += ideal;
     }
   }
   valid =
@@ -79,14 +81,21 @@ export function summarizeHorizon(
   const names = new Map(site.materials?.map((m) => [m.id, m.name]));
   return {
     area: run.area,
-    handedOver: run.lots.reduce(
-      (sum, lot) => sum + (lot.status === "complete" ? lot.area : 0),
-      0,
-    ),
+    handedOver: run.lots.reduce((sum, lot) => sum + handedOver(lot), 0),
     releasedOnExpiredLots: run.lots.reduce(
       (sum, lot) => sum + (lot.status === "expired" ? lot.area : 0),
       0,
     ),
+    partial: run.lots.filter((l) => l.status === "partial").length,
+    partialArea: run.lots.reduce((sum, l) => sum + (l.handedOverArea ?? 0), 0),
+    affected: run.lots.filter(
+      (l) => l.status === "expired" || l.rollLosses?.length,
+    ).length,
+    excludedArea: run.lots.reduce(
+      (sum, l) => sum + (l.rollLosses?.reduce((n, x) => n + x.area, 0) ?? 0),
+      0,
+    ),
+    coldHolds: run.events.filter((e) => e.machineHold).length,
     sale: run.saleKg,
     deliveries: run.onTime,
     dueOrders: run.dueOrders,

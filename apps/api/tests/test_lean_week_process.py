@@ -283,6 +283,9 @@ def test_public_flow_settings_and_long_order_do_not_disclose_driver_or_notes() -
         protectColdPickup=True,
         reschedulePickup=True,
         dispatchLeadMinutes=150,
+        followMachine=True,
+        stagingBufferMinutes=10080,
+        isolateExpiredRolls=True,
         drivers=2,
         rollBuffers=True,
         slitterStops=3,
@@ -316,6 +319,11 @@ def test_public_flow_settings_and_long_order_do_not_disclose_driver_or_notes() -
         {"dispatchLeadMinutes": -1},
         {"dispatchLeadMinutes": 10081},
         {"dispatchLeadMinutes": False},
+        {"stagingBufferMinutes": False},
+        {"stagingBufferMinutes": 10081},
+        {"stagingBufferMinutes": -1},
+        {"followMachine": "true"},
+        {"isolateExpiredRolls": 0},
         {"rollBuffers": "private"},
         {"drivers": False},
         {"drivers": 0},
@@ -354,3 +362,60 @@ def test_reject_stale_or_malformed_flow_settings(change: dict[str, Any]) -> None
 def test_reject_invalid_order_deadlines(due: Any) -> None:
     with pytest.raises(ValueError):
         project_orders({"release": 20, "due": due})
+
+
+def transport_site() -> dict[str, Any]:
+    doc = booked_site()
+    doc["site"]["assets"].extend([{"id": "RT", "kind": "room"}, {"id": "D", "kind": "outbound"}])
+    doc["site"]["products"][0]["flows"].extend(
+        {"kind": "material", "from": {"assetId": a}, "to": {"assetId": b}}
+        for a, b in [("Z", "RT"), ("F2", "T1"), ("T1", "S1"), ("S1", "D")]
+    )
+    return doc
+
+
+def test_transport_uses_public_material_legs_and_cold_detours_only() -> None:
+    doc = transport_site()
+    legs = [
+        {"from": a, "to": b, "minutes": i}
+        for i, (a, b) in enumerate(
+            [
+                ("F2", "T1"),
+                ("F2", "Z"),
+                ("Z", "RT"),
+                ("RT", "T1"),
+                ("RT", "S1"),
+                ("S1", "Z"),
+                ("Z", "D"),
+            ]
+        )
+    ]
+    doc["study"]["options"]["travelTimes"] = legs
+    expected = public_twin(doc)
+    assert expected == doc
+    legs[0]["notes"] = "private"
+    assert public_twin(doc) == expected
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        None,
+        "private",
+        [{}],
+        [{"from": "F2", "to": "T1", "minutes": True}],
+        [{"from": "F2", "to": "T1", "minutes": 10081}],
+        [{"from": "F2", "to": "T1", "minutes": -1}],
+        [{"from": "F2", "to": "T1", "minutes": 3.5}],
+        [{"from": "F2", "to": "T1", "minutes": 15}] * 2,
+        [{"from": "F2", "to": "private", "minutes": 15}],
+        [{"from": "F2", "to": "F2", "minutes": 15}],
+        [{"from": "T1", "to": "F2", "minutes": 15}],
+        [{"from": "F1", "to": "Z", "minutes": 15}],
+    ],
+)
+def test_reject_invalid_public_travel_times(times: Any) -> None:
+    doc = transport_site()
+    doc["study"]["options"]["travelTimes"] = times
+    with pytest.raises(ValueError):
+        public_twin(doc)

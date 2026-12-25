@@ -353,7 +353,27 @@ function Results({
               {row("Plant changeover times", a.setupHours, b.setupHours, "h")}
               {row("Open lots", a.open, b.open)}
               {row("Blocked lots", a.blocked, b.blocked)}
-              {row("Outtime exceeded", a.loss, b.loss)}
+              {row("Fully expired lots", a.loss, b.loss)}
+              {(a.excludedArea > 0 || b.excludedArea > 0) && (
+                <>
+                  {row("Lots with any expiry", a.affected, b.affected)}
+                  {row(
+                    "Planned area excluded",
+                    a.excludedArea,
+                    b.excludedArea,
+                    "m²",
+                  )}
+                  {row("Partial handovers", a.partial, b.partial)}
+                  {row(
+                    "Tape from partial handovers",
+                    a.partialArea,
+                    b.partialArea,
+                    "m²",
+                  )}
+                </>
+              )}
+              {(a.coldHolds > 0 || b.coldHolds > 0) &&
+                row("Cold withdrawal delays", a.coldHolds, b.coldHolds)}
               {row(
                 "Released on expired lots",
                 a.releasedOnExpiredLots,
@@ -383,8 +403,9 @@ function Results({
           require on-time delivery within the agreed quantity tolerance. A
           shipping check delays delivery until approval. Released slit tape area
           counts even if shipping is on hold or the lot expires later. Tape
-          handed over counts completed lots, including late deliveries. Direct
-          sales count only at handover.
+          handed over includes late deliveries and the usable area in partial
+          handovers. Partial handovers never count as OTIF. Direct sales count
+          only at handover.
         </p>
       </details>
     </div>

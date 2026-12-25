@@ -9,7 +9,10 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { shiftPresets as presets } from "./comparison-inputs";
+import {
+  equivalentOptions as equivalent,
+  shiftPresets as presets,
+} from "./comparison-inputs";
 import {
   rebaseHistory,
   initialPeriod,
@@ -117,10 +120,6 @@ const replayTools = [
 ] as const;
 const emptyHistory: PlanHistory = { past: [], future: [] };
 type Stored = Scenario & { edited?: boolean; history?: PlanHistory };
-const equivalent = (a: WeekOptions, b: WeekOptions) =>
-  (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).every(
-    (k) => a[k] === b[k],
-  );
 const signed = (v: number) => (v > 0 ? "+" : "") + qty(v);
 const area = (n: number) => qty(n) + " m²";
 const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
@@ -1226,6 +1225,7 @@ function ScheduledWeek({
       .map((process) => ({ lot, process })),
   );
   const [expiryLot, returnExpiry] = useState<string>();
+  const [expiryItem, returnItem] = useState<string>();
   const held = processes.filter((p) => p.process.released === false);
   const released = processes.filter((p) => p.process.released);
   const effort = processes.reduce(
@@ -1578,10 +1578,11 @@ function ScheduledWeek({
               site={site}
               plans={[plan]}
               restoredExpiry={
-                expiryLot === focus?.lotId ? expiryLot : undefined
+                expiryLot === focus?.lotId ? expiryItem : undefined
               }
               inspect={(lot, event, at, expiry) => {
                 returnExpiry(expiry ? lot.id : undefined);
+                returnItem(expiry ? (event?.itemId ?? lot.id) : undefined);
                 onResultLot(1);
                 inspect(lot.id, at, event);
               }}

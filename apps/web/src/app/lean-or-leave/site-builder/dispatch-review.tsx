@@ -216,6 +216,11 @@ export function LotStream({
                 clock(event.end) +
                 " · " +
                 duration(event.end - event.start)}
+            {event.machineHold === "unavailable"
+              ? " · No qualified shift"
+              : event.machineHold &&
+                event.plannedAt !== undefined &&
+                " · Expected machine start " + clock(event.plannedAt)}
             {event.start < from && " · Carried in"}
             {event.end > from + WEEK && " · Continues"}
           </small>
@@ -250,7 +255,9 @@ export function LotStream({
           )}
         </div>
       </div>
-      {event.kind === "loss" && <ExpiryTrace lot={lot} events={events} />}
+      {event.kind === "loss" && (
+        <ExpiryTrace lot={lot} events={events} itemId={event.itemId} />
+      )}
       <small>
         Select a row to filter events. Select it again to see all. Activities
         can overlap.

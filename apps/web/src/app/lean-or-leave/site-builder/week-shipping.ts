@@ -1,7 +1,7 @@
 import { defaultDispatchLeadMinutes } from "./flow-settings";
 import type { Asset } from "./model";
 import type { WeekCalendar } from "./week-calendar";
-import { dispatchWindow } from "./week-flow";
+import { dispatchWindow, type DispatchTravel } from "./week-flow";
 import type { PickupWindow } from "./week-logistics";
 import type { WeekItem, WeekLot } from "./week-model";
 import type { weekStorage } from "./week-storage";
@@ -10,10 +10,11 @@ type Shipment = {
   lot: WeekLot;
   dock: Asset;
   due: number;
-  travel: number;
+  travel: DispatchTravel;
   cold: number;
   warm: number;
   item?: WeekItem;
+  remaining?: () => number;
 };
 
 // Reserve the entire dock load before the first transfer. A missed window
@@ -22,7 +23,7 @@ type Shipment = {
 export function bookShipment(
   calendar: WeekCalendar,
   storage: ReturnType<typeof weekStorage>,
-  { lot, dock, due, travel, cold, warm, item }: Shipment,
+  { lot, dock, due, travel, cold, warm, item, remaining }: Shipment,
   send: (window?: PickupWindow) => void,
 ) {
   const options = calendar.options;
@@ -68,7 +69,13 @@ export function bookShipment(
           schedule(slot + 1);
         });
       }
-      storage.occupy(lot, dock, () => send(window), item, cold + warm);
+      storage.occupy(
+        lot,
+        dock,
+        () => send(window),
+        item,
+        remaining?.() ?? cold + warm,
+      );
     };
     if (request <= calendar.now) stage();
     else calendar.at(request, stage);

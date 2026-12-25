@@ -41,6 +41,7 @@ export function rollDeadline(
 
 export function runningClock(row: WeekItem, deadline: number) {
   return (
+    row.removedAt === undefined &&
     row.consumed === undefined &&
     deadline === row.expires &&
     (row.frozen === undefined || row.exit !== undefined)

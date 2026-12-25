@@ -40,6 +40,7 @@ describe("Outtime review", () => {
     const activity = new Map([[lot.id, [...run.events, event]]]);
     const { rows, counts } = outtimeReview(lots, activity);
     expect(lotBalance(lots)).toEqual({
+      partial: 0,
       expired: 1,
       blocked: 1,
       open: 1,
@@ -182,6 +183,7 @@ it("balances the example through handover and links every stopped lot to exactly
   const { rows, counts } = outtimeReview(run.lots, activity);
   expect(lotBalance(run.lots)).toEqual({
     complete: 18,
+    partial: 0,
     expired: 6,
     open: 8,
     blocked: 0,

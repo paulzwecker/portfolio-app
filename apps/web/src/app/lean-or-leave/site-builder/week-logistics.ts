@@ -51,7 +51,10 @@ function collect(
     cargo.rolls?.length === cargo.units &&
     cargo.rolls.every(
       (r) =>
-        r.release !== undefined && r.release <= now && r.consumed === undefined,
+        r.release !== undefined &&
+        r.release <= now &&
+        r.consumed === undefined &&
+        r.removedAt === undefined,
     );
   if (!eligible(load) || load.units >= slots) return first;
   const batch = [first];
@@ -163,6 +166,13 @@ export class WeekLogistics {
       return false;
     };
     const tryStart = (queue: QueuedService[], index: number) => {
+      if (
+        load.rolls?.length &&
+        load.rolls.every((r) => r.removedAt !== undefined)
+      ) {
+        stop();
+        return true;
+      }
       if (!cal.options.logistics24 && cal.weekend(cal.now))
         return wait("Logistics during weekend shutdown");
       // A new vehicle starts at its first pickup. Prefer a truck already
@@ -284,10 +294,19 @@ export class WeekLogistics {
         if (
           elapsed === 0 &&
           (kind === "pickup" || kind === "loaded") &&
-          lot.status !== "open"
+          (lot.status !== "open" ||
+            (load.rolls?.length &&
+              load.rolls.every((r) => r.removedAt !== undefined)))
         )
           return release(from);
         if (kind === "loaded" && elapsed === 0) {
+          if (load.rolls?.some((r) => r.removedAt !== undefined)) {
+            const remaining = load.rolls.filter(
+              (r) => r.removedAt === undefined,
+            );
+            info.itemId = remaining[0]?.id;
+            info.itemIds = remaining.map((r) => r.id);
+          }
           cal.result.loadedTrips = (cal.result.loadedTrips ?? 0) + 1;
           load.depart();
         }
@@ -304,7 +323,7 @@ export class WeekLogistics {
             ...(moving && {
               from: asset,
               to: approach ? from : to,
-              units: approach ? 0 : units,
+              units: approach ? 0 : (info.itemIds?.length ?? units),
               progressStart: elapsed / duration,
               progressEnd: (elapsed + length) / duration,
             }),

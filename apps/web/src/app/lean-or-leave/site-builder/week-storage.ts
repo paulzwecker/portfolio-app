@@ -71,38 +71,85 @@ export function weekStorage(calendar: WeekCalendar) {
     });
     assign();
   }
-  // Reserve the entire shipment on the first request. Each released
-  // bundle takes one of these places, so that two partial lots cannot
-  // permanently block each other at a shared shipping freezer.
+  // Keep the unassigned part of a shared cold shipping reservation
+  // separate. The first bundle can be quarantined while others still arrive.
   function shipment(lot: WeekLot, asset: Asset, units: number) {
-    let first: WeekItem | undefined;
+    let requested = false;
     let reservation: Hold | undefined;
     const queued: Array<() => void> = [];
     return (item: WeekItem, move: () => void) => {
       const assignBundle = () => {
-        if (item !== first) {
-          reservation!.units--;
-          held.push({ ...reservation!, item, units: 1 });
-        }
+        if (item.removedAt !== undefined || !reservation) return;
+        const place = { ...reservation, item, units: 1, since: calendar.now };
+        resize(reservation, reservation.units - 1);
+        held.push(place);
+        used.set(asset.id, (used.get(asset.id) ?? 0) + 1);
         move();
       };
       if (reservation) return assignBundle();
       queued.push(assignBundle);
-      if (first) return;
-      first = item;
+      if (requested) return;
+      requested = true;
       occupy(
         lot,
         asset,
         () => {
           reservation = held.find(
-            (h) => h.lot === lot && h.asset === asset && h.item === first,
-          )!;
+            (h) => h.lot === lot && h.asset === asset && !h.item,
+          );
           for (const send of queued.splice(0)) send();
         },
-        first,
+        undefined,
         units,
       );
     };
+  }
+  function resize(hold: Hold, units: number) {
+    if (hold.units === units) return;
+    finish(hold);
+    if (!units) held.splice(held.indexOf(hold), 1);
+    else {
+      hold.since = calendar.now;
+      hold.units = units;
+      used.set(hold.asset.id, (used.get(hold.asset.id) ?? 0) + units);
+    }
+  }
+  // Release only the affected branches. A dock reservation is shared by
+  // all surviving rolls, even if its identifying first roll is rejected.
+  function isolate(
+    lot: WeekLot,
+    dock: Asset,
+    remaining: number,
+    item: WeekItem,
+  ) {
+    let at: Asset | undefined;
+    const rejected = (h: Hold) =>
+      h.lot === lot &&
+      h.item?.removedAt !== undefined &&
+      (h.asset !== dock || dock.kind === "freezer");
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const { need } = pending[i];
+      if (!rejected(need)) continue;
+      pending.splice(i, 1);
+      wait(need);
+      if (need.item === item) at = need.asset;
+    }
+    for (const h of held.filter(rejected)) resize(h, 0);
+    const shared = (h: Hold) =>
+      h.lot === lot && h.asset === dock && (dock.kind !== "freezer" || !h.item);
+    const unassigned =
+      remaining -
+      (dock.kind === "freezer"
+        ? held.filter(
+            (h) => h.lot === lot && h.asset === dock && h.item?.kind === "slit",
+          ).length
+        : 0);
+    const waiting = pending.find((p) => shared(p.need));
+    if (waiting) waiting.need.units = unassigned;
+    const reserved = held.find(shared);
+    if (reserved && reserved.units > unassigned) resize(reserved, unassigned);
+    if (calendar.now < end) assign();
+    return at;
   }
   function finish({ asset, lot, item, since, units }: Hold) {
     used.set(asset.id, used.get(asset.id)! - units);
@@ -180,5 +227,5 @@ export function weekStorage(calendar: WeekCalendar) {
       wait(need);
     }
   }
-  return { free, occupy, shipment, release, withdraw, cancel, close };
+  return { free, occupy, shipment, release, withdraw, cancel, isolate, close };
 }

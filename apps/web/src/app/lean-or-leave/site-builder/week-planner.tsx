@@ -56,6 +56,7 @@ const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 const states = {
   open: "Open",
   complete: "Complete",
+  partial: "Partial handover",
   blocked: "Blocked",
   expired: "Outtime exceeded",
 };
@@ -117,18 +118,20 @@ function LeadTimes({
     (last === undefined || last > order.due || !matching);
   const result = !lots.length
     ? "No run yet"
-    : last === undefined
-      ? lots.filter((l) => l.status === "complete").length +
-        " of " +
-        order.batches +
-        " complete"
-      : (!matching
-          ? "Quantity outside tolerance"
-          : late
-            ? "Late"
-            : "Complete") +
-        " · " +
-        clock(last);
+    : lots.some((l) => l.status === "partial")
+      ? "Partial handover"
+      : last === undefined
+        ? lots.filter((l) => l.status === "complete").length +
+          " of " +
+          order.batches +
+          " complete"
+        : (!matching
+            ? "Quantity outside tolerance"
+            : late
+              ? "Late"
+              : "Complete") +
+          " · " +
+          clock(last);
   const pitch = lots.length > 1 ? 7 : 13;
   const label = clock(order.release) + " – " + clock(order.due);
   return (

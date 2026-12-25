@@ -1,5 +1,6 @@
 import { isMachine, type Asset, type Site } from "./model";
 import { WEEK, type WeekOptions } from "./week-model";
+import { travelKey, travelLegs } from "./week-travel";
 
 // Omitted values retain the behaviour of previously saved plants.
 export const defaultDefectMinutes = 5;
@@ -18,6 +19,10 @@ export function slitterDelay(options?: WeekOptions) {
 }
 
 export const flowKeys = [
+  "travelTimes",
+  "followMachine",
+  "stagingBufferMinutes",
+  "isolateExpiredRolls",
   "dynamicLogistics",
   "combineRolls",
   "prioritizeOuttime",
@@ -50,10 +55,43 @@ function within(value: unknown, min: number, max: number) {
   );
 }
 
+function validTravelTimes(value: unknown): value is WeekOptions["travelTimes"] {
+  if (value === undefined) return true;
+  if (!Array.isArray(value)) return false;
+  const seen = new Set<string>();
+  for (const leg of value) {
+    if (
+      !leg ||
+      typeof leg !== "object" ||
+      Array.isArray(leg) ||
+      Object.keys(leg).length !== 3 ||
+      typeof leg.from !== "string" ||
+      !leg.from.trim() ||
+      leg.from.length > 160 ||
+      typeof leg.to !== "string" ||
+      !leg.to.trim() ||
+      leg.to.length > 160 ||
+      leg.from === leg.to ||
+      !within(leg.minutes, 0, WEEK)
+    )
+      return false;
+    const key = travelKey(leg);
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
 // Study files, saved drafts and temporary experiments use the same bounds.
 // A draft may reference a removed machine while the user repairs the plan.
 export function validFlowSettings(o: Record<string, unknown>) {
   return (
+    validTravelTimes(o.travelTimes) &&
+    (o.followMachine === undefined || typeof o.followMachine === "boolean") &&
+    (o.stagingBufferMinutes === undefined ||
+      within(o.stagingBufferMinutes, 0, WEEK)) &&
+    (o.isolateExpiredRolls === undefined ||
+      typeof o.isolateExpiredRolls === "boolean") &&
     (o.dynamicLogistics === undefined ||
       typeof o.dynamicLogistics === "boolean") &&
     (o.combineRolls === undefined || typeof o.combineRolls === "boolean") &&
@@ -92,6 +130,11 @@ export function flowSettingsIssue(
 ) {
   if (!validFlowSettings(options))
     return "Check the flow settings for transport, stops and collection.";
+  if (Array.isArray(options.travelTimes) && options.travelTimes.length) {
+    const legs = new Set(travelLegs(site).map(travelKey));
+    if (options.travelTimes.some((leg) => !legs.has(travelKey(leg))))
+      return "Remove missing transport legs in Flow settings or restore their production routes.";
+  }
   if (
     options.outageAsset !== undefined &&
     !site.assets.some((a) => acceptsOutage(a) && a.id === options.outageAsset)

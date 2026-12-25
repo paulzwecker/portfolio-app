@@ -1,3 +1,5 @@
+import { pullWhenReady } from "./week-pull";
+import { travelTime } from "./week-travel";
 import { SAT22, SUN22, minutes, type WeekCalendar } from "./week-calendar";
 import { HANDLING_MINUTES, type PickupWindow } from "./week-logistics";
 import { defaultPickupEarlyHours, defaultPickupHour } from "./flow-settings";
@@ -91,10 +93,12 @@ export function thawRequest(
   );
 }
 
+export type DispatchTravel = number | [cold: number, direct: number];
+
 export function dispatchWindow(
   ready: number,
   due: number,
-  travel: number,
+  travel: DispatchTravel,
   loadsByOrigin: number[],
   options: WeekOptions,
   mode: "pallets" | "rolls",
@@ -108,22 +112,26 @@ export function dispatchWindow(
     : options.vehicles;
   // A vehicle cannot combine rolls from the freezer and the slitter
   // on a single point-to-point trip.
-  const trips = loadsByOrigin.reduce(
-    (sum, n) => sum + Math.ceil(n / options.vehicleSlots),
-    0,
-  );
+  const trips = loadsByOrigin.map((n) => Math.ceil(n / options.vehicleSlots));
   const waves =
     mode === "rolls" && !options.dynamicLogistics
       ? 1
-      : Math.ceil(trips / fleet);
+      : Math.ceil(trips.reduce((a, b) => a + b, 0) / fleet);
+  // A single vehicle drives each trip in turn. Parallel trips share a
+  // window. Reserve time for the longer drive in every wave it can affect,
+  // since dispatch priority may change which trips start together.
+  const [cold, direct] = typeof travel === "number" ? [travel, travel] : travel;
+  const longer = Math.min(waves, trips[cold > direct ? 0 : 1] ?? 0);
+  const driving =
+    longer * minutes(Math.max(cold, direct)) +
+    (waves - longer) * minutes(Math.min(cold, direct));
   // The initial empty approach can be skipped if a vehicle is already
   // here. Each subsequent trip requires it. Request the vehicle early,
   // but do not discard a feasible slot just because of that allowance.
   const approach = minutes(options.returnMinutes);
   const work =
-    waves *
-      (minutes(travel) +
-        (options.dynamicLogistics ? 2 * HANDLING_MINUTES : 0)) +
+    driving +
+    waves * (options.dynamicLogistics ? 2 * HANDLING_MINUTES : 0) +
     (waves - 1) * approach;
   const slot = collectionTime(
     Math.max(earliestSlot, ready + work),
@@ -141,8 +149,29 @@ export function dispatchWindow(
   );
   return { request, latest, slot };
 }
-export function stagingTime(...args: Parameters<typeof dispatchWindow>) {
-  return dispatchWindow(...args).request;
+
+// This bundle is still waiting for freezer space. Until a slot opens it
+// must be possible to stage it directly, even if all other bundles freeze.
+// Once the split is known, bookShipment prices the actual trips again.
+export function stagingTime(
+  ready: number,
+  due: number,
+  travel: [cold: number, direct: number],
+  bundles: number,
+  options: WeekOptions,
+) {
+  const request = (cold: number) =>
+    dispatchWindow(ready, due, travel, [cold, bundles - cold], options, "rolls")
+      .request;
+  // With one common travel time, allow for one extra partial vehicle.
+  if (travel[0] === travel[1]) return request(bundles > 1 ? 1 : 0);
+
+  // The longest mix can miss an otherwise feasible pickup. Check the
+  // all-direct case and every possible split, up to 160 bundles per lot.
+  let earliest = request(0);
+  for (let cold = 1; cold < bundles && earliest > ready; cold++)
+    earliest = Math.min(earliest, request(cold));
+  return earliest;
 }
 type Call = () => void;
 export function rollFlow(
@@ -166,6 +195,7 @@ export function rollFlow(
     rolls = row ? [row] : undefined,
     window?: PickupWindow,
   ) {
+    travel = travelTime(options, from, to, travel);
     const label = (row?.id ?? lot.id) + " → " + to.name;
     const loads = options.dynamicLogistics
       ? Math.ceil(units / options.vehicleSlots)
@@ -224,6 +254,7 @@ export function rollFlow(
       freezer,
       () =>
         move(from, freezer, row, travel, () => {
+          if (row.removedAt !== undefined) return;
           row.frozen = calendar.now;
           stored();
         }),
@@ -248,45 +279,80 @@ export function rollFlow(
     done: Call,
     inbound?: Asset,
   ) {
-    const stage = (start: Call) =>
-      inbound ? storage.occupy(lot, inbound, start, row) : start();
+    const active = () => row.removedAt === undefined;
+    const stage = (start: Call) => {
+      if (!active()) return;
+      if (inbound) storage.occupy(lot, inbound, start, row);
+      else start();
+    };
     const arrive = () => {
+      if (!active()) return;
       row.available = calendar.now;
       done();
     };
-    if (
-      !options.rollBuffers ||
-      target === undefined ||
-      target <= calendar.now + travel
-    ) {
-      stage(() => move(from, to, row, travel, arrive));
+    const direct = travelTime(options, from, to, travel);
+    const arrival = calendar.now + direct;
+    const warm = minutes((material.thaw + material.warm) * 60);
+    const withdrawal = travelTime(options, freezer, thaw, travel);
+    const feed = travelTime(options, thaw, to, travel);
+    const requestAt = (at: number) =>
+      thawRequest(at, withdrawal, feed, material, 1, options);
+    // Do not turn a short queue on a direct route into a full thaw cycle.
+    // A booked cold detour or a full slitter infeed still takes precedence.
+    let useCold = target !== undefined && target > arrival;
+    if (!useCold && options.rollBuffers && options.followMachine) {
+      const forecast = calendar.machineReadyAt(
+        to,
+        Math.max(target ?? 0, arrival),
+      );
+      const putAway =
+        travelTime(options, from, freezer, travel) +
+        (options.dynamicLogistics
+          ? 2 * HANDLING_MINUTES + options.returnMinutes
+          : 0);
+      useCold =
+        !Number.isFinite(forecast) ||
+        requestAt(forecast - (options.stagingBufferMinutes ?? 0)) >
+          calendar.now + putAway + options.coldMinutes;
+    }
+    if (!options.rollBuffers || !useCold) {
+      stage(() => move(from, to, row, direct, arrive));
       return;
     }
-    const warm = minutes((material.thaw + material.warm) * 60);
     freeze(from, row, travel, () => {
-      const request = thawRequest(target, travel, travel, material, 1, options);
+      const request = target === undefined ? calendar.now : requestAt(target);
       after(Math.max(options.coldMinutes, request - calendar.now), () => {
-        storage.occupy(
-          lot,
-          thaw,
-          () =>
-            move(
-              freezer,
+        if (!active()) return;
+        pullWhenReady(
+          calendar,
+          { lot, machine: to, target, requestAt, itemId: row.id },
+          () => {
+            storage.occupy(
+              lot,
               thaw,
+              () =>
+                move(
+                  freezer,
+                  thaw,
+                  row,
+                  withdrawal,
+                  () => {
+                    if (!active()) return;
+                    after(warm, () =>
+                      stage(() =>
+                        move(thaw, to, row, feed, arrive, () =>
+                          storage.release(lot, thaw, row),
+                        ),
+                      ),
+                    );
+                  },
+                  () => {
+                    if (active()) take(row);
+                  },
+                ),
               row,
-              travel,
-              () => {
-                after(warm, () =>
-                  stage(() =>
-                    move(thaw, to, row, travel, arrive, () =>
-                      storage.release(lot, thaw, row),
-                    ),
-                  ),
-                );
-              },
-              () => take(row),
-            ),
-          row,
+            );
+          },
         );
       });
     });

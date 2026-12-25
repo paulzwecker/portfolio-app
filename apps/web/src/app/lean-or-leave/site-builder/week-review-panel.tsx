@@ -239,11 +239,13 @@ export function WeekReview(
                       <>{when(baseline.end)} → </>
                     )}
                     {lot.end === undefined ? "Still open" : clock(lot.end)}
-                    {lot.status === "blocked"
-                      ? " · Held"
-                      : lot.status === "expired"
-                        ? " · Expired"
-                        : ""}
+                    {lot.status === "partial"
+                      ? " · Partial handover"
+                      : lot.status === "blocked"
+                        ? " · Held"
+                        : lot.status === "expired"
+                          ? " · Expired"
+                          : ""}
                   </span>
                   <strong data-delta={!!(kg || area)}>
                     {area
@@ -575,11 +577,13 @@ export function TimingTrace({
       ? lot.end > order.due
         ? duration(lot.end - order.due) + " late"
         : "Finished by due date"
-      : lot.status === "blocked"
-        ? "Held"
-        : lot.status === "expired"
-          ? "Expired"
-          : "Open at week end";
+      : lot.status === "partial"
+        ? "Partial handover"
+        : lot.status === "blocked"
+          ? "Held"
+          : lot.status === "expired"
+            ? "Expired"
+            : "Open at week end";
   return (
     <details className="wr wr-timing" open={fromReview}>
       <summary>

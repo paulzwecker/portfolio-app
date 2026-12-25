@@ -1,3 +1,4 @@
+import { travelKey } from "./week-travel";
 import type { GapRule } from "./planning-rules";
 import type { WeekStudy } from "./week-study";
 import { clock } from "./batch-engine";
@@ -37,6 +38,10 @@ export function shiftPresets(site: Site, active?: WeekOptions) {
 }
 
 const labels: Record<keyof WeekOptions, string> = {
+  travelTimes: "Travel time (min)",
+  followMachine: "Follow machine availability",
+  stagingBufferMinutes: "Staging buffer (min)",
+  isolateExpiredRolls: "Isolate expired rolls",
   production24: "Production 24/7",
   logistics24: "Logistics 24/7",
   lab24: "Lab 24/7",
@@ -91,6 +96,10 @@ function optionValue(o: WeekOptions, key: keyof WeekOptions) {
       return o.dynamicLogistics && o.pickupHours && o.reschedulePickup
         ? (o.dispatchLeadMinutes ?? defaultDispatchLeadMinutes)
         : undefined;
+    case "stagingBufferMinutes":
+      return o.followMachine ? (o.stagingBufferMinutes ?? 0) : undefined;
+    case "followMachine":
+    case "isolateExpiredRolls":
     case "sampleStaff":
     case "rollBuffers":
     case "dynamicLogistics":
@@ -190,12 +199,55 @@ function intervals(study: WeekStudy) {
   return values;
 }
 
+function byLeg(options: WeekOptions) {
+  return new Map(options.travelTimes?.map((t) => [travelKey(t), t]));
+}
+
+export function equivalentOptions(a: WeekOptions, b: WeekOptions) {
+  if (
+    (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).some(
+      (key) => key !== "travelTimes" && a[key] !== b[key],
+    )
+  )
+    return false;
+  if (a.travelTimes === b.travelTimes) return true;
+  const before = byLeg(a),
+    after = byLeg(b);
+  return (
+    before.size === after.size &&
+    [...before].every(([key, leg]) => leg.minutes === after.get(key)?.minutes)
+  );
+}
+
+function compareTravel(rows: InputChange[], a: WeekStudy, b: WeekStudy) {
+  if (!a.options.travelTimes?.length && !b.options.travelTimes?.length) return;
+  const before = byLeg(a.options),
+    after = byLeg(b.options);
+  const names = new Map(
+    [...a.site.assets, ...b.site.assets].map((asset) => [asset.id, asset.name]),
+  );
+  for (const [key, { from, to }] of new Map([...before, ...after])) {
+    collect(
+      rows,
+      labels.travelTimes +
+        " · " +
+        (names.get(from) ?? from) +
+        " → " +
+        (names.get(to) ?? to),
+      before.get(key)?.minutes ?? "Route",
+      after.get(key)?.minutes ?? "Route",
+    );
+  }
+}
+
 // Only show starts and checks the engine actually applies. Reordering the
 // booking list during a move must not make every other operation look edited.
 export function comparisonChanges(input: HorizonInput) {
   const { baseline: a, variant: b } = input;
   const rows: InputChange[] = [];
+  compareTravel(rows, a, b);
   for (const key of Object.keys(labels) as (keyof WeekOptions)[]) {
+    if (key === "travelTimes") continue;
     collect(
       rows,
       labels[key],

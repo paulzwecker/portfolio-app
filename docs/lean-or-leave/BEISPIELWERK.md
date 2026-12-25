@@ -103,6 +103,24 @@ Das Beispiel ist ein Belastungstest mit synthetischen Aufträgen. Beide Variante
 
 **Freie Plätze prüfen.** Unter „Freezer → Storage settings“ alle 120 Plätze als Anfangsbestand setzen und mit „Apply storage“ bestätigen. Es bleiben null Plätze frei. Die Balken für die geplanten Lose erfassen die tatsächlich eingelagerten Mengen dieser Lose. Für die freien Plätze zählen zusätzlich Anfangsbestand und aktuell gültige Reservierungen. Die Höchstwerte können zu unterschiedlichen Zeiten auftreten.
 
+### Materiallogistik kalibrieren
+
+1. **Plan → Load example schedule** öffnet die temporäre Kopie im Freezer. Unter **Flow settings → Cold chain and transport** zunächst beide Zusatzregeln ausgeschaltet lassen. **Simulate → Compare → Year · 52 weeks** verwendet denselben Auftragsbestand wie der Referenzlauf. Die Betriebsregeln lassen sich einzeln vergleichen.
+2. **Follow machine availability** hält Material bei einem verspäteten Folgeschritt länger im Freezer. **Staging buffer** steuert die gewünschte Vorbereitungszeit. Startwert ist null Minuten. Bei der Analyse der Kältezeiten auch auf **Frozen · Awaiting** in **Dispatch** achten.
+3. **Isolate expired rolls** zusätzlich einschalten. **Results → Outtime** zählt nun auch einzelne Abläufe in fortgesetzten Losen. Unter **Compare** die Fläche aus Teilübergaben, vollständige Abbrüche, betroffene Lose und OTIF gemeinsam lesen.
+4. Zum Nachspielen einer Teilübergabe im ursprünglichen Dreiwochenbeispiel unter **Transport leg** den Weg vom Freezer (TK) zur Auftaufläche (RT) wählen. **Travel time** auf 30 Minuten setzen. Dieser Wert dient nur der Gegenprobe. In **Results → Outtime** die Rolle **W1-A01-1-T1.2-S** öffnen. Vier Bündel des Loses fallen aus, zwei mit zusammen 1.000 m² werden übergeben. **Use route time** setzt nur diese Strecke zurück.
+
+| 52 Wochen, 563 Aufträge, 1.081 Lose               | Vollständig | Teilweise | Abgelaufen | Offen | Übergebenes Tape | OTIF-Aufträge |
+| ------------------------------------------------- | ----------: | --------: | ---------: | ----: | ---------------: | ------------: |
+| Bisherige Einstellungen                           |         438 |         0 |        526 |   117 |       703.000 m² |            49 |
+| Nur nach Anlagenzustand auslagern                 |         405 |         0 |        559 |   117 |       629.000 m² |            51 |
+| Nur abgelaufene Rollen isolieren                  |         359 |       187 |        392 |   143 |       857.500 m² |            41 |
+| Beide Regeln, kein zusätzlicher Vorlauf           |         387 |       180 |        373 |   141 |       895.500 m² |            46 |
+| Beide Regeln und 180 Minuten Vorlauf              |         382 |       183 |        369 |   147 |       882.000 m² |            36 |
+| Beide Regeln, kein Vorlauf, TK → RT in 30 Minuten |         429 |       163 |        364 |   125 |       939.000 m² |            44 |
+
+Im Lauf mit beiden Regeln bei unveränderten Fahrzeiten sind 555 Lose von mindestens einem Ablauf betroffen. 373 davon brechen vollständig ab. 303.500 m² stammen aus Teilübergaben. Die Ergebnisse sind sensitiv gegenüber den angenommenen Fahrzeiten und der Reihenfolge der Aufträge. Vor einer Übertragung auf das Werk Fahrten, Schichtgrenzen, Entnahmezeitpunkte, Genehmigung von Teilmengen und reale Abholungen abgleichen.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.

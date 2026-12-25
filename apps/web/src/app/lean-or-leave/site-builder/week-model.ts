@@ -131,7 +131,12 @@ export type WeekPlan = {
   seed?: number;
   commitments?: Commitment[];
 };
+export type TravelLeg = { from: string; to: string; minutes: number };
 export type WeekOptions = {
+  travelTimes?: TravelLeg[];
+  followMachine?: boolean;
+  stagingBufferMinutes?: number;
+  isolateExpiredRolls?: boolean;
   dynamicLogistics?: boolean;
   combineRolls?: boolean;
   prioritizeOuttime?: boolean;
@@ -183,6 +188,7 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  machineHold?: "waiting" | "unavailable";
   itemIds?: string[];
   signal?: boolean;
   transportPhase?: "empty" | "pickup" | "loaded" | "dropoff";
@@ -222,6 +228,7 @@ export type Unit = {
   consumed?: number;
 };
 export type WeekItem = {
+  removedAt?: number;
   frozen?: number;
   exit?: number;
   consumed?: number;
@@ -249,6 +256,15 @@ export type WeekProcessRun = {
   sharedWith?: string;
 };
 export type WeekLot = {
+  rollLosses?: {
+    ids: string[];
+    itemId: string;
+    at: number;
+    bundles: number;
+    area: number;
+  }[];
+  handedOverArea?: number;
+  handedOverLength?: number;
   expiredItemId?: string;
   lastDraw?: number;
   shipReady?: number;
@@ -277,7 +293,7 @@ export type WeekLot = {
   saleKg?: number;
   area: number;
   usedKg: number;
-  status: "open" | "complete" | "expired" | "blocked";
+  status: "open" | "complete" | "expired" | "blocked" | "partial";
   reason: string;
 };
 export type WeekResult = {

@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -96,6 +96,14 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - [Regressionstests](../../apps/web/src/app/lean-or-leave/site-builder/week-outtime.test.ts) prüfen die Vererbung auch ohne Lagerlogistik. [Versandtests](../../apps/web/src/app/lean-or-leave/site-builder/week-shipping.test.ts) trennen vollständig gekühlte von bereits begonnenen oder ungekühlten Ladungen.
 - [Vergleich](BEISPIELWERK.md#werksplanung-über-mehrere-wochen) mit identischen Aufträgen und unveränderten Materialgrenzen. Im Jahreslauf sinken die abgelaufenen Lose von 809 auf 526 und die offenen von 186 auf 117. Die tatsächliche Tape-Übergabe steigt von 28.000 auf 703.000 m².
 - **Offen.** Fahrten, Übergaben, Alter der Anfangsbestände und Umgang mit einzelnen abgelaufenen Rollen mit dem Werk abgleichen. Erst danach lassen sich Kapazitäts- und Pufferempfehlungen zuverlässig ableiten.
+
+### V17.5 · Materiallogistik kalibrieren
+
+**Auf PR #192 umgesetzt.** Die [Einstellungen](ARCHITEKTUR.md#materiallogistik-ab-v175) für gerichtete Transportwege, Auslagerung nach Anlagenzustand und den Umgang mit abgelaufenen Rollen sind unabhängig wählbar. Im bisherigen Beispiel und bei bestehenden Studien bleiben sie ohne Eingabe unverändert.
+
+- [26 Teilstrecken im Beispielwerk](../../apps/web/src/app/lean-or-leave/site-builder/week-travel.test.ts) lassen sich einzeln anpassen. [Die Auslagerung](../../apps/web/src/app/lean-or-leave/site-builder/week-pull.test.ts) reagiert auf die Warteschlange und bekannte Ausfälle. Ein Test mit zwölf Stunden Stillstand an T2 prüft den Zeitpunkt der Entnahme beider Filme.
+- [Teilübergaben](../../apps/web/src/app/lean-or-leave/site-builder/week-isolation.test.ts) zählen zur übergebenen Fläche. Ein unvollständiges Los bleibt aus dem OTIF-Zähler ausgeschlossen. Die [Bedienprüfung](../../apps/web/e2e/plant-calibration.spec.ts) folgt einer bestimmten Rolle aus mehreren zeitgleichen Verlusten zurück zum Ergebnis.
+- [Jahresvergleich](BEISPIELWERK.md#materiallogistik-kalibrieren) bei gleichem Bedarf. Mit anlagenabhängiger Auslagerung und Rollenisolierung steigen die Übergaben auf 895.500 m². Die vollständig und fristgerecht belieferten Aufträge sinken von 49 auf 46. Für die Wahl der Betriebsregeln fehlen Messdaten und die Freigabe zur Lieferung von Teilmengen.
 
 ### V18 · Pausen und Ablösung
 

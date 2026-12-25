@@ -85,6 +85,7 @@ export function ProductionPlanning(props: Props) {
   const [rulesOpen, toggleRules] = useState(false);
   const [flowOpen, toggleFlow] = useState(false);
   const [expiryLot, returnExpiry] = useState<string>();
+  const [expiryItem, returnItem] = useState<string>();
   const [returnWeek, rememberWeek] = useState<number>();
   const [map, openMap] = useState(false);
   const [shift, chooseShift] = useState<ShiftSelection>({
@@ -541,11 +542,14 @@ export function ProductionPlanning(props: Props) {
                           : props.restoredLot
                       }
                       restoredExpiry={
-                        props.restoredLot === expiryLot ? expiryLot : undefined
+                        props.restoredLot === expiryLot ? expiryItem : undefined
                       }
                       plans={report.plans}
                       inspect={(lot, event, at, expiry) => {
                         returnExpiry(expiry ? lot.id : undefined);
+                        returnItem(
+                          expiry ? (event?.itemId ?? lot.id) : undefined,
+                        );
                         rememberWeek(undefined);
                         remember(undefined);
                         props.onResultLot(week);

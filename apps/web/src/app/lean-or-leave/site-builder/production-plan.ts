@@ -300,6 +300,7 @@ export function storageReport(
             !rolls.has(row.id) ||
             row.frozen === undefined ||
             row.frozen > at ||
+            (row.removedAt !== undefined && row.removedAt <= at) ||
             (row.exit !== undefined && row.exit <= at)
           )
             continue;
@@ -408,7 +409,12 @@ export function lotConstraints(run: WeekResult) {
     reasons.set(id, set);
   }
   for (const l of run.lots)
-    if (l.status === "blocked" || l.status === "expired") add(l.id, l.reason);
+    if (
+      l.status === "blocked" ||
+      l.status === "expired" ||
+      l.status === "partial"
+    )
+      add(l.id, l.reason);
   for (const e of run.events)
     if (e.kind === "wait" && e.label.startsWith("No space available"))
       add(e.lotId, e.label);
