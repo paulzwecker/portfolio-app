@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("the visitor edits a shared material inspection and can reset a local exception", async ({
@@ -6,7 +7,7 @@ test("the visitor edits a shared material inspection and can reset a local excep
   await page.goto("/lean-lab/factory-twin/plant");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Materials").click();
+  await openModel(page, "Materials");
   await button("Carbon fibre · Edit").click();
   const length = page.getByLabel("Length per container (m)");
   await expect(length).toHaveValue("3500");
@@ -31,8 +32,10 @@ test("the visitor edits a shared material inspection and can reset a local excep
   await expect(button("Resin H1 · Edit")).toContainText(
     "Per lot or every 75 kg",
   );
-  await button("Processes").click();
-  await button("Resin H1 mixing").click();
+  await openModel(page, "Processes");
+  await page
+    .getByLabel("Operations", { exact: true })
+    .selectOption({ label: "Resin H1 mixing" });
   await button("Sample").click();
   const probe = page.getByRole("region", { name: "Lab sample value stream" });
   await expect(probe).toContainText("Test plan · Resin H1");

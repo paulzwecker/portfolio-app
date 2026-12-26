@@ -344,6 +344,79 @@ def test_twin_requires_owner_or_unambiguous_public_proxy(unavailable: TestClient
         )
 
 
+def test_only_public_maintenance_and_kanban_inputs_survive_projection() -> None:
+    service = {"duration": 30, "elapsed": 99, "notes": "private"}
+    supply = {"unitsPerSlot": 12.5, "leadMinutes": 20, "owner": "private"}
+    part = {"name": "Motor", "hours": 100, "maintenance": service}
+    assets = [
+        {"id": "M1", "parts": [part]},
+        {"id": "K1", "place": {"reorderAt": 1, "replenishment": supply}},
+    ]
+    doc = {"site": {**SITE, "assets": assets}}
+    projected = public_twin(doc)
+    machine, kanban = projected["site"]["assets"]
+    assert machine["parts"][0]["maintenance"] == {"duration": 30, "elapsed": 99}
+    assert kanban["place"]["replenishment"] == {"unitsPerSlot": 12.5, "leadMinutes": 20}
+    assert "private" not in str(projected)
+    assert public_twin(projected) == projected
+    for field, invalid in [("elapsed", 101), ("duration", 0), ("elapsed", True)]:
+        with pytest.raises(ValueError):
+            public_twin(
+                {
+                    "site": {
+                        **SITE,
+                        "assets": [
+                            {"parts": [{**part, "maintenance": {**service, field: invalid}}]}
+                        ],
+                    }
+                }
+            )
+    for field, bad_input in [("unitsPerSlot", 0), ("leadMinutes", True), ("leadMinutes", 12.5)]:
+        with pytest.raises(ValueError):
+            public_twin(
+                {
+                    "site": {
+                        **SITE,
+                        "assets": [{"place": {"replenishment": {**supply, field: bad_input}}}],
+                    }
+                }
+            )
+
+
+def test_shift_policy_and_attendance_are_projected_without_private_data() -> None:
+    policy = {
+        "enabled": True,
+        "mode": "adaptive",
+        "walkMinutes": 3,
+        "handoverMinutes": 5,
+        "seed": 1,
+        "relief": True,
+        "interruptSetup": True,
+        "autonomousMixing": True,
+        "regular": {"earliest": 180, "latest": 270, "duration": 30, "notes": "private"},
+        "flexible": {"earliest": 315, "latest": 420, "duration": 15},
+        "notes": "private",
+    }
+    phase = {"name": "Dispense", "minutes": 10, "attendance": "continuous", "notes": "private"}
+    site = {**SITE, "shiftPolicy": policy, "assets": [{"recipes": [{"phases": [phase]}]}]}
+    study = {"plan": {"orders": []}, "options": {"breakMode": "random"}}
+    published = public_twin({"site": site, "study": study})
+    assert "private" not in str(published)
+    assert published["site"]["shiftPolicy"]["regular"]["duration"] == 30
+    assert published["site"]["assets"][0]["recipes"][0]["phases"][0]["attendance"] == "continuous"
+    assert published["study"]["options"]["breakMode"] == "random"
+    assert public_twin(published) == published
+    invalid_policies: list[dict[str, object]] = [
+        {"mode": "other"},
+        {"seed": True},
+        {"walkMinutes": -1},
+        {"flexible": {"earliest": 270, "latest": 420, "duration": 15}},
+    ]
+    for invalid in invalid_policies:
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "shiftPolicy": {**policy, **invalid}}})
+
+
 def test_twin_projection_is_recursive_and_preserves_simulation_inputs() -> None:
     private = {"provenance": {"source": "Secret"}, "notes": "Secret", "futureField": "Secret"}
     endpoint = {"role": "Secret"}
@@ -443,16 +516,24 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     assert other.get(path + "/versions/1").status_code == 404
     assert other.post(PUBLISH, json={"revision": 1}).status_code == 404
 
-    save = {"revision": 1, "document": DOCUMENT, "name": "Private project title"}
+    study = {
+        "plan": {"campaign": 2},
+        "options": {"packaging": "recipe"},
+        "period": {"weeks": 6, "week": 4, "demand": "repeat"},
+        "pinned": {"site": {**SITE, "name": "Private baseline"}, "plan": {}, "options": {}},
+    }
+    private = {"site": SITE, "study": study}
+    save = {"revision": 1, "document": private, "name": "Private project title"}
     updated = owner.put(TWIN_PATH, json=save).json()
     assert updated["revision"] == 2 and updated["published_revision"] == 1
-    assert updated["shared"] and owner.get(TWIN_PATH).json() == {**updated, "document": DOCUMENT}
+    assert updated["shared"] and owner.get(TWIN_PATH).json() == {**updated, "document": private}
     assert owner.put(TWIN_PATH, json=save).status_code == 409
     assert owner.post(PUBLISH, json={"revision": 1}).status_code == 409
     assert public.get(PUBLIC_TWIN_PATH).json() == first.json()
     assert owner.post(PUBLISH, json={"revision": 2}).json() == {"revision": 2}
     checkpoints = owner.get(path + "/versions").json()
     assert checkpoints[0]["revision"] == 2 and checkpoints[0]["label"] == "Published"
+    assert owner.get(path + "/versions/2").json()["document"] == private
     assert owner.post(PUBLISH, json={"revision": 2}).json() == {"revision": 2}
     assert owner.get(path + "/versions").json() == checkpoints
     assert owner.get(TWIN_PATH).json()["published_revision"] == 2
@@ -510,3 +591,146 @@ def test_flow_reuse_never_discloses_message_recipients() -> None:
     assert block == {"kind": "message", "from": "mixer", "to": "Role 1"}
     assert "Private" not in str(block)
     assert public_twin(projected) == projected
+
+
+def test_linked_components_keep_public_ids_and_reuse_anonymous_roles() -> None:
+    private = {"notes": "Secret", "futureField": {"internal": "Secret"}}
+    message = {"kind": "message", "from": "lab", "to": "Secret recipient", **private}
+    shared = {
+        "componentId": "receiving",
+        "members": [{"key": "deliver", "id": "move", **private}],
+        "bindings": [{"key": "deliver", "materialId": "paper", "to": "dock", **private}],
+        **private,
+    }
+    component = {
+        "id": "receiving",
+        "name": "Receiving",
+        "graph": {
+            "groups": [{"id": "intake", "name": "Intake", "shared": shared, **private}],
+            "blocks": [{"id": "notice", **message}, {"id": "deliver", "kind": "transport"}],
+            **private,
+        },
+        **private,
+    }
+    graph = {
+        "resources": [{"id": "dock", "name": "Dock", "capacity": 1}],
+        "groups": [{"id": "entry", "shared": shared}],
+        "blocks": [{"id": "request", **message}, {"id": "move", "kind": "transport"}],
+    }
+    site = {
+        **SITE,
+        "assets": [{"id": "lab"}],
+        "materials": [{"id": "paper"}],
+        "processComponents": [component],
+        "workflows": [{"graph": graph}],
+    }
+    projected = public_twin({"site": site})
+    assert "Secret" not in str(projected)
+    definition = projected["site"]["processComponents"][0]["graph"]
+    instance = projected["site"]["workflows"][0]["graph"]
+    assert definition["groups"] == [{"id": "intake", "name": "Intake"}]
+    assert instance["groups"][0]["shared"] == {
+        "componentId": "receiving",
+        "members": [{"key": "deliver", "id": "move"}],
+        "bindings": [{"key": "deliver", "materialId": "paper", "to": "dock"}],
+    }
+    for model in (definition, instance):
+        assert model["blocks"][0]["to"] == "Role 1"
+        assert model["blocks"][0]["from"] == "lab"
+    assert public_twin(projected) == projected
+
+
+@pytest.mark.parametrize(
+    "shared",
+    [
+        {"componentId": 3},
+        {"members": [{"id": False}]},
+        {"members": [{"key": {"private": "draft"}}]},
+        {"bindings": [{"key": "move", "to": "Private recipient"}]},
+        {"bindings": [{"key": "move", "materialId": "removed"}]},
+    ],
+)
+def test_invalid_component_metadata_blocks_publication(shared: dict[str, Any]) -> None:
+    graph = {"groups": [{"shared": shared}]}
+    with pytest.raises(ValueError):
+        public_twin({"site": {**SITE, "workflows": [{"graph": graph}]}})
+
+
+def test_public_twin_preserves_decision_parameters_and_excludes_private_extensions() -> None:
+    result = {"id": "pass", "name": "Approved", "probability": 97.5}
+    rule = {"operator": "lt", "value": 2.5}
+    measurement = {"value": 1.2, "name": "Thickness", "unit": "mm"}
+    graph: dict[str, list[dict[str, object]]] = {
+        "blocks": [
+            {
+                "id": "test",
+                "outcomes": [{**result, "private": "secret"}],
+                "inputRequired": True,
+                "maxMinutes": 60,
+                "owner": "Lab",
+            },
+            {"id": "measure", "measurement": {**measurement, "private": "secret"}},
+            {"id": "gate", "compare": {**rule, "private": "secret"}},
+        ],
+        "edges": [
+            {
+                "from": "gate",
+                "to": "test",
+                "when": "pass",
+                "owner": "Quality",
+                "people": 1,
+                "minutes": 2,
+                "retryLimit": 1,
+                "private": "secret",
+            }
+        ],
+    }
+    doc = {
+        "site": {
+            **SITE,
+            "workflows": [{"graph": graph}],
+            "processComponents": [{"id": "test", "name": "Test", "graph": graph}],
+        }
+    }
+    projected = public_twin(doc)
+    assert "secret" not in str(projected)
+    for field in ("processComponents", "workflows"):
+        public = projected["site"][field][0]["graph"]
+        assert public["blocks"][0]["outcomes"] == [result]
+        assert public["blocks"][0]["owner"] == "Lab"
+        assert public["blocks"][1]["measurement"] == measurement
+        assert public["blocks"][2]["compare"] == rule
+        assert public["edges"][0]["retryLimit"] == 1
+        assert public["edges"][0]["owner"] == "Quality"
+    assert public_twin(projected) == projected
+    graph["edges"][0]["owner"] = "private name"
+    with pytest.raises(ValueError, match="process owner"):
+        public_twin(doc)
+
+
+def test_private_period_and_baseline_survive_storage_but_never_publication() -> None:
+    period = {"weeks": 6, "week": 4, "demand": "repeat"}
+    ref = {"site": {**SITE, "name": "Private scenario"}, "plan": {}, "options": {}}
+    study = {"plan": {"campaign": 2}, "options": {}, "period": period, "pinned": ref}
+    raw = {"site": SITE, "study": study}
+    draft = LeanDocument.model_validate(raw).model_dump(exclude_unset=True)
+    assert draft == raw
+    projected = public_twin(draft)
+    assert projected["study"] == {"plan": {"campaign": 2}, "options": {}}
+    assert "Private scenario" not in str(projected)
+    invalid_periods: list[dict[str, object]] = [
+        {"week": 7},
+        {"weeks": 2, "week": 1},
+        {"demand": "unknown"},
+        {"weeks": 53},
+    ]
+    for invalid in invalid_periods:
+        with pytest.raises(ValueError):
+            LeanDocument.model_validate(
+                {"site": SITE, "study": {**study, "period": {**period, **invalid}}}
+            )
+    unmasked = {**SITE, "people": [{**PERSON, "name": "Personal name"}]}
+    with pytest.raises(ValueError):
+        LeanDocument.model_validate(
+            {"site": SITE, "study": {**study, "pinned": {**ref, "site": unmasked}}}
+        )

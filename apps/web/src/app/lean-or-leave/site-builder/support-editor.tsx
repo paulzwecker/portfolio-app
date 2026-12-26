@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Field } from "./fields";
 import type { Site } from "./model";
+import type { WeekOptions } from "./week-model";
 import { reworkPaths } from "./support-rework";
 import {
   mixerInputIds,
@@ -25,6 +26,11 @@ const processes = [
   ["rework", "Rework", RefreshCw],
 ] as const;
 type Process = (typeof processes)[number][0];
+export type FleetView = {
+  options?: WeekOptions;
+  snapshot?: Site;
+  open?: () => void;
+};
 
 function Switch({
   label,
@@ -49,13 +55,17 @@ function Switch({
 
 export function SupportEditor({
   site,
+  fleet,
   onChange,
 }: {
   site: Site;
+  fleet: FleetView;
   onChange: (site: Site) => void;
 }) {
   const [tab, select] = useState<Process>("oven");
   const s = supportSettings(site);
+  const active = fleet.snapshot ? supportSettings(fleet.snapshot) : s;
+  const shared = fleet.options?.dynamicLogistics ? fleet.options : undefined;
   const section = s[tab];
   const set = (next: SupportSettings) => onChange({ ...site, support: next });
   function change<K extends Process>(
@@ -108,7 +118,9 @@ export function SupportEditor({
     ],
     oven: ["Released material", "Load", "Preheating", "Unload", "Mixer"],
     creel: ["Fibre store", "Load creel", "Stage material", "Tape Line"],
-    supply: ["Request", "Load", "Deliver", "Return"],
+    supply: shared
+      ? ["Request", "Approach if needed", "Load", "Deliver", "Unload"]
+      : ["Request", "Load", "Deliver", "Return"],
     rework: [
       "Order",
       "Stage material",
@@ -119,15 +131,19 @@ export function SupportEditor({
     ],
   };
   return (
-    <section className="sbu" aria-label="Support processes">
+    <section className="sbu" aria-label="Plant services">
       <div className="sbu-inner">
         <header>
           <div>
-            <h2>Support processes</h2>
-            <p>These workflows apply to all matching orders at the plant.</p>
+            <h2>Plant services</h2>
+            <p>
+              Set up shared teams and resources once for all products. The
+              production week uses these rules whenever an order needs a
+              service.
+            </p>
           </div>
           <Switch
-            label="Include in simulation"
+            label="Include in production week"
             value={s.enabled}
             set={(enabled) => set({ ...s, enabled })}
           />
@@ -156,10 +172,13 @@ export function SupportEditor({
                 />
               )}
             </div>
-            {(!s.enabled || ("enabled" in section && !section.enabled)) && (
+            {fleet.snapshot && (
               <p className="sbu-off">
-                The simulation currently excludes this workflow.
+                Plan uses a separate model. Changes here apply to the plant.
               </p>
+            )}
+            {(!s.enabled || ("enabled" in section && !section.enabled)) && (
+              <p className="sbu-off">This workflow is off in the plant.</p>
             )}
             <ol className="sbu-chain">
               {chain[tab].map((item, i) => (
@@ -291,30 +310,59 @@ export function SupportEditor({
             )}
             {tab === "supply" && (
               <>
-                <p>
-                  The delivery crew brings one material load per mixing order
-                  and supplies prepared creels to the tape lines. Vehicles
-                  remain busy until they return.
-                </p>
-                <div className="sbu-fields">
-                  {number("supply", "vehicles", "Staging vehicles", 1, 100, "")}
-                  {number("supply", "travel", "Delivery to machine")}
-                  {number("supply", "returnMinutes", "Return to warehouse")}
+                <div className="sbu-fleet">
+                  <div>
+                    <strong>
+                      Plan ·{" "}
+                      {active.enabled
+                        ? shared
+                          ? "Shared fleet"
+                          : "Dedicated staging"
+                        : "Supply off"}
+                    </strong>
+                    {active.enabled && (
+                      <p>
+                        {shared
+                          ? `Vehicles ${shared.vehicles} · Drivers ${shared.drivers ?? shared.vehicles} · Empty approach ${shared.returnMinutes} min`
+                          : `Staging vehicles ${active.supply.vehicles} · Return ${active.supply.returnMinutes} min`}
+                        {" · Delivery "}
+                        {active.supply.travel} min
+                      </p>
+                    )}
+                  </div>
+                  {fleet.open && active.enabled && (
+                    <button type="button" onClick={fleet.open}>
+                      Open fleet settings <ArrowRight size={15} aria-hidden />
+                    </button>
+                  )}
                 </div>
-                <p>
-                  Receiving, oven, creeling and delivery crews are available
-                  around the clock. Configure resin and rework vehicles under
-                  Simulation.
-                </p>
+                <p>One delivery per mixing order or prepared creel.</p>
+                <div className="sbu-fields">
+                  {number("supply", "travel", "Delivery to machine")}
+                </div>
+                <fieldset className="sbu-fields" disabled={!!shared}>
+                  <legend>
+                    {shared
+                      ? "Inactive in the shared fleet. Turn off Shared vehicles and drivers in Plan to use dedicated staging."
+                      : "Dedicated vehicles stay busy until they return to the warehouse."}
+                  </legend>
+                  {number("supply", "vehicles", "Staging vehicles", 1, 100, "")}
+                  {number("supply", "returnMinutes", "Return to warehouse")}
+                </fieldset>
               </>
             )}
             {tab === "rework" && (
               <>
                 <p>
-                  Extra orders from roll stock compete with production for
-                  staff, lab capacity and vehicles. Their length does not count
-                  towards released output a second time.
+                  Extra orders from roll stock compete for staff, lab capacity
+                  and vehicles. They do not add to released production.
                 </p>
+                {s.enabled && s.rework.enabled && !s.rework.daily && (
+                  <p className="sbu-off">
+                    No stock rolls scheduled. Set a daily quantity to include
+                    rework. Production defects do not create these orders.
+                  </p>
+                )}
                 <div className="sbu-fields">
                   {number(
                     "rework",
@@ -367,7 +415,7 @@ export function SupportEditor({
                   )}
                   {number("rework", "outbound", "Return to storage")}
                 </div>
-                <h4>Approvals from main processes</h4>
+                <h4>Approvals from the product route</h4>
                 {rewind.length ? (
                   rewind.map((a) => (
                     <p key={a.id}>
@@ -376,8 +424,8 @@ export function SupportEditor({
                   ))
                 ) : (
                   <p>
-                    Under Main processes, approve a rewinder for the tape line
-                    or slitter.
+                    Under Operations, approve a rewinder for the tape line or
+                    slitter.
                   </p>
                 )}
                 <p>

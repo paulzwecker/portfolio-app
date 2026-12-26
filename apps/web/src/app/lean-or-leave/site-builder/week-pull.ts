@@ -1,0 +1,54 @@
+import type { Asset } from "./model";
+import type { WeekCalendar } from "./week-calendar";
+import { stopped } from "./week-isolation";
+import type { WeekLot } from "./week-model";
+
+type Pull = {
+  lot: WeekLot;
+  machine: Asset;
+  target: number | undefined;
+  requestAt: (ready: number) => number;
+  itemId?: string;
+};
+
+// Called only once the original plan and the minimum cooling period
+// permit a withdrawal. The lead is measured backwards from expected
+// machine availability, without moving the production booking itself.
+export function pullWhenReady(
+  calendar: WeekCalendar,
+  { lot, machine, target, requestAt, itemId }: Pull,
+  begin: () => void,
+) {
+  function check() {
+    if (lot.status !== "open" || stopped(lot, itemId)) return;
+    if (!calendar.options.followMachine) return begin();
+    const now = calendar.now;
+    const forecast = calendar.machineReadyAt(machine, target);
+    const buffer = calendar.options.stagingBufferMinutes ?? 0;
+    const request = Number.isFinite(forecast)
+      ? requestAt(Math.max(target ?? 0, forecast - buffer))
+      : Infinity;
+    if (request <= now) return begin();
+    if (now >= calendar.end) return;
+
+    // This is a planned cold hold. No thaw space, staff or truck is
+    // reserved. Recheck actual remaining work before committing a trip.
+    calendar.at(Math.min(request, calendar.end), () => {
+      calendar.log(
+        lot,
+        machine.id,
+        "wait",
+        "Frozen · Awaiting " + machine.name,
+        now,
+        lot.end ?? calendar.now,
+        {
+          itemId,
+          machineHold: Number.isFinite(forecast) ? "waiting" : "unavailable",
+          plannedAt: Number.isFinite(forecast) ? forecast : calendar.end,
+        },
+      );
+      if (calendar.now < calendar.end) check();
+    });
+  }
+  check();
+}

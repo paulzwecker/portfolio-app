@@ -24,7 +24,6 @@
     .ve-legend span,
     .ve-valid,
     .ve-tabs,
-    .ve-switch,
     .ve-actions,
     .ve-error
   ) {
@@ -130,25 +129,6 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.ve-switch {
-  background: var(--canvas);
-  gap: 0;
-  padding: 3px;
-  border-radius: 9px;
-}
-.ve-switch button {
-  font-size: 12px;
-  padding: 4px 10px;
-  min-height: 28px;
-  border-radius: 6px;
-  color: var(--muted);
-}
-.ve-switch button[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: 0 1px 3px #15373519;
-}
 .ve-error,
 .ve-validation,
 .ve-banner {
@@ -233,7 +213,7 @@
   color: var(--muted);
 }
 .ve-material {
-  color: var(--action);
+  color: var(--positive-signal);
 }
 .ve-information {
   color: var(--action);
@@ -318,6 +298,55 @@
   border-color: var(--rule);
   box-shadow: inset 4px 0 0 var(--action);
 }
+.ve-editor .ve-tile[data-drag="false"] {
+  cursor: pointer;
+}
+.ve-tile[data-foldable="true"] span svg:last-child:not(:only-child) {
+  margin-left: 0;
+  width: 13px;
+}
+.ve-frame {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--action) 55%, var(--line));
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--action) 4%, transparent);
+}
+.ve-editor .ve-canvas button.ve-fold,
+.ve-editor .ve-canvas button.ve-frame-name {
+  position: absolute;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 7px;
+  color: var(--action);
+  font-weight: 650;
+  cursor: pointer;
+}
+.ve-editor .ve-canvas button.ve-fold {
+  width: 32px;
+  padding: 0;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.ve-editor .ve-canvas button.ve-frame-name {
+  padding: 0 6px;
+  background: var(--soft);
+}
+.ve-frame-name span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ve-frame-name svg {
+  flex-shrink: 0;
+}
+.ve-editor
+  .ve-canvas
+  :is(button.ve-fold, button.ve-frame-name):is(:hover, :focus-visible) {
+  background: var(--action);
+  color: var(--paper);
+  border-color: var(--action);
+}
 .ve-editor .ve-tile[data-inactive="true"] {
   box-shadow: none;
   background: var(--inset);
@@ -356,7 +385,7 @@
   border-top: 2px solid var(--muted);
 }
 .ve-legend span:nth-child(2)::before {
-  border-color: var(--action);
+  border-color: var(--positive-signal);
 }
 .ve-legend span:nth-child(3)::before {
   border-color: var(--action);
@@ -629,9 +658,6 @@
   .ve-controls {
     gap: 4px;
   }
-  .ve-switch button {
-    padding-inline: 6px;
-  }
   .ve-editor .ve-controls .ve-button {
     flex-grow: 1;
   }
@@ -677,10 +703,7 @@
   }
 }
 @container editor (max-width: 332px) {
-  .ve-editor
-    .ve-controls
-    .ve-button:not([aria-label="Ressourcen verwalten"])
-    svg {
+  .ve-editor .ve-controls .ve-button:not([aria-label="Manage resources"]) svg {
     display: none;
   }
   .ve-editor .ve-controls .ve-button {
@@ -698,29 +721,6 @@
     min-width: 0;
   }
 }
-.ve-editor .ve-library {
-  max-height: min(29vh, 300px);
-  overflow: auto;
-  display: grid;
-  gap: 5px;
-}
-.ve-library button {
-  display: block;
-  text-align: left;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.ve-library button[aria-pressed="true"] {
-  border-color: var(--action);
-  color: var(--action);
-  background: var(--soft);
-}
-.ve-library small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
 .ve-dialog .ve-after {
   display: flex;
   flex-direction: row;
@@ -729,4 +729,49 @@
 }
 .ve-editor .ve-controls {
   flex-wrap: wrap;
+}
+
+.rn-panel {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rn-panel .cl-search {
+  margin: 0;
+}
+.ve-editor .rn-panel input[type="search"] {
+  padding-left: 34px;
+}
+.rn-panel section {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.ve-editor .rn-row,
+.rn-panel .ve-jump {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 8px;
+  border-radius: 8px;
+}
+.ve-editor .rn-row[aria-expanded="true"],
+.rn-panel button:hover {
+  color: var(--action);
+  background: var(--soft);
+}
+.rn-panel button span {
+  flex: 1;
+}
+.rn-panel .ve-jump {
+  padding-left: 26px;
+}
+.rn-panel small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.rn-panel b {
+  font-weight: 600;
+  font-size: 12px;
 }

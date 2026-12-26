@@ -15,7 +15,12 @@ export type Kind =
   | "outbound"
   | "kanban"
   | "room";
-export type Part = { name: string; hours: number };
+export type Part = {
+  name: string;
+  hours: number;
+  // Elapsed operating hours at the start of the plan, service time in minutes.
+  maintenance?: { duration: number; elapsed: number };
+};
 export type Port = {
   name: string;
   type: "in" | "out";
@@ -85,6 +90,7 @@ export type Place = {
   occupied: number;
   incoming: number;
   reorderAt?: number;
+  replenishment?: { unitsPerSlot: number; leadMinutes: number };
 };
 export type Packaging =
   | { kind: "drums"; kgPerDrum: number; drumsPerPallet: number }
@@ -125,6 +131,15 @@ export type Asset = Box & {
   recipes?: Recipe[];
   ports: Port[];
 };
+export type PhaseAttendance = "automatic" | "manual" | "continuous";
+export function validAttendance(value: unknown) {
+  return (
+    value === undefined ||
+    value === "automatic" ||
+    value === "manual" ||
+    value === "continuous"
+  );
+}
 export type Step = {
   bottom?: boolean;
   outputMaterialId?: string;
@@ -139,13 +154,23 @@ export type Step = {
     unit: string;
     basis?: BomBasis;
   }[];
-  phases: { name: string; minutes: number }[];
+  phases: { name: string; minutes: number; attendance?: PhaseAttendance }[];
   rework: string[];
   position?: Point;
   sample?: SampleWorkflow;
 };
 export type Endpoint = { assetId: string } | { role: string };
+export const flowOwners = [
+  "Planning",
+  "Warehouse",
+  "Lab",
+  "Quality",
+  "Production",
+  "Maintenance",
+] as const;
+export type FlowOwner = (typeof flowOwners)[number];
 export type Flow = {
+  owner?: FlowOwner;
   id: string;
   name: string;
   from: Endpoint;
@@ -183,7 +208,9 @@ export type Person = {
   assignment?: string;
 };
 export type Site = {
+  shiftPolicy?: import("./shift-policy").ShiftPolicy;
   weekProfile?: "v7";
+  processComponents?: import("./process-v7").ProcessComponent[];
   workflows?: import("./werk-process").Workflow[];
   support?: import("./support").SupportSettings;
   recipeVersion?: 6;
@@ -256,7 +283,14 @@ export function withoutAsset(site: Site, id: string): Site {
       .filter((a) => a.id !== id)
       .map((a) =>
         a.place?.machineId === id
-          ? { ...a, place: { ...a.place, machineId: undefined } }
+          ? {
+              ...a,
+              place: {
+                ...a.place,
+                machineId: undefined,
+                replenishment: undefined,
+              },
+            }
           : a,
       ),
     products: site.products.map((p) => ({

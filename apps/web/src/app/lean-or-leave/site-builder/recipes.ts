@@ -1,5 +1,6 @@
 import {
   isProductionPhase,
+  validAttendance,
   recipeUses,
   type Asset,
   type Recipe,
@@ -74,7 +75,10 @@ export function validRecipes(
       ) ||
       !Array.isArray(recipe.phases) ||
       !recipe.phases.every(
-        (p: Recipe["phases"][number]) => label(p?.name) && positive(p.minutes),
+        (p: Recipe["phases"][number]) =>
+          label(p?.name) &&
+          positive(p.minutes) &&
+          validAttendance(p.attendance),
       )
     )
       return false;

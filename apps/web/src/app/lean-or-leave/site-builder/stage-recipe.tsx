@@ -14,6 +14,7 @@ export type OpenRecipe = (assetId: string, key: string) => void;
 export function StageRecipe({
   site,
   product,
+  initialMachine,
   step,
   phases,
   update,
@@ -22,13 +23,14 @@ export function StageRecipe({
 }: {
   site: Site;
   product: Product;
+  initialMachine?: string;
   step: Step;
   phases: boolean;
   update: (s: Step) => void;
   onOpen: OpenRecipe;
   children: React.ReactNode;
 }) {
-  const [picked, pick] = useState<string>();
+  const [picked, pick] = useState(initialMachine);
   if (site.recipeVersion !== 6) return children;
   const assets = site.assets.filter((a) => step.machines.includes(a.id));
   const machine = assets.find((a) => a.id === picked) ?? assets[0];

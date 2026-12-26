@@ -1,10 +1,38 @@
 # NORTHSTAR für Lean Lab
 
-**Eine Produktionsplanerin kann ihr Werk selbst nachbauen und abschätzen, wie eine einzelne Prozessänderung die freigegebene Gutmenge pro Jahr beeinflusst.** Sie sieht, wie unsicher die Schätzung ist, welche Ressourcen die Änderung bindet und wo der nächste Engpass entsteht. Sie kann die Wirkung bis zur betroffenen Rolle, einer fehlenden Meldung und den zugrunde liegenden Annahmen verfolgen.
+**Eine Produktionsplanerin baut ihr Werk einmal auf, plant die Belegung jeder Anlage und erprobt Änderungen am selben Modell.** Sie kann erklären, welche Aufträge das Werk termingerecht liefert, wie sich die freigegebene Gutmenge pro Jahr verändert und wo der nächste Engpass entsteht. Sie sieht die Unsicherheit der Schätzung und kann die Wirkung bis zur betroffenen Rolle, einer fehlenden Meldung und den zugrunde liegenden Annahmen verfolgen.
 
 [Roadmap und nächste Rückmeldung](ROADMAP.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md)
 
 **Lean Lab** umfasst das eigenständige Lernspiel Lean or Leave und die englische Anwendung Factory Twin. Die [gemeinsame Einstiegsseite](../../apps/web/src/app/lean-lab/page.tsx) führt in beide Anwendungen. Im digitalen Zwilling können Gäste den freigegebenen Stand gefahrlos verändern. Nur der Eigentümer entscheidet, welche Modellversion der nächste Besucher sieht.
+
+## Ein Werk für Model, Plan und Simulate
+
+**Zielbild für Factory Twin.** Die drei Aufgabenbereiche greifen auf dieselben Anlagen, Personen, Lose und Prozessregeln zu. Eine Regel wird dort gepflegt, wo die zuständige Person sie für alle Verwendungen prüfen und ändern kann. Die [Roadmap](ROADMAP.md#vom-prozess-zum-werksplan) beschreibt den Weg vom heutigen Stand zu diesem Ziel.
+
+### Model · Eine Quelle je Regel
+
+- **Plant map** verortet Anlagen, Wege und Übergabepunkte. **Equipment** hält Kapazitäten, Rezepte, Freigaben je Anlage und Wechselzeiten. **Materials** bestimmt Gebinde, Lagerbedingungen und Prüfanlässe.
+- **People** verwaltet Schichten, Qualifikationen, Einteilungen und Pausenregeln. **Processes** legt je Tätigkeit fest, wann welche Besetzung erforderlich ist, ob eine Anlage selbstständig weiterläuft und wie eine Übergabe erfolgt.
+- **Library** enthält gemeinsame Prozessdefinitionen. Ein Produkt verknüpft etwa den Wareneingang mit seinen Materialien und seinem Lagerziel. Eine Änderung am gemeinsamen Ablauf gilt für alle verknüpften Verwendungen im Entwurf. Vor dem Speichern sieht die Planerin, welche Produkte betroffen sind. Eine eigene Variante entsteht durch bewusstes Abkoppeln. Bereits gespeicherte Kopien bleiben bis zur ausdrücklichen Zuordnung unabhängig.
+
+Die Planerin baut einen neuen Ablauf aus einem leeren Diagramm auf. Die Ein- und Ausgänge eines Bausteins zeigen, was dieser verarbeitet und liefert. Eine Laborprüfung definiert beispielsweise die möglichen Ergebnisse und ihre Wahrscheinlichkeiten. Eine nachfolgende Entscheidung übernimmt diese Ergebnisse. Spätere Monte-Carlo-Versuche sollen genau diese Parameter variieren und die Folgen für Nachprüfungen, Personalbedarf und Liefertermine zeigen.
+
+Zwei Lieferungen nutzen dieselbe Regel, haben aber jeweils eigene Prüfergebnisse und Freigaben. Beide konkurrieren um die tatsächlich vorhandenen Prüfplätze. Auch ein produktübergreifend genutztes Rohstofflos behält seine Identität. Eine Prüfung je Los wird bei der zweiten Verwendung desselben Loses nicht erneut fällig.
+
+### Plan · Kampagnen je Anlage festlegen
+
+Die langfristige Planung zeigt je Anlage gebuchte und verfügbare Stunden. Im Wochenplan legt die Planerin Reihenfolge und Sollzeiten je Arbeitsgang fest. M2 kann am Montag mehrere Chargen desselben Harzes mischen. F2 kann das Harz erst Tage oder auch Wochen später in einer eigenen Kampagne verarbeiten, soweit Lagerbedingungen und Fristen das zulassen. Die Planerin sieht, welche Mengen aus jedem Los für F2 reserviert sind, wann sie freigegeben werden und wie lange sie noch verwendbar sind.
+
+**Lohnt sich der Vorlauf?** Wir stellen eingesparte Wechsel- und Reinigungszeit (CO/C) dem zusätzlichen Bestand, den belegten Kühlplätzen, Transporten und Terminrisiken gegenüber. Entscheidend sind lieferfähige Gutmenge und Termintreue des Werks. Eine freie Stunde auf F2 kann wertvoll sein, wenn sie einen dringenden Auftrag ermöglicht.
+
+### Simulate · Vom Ergebnis zur Ursache
+
+Die Simulation führt die geplanten Arbeitsgänge mit den Regeln des gewählten Modellstands aus. Einzelversuch, Woche und Jahr sollen bei gleichen Randbedingungen denselben Ablauf erklären. Fixierte Pläne und gespeicherte Versuche behalten ihren Modellstand. Varianten machen geänderte Annahmen und Vereinfachungen sichtbar.
+
+Das Lager disponiert Fahrzeuge und qualifizierte Personen gemeinsam für Warenannahme, Einlagerung, Bereitstellung, Abholung und Versand. Der nächste Einsatz beginnt am letzten Standort. Eine Leerfahrt entsteht aus dem Weg zum nächsten Auftrag oder einer ausdrücklich geplanten Rückkehr. Bei einer Pause entscheidet die laufende Tätigkeit, ob die Anlage weiterproduziert, jemand übernimmt oder Arbeit warten muss.
+
+Ein gemeinsames **Dashboard** führt die geplante Anlagenbelegung, simulierte Produktion, CO/C, Wartezeiten, Bestände, Gutmenge und Liefertreue zusammen. Von einer Terminabweichung führt der Weg zum Auftrag, zum Los und zum auslösenden Ereignis. Werkskarte, Prozessdiagramm und Dashboard lesen dieselben Ereignisse des gewählten Laufs. Aufgeklappte Gruppen legen einzelne Schritte und Signale frei. Die Darstellung der Ergebnisse im Wertstrom erproben wir mit den Nutzern.
 
 ## Wie wir den digitalen Zwilling aufbauen
 
@@ -16,7 +44,8 @@ flowchart TD
     B --> C["V6 · Ausführbares Produktionsmodell"]
     C --> D["V7 · Abläufe modellieren und gegenprüfen"]
     D --> M["V8 · Factory Twin veröffentlichen"]
-    M --> L["Mit Schichtprotokollen kalibrieren"]
+    M --> N["Modell, Anlagenplan und Simulation verbinden"]
+    N --> L["Mit Schichtprotokollen kalibrieren"]
     L --> E{"Ausreichende Übereinstimmung?"}
     E -->|Nein| F["Abweichungen untersuchen"]
     F --> D
@@ -59,7 +88,7 @@ flowchart TD
 
 **Gemeinsame Entscheidungen über mehrere Stufen.** Aus der Kundenlänge ergeben sich mögliche Tape- und Filmlängen. Perspektivisch vergleichen wir dazu Spulenlängen, Papiergebinde und Füllmengen der Harzkisten. Wir minimieren entsorgte Reste, unnötige Bewegungen und Rüstzeiten unter den Bedingungen für Outtime, Materialqualität, Linienbindung und Liefertermine. Ein früheres Ende einer Kampagne kann günstiger sein als die vollständige Verarbeitung einer Charge.
 
-**Hauptprozess und Unterstützung.** Das Creelen findet außerhalb der Tapeline statt. Als eigener Arbeitsplatz belegt es Zeit und Menschen vor dem Faserwechsel. Ebenso zählen Wareneingang, Ofen, Lager, Labor und Umspulen zu den unterstützenden Abläufen. Für Nacharbeit betrachten wir den gesamten Auftrag bis zur Wiedereinlagerung. Ein qualifizierter Umspuler kann nur dann eine andere Anlage unterstützen, wenn seine Schicht nicht reserviert ist. Die nächste Vertiefung misst die Verteilung der typischerweise drei bis sechs Aufträge pro Tag und deren Folgen für andere Anlagen.
+**Hauptprozess und Unterstützung.** Das Creelen findet außerhalb der Tapeline statt. Als eigener Arbeitsplatz belegt es Zeit und Menschen vor dem Faserwechsel. Ebenso zählen Wareneingang, Ofen, Lager, Labor und Umspulen zu den unterstützenden Abläufen. Für Nacharbeit betrachten wir den gesamten Auftrag bis zur Wiedereinlagerung. Ein qualifizierter Umspuler kann nur dann eine andere Anlage unterstützen, wenn seine Schicht nicht reserviert ist. Eine spätere Untersuchung soll die Verteilung der typischerweise drei bis sechs Aufträge pro Tag und deren Folgen für andere Anlagen messen.
 
 ## Die Entscheidung für V4
 
@@ -116,7 +145,11 @@ flowchart TD
 
 **Produkttest** ist eine vollständig selbst durchgeführte Entscheidung. Wir protokollieren je Rückmeldung, welche Aufgabe ohne Hilfe gelang, wo Unterstützung nötig war und ob die Erklärung der Ursache fachlich überzeugt hat.
 
-## Entwicklungsstand am 22. Dezember 2026
+## Entwicklungsstand am 24. Dezember 2026
+
+**V14 in der PR.** Die [Prozessfläche](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) unterstützt verknüpfte Gruppen und das Aufklappen einzelner Ebenen. Der [Wareneingang](BEISPIELWERK.md#einen-wareneingang-für-zwei-produkte-ändern) ist das erste durchgängige Beispiel für zwei Produkte. Der [Zeitvergleich](ARCHITEKTUR.md#vom-einzelversuch-zum-kalender) übernimmt ausgewählte Daueränderungen in die Werkswoche. Eigene Verzweigungen und Signale bleiben im Einzelversuch. Die Auftragsübersicht zeigt Zeitfenster und simulierte Loslaufzeiten. Solltermine pro Anlage und das gemeinsame Dashboard sind geplant.
+
+### Entwicklungsstand am 22. Dezember 2026
 
 | Fähigkeit                      | Nachweis                                                                                                                                                                                                                             | Offene Lücke                                                                                                                      |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |

@@ -229,6 +229,13 @@
   background: var(--soft);
   color: var(--ink);
 }
+.wtrace .wtrace-log button:disabled {
+  opacity: 1;
+  background-color: var(--canvas);
+}
+.wtrace .wtrace-log button:disabled[data-wait="true"] {
+  background-color: var(--alert);
+}
 .wtrace-log svg {
   color: var(--action);
 }

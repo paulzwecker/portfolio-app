@@ -39,7 +39,12 @@ async function create(
 }
 
 async function mixer(page: Page, value?: string) {
-  await button(page, "Plant data").click();
+  if (
+    !(await page
+      .getByRole("region", { name: "Plant data", exact: true })
+      .isVisible())
+  )
+    await button(page, "Plant data").click();
   await button(page, "Master data M3 · Edit").click();
   const dialog = page.getByRole("dialog", { name: "M3 · Mixer" });
   const field = dialog.getByLabel("Capacity", { exact: true });

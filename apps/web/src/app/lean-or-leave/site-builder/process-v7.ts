@@ -1,6 +1,18 @@
-import type { Point, Shift } from "./model";
+import type { FlowOwner, Point, Shift } from "./model";
 
+export type ProcessComponent = {
+  id: string;
+  name: string;
+  graph: ProcessGraph;
+};
+export type Binding = { key: string; materialId?: string; to?: string };
+export type Instance = {
+  componentId: string;
+  members: { key: string; id: string }[];
+  bindings?: Binding[];
+};
 export type ProcessGroup = {
+  shared?: Instance;
   id: string;
   name: string;
   parentId?: string;
@@ -18,7 +30,13 @@ export type ProcessKind =
   | "event";
 export type ProcessCondition =
   "product" | "warm" | "crew" | "signal" | "suspect";
-export type ProcessOutcome = "yes" | "no";
+export type ProcessOutcome = string;
+export type ResultOption = { id: string; name: string; probability: number };
+export type Measurement = { name: string; value: number; unit: string };
+export type Comparison = {
+  operator: "lt" | "lte" | "eq" | "gte" | "gt";
+  value: number;
+};
 
 // First state is the entry point. Empty targets finish this activity.
 // An optional signal guards entry, a condition chooses the exit transition.
@@ -33,6 +51,14 @@ export type ProcessState = {
   otherwise?: string;
 };
 export type ProcessBlock = {
+  // Completing this block prevents the weekly check from releasing the lot.
+  hold?: true;
+  outcomes?: ResultOption[];
+  measurement?: Measurement;
+  compare?: Comparison;
+  inputRequired?: boolean;
+  maxMinutes?: number;
+  owner?: FlowOwner;
   id: string;
   name: string;
   groupId?: string;
@@ -53,6 +79,10 @@ export type ProcessBlock = {
   states?: ProcessState[];
 };
 export type ProcessEdge = {
+  retryLimit?: number;
+  owner?: FlowOwner;
+  minutes?: number;
+  people?: number;
   from: string;
   to: string;
   when?: ProcessOutcome;
@@ -68,6 +98,8 @@ export type ProcessGraph = {
   resources?: ProcessResource[];
 };
 export type ProcessOptions = {
+  seed?: number;
+  forcedOutcomes?: Record<string, string>;
   productId?: string;
   shift?: Shift;
   crewLimit?: number;
@@ -99,6 +131,7 @@ export type ProcessEvent = {
   outcome?: ProcessOutcome;
 };
 export type ProcessResult = {
+  ownerMinutes?: Partial<Record<FlowOwner, number>>;
   steps: ProcessStep[];
   duration: number;
   issues: string[];

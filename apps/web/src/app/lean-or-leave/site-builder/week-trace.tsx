@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { carries } from "./week-cargo";
+import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
   ChevronDown,
@@ -6,33 +7,48 @@ import {
   GitFork,
   ListTree,
   MapPin,
+  Pencil,
   Timer,
 } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
+import type { Site } from "./model";
+import { WeekProcessRuns } from "./week-process-runs";
+import { stageName } from "./week-process-editor";
 import {
-  WEEK,
+  cargoLabel,
+  delay as waiting,
+  pendingItem,
+  precedingUse,
+} from "./week-review";
+import {
+  orderProcesses,
   type WeekEvent,
   type WeekItem,
   type WeekLot,
+  type WeekPlan,
   type WeekResult,
-  isSale,
   productionStages,
   type ProductionRoute,
 } from "./week-model";
 import "./week-trace.css";
 
 type TraceProps = {
+  children?: ReactNode;
+  site: Site;
+  plan: WeekPlan;
+  edit?: (modelId: string, blockId?: string) => void;
   run: WeekResult;
   routes: ProductionRoute[];
   lotId: string;
   initialEvent?: WeekEvent;
   select: (id: string) => void;
-  jump: (minute: number, station?: string) => void;
+  jump: (minute: number, station?: string, event?: WeekEvent) => void;
   experiment: (event: WeekEvent) => void;
 };
 const status = {
   complete: "Complete",
+  partial: "Partial handover",
   blocked: "Blocked",
   expired: "Outtime exceeded",
   open: "Open",
@@ -44,11 +60,13 @@ const itemName = {
   slit: "Slit Tapes",
 };
 const stamp = (at?: number) => (at === undefined ? "–" : clock(at));
-const waiting = (e: WeekEvent) =>
-  ["wait", "staff", "closed", "blocked", "loss"].includes(e.kind);
 const elapsed = (e: WeekEvent) => e.end - e.start;
 
 export function WeekTrace({
+  children,
+  site,
+  plan,
+  edit,
   run,
   routes,
   lotId,
@@ -60,17 +78,31 @@ export function WeekTrace({
   const lot = run.lots.find((l) => l.id === lotId) ?? run.lots[0];
   if (!lot) return <p>Lot tracking needs an order that can run.</p>;
   const route = routes.find((r) => r.id === lot.routeId);
+  const order = plan.orders.find((o) => o.id === lot.orderId);
+  const bindings = order ? orderProcesses(order) : [];
+  const delivery = order?.process?.stage === "delivery";
+  const process = lot.process;
   const a = route?.upper;
   const stages = route ? productionStages(route) : [];
   const labels = new Map<string, string>();
-  for (const asset of [
-    ...stages,
-    a?.outbound,
-    a?.freezer,
-    a?.lab,
-    route && !isSale(route) ? route.upper.thaw : undefined,
-  ])
-    if (asset) labels.set(asset.id, asset.name);
+  const models = new Map(
+    bindings.map((b) => [
+      b.stage,
+      site.workflows?.find((m) => m.id === b.modelId),
+    ]),
+  );
+  for (const model of models.values()) {
+    for (const resource of model?.graph.resources ?? [])
+      labels.set(resource.id, resource.name);
+  }
+  function editStep(e: WeekEvent) {
+    if (!edit || !e.blockId || !e.processStage) return;
+    const model = models.get(e.processStage);
+    if (model?.graph.blocks.some((b) => b.id === e.blockId)) {
+      return () => edit(model.id, e.blockId);
+    }
+  }
+  for (const asset of site.assets) labels.set(asset.id, asset.name);
   const events = run.events.filter((e) => e.lotId === lot.id);
   const name = (assetId: string) => labels.get(assetId) ?? assetId;
   return (
@@ -98,10 +130,34 @@ export function WeekTrace({
             {lot.id} · {lot.product}
           </h4>
           <p>
-            {stages.map((m) => m.name).join(" → ")} · {status[lot.status]}
+            {delivery ? "Delivery" : stages.map((m) => m.name).join(" → ")} ·{" "}
+            {status[lot.status]}
+            {lot.status === "partial" &&
+              " · " + qty(lot.handedOverArea!) + " m²"}
           </p>
           <div className="wtrace-values">
-            {lot.saleKg !== undefined ? (
+            {delivery ? (
+              <>
+                <div>
+                  <small>Release</small>
+                  <strong>
+                    {lot.status === "complete"
+                      ? stamp(lot.end)
+                      : status[lot.status]}
+                  </strong>
+                </div>
+                <div>
+                  <small>Start</small>
+                  <strong>{stamp(process?.started)}</strong>
+                </div>
+                <div>
+                  <small>Elapsed time</small>
+                  <strong>
+                    {process ? duration(process.result.duration) : "–"}
+                  </strong>
+                </div>
+              </>
+            ) : lot.saleKg !== undefined ? (
               <>
                 <div>
                   <small>Direct sale</small>
@@ -131,17 +187,26 @@ export function WeekTrace({
                 </div>
               </>
             )}
-            <div>
-              <small>Remaining in lot</small>
-              <strong>
-                {lot.batchEnd === undefined
-                  ? "–"
-                  : qty(Math.max(0, lot.kg - lot.usedKg)) + " kg"}
-              </strong>
-              <small>{lot.packs}</small>
-            </div>
+            {!delivery && (
+              <div>
+                <small>Remaining in lot</small>
+                <strong>
+                  {lot.batchEnd === undefined
+                    ? "–"
+                    : qty(Math.max(0, lot.kg - lot.usedKg)) + " kg"}
+                </strong>
+                <small>{lot.packs}</small>
+              </div>
+            )}
           </div>
           {lot.reason && <p>{lot.reason}</p>}
+          {lot.shipReady !== undefined && (
+            <p>
+              Ready {clock(lot.shipReady)}
+              {lot.pickupAt !== undefined &&
+                " · Pickup slot " + clock(lot.pickupAt)}
+            </p>
+          )}
         </div>
         <Delays
           key={lot.id}
@@ -153,43 +218,83 @@ export function WeekTrace({
           name={name}
           jump={jump}
           experiment={experiment}
+          editStep={editStep}
+          site={site}
         />
       </div>
-      <History
-        key={lot.id}
-        lot={lot}
-        pickup={a?.outbound.id}
-        limit={a?.material.outtime}
-        name={name}
-        jump={jump}
-      />
-      <details className="wtrace-box">
+      {children}
+      {bindings.length > 0 && (
+        <WeekProcessRuns
+          key={lot.id}
+          {...{ site, bindings, lot, edit, select }}
+          focus={initialEvent?.lotId === lot.id ? initialEvent : undefined}
+        />
+      )}
+      {!delivery && (
+        <History
+          key={"history-" + lot.id}
+          lot={lot}
+          pickup={a?.outbound.id}
+          limit={a?.material.outtime}
+          name={name}
+          jump={jump}
+        />
+      )}
+      <details key={"events-" + lot.id} className="wtrace-box" open={!!process}>
         <summary>
           <ListTree size={16} /> Event sequence · {lot.id}
           <ChevronDown size={16} />
         </summary>
         <div className="wtrace-log">
-          {events.map((e, i) => (
-            <button
-              key={i}
-              onClick={() => jump(e.start, e.assetId)}
-              data-wait={waiting(e)}
-            >
-              <b>{clock(e.start)}</b>
-              <span>
-                {name(e.assetId)} · {e.label}
-                {(e.itemId || e.crew?.length || e.resource) && (
-                  <small>
-                    {[e.itemId, e.crew?.join(", "), e.resource]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
+          {events.map((e, i) => {
+            const openStep = editStep(e);
+            const station = site.assets.some((a) => a.id === e.assetId);
+            return (
+              <button
+                key={i}
+                onClick={openStep ?? (() => jump(e.start, e.assetId, e))}
+                disabled={!openStep && !station}
+                title={
+                  openStep
+                    ? "Open step in Processes"
+                    : station
+                      ? "Show in plant"
+                      : undefined
+                }
+                data-wait={waiting(e)}
+              >
+                <b>{clock(e.start)}</b>
+                <span>
+                  {labels.get(e.assetId) ??
+                    (!e.blockId ? e.assetId : "Process")}{" "}
+                  · {e.label}
+                  {(e.processStage ||
+                    e.itemId ||
+                    e.crew?.length ||
+                    e.resource) && (
+                    <small>
+                      {[
+                        e.processStage && stageName[e.processStage],
+                        cargoLabel(e),
+                        e.crew?.join(", "),
+                        e.resource,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  )}
+                </span>
+                <span>
+                  {e.kind === "loss" ? "Expired" : duration(elapsed(e))}
+                </span>
+                {openStep ? (
+                  <Pencil size={14} />
+                ) : (
+                  station && <MapPin size={14} />
                 )}
-              </span>
-              <span>{duration(elapsed(e))}</span>
-              <MapPin size={14} />
-            </button>
-          ))}
+              </button>
+            );
+          })}
           {!events.length && <p>No events for this lot yet.</p>}
         </div>
       </details>
@@ -198,6 +303,8 @@ export function WeekTrace({
 }
 
 type EventProps = {
+  editStep: (event: WeekEvent) => (() => void) | undefined;
+  site: Site;
   initialEvent?: WeekEvent;
   events: WeekEvent[];
   schedule: WeekEvent[];
@@ -209,6 +316,8 @@ type EventProps = {
 };
 
 function Delays({
+  site,
+  editStep,
   initialEvent,
   events,
   schedule,
@@ -231,28 +340,19 @@ function Delays({
         <p>No waits or holds recorded for this lot.</p>
       </div>
     );
+  const openStep = editStep(e);
   const next = events.find(
     (t) =>
       t.start >= e.end &&
       t.assetId === e.assetId &&
-      (!e.itemId || e.itemId === t.itemId) &&
+      t.blockId === e.blockId &&
+      t.processStage === e.processStage &&
+      (!e.itemId || carries(t, e.itemId)) &&
+      t.kind !== "loss" &&
       !waiting(t) &&
       t.end > t.start,
   );
-  // Recover a preceding reservation only where the actual intervals touch.
-  // Concurrent work at a different station is not a cause for this wait.
-  const prior =
-    e.kind === "wait" &&
-    schedule.find(
-      (t) =>
-        t.lotId !== e.lotId &&
-        t.end === e.end &&
-        t.start < e.end &&
-        (next?.resource
-          ? next.resource === t.resource && next.start === e.end
-          : t.assetId === e.assetId &&
-            (t.kind === "work" || t.kind === "setup")),
-    );
+  const prior = precedingUse(e, schedule, site);
   return (
     <div className="wtrace-cause">
       <h4>
@@ -266,8 +366,10 @@ function Delays({
       >
         {delays.map((d, i) => (
           <option key={i} value={i}>
-            {duration(elapsed(d))} · {name(d.assetId)} · {d.label} ·{" "}
-            {clock(d.start)}
+            {duration(elapsed(d))} ·{" "}
+            {d.processStage && stageName[d.processStage] + " · "}
+            {d.itemId && cargoLabel(d) + " · "}
+            {name(d.assetId)} · {d.label} · {clock(d.start)}
           </option>
         ))}
       </select>
@@ -276,7 +378,8 @@ function Delays({
           {clock(e.start)} – {clock(e.end)}
         </b>{" "}
         · {name(e.assetId)} · {e.label}
-        {e.itemId ? " · " + e.itemId : ""}
+        {e.processStage && " · " + stageName[e.processStage]}
+        {e.itemId ? " · " + cargoLabel(e) : ""}
       </p>
       {prior &&
         (lots.some((l) => l.id === prior.lotId) ? (
@@ -284,16 +387,23 @@ function Delays({
             className="wtrace-related"
             onClick={() => select(prior.lotId)}
           >
-            {prior.resource ?? name(prior.assetId)} until {clock(prior.end)}{" "}
-            occupied · {prior.lotId} view →
+            {prior.lotId} used{" "}
+            {(e.label === "Driver busy" ? prior.driverId : prior.resource) ??
+              name(prior.assetId)}{" "}
+            until {clock(prior.end)} · View lot →
           </button>
         ) : (
           <button
             className="wtrace-related"
             onClick={() => jump(prior.start, prior.assetId)}
           >
-            {prior.resource ?? name(prior.assetId)} until {clock(prior.end)} by
-            rework {prior.lotId} occupied · Show on map →
+            {prior.resource ?? name(prior.assetId)} occupied by{" "}
+            {prior.lotId.startsWith("KB.")
+              ? "Kanban"
+              : prior.maintenance
+                ? "maintenance"
+                : "rework"}{" "}
+            {prior.lotId} until {clock(prior.end)} · Show on map →
           </button>
         ))}
       {next && (
@@ -302,14 +412,24 @@ function Delays({
         </p>
       )}
       <div className="wtrace-actions">
-        <button onClick={() => jump(e.start, e.assetId)}>
-          <MapPin size={14} />
-          Show in plant
-        </button>
-        <button onClick={() => experiment(e)}>
-          <FlaskConical size={14} />
-          Simulate improvement
-        </button>
+        {site.assets.some((a) => a.id === e.assetId) && (
+          <button onClick={() => jump(e.start, e.assetId, e)}>
+            <MapPin size={14} />
+            Show in plant
+          </button>
+        )}
+        {e.blockId ? (
+          openStep && (
+            <button onClick={openStep}>
+              <Pencil size={14} /> Open step
+            </button>
+          )
+        ) : (
+          <button onClick={() => experiment(e)}>
+            <FlaskConical size={14} />
+            Simulate improvement
+          </button>
+        )}
       </div>
       <small>
         Waits can overlap. The comparison run shows how they affect released
@@ -349,6 +469,7 @@ function History({
   const index = new Map(lot.items.map((i) => [i.id, i]));
   const item =
     index.get(itemId) ??
+    index.get(lot.expiredItemId ?? "") ??
     lot.items.find((i) => i.kind === "slit" && i.release !== undefined) ??
     lot.items.at(-1);
   const parents = ancestry(item, index);
@@ -418,7 +539,7 @@ function History({
                       {clock(i.at)}
                       {i.release !== undefined
                         ? " · Free " + clock(i.release)
-                        : " · Awaiting release"}
+                        : " · " + pendingItem(lot, i.id)}
                     </small>
                   </button>
                 ))}
@@ -431,19 +552,37 @@ function History({
           </p>
           <p>
             <b>{item.id}</b> ·{" "}
-            {item.release !== undefined
-              ? "Outtime left at release " +
-                duration(Math.max(0, item.expires - item.release))
-              : item.expires <= WEEK
-                ? "Outtime expired"
-                : "Outtime ends " + clock(item.expires)}
+            {lot.expiredItemId === item.id
+              ? "Outtime expired · " + stamp(lot.end)
+              : item.removedAt !== undefined
+                ? (lot.rollLosses?.some((l) => l.itemId === item.id)
+                    ? "Outtime expired · "
+                    : "Paired film excluded · ") + stamp(item.removedAt)
+                : lot.status !== "open" && item.release === undefined
+                  ? pendingItem(lot, item.id)
+                  : !Number.isFinite(item.expires)
+                    ? "No outtime limit"
+                    : item.release !== undefined
+                      ? "Outtime left at release " +
+                        duration(
+                          Math.max(
+                            0,
+                            item.expires -
+                              item.release -
+                              (item.exit !== undefined &&
+                              item.frozen !== undefined
+                                ? item.exit - item.frozen
+                                : 0),
+                          ),
+                        )
+                      : "Outtime ends " + clock(item.expires)}
           </p>
         </>
       ) : direct ? (
         <p>
           After lab release and the minimum storage time, load units go straight
-          from the freezer to shipping. Handover is complete when the last load
-          unit arrives.
+          from the freezer to shipping. Handover follows the last arrival and
+          any shipping approval.
         </p>
       ) : (
         <p>No film made yet. Load units are listed below.</p>

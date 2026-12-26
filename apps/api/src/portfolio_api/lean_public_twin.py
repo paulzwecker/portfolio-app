@@ -4,6 +4,8 @@ The web engine owns Site and WeekStudy validation. Publishing is a separate
 boundary: never copy a draft object wholesale, even inside a recipe or a state.
 """
 
+import json
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -44,18 +46,104 @@ def _text(value: Any) -> str:
     return value
 
 
+def _owner(value: Any) -> str:
+    name = _text(value)
+    if name not in ("Planning", "Warehouse", "Lab", "Quality", "Production", "Maintenance"):
+        raise ValueError("Invalid process owner")
+    return name
+
+
+def _attendance(value: Any) -> str:
+    if value not in ("manual", "automatic", "continuous"):
+        raise ValueError("Invalid phase attendance")
+    return _text(value)
+
+
+def _break_mode(value: Any) -> str:
+    if value not in ("fixed", "staggered", "random", "adaptive"):
+        raise ValueError("Invalid break strategy")
+    return _text(value)
+
+
+def _shift_policy(value: Any) -> Fields:
+    window = _object("earliest latest duration")
+    flags = ("enabled", "relief", "interruptSetup", "autonomousMixing")
+    result = _object(
+        "enabled relief interruptSetup autonomousMixing walkMinutes handoverMinutes seed",
+        mode=_break_mode,
+        regular=window,
+        flexible=window,
+    )(value)
+    if len(result) != 10 or any(type(result[k]) is not bool for k in flags):
+        raise ValueError("Invalid shift policy")
+    for key in ("walkMinutes", "handoverMinutes", "seed"):
+        low, high = (1, 2_147_483_647) if key == "seed" else (0, 480)
+        if type(result[key]) is not int or not low <= result[key] <= high:
+            raise ValueError("Invalid shift parameter")
+    after = 0
+    for kind in ("regular", "flexible"):
+        slot = result[kind]
+        if len(slot) != 3 or any(type(v) is not int for v in slot.values()):
+            raise ValueError("Invalid break window")
+        if not after <= slot["earliest"] <= slot["latest"] or slot["duration"] < 1:
+            raise ValueError("Invalid break window")
+        after = slot["latest"] + slot["duration"]
+        if after > 480:
+            raise ValueError("Break exceeds shift")
+    return result
+
+
 _strings = _list(_text)
 _position = _object("x y")
 _inputs = _list(_object("materialId name amount unit basis"))
-_phases = _list(_object("name minutes"))
+_phases = _list(_object("name minutes", attendance=_attendance))
+
+
+def _service_part(source: Any) -> Fields:
+    part = _object("name hours", maintenance=_object("duration elapsed"))(source)
+    if "maintenance" in part:
+        service = part["maintenance"]
+        hours, duration, elapsed = (
+            part.get("hours"),
+            service.get("duration"),
+            service.get("elapsed"),
+        )
+        if (
+            not isinstance(hours, int | float)
+            or isinstance(hours, bool)
+            or not 1 <= hours <= 1_000_000
+            or type(duration) is not int
+            or not 1 <= duration <= 10_080
+            or type(elapsed) is not int
+            or not 0 <= elapsed <= hours
+        ):
+            raise ValueError("Invalid maintenance settings")
+    return part
+
+
+def _replenishment(source: Any) -> Fields:
+    rule = _object("unitsPerSlot leadMinutes")(source)
+    units, minutes = rule.get("unitsPerSlot"), rule.get("leadMinutes")
+    if (
+        not isinstance(units, int | float)
+        or isinstance(units, bool)
+        or not 0 < units <= 1_000_000_000
+        or type(minutes) is not int
+        or not 1 <= minutes <= 10_080
+    ):
+        raise ValueError("Invalid replenishment settings")
+    return rule
+
 
 _assets = _list(
     _object(
         "id name kind x y width height crew capacity groupId",
-        parts=_list(_object("name hours")),
+        parts=_list(_service_part),
         ports=_list(_object("name type side offset")),
         place=_object(
-            "materialId machineId material occupied incoming reorderAt", materialIds=_strings
+            "materialId machineId material occupied incoming reorderAt",
+            materialIds=_strings,
+            replenishment=_replenishment,
         ),
         changeovers=_list(_object("from to people setup cleaning")),
         changeEvents=_object(
@@ -86,24 +174,56 @@ _materials = _list(
         ),
     )
 )
+
+
+def _hold(value: Any) -> bool:
+    if value is not True:
+        raise ValueError("Invalid process hold")
+    return True
+
+
+def _graph(group: Project) -> Project:
+    return _object(
+        "",
+        groups=_list(group),
+        blocks=_list(
+            _object(
+                "id name groupId kind minutes people assetId skillId from to materialId "
+                "signal condition value priority inputRequired maxMinutes",
+                owner=_owner,
+                hold=_hold,
+                outcomes=_list(_object("id name probability")),
+                measurement=_object("name value unit"),
+                compare=_object("operator value"),
+                position=_position,
+                times=_list(_object("people minutes")),
+                states=_list(_object("id name minutes signal next condition value otherwise")),
+            )
+        ),
+        edges=_list(_object("from to when kind name people minutes retryLimit", owner=_owner)),
+        resources=_list(_object("id name capacity")),
+    )
+
+
+_shared = _object(
+    "",
+    componentId=_text,
+    members=_list(_object("", key=_text, id=_text)),
+    bindings=_list(_object("", key=_text, materialId=_text, to=_text)),
+)
 _workflows = _list(
     _object(
         "id name routeId productId",
-        graph=_object(
-            "",
-            groups=_list(_object("id name parentId", position=_position)),
-            blocks=_list(
-                _object(
-                    "id name groupId kind minutes people assetId skillId from to materialId "
-                    "signal condition value priority",
-                    position=_position,
-                    times=_list(_object("people minutes")),
-                    states=_list(_object("id name minutes signal next condition value otherwise")),
-                )
-            ),
-            edges=_list(_object("from to when kind name")),
-            resources=_list(_object("id name capacity")),
-        ),
+        graph=_graph(_object("id name parentId", position=_position, shared=_shared)),
+    )
+)
+# A definition can contain subgroups, but only workflow instances carry links.
+_components = _list(
+    _object(
+        "",
+        id=_text,
+        name=_text,
+        graph=_graph(_object("id name parentId", position=_position)),
     )
 )
 _support = _object(
@@ -114,10 +234,225 @@ _support = _object(
     supply=_object("vehicles travel returnMinutes"),
     rework=_object("enabled daily source frozen order processing firstShift inbound outbound"),
 )
+_week_minutes = 7 * 24 * 60
+_horizon = 52 * _week_minutes
 _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
-    "labSlots labMinutes coldMinutes freezerSlots thawSlots crewBonus fasterAsset packaging width"
+    "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
+    "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
+    "combineRolls prioritizeOuttime protectColdPickup maxQueueHours "
+    "reschedulePickup dispatchLeadMinutes followMachine stagingBufferMinutes isolateExpiredRolls "
+    "defectMinutes pickupEarlyHours pickupHour receiptDelayHours "
+    "outageAsset outageStart outageMinutes",
+    travelTimes=_list(_object("from to minutes")),
+    breakMode=_break_mode,
 )
+_bookings = _list(_object("batch at", step=_text, assetId=_text))
+_operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
+_production_stages = {
+    "receiving",
+    "preparation",
+    "tempering",
+    "mixing",
+    "resin",
+    "film",
+    "tape",
+    "slit",
+    "shipping",
+}
+
+
+def _week_release(graph: Fields, release: str, group: str | None) -> bool:
+    # A release is either a real block or the stable ID of a group output.
+    # Check against projected data before disclosing a draft's references.
+    if group is not None and not any(g.get("id") == group for g in graph.get("groups", [])):
+        return False
+    # Older templates have only the signal, before the explicit hold flag.
+    signals = ("Lot on hold", "Batch on hold", "lot-quarantined", "On hold")
+    blocks = {b["id"]: b for b in graph.get("blocks", []) if "id" in b}
+
+    def can_release(block_id: str | None) -> bool:
+        block = blocks.get(block_id or "")
+        return bool(
+            block
+            and not block.get("hold")
+            and not (
+                block.get("kind") == "message" and _text(block.get("signal", "")).strip() in signals
+            )
+        )
+
+    if release in blocks:
+        return can_release(release)
+    if group is not None and release.startswith("out:"):
+        for edge in graph.get("edges", []):
+            port = [edge.get("from"), edge.get("to"), edge.get("when")]
+            if release == "out:" + json.dumps(port, ensure_ascii=False, separators=(",", ":")):
+                return can_release(edge.get("from")) and can_release(edge.get("to"))
+    return False
+
+
+def _route_assets(site: Fields, route_id: str) -> Fields:
+    # Week route IDs encode the two batch routes, tape and slitter. A batch
+    # route names its product, recipe steps and the material flows in order.
+    # Resolve public endpoints only. The web engine owns recipe/yield checks.
+    def decode(text: str) -> list[Any]:
+        try:
+            parts = json.loads(text)
+        except RecursionError as exc:
+            raise ValueError("Invalid booking route") from exc
+        if not isinstance(parts, list):
+            raise ValueError("Invalid booking route")
+        return parts
+
+    route = decode(route_id)
+    sale = len(route) == 2 and route[0] == "sale"
+    if not sale and len(route) != 7:
+        raise ValueError("Invalid booking route")
+    upper = decode(_text(route[1 if sale else 0]))
+    if len(upper) != (6 if sale else 7):
+        raise ValueError("Invalid mixer route")
+    product = next((p for p in site.get("products", []) if p.get("id") == upper[0]), None)
+    if not product:
+        raise ValueError("Unknown booking product")
+    flows = {f["id"]: f for f in product.get("flows", []) if "id" in f}
+    mixer = flows.get(_text(upper[3]), {}).get("from", {}).get("assetId")
+    if sale:
+        return {"mixer": mixer}
+    film = flows.get(_text(upper[-1]), {}).get("to", {}).get("assetId")
+    return {"mixer": mixer, "film": film, "tape": route[3], "slitter": route[5]}
+
+
+def _validate_bookings(site: Fields, order: Fields) -> None:
+    batches, starts = order.get("batches"), order["bookings"]
+    if (
+        type(batches) is not int
+        or not 1 <= batches <= 8
+        or not starts
+        or len(starts) > batches * (1 + 4 * 160)
+        or order.get("process", {}).get("stage") == "delivery"
+    ):
+        raise ValueError("Invalid weekly bookings")
+    route = _route_assets(site, _text(order.get("routeId")))
+    assets = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
+    seen: set[tuple[int, str]] = set()
+    for row in starts:
+        batch, step, asset, at = (
+            row.get("batch"),
+            row.get("step", ""),
+            row.get("assetId", ""),
+            row.get("at"),
+        )
+        if (
+            type(batch) is not int
+            or not 1 <= batch <= batches
+            or type(at) is not int
+            or not 0 <= at < _horizon
+            or not _operation.fullmatch(step)
+            or any(int(i) > 160 for i in re.findall(r"[0-9]+", step))
+            or (batch, step) in seen
+            or not asset.strip()
+            or len(asset) > 160
+        ):
+            raise ValueError("Invalid operation booking")
+        seen.add((batch, step))
+        kind = {"m": "mixer", "O": "film", "U": "film", "T": "tape"}[step[0]]
+        if step.endswith("-S"):
+            kind = "slitter"
+        if assets.get(asset) != kind or route.get(kind) != asset:
+            raise ValueError("Invalid booking equipment")
+
+
+def _validate_travel_times(site: Fields, legs: list[Fields]) -> None:
+    # Only public material endpoints can be named. The web engine additionally
+    # checks equipment qualifications and the exact operational routes.
+    kinds = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
+    pending: set[tuple[str, str]] = set()
+    for leg in legs:
+        start, end = _text(leg.get("from")), _text(leg.get("to"))
+        minutes = leg.get("minutes")
+        if (
+            start == end
+            or (start, end) in pending
+            or any(not k.strip() or len(k) > 160 or k not in kinds for k in (start, end))
+            or type(minutes) is not int
+            or not 0 <= minutes <= _week_minutes
+        ):
+            raise ValueError("Invalid transport leg")
+        pending.add((start, end))
+    for product in site.get("products", []):
+        if not pending:
+            break
+        moves = {
+            (f.get("from", {}).get("assetId"), f.get("to", {}).get("assetId"))
+            for f in product.get("flows", [])
+            if f.get("kind") == "material"
+        }
+        pending.difference_update(moves)
+        # Cold detours are derived from the product's physical route and may
+        # not have a dedicated flow in the editor.
+        cold = {a for a, b in moves if kinds.get(a) == "freezer" and kinds.get(b) == "room"}
+        thaw = {b for a, b in moves if a in cold and kinds.get(b) == "room"}
+        outputs = {a for a, b in moves if kinds.get(a) in ("film", "tape", "slitter")}
+        inputs = {b for a, b in moves if kinds.get(b) in ("tape", "slitter")}
+        docks = {b for a, b in moves if kinds.get(a) == "slitter" and kinds.get(b) != "freezer"}
+        pending = {
+            (a, b)
+            for a, b in pending
+            if not (
+                (a in outputs and b in cold)
+                or (a in thaw and b in inputs)
+                or (a in cold and b in docks)
+            )
+        }
+    if pending:
+        raise ValueError("Unknown transport leg")
+
+
+def _validate_flow_settings(site: Fields, options: Fields) -> None:
+    if options.get("travelTimes"):
+        _validate_travel_times(site, options["travelTimes"])
+    for key in (
+        "dynamicLogistics",
+        "rollBuffers",
+        "combineRolls",
+        "prioritizeOuttime",
+        "protectColdPickup",
+        "reschedulePickup",
+        "followMachine",
+        "isolateExpiredRolls",
+    ):
+        if key in options and type(options[key]) is not bool:
+            raise ValueError("Invalid flow setting")
+    for key, low, high in [
+        ("drivers", 1, 200),
+        ("maxQueueHours", 1, 168),
+        ("dispatchLeadMinutes", 0, 10080),
+        ("stagingBufferMinutes", 0, _week_minutes),
+        ("slitterStops", 0, 30),
+        ("defectMinutes", 1, 1440),
+        ("pickupHours", 0, 168),
+        ("pickupEarlyHours", 0, _horizon // 60),
+        ("pickupHour", 0, 23),
+        ("receiptDelayHours", 0, 8760),
+        ("outageStart", 0, _horizon - 1),
+        ("outageMinutes", 1, _horizon),
+    ]:
+        if key in options and (type(options[key]) is not int or not low <= options[key] <= high):
+            raise ValueError("Invalid flow setting")
+    # Never publish a free-form entry as a machine ID, even from a stale draft.
+    if {"outageAsset", "outageStart", "outageMinutes"}.intersection(options):
+        machine = _text(options.get("outageAsset"))
+        if (
+            "outageStart" not in options
+            or "outageMinutes" not in options
+            or not machine.strip()
+            or len(machine) > 160
+            or not any(
+                a.get("id") == machine and a.get("kind") in ("mixer", "film", "tape", "slitter")
+                for a in site.get("assets", [])
+            )
+        ):
+            raise ValueError("Invalid technical stop")
 
 
 def public_twin(document: Fields) -> Fields:
@@ -135,6 +470,7 @@ def public_twin(document: Fields) -> Fields:
             flows=_list(
                 _object(
                     "id name minutes people kind materialId method channel",
+                    owner=_owner,
                     **{"from": endpoint, "to": endpoint},
                 )
             ),
@@ -163,14 +499,25 @@ def public_twin(document: Fields) -> Fields:
         products=products,
         people=_list(_object("id name shift assignment", skills=_strings)),
         workflows=_workflows,
+        processComponents=_components,
         support=_support,
+        shiftPolicy=_shift_policy,
     )(document["site"])
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
     asset_ids = {a["id"] for a in site.get("assets", []) if "id" in a}
-    for model in site.get("workflows", []):
+    material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
+    for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})
         locations = asset_ids | {r["id"] for r in graph.get("resources", []) if "id" in r}
+        # A binding must reference a public ID. Reject a stale override instead
+        # of leaking a recipient or silently switching to the definition's default.
+        for group in graph.get("groups", []):
+            for binding in group.get("shared", {}).get("bindings", []):
+                if "to" in binding and binding["to"] not in locations:
+                    raise ValueError("Invalid linked destination")
+                if "materialId" in binding and binding["materialId"] not in material_ids:
+                    raise ValueError("Invalid linked material")
         for block in graph.get("blocks", []):
             if block.get("kind") == "message":
                 for field in ("from", "to"):
@@ -178,6 +525,46 @@ def public_twin(document: Fields) -> Fields:
                         block[field] = role(block[field])
     if document.get("study") is None:
         return {"site": site}
+
+    def planning_rules(value: Any) -> Fields:
+        transitions = {"film", "tape", "slit"}
+        stages = transitions | {"cadence"}
+        if not isinstance(value, dict) or set(value) - {"overrides"} != stages:
+            raise ValueError("Invalid planning rules")
+
+        def gap(name: str, raw: Any) -> Fields:
+            if not isinstance(raw, dict) or set(raw) != {"unit", "value"}:
+                raise ValueError("Invalid planning interval")
+            unit, amount = raw["unit"], raw["value"]
+            limits = {"hours": 8735, "days": 363, "weeks": 51}
+            if (
+                not isinstance(unit, str)
+                or unit not in limits
+                or (name == "cadence" and unit == "weeks")
+                or type(amount) is not int
+                or not 0 <= amount <= limits[unit]
+            ):
+                raise ValueError("Invalid planning interval")
+            return {"unit": unit, "value": amount}
+
+        result: Fields = {key: gap(key, value[key]) for key in sorted(stages)}
+        if "overrides" in value:
+            products = {p["id"] for p in site.get("products", []) if "id" in p}
+            overrides = value["overrides"]
+            if not isinstance(overrides, dict):
+                raise ValueError("Invalid planning overrides")
+            selected = {}
+            for product, rules in overrides.items():
+                if (
+                    product not in products
+                    or not isinstance(rules, dict)
+                    or not rules
+                    or set(rules) - transitions
+                ):
+                    raise ValueError("Invalid planning overrides")
+                selected[product] = {key: gap(key, item) for key, item in rules.items()}
+            result["overrides"] = selected
+        return result
 
     def campaigns(values: Any) -> Fields:
         if not isinstance(values, dict):
@@ -189,19 +576,95 @@ def public_twin(document: Fields) -> Fields:
             if key in asset_ids and type(value) is int and 1 <= value <= 8
         }
 
+    # Keep one shared receipt across orders without publishing a supplier's lot code.
+    deliveries: dict[str, str] = {}
+    graphs = {w["id"]: w.get("graph", {}) for w in site.get("workflows", []) if "id" in w}
+
+    def process(value: Any) -> Fields:
+        binding = _object(
+            "seed",
+            stage=_text,
+            modelId=_text,
+            groupId=_text,
+            releaseId=_text,
+            deliveryId=_text,
+        )(value)
+        stage = binding.get("stage")
+        seed = binding.get("seed", 1)
+        if (
+            (stage != "delivery" and stage not in _production_stages)
+            or type(seed) is not int
+            or not 1 <= seed <= 2_147_483_647
+            or not _week_release(
+                graphs.get(binding.get("modelId"), {}),
+                binding.get("releaseId", ""),
+                binding.get("groupId"),
+            )
+        ):
+            raise ValueError("Invalid weekly process")
+        if "deliveryId" in binding:
+            code = binding["deliveryId"]
+            if stage != "receiving" or not code.strip():
+                raise ValueError("Invalid shared delivery")
+            binding["deliveryId"] = deliveries.setdefault(code, f"D{len(deliveries) + 1:03}")
+        return binding
+
+    project_order = _object(
+        "id routeId batches release due priority target tolerance filmM tapeM commitmentId",
+        process=process,
+        additionalProcesses=_list(process),
+        bookings=_bookings,
+    )
+
+    def order(value: Any) -> Fields:
+        item = project_order(value)
+        if "due" in item:
+            release, due = item.get("release", 0), item["due"]
+            if (
+                type(release) is not int
+                or type(due) is not int
+                or not 0 <= release < _week_minutes
+                or not release < due <= _horizon
+            ):
+                raise ValueError("Invalid order due date")
+        if "bookings" in item:
+            _validate_bookings(site, item)
+        if "additionalProcesses" in item:
+            if "process" not in item:
+                raise ValueError("Missing first process")
+            stages = {item["process"]["stage"]}
+            for binding in item["additionalProcesses"]:
+                stage = binding["stage"]
+                if "delivery" in stages or stage == "delivery" or stage in stages:
+                    raise ValueError("Conflicting weekly processes")
+                stages.add(stage)
+        return item
+
     study = _object(
         "",
         plan=_object(
             "campaign frozen seed",
             campaigns=campaigns,
-            orders=_list(
-                _object(
-                    "id routeId batches release due priority target tolerance filmM tapeM "
-                    "commitmentId"
-                )
-            ),
+            rules=planning_rules,
+            orders=_list(order),
             commitments=_list(_object("id productId week target tolerance priority due")),
         ),
         options=_options,
     )(document["study"])
+    options = study.get("options", {})
+    _validate_flow_settings(site, options)
+    if "freezerOpening" in options:
+        opening = options["freezerOpening"]
+        if type(opening) is not int or not 0 <= opening <= 1_000_000:
+            raise ValueError("Invalid freezer opening stock")
+        for asset in site.get("assets", []):
+            if asset.get("kind") == "freezer":
+                capacity = options.get("freezerSlots", asset.get("capacity"))
+                occupied = asset.get("place", {}).get("occupied", 0)
+                if (
+                    type(capacity) is not int
+                    or type(occupied) is not int
+                    or opening + occupied > capacity
+                ):
+                    raise ValueError("Invalid freezer capacity")
     return {"site": site, "study": study}

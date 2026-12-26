@@ -26640,6 +26640,33 @@
         "title": "LeanAsset",
         "type": "object"
       },
+      "LeanBaseline": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "plan": {
+            "additionalProperties": true,
+            "title": "Plan",
+            "type": "object"
+          },
+          "site": {
+            "additionalProperties": true,
+            "title": "Site",
+            "type": "object"
+          }
+        },
+        "required": [
+          "site",
+          "plan",
+          "options"
+        ],
+        "title": "LeanBaseline",
+        "type": "object"
+      },
       "LeanCreate": {
         "additionalProperties": false,
         "properties": {
@@ -26845,6 +26872,39 @@
         "title": "LeanDocument",
         "type": "object"
       },
+      "LeanPeriod": {
+        "additionalProperties": false,
+        "properties": {
+          "demand": {
+            "enum": [
+              "carry",
+              "pool",
+              "repeat"
+            ],
+            "title": "Demand",
+            "type": "string"
+          },
+          "week": {
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Week",
+            "type": "integer"
+          },
+          "weeks": {
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weeks",
+          "week",
+          "demand"
+        ],
+        "title": "LeanPeriod",
+        "type": "object"
+      },
       "LeanProject": {
         "additionalProperties": false,
         "properties": {
@@ -26988,6 +27048,26 @@
             "additionalProperties": true,
             "title": "Options",
             "type": "object"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeanPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeanBaseline"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "plan": {
             "additionalProperties": true,

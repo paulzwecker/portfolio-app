@@ -126,3 +126,22 @@
     line-height: 1.15;
   }
 }
+.ft-toolbar strong small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+}
+@media (max-width: 520px) {
+  .ft-toolbar:has(small) {
+    flex-wrap: wrap;
+  }
+  .ft-toolbar strong:has(small) {
+    flex-basis: 100%;
+  }
+  .ft-toolbar strong small {
+    display: inline;
+    margin-left: 6px;
+  }
+}

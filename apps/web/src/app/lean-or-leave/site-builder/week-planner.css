@@ -273,10 +273,13 @@
 }
 .wplan-time {
   min-width: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   grid-column: span 4;
+}
+.wplan-time label {
+  flex: 1 1 96px;
 }
 .wplan-actions {
   margin-top: 12px;
@@ -302,6 +305,114 @@
 .wplan-note {
   padding-top: 10px;
   border-top: 1px solid var(--line);
+}
+.wplan-process {
+  margin: 14px 0;
+  padding: clamp(12px, 1.6vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+.wplan-detail .wplan-process {
+  padding-inline: 0;
+  padding-bottom: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+.wplan-process-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 10px;
+  margin-block: 12px;
+}
+.wplan-process p {
+  margin-block: 6px;
+  max-width: 90ch;
+}
+.wplan-outcomes {
+  display: flex;
+  gap: 6px 20px;
+  flex-wrap: wrap;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.wplan-outcomes b {
+  margin-right: 4px;
+  color: var(--action);
+}
+.wplan-outcomes span + span b {
+  color: var(--signal);
+}
+.wplan-process .wplan-buttons {
+  margin-top: 12px;
+  display: flex;
+  width: auto;
+}
+@media (max-width: 570px) {
+  .wplan-buttons:has(.wplan-add:nth-child(4)) .wplan-add {
+    grid-column: span 1;
+    padding-inline: 5px;
+  }
+}
+.wplan .wplan-link {
+  min-height: 38px;
+  padding: 6px 12px;
+  font-weight: 650;
+  color: var(--action);
+  background: var(--soft);
+}
+.wplan .wplan-link:hover:enabled {
+  text-decoration: underline;
+}
+.wplan-checks {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.wplan-checks > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+}
+.wplan-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  background: var(--paper);
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.wplan-reset {
+  color: var(--muted);
+  min-height: 38px;
+  padding-inline: 8px;
+}
+.wplan-reset:hover:enabled {
+  color: var(--signal);
+  background: var(--alert);
+}
+@media (max-width: 700px) {
+  .wplan-check {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+  }
+  .wplan-check > div {
+    grid-column: 1/-1;
+  }
+  .wplan-check button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
+.wplan-detail fieldset {
+  min-width: 0;
 }
 .wplan-buttons {
   align-items: flex-end;

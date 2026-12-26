@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { MessageSquare, Package, Trash2 } from "lucide-react";
 import { canExchange, endpointKey, validFlow } from "./flows";
-import { names, type Endpoint, type Flow, type Site } from "./model";
+import {
+  flowOwners,
+  names,
+  type Endpoint,
+  type Flow,
+  type Site,
+} from "./model";
 import "./flow-dialog.css";
 
 function trimEndpoint(endpoint: Endpoint): Endpoint {
@@ -31,6 +37,7 @@ export function FlowDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
+  const scope = useId();
   const suggestions = useId();
   const [draft, setDraft] = useState(initial);
   const [minutes, setMinutes] = useState(String(initial.minutes ?? ""));
@@ -182,6 +189,7 @@ export function FlowDialog({
                   Supply
                   <select
                     aria-label="Supply"
+                    aria-describedby={scope}
                     value={draft.method}
                     onChange={(e) =>
                       setDraft({
@@ -201,6 +209,7 @@ export function FlowDialog({
                 Channel
                 <select
                   aria-label="Channel"
+                  aria-describedby={scope}
                   value={draft.channel}
                   onChange={(e) =>
                     setDraft({
@@ -215,6 +224,28 @@ export function FlowDialog({
                 </select>
               </label>
             )}
+            <p id={scope}>
+              {material
+                ? "Supply labels describe the route. Switching between Direct, Just in Time and Kanban does not change delivery timing or trigger a replenishment order. Enable replenishment at the Kanban location on the plant map."
+                : "This channel documents the message. To trigger work in the production week, link an executable process to an order."}
+            </p>
+            <label>
+              Owner
+              <select
+                value={draft.owner ?? ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    owner: flowOwners.find((o) => o === e.target.value),
+                  })
+                }
+              >
+                <option value="">Unassigned</option>
+                {flowOwners.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
             <div className="sbfd-pair">
               <label>
                 people

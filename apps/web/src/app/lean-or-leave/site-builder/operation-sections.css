@@ -1,0 +1,28 @@
+.sbp-section + .sbp-section {
+  border-top: 1px solid var(--line);
+}
+
+.sbp-process .sbp-section > button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.sbp-section > button[aria-expanded="true"] {
+  color: var(--action);
+  background: var(--soft);
+}
+
+.sbp-section > button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.sbp-section > div {
+  padding: 14px 0;
+}
+
+.sbp-section > div > .sbp-add + .sbp-note {
+  margin: 12px 0 0;
+}

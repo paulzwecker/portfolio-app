@@ -1,0 +1,130 @@
+.sb .product-starter {
+  margin: auto;
+  padding: clamp(14px, 4vw, 22px);
+  width: min(94vw, 570px);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+}
+.product-starter::backdrop {
+  background: rgb(8 20 34 / 42%);
+}
+.product-starter
+  :where(form, label, .product-starter-source, .product-starter-options) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.product-starter form {
+  gap: 16px;
+}
+.product-starter :is(header, footer, button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.product-starter header {
+  justify-content: space-between;
+}
+.product-starter h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+.product-starter button,
+.product-starter label,
+.product-starter legend {
+  font-weight: 600;
+}
+.product-starter :is(input:not([type="radio"]), select) {
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 0 9px;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 400;
+}
+.product-starter p {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.product-starter [role="alert"] {
+  color: var(--signal);
+}
+.product-starter fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.product-starter .product-starter-options {
+  margin-block: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.product-starter-options label {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  cursor: pointer;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.product-starter-options input {
+  grid-column: 2;
+  grid-row: 1;
+  width: 16px;
+  height: 16px;
+}
+.product-starter-options label:has(:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+.product-starter-options label:has(:checked) {
+  border-color: var(--action);
+  color: var(--action);
+  background: var(--soft);
+}
+.product-starter .product-starter-source {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.product-starter footer {
+  justify-content: flex-end;
+}
+.product-starter button {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+.product-starter button:hover {
+  background: var(--canvas);
+}
+.product-starter button[type="submit"] {
+  background: var(--action);
+  color: var(--paper);
+}
+.product-starter button[type="submit"]:hover {
+  filter: brightness(0.92);
+}
+@media (max-width: 560px) {
+  .product-starter .product-starter-source,
+  .product-starter .product-starter-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .product-starter-options label {
+    grid-template-columns: auto 1fr auto;
+  }
+  .product-starter-options input {
+    grid-column: 3;
+  }
+  .product-starter :is(input:not([type="radio"]), select) {
+    font-size: 16px;
+  }
+}

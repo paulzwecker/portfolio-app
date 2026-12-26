@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { ActivityResults, DecisionFields } from "./process-result-fields";
+import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
-import { isMachine, uid, type Site } from "./model";
+import { flowOwners, isMachine, uid, type Site } from "./model";
 import type {
   ProcessGraph,
   ProcessBlock,
@@ -195,6 +196,7 @@ type Properties = {
   block: ProcessBlock;
   change: (patch: Partial<ProcessBlock>) => void;
   onLocate?: (id: string) => void;
+  saveGraph?: (m: ProcessGraph) => void;
 };
 export function BlockFields({
   site,
@@ -202,6 +204,7 @@ export function BlockFields({
   block: b,
   change,
   onLocate,
+  saveGraph,
 }: Properties) {
   const { kind } = b;
   const assets = site.assets.filter(
@@ -212,13 +215,32 @@ export function BlockFields({
   const control = ["decision", "split", "join"].includes(kind);
   const times = b.times ?? [],
     states = b.states ?? [];
+  const upstream: { materialId?: string; from?: string } = b.inputRequired
+    ? resolveMaterial(model, { ...b, materialId: undefined, from: undefined })
+    : {};
   const machine = machines.find((a) => a.id === b.assetId);
   return (
     <>
       {kind === "decision" && (
+        <DecisionFields
+          model={model}
+          block={b}
+          change={change}
+          rule={<Condition site={site} rule={b} change={change} />}
+        />
+      )}
+      {kind === "activity" && (
         <>
-          <Condition site={site} rule={b} change={change} />
-          <p>Set one transition for Yes and one for No to define both paths.</p>
+          <ActivityResults model={model} block={b} change={change} />
+          {!b.measurement && !b.outcomes && (
+            <Choice
+              label="Output material"
+              value={b.materialId}
+              options={site.materials ?? []}
+              empty="No specific material"
+              save={(v) => change({ materialId: v || undefined })}
+            />
+          )}
         </>
       )}
       {kind === "split" && (
@@ -235,7 +257,13 @@ export function BlockFields({
           <Choice
             label="Pickup"
             value={b.from}
-            empty="Choose location"
+            empty={
+              upstream.from
+                ? "From input · " +
+                  (resources.find((r) => r.id === upstream.from)?.name ??
+                    upstream.from)
+                : "Choose location"
+            }
             options={resources}
             save={(from) => change({ from: from || undefined })}
           />
@@ -249,7 +277,13 @@ export function BlockFields({
           <Choice
             label="Material"
             value={b.materialId}
-            empty="Any load"
+            empty={
+              upstream.materialId
+                ? "From input · " +
+                  (site.materials?.find((m) => m.id === upstream.materialId)
+                    ?.name ?? upstream.materialId)
+                : "Any load"
+            }
             options={site.materials ?? []}
             save={(materialId) =>
               change({ materialId: materialId || undefined })
@@ -279,7 +313,7 @@ export function BlockFields({
             label={kind === "wait" ? "Wait for signal" : "Send signal"}
             value={b.signal}
             list="v7-signals"
-            save={(signal) => change({ signal: signal || undefined })}
+            save={(signal) => change(signalChange(b, signal))}
             placeholder="e.g. Inspection request"
           />
           <p>
@@ -288,6 +322,24 @@ export function BlockFields({
               : "A signal with the same name can release a waiting step."}
           </p>
         </>
+      )}
+      {isHoldSignal(b) ? (
+        <p>
+          This signal puts a lot on hold in weekly checks. It cannot release a
+          lot.
+        </p>
+      ) : (
+        (b.hold || !model.edges.some((edge) => edge.from === b.id)) && (
+          <Choice
+            label="Weekly check"
+            value={b.hold ? "hold" : ""}
+            empty="Choose release on the order"
+            options={[{ id: "hold", name: "Always hold the lot" }]}
+            save={(value) =>
+              change({ hold: value === "hold" ? true : undefined })
+            }
+          />
+        )
       )}
       {states.length > 0 && (
         <p>The sequence under States determines the duration.</p>
@@ -298,9 +350,20 @@ export function BlockFields({
             <div className="ve-pair">
               {!states.length && (
                 <NumberField
-                  label="Duration (min)"
+                  label={
+                    b.maxMinutes !== undefined
+                      ? "Minimum duration (min)"
+                      : "Duration (min)"
+                  }
                   value={b.minutes ?? 0}
-                  save={(minutes) => change({ minutes })}
+                  save={(minutes) =>
+                    change({
+                      minutes,
+                      ...(b.maxMinutes !== undefined && b.maxMinutes < minutes
+                        ? { maxMinutes: minutes }
+                        : {}),
+                    })
+                  }
                 />
               )}
               <NumberField
@@ -311,6 +374,42 @@ export function BlockFields({
               />
             </div>
           )}
+          {kind === "activity" && !states.length && !times.length && (
+            <>
+              <label>
+                Duration model
+                <select
+                  value={b.maxMinutes === undefined ? "fixed" : "range"}
+                  onChange={(e) =>
+                    change({
+                      maxMinutes:
+                        e.target.value === "range"
+                          ? (b.minutes ?? 0) + 15
+                          : undefined,
+                    })
+                  }
+                >
+                  <option value="fixed">Fixed</option>
+                  <option value="range">Uniform range</option>
+                </select>
+              </label>
+              {b.maxMinutes !== undefined && (
+                <NumberField
+                  label="Maximum duration (min)"
+                  value={b.maxMinutes}
+                  min={b.minutes ?? 0}
+                  save={(maxMinutes) => change({ maxMinutes })}
+                />
+              )}
+            </>
+          )}
+          <Choice
+            label="Owner"
+            options={flowOwners.map((id) => ({ id, name: id }))}
+            empty="Unassigned"
+            value={b.owner}
+            save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
+          />
           <Choice
             label="Reserve resource"
             options={resources}
@@ -318,6 +417,9 @@ export function BlockFields({
             value={b.assetId}
             save={(assetId) => change({ assetId: assetId || undefined })}
           />
+          {saveGraph && (
+            <LocalResources model={model} block={b} onChange={saveGraph} />
+          )}
           {onLocate && assets.some((a) => a.id === b.assetId) && (
             <button
               type="button"
@@ -404,6 +506,7 @@ export function BlockFields({
                 let people = times.length ? 1 : b.people || 1;
                 while (times.some((t) => t.people === people)) people++;
                 change({
+                  maxMinutes: undefined,
                   times: [...times, { people, minutes: b.minutes ?? 0 }],
                 });
               }}
@@ -574,101 +677,112 @@ export function StateMachine({ site, block, change }: Properties) {
   );
 }
 
-export function ResourceFields({
+function LocalResources({
   model,
+  block,
   onChange,
 }: {
   model: ProcessGraph;
-  onChange: (model: ProcessGraph) => void;
+  block: ProcessBlock;
+  onChange: (m: ProcessGraph) => void;
 }) {
-  const [picked, setPicked] = useState<string>();
-  const items = model.resources ?? [];
+  const resources = model.resources ?? [];
+  const used = (item: ProcessResource) =>
+    model.blocks.filter((b) => [b.assetId, b.from, b.to].includes(item.id));
+  const related = resources.filter((item) => used(item).includes(block));
+  const unused = resources.filter((item) => !used(item).length);
+  const add = (field: "assetId" | "from" | "to") => {
+    const id = uid();
+    onChange({
+      ...model,
+      resources: [
+        ...resources,
+        { id, name: "Resource " + (resources.length + 1), capacity: 1 },
+      ],
+      blocks: model.blocks.map((b) =>
+        b === block ? { ...b, [field]: id } : b,
+      ),
+    });
+  };
   return (
     <>
-      <p>
-        Shared spaces, devices and vehicles supplement the machines on the plant
-        map. Each step occupies one slot of its chosen resource.
-      </p>
-      {items.map((item) => {
-        const save = (patch: Partial<ProcessResource>) =>
+      {related.map((item) => {
+        const patch = (changes: Partial<ProcessResource>) =>
           onChange({
             ...model,
-            resources: items.map((r) =>
-              r === item ? { ...item, ...patch } : r,
+            resources: resources.map((r) =>
+              r === item ? { ...r, ...changes } : r,
             ),
           });
-        const uses = model.blocks.filter(
-          (b) =>
-            b.assetId === item.id || b.from === item.id || b.to === item.id,
-        );
         return (
-          <details key={item.id} className="ve-box" open={picked === item.id}>
-            <summary>
-              {item.name} · {item.capacity}×
-            </summary>
-            <section>
-              <Field
-                label="Resource name"
-                required
-                limit={240}
-                value={item.name}
-                save={(name) => save({ name })}
-              />
-              <NumberField
-                label="Capacity"
-                min={1}
-                max={1000}
-                value={item.capacity}
-                save={(capacity) => save({ capacity })}
-              />
-              {uses.length > 0 ? (
-                <p>
-                  Before removing, unassign from{" "}
-                  {uses.map((b) => b.name).join(", ")}.
-                </p>
-              ) : (
-                <button
-                  type="button"
-                  className="ve-danger"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "“" + item.name + "” will be removed. Continue?",
-                      )
-                    )
-                      onChange({
-                        ...model,
-                        resources: items.filter((i) => i.id !== item.id),
-                      });
-                  }}
-                >
-                  <Trash2 />
-                  Remove resource
-                </button>
-              )}
-            </section>
-          </details>
+          <div key={item.id} className="vp-results">
+            <strong>
+              {item.name} · {used(item).length} uses
+            </strong>
+            <Field
+              label="Resource name"
+              limit={240}
+              value={item.name}
+              required
+              save={(name) => patch({ name })}
+            />
+            <NumberField
+              label="Capacity"
+              min={1}
+              max={1000}
+              value={item.capacity}
+              save={(capacity) => patch({ capacity })}
+            />
+            <p>Changes apply to every use of this resource in the process.</p>
+          </div>
         );
       })}
-      <button
-        type="button"
-        className="ve-button"
-        disabled={items.length >= 128}
-        onClick={() => {
-          const id = uid();
-          setPicked(id);
-          onChange({
-            ...model,
-            resources: [
-              ...items,
-              { id, name: "Resource " + (items.length + 1), capacity: 1 },
-            ],
-          });
-        }}
-      >
-        <Plus />
-        Add resource
-      </button>
+      <details className="ve-box">
+        <summary>Local resources</summary>
+        <section>
+          <p>
+            For equipment or spaces outside the plant map, create a resource
+            here and assign it to this step.
+          </p>
+          <button
+            type="button"
+            className="ve-button"
+            disabled={resources.length >= 128}
+            onClick={() => add("assetId")}
+          >
+            <Plus />
+            Add resource
+          </button>
+          {block.kind === "transport" &&
+            (["from", "to"] as const).map((f) => (
+              <button
+                type="button"
+                key={f}
+                disabled={resources.length >= 128}
+                className="ve-link"
+                onClick={() => add(f)}
+              >
+                New {f === "from" ? "pickup" : "destination"}
+              </button>
+            ))}
+          {unused.map((item) => (
+            <button
+              type="button"
+              className="ve-danger"
+              key={item.id}
+              onClick={() =>
+                onChange({
+                  ...model,
+                  resources: resources.filter((r) => r !== item),
+                })
+              }
+            >
+              <Trash2 />
+              Remove unused {item.name}
+            </button>
+          ))}
+        </section>
+      </details>
     </>
   );
 }

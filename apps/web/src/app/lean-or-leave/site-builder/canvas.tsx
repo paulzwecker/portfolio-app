@@ -19,7 +19,8 @@ import {
   Waypoints,
   Hand,
   X,
-  PanelLeft,
+  PanelLeftClose,
+  Search,
   SlidersHorizontal,
 } from "lucide-react";
 import { GroupPanel } from "./map-panel";
@@ -40,7 +41,14 @@ import {
   type Size,
   type Camera,
 } from "./geometry";
-import { names, type Asset, type Site, type Point, type Kind } from "./model";
+import {
+  isMachine,
+  names,
+  type Asset,
+  type Site,
+  type Point,
+  type Kind,
+} from "./model";
 
 type Props = {
   onWeek?: () => void;
@@ -83,11 +91,17 @@ function frame(view: Size, site: Site, focus?: Asset) {
   const prod = site.assets.find((a) => a.id === "prod" && a.kind === "hall");
   if (focus) {
     const c = fit(focus, view);
-    const scale = Math.min(c.scale, Math.max(4, view.width / 75));
+    if (!view.width || !view.height) return c;
+    const mobile = window.innerWidth <= 720;
+    const scale = Math.min(
+      c.scale,
+      view.width / 125,
+      (view.height * (mobile ? 0.25 : 0.48)) / focus.height,
+    );
     return {
       ...c,
       scale,
-      y: c.y + (window.innerWidth <= 720 ? (view.height * 0.24) / scale : 0),
+      y: c.y + (mobile ? (view.height * 0.24) / scale : 0),
     };
   }
   if (prod && view.width > 0 && view.width < 480) {
@@ -143,8 +157,13 @@ export function Canvas({
   const anchor = useRef<Camera | null>(null);
   const original = ghost && site.assets.find((a) => a.id === ghost.id);
   const map = ghost && original ? replaceAsset(site, original, ghost) : site;
+  // A building acts as a zoom target when the tools inside would be too
+  // small to hit. Keep the whole campus at one level of detail on a phone.
   const tinyHalls = map.assets.filter(
-    (a) => a.kind === "hall" && a.width * scale < 120,
+    (a) =>
+      a.kind === "hall" &&
+      (a.width * scale < 100 ||
+        (view.width <= 720 && a.height * scale < 65 && a.width * scale < 230)),
   );
   const all = map.assets
     .filter(
@@ -310,16 +329,32 @@ export function Canvas({
       return;
     }
     if (d.pan) return;
-    if (d.a?.kind === "hall" && tinyHalls.includes(d.a)) {
-      move(fit(d.a, view));
-      onPick();
-      return;
+    if (d.a) selectAsset(d.a, local(e));
+    else onPick();
+  }
+  function locate(a: Asset) {
+    resetTool();
+    move(a.kind === "hall" ? fit(a, view) : frame(view, site, a));
+    onPick(a.kind === "hall" ? undefined : a.id);
+  }
+  function selectAsset(a: Asset, at: Point) {
+    if (tinyHalls.includes(a)) return locate(a);
+    // Opening the inspector removes space from both sides of a manually
+    // zoomed view. Keep the newly selected object visible near either edge.
+    if (
+      !asset &&
+      typeof current === "object" &&
+      window.innerWidth > 720 &&
+      Math.min(at.x, view.width - at.x) < 190
+    ) {
+      move({ ...c, x: a.x + a.width / 2 });
     }
-    if (d.a) reveal(local(e));
-    onPick(d.a?.id);
+    reveal(at);
+    onPick(a.id);
   }
   const pts = points.map((p) => project(p, c, view));
   const halls = site.assets.filter((a) => a.kind === "hall");
+  const machines = site.assets.filter(isMachine);
   const focusHall =
     site.assets.find((a) => a.id === asset?.id && a.kind === "hall") ??
     halls.find(
@@ -332,6 +367,7 @@ export function Canvas({
     ) ??
     halls[0];
   function showSite() {
+    resetTool();
     move("site");
     onPick();
   }
@@ -343,6 +379,9 @@ export function Canvas({
   }
   return (
     <section className="sb-stage" aria-label="Plant map">
+      <span id="sb-building-hint" hidden>
+        Zoom in to see contents
+      </span>
       {panel === "group" && (
         <GroupPanel
           site={site}
@@ -379,12 +418,19 @@ export function Canvas({
       <div className="sb-strip">
         <button
           className="sb-icon sb-toggle"
-          aria-label="Show objects"
-          title="Objects"
+          aria-label={palette ? "Hide objects" : "Add object"}
+          title={palette ? "Hide objects" : "Add or locate objects"}
           aria-pressed={palette}
           onClick={onPalette}
         >
-          <PanelLeft size={18} />
+          {palette ? (
+            <PanelLeftClose size={18} />
+          ) : (
+            <>
+              <Plus size={17} />
+              <span>Add object</span>
+            </>
+          )}
         </button>
         <button
           className="sb-place"
@@ -410,6 +456,7 @@ export function Canvas({
           }}
         >
           <Group size={17} />
+          <span>Groups</span>
         </button>
         {planKey !== null && (
           <button
@@ -437,6 +484,7 @@ export function Canvas({
           }}
         >
           <Hand size={17} />
+          <span>Pan</span>
         </button>
         <button
           className="sb-icon"
@@ -449,6 +497,7 @@ export function Canvas({
           }}
         >
           <Ruler size={17} />
+          <span>Measure</span>
         </button>
         <button
           className="sb-icon"
@@ -458,6 +507,7 @@ export function Canvas({
           onClick={() => setSnap(!snap)}
         >
           <Magnet size={17} />
+          <span>Snap</span>
         </button>
         <button
           className="sb-icon"
@@ -467,6 +517,7 @@ export function Canvas({
           onClick={() => showPorts(!ports)}
         >
           <Waypoints size={17} />
+          <span>Points</span>
         </button>
       </div>
       <div
@@ -568,7 +619,29 @@ export function Canvas({
                   active={a.id === (ghost?.id ?? asset?.id)}
                   ports={ports}
                   underlay={!!plan?.opacity}
-                  onChoose={() => onPick(a.id)}
+                  compact={tinyHalls.includes(a)}
+                  overviewKind={
+                    tinyHalls.includes(a)
+                      ? map.assets.find(
+                          (child) =>
+                            (isMachine(child) ||
+                              ["freezer", "lab", "rack"].includes(
+                                child.kind,
+                              )) &&
+                            contained(child, a),
+                        )?.kind
+                      : undefined
+                  }
+                  onChoose={() =>
+                    selectAsset(
+                      a,
+                      project(
+                        { x: a.x + a.width / 2, y: a.y + a.height / 2 },
+                        c,
+                        view,
+                      ),
+                    )
+                  }
                 />
               ))}
               {activeGroup &&
@@ -645,26 +718,36 @@ export function Canvas({
           </button>
           {halls.length > 3 && (
             <label className="sb-hall-picker">
-              <Warehouse size={15} /> Select building <ChevronDown size={14} />
+              <Search size={16} /> Find on map <ChevronDown size={15} />
               <select
-                aria-label="Fit building"
+                aria-label="Fit building or locate machine"
                 value=""
                 onChange={(event) => {
-                  const hall = halls.find((h) => h.id === event.target.value);
-                  if (hall) {
-                    move(fit(hall, view));
-                    onPick();
-                  }
+                  const next = site.assets.find(
+                    (a) => a.id === event.target.value,
+                  );
+                  if (next) locate(next);
                 }}
               >
                 <option value="" disabled>
-                  Select building
+                  Find on map
                 </option>
-                {halls.map((h) => (
-                  <option value={h.id} key={h.id}>
-                    {h.name}
-                  </option>
-                ))}
+                <optgroup label="Buildings">
+                  {halls.map((h) => (
+                    <option value={h.id} key={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {machines.length > 0 && (
+                  <optgroup label="Machines">
+                    {machines.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} · {names[a.kind]}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
           )}
@@ -689,7 +772,7 @@ export function Canvas({
           tinyHalls.length > 0 &&
           site.height * scale + 260 < view.height && (
             <div className="sb-week-start">
-              <span>Select a building or run the simulation.</span>
+              <span>Select a building to see inside.</span>
               <button type="button" onClick={onWeek}>
                 <Play size={15} /> Run production week
               </button>
@@ -755,14 +838,22 @@ export function Canvas({
         </button>
       </div>
       <div className="sb-status">
-        <span>
-          <i />
-          Delivery
-        </span>
-        <span>
-          <i />
-          Pickup
-        </span>
+        {tinyHalls.length > 0 && tinyHalls.length === halls.length ? (
+          <span>
+            {halls.length} buildings · {machines.length} machines
+          </span>
+        ) : (
+          <>
+            <span>
+              <i />
+              Delivery
+            </span>
+            <span>
+              <i />
+              Pickup
+            </span>
+          </>
+        )}
         <span className="sb-spacer" />
         <span>Grid {snap ? "1" : "0.1"} m</span>
         <span>{site.assets.length} Objects</span>

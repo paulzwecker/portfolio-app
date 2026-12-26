@@ -28,6 +28,7 @@ from portfolio_api.execution_review_worker import process_execution_review
 from portfolio_api.holdings_close_dates import latest_closed_weekday
 from portfolio_api.holdings_close_history import record_close_inputs
 from portfolio_api.main import create_app
+from portfolio_api.market_sessions import listing_close_session
 from portfolio_api.return_semantics import UFCF_ENTERPRISE_IRR
 from portfolio_api.settings import Settings
 
@@ -177,13 +178,15 @@ def _holdings_and_close(engine: Engine, at: datetime) -> tuple[UUID, UUID, UUID,
             (listed_fund.id, Decimal(1)),
         ):
             listing = db.get_one(m.Listing, listing_id)
+            # A venue may be closed on the weekday used for the portfolio and FX.
+            session_day = listing_close_session(day, listing.venue, at)
             db.add(m.HoldingPosition(snapshot_id=holdings.id, listing_id=listing_id, quantity=5))
             db.add(
                 m.PriceObservation(
                     listing_id=listing_id,
                     batch_id=price_batch.id,
                     price_kind="DAILY_CLOSE",
-                    market_date=dated,
+                    market_date=datetime.combine(session_day, time.min, tzinfo=UTC),
                     observed_at=at,
                     recorded_at=at,
                     provider_close=price,

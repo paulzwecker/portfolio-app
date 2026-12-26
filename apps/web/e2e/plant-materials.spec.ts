@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("Materials filters the catalogue and saves a receipt rule, slot size and test plan", async ({
@@ -7,7 +8,7 @@ test("Materials filters the catalogue and saves a receipt rule, slot size and te
   await page.goto("/lean-lab/factory-twin/plant");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Materials").click();
+  await openModel(page, "Materials");
   const table = page.getByRole("table", { name: "Materials" });
   if (isMobile) await button("Full table").click();
   await button("Sort by Containers per slot").click();
@@ -41,7 +42,15 @@ test("Materials filters the catalogue and saves a receipt rule, slot size and te
     "After receipt · Per order",
   );
   const plan = page.locator(".sb-receipts summary");
-  await plan.click();
+  await button("View delivery plan in Orders →").click();
+  const selected = page.getByLabel("Filter planned deliveries by material");
+  await expect(selected).toBeFocused();
+  await expect(selected).toHaveValue("base");
+  const rows = page.getByRole("region", { name: "Planned deliveries" });
+  await expect(rows.getByRole("rowheader").first()).toHaveText("Base resin");
+  await expect(
+    rows.getByRole("rowheader", { name: "Base resin B" }),
+  ).toHaveCount(0);
   const firstDelivery = page
     .getByRole("region", { name: "Planned deliveries" })
     .getByRole("row")
@@ -51,11 +60,44 @@ test("Materials filters the catalogue and saves a receipt rule, slot size and te
     .first();
   await expect(firstDelivery.getByRole("cell").first()).toHaveText("Day -8");
   await expect(firstDelivery.getByRole("cell").last()).toHaveText("3");
+  await selected.selectOption("");
+  await expect(
+    rows.getByRole("rowheader", { name: "Base resin B" }).first(),
+  ).toBeVisible();
+  await button("← Back to materials").click();
+  await expect(search).toHaveValue("Base resin");
+  await expect(button("View delivery plan in Orders →")).toBeFocused();
+  await button("View delivery plan in Orders →").click();
+  await expect(selected).toHaveValue("base");
+  await expect(selected).toBeFocused();
   await plan.click();
+  await openModel(page, "Materials");
   await button("Base resin · Edit").click();
   await expect(edit.getByLabel("Containers per slot")).toHaveValue("3");
   await expect(edit.getByLabel("Delivery lead time (days)")).toHaveValue("8");
   await edit.getByLabel("Material type").selectOption("wip");
   await expect(edit.getByLabel("Delivery lead time (days)")).toHaveCount(0);
   await edit.getByRole("button", { name: "Close" }).click();
+});
+
+test("a saved material without demand never opens another material's receipts", async ({
+  page,
+}) => {
+  await page.goto("/lean-lab/factory-twin/plant");
+  await openModel(page, "Materials");
+  await page.getByRole("button", { name: "Add material" }).click();
+  const form = page.getByRole("dialog", { name: "Add material" });
+  await form.getByLabel("Material name").fill("Additional resin");
+  await form.getByLabel("Container", { exact: true }).fill("Drum");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("button", { name: "View delivery plan in Orders →" })
+    .click();
+  const choice = page.getByLabel("Filter planned deliveries by material");
+  await expect(choice.locator("option:checked")).toHaveText("Additional resin");
+  await expect(page.getByText("No demand in this plan")).toBeVisible();
+  const receipts = page.getByRole("region", { name: "Planned deliveries" });
+  await expect(receipts).toHaveCount(0);
+  await choice.selectOption("");
+  await expect(receipts).toBeVisible();
 });

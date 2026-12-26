@@ -1,4 +1,7 @@
+import { validAttendance } from "./model";
+import { validLinks, limit as componentLimit } from "./shared-process";
 import { isProcessGraph } from "./process-v7";
+import { validShiftPolicy } from "./shift-policy";
 import { validSupport } from "./support";
 import { validProvenance } from "./intake-provenance";
 import { validFlow } from "./flows";
@@ -88,7 +91,21 @@ function checkAsset(a: Asset, site: Site) {
   );
   check(
     Array.isArray(a.parts) &&
-      a.parts.every((p) => label(p?.name) && inRange(p.hours, 1)),
+      a.parts.every((p) => {
+        if (!label(p?.name) || !inRange(p.hours, 1)) return false;
+        const service = p.maintenance;
+        return (
+          service === undefined ||
+          (machine &&
+            a.kind !== "rewinder" &&
+            !!service &&
+            Object.keys(service).length === 2 &&
+            Number.isInteger(service.elapsed) &&
+            inRange(service.elapsed, 0, p.hours) &&
+            Number.isInteger(service.duration) &&
+            inRange(service.duration, 1, 10080))
+        );
+      }),
     "Maintenance interval",
   );
   check(
@@ -146,7 +163,11 @@ function checkProduct(
     check(
       Array.isArray(s.phases) &&
         s.phases.every(
-          (p) => label(p?.name) && Number.isFinite(p.minutes) && p.minutes > 0,
+          (p) =>
+            label(p?.name) &&
+            Number.isFinite(p.minutes) &&
+            p.minutes > 0 &&
+            validAttendance(p.attendance),
         ),
       "Phases",
     );
@@ -209,6 +230,10 @@ function validate(site: Site) {
       (site.recipeVersion === 6 && validSupport(site.support)),
     "Support processes",
   );
+  check(
+    site.shiftPolicy === undefined || validShiftPolicy(site.shiftPolicy),
+    "Shift breaks and relief",
+  );
   const assets = index(site.assets, "Objects");
   for (const asset of assets.values()) checkAsset(asset, site);
   for (const product of index(site.products, "Products").values())
@@ -224,6 +249,26 @@ function validate(site: Site) {
     site.weekProfile === undefined || site.weekProfile === "v7",
     "Weekly profile",
   );
+  if (site.processComponents !== undefined) {
+    check(
+      Array.isArray(site.processComponents) &&
+        site.processComponents.length <= componentLimit,
+      "Shared processes",
+    );
+    for (const entry of index(
+      site.processComponents,
+      "Shared processes",
+    ).values()) {
+      check(
+        entry.id.length <= 160 &&
+          entry.name.length <= 240 &&
+          isProcessGraph(entry.graph) &&
+          entry.graph.blocks.length > 0 &&
+          entry.graph.groups.every((g) => !g.shared),
+        "Shared process definition",
+      );
+    }
+  }
   if (site.workflows !== undefined) {
     check(
       Array.isArray(site.workflows) && site.workflows.length <= 64,
@@ -233,7 +278,19 @@ function validate(site: Site) {
       check(
         (entry.routeId === undefined || label(entry.routeId)) &&
           (entry.productId === undefined || label(entry.productId)) &&
-          isProcessGraph(entry.graph),
+          isProcessGraph(entry.graph) &&
+          validLinks(entry.graph, site.processComponents ?? []) &&
+          entry.graph.groups.every(
+            (g) =>
+              !g.shared?.bindings?.some(
+                (binding) =>
+                  (binding.to &&
+                    !assets.has(binding.to) &&
+                    !entry.graph.resources?.some((r) => r.id === binding.to)) ||
+                  (binding.materialId &&
+                    !site.materials?.some((m) => m.id === binding.materialId)),
+              ),
+          ),
         "Function blocks",
       );
   }

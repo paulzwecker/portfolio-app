@@ -1,7 +1,5 @@
 import { usePortfolioTable } from "@/components/features/portfolio/portfolio-table";
 import { MaterialTable, defaultMaterialColumns } from "./material-table";
-import { Procurement } from "./procurement";
-import type { Scenario } from "./project-model";
 import {
   containersPerSlot,
   inspectionTrigger,
@@ -56,12 +54,14 @@ export function MaterialDialog({
   site,
   initial,
   save,
+  saveLabel = "Save",
   cancel,
   remove,
 }: {
   site: Site;
   initial: Material;
   save: (value: Material) => void;
+  saveLabel?: string;
   cancel: () => void;
   remove?: () => void;
 }) {
@@ -536,7 +536,7 @@ export function MaterialDialog({
                   {trigger === "receipt" && (
                     <p>
                       {incoming
-                        ? "Enable Receiving under Support processes to schedule incoming tests for mixer inputs."
+                        ? "Enable Receiving under Plant services to schedule incoming tests for mixer inputs."
                         : "Receiving currently simulates mixer inputs only. This requirement is saved for planning."}
                     </p>
                   )}
@@ -693,7 +693,7 @@ export function MaterialDialog({
                 </button>
               )}
               <button type="submit" className="sbm-primary">
-                Save
+                {saveLabel}
               </button>
             </>
           )}
@@ -705,11 +705,11 @@ export function MaterialDialog({
 
 export function MaterialsEditor({
   site,
-  study,
+  openOrders,
   onChange,
 }: {
   site: Site;
-  study?: Scenario;
+  openOrders: (materialId?: string) => void;
   onChange: (site: Site) => void;
 }) {
   const controls = usePortfolioTable(
@@ -718,7 +718,16 @@ export function MaterialsEditor({
     "",
   );
   const [selected, select] = useState<Material>();
+  const [savedId, remember] = useState<string>();
+  const deliveryLink = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  useEffect(() => {
+    // The Materials activity resumes here after a trip to the order book.
+    if (returning.current) deliveryLink.current?.focus();
+    returning.current = false;
+  }, []);
   const materials = site.materials ?? [];
+  const saved = materials.find((m) => m.id === savedId);
   const existing = materials.some((m) => m.id === selected?.id);
   return (
     <section className="sbm" aria-label="Material editor">
@@ -730,7 +739,17 @@ export function MaterialsEditor({
           <Plus size={17} /> Add material
         </button>
       </header>
-      <Procurement site={site} study={study} />
+      <button
+        ref={deliveryLink}
+        className="sb-delivery-link"
+        aria-label="View delivery plan in Orders →"
+        onClick={() => {
+          returning.current = true;
+          openOrders(saved?.id);
+        }}
+      >
+        View delivery plan in Orders{saved && " · " + saved.name} →
+      </button>
       <MaterialTable site={site} controls={controls} edit={select} />
       <p className="sbm-help">
         Select a material to edit its packaging, storage or test plan. For real
@@ -743,6 +762,7 @@ export function MaterialsEditor({
           cancel={() => select(undefined)}
           save={(m) => {
             onChange(saveMaterial(site, m));
+            remember(purchased(materialType(site, m)) ? m.id : undefined);
             select(undefined);
             if (!existing) {
               controls.setFilters({});

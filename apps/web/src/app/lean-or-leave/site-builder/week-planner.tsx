@@ -11,6 +11,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { clock, duration } from "./batch-engine";
+import { Moment, days } from "./week-moment";
+import type { Site } from "./model";
+import {
+  OrderChecks,
+  stageName,
+  WeekProcessEditor,
+} from "./week-process-editor";
 import { CommitmentPanel, OrderSizing } from "./commitment-editor";
 import {
   inTolerance,
@@ -19,6 +26,7 @@ import {
   TOLERANCE,
 } from "./commitment";
 import { qty } from "./packaging";
+import { pruneBookings } from "./week-bookings";
 import {
   MAX_BATCHES,
   WEEK,
@@ -33,19 +41,22 @@ import {
 import "./week-planner.css";
 
 type Props = {
+  site: Site;
+  initialOrder?: string;
+  initialModel?: { id: string; seed: number };
   routes: ProductionRoute[];
   plan: WeekPlan;
-  run: WeekResult;
+  run?: WeekResult;
   onChange: (plan: WeekPlan) => void;
-  inspect: (lotId: string, minute: number) => void;
+  inspect?: (lotId: string, minute: number) => void;
 };
 
 const priority = ["High", "Normal", "Low"];
-const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 const states = {
   open: "Open",
   complete: "Complete",
+  partial: "Partial handover",
   blocked: "Blocked",
   expired: "Outtime exceeded",
 };
@@ -97,21 +108,30 @@ function LeadTimes({
     order,
     lots.reduce((n, l) => n + (l.saleKg ?? l.lengthM ?? 0), 0),
   );
-  const late = last === undefined || last > order.due || !matching;
+  const pending =
+    order.due > WEEK &&
+    last === undefined &&
+    lots.every((l) => l.status === "complete" || l.status === "open");
+  const late =
+    !pending &&
+    lots.length > 0 &&
+    (last === undefined || last > order.due || !matching);
   const result = !lots.length
     ? "No run yet"
-    : last === undefined
-      ? lots.filter((l) => l.status === "complete").length +
-        " of " +
-        order.batches +
-        " complete"
-      : (!matching
-          ? "Quantity outside tolerance"
-          : late
-            ? "Late"
-            : "Complete") +
-        " · " +
-        clock(last);
+    : lots.some((l) => l.status === "partial")
+      ? "Partial handover"
+      : last === undefined
+        ? lots.filter((l) => l.status === "complete").length +
+          " of " +
+          order.batches +
+          " complete"
+        : (!matching
+            ? "Quantity outside tolerance"
+            : late
+              ? "Late"
+              : "Complete") +
+          " · " +
+          clock(last);
   const pitch = lots.length > 1 ? 7 : 13;
   const label = clock(order.release) + " – " + clock(order.due);
   return (
@@ -154,10 +174,12 @@ function LeadTimes({
               />
             ),
         )}
-        <i
-          className="wplan-deadline"
-          style={{ left: "min(" + position(order.due) + "%, 100% - 2px)" }}
-        />
+        {order.due <= WEEK && (
+          <i
+            className="wplan-deadline"
+            style={{ left: "min(" + position(order.due) + "%, 100% - 2px)" }}
+          />
+        )}
       </span>
       <small>
         <span>{label}</span>
@@ -167,73 +189,7 @@ function LeadTimes({
   );
 }
 
-// A workday runs 06:00 to 06:00, whereas inputs use local calendar days.
-function Moment({
-  name,
-  value,
-  min,
-  max,
-  save,
-}: {
-  name: string;
-  value: number;
-  min: number;
-  max: number;
-  save: (minute: number) => void;
-}) {
-  const day = (t: number) => Math.floor((t + 360) / 1440);
-  const first = (d: number) => d * 1440 - 360;
-  const current = day(value);
-  const times = [
-    ...new Set([
-      value,
-      ...Array.from({ length: 48 }, (_, i) => first(current) + i * 30),
-    ]),
-  ]
-    .filter((t) => t >= min && t <= max)
-    .sort((a, b) => a - b);
-  return (
-    <div className="wplan-time">
-      <label>
-        {name}
-        <select
-          aria-label={name + " · Day"}
-          value={current}
-          onChange={(e) => {
-            const moved = value + (Number(e.target.value) - current) * 1440;
-            const lower = Math.max(first(Number(e.target.value)), min);
-            const upper = Math.min(first(Number(e.target.value)) + 1439, max);
-            const start = Math.ceil(lower / 30) * 30;
-            const end = Math.floor(upper / 30) * 30;
-            save(start <= end ? Math.max(start, Math.min(end, moved)) : lower);
-          }}
-        >
-          {[...days, "Mon · W2"].map((d, i) => (
-            <option key={d} value={i} disabled={i < day(min) || i > day(max)}>
-              {d}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Time
-        <select
-          aria-label={name + " · Time"}
-          value={value}
-          onChange={(e) => save(Number(e.target.value))}
-        >
-          {times.map((t) => (
-            <option key={t} value={t}>
-              {clock(t).slice(-5)}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
-}
-
-type EditProps = Pick<Props, "routes" | "inspect"> & {
+type EditProps = Pick<Props, "site" | "plan" | "routes" | "inspect"> & {
   order: WeekOrder;
   lots: WeekLot[];
   route?: ProductionRoute;
@@ -244,6 +200,8 @@ type EditProps = Pick<Props, "routes" | "inspect"> & {
 };
 
 function OrderDetails({
+  site,
+  plan,
   routes,
   order,
   lots,
@@ -254,6 +212,7 @@ function OrderDetails({
   remove,
   inspect,
 }: EditProps) {
+  const delivery = order.process?.stage === "delivery";
   const products = Array.from(
     new Map(routes.map((r) => [r.upper.product.id, r.upper.product])).values(),
   );
@@ -275,6 +234,7 @@ function OrderDetails({
     if (next)
       update({
         routeId: next.id,
+        bookings: undefined,
         filmM: undefined,
         tapeM: undefined,
         target: undefined,
@@ -285,54 +245,58 @@ function OrderDetails({
     <div className="wplan-detail">
       <fieldset disabled={frozen}>
         <div className="wplan-fields">
+          {!delivery && (
+            <>
+              <label>
+                Product
+                <select
+                  aria-label="Product"
+                  disabled={!!order.commitmentId}
+                  value={product?.id ?? ""}
+                  onChange={(e) => chooseProduct(e.target.value)}
+                >
+                  {!product && (
+                    <option value="" disabled>
+                      Select product
+                    </option>
+                  )}
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="wplan-route">
+                Production route
+                <select
+                  aria-label="Production route"
+                  value={order.routeId}
+                  disabled={!product}
+                  onChange={(e) =>
+                    update({
+                      routeId: e.target.value,
+                      ...(route &&
+                        order.target === undefined && {
+                          target: nominalQuantity(route) * order.batches,
+                          tolerance: TOLERANCE,
+                        }),
+                    })
+                  }
+                >
+                  {qualified.map((r, i) => (
+                    <option key={r.id} value={r.id}>
+                      {i + 1}. {routeName(r)} · {r.upper.outbound.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
           <label>
-            Product
+            {delivery ? "Deliveries" : "batches"}
             <select
-              aria-label="Product"
-              disabled={!!order.commitmentId}
-              value={product?.id ?? ""}
-              onChange={(e) => chooseProduct(e.target.value)}
-            >
-              {!product && (
-                <option value="" disabled>
-                  Select product
-                </option>
-              )}
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="wplan-route">
-            Production route
-            <select
-              aria-label="Production route"
-              value={order.routeId}
-              disabled={!product}
-              onChange={(e) =>
-                update({
-                  routeId: e.target.value,
-                  ...(route &&
-                    order.target === undefined && {
-                      target: nominalQuantity(route) * order.batches,
-                      tolerance: TOLERANCE,
-                    }),
-                })
-              }
-            >
-              {qualified.map((r, i) => (
-                <option key={r.id} value={r.id}>
-                  {i + 1}. {routeName(r)} · {r.upper.outbound.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            batches
-            <select
-              aria-label="batches"
+              aria-label={delivery ? "Deliveries" : "batches"}
               value={order.batches}
               onChange={(e) => update({ batches: Number(e.target.value) })}
             >
@@ -361,22 +325,48 @@ function OrderDetails({
             name="Earliest start"
             value={order.release}
             min={0}
-            max={order.due - 1}
+            max={Math.min(order.due, WEEK) - 1}
             save={(release) => update({ release })}
           />
           <Moment
             name="Due date"
             value={order.due}
             min={order.release + 1}
-            max={WEEK}
+            max={52 * WEEK}
             save={(due) => update({ due })}
           />
         </div>
         {route && <OrderSizing route={route} order={order} update={update} />}
+        {!!order.bookings?.length && (
+          <div className="wplan-actions">
+            <p>
+              {order.bookings.length} planned{" "}
+              {order.bookings.length === 1 ? "start" : "starts"} · Changing the
+              product clears all starts. Route and quantity changes keep
+              matching operations.
+            </p>
+            <button
+              type="button"
+              className="wplan-link"
+              onClick={() => update({ bookings: undefined })}
+            >
+              Clear planned starts
+            </button>
+          </div>
+        )}
+        <OrderChecks
+          key={order.routeId}
+          {...{ site, plan, order, routes, update }}
+        />
         <div className="wplan-actions">
           <p>
             {!lots.length ? (
               "No calculation available"
+            ) : delivery ? (
+              <>
+                {lots.filter((lot) => lot.status === "complete").length} of{" "}
+                {lots.length} released
+              </>
             ) : route && isSale(route) ? (
               <>
                 Direct sale ·{" "}
@@ -414,7 +404,7 @@ function OrderDetails({
           <button
             type="button"
             key={l.id}
-            onClick={() => inspect(l.id, l.start ?? order.release)}
+            onClick={() => inspect?.(l.id, l.start ?? order.release)}
             title={l.reason || "View lot in plant"}
           >
             <span>
@@ -422,16 +412,31 @@ function OrderDetails({
               <ArrowUpRight size={14} />
             </span>
             <small>
-              {l.start === undefined
-                ? "Mixing has not started"
-                : clock(l.start) +
+              {l.start !== undefined
+                ? clock(l.start) +
                   " – " +
-                  (l.end === undefined ? "open" : clock(l.end))}
+                  (l.end === undefined ? "open" : clock(l.end))
+                : l.process?.preparedInAdvance
+                  ? stageName[l.process.stage] + " · Prepared before week start"
+                  : l.process
+                    ? stageName[l.process.stage] +
+                      " · " +
+                      clock(l.process.started) +
+                      " – " +
+                      (l.process.released === undefined
+                        ? "open"
+                        : clock(l.process.started + l.process.result.duration))
+                    : "Awaiting start"}
             </small>
             <small>
-              {l.saleKg !== undefined
-                ? qty(l.saleKg) + " kg handed over"
-                : qty(l.area) + " m² released"}
+              {delivery
+                ? l.process &&
+                  duration(l.process.result.duration) +
+                    " · Seed " +
+                    l.process.seed
+                : l.saleKg !== undefined
+                  ? qty(l.saleKg) + " kg handed over"
+                  : qty(l.area) + " m² released"}
             </small>
             {l.status !== "complete" && l.reason && <small>{l.reason}</small>}
           </button>
@@ -441,8 +446,23 @@ function OrderDetails({
   );
 }
 
-export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
-  const [opened, open] = useState<string>();
+export function WeekPlanner({
+  site,
+  initialModel,
+  initialOrder,
+  routes,
+  plan,
+  run,
+  onChange,
+  inspect,
+}: Props) {
+  const [opened, open] = useState<string | undefined>(
+    initialOrder ??
+      (plan.orders.length === 1 && plan.orders[0].process?.stage === "delivery"
+        ? plan.orders[0].id
+        : undefined),
+  );
+  const [adding, addDelivery] = useState(!plan.orders.length);
   const expanded = useRef<HTMLLIElement>(null);
   useEffect(() => {
     expanded.current?.scrollIntoView({ block: "nearest" });
@@ -451,21 +471,29 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
   const [hover, over] = useState<number>();
   const { orders } = plan;
   const batches = orders.reduce((sum, o) => sum + o.batches, 0);
+  const canAdd = !plan.frozen && batches < MAX_BATCHES;
   function save(next: WeekOrder[]) {
     if (!plan.frozen) onChange(setOrders(plan, next));
   }
-  function add() {
-    const route = routes[0];
-    if (!route || batches >= MAX_BATCHES) return;
+  function newOrder(prefix: string, routeId: string): WeekOrder {
     let n = 1;
-    const code = () => "A" + String(n).padStart(2, "0");
+    const code = () => prefix + String(n).padStart(2, "0");
     while (orders.some((o) => o.id === code())) n++;
-    const id = code();
-    save([
-      ...orders,
-      { id, routeId: route.id, batches: 1, release: 0, due: WEEK, priority: 2 },
-    ]);
-    open(id);
+    return {
+      id: code(),
+      routeId,
+      batches: 1,
+      release: 0,
+      due: WEEK,
+      priority: 2,
+    };
+  }
+  const delivery = newOrder("D", "");
+  function add(order: WeekOrder) {
+    if (!canAdd) return;
+    save([...orders, order]);
+    open(order.id);
+    addDelivery(false);
   }
   function move(from: number, to: number) {
     if (
@@ -492,73 +520,112 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
           Production plan
         </h3>
         <div className="wplan-buttons">
-          <div className="wplan-setup" aria-live="polite">
-            <small>Plant changeover time</small>
-            <strong>{duration(run.setup)}</strong>
-          </div>
-          <label>
-            Campaign size
-            <select
-              aria-label="Campaign size"
-              disabled={plan.frozen}
-              value={plan.campaign}
-              onChange={(e) =>
-                onChange({ ...plan, campaign: Number(e.target.value) })
-              }
+          {!!routes.length && !!orders.length && (
+            <>
+              <div className="wplan-setup" aria-live="polite">
+                <small>Plant changeover time</small>
+                <strong>{run ? duration(run.setup) : "–"}</strong>
+              </div>
+              <label>
+                Campaign size
+                <select
+                  aria-label="Campaign size"
+                  disabled={plan.frozen}
+                  value={plan.campaign}
+                  onChange={(e) =>
+                    onChange({ ...plan, campaign: Number(e.target.value) })
+                  }
+                >
+                  {counts.map((n) => (
+                    <option key={n} value={n}>
+                      {n} {n === 1 ? "Batch" : "batches"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          {!!routes.length && !adding && (
+            <button
+              type="button"
+              className="wplan-add"
+              disabled={!canAdd}
+              onClick={() => add(newOrder("A", routes[0].id))}
             >
-              {counts.map((n) => (
-                <option key={n} value={n}>
-                  {n} {n === 1 ? "Batch" : "batches"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="wplan-add"
-            disabled={plan.frozen || batches >= MAX_BATCHES || !routes.length}
-            onClick={add}
-          >
-            <Plus size={16} />
-            Add order
-          </button>
+              <Plus size={16} />
+              Add order
+            </button>
+          )}
+          {!!site.workflows?.length && !adding && (
+            <button
+              type="button"
+              className="wplan-add"
+              disabled={!canAdd}
+              onClick={() => {
+                open(undefined);
+                addDelivery(true);
+              }}
+            >
+              <Plus size={16} /> Add delivery
+            </button>
+          )}
         </div>
       </div>
       <p>
         {orders.length} {orders.length === 1 ? "Order" : "Orders"} · {batches}{" "}
         of {MAX_BATCHES} batches · Monday at 06:00 to the next Monday at 06:00
+        {orders.some((o) => o.due > WEEK) &&
+          ". Bars show week 1 only. Use Schedule to follow later work."}
       </p>
-      <CommitmentPanel
-        routes={routes}
-        plan={plan}
-        onChange={onChange}
-        open={open}
-      />
-      <div className="wplan-legend">
-        <span>
-          <i className="wplan-window" />
-          Planning window
-        </span>
-        <span>
-          <i className="wplan-run" />
-          Lot lead time
-        </span>
-        <span>
-          <i className="wplan-deadline" />
-          Due date
-        </span>
-      </div>
-      <div className="wplan-head" aria-hidden="true">
-        <span>Order and route</span>
-        <Axis />
-        <span>Sequence</span>
-      </div>
+      {canAdd && adding && (
+        <WeekProcessEditor
+          site={site}
+          plan={plan}
+          order={delivery}
+          routes={routes}
+          initialModel={initialModel}
+          cancel={() => addDelivery(false)}
+          apply={(process) => add({ ...delivery, process })}
+        />
+      )}
+      {!!orders.length && (
+        <>
+          <CommitmentPanel
+            routes={routes}
+            plan={plan}
+            onChange={onChange}
+            open={open}
+          />
+          <div className="wplan-legend">
+            <span>
+              <i className="wplan-window" />
+              Planning window
+            </span>
+            <span>
+              <i className="wplan-run" />
+              Lot lead time
+            </span>
+            <span>
+              <i className="wplan-deadline" />
+              Due date
+            </span>
+          </div>
+          <div className="wplan-head" aria-hidden="true">
+            <span>Order and route</span>
+            <Axis />
+            <span>Sequence</span>
+          </div>
+        </>
+      )}
       <ol>
         {orders.map((order, index) => {
           const selected = opened === order.id;
           const toggle = () => open(selected ? undefined : order.id);
           const route = routes.find((r) => r.id === order.routeId);
-          const lots = run.lots.filter((l) => l.orderId === order.id);
+          const lots = run?.lots.filter((l) => l.orderId === order.id) ?? [];
+          const model = site.workflows?.find(
+            (m) => m.id === order.process?.modelId,
+          );
           const target =
             hover === index && drag !== undefined && drag !== index;
           return (
@@ -605,9 +672,20 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
                   >
                     <b>
                       {order.id} ·{" "}
-                      {route?.upper.product.name ?? "Missing route"}
+                      {route?.upper.product.name ??
+                        model?.name ??
+                        "Missing route"}
                     </b>
-                    <small>{route && routeName(route)}</small>
+                    <small>{route ? routeName(route) : "Delivery"}</small>
+                    {order.process && route && (
+                      <small>
+                        {order.additionalProcesses?.length
+                          ? order.additionalProcesses.length +
+                            1 +
+                            " process checks"
+                          : (model?.name ?? "Missing process")}
+                      </small>
+                    )}
                     <small>
                       {order.batches}{" "}
                       {order.batches === 1 ? "Batch" : "batches"} ·{" "}
@@ -655,6 +733,8 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
               </div>
               {selected && (
                 <OrderDetails
+                  site={site}
+                  plan={plan}
                   routes={routes}
                   route={route}
                   lots={lots}
@@ -662,13 +742,22 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
                   order={order}
                   frozen={plan.frozen}
                   max={MAX_BATCHES - batches + order.batches}
-                  update={(patch) =>
-                    save(
-                      orders.map((o) =>
-                        o.id === order.id ? { ...o, ...patch } : o,
-                      ),
+                  update={(patch) => {
+                    let next = { ...order, ...patch };
+                    if (
+                      next.bookings?.length &&
+                      (next.routeId !== order.routeId ||
+                        next.batches !== order.batches ||
+                        next.filmM !== order.filmM ||
+                        next.tapeM !== order.tapeM ||
+                        next.target !== order.target)
                     )
-                  }
+                      next = pruneBookings(
+                        next,
+                        routes.find((r) => r.id === next.routeId),
+                      );
+                    save(orders.map((o) => (o.id === order.id ? next : o)));
+                  }}
                   remove={
                     orders.length > 1
                       ? () => {
@@ -683,15 +772,15 @@ export function WeekPlanner({ routes, plan, run, onChange, inspect }: Props) {
           );
         })}
       </ol>
-      <p className="wplan-note">
-        {plan.frozen
-          ? "This weekly plan is locked. Unlock it to make changes."
-          : "Select an order or bar to edit the plan. Use the arrows to move orders."}{" "}
-        Each mixer runs higher-priority orders first. At equal priority it
-        favours the current resin system up to the campaign size, then switches
-        if possible. Earliest start comes next, with the order sequence breaking
-        ties.
-      </p>
+      {!!orders.length && (
+        <p className="wplan-note">
+          {plan.frozen
+            ? "This weekly plan is locked. Unlock it to make changes."
+            : "Select an order or bar to edit the plan. Use the arrows to move orders."}{" "}
+          {orders.some((o) => o.routeId) &&
+            "Each mixer runs higher-priority orders first. At equal priority it favours the current resin system up to the campaign size, then switches if possible. Earliest start comes next, with the order sequence breaking ties."}
+        </p>
+      )}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("support processes inherit material data and change rework demand in the live week", async ({
@@ -6,9 +7,9 @@ test("support processes inherit material data and change rework demand in the li
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.goto("/lean-lab/factory-twin/plant#campus");
-  await button("Processes").click();
-  await button("Support processes").click();
-  const panel = page.getByRole("region", { name: "Support processes" });
+  await openModel(page, "Processes");
+  await button("Plant services").click();
+  const panel = page.getByRole("region", { name: "Plant services" });
   const fits = () =>
     panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
   await expect(panel).toContainText("Base resin B · 8 h");
@@ -31,9 +32,12 @@ test("support processes inherit material data and change rework demand in the li
   await button("Redo").click();
   await expect(daily).toHaveValue("3");
   expect(await fits()).toBe(true);
-  await button("Product route").click();
-  await expect(button("Resin H1 mixing")).toBeVisible();
-  await button("Simulation").click();
+  await button("Back to process").click();
+  await expect(page.getByLabel("Operations", { exact: true })).toContainText(
+    "Resin H1 mixing",
+  );
+  await button("Simulate").click();
+  await button("Replay").click();
   const details = page.locator(".sbu-results");
   await expect(details.locator("summary")).toContainText("of 21 rolls");
   await details.locator("summary").click();

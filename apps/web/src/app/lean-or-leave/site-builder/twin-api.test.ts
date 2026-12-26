@@ -172,3 +172,33 @@ it("rejects stale drafts and inconsistent save or publish acknowledgements", asy
   }
   expect(request).toHaveBeenCalledTimes(4);
 });
+
+it("round-trips an owner's private six-week plan with a distinct pinned reference", async () => {
+  request.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  const base = (await load(true)).document;
+  const pinned = {
+    site: base.site,
+    plan: base.study!.plan,
+    options: base.study!.options,
+  };
+  const period = { weeks: 6, week: 4, demand: "repeat" as const };
+  const document = {
+    site: base.site,
+    study: {
+      plan: pinned.plan,
+      options: { ...pinned.options, lab24: !pinned.options.lab24 },
+      pinned,
+      period,
+    },
+  };
+  request.mockResolvedValueOnce(Response.json(record));
+  await saveTwin(0, document);
+  const sent = JSON.parse(
+    String(request.mock.calls.at(-1)?.[1]?.body),
+  ).document;
+  request.mockResolvedValueOnce(Response.json({ ...record, document: sent }));
+  const draft = (await load(true)).document.study!;
+  expect(draft.period).toEqual(period);
+  expect(draft.pinned?.options.lab24).toBe(pinned.options.lab24);
+  expect(draft.options.lab24).toBe(!pinned.options.lab24);
+});

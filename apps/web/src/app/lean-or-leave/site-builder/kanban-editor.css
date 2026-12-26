@@ -1,0 +1,23 @@
+.sbi-kanban {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  background: var(--soft);
+  padding: 10px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.sbi-kanban > label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 36px;
+  font-weight: 650;
+}
+.sbi-kanban input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+}

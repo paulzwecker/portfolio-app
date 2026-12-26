@@ -1,8 +1,10 @@
-import { filmDemand, pairsForBatch, routeForOrder } from "./commitment";
+import { bookingSteps } from "./week-bookings";
+import { scheduleRules } from "./planning-rules";
+import { routeForOrder } from "./commitment";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
-import type { Material, Recipe, Site } from "./model";
+import type { Material, Site } from "./model";
 import { planningRoutes, weekPlan } from "./week-defaults";
-import { isSale, type WeekPlan } from "./week-model";
+import { WEEK, type WeekOptions, type WeekPlan } from "./week-model";
 
 const DAY = 1440;
 type Requirement = { material: Material; quantity: number; need: number };
@@ -18,7 +20,9 @@ export function netRequirements(site: Site, needs: Requirement[]) {
       available.set(
         id,
         (available.get(id) ?? 0) +
-          place.occupied * m.quantity * containersPerSlot(m),
+          place.occupied *
+            (place.replenishment?.unitsPerSlot ??
+              m.quantity * containersPerSlot(m)),
       );
   }
   const lines = [...needs]
@@ -55,47 +59,119 @@ export function netRequirements(site: Site, needs: Requirement[]) {
   );
 }
 
-// Use the same order-specific recipes, paper side and roll counts as the weekly
-// engine. Order release is the planned need date for all its purchased inputs.
-export function procurementPlan(site: Site, plan?: WeekPlan) {
-  const { routes } = planningRoutes(site);
-  const orders = (plan ?? weekPlan(routes)).orders;
-  const needs = new Map<string, Requirement>();
+type Allocation = { operation: string; amount: number };
+type Demand = Requirement & { uses: Allocation[] };
+
+export function procurementPlan(
+  site: Site,
+  plan?: WeekPlan,
+  options?: WeekOptions,
+) {
+  const active = plan ?? weekPlan(planningRoutes(site).routes);
+  return plannedPurchases(
+    site,
+    scheduleRules(site, [active], options).plans,
+    options,
+  );
+}
+
+// Inputs are required at the consuming operation, not at a customer's due
+// date. The UI and the calendar share one netting pass for the entire horizon.
+export function plannedPurchases(
+  site: Site,
+  plans: WeekPlan[],
+  options?: WeekOptions,
+) {
+  const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
+  const needs = new Map<string, Demand>();
   const issues = new Set<string>();
   const catalogue = new Map(site.materials?.map((m) => [m.id, m]));
-  for (const order of orders) {
-    const base = routes.find((r) => r.id === order.routeId);
-    const route = base && routeForOrder(base, order);
-    if (!route) {
-      issues.add(order.id + " · Check route and lengths");
-      continue;
-    }
-    function add(recipe: Recipe, count: number) {
-      for (const row of recipe.inputs) {
-        const material = row.materialId && catalogue.get(row.materialId);
-        if (
-          !material ||
-          row.unit.trim().toLowerCase() !== material.unit.trim().toLowerCase()
-        ) {
-          issues.add(row.name + " · Check material and unit");
-          continue;
+  let orders = 0;
+  const key = (time: number, id: string) => JSON.stringify([time, id]);
+  for (const [index, plan] of plans.entries()) {
+    const offset = index * WEEK;
+    for (const order of plan.orders) {
+      if (order.process?.stage === "delivery") continue;
+      orders++;
+      const base = routes.get(order.routeId);
+      const route = base && routeForOrder(base, order);
+      if (!route) {
+        issues.add(order.id + " · Check route and lengths");
+        continue;
+      }
+      const bookings = new Map(
+        order.bookings?.map((b) => [b.batch + ":" + b.step, b.at]),
+      );
+      for (let batch = 1; batch <= order.batches; batch++) {
+        const lot =
+          (plans.length > 1 ? "W" + (index + 1) + "-" : "") +
+          order.id +
+          "-" +
+          batch;
+        let tapeAt = order.release;
+        for (const { step, recipe } of bookingSteps(order, route, batch)) {
+          const booked = bookings.get(batch + ":" + step);
+          // A pull slitter has no booked start. Stage its consumables with the tape.
+          const at = Math.max(
+            order.release,
+            booked ?? (step.endsWith("-S") ? tapeAt : order.release),
+          );
+          if (step.startsWith("T") && !step.endsWith("-S")) tapeAt = at;
+          const need = offset + at;
+          for (const row of recipe.inputs) {
+            const material = row.materialId && catalogue.get(row.materialId);
+            if (
+              !material ||
+              row.unit.trim().toLowerCase() !==
+                material.unit.trim().toLowerCase()
+            ) {
+              issues.add(row.name + " · Check material and unit");
+              continue;
+            }
+            if (deliveryLeadDays(site, material) === undefined) continue;
+            const id = key(need, material.id);
+            const demand = needs.get(id) ?? {
+              material,
+              quantity: 0,
+              need,
+              uses: [],
+            };
+            demand.quantity += row.amount;
+            demand.uses.push({
+              operation: lot + "-" + step,
+              amount: row.amount,
+            });
+            needs.set(id, demand);
+          }
         }
-        const key = JSON.stringify([order.release, material.id]);
-        const quantity = (needs.get(key)?.quantity ?? 0) + row.amount * count;
-        needs.set(key, { material, quantity, need: order.release });
       }
     }
-    add(route.upper.mixRecipe, order.batches);
-    if (isSale(route)) continue;
-    const { pairs, rolls, length } = filmDemand(route);
-    let sets = 0;
-    for (let i = 0; i < order.batches; i++)
-      sets += pairsForBatch(order, pairs, rolls * length, i);
-    add(route.upper.filmRecipe, sets);
-    add(route.lower.filmRecipe, sets);
-    add(route.tapeRecipe, sets);
-    add(route.slitRecipe, sets * rolls);
   }
   const lines = netRequirements(site, [...needs.values()]);
-  return { lines, issues: [...issues], orders: orders.length };
+  // A fixed delay changes actual availability, never the stated need date.
+  // Reserve stock once in chronological need order. Container remainders
+  // become usable only after the parent delivery has arrived.
+  const available = new Map<string, { at: number; material: string }>();
+  const byInput = new Map<string, Map<string, number>>();
+  const lastReceipt = new Map<string, number>();
+  const delay = (options?.receiptDelayHours ?? 0) * 60;
+  for (const row of lines) {
+    const id = row.material.id;
+    let stock = row.stock;
+    for (const { operation, amount } of needs.get(key(row.need, id))!.uses) {
+      stock -= amount;
+      const at =
+        stock < -1e-8 && row.containers
+          ? row.arrival + delay
+          : lastReceipt.get(id);
+      if (at === undefined) continue;
+      const inputs = byInput.get(operation) ?? new Map<string, number>();
+      inputs.set(id, at);
+      byInput.set(operation, inputs);
+      if (at > (available.get(operation)?.at ?? -Infinity))
+        available.set(operation, { at, material: row.material.name });
+    }
+    if (row.containers) lastReceipt.set(id, row.arrival + delay);
+  }
+  return { lines, issues: [...issues], orders, available, byInput };
 }

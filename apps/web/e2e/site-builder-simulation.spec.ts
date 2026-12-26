@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test, type Page } from "@playwright/test";
 import { legacyDraft } from "./site-builder-legacy";
 
@@ -15,7 +16,7 @@ test("compare one resin batch, replay events and diagnose an unconnected product
 }) => {
   const button = buttons(page);
   const result = page.getByRole("region", { name: "Result" });
-  await button("Simulation").click();
+  await button("Simulate").click();
   await button("Single batch").click();
   await expect(result).toContainText("Tue 10:15");
   await expect(result).toContainText("78 h 45 min");
@@ -67,7 +68,7 @@ test("a simulated fifth pickup space leaves the saved site unchanged after reloa
   const before = await savedSite();
   expect(before).not.toBeNull();
 
-  await button("Simulation").click();
+  await button("Simulate").click();
   await button("Single batch").click();
   await button("5 slots").click();
   await expect(page.getByRole("region", { name: "Result" })).toContainText(
@@ -87,7 +88,7 @@ test("drums on pallets and moulds in crates each fit in one pickup", async ({
   const packing = page
     .getByRole("complementary")
     .filter({ has: button("Drums") });
-  await button("Simulation").click();
+  await button("Simulate").click();
   await button("Single batch").click();
   await button("Drums").click();
   await expect(packing).toContainText("7 Drums on 4 Pallets");
@@ -105,7 +106,7 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
   page,
 }) => {
   const button = buttons(page);
-  await button("Equipment editor").click();
+  await openModel(page, "Equipment editor");
   await expect(page.getByRole("heading", { name: "Mixer · M3" })).toBeVisible();
   await button("Create recipe").click();
   await page
@@ -119,7 +120,7 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
   ).toBeVisible();
   await page.reload();
 
-  await button("Simulation").click();
+  await button("Simulate").click();
   await button("Single batch").click();
   await expect(button("Drums")).toHaveAttribute("aria-pressed", "true");
   await expect(drumsPerPallet).toHaveValue("3");
@@ -127,7 +128,7 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
     "Tue 09:00",
   );
 
-  await button("Plant map").click();
+  await openModel(page, "Plant map");
   await button("Pickup point · AB1").click();
   const recipe = page.getByRole("button", {
     name: /^Prepare recipe · 3 slots/,
@@ -143,7 +144,7 @@ test("the vehicle can constrain pickup independently of the staging area", async
   page,
 }) => {
   const button = buttons(page);
-  await expect(button("Simulation")).toBeVisible();
+  await expect(button("Simulate")).toBeVisible();
   await page.goto("/lean-or-leave/site-builder#simulation");
   await button("Drums").click();
   const limit = page.getByLabel("Limit pickup vehicle capacity");

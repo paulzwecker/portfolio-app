@@ -11873,6 +11873,21 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** LeanBaseline */
+        LeanBaseline: {
+            /** Options */
+            options: {
+                [key: string]: unknown;
+            };
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            };
+            /** Site */
+            site: {
+                [key: string]: unknown;
+            };
+        };
         /** LeanCreate */
         LeanCreate: {
             document: components["schemas"]["LeanDocument"];
@@ -11923,6 +11938,18 @@ export interface components {
                 [key: string]: unknown;
             };
             study?: components["schemas"]["LeanStudy"] | null;
+        };
+        /** LeanPeriod */
+        LeanPeriod: {
+            /**
+             * Demand
+             * @enum {string}
+             */
+            demand: "carry" | "pool" | "repeat";
+            /** Week */
+            week: number;
+            /** Weeks */
+            weeks: number;
         };
         /** LeanProject */
         LeanProject: {
@@ -11978,6 +12005,8 @@ export interface components {
             options: {
                 [key: string]: unknown;
             };
+            period?: components["schemas"]["LeanPeriod"] | null;
+            pinned?: components["schemas"]["LeanBaseline"] | null;
             /** Plan */
             plan: {
                 [key: string]: unknown;

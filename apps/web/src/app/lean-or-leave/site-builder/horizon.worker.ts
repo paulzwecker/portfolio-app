@@ -1,17 +1,23 @@
-import { compareHorizon, type HorizonInput, type YearMessage } from "./horizon";
+import {
+  compareHorizon,
+  type HorizonRequest,
+  type HorizonMessage,
+} from "./horizon";
 
-function send(message: YearMessage) {
+function send(message: HorizonMessage) {
   self.postMessage(message);
 }
 
-self.onmessage = (event: MessageEvent<HorizonInput>) => {
+self.onmessage = (event: MessageEvent<HorizonRequest>) => {
   try {
     send({
-      result: compareHorizon(event.data, 52, () => send({ comparing: true })),
+      result: compareHorizon(event.data.input, event.data.period, () =>
+        send({ comparing: true }),
+      ),
     });
   } catch (e) {
     send({
-      error: e instanceof Error ? e.message : "Annual comparison failed.",
+      error: e instanceof Error ? e.message : "Comparison failed.",
     });
   }
 };

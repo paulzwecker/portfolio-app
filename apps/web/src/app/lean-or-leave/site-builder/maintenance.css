@@ -1,0 +1,27 @@
+.sbma-service-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sbma-service-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+}
+.sbma-service-toggle:has(input:checked) {
+  color: var(--action);
+}
+.sbma-service-toggle + .sbi-pair {
+  align-items: end;
+}
+.sbma-editor .sbi-card .sbma-service-due {
+  background: var(--soft);
+  color: var(--action);
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+}

@@ -121,12 +121,16 @@ describe("direct resin sales in the weekly plant schedule", () => {
   });
 
   it("shows a direct sales order in both planning and trace without fictitious film output", () => {
-    const { run, order, sale } = fixture();
-    const props = { run: run(), routes: [sale] };
+    const { site, run, order, sale } = fixture();
+    const props = {
+      site,
+      run: run(),
+      routes: [sale],
+      plan: { orders: [order], campaign: 1 },
+    };
     const plan = renderToStaticMarkup(
       createElement(WeekPlanner, {
         ...props,
-        plan: { orders: [order], campaign: 1 },
         onChange: () => {},
         inspect: () => {},
       }),

@@ -10,7 +10,13 @@ import type {
   ProcessStatus,
   ProcessStep,
 } from "./process-v7";
-import { validateProcess } from "./process-v7-validation";
+import {
+  compareMeasurement,
+  drawResult,
+  retryPaths,
+  sampledDuration,
+} from "./process-results";
+import { effectiveBlock, validateProcess } from "./process-v7-validation";
 import { processResources } from "./process-v7-resources";
 
 type Task = {
@@ -21,10 +27,16 @@ type Task = {
   remaining: number;
   inputs: Task[];
   due?: number;
+  paused?: number;
+  accounted?: number;
   waitingSince?: number;
   resumed?: number;
   state?: ProcessState;
   visits: number;
+  attempt: number;
+  handover?: ProcessEdge;
+  gates?: Set<string>;
+  delivered?: boolean;
 };
 
 function ordered(a: Task, b: Task) {
@@ -37,18 +49,22 @@ function ordered(a: Task, b: Task) {
 
 function timingChain(tasks: Map<string, Task>, duration: number) {
   const ids = new Set<string>();
+  const visited = new Set<Task>();
   const pending = [...tasks.values()].filter(
     (t) => t.step.state === "done" && t.step.end === duration,
   );
   while (pending.length) {
     const t = pending.pop()!;
-    if (ids.has(t.block.id)) continue;
-    ids.add(t.block.id);
+    if (visited.has(t)) continue;
+    visited.add(t);
+    if (!t.handover) ids.add(t.block.id);
     // Only the predecessor which actually released work at this instant
     // matters. All equal-time causes remain visible.
     const causes = (t.step.blockedBy ?? [])
-      .map((id) => tasks.get(id)!)
-      .filter((source) => source.step.end === t.resumed);
+      .map((id) => tasks.get(id))
+      .filter(
+        (source): source is Task => !!source && source.step.end === t.resumed,
+      );
     pending.push(
       ...(causes.length
         ? causes
@@ -58,13 +74,29 @@ function timingChain(tasks: Map<string, Task>, duration: number) {
   return [...ids].reverse();
 }
 
-// One lot, a fixed shift pool and one snapshot of the graph. Every step
-// has one activation. Retries live inside an explicitly bounded automaton.
+// A standalone trial has no future arrivals or shift changes. If no task has
+// a remaining deadline, nothing else can unblock this lot.
 export function simulateProcess(
   site: Site,
   graph: ProcessGraph,
   options: ProcessOptions = {},
 ): ProcessResult {
+  const run = createScheduledProcess(site, graph, options);
+  let next = 0;
+  while (Number.isFinite(next)) next = run.advance(next);
+  run.stop();
+  return run.result;
+}
+
+// One instance per lot. Signal scopes, retry counters and draws stay local.
+// The calendar can supply a plant-wide resource pool and revisit waiting work
+// when another lot frees a reservation or a new shift becomes available.
+export function createScheduledProcess(
+  site: Site,
+  graph: ProcessGraph,
+  options: ProcessOptions,
+  pool?: ReturnType<typeof processResources>,
+) {
   const issues = validateProcess(site, graph);
   const steps: ProcessStep[] = [];
   const events: ProcessEvent[] = [];
@@ -85,18 +117,52 @@ export function simulateProcess(
     )
   )
     issues.push("Invalid staffing level.");
+  const seed = options.seed ?? 1;
+  if (!Number.isSafeInteger(seed))
+    issues.push("Use a whole number for the simulation seed.");
   const product =
     options.productId === undefined
       ? site.products[0]
       : site.products.find((p) => p.id === options.productId);
   if (options.productId !== undefined && !product)
     issues.push("The selected product is missing.");
-  if (issues.length) return result;
+  if (issues.length)
+    return {
+      result,
+      finished: true,
+      advance: () => Infinity,
+      delay: () => Infinity,
+      continues: () => false,
+      snapshot() {},
+      stop() {},
+    };
 
   const signals = new Map<string, string | undefined>(
     options.signals?.map((s) => [s.trim(), undefined]),
   );
-  const resources = processResources(site, graph, options);
+  // An internal sender releases only its own instance. Explicit initial
+  // signals and messages without a local sender remain workflow-wide.
+  const scopes = new Map<
+    string,
+    { declared: Set<string>; sent: Map<string, string | undefined> }
+  >();
+  const byId = new Map(graph.blocks.map((b) => [b.id, b]));
+  for (const g of graph.groups) {
+    if (!g.shared) continue;
+    const scope = { declared: new Set<string>(), sent: new Map(signals) };
+    for (const member of g.shared.members) {
+      const b = byId.get(member.id);
+      if (!b) continue;
+      scopes.set(b.id, scope);
+      if ((b.kind === "message" || b.kind === "event") && b.signal?.trim())
+        scope.declared.add(b.signal.trim());
+    }
+  }
+  function inbox(t: Task, signal: string) {
+    const scope = scopes.get(t.block.id);
+    return scope?.declared.has(signal) ? scope.sent : signals;
+  }
+  const resources = pool ?? processResources(site, graph, options);
   const inputs = new Set(
     product?.steps.flatMap((s) => s.inputs.map((i) => i.materialId)),
   );
@@ -104,7 +170,9 @@ export function simulateProcess(
     options.warm ??
     !!site.materials?.some((m) => inputs.has(m.id) && m.warm > 0);
   const tasks = new Map<string, Task>();
-  graph.blocks.forEach((block, index) => {
+  const retries = retryPaths(graph, issues);
+  const returns = new Set([...retries.values()].map((r) => r.back));
+  function task(block: ProcessBlock, index: number, attempt = 0): Task {
     const step: ProcessStep = {
       blockId: block.id,
       state: "idle",
@@ -112,28 +180,41 @@ export function simulateProcess(
       reason: "",
       wait: 0,
     };
-    steps.push(step);
-    tasks.set(block.id, {
-      block,
+    // A shared station tracks concurrent reservations by object identity,
+    // even for two lots running the same fixed-duration block.
+    const visit = sampledDuration(block, seed, attempt);
+    const t: Task = {
+      block: pool ? { ...visit } : visit,
       step,
       index,
+      attempt,
       outgoing: [],
       inputs: [],
       remaining: 0,
       visits: 0,
-    });
+    };
+    tasks.set(block.id, t);
+    return t;
+  }
+  graph.blocks.forEach((block, index) => {
+    steps.push(task(effectiveBlock(graph, block), index).step);
   });
   for (const edge of graph.edges) {
-    tasks.get(edge.from)!.outgoing.push(edge);
-    tasks.get(edge.to)!.remaining++;
+    const from = tasks.get(edge.from)!;
+    from.outgoing.push(edge);
+    if (returns.has(edge)) continue;
+    const target = tasks.get(edge.to)!;
+    target.remaining++;
+    if (from.block.kind === "decision" && target.block.kind !== "join")
+      (target.gates ??= new Set()).add(from.block.id);
   }
-
+  let handovers = 0;
   const queue = new Set<Task>();
   const running = new Set<Task>();
   let now = 0;
   let dispatch = true;
   let transitions = 0;
-  let iterations = 0;
+  let finished = false;
 
   function record(
     t: Task,
@@ -143,10 +224,10 @@ export function simulateProcess(
   ) {
     t.step.state = state;
     events.push({
-      blockId: t.block.id,
+      blockId: t.handover?.to ?? t.block.id,
       state,
       at: now,
-      reason,
+      reason: t.handover ? t.block.name + " · " + reason : reason,
       stateId: t.state?.id,
       outcome,
     });
@@ -164,7 +245,7 @@ export function simulateProcess(
     t.step.wait += now - t.waitingSince;
     t.waitingSince = undefined;
     t.resumed = now;
-    const sender = signal && signals.get(signal);
+    const sender = signal && inbox(t, signal).get(signal);
     if (sender && !t.step.blockedBy) t.step.blockedBy = [sender];
   }
 
@@ -177,7 +258,7 @@ export function simulateProcess(
       case "crew":
         return resources.available(t.block).length >= Number(rule.value);
       case "signal":
-        return signals.has(rule.value!.trim());
+        return inbox(t, rule.value!.trim()).has(rule.value!.trim());
       case "suspect":
         return !!options.suspect;
       default:
@@ -189,7 +270,7 @@ export function simulateProcess(
   // completed active inputs only, even after nested decisions and splits.
   function activate(t: Task) {
     if (t.remaining) return;
-    if (!t.inputs.length && t.step.state === "skipped") {
+    if (t.step.state === "skipped") {
       record(t, "skipped", "Path skipped");
       propagate(t);
       return;
@@ -198,18 +279,115 @@ export function simulateProcess(
     record(t, "ready", "Prerequisites met");
     queue.add(t);
   }
+
+  function passedGate(target: Task) {
+    if (!target.gates) return true;
+    // A branch can bypass an optional operation. The active input can reach
+    // this merge directly from the decision or through that operation.
+    const pending = [...target.inputs];
+    const seen = new Set<Task>();
+    while (pending.length) {
+      const current = pending.pop()!;
+      if (target.gates.has(current.block.id)) return true;
+      if (seen.has(current)) continue;
+      seen.add(current);
+      pending.push(...current.inputs);
+    }
+    return false;
+  }
+
+  // A transfer can carry explicit extra work. Schedule it against the same
+  // people as the blocks, without moving another load or cloning its transport.
+  function deliver(source: Task, edge: ProcessEdge, chosen: boolean) {
+    const target = tasks.get(edge.to)!;
+    if (chosen && edge.minutes && !source.handover) {
+      let id: string;
+      do {
+        id = "handover-" + ++handovers;
+      } while (tasks.has(id));
+      const transfer = task(
+        {
+          id,
+          kind: "activity",
+          name: edge.name || "Handover from " + source.block.name,
+          owner: edge.owner,
+          minutes: edge.minutes,
+          people: edge.people,
+        },
+        graph.blocks.length + handovers,
+      );
+      transfer.inputs.push(source);
+      transfer.handover = edge;
+      activate(transfer);
+      return;
+    }
+    if (chosen) {
+      target.inputs.push(source);
+      if (edge.kind === "material") target.delivered = true;
+    }
+    if (--target.remaining) return;
+    // A held lot may already be in storage. Its arrival alone must never
+    // release it when the gate selected a different disposition.
+    if (
+      !target.inputs.length ||
+      !passedGate(target) ||
+      (target.block.inputRequired && !target.attempt && !target.delivered)
+    )
+      target.step.state = "skipped";
+    activate(target);
+  }
+
   function propagate(source: Task) {
-    for (const edge of source.outgoing) {
-      const target = tasks.get(edge.to)!;
-      if (
-        source.step.state === "done" &&
-        (!edge.when || edge.when === source.step.outcome)
-      )
-        target.inputs.push(source);
-      if (!--target.remaining) {
-        if (!target.inputs.length) target.step.state = "skipped";
-        activate(target);
+    if (source.handover) {
+      deliver(source, source.handover, true);
+      return;
+    }
+    const done = source.step.state === "done";
+    const retry = retries.get(source.block.id);
+    if (retry && done && retry.branch.when === source.step.outcome) {
+      if (source.attempt >= retry.branch.retryLimit!) {
+        issues.push(
+          source.block.name +
+            " · Retry limit reached. The lot has not been released.",
+        );
+        return;
       }
+      // Preserve the history and reservations of each attempt. The model
+      // timeline shows the latest visit, the event log shows all visits.
+      for (const id of retry.members) {
+        const previous = tasks.get(id)!;
+        const next = task(
+          effectiveBlock(graph, byId.get(id)!),
+          previous.index,
+          source.attempt + 1,
+        );
+        next.remaining = 1;
+        next.outgoing = previous.outgoing;
+        steps[next.index] = next.step;
+      }
+      deliver(source, retry.branch, true);
+      return;
+    }
+    for (const edge of source.outgoing) {
+      const chosen = done && (!edge.when || edge.when === source.step.outcome);
+      if (!chosen && (returns.has(edge) || (edge.retryLimit && source.attempt)))
+        continue;
+      deliver(source, edge, chosen);
+    }
+  }
+
+  function account(t: Task) {
+    const { block, step, paused = 0, accounted = 0 } = t;
+    if (step.start === undefined || !step.crew.length) return;
+    const total =
+      step.crew.length * Math.max(0, (step.end ?? now) - step.start - paused);
+    const minutes = total - accounted;
+    t.accounted = total;
+    result.personMinutes += minutes;
+    if (block.owner) {
+      result.ownerMinutes ??= {};
+      result.ownerMinutes[block.owner] =
+        (result.ownerMinutes[block.owner] ?? 0) + minutes;
     }
   }
 
@@ -219,18 +397,45 @@ export function simulateProcess(
     dispatch = true;
     const move = resources.release(block, step.crew);
     step.end = now;
+    account(t);
     let summary = move || "Complete";
-    if (block.kind === "decision") {
-      step.outcome = evaluate(t, block) ? "yes" : "no";
-      summary = step.outcome === "yes" ? "Yes" : "No";
+    if (block.outcomes) {
+      const chosen = drawResult(block, block.outcomes, options, t.attempt);
+      if (!chosen) {
+        issues.push(
+          block.name + " · Select an available result for the scenario.",
+        );
+        return;
+      }
+      step.outcome = chosen.id;
+      summary = chosen.name;
+    } else if (block.measurement) {
+      const m = block.measurement;
+      summary = (m.name + " · " + m.value + " " + m.unit).trim();
+    } else if (block.kind === "decision") {
+      const input = t.inputs[0]?.handover ? t.inputs[0].inputs[0] : t.inputs[0];
+      if (!block.condition && !block.compare) {
+        step.outcome = input.step.outcome;
+        summary = input.block.outcomes!.find(
+          (o) => o.id === step.outcome,
+        )!.name;
+      } else {
+        const yes = block.compare
+          ? compareMeasurement(input.block.measurement!.value, block.compare)
+          : evaluate(t, block);
+        step.outcome = yes ? "yes" : "no";
+        summary = yes ? "Yes" : "No";
+      }
     } else if (block.kind === "message" || block.kind === "event") {
       if (block.signal?.trim()) {
         const signal = block.signal.trim();
         signals.set(signal, block.id);
+        scopes.get(block.id)?.sent.set(signal, block.id);
         summary = "Signal · " + signal;
       }
     }
-    if (!step.reason && summary !== "Complete") step.reason = summary;
+    if (summary !== "Complete")
+      step.reason = step.reason ? step.reason + " · " + summary : summary;
     record(t, "done", summary, step.outcome);
     propagate(t);
   }
@@ -243,7 +448,10 @@ export function simulateProcess(
       );
       return;
     }
-    if (state.signal?.trim() && !signals.has(state.signal.trim())) {
+    if (
+      state.signal?.trim() &&
+      !inbox(t, state.signal.trim()).has(state.signal.trim())
+    ) {
       wait(t, "Waiting for " + state.signal);
       return;
     }
@@ -270,7 +478,7 @@ export function simulateProcess(
   function start(t: Task) {
     const { block, step } = t;
     const signal = block.kind === "wait" && block.signal?.trim();
-    if (signal && !signals.has(signal)) {
+    if (signal && !inbox(t, signal).has(signal)) {
       wait(t, "Waiting for " + signal);
       return;
     }
@@ -291,97 +499,206 @@ export function simulateProcess(
     const first = block.states?.[0];
     if (first) enterState(t, first);
     else {
-      record(t, "active", block.name);
+      record(
+        t,
+        "active",
+        t.attempt ? block.name + " · Retry " + t.attempt : block.name,
+      );
       t.due = now + slot.minutes;
     }
   }
 
   for (const t of tasks.values()) if (!t.remaining) activate(t);
-  while ((queue.size || running.size) && !issues.length) {
-    if (++iterations > 20000) {
-      issues.push("Too many simultaneous transitions. Check the process.");
+  function nextDeadline() {
+    let next = Infinity;
+    for (const t of running) next = Math.min(next, t.due ?? Infinity);
+    return next;
+  }
+
+  function dispatchNow() {
+    // Limit instantaneous work, not the number of unrelated plant events.
+    let iterations = 0;
+    while ((queue.size || running.size) && !issues.length) {
+      if (++iterations > 20000) {
+        issues.push("Too many simultaneous transitions. Check the process.");
+        break;
+      }
+      // Commit all completions and messages at a timestamp before evaluating
+      // state guards, routing newly ready work or allocating any new capacity.
+      const due = [...running].filter((t) => t.due === now);
+      for (const t of due) {
+        t.due = undefined;
+        if (!t.state) finish(t);
+      }
+      for (const t of due) if (t.state) nextState(t);
+      for (const t of running) {
+        const signal = t.state?.signal?.trim();
+        if (
+          t.step.state === "waiting" &&
+          signal &&
+          inbox(t, signal).has(signal)
+        ) {
+          stopWaiting(t, signal);
+          record(t, "active", t.state!.name);
+          t.due = now + t.state!.minutes;
+        }
+      }
+      if (issues.length) break;
+
+      // Run instantaneous routing before positive-duration allocations. This
+      // also preserves priorities across simultaneous paths of different depth.
+      // State transitions inside running activities hold all reservations.
+      // Retry after a completion, a message, a pickup or a calendar wakeup.
+      const ready = dispatch ? [...queue].sort(ordered) : [];
+      // A zero-duration notification is visible to an independent decision
+      // at this time. A nonzero transmission still has to finish first.
+      const signalsNow = ready.filter(
+        ({ block: b }) =>
+          (b.kind === "message" || b.kind === "event") &&
+          !b.minutes &&
+          !b.times?.length &&
+          !b.people &&
+          !b.assetId,
+      );
+      if (signalsNow.length) {
+        for (const t of signalsNow) start(t);
+        continue;
+      }
+      const gates = ready.filter((t) =>
+        ["split", "join", "decision"].includes(t.block.kind),
+      );
+      if (gates.length) {
+        for (const t of gates) start(t);
+        continue;
+      }
+      let pickup = false;
+      for (const t of ready) {
+        start(t);
+        if (t.step.start === now && t.block.kind === "transport") pickup = true;
+        if (
+          t.due === now &&
+          (t.block.kind === "message" || t.block.kind === "event")
+        )
+          break;
+      }
+      // A pickup frees a place at departure, not when the vehicle arrives.
+      if (pickup && queue.size) continue;
+      dispatch = false;
+      if (!running.size && !queue.size) break;
+      const next = nextDeadline();
+      if (next !== now) return next;
+    }
+    return Infinity;
+  }
+
+  // All times are elapsed minutes since this lot entered its process. Infinity
+  // means no internal deadline. A waiting instance may still be resumed.
+  let due = 0;
+  function checkTime(minute: number) {
+    if (!Number.isFinite(minute) || minute < now)
+      throw new RangeError(
+        "Process time must be finite and cannot move backwards.",
+      );
+  }
+  function advance(minute: number): number {
+    if (finished) return Infinity;
+    checkTime(minute);
+    do {
+      now = Math.min(due, minute);
+      if (pool) dispatch = true;
+      due = dispatchNow();
+      result.duration = now;
+      if (issues.length || (!queue.size && !running.size)) {
+        stop();
+        return Infinity;
+      }
+    } while (now < minute);
+    return due;
+  }
+
+  // Predict only the release of this reservation, without advancing any
+  // guards or signals ahead of the other completions at that timestamp.
+  function continues(block: ProcessBlock, minute: number) {
+    for (const t of running) {
+      if (t.block !== block) continue;
+      return t.due !== minute || !!(t.state?.next || t.state?.otherwise);
+    }
+    return false;
+  }
+
+  // Called for the next calendar interval only. Keep the reservation through
+  // a shutdown or missed shift, without charging work to the absent crew.
+  function delay(block: ProcessBlock, minutes: number): number {
+    if (finished) return Infinity;
+    if (!Number.isFinite(minutes) || minutes < 0)
+      throw new RangeError("Process delays must be finite and non-negative.");
+    for (const t of running) {
+      if (t.block !== block) continue;
+      t.paused = (t.paused ?? 0) + minutes;
+      // A state awaiting a signal already accrues waiting time in stopWaiting.
+      if (t.due !== undefined) {
+        t.step.wait += minutes;
+        t.due += minutes;
+        due = nextDeadline();
+      }
       break;
     }
-    // Commit all completions and messages at a timestamp before evaluating
-    // state guards, routing newly ready work or allocating any new capacity.
-    const due = [...running].filter((t) => t.due === now);
-    for (const t of due) {
-      t.due = undefined;
-      if (!t.state) finish(t);
-    }
-    for (const t of due) if (t.state) nextState(t);
-    for (const t of running) {
-      const signal = t.state?.signal?.trim();
-      if (t.step.state === "waiting" && signal && signals.has(signal)) {
-        stopWaiting(t, signal);
-        record(t, "active", t.state!.name);
-        t.due = now + t.state!.minutes;
-      }
-    }
-    if (issues.length) break;
-
-    // Run instantaneous routing before positive-duration allocations. This
-    // also preserves priorities across simultaneous paths of different depth.
-    // State transitions inside running activities hold all reservations.
-    // Retry queued work only after a completion, a message or a pickup.
-    const ready = dispatch ? [...queue].sort(ordered) : [];
-    // A zero-duration notification is visible to an independent decision
-    // at this time. A nonzero transmission still has to finish first.
-    const signalsNow = ready.filter(
-      ({ block: b }) =>
-        (b.kind === "message" || b.kind === "event") &&
-        !b.minutes &&
-        !b.times?.length &&
-        !b.people &&
-        !b.assetId,
-    );
-    if (signalsNow.length) {
-      for (const t of signalsNow) start(t);
-      continue;
-    }
-    const gates = ready.filter((t) =>
-      ["split", "join", "decision"].includes(t.block.kind),
-    );
-    if (gates.length) {
-      for (const t of gates) start(t);
-      continue;
-    }
-    let pickup = false;
-    for (const t of ready) {
-      start(t);
-      if (t.step.start === now && t.block.kind === "transport") pickup = true;
-      if (
-        t.due === now &&
-        (t.block.kind === "message" || t.block.kind === "event")
-      )
-        break;
-    }
-    // A pickup frees a place at departure, not when the vehicle arrives.
-    if (pickup && queue.size) continue;
-    dispatch = false;
-    if (!running.size && !queue.size) break;
-    const next = Math.min(...[...running].map((t) => t.due ?? Infinity));
-    if (!Number.isFinite(next)) break;
-    now = next;
+    return due;
   }
 
-  for (const t of tasks.values()) {
-    const step = t.step;
-    stopWaiting(t);
-    if (step.start !== undefined)
-      result.personMinutes +=
-        step.crew.length * ((step.end ?? now) - step.start);
-    if (step.state === "done" || step.state === "skipped") continue;
-    const waiting = step.state === "waiting";
-    const reason = waiting ? step.reason : "Previous step incomplete";
-    if (waiting) issues.push(t.block.name + " · " + reason);
-    step.reason = reason;
-    record(t, "blocked", reason);
+  // Count work and waits up to a reporting boundary, without releasing
+  // capacity, completing a task or counting the same interval on resumption.
+  function snapshot(atMinute: number) {
+    if (!finished && atMinute !== now) advance(atMinute);
+    if (finished) return;
+    for (const t of running) account(t);
+    for (const t of tasks.values()) {
+      if (t.waitingSince === undefined) continue;
+      t.step.wait += now - t.waitingSince;
+      t.waitingSince = now;
+    }
   }
-  result.duration = now;
-  result.complete =
-    !issues.length &&
-    steps.every((s) => s.state === "done" || s.state === "skipped");
-  if (result.complete) result.criticalPath = timingChain(tasks, now);
-  return result;
+
+  // An external interruption (e.g. expiry) occurs at the current plant time.
+  // Account for the last interval without dispatching newly ready work.
+  function stop(atMinute = now) {
+    if (finished) return;
+    checkTime(atMinute);
+    now = atMinute;
+    finished = true;
+    for (const t of running) pool?.abort?.(t.block, t.step.crew);
+    for (const t of tasks.values()) {
+      const step = t.step;
+      stopWaiting(t);
+      if (step.end === undefined) account(t);
+      if (step.state === "done" || step.state === "skipped") continue;
+      const waiting = step.state === "waiting";
+      const reason = waiting ? step.reason : "Previous step incomplete";
+      if (waiting) issues.push(t.block.name + " · " + reason);
+      step.reason = reason;
+      record(t, "blocked", reason);
+    }
+    result.duration = now;
+    result.complete =
+      !issues.length &&
+      steps.every((s) => s.state === "done" || s.state === "skipped");
+    if (result.complete) result.criticalPath = timingChain(tasks, now);
+    if (handovers)
+      for (const step of steps)
+        if (step.blockedBy)
+          step.blockedBy = step.blockedBy.map(
+            (id) => tasks.get(id)?.handover?.from ?? id,
+          );
+  }
+  return {
+    result,
+    get finished() {
+      return finished;
+    },
+    advance,
+    delay,
+    continues,
+    snapshot,
+    stop,
+  };
 }

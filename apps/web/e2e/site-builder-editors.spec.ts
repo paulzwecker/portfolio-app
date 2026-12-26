@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test, type Page } from "@playwright/test";
 import { legacyDraft } from "./site-builder-legacy";
 
@@ -14,7 +15,7 @@ test("qualified machines own separate recipes and crew-specific resin transition
   page,
 }) => {
   const button = buttons(page);
-  await button("Equipment editor").click();
+  await openModel(page, "Equipment editor");
   await page.getByRole("tab", { name: "Changeover matrix" }).click();
   await expect(
     page.getByRole("button", { name: /H1 to H2 .*total 60 min/ }),
@@ -34,13 +35,18 @@ test("qualified machines own separate recipes and crew-specific resin transition
   const ingredient = page.getByLabel("Quantity Base resin A");
   await ingredient.fill("399.5");
   await ingredient.press("Enter");
-  await button("Materials").click();
-  await button("Equipment editor").click();
+  await page.getByText("Staffing by phase", { exact: true }).click();
+  const staffing = page.getByLabel(/^Staffing for /).first();
+  await staffing.selectOption("continuous");
+  await openModel(page, "Materials");
+  await openModel(page, "Equipment editor");
   await expect(ingredient).toHaveValue("399.5");
+  await expect(staffing).toHaveValue("continuous");
   await qualification.uncheck();
   await expect(ingredient).toHaveCount(0);
   await button("Undo").click();
   await expect(ingredient).toHaveValue("399.5");
+  await expect(staffing).toHaveValue("continuous");
   await button("Go to map").click();
   await expect(page.getByLabel("Label", { exact: true })).toHaveValue(
     "Test mixer",
@@ -51,10 +57,10 @@ test("stored container data is shared across the catalog, pickup capacity check 
   page,
 }) => {
   const button = buttons(page);
-  await button("Plant map").click();
+  await openModel(page, "Plant map");
   await button("Pickup point · AB1").click();
   await expect(page.getByText("1 slot missing")).toBeVisible();
-  await button("Materials").click();
+  await openModel(page, "Materials");
   await button("Resin H1 · Edit").click();
   await page.getByLabel("Material name").fill("Resin Alpha");
   await page.getByLabel("Quantity per container").fill("125");
@@ -69,7 +75,7 @@ test("stored container data is shared across the catalog, pickup capacity check 
   await button("Prepare full batch · 4 Container").click();
   await expect(page.getByText("Receipt fits")).toBeVisible();
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
-  await button("Processes").click();
+  await openModel(page, "Processes");
   await button("Top film").click();
   await expect(page.getByLabel("Quantity Resin Alpha")).toHaveValue("40");
 });
@@ -78,7 +84,7 @@ test("records a material with distinct handling times and assigns it to a Kanban
   page,
 }) => {
   const button = buttons(page);
-  await button("Materials").click();
+  await openModel(page, "Materials");
   await button("Add material").click();
   await page.getByLabel("Material name").fill("Test material");
   await page.getByLabel("Container", { exact: true }).fill("Cartridge");
@@ -91,7 +97,7 @@ test("records a material with distinct handling times and assigns it to a Kanban
   await expect(
     page.getByRole("row").filter({ has: button("Test material · Edit") }),
   ).toContainText("Toxic");
-  await button("Plant map").click();
+  await openModel(page, "Plant map");
   if (await button("Add object").isVisible())
     await button("Add object").click();
   await button("Objects").click();
@@ -100,7 +106,10 @@ test("records a material with distinct handling times and assigns it to a Kanban
     .getByLabel("Material at location")
     .selectOption({ label: "Test material" });
   await expect(page.getByText(/Reorder level reached/)).toBeVisible();
-  await button("Materials").click();
+  await expect(
+    page.getByText(/does not trigger a replenishment order/),
+  ).toBeVisible();
+  await openModel(page, "Materials");
   await button("Test material · Edit").click();
   await expect(button("Toxic")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Outtime (h)")).toHaveValue("100");
@@ -111,7 +120,7 @@ test("a faster message saves only the wait beyond physical transport", async ({
   page,
 }) => {
   const button = buttons(page);
-  await button("Processes").click();
+  await openModel(page, "Processes");
   await button("Resin H1 mixing").click();
   await button("Sample").click();
   await expect(page.getByText("70 min", { exact: true })).toBeVisible();
@@ -128,9 +137,8 @@ test("follows material and information flows and keeps the sample plan as their 
   page,
 }) => {
   const button = buttons(page);
-  await button("Processes").click();
-  await button("Value stream").click();
-  await expect(page.getByLabel("Station in focus")).toHaveValue("asset:M3");
+  await openModel(page, "Processes");
+  await expect(page.getByLabel("Station in focus")).toHaveValue("");
   await page.getByLabel("Station in focus").selectOption("asset:M2");
   const probe = button("Open sample flow · Sample notification · M2 → Y and Z");
   await probe.click();
@@ -139,7 +147,6 @@ test("follows material and information flows and keeps the sample plan as their 
   await delay.press("Enter");
   const back = button("Back to flowchart");
   if (await back.isVisible()) await back.click();
-  await button("Value stream").click();
   await expect(page.getByLabel("Station in focus")).toHaveValue("asset:M2");
   await expect(probe).toContainText("9 min");
   await page.getByLabel("Station in focus").selectOption("asset:M3");
@@ -162,14 +169,16 @@ test("follows material and information flows and keeps the sample plan as their 
   await page.getByLabel("Station in focus").selectOption("asset:F1");
   await button("Edit flow · Stage resin · Thaw → F1").click();
   await page.getByLabel("Supply").selectOption("kanban");
+  await expect(page.getByLabel("Supply")).toHaveAccessibleDescription(
+    /does not change delivery timing/,
+  );
   await button("Save").click();
   await page.reload();
-  await button("Processes").click();
-  await button("Value stream").click();
+  await openModel(page, "Processes");
   await page.getByLabel("Station in focus").selectOption("asset:F1");
   await expect(button("Edit flow · Stage resin · Thaw → F1")).toContainText(
     "Kanban",
   );
-  await page.getByLabel("Product in value stream").selectOption("b");
+  await page.getByLabel("Product", { exact: true }).selectOption("b");
   await expect(button("Edit flow · Stage resin · Thaw → F1")).toHaveCount(0);
 });

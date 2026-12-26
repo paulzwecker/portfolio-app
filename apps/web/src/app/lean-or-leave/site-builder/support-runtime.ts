@@ -1,10 +1,17 @@
 import { recordRest } from "./material-balance";
 import { fibreId } from "./changeovers";
-import type { Material, Person, Recipe, Site } from "./model";
+import type { ResinRoute } from "./batch-routes";
+import type { Asset, Material, Person, Product, Recipe, Site } from "./model";
 import { ReworkSchedule } from "./support-rework";
 import { supportSettings, type SupportSettings } from "./support";
 import type { WeekCalendar } from "./week-calendar";
-import { WEEK } from "./week-model";
+import { WEEK, type WeekLot } from "./week-model";
+
+type Call = () => void;
+// Several film pairs can draw from a single spool. A pending delivery is
+// shared by all of them, including consumers from a different batch.
+type Incoming = { waiters?: Call[] };
+type FibreReservation = { ready: number; incoming: Incoming[] };
 
 export type SupportEvent = {
   lotId: string;
@@ -22,6 +29,7 @@ export type SupportSummary = {
   reworkPlanned: number;
   reworkCompleted: number;
   reworkShifts: number;
+  reworkWindows: { assetId: string; start: number; crew: string[] }[];
   reworkPersonHours: number;
   freePersonHours: number;
   reworkMissing: number;
@@ -80,7 +88,7 @@ export class SupportRuntime {
   private vehicles: Handlers;
   private fibre = new Map<
     string,
-    { id: string; left: number; ready: number }
+    { id: string; left: number } & FibreReservation
   >();
   private ordersTested = new Map<string, number>();
   private receipts = new Map<string, { left: number; ready: number }>();
@@ -107,6 +115,7 @@ export class SupportRuntime {
       reworkPlanned: 0,
       reworkCompleted: 0,
       reworkShifts: 0,
+      reworkWindows: [],
       reworkPersonHours: 0,
       freePersonHours: 0,
       reworkMissing: 0,
@@ -192,59 +201,267 @@ export class SupportRuntime {
     return ready;
   }
 
+  private mixerInputs(recipe: Recipe) {
+    return [...new Set(recipe.inputs.map((i) => i.materialId))].flatMap(
+      (id) => {
+        const material = id && this.materials.get(id);
+        return material ? [material] : [];
+      },
+    );
+  }
+
+  private heat(
+    material: Material,
+    verified: number,
+    lotId: string,
+    onLoad?: (at: number) => void,
+  ) {
+    const s = this.settings.oven;
+    if (!s.enabled || material.warm <= 0) return verified;
+    const slot = earliest(this.oven);
+    const load = this.handlers.reserve(
+      Math.max(verified, this.oven[slot]),
+      s.load,
+    );
+    onLoad?.(load - s.load);
+    const heat = Math.ceil(material.warm * 60);
+    const finish = this.handlers.reserve(load + heat, s.unload);
+    this.oven[slot] = finish;
+    this.event(
+      lotId,
+      "Oven slot " + (slot + 1) + " · " + material.name,
+      load - s.load,
+      finish,
+    );
+    this.totals.ovenLoads++;
+    return finish;
+  }
+
+  // Without a preparation gate, start heating each material as soon as its
+  // own check permits. Otherwise the gate needs all inputs before it starts.
+  prepareMaterials(
+    recipe: Recipe,
+    requested: number,
+    lotId: string,
+    orderId: string,
+    received: ReadonlySet<string> | undefined,
+    deferHeating: boolean,
+    receipts?: ReadonlyMap<string, number>,
+  ) {
+    if (!this.settings.enabled)
+      return { ready: requested, preparedAt: requested };
+    const release = received ? requested : requested - this.settings.oven.lead;
+    let ready = release;
+    let firstLoad = Infinity;
+    const onLoad = (at: number) => {
+      firstLoad = Math.min(firstLoad, at);
+    };
+    for (const material of this.mixerInputs(recipe)) {
+      const arrival = Math.max(
+        release,
+        receipts?.get(material.id) ?? -Infinity,
+      );
+      const verified =
+        received && (!received.size || received.has(material.id))
+          ? arrival
+          : this.receipt(material, arrival, lotId, orderId);
+      if (verified > this.end) return { ready: verified };
+      ready = Math.max(
+        ready,
+        deferHeating ? verified : this.heat(material, verified, lotId, onLoad),
+      );
+    }
+    return { ready, preparedAt: Math.min(firstLoad, ready) };
+  }
+
+  heatMaterials(recipe: Recipe, at: number, lotId: string) {
+    if (!this.settings.enabled) return at;
+    let ready = at;
+    for (const material of this.mixerInputs(recipe))
+      ready = Math.max(ready, this.heat(material, at, lotId));
+    return ready;
+  }
+
+  private source(
+    product: Product,
+    destination: Asset,
+    materials: (string | undefined)[],
+    fallback: string,
+  ) {
+    // Support settings supply one travel time per prepared load. Use its
+    // actual mapped stock location when the product has a material flow.
+    const input = product.flows?.find(
+      (f) =>
+        f.kind === "material" &&
+        "assetId" in f.from &&
+        "assetId" in f.to &&
+        f.to.assetId === destination.id &&
+        f.materialId &&
+        materials.includes(f.materialId),
+    )?.from;
+    return input && "assetId" in input ? input.assetId : fallback;
+  }
+
+  private deliver(
+    source: string,
+    destination: Asset,
+    ready: number,
+    lot: WeekLot,
+    done: Call,
+  ) {
+    const cal = this.calendar!;
+    const start = Math.max(cal.now, ready);
+    const origin = this.site.assets.find((a) => a.id === source);
+    const from = origin?.id ?? "Warehouse";
+    const to = destination.id;
+    cal.at(start, () => {
+      if (lot.status !== "open") return;
+      cal.service(
+        lot,
+        "logistics",
+        origin ?? destination,
+        cal.options.vehicles,
+        this.settings.supply.travel,
+        (origin?.name ?? from) + " → " + destination.name,
+        () => {
+          this.event(lot.id, "Supply", start, cal.now);
+          done();
+        },
+        { from, to, units: 1, depart: () => {} },
+      );
+    });
+  }
+
+  deliverMixer(
+    ready: number,
+    requested: number,
+    lot: WeekLot,
+    { mixer, product, mixRecipe }: ResinRoute,
+    done: (at: number) => void,
+  ) {
+    const cal = this.calendar!;
+    if (!cal.options.dynamicLogistics || !this.settings.enabled)
+      return done(this.supplyMixer(ready, requested, lot.id));
+
+    const destination =
+      this.site.assets.find(
+        (a) => a.kind === "inbound" && a.place?.machineId === mixer.id,
+      ) ?? mixer;
+    // Accrue the wait up to the horizon, then remove the unused tail on
+    // delivery. An order still in the queue at cutoff also has a wait.
+    this.totals.ovenWait += Math.max(0, cal.end - requested);
+    const from = this.source(
+      product,
+      destination,
+      mixRecipe.inputs.map((i) => i.materialId),
+      "stock",
+    );
+    this.deliver(from, destination, ready, lot, () => {
+      const arrival = Math.max(cal.now, requested);
+      this.totals.ovenWait -= Math.max(0, cal.end - arrival);
+      done(arrival);
+    });
+  }
+
+  private supplyMixer(ready: number, requested: number, lotId: string) {
+    if (!this.settings.enabled) return ready;
+    const arrival = Math.max(requested, this.dispatch(ready, lotId));
+    this.totals.ovenWait += Math.max(
+      0,
+      Math.min(this.end, arrival) - requested,
+    );
+    return arrival;
+  }
+
   prepareMixer(
     recipe: Recipe,
     requested: number,
     lotId: string,
     orderId = lotId,
+    received?: ReadonlySet<string>,
   ) {
-    if (!this.settings.enabled) return requested;
-    const s = this.settings.oven;
-    const release = requested - s.lead;
-    let ready = release;
-    const ids = new Set(recipe.inputs.map((i) => i.materialId));
-    for (const id of ids) {
-      const material = id && this.materials.get(id);
-      if (!material) continue;
-      const verified = this.receipt(material, release, lotId, orderId);
-      if (verified > this.end) return verified;
-      if (s.enabled && material.warm > 0) {
-        const slot = earliest(this.oven);
-        const load = this.handlers.reserve(
-          Math.max(verified, this.oven[slot]),
-          s.load,
-        );
-        const heat = Math.ceil(material.warm * 60);
-        const finish = this.handlers.reserve(load + heat, s.unload);
-        this.oven[slot] = finish;
-        this.event(
-          lotId,
-          "Oven slot " + (slot + 1) + " · " + material.name,
-          load - s.load,
-          finish,
-        );
-        this.totals.ovenLoads++;
-        ready = Math.max(ready, finish);
-      } else ready = Math.max(ready, verified);
-    }
-    ready = Math.max(requested, this.dispatch(ready, lotId));
-    this.totals.ovenWait += Math.max(0, Math.min(this.end, ready) - requested);
-    return ready;
+    const { ready, preparedAt } = this.prepareMaterials(
+      recipe,
+      requested,
+      lotId,
+      orderId,
+      received,
+      false,
+    );
+    return preparedAt === undefined
+      ? ready
+      : this.supplyMixer(ready, requested, lotId);
   }
 
   prepareTape(recipe: Recipe, requested: number, lotId: string, tapeId = "") {
+    return this.reserveTape(recipe, requested, lotId, tapeId).ready;
+  }
+
+  whenTapeReady(
+    recipe: Recipe,
+    lot: WeekLot,
+    tape: Asset,
+    product: Product,
+    earliestStart?: number,
+  ) {
+    const cal = this.calendar!;
+    const requested = cal.now;
+    const { ready, incoming } = this.reserveTape(
+      recipe,
+      requested,
+      lot.id,
+      tape.id,
+      cal.options.dynamicLogistics ? { lot, tape, product } : undefined,
+      earliestStart,
+    );
+    // Material preparation starts with the films. It may finish before or
+    // after either film. The line can start only once all three are present.
+    let waiting = incoming.length;
+    let resume: Call | undefined;
+    if (waiting) {
+      this.totals.creelWait += cal.end - requested;
+      for (const load of incoming)
+        load.waiters!.push(() => {
+          if (--waiting) return;
+          this.totals.creelWait -= cal.end - cal.now;
+          resume?.();
+        });
+    }
+    return (done: Call) => {
+      const start = () =>
+        cal.at(Math.max(ready, cal.now), () => {
+          if (lot.status === "open") done();
+        });
+      if (waiting) resume = start;
+      else start();
+    };
+  }
+
+  private reserveTape(
+    recipe: Recipe,
+    requested: number,
+    lotId: string,
+    tapeId: string,
+    supply?: { lot: WeekLot; tape: Asset; product: Product },
+    earliestStart = -Infinity,
+  ): FibreReservation {
     const s = this.settings.creel;
-    if (!this.settings.enabled || !s.enabled) return requested;
+    const direct = { ready: requested, incoming: [] };
+    if (!this.settings.enabled || !s.enabled) return direct;
     const id = fibreId(recipe);
-    if (!id) return requested;
+    if (!id) return direct;
     const length = recipe.web
       ? recipe.web.lengthM * recipe.web.rolls
       : recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
-    if (!length) return requested;
+    if (!length) return direct;
     const previous = this.fibre.get(tapeId);
     if (previous && previous.id !== id)
       this.fibreRest(previous.id, previous.left);
     const remaining = previous?.id === id ? previous.left : 0;
+    const incoming =
+      previous && remaining > 0
+        ? previous.incoming.filter((load) => load.waiters !== undefined)
+        : [];
     const material = this.materials.get(id);
     const spool = material?.spoolLengthM ?? length;
     let ready =
@@ -252,7 +469,11 @@ export class SupportRuntime {
     const loads = Math.max(0, Math.ceil((length - remaining) / spool - 1e-9));
     if (loads > 0) {
       const slot = earliest(this.creels);
-      const start = Math.max(this.creels[slot], requested - s.lead);
+      const start = Math.max(
+        earliestStart,
+        this.creels[slot],
+        requested - s.lead,
+      );
       const end = (this.creels[slot] = start + loads * s.minutes);
       this.totals.creelLoads += loads;
       this.event(
@@ -261,15 +482,29 @@ export class SupportRuntime {
         start,
         end,
       );
-      ready = Math.max(ready, this.dispatch(end, lotId));
+      if (supply) {
+        const load: Incoming = { waiters: [] };
+        incoming.push(load);
+        // A creel is common stock. Losing one consuming batch must not
+        // cancel a shipment already allocated to another batch.
+        const from = this.source(supply.product, supply.tape, [id], "fibres");
+        this.deliver(from, supply.tape, end, { ...supply.lot }, () => {
+          for (const done of load.waiters!) done();
+          load.waiters = undefined;
+        });
+      } else ready = Math.max(ready, this.dispatch(end, lotId));
     }
     let left = Math.max(0, remaining + loads * spool - length);
     if (left + 1e-8 < (material?.minRest ?? 0)) {
       this.fibreRest(id, left);
       left = 0;
     }
-    this.fibre.set(tapeId, { id, left, ready });
-    this.totals.creelWait += Math.max(0, Math.min(this.end, ready) - requested);
-    return ready;
+    this.fibre.set(tapeId, { id, left, ready, incoming });
+    if (!incoming.length)
+      this.totals.creelWait += Math.max(
+        0,
+        Math.min(this.end, ready) - requested,
+      );
+    return { ready, incoming };
   }
 }

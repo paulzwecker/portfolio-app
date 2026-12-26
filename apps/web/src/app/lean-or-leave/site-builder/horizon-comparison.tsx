@@ -2,45 +2,134 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { ChartNoAxesCombined, LoaderCircle, Pin } from "lucide-react";
-import { standardWeek } from "./week-defaults";
+import { comparisonChanges } from "./comparison-inputs";
+import { BreakComparison, staffMetrics } from "./break-comparison-panel";
+import { coverageConflict } from "./break-comparison";
+import { breakLabels } from "./shift-policy";
+import type { PlanningHorizon } from "./production-plan";
 import { DEFAULT_SEED } from "./commitment";
 import {
   compareHorizon,
   type HorizonInput,
+  type HorizonRequest,
   type HorizonResult,
-  type YearMessage,
+  type HorizonMessage,
 } from "./horizon";
-import type { WeekStudy } from "./week-study";
+import type { OpenedStudy } from "./study-transfer";
+import {
+  equipmentMeasures,
+  type WeekStudy,
+  type HorizonMode,
+} from "./week-study";
+import { comparisonPeriod, sameComparison, week, year } from "./study-results";
 import "./horizon.css";
 
-type Reference = { source: string; study: WeekStudy };
-const Context = createContext<{
-  reference?: Reference;
-  keep: (v?: Reference) => void;
-} | null>(null);
+type Reference = {
+  view?: PlanningHorizon & { mode: HorizonMode };
+  identity?: unknown;
+  start: WeekStudy;
+  opened?: OpenedStudy;
+  pinned?: WeekStudy;
+};
+type DraftPin = {
+  draftPin?: WeekStudy;
+  pinDraft?: (pinned: WeekStudy | undefined, active: WeekStudy) => void;
+};
+const Context = createContext<
+  | (DraftPin & {
+      references: Record<string, Reference>;
+      keep: (source: string, value: Reference) => void;
+    })
+  | null
+>(null);
 
-// The provider lives above the editor tabs but is remounted for a different
-// project. The snapshot never enters local storage, exports or cloud drafts.
-export function HorizonSession({ children }: { children: ReactNode }) {
-  const [reference, keep] = useState<Reference>();
+// Remounted for each project. Sources retain independent snapshots while
+// switching views. New imports and fresh copies replace only their own slot.
+export function HorizonSession({
+  children,
+  draftPin,
+  pinDraft,
+}: DraftPin & { children: ReactNode }) {
+  const [references, set] = useState<Record<string, Reference>>({});
+  function keep(source: string, value: Reference) {
+    set((previous) => ({ ...previous, [source]: value }));
+  }
   return (
-    <Context.Provider value={{ reference, keep }}>{children}</Context.Provider>
+    <Context.Provider value={{ references, keep, draftPin, pinDraft }}>
+      {children}
+    </Context.Provider>
   );
 }
 
-const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 })
+// Capture in the dashboard, before an edit in Plan or Results. Waiting for the
+// first visit to Compare would lose the very change we want to measure.
+export function useComparisonStart(
+  { site, plan, options, period }: WeekStudy,
+  source: string,
+  identity?: unknown,
+  opened?: OpenedStudy,
+) {
+  const session = useContext(Context);
+  useLayoutEffect(() => {
+    const prior = session?.references[source];
+    if (
+      !session ||
+      (prior &&
+        prior.identity === identity &&
+        (prior.start.plan.orders.length || !plan.orders.length))
+    )
+      return;
+    const imported = opened?.comparison;
+    session.keep(source, {
+      identity,
+      opened,
+      pinned: imported?.baseline,
+      view:
+        imported && period
+          ? {
+              mode: imported.mode,
+              weeks: period.weeks,
+              backlog: period.demand === "pool",
+              repeat: period.demand === "repeat",
+            }
+          : undefined,
+      start: structuredClone({ site, plan, options }),
+    });
+  }, [session, source, identity, site, plan, options, opened, period]);
+  return !!session?.references[source]?.pinned;
+}
+
+const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
   .format;
 const value = (n: number | undefined, unit: string) =>
-  n === undefined ? "–" : number(n) + (unit ? " " + unit : "");
+  n === undefined
+    ? "–"
+    : number(Math.round(n * 100) / 100) + (unit ? " " + unit : "");
+
+// Derive both sign and delta from the same hundredths as the visible values.
+// The underlying simulation and exported measurements retain full precision.
+function changeIn(a: number | undefined, b: number | undefined) {
+  if (a === undefined || b === undefined) return;
+  return (Math.round(b * 100) - Math.round(a * 100)) / 100;
+}
+
 function delta(a: number | undefined, b: number | undefined, unit: string) {
-  if (a === undefined || b === undefined) return "–";
-  const d = Math.round((b - a) * 10) / 10;
-  return (d > 0 ? "+" : "") + value(d, unit === "%" ? "pp" : unit);
+  const d = changeIn(a, b);
+  return (
+    (d !== undefined && d > 0 ? "+" : "") + value(d, unit === "%" ? "pp" : unit)
+  );
+}
+
+function effect(a: number | undefined, b: number | undefined) {
+  const d = changeIn(a, b);
+  if (!d) return;
+  return d > 0 ? "higher" : "lower";
 }
 
 function OutputTrend({ a, b, weeks }: HorizonResult) {
@@ -59,6 +148,7 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
   const x = (100 * position) / (a.buckets.length - 1);
   return (
     <div className="wh-trend">
+      <h4>Released tape by {weekly ? "week" : "day"}</h4>
       <div className="wh-hint">
         <strong>{label}</strong>
         <span>Baseline {value(a.buckets[position], "m²")}</span>
@@ -86,6 +176,14 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
             vectorEffect="non-scaling-stroke"
           />
         </svg>
+        <i
+          className="wh-cursor"
+          aria-hidden="true"
+          style={{
+            left: x + "%",
+            bottom: (100 * b.buckets[position]) / scale + "%",
+          }}
+        />
         <input
           type="range"
           min={0}
@@ -105,66 +203,233 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
       </div>
       <div className="wh-scale">
         <span>{weekly ? "Week 1" : "Monday"}</span>
-        <span>{weekly ? "Week 52" : "Sunday"}</span>
+        <span>{weekly ? "Week " + weeks : "Sunday"}</span>
       </div>
     </div>
   );
 }
 
-function Results({ result }: { result: HorizonResult }) {
+function Results({
+  result,
+  input,
+  period,
+}: HorizonRequest & { result: HorizonResult }) {
   const { a, b, weeks } = result;
-  const issues = [...new Set([...a.issues, ...b.issues])];
   const [disposition, select] = useState<"kept" | "scrap">("scrap");
+  if (a.issues.length || b.issues.length)
+    return (
+      <>
+        <Changes input={input} />
+        <div className="ww-alert" role="alert">
+          <strong>
+            Comparison unavailable. Check the orders and plant settings.
+          </strong>
+          {a.issues.length > 0 && <p>Baseline · {a.issues.join(" ")}</p>}
+          {b.issues.length > 0 && <p>Variant · {b.issues.join(" ")}</p>}
+        </div>
+      </>
+    );
+  const isolated = a.excludedArea > 0 || b.excludedArea > 0;
+  const staffConflict = coverageConflict(a) || coverageConflict(b);
+  const supplyConflict = !!(
+    a.equipment.kanbanIssues || b.equipment.kanbanIssues
+  );
+  const conflict = staffConflict || supplyConflict;
+  const equipmentKeys = (
+    Object.keys(equipmentMeasures) as (keyof typeof equipmentMeasures)[]
+  ).filter(
+    (key) => a.equipment[key] !== undefined || b.equipment[key] !== undefined,
+  );
   const left = new Map(a.remainders.map((r) => [r.key, r]));
   const right = new Map(b.remainders.map((r) => [r.key, r]));
   const remainders = new Map([...left, ...right]);
   type Column = number | undefined;
-  const row = (name: string, x: Column, y: Column, unit = "", key = name) => (
+  const row = (
+    name: string,
+    x: Column,
+    y: Column,
+    unit = "",
+    key = name,
+    highlight = false,
+  ) => (
     <tr key={key}>
       <th scope="row">{name}</th>
       <td>{value(x, unit)}</td>
       <td>{value(y, unit)}</td>
-      <td>{delta(x, y, unit)}</td>
+      <td data-effect={highlight && !conflict ? effect(x, y) : undefined}>
+        {delta(x, y, unit)}
+      </td>
     </tr>
   );
+  const metric = (name: string, x: Column, y: Column, unit = "") =>
+    row(name, x, y, unit, name, true);
   const headers = (
     <thead>
       <tr>
         <th scope="col">Metric</th>
         <th scope="col">Baseline</th>
         <th scope="col">Variant</th>
-        <th scope="col">Difference</th>
+        <th scope="col">Change</th>
       </tr>
     </thead>
   );
   return (
     <div
       role="region"
-      aria-label={weeks === 52 ? "Annual results" : "Weekly comparison"}
+      aria-label={
+        weeks === 52
+          ? "Annual results"
+          : weeks === 1
+            ? "Weekly comparison"
+            : "Planning horizon results"
+      }
     >
-      <div className="wh-summary">
-        <strong>{delta(a.area, b.area, "m²")}</strong> of released slit tapes in{" "}
-        {weeks === 52 ? "52 weeks" : "one week"}
-      </div>
-      {issues.length > 0 && (
-        <p className="ww-alert">{issues.slice(0, 2).join(" ")}</p>
+      <Changes input={input} />
+      {staffConflict && (
+        <div className="ww-alert" role="alert">
+          <strong>Check staff coverage.</strong>{" "}
+          {coverageConflict(a) && "Baseline · Coverage conflict. "}
+          {coverageConflict(b) && "Variant · Coverage conflict. "}
+          Resolve conflicts before treating any gain as available capacity.
+        </div>
       )}
-      <div className="ww-grid">
-        <table>
-          {headers}
-          <tbody>
-            {row("Released area", a.area, b.area, "m²")}
-            {row("Direct sale", a.sale, b.sale, "kg")}
-            {row("OTIF", a.otif, b.otif, "%")}
-            {row("OEE · Slitter", a.oee, b.oee, "%")}
-          </tbody>
-        </table>
+      {supplyConflict && (
+        <div className="ww-alert" role="alert">
+          <strong>Check Kanban supply.</strong>{" "}
+          {!!a.equipment.kanbanIssues && "Baseline · Blocked supply. "}
+          {!!b.equipment.kanbanIssues && "Variant · Blocked supply. "}
+          Review the affected locations before comparing output.
+        </div>
+      )}
+      <div
+        className="wh-summary"
+        role="group"
+        aria-label="Change versus baseline"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <div>
+          <span>QA released tape</span>
+          <strong data-effect={conflict ? undefined : effect(a.area, b.area)}>
+            {delta(a.area, b.area, "m²")}
+          </strong>
+        </div>
+        <div>
+          <span>Tape handed over</span>
+          <strong
+            data-effect={
+              conflict ? undefined : effect(a.handedOver, b.handedOver)
+            }
+          >
+            {delta(a.handedOver, b.handedOver, "m²")}
+          </strong>
+        </div>
+        <div>
+          <span>OTIF</span>
+          <strong data-effect={conflict ? undefined : effect(a.otif, b.otif)}>
+            {delta(a.otif, b.otif, "%")}
+          </strong>
+        </div>
+        <p>
+          <span>On time and in full</span>{" "}
+          <b>
+            {number(a.deliveries)} → {number(b.deliveries)}
+          </b>{" "}
+          of {number(a.orders)} orders ·{" "}
+          {weeks === 1 ? "Week 1" : weeks + " weeks"}
+          {a.dueOrders < a.orders && (
+            <span className="wh-due">
+              {a.dueOrders ? (
+                <>
+                  Due by cutoff · {a.dueOnTime} → {b.dueOnTime} of {a.dueOrders}{" "}
+                  ({value(a.dueRate, "%")} → {value(b.dueRate, "%")})
+                </>
+              ) : (
+                "No orders due by cutoff"
+              )}
+            </span>
+          )}
+        </p>
       </div>
-      <p>
-        {number(a.orders)} orders · {number(a.deliveries)} in the baseline and{" "}
-        {number(b.deliveries)} in the variant delivered on time and in full.
-      </p>
-      <OutputTrend key={weeks} {...result} />
+      <div className="wh-outcomes">
+        <div className="ww-grid">
+          <table>
+            {headers}
+            <tbody>
+              {metric("Released area", a.area, b.area, "m²")}
+              {metric("Tape handed over", a.handedOver, b.handedOver, "m²")}
+              {metric("OTIF", a.otif, b.otif, "%")}
+              {metric("Direct sale", a.sale, b.sale, "kg")}
+              {metric("OEE · Slitter", a.oee, b.oee, "%")}
+              {isolated &&
+                row(
+                  "Plan excluded by isolation",
+                  a.excludedArea,
+                  b.excludedArea,
+                  "m²",
+                )}
+            </tbody>
+          </table>
+          {isolated && (
+            <p>
+              Roll isolation excludes planned area, including work yet to start.
+              Actual scrap is unmeasured. Whole-lot stops are tracked
+              separately.
+            </p>
+          )}
+        </div>
+        <OutputTrend key={weeks} {...result} />
+      </div>
+      <BreakComparison input={input} period={period} current={b} />
+      {(a.shifts || b.shifts) && (
+        <details open={staffConflict}>
+          <summary>Breaks and staff coverage</summary>
+          <p>
+            Baseline ·{" "}
+            {a.shifts ? breakLabels[a.shifts.mode] : "No scheduled breaks"} ·
+            Variant ·{" "}
+            {b.shifts ? breakLabels[b.shifts.mode] : "No scheduled breaks"}
+          </p>
+          <div className="ww-grid">
+            <table aria-label="Staff coverage">
+              {headers}
+              <tbody>
+                {staffMetrics.map(([name, unit, read]) =>
+                  row(name, read(a), read(b), unit),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Staff wait adds up delays across operations. Other staffing figures
+            require scheduled breaks.
+          </p>
+        </details>
+      )}
+      {equipmentKeys.length > 0 && (
+        <details open={supplyConflict}>
+          <summary>Maintenance and Kanban</summary>
+          <div className="ww-grid">
+            <table aria-label="Maintenance and Kanban">
+              {headers}
+              <tbody>
+                {equipmentKeys.map((key) =>
+                  row(
+                    equipmentMeasures[key],
+                    a.equipment[key],
+                    b.equipment[key],
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A dash means the rule is off. Unavailable time includes service and
+            waiting for the technician. Stock waits add up across delayed
+            operations.
+          </p>
+        </details>
+      )}
       <details>
         <summary>Paper changes and material remnants</summary>
         <p>
@@ -218,17 +483,38 @@ function Results({ result }: { result: HorizonResult }) {
               {row("Plant changeover times", a.setupHours, b.setupHours, "h")}
               {row("Open lots", a.open, b.open)}
               {row("Blocked lots", a.blocked, b.blocked)}
-              {row("Outtime exceeded", a.loss, b.loss)}
+              {row("Fully expired lots", a.loss, b.loss)}
+              {isolated && (
+                <>
+                  {row("Lots with any expiry", a.affected, b.affected)}
+                  {row("Partial handovers", a.partial, b.partial)}
+                  {row(
+                    "Tape from partial handovers",
+                    a.partialArea,
+                    b.partialArea,
+                    "m²",
+                  )}
+                </>
+              )}
+              {(a.coldHolds > 0 || b.coldHolds > 0) &&
+                row("Cold withdrawal delays", a.coldHolds, b.coldHolds)}
+              {row(
+                "Released on expired lots",
+                a.releasedOnExpiredLots,
+                b.releasedOnExpiredLots,
+                "m²",
+              )}
               {(a.rework !== undefined || b.rework !== undefined) &&
                 row("Rework completed", a.rework, b.rework)}
             </tbody>
           </table>
         </div>
         <p>
-          Estimated OEE across all slitters multiplies availability, performance
-          and release rate. Availability compares recipe runtime including
-          regular phases to scheduled shift minutes. Performance compares ideal
-          time for the cut length at rated speed with that runtime.
+          Changes use the displayed values. Estimated OEE across all slitters
+          multiplies availability, performance and release rate. Availability
+          compares recipe runtime including regular phases to scheduled shift
+          minutes. Performance compares ideal time for the cut length at rated
+          speed with that runtime.
         </p>
         <p>
           Release is a proxy for quality. Each roll is weighted by its ideal
@@ -237,22 +523,34 @@ function Results({ result }: { result: HorizonResult }) {
           inconsistent reference values.
         </p>
         <p>
-          OTIF counts orders completed on time and within the agreed quantity
-          tolerance. Delivery means release for slit tapes and handover for
-          direct sales. Without a target quantity, the entire order must be
-          complete.
+          OTIF covers all orders, including later deadlines. The due-by-cutoff
+          figure only counts orders due by the end of the selected period. Both
+          require on-time delivery within the agreed quantity tolerance. A
+          shipping check delays delivery until approval. Released slit tape area
+          counts even if shipping is on hold or the lot expires later. Tape
+          handed over includes late deliveries and the usable area in partial
+          handovers. Partial handovers never count as OTIF. Direct sales count
+          only at handover.
         </p>
       </details>
     </div>
   );
 }
 
-function Year({ input }: { input: HorizonInput }) {
+function MultiWeek({
+  input,
+  period,
+}: {
+  input: HorizonInput;
+  period: PlanningHorizon;
+}) {
   const [reply, receive] = useState<{
     input: HorizonInput;
-    data: YearMessage;
+    period: PlanningHorizon;
+    data: HorizonMessage;
   }>();
-  const message = reply?.input === input ? reply.data : undefined;
+  const message =
+    reply?.input === input && reply.period === period ? reply.data : undefined;
   useEffect(() => {
     let worker: Worker | undefined;
     let active = true;
@@ -260,9 +558,9 @@ function Year({ input }: { input: HorizonInput }) {
       if (active)
         receive({
           input,
+          period,
           data: {
-            error:
-              "Unable to start the annual run. Switch to week view and try the year again.",
+            error: "Unable to start the comparison. Switch to Week and retry.",
           },
         });
       worker?.terminate();
@@ -271,13 +569,13 @@ function Year({ input }: { input: HorizonInput }) {
       worker = new Worker(new URL("./horizon.worker.ts", import.meta.url), {
         type: "module",
       });
-      worker.onmessage = ({ data }: MessageEvent<YearMessage>) => {
-        if (active) receive({ input, data });
+      worker.onmessage = ({ data }: MessageEvent<HorizonMessage>) => {
+        if (active) receive({ input, period, data });
         if (!("comparing" in data)) worker?.terminate();
       };
       worker.onerror = error;
       worker.onmessageerror = error;
-      worker.postMessage(input);
+      worker.postMessage({ input, period } satisfies HorizonRequest);
     } catch {
       queueMicrotask(error);
     }
@@ -285,21 +583,111 @@ function Year({ input }: { input: HorizonInput }) {
       active = false;
       worker?.terminate();
     };
-  }, [input]);
+  }, [input, period]);
   if (message && "result" in message)
-    return <Results result={message.result} />;
-  if (message && "error" in message) return <p role="alert">{message.error}</p>;
+    return <Results input={input} result={message.result} period={period} />;
   return (
-    <div role="status" className="wh-running">
-      <LoaderCircle size={16} /> {message ? "Variant" : "Baseline"} running · 52
-      weeks
-    </div>
+    <>
+      <Changes input={input} />
+      {message && "error" in message ? (
+        <p role="alert">{message.error}</p>
+      ) : (
+        <div role="status" className="wh-running">
+          <LoaderCircle size={16} /> {message ? "Variant" : "Baseline"} running
+          · {period.weeks} weeks
+        </div>
+      )}
+    </>
   );
 }
 
 function Week({ input }: { input: HorizonInput }) {
   const result = useMemo(() => compareHorizon(input, 1), [input]);
-  return <Results result={result} />;
+  return <Results input={input} result={result} period={week} />;
+}
+
+function Changes({ input }: { input: HorizonInput }) {
+  const { rows, excluded } = useMemo(() => comparisonChanges(input), [input]);
+  return (
+    <div className="wh-changes">
+      {excluded && (
+        <p className="wh-locked">
+          The order book differs. Both runs keep baseline demand, routes and
+          deadlines. Set a new baseline to include your order changes.
+        </p>
+      )}
+      {rows.length ? (
+        <details open={rows.length <= 3}>
+          <summary>
+            {rows.length === 1
+              ? "1 changed input"
+              : rows.length + " changed inputs"}{" "}
+            · Baseline → Variant
+          </summary>
+          <dl>
+            {rows.map(({ name, before, after }, i) => (
+              <div key={i}>
+                <dt>{name}</dt>
+                <dd>
+                  {before} <span>→</span> <b>{after}</b>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ) : (
+        <p className="wh-empty">
+          {excluded
+            ? "No changes applied to the comparison."
+            : "Baseline and variant use the same inputs."}
+          {!excluded && " Choose a shift or edit a custom experiment."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function useComparisonView(source: string, horizon?: PlanningHorizon) {
+  const session = useContext(Context);
+  const reference = session?.references[source];
+  const pinDraft = source === "site" ? session?.pinDraft : undefined;
+  const pinned = pinDraft ? session?.draftPin : reference?.pinned;
+  const baseline = pinned ?? reference?.start;
+
+  const { weeks, backlog, repeat } = horizon ?? week;
+  const active = useMemo(
+    () => ({ weeks, backlog, repeat }),
+    [weeks, backlog, repeat],
+  );
+  // Keep the horizon when opening Custom experiment and returning. A changed
+  // schedule or new copy should start on its own planning horizon again.
+  const view = reference?.view;
+  const mode =
+    view &&
+    view.weeks === weeks &&
+    view.backlog === backlog &&
+    view.repeat === repeat
+      ? view.mode
+      : "plan";
+  function change(mode: HorizonMode) {
+    if (session && reference)
+      session.keep(source, { ...reference, view: { ...active, mode } });
+  }
+  const showPlan = weeks > 1 && !(weeks === 52 && backlog && !repeat);
+  const period = comparisonPeriod(active, mode);
+  return {
+    session,
+    reference,
+    pinDraft,
+    pinned,
+    baseline,
+    weeks,
+    active,
+    change,
+    showPlan,
+    period,
+    mode,
+  };
 }
 
 export function HorizonComparison({
@@ -307,60 +695,126 @@ export function HorizonComparison({
   plan,
   options,
   source = "site",
-}: WeekStudy & { source?: string }) {
-  const session = useContext(Context);
-  const pinned =
-    session?.reference?.source === source ? session.reference.study : undefined;
-  const [year, change] = useState(false);
-  const input = useMemo(
-    () => ({
-      baseline: pinned ?? { site, plan, options: standardWeek() },
-      variant: { site, plan, options },
-    }),
-    [site, plan, options, pinned],
-  );
+  horizon,
+}: WeekStudy & { source?: string; horizon?: PlanningHorizon }) {
+  const {
+    session,
+    reference,
+    pinDraft,
+    pinned,
+    baseline,
+    weeks,
+    active,
+    change,
+    showPlan,
+    period,
+  } = useComparisonView(source, horizon);
+  const input = useMemo(() => {
+    const variant = { site, plan, options };
+    return { baseline: baseline ?? variant, variant };
+  }, [site, plan, options, baseline]);
+  const opened = reference?.opened;
+  const checked =
+    opened?.calculated && sameComparison(opened, input, period)
+      ? opened.calculated.result
+      : undefined;
+  function setBaseline(pinned?: WeekStudy) {
+    if (pinDraft) pinDraft(pinned, input.variant);
+    else if (session && reference)
+      session.keep(source, { ...reference, pinned });
+  }
   return (
     <section className="ww-card wh-comparison" aria-label="Compare horizons">
       <div className="wh-heading">
         <h3>
-          <ChartNoAxesCombined size={17} /> Effect of changes
+          <ChartNoAxesCombined size={17} /> Change vs baseline
         </h3>
         <div role="group" aria-label="Simulation horizon">
-          <button aria-pressed={!year} onClick={() => change(false)}>
-            Week
+          {showPlan && (
+            <button
+              aria-pressed={period === active}
+              onClick={() => change("plan")}
+            >
+              Plan · {weeks} weeks
+            </button>
+          )}
+          <button aria-pressed={period === week} onClick={() => change("week")}>
+            {weeks > 1 ? "Week 1" : "Week"}
           </button>
-          <button aria-pressed={year} onClick={() => change(true)}>
+          <button aria-pressed={period === year} onClick={() => change("year")}>
             Year · 52 weeks
           </button>
         </div>
       </div>
-      <p>
-        {pinned
-          ? "Both runs use orders and dates from the saved baseline. The variant uses current plant settings and campaigns."
-          : "The baseline uses shift pattern A and the current plant map. The variant uses your selected experiment."}
-      </p>
-      {session && (
-        <div className="wh-tools">
-          <button
-            onClick={() =>
-              session.keep({ source, study: structuredClone(input.variant) })
-            }
-          >
-            <Pin size={14} />
-            {pinned ? "Update baseline" : "Set as baseline"}
-          </button>
-          {pinned && <button onClick={() => session.keep()}>Back to A</button>}
-          <span>Kept in this tab until you switch projects or reload.</span>
-        </div>
-      )}
-      {year && (
+      <div className="wh-base">
         <p>
-          Week 1 stays unchanged. Both runs use the same backlog for the next 51
-          weeks. Lots and queues carry over between weeks. The simulation starts
-          empty · 364 days · Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
+          {pinned ? "Pinned baseline" : "Starting baseline"} ·{" "}
+          {input.baseline.plan.orders.length}{" "}
+          {period.weeks > 1 && (period.repeat || period.backlog) && "initial "}
+          {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
+          {period.weeks > 1 &&
+            (period.repeat
+              ? " · Same weekly releases as baseline"
+              : period.backlog
+                ? " + backlog over " + period.weeks + " weeks"
+                : " · Week 1 orders only")}
+          {period.weeks === 1 && weeks > 1 && (
+            <strong> · First week only</strong>
+          )}
+          {pinned && (pinDraft ? " · Private draft" : " · This tab only")}
         </p>
+        {session && reference && (
+          <div className="wh-tools">
+            <button
+              title={
+                pinDraft
+                  ? "Include this reference in the private draft"
+                  : "Use the current variant as the reference in this tab"
+              }
+              onClick={() => setBaseline(structuredClone(input.variant))}
+            >
+              <Pin size={14} />
+              {pinned ? "Update baseline" : "Set as baseline"}
+            </button>
+            {pinned && (
+              <button onClick={() => setBaseline()}>
+                Use starting baseline
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {checked ? (
+        <Results input={input} result={checked} period={period} />
+      ) : period.weeks > 1 ? (
+        <MultiWeek input={input} period={period} />
+      ) : (
+        <Week input={input} />
       )}
-      {year ? <Year input={input} /> : <Week input={input} />}
+      <details>
+        <summary>What stays fixed?</summary>
+        <p>
+          {pinDraft
+            ? "Save the draft to keep a pinned baseline privately."
+            : "A pinned baseline applies only to this experiment in this tab."}{" "}
+          Both runs use baseline orders, routes, quantities and due dates. The
+          variant uses the current plant, settings, campaigns, process checks
+          and machine starts on matching orders.
+        </p>
+        {period.weeks > 1 && (
+          <p>
+            Lots and queues carry over between weeks. Opening stock occupies
+            freezer slots for the full run.
+            {period.backlog && !period.repeat && (
+              <>
+                {" "}
+                Both runs use the same backlog with standard checks for future
+                orders · Seed {input.baseline.plan.seed ?? DEFAULT_SEED}.
+              </>
+            )}
+          </p>
+        )}
+      </details>
     </section>
   );
 }

@@ -57,7 +57,10 @@ function match(
   return route;
 }
 
-export function baselineV7Study(site: Site = werkSite()): WeekStudy {
+export function baselineV7Study(
+  site: Site = werkSite(),
+  tapeDeliveryWeek = 1,
+): WeekStudy {
   const { routes } = planningRoutes(site);
   const orders: WeekOrder[] = [];
   for (const [product, mixer, line, count, batches, hour] of programme) {
@@ -68,7 +71,9 @@ export function baselineV7Study(site: Site = werkSite()): WeekStudy {
         routeId: route.id,
         batches,
         release: hour * 60,
-        due: Math.min(WEEK, (hour + 96) * 60),
+        due:
+          (line ? (tapeDeliveryWeek - 1) * WEEK : 0) +
+          Math.min(WEEK, (hour + 96) * 60),
         target: nominalQuantity(route) * batches,
         tolerance: 10,
         priority: 1,

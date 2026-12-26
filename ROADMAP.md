@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [V11 · Das Werk bearbeiten](docs/lean-or-leave/ROADMAP.md#v11--das-werk-bearbeiten) verbindet Produktabläufe mit wiederverwendbaren Bausteinen, Einteilungen, Rezepten und Lieferplanung. Die Einführung zeigt den Engpasswechsel zwischen Filmline und Tapeline. Gäste experimentieren im Tab. Der Eigentümer speichert privat und veröffentlicht bewusst einen geprüften Stand. Als Nächstes Bedarfstermine und Wareneingänge abgleichen.
+**Lean Lab** · [Factory Twin V18.1 in PR #192](docs/lean-or-leave/ROADMAP.md#v181--wartung-und-materialsignale) verbindet die Produktionsplanung über bis zu 52 Wochen mit Personal, Materialtransport, Wartungsaufträgen und Kanban. Die [Gegenprobe an M2 und KB2](docs/lean-or-leave/BEISPIELWERK.md#wartung-und-nachschub-an-m2) trennt fehlendes Material, Betriebszeit und Wartung. In V19 folgt die Validierung an Schichtprotokollen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

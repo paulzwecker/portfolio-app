@@ -1,28 +1,48 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
+  ArrowRight,
   FlaskConical,
   SlidersHorizontal,
   Snowflake,
   Truck,
 } from "lucide-react";
 import { Field, Group } from "./fields";
+import { BreakStrategy } from "./shift-settings";
+import { ColdChainSettings } from "./cold-chain-settings";
 import { isMachine, type Site } from "./model";
-import type { WeekOptions } from "./week-model";
+import { WEEK, type WeekOptions } from "./week-model";
+import {
+  acceptsOutage,
+  defaultDefectMinutes,
+  defaultMaxQueueHours,
+  defaultDispatchLeadMinutes,
+  defaultPickupEarlyHours,
+  defaultPickupHour,
+  maxPickupEarlyHours,
+  maxReceiptDelayHours,
+  slitterDelay,
+} from "./flow-settings";
+import { Moment } from "./week-moment";
+import { HANDLING_MINUTES } from "./week-logistics";
 import { weekRoutes } from "./week-routes";
+import { supportSettings } from "./support";
 import "./week-settings.css";
 
 type Props = {
+  onCompare?: () => void;
   options: WeekOptions;
   onChange: (options: WeekOptions) => void;
   site: Site;
 };
 
-export function WeekSettings({ options: o, onChange, site }: Props) {
+export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
   const { routes, sales } = useMemo(() => weekRoutes(site), [site]);
   const first = routes[0]?.upper;
   const freezer = first?.freezer ?? sales[0]?.upper.freezer;
-  const capacityOverride =
-    o.freezerSlots !== undefined || o.thawSlots !== undefined;
+  const storageOverride =
+    o.freezerSlots !== undefined ||
+    o.thawSlots !== undefined ||
+    o.freezerOpening !== undefined;
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
   function toggle(
     label: string,
@@ -45,6 +65,14 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         <SlidersHorizontal size={17} />
         Experiment settings
       </h3>
+      {onCompare && (
+        <div className="wh-edit-return">
+          <span>Changes apply as you edit.</span>
+          <button onClick={onCompare}>
+            View comparison <ArrowRight size={15} />
+          </button>
+        </div>
+      )}
       <div className="wsetting-weekend">
         {toggle("Production 24/7", "production24")}
         {toggle("Lab 24/7", "lab24")}
@@ -54,6 +82,16 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           Sunday at 22:00. Mixers remain scheduled.
         </p>
       </div>
+      <div className="wsetting-breaks">
+        <BreakStrategy site={site} options={o} onChange={onChange} />
+      </div>
+      <Group label="Buffers, stops and pickup" icon={Snowflake}>
+        <BufferSettings options={o} onChange={onChange} />
+        <StopSettings site={site} options={o} onChange={onChange} />
+      </Group>
+      <Group label="Cold chain and transport" icon={Snowflake}>
+        <ColdChainSettings site={site} options={o} onChange={onChange} />
+      </Group>
       <Group label="Equipment times" icon={SlidersHorizontal}>
         <label className="sbi-field">
           Reduce recipe time by 10%
@@ -76,33 +114,7 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         </p>
       </Group>
       <Group label="Logistics and packaging" icon={Truck}>
-        <div className="sbi-pair">
-          <Field
-            label="Vehicles"
-            integer
-            min={1}
-            max={200}
-            value={o.vehicles}
-            save={(vehicles) => set({ vehicles })}
-          />
-          <Field
-            label="Slots per vehicle"
-            integer
-            min={1}
-            max={200}
-            value={o.vehicleSlots}
-            save={(vehicleSlots) => set({ vehicleSlots })}
-          />
-        </div>
-        <Field
-          label="Return trip"
-          integer
-          unit="min"
-          min={0}
-          max={1_000_000}
-          value={o.returnMinutes}
-          save={(returnMinutes) => set({ returnMinutes })}
-        />
+        <VehicleSettings site={site} options={o} onChange={onChange} />
         <label className="sbi-field">
           Filling
           <select
@@ -156,12 +168,28 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
                 ? " Direct sales use shipping slots on the plant map and require no thawing slots."
                 : " Capacity changes apply to all routes."}
             </p>
-            {capacityOverride && (
+            <Field
+              label="Occupied freezer slots at start"
+              integer
+              min={0}
+              max={1_000_000}
+              value={o.freezerOpening ?? 0}
+              save={(freezerOpening) => set({ freezerOpening })}
+            />
+            <p>
+              Opening stock reserves these additional slots in each freezer for
+              the whole run. Restoring plant values clears this stock.
+            </p>
+            {storageOverride && (
               <button
                 type="button"
                 className="wsetting-clear"
                 onClick={() =>
-                  set({ freezerSlots: undefined, thawSlots: undefined })
+                  set({
+                    freezerSlots: undefined,
+                    thawSlots: undefined,
+                    freezerOpening: undefined,
+                  })
                 }
               >
                 Use slots from plant map
@@ -187,9 +215,9 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
       <Group label="Lab and people" icon={FlaskConical}>
         {toggle("Use shift staff for sampling", "sampleStaff")}
         <p>
-          Sampling reserves qualified operators. If the line is also due for a
-          changeover, the sample takes priority. The crew can hand the sample
-          over at shift change.
+          {o.sampleStaff
+            ? "Sampling reserves qualified operators and takes priority over changeovers. Crews can hand off samples at shift change."
+            : "Sampling takes time without reserving shift staff."}
         </p>
         <Field
           label="Test stations per lab"
@@ -199,7 +227,10 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
           value={o.labSlots}
           save={(labSlots) => set({ labSlots })}
         />
-        <p>Lab capacity limits how many tests can run at once.</p>
+        <p>
+          Production tests share these stations. Plant services sets separate
+          capacity for incoming inspection.
+        </p>
         <Field
           label="Test duration without a test plan"
           integer
@@ -223,5 +254,394 @@ export function WeekSettings({ options: o, onChange, site }: Props) {
         </p>
       </Group>
     </aside>
+  );
+}
+
+// Planning and simulation edit the same study fields. Keep the extra controls
+// collapsed while editing the Gantt or comparing storage at a point in time.
+export function FlowSettings(
+  props: Props & {
+    expanded?: boolean;
+    toggle?: (open: boolean) => void;
+    fleetLink?: number;
+  },
+) {
+  return (
+    <div className="wsetting wsetting-plan">
+      <Group
+        label="Flow settings"
+        icon={SlidersHorizontal}
+        expanded={props.expanded}
+        toggle={props.toggle}
+      >
+        <div className="wsetting-section">
+          <strong>Buffers, slitter and pickup</strong>
+          <BufferSettings {...props} />
+        </div>
+        <div className="wsetting-section">
+          <strong>Warehouse transport</strong>
+          <VehicleSettings {...props} />
+        </div>
+        <div className="wsetting-section">
+          <strong>Machine availability</strong>
+          <StopSettings {...props} />
+          <strong>Cold chain and transport</strong>
+          <ColdChainSettings {...props} />
+        </div>
+        <div className="wsetting-section">
+          <strong>People on shift</strong>
+          <BreakStrategy {...props} />
+        </div>
+      </Group>
+    </div>
+  );
+}
+
+function VehicleSettings({
+  site,
+  options: o,
+  onChange,
+  fleetLink,
+}: Props & { fleetLink?: number }) {
+  const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
+  const services = supportSettings(site);
+  const shared = useRef<HTMLInputElement>(null);
+  const focused = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (fleetLink === undefined || focused.current === fleetLink) return;
+    focused.current = fleetLink;
+    shared.current?.focus({ preventScroll: true });
+    shared.current?.scrollIntoView({ block: "center" });
+  }, [fleetLink]);
+  return (
+    <>
+      <Field
+        label="Inbound delay"
+        integer
+        unit="h"
+        min={0}
+        max={maxReceiptDelayHours}
+        value={o.receiptDelayHours ?? 0}
+        save={(receiptDelayHours) => set({ receiptDelayHours })}
+      />
+      <p>
+        Delays purchased materials after their planned receipt. Only shortages
+        need a delivery. Opening stock is available immediately.
+      </p>
+      <label className="wsetting-toggle">
+        Shared vehicles and drivers
+        <input
+          ref={shared}
+          type="checkbox"
+          checked={!!o.dynamicLogistics}
+          onChange={(e) =>
+            set({
+              dynamicLogistics: e.target.checked,
+              drivers: o.drivers ?? o.vehicles,
+            })
+          }
+        />
+      </label>
+      {services.enabled && (
+        <p>
+          {o.dynamicLogistics
+            ? "Mixer and creel deliveries use this fleet. Dedicated staging vehicles and warehouse returns are inactive."
+            : `Mixer and creel deliveries use separate vehicles from Plant services → Supply (${services.supply.vehicles}).`}
+        </p>
+      )}
+      <div className="sbi-pair">
+        <Field
+          label="Vehicles"
+          integer
+          min={1}
+          max={200}
+          value={o.vehicles}
+          save={(vehicles) =>
+            set({
+              vehicles,
+              ...(o.dynamicLogistics && { drivers: o.drivers ?? o.vehicles }),
+            })
+          }
+        />
+        <Field
+          label="Slots per vehicle"
+          integer
+          min={1}
+          max={200}
+          value={o.vehicleSlots}
+          save={(vehicleSlots) => set({ vehicleSlots })}
+        />
+      </div>
+      <Field
+        label={o.dynamicLogistics ? "Empty approach" : "Return trip"}
+        integer
+        unit="min"
+        min={0}
+        max={1_000_000}
+        value={o.returnMinutes}
+        save={(returnMinutes) => set({ returnMinutes })}
+      />
+
+      {o.dynamicLogistics && (
+        <>
+          <Field
+            label="Drivers"
+            integer
+            min={1}
+            max={200}
+            value={o.drivers ?? o.vehicles}
+            save={(drivers) => set({ drivers })}
+          />
+          <p>
+            Each trip needs one vehicle and one driver. Up to{" "}
+            {Math.min(o.vehicles, o.drivers ?? o.vehicles)} can run at once.
+            Empty travel applies between different locations. Loading and
+            unloading take {HANDLING_MINUTES} minutes each.
+          </p>
+          <label className="wsetting-toggle">
+            Combine compatible rolls
+            <input
+              type="checkbox"
+              checked={!!o.combineRolls}
+              onChange={(e) => set({ combineRolls: e.target.checked })}
+            />
+          </label>
+          <p>
+            Share a trip when rolls from one lot are ready for the same route.
+            Vehicles leave without waiting for more rolls.
+          </p>
+          <label className="wsetting-toggle">
+            Earliest outtime first
+            <input
+              type="checkbox"
+              checked={!!o.prioritizeOuttime}
+              onChange={(e) => set({ prioritizeOuttime: e.target.checked })}
+            />
+          </label>
+          {o.prioritizeOuttime && (
+            <>
+              <Field
+                label="Priority window"
+                integer
+                unit="h"
+                min={1}
+                max={168}
+                value={o.maxQueueHours ?? defaultMaxQueueHours}
+                save={(maxQueueHours) => set({ maxQueueHours })}
+              />
+              <p>
+                Sort by expiry or the end of the window from each request,
+                whichever comes first. This gives older requests priority too.
+                Actual waits can be longer.
+              </p>
+            </>
+          )}
+          <label className="wsetting-toggle">
+            Keep loads cold during shutdown
+            <input
+              type="checkbox"
+              disabled={o.logistics24}
+              checked={!!o.protectColdPickup}
+              onChange={(e) => set({ protectColdPickup: e.target.checked })}
+            />
+          </label>
+          <p>
+            {o.logistics24
+              ? "Inactive while Logistics 24/7 is on. The saved setting applies again when shutdowns resume."
+              : "Leave frozen loads in storage if the trip cannot finish before logistics closes. This can delay the next step."}
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+function BufferSettings({ options: o, onChange }: Omit<Props, "site">) {
+  const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
+  return (
+    <>
+      <label className="wsetting-toggle">
+        Freeze waiting rolls
+        <input
+          type="checkbox"
+          checked={!!o.rollBuffers}
+          onChange={(e) => set({ rollBuffers: e.target.checked })}
+        />
+      </label>
+      <p>
+        Reserve one freezer slot per film or master roll when the next line has
+        a later start.
+      </p>
+      <Field
+        label="Stops per master roll"
+        integer
+        min={0}
+        max={30}
+        value={o.slitterStops ?? 0}
+        save={(slitterStops) => set({ slitterStops })}
+      />
+      {o.slitterStops ? (
+        <>
+          <Field
+            label="Defect cut duration"
+            unit="min"
+            integer
+            min={1}
+            max={1440}
+            value={o.defectMinutes ?? defaultDefectMinutes}
+            save={(defectMinutes) => set({ defectMinutes })}
+          />
+          <p>
+            Cuts add {slitterDelay(o)} min per master roll, spread evenly across
+            production.
+          </p>
+        </>
+      ) : (
+        <p>Set a stop count to include defect cuts during slitting.</p>
+      )}
+      <Field
+        label="Pickup interval"
+        unit="h"
+        integer
+        min={0}
+        max={168}
+        value={o.pickupHours ?? 0}
+        save={(pickupHours) => set({ pickupHours })}
+      />
+      {o.pickupHours ? (
+        <>
+          <label className="sbi-field">
+            Monday pickup time
+            <select
+              aria-label="Monday pickup time"
+              value={o.pickupHour ?? defaultPickupHour}
+              onChange={(e) => set({ pickupHour: Number(e.target.value) })}
+            >
+              {Array.from({ length: 24 }, (_, hour) => (
+                <option key={hour} value={hour}>
+                  {String(hour).padStart(2, "0")}:00
+                </option>
+              ))}
+            </select>
+          </label>
+          <Field
+            label="Maximum early pickup"
+            unit="h"
+            integer
+            min={0}
+            max={maxPickupEarlyHours}
+            value={o.pickupEarlyHours ?? defaultPickupEarlyHours}
+            save={(pickupEarlyHours) => set({ pickupEarlyHours })}
+          />
+          <p>
+            Trucks follow the interval from Monday and skip closed slots.
+            {o.pickupEarlyHours === 0
+              ? " Pickup is allowed from the due time."
+              : " The early window is measured back from the customer deadline."}
+          </p>
+          {o.dynamicLogistics && (
+            <>
+              <label className="wsetting-toggle">
+                Rebook missed pickups
+                <input
+                  type="checkbox"
+                  checked={!!o.reschedulePickup}
+                  onChange={(e) => set({ reschedulePickup: e.target.checked })}
+                />
+              </label>
+              {o.reschedulePickup && (
+                <>
+                  <Field
+                    label="Dispatch buffer"
+                    integer
+                    unit="min"
+                    min={0}
+                    max={10080}
+                    value={o.dispatchLeadMinutes ?? defaultDispatchLeadMinutes}
+                    save={(dispatchLeadMinutes) => set({ dispatchLeadMinutes })}
+                  />
+                  <p>
+                    Request a vehicle this much earlier. If no vehicle can start
+                    in time, keep a fully frozen lot cold for the next pickup. A
+                    transfer already underway continues.
+                  </p>
+                </>
+              )}
+            </>
+          )}
+        </>
+      ) : (
+        <p>
+          {o.dynamicLogistics
+            ? "No scheduled pickup. The trip to shipping still takes time."
+            : "Zero means immediate handover. Set an interval to plan pickups."}
+        </p>
+      )}
+    </>
+  );
+}
+
+function StopSettings({ site, options: o, onChange }: Props) {
+  const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
+  const machines = site.assets.filter(acceptsOutage);
+  return (
+    <>
+      <label className="sbi-field">
+        Technical stop
+        <select
+          aria-label="Technical stop"
+          value={o.outageAsset ?? ""}
+          onChange={(e) => {
+            const outageAsset = e.target.value || undefined;
+            set({
+              outageAsset,
+              outageStart: outageAsset ? (o.outageStart ?? 0) : undefined,
+              outageMinutes: outageAsset ? (o.outageMinutes ?? 480) : undefined,
+            });
+          }}
+        >
+          <option value="">No outage</option>
+          {o.outageAsset && !machines.some((a) => a.id === o.outageAsset) && (
+            <option value={o.outageAsset} disabled>
+              Missing machine
+            </option>
+          )}
+          {machines.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {o.outageAsset ? (
+        <>
+          <Moment
+            name="Stop start"
+            value={o.outageStart!}
+            min={0}
+            max={52 * WEEK - 1}
+            save={(outageStart) => set({ outageStart })}
+          />
+          <Field
+            label="Stop duration"
+            unit="min"
+            integer
+            min={1}
+            max={52 * WEEK}
+            value={o.outageMinutes!}
+            save={(outageMinutes) => set({ outageMinutes })}
+          />
+          <p>
+            One interruption pauses setup and production on this machine. Extend
+            the planning horizon to see later weeks.
+          </p>
+        </>
+      ) : (
+        <p>
+          Choose a machine to test how long the next line can keep running on
+          the available stock.
+        </p>
+      )}
+    </>
   );
 }

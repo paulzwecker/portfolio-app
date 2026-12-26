@@ -1,3 +1,4 @@
+import { openModel } from "./plant-navigation";
 import { expect, test } from "@playwright/test";
 
 test("edit individual times and trigger settings without changing other crews or systems", async ({
@@ -7,7 +8,7 @@ test("edit individual times and trigger settings without changing other crews or
   await page.goto("/lean-lab/factory-twin/plant");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Equipment editor").click();
+  await openModel(page, "Equipment editor");
   async function pick(id: string) {
     if (isMobile) await page.getByLabel("Select equipment").selectOption(id);
     else await button(id).click();

@@ -116,7 +116,14 @@ function checked(p: string[], method: string, v: unknown) {
   if (p[0] === "demo") return parseDemo(v);
   if (p[0] === "factory-twin") {
     if (!isRecord(v)) throw Error();
-    if (p[1] === "public") return normalizeDocument(v);
+    if (p[1] === "public") {
+      // Only the active plan and settings belong in the visitor study.
+      const { site, study } = normalizeDocument(v);
+      return {
+        site,
+        study: study && { plan: study.plan, options: study.options },
+      };
+    }
     if (p[1] === "publish") {
       if (!isVersion(v.revision)) throw Error();
       return { revision: v.revision };

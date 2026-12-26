@@ -88,8 +88,8 @@ export function OperationFlows({
         </select>
       </label>
       <p>
-        These flows also appear in the value stream. Sample handoffs open their
-        test workflow.
+        Focus on a station to see all its transfers and messages. Sample
+        handoffs open the Sample section.
       </p>
       <div>
         <button onClick={() => add("material")}>
@@ -133,7 +133,7 @@ export function OperationFlows({
         );
       })}
       <button className="sbp-add" onClick={() => stream(machine)}>
-        View all flows at {name(machine)} <ArrowUpRight />
+        Focus on {name(machine)} <ArrowUpRight />
       </button>
       {dialog && (
         <FlowDialog

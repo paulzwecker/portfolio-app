@@ -22,7 +22,11 @@ import {
   batchContainers,
   capacityCheck,
   defaultPlace,
+  kanbanRoute,
+  productionMachine,
 } from "./places";
+
+import "./kanban-editor.css";
 
 type LocationProps = { site: Site; asset: Asset; onFind: (a: Asset) => void };
 const slots = (n: number) => n + (n === 1 ? " slot" : " slots");
@@ -106,6 +110,18 @@ export function PlaceEditor({
   const machine = site.assets.find((x) => x.id === p.machineId);
   const { free, missing, remaining, replenish } = capacityCheck(a.capacity, p);
   const minimum = Math.max(1, p.occupied, (p.reorderAt ?? -1) + 1);
+  const supply = p.replenishment;
+  const { source, minutes } = a.kind === "kanban" ? kanbanRoute(site, a) : {};
+  const other =
+    a.kind === "kanban" &&
+    site.assets.find(
+      (b) =>
+        b.id !== a.id &&
+        b.place?.replenishment &&
+        b.place.machineId === p.machineId &&
+        b.place.materialId === p.materialId,
+    );
+  const canSupply = m && productionMachine(machine) && source && !other;
   const mixerPickup =
     a.kind === "outbound" &&
     machine?.kind === "mixer" &&
@@ -127,7 +143,12 @@ export function PlaceEditor({
           Assigned equipment
           <select
             value={p.machineId ?? ""}
-            onChange={(e) => set({ machineId: e.target.value || undefined })}
+            onChange={(e) =>
+              set({
+                machineId: e.target.value || undefined,
+                replenishment: undefined,
+              })
+            }
           >
             <option value="">Unassigned</option>
             {site.assets.filter(isMachine).map((x) => (
@@ -156,6 +177,7 @@ export function PlaceEditor({
                 materialId: next?.id,
                 material: next?.name ?? "",
                 materialIds: ids,
+                replenishment: undefined,
               });
             }}
           >
@@ -257,8 +279,82 @@ export function PlaceEditor({
               {replenish
                 ? "Reorder level reached · replenish stock."
                 : "Stock above reorder level."}{" "}
-              No automatic order.
+              {!supply &&
+                "This map check does not trigger a replenishment order or a trip in the production week."}
             </p>
+            <div className="sbi-kanban">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!supply}
+                  disabled={!supply && !canSupply}
+                  onChange={(event) =>
+                    set({
+                      replenishment:
+                        event.target.checked && m
+                          ? {
+                              unitsPerSlot: Math.min(
+                                1_000_000_000,
+                                Math.max(0.01, m.quantity * perSlot),
+                              ),
+                              leadMinutes:
+                                minutes && minutes > 0
+                                  ? Math.min(10080, Math.ceil(minutes))
+                                  : 60,
+                            }
+                          : undefined,
+                    })
+                  }
+                />
+                Simulate Kanban replenishment
+              </label>
+              {!canSupply && (
+                <p>
+                  {other
+                    ? "Already supplied by " + other.name + "."
+                    : !m || !productionMachine(machine)
+                      ? "Choose a material and a mixer, film line, tape line or slitter."
+                      : "Add a supply room, rack or incoming material flow."}
+                </p>
+              )}
+              {supply && m && (
+                <>
+                  <Field
+                    label="Quantity per Kanban slot"
+                    value={supply.unitsPerSlot}
+                    min={0.01}
+                    max={1_000_000_000}
+                    unit={m.unit}
+                    save={(unitsPerSlot) =>
+                      set({ replenishment: { ...supply, unitsPerSlot } })
+                    }
+                  />
+                  <Field
+                    label="Loaded trip"
+                    value={supply.leadMinutes}
+                    min={1}
+                    max={10080}
+                    integer
+                    unit="min"
+                    save={(leadMinutes) =>
+                      set({ replenishment: { ...supply, leadMinutes } })
+                    }
+                  />
+                  <p>
+                    Opening stock {qty(p.occupied * supply.unitsPerSlot)}{" "}
+                    {m.unit}. At or below{" "}
+                    {qty((p.reorderAt ?? 0) * supply.unitsPerSlot)} {m.unit},
+                    refill to {qty(a.capacity * supply.unitsPerSlot)} {m.unit}{" "}
+                    from {source?.name ?? "an unassigned source"}.
+                  </p>
+                  <p>
+                    Recipe starts draw stock. A shortfall requests a refill and
+                    delays the machine. Trips share the plant fleet. Changing
+                    equipment or material turns this rule off.
+                  </p>
+                </>
+              )}
+            </div>
           </>
         )}
       </Group>
@@ -323,7 +419,8 @@ export function PlaceEditor({
           )}
         </div>
         <p>
-          {m && (
+          {supply && <span>Next receipt is a capacity check only. </span>}
+          {m && !supply && (
             <>
               Each standard slot holds {perSlot}{" "}
               {perSlot === 1 ? "container" : "containers"} (

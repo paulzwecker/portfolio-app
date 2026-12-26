@@ -1,3 +1,6 @@
+import { useMemo, useState } from "react";
+import { recipeUseKey } from "./recipe-groups";
+import { batchRoutes } from "./batch-routes";
 import { linkedBlocks } from "./werk-process";
 import { Field, Group, display } from "./fields";
 import { isPlace } from "./places";
@@ -32,8 +35,10 @@ type InspectorProps = {
   onChange: (site: Site) => void;
   onClose: () => void;
   onRemove: () => void;
-  onEquipment: () => void;
-  onProcess: () => void;
+  onEquipment: (recipe?: string) => void;
+  activeProduct?: string;
+  onProcess: (productId: string) => void;
+  onBatch: (productId: string) => void;
   onDuplicate: () => void;
   onFind: (a: Asset) => void;
 };
@@ -194,9 +199,92 @@ function SiteSize({
   );
 }
 
+function MachineLinks({
+  site,
+  asset,
+  activeProduct,
+  onProcess,
+  onEquipment,
+  onBatch,
+}: Pick<
+  InspectorProps,
+  "site" | "activeProduct" | "onProcess" | "onEquipment" | "onBatch"
+> & { asset: Asset }) {
+  const [picked, choose] = useState(activeProduct);
+  const { products, product, canTest } = useMemo(() => {
+    const products = site.products.filter((p) =>
+      p.steps.some(
+        (step) =>
+          step.machines.includes(asset.id) || step.rework.includes(asset.id),
+      ),
+    );
+    const product = products.find((p) => p.id === picked) ?? products[0];
+    const canTest =
+      product &&
+      (asset.kind === "mixer" || asset.kind === "film") &&
+      batchRoutes(site, product).routes.some(
+        (r) => r.mixer.id === asset.id || r.film.id === asset.id,
+      );
+    return { products, product, canTest };
+  }, [site, picked, asset]);
+  function editMachine() {
+    const step = product?.steps.find((s) => s.machines.includes(asset.id));
+    onEquipment(
+      step
+        ? recipeUseKey({ productId: product.id, stepId: step.id })
+        : undefined,
+    );
+  }
+  return (
+    <div className="sbi-destinations">
+      {products.length > 1 ? (
+        <label className="sbi-field">
+          Product on {asset.name}
+          <select value={product.id} onChange={(e) => choose(e.target.value)}>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : product ? (
+        <p>{product.name}</p>
+      ) : null}
+      <button type="button" className="sbi-add" onClick={editMachine}>
+        Edit in Equipment <ArrowUpRight size={14} />
+      </button>
+      {product ? (
+        <div className="sbi-row">
+          <button
+            type="button"
+            className="sbi-add"
+            onClick={() => onProcess(product.id)}
+          >
+            Open process <ArrowUpRight size={14} />
+          </button>
+          {canTest && (
+            <button
+              type="button"
+              className="sbi-add"
+              onClick={() => onBatch(product.id)}
+            >
+              Single batch <ArrowUpRight size={14} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <p>Approve a product in Equipment to open its process here.</p>
+      )}
+    </div>
+  );
+}
+
 function AssetFields({
   site,
   asset: a,
+  activeProduct,
+  onBatch,
   onBlock,
   onChange,
   onProcess,
@@ -214,6 +302,16 @@ function AssetFields({
     <>
       {isPlace(a.kind) && (
         <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
+      )}
+      {machine && (
+        <MachineLinks
+          site={site}
+          asset={a}
+          activeProduct={activeProduct}
+          onProcess={onProcess}
+          onEquipment={onEquipment}
+          onBatch={onBatch}
+        />
       )}
       <Group icon={Ruler} label="Floor plan" expanded={!isPlace(a.kind)}>
         <div className="sbi-pair">
@@ -275,16 +373,6 @@ function AssetFields({
       {machine && <LinkedPlaces site={site} asset={a} onFind={onFind} />}
       {(machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
         <Ports asset={a} save={(ports) => edit({ ports })} />
-      )}
-      {machine && (
-        <div className="sbi-destinations">
-          <button type="button" className="sbi-add" onClick={onEquipment}>
-            Edit in Equipment <ArrowUpRight size={14} />
-          </button>
-          <button type="button" className="sbi-add" onClick={onProcess}>
-            View product routes <ArrowUpRight size={14} />
-          </button>
-        </div>
       )}
       {onBlock &&
         site.workflows?.map((w) => {

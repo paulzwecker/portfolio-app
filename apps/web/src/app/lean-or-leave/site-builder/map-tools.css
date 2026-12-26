@@ -166,3 +166,90 @@
     font-size: 13px;
   }
 }
+
+/* The strip responds to the space left by the palette and inspector. */
+.sb-stage {
+  container: plant-map / inline-size;
+}
+.sb-stage .sb-strip .sb-icon span {
+  display: none;
+}
+.sb-stage .sb-strip .sb-toggle[aria-pressed="false"] {
+  color: var(--action);
+  background: var(--soft);
+}
+.sb-stage .sb-view,
+.sb-stage .sb-zoom {
+  box-shadow:
+    0 2px 6px #2639480e,
+    0 6px 12px #26394805;
+}
+.sb-stage .sb-view button,
+.sb-stage .sb-hall-picker,
+.sb-stage .sb-zoom button {
+  min-height: 36px;
+  font-size: 13px;
+}
+.sb-stage .sb-hall-picker {
+  border-radius: 6px;
+}
+.sb-stage .sb-hall-picker:hover {
+  background: var(--soft);
+  color: var(--action);
+}
+.sb-stage .sb-scale {
+  font-size: 12px;
+}
+.sb-stage .sb-status {
+  font-size: 12px;
+}
+.sb-stage .sb-asset {
+  cursor: pointer;
+}
+.sb-stage .sb-asset[aria-pressed="true"] {
+  cursor: move;
+}
+.sb-stage .sb-asset[aria-describedby] {
+  cursor: zoom-in;
+}
+.sb-stage
+  .sb-asset[aria-describedby]:is(:focus-visible, :hover)
+  > g
+  > rect:last-of-type {
+  fill: #983519;
+  stroke: var(--orange);
+}
+@container plant-map (min-width: 610px) {
+  .sb-stage .sb-strip .sb-toggle[aria-pressed="false"] {
+    width: auto;
+    font-size: 13px;
+    font-weight: 650;
+    gap: 5px;
+    padding-inline: 10px;
+    margin-right: 8px;
+  }
+  .sb-stage .sb-strip .sb-toggle span {
+    display: inline;
+  }
+}
+@container plant-map (min-width: 900px) {
+  .sb-stage .sb-strip .sb-icon {
+    width: auto;
+    padding-inline: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    gap: 6px;
+  }
+  .sb-stage .sb-strip .sb-icon span {
+    display: inline;
+  }
+}
+@container plant-map (max-width: 385px) {
+  .sb-stage .sb-status {
+    font-size: 11px;
+  }
+  .sb-stage .sb-scale {
+    bottom: 20px;
+    left: 64px;
+  }
+}

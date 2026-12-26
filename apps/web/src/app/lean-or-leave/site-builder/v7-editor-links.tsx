@@ -5,8 +5,10 @@ import {
   Link2,
   Unlink,
 } from "lucide-react";
+export { linkBlocks } from "./process-ports";
+import { outputs, labelFor } from "./process-ports";
 import type { ProcessGraph, ProcessBlock, ProcessEdge } from "./process-v7";
-import { Choice, Field } from "./v7-editor-fields";
+import { Choice } from "./v7-editor-fields";
 import { hierarchy, type Projection } from "./v7-editor-layout";
 
 const flows = [
@@ -14,46 +16,16 @@ const flows = [
   { id: "material", name: "Material flow" },
   { id: "information", name: "Information flow" },
 ];
-const outcomes = [
-  { id: "yes", name: "Yes" },
-  { id: "no", name: "No" },
-];
-function caption(edge: ProcessEdge) {
+function caption(model: ProcessGraph, edge: ProcessEdge) {
+  const block = model.blocks.find((b) => b.id === edge.from);
   return [
-    outcomes.find((o) => o.id === edge.when)?.name,
+    edge.when && block ? labelFor(model, block, edge.when) : undefined,
     flows.find((f) => f.id === (edge.kind ?? "control"))?.name,
     edge.name,
+    edge.owner,
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-export function linkBlocks(
-  graph: ProcessGraph,
-  block: ProcessBlock,
-  to: string,
-): ProcessGraph | string {
-  if (graph.edges.length >= 1024)
-    return "Maximum of 1,024 transitions per model.";
-  const outgoing = graph.edges.filter((e) => e.from === block.id);
-  if (block.id === to) return "Choose a different block.";
-  if (outgoing.some((e) => e.to === to))
-    return "This connection already exists.";
-  if (block.kind === "decision" && outgoing.length >= 2)
-    return "Both outputs are in use. Edit the existing transition.";
-  const edge: ProcessEdge = {
-    from: block.id,
-    to,
-    kind:
-      block.kind === "transport"
-        ? "material"
-        : block.kind === "message"
-          ? "information"
-          : "control",
-  };
-  if (block.kind === "decision")
-    edge.when = outgoing.some((e) => e.when === "yes") ? "no" : "yes";
-  return { ...graph, edges: [...graph.edges, edge] };
 }
 
 export function GroupLinks({
@@ -93,7 +65,7 @@ export function GroupLinks({
           {node(edge.from)}
           <span className="ve-target">
             <ArrowDown />
-            {caption(edge)}
+            {caption(model, edge)}
           </span>
           {node(edge.to)}
         </section>
@@ -110,6 +82,7 @@ export function BlockLinks({
   link,
   begin,
   insert,
+  editFlow,
 }: {
   model: ProcessGraph;
   block: ProcessBlock;
@@ -118,16 +91,21 @@ export function BlockLinks({
   link: (id: string) => void;
   begin: () => void;
   insert: (edge: ProcessEdge) => void;
+  editFlow: (edge: ProcessEdge) => void;
 }) {
   const tree = hierarchy(model);
+  const shared = tree.path(block.groupId).find((g) => g.shared)?.shared;
+  const internal = (other: string) =>
+    !!shared?.members.some((m) => m.id === other);
   const all = model.edges;
   const incoming = all.filter((e) => e.to === block.id);
   const outgoing = all.filter((e) => e.from === block.id);
+  const outcomes = outputs(model, block);
   const full =
-    (block.kind === "decision" && outgoing.length >= 2) ||
+    (block.kind === "decision" && outgoing.length >= outcomes.length) ||
     model.edges.length >= 1024;
   const candidates = model.blocks
-    .filter((b) => b !== block)
+    .filter((b) => b !== block && !internal(b.id))
     .map((b) => ({ ...b, name: tree.label(b.groupId) + " › " + b.name }))
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
   function targets(edge?: ProcessEdge) {
@@ -146,7 +124,7 @@ export function BlockLinks({
       });
     return (
       <div key={all.indexOf(edge)} className="ve-path">
-        <small>{caption(edge)}</small>
+        <small>{caption(model, edge)}</small>
         {neighbor ? (
           <button
             type="button"
@@ -162,87 +140,86 @@ export function BlockLinks({
         ) : (
           <p>Missing source or destination.</p>
         )}
-        <details className="ve-box">
-          <summary>Edit transition</summary>
-          <section>
-            {output && (
-              <>
-                <Choice
-                  label="Destination"
-                  options={targets(edge)}
-                  value={edge.to}
-                  save={(to) => patch({ to })}
-                />
-                <Choice
-                  label="Connection"
-                  options={flows}
-                  value={edge.kind ?? "control"}
-                  save={(kind) => patch({ kind: kind as ProcessEdge["kind"] })}
-                />
-                <Field
-                  label="Label"
-                  limit={240}
-                  value={edge.name}
-                  save={(name) => patch({ name: name || undefined })}
-                />
-                {block.kind === "decision" && (
+        {neighbor && internal(neighbor.id) ? (
+          <small>Shared transition</small>
+        ) : (
+          <details className="ve-box">
+            <summary>Edit transition</summary>
+            <section>
+              <button
+                type="button"
+                className="ve-button"
+                onClick={() => editFlow(edge)}
+              >
+                Flow properties
+              </button>
+              {output && (
+                <>
                   <Choice
-                    label="Output"
-                    options={outcomes}
-                    value={edge.when}
-                    save={(when) =>
-                      save({
-                        ...model,
-                        edges: all.map((e) =>
-                          e.from !== block.id
-                            ? e
-                            : {
-                                ...e,
-                                when:
-                                  e === edge
-                                    ? (when as ProcessEdge["when"])
-                                    : when === "yes"
-                                      ? "no"
-                                      : "yes",
-                              },
-                        ),
-                      })
-                    }
+                    label="Destination"
+                    options={targets(edge)}
+                    value={edge.to}
+                    save={(to) => patch({ to })}
                   />
-                )}
-                <button
-                  type="button"
-                  className="ve-link"
-                  disabled={model.blocks.length >= 512 || all.length >= 1024}
-                  onClick={() => insert(edge)}
-                >
-                  <BetweenVerticalStart />
-                  Insert block between
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="ve-danger"
-              onClick={() =>
-                save({ ...model, edges: all.filter((e) => e !== edge) })
-              }
-            >
-              <Unlink />
-              Disconnect
-            </button>
-          </section>
-        </details>
+                  {block.kind === "decision" && (
+                    <Choice
+                      label="Output"
+                      options={outcomes}
+                      value={edge.when}
+                      save={(when) =>
+                        save({
+                          ...model,
+                          edges: all.map((e) =>
+                            e.from !== block.id ||
+                            (e !== edge && e.when !== when)
+                              ? e
+                              : {
+                                  ...e,
+                                  when:
+                                    e === edge
+                                      ? (when as ProcessEdge["when"])
+                                      : edge.when,
+                                },
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="ve-link"
+                    disabled={
+                      !!shared ||
+                      model.blocks.length >= 512 ||
+                      all.length >= 1024
+                    }
+                    onClick={() => insert(edge)}
+                  >
+                    <BetweenVerticalStart />
+                    Insert block between
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="ve-danger"
+                onClick={() =>
+                  save({ ...model, edges: all.filter((e) => e !== edge) })
+                }
+              >
+                <Unlink />
+                Disconnect
+              </button>
+            </section>
+          </details>
+        )}
       </div>
     );
   }
   return (
     <>
       <strong>Outputs · {outgoing.length}</strong>
-      <p>
-        All connections control the sequence. Material and information indicate
-        the type of handover. Trips and signals need their own blocks.
-      </p>
+      <p>Select an arrow on the canvas to set its owner and handover time.</p>
       {!full && (
         <>
           <Choice

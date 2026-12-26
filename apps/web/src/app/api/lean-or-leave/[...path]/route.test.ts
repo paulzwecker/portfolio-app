@@ -3,6 +3,7 @@ import {
   createAsset,
   emptySite,
 } from "@/app/lean-or-leave/site-builder/example";
+import { baselineV7Study } from "@/app/lean-or-leave/site-builder/baseline-v7";
 import { GET, POST, PUT, DELETE } from "./route";
 
 const auth = vi.hoisted(() => vi.fn());
@@ -340,6 +341,26 @@ describe("Factory Twin", () => {
     expect((await call(live, "POST", { revision: 2 })).status).toBe(404);
     expect((await call(live + "/draft")).status).toBe(404);
     expect(upstream).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the private horizon and pinned plant out of the visitor response", async () => {
+    const { site, plan, options } = baselineV7Study();
+    const study = {
+      plan,
+      options,
+      period: { weeks: 6, week: 4, demand: "repeat" },
+      pinned: { site: { ...site, name: "Private reference" }, plan, options },
+    };
+    const document = { site, study };
+    upstream.mockResolvedValueOnce(Response.json(document));
+    const visitor = await call(live);
+    expect(visitor.status).toBe(200);
+    expect((await visitor.json()).study).toEqual({ plan, options });
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...info, published_revision: 1, document }),
+    );
+    const draft = (await (await call(twin)).json()).document.study;
+    expect(draft.period).toEqual(study.period);
+    expect(draft.pinned.site.name).toBe("Private reference");
   });
   it("saves the initial draft separately and publishes only a checked revision", async () => {
     upstream.mockResolvedValueOnce(

@@ -62,6 +62,14 @@
 .wsetting-toggle input:checked:before {
   left: 17px;
 }
+.wsetting-toggle:has(input:disabled),
+.wsetting-toggle input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.wsetting-toggle input:checked:disabled {
+  background: var(--muted);
+}
 @media (forced-colors: active) {
   .wsetting-toggle input {
     appearance: auto;
@@ -109,4 +117,29 @@
 }
 .wsetting-clear:hover {
   background: var(--soft);
+}
+.wsetting-plan {
+  margin-block: 10px;
+}
+.wsetting-plan .sbi-group > div {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 20px;
+}
+.wsetting-section {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+}
+.wsetting-section strong {
+  font-weight: 650;
+}
+.pp .wsetting-section p {
+  margin: 0;
+}
+.wsetting .wplan-time {
+  grid-column: auto;
+}
+.wsetting .wplan-time select {
+  padding-inline: 5px;
 }

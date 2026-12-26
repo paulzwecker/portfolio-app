@@ -78,16 +78,22 @@ export function Group({
   label,
   count,
   expanded = false,
+  toggle,
   children,
 }: {
   icon: LucideIcon;
   label: string;
   count?: number;
   expanded?: boolean;
+  toggle?: (open: boolean) => void;
   children: ReactNode;
 }) {
   return (
-    <details className="sbi-group" open={expanded}>
+    <details
+      className="sbi-group"
+      open={expanded}
+      onToggle={toggle && ((e) => toggle(e.currentTarget.open))}
+    >
       <summary>
         <Icon size={16} />
         {label}

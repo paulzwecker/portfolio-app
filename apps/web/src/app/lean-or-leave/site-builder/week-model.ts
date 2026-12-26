@@ -1,4 +1,4 @@
-import type { Asset, Material, Recipe, Step } from "./model";
+import type { Asset, FlowOwner, Material, Recipe, Step } from "./model";
 import type { BatchRoute, ResinRoute } from "./batch-routes";
 export const WEEK = 7 * 24 * 60;
 export const MAX_BATCHES = 48;
@@ -15,6 +15,8 @@ export type WeekRoute = {
   resin: string;
   filmMove: number;
   rollMove: number;
+  dispatch: Asset;
+  dispatchMove: number;
   upperMaterial: Material;
   lowerMaterial: Material;
   rollMaterial: Material;
@@ -45,7 +47,52 @@ export type TrialTimings = {
   transfer: Partial<Record<"upper" | "lower" | "tape", number>>;
   samples: Map<string, import("./model").SamplePlan>;
 };
+export const MAX_PROCESS_SEED = 2_147_483_647;
+export const processStages = [
+  "delivery",
+  "receiving",
+  "preparation",
+  "tempering",
+  "mixing",
+  "resin",
+  "film",
+  "tape",
+  "slit",
+  "shipping",
+] as const;
+export type ProcessStage = (typeof processStages)[number];
+export function productionProcessStages(
+  route: ProductionRoute,
+): ProcessStage[] {
+  return processStages.filter(
+    (stage) =>
+      stage !== "delivery" &&
+      !(
+        isSale(route) &&
+        (stage === "film" || stage === "tape" || stage === "slit")
+      ),
+  );
+}
+export type ProcessBinding = {
+  modelId: string;
+  groupId?: string;
+  releaseId: string;
+  stage: ProcessStage;
+  seed?: number;
+  deliveryId?: string;
+};
+// Earliest setup time, in minutes from the order week's Monday 06:00.
+// The operation stays on the approved route even if that route is edited.
+export type OperationBooking = {
+  batch: number;
+  step: string;
+  assetId: string;
+  at: number;
+};
 export type WeekOrder = {
+  bookings?: OperationBooking[];
+  process?: ProcessBinding;
+  additionalProcesses?: ProcessBinding[];
   id: string;
   routeId: string;
   batches: number;
@@ -58,6 +105,13 @@ export type WeekOrder = {
   tapeM?: number;
   commitmentId?: string;
 };
+// Existing weekly studies store the first binding directly on the order.
+// Execution follows the physical route, independently of the order of entry.
+export function orderProcesses(order: WeekOrder): ProcessBinding[] {
+  return order.process
+    ? [order.process, ...(order.additionalProcesses ?? [])]
+    : [];
+}
 // Long-term demand is a commercial commitment, with no machine allocation.
 export type Commitment = {
   id: string;
@@ -69,6 +123,7 @@ export type Commitment = {
   due: number;
 };
 export type WeekPlan = {
+  rules?: import("./planning-rules").PlanningRules;
   orders: WeekOrder[];
   campaign: number;
   campaigns?: Record<string, number>;
@@ -76,7 +131,31 @@ export type WeekPlan = {
   seed?: number;
   commitments?: Commitment[];
 };
+export type TravelLeg = { from: string; to: string; minutes: number };
 export type WeekOptions = {
+  breakMode?: import("./shift-policy").BreakMode;
+  travelTimes?: TravelLeg[];
+  followMachine?: boolean;
+  stagingBufferMinutes?: number;
+  isolateExpiredRolls?: boolean;
+  dynamicLogistics?: boolean;
+  combineRolls?: boolean;
+  prioritizeOuttime?: boolean;
+  maxQueueHours?: number;
+  protectColdPickup?: boolean;
+  reschedulePickup?: boolean;
+  dispatchLeadMinutes?: number;
+  receiptDelayHours?: number;
+  drivers?: number;
+  rollBuffers?: boolean;
+  slitterStops?: number;
+  defectMinutes?: number;
+  pickupHours?: number;
+  pickupEarlyHours?: number;
+  pickupHour?: number;
+  outageAsset?: string;
+  outageStart?: number;
+  outageMinutes?: number;
   sampleStaff?: boolean;
   bypass: boolean;
   production24: boolean;
@@ -89,6 +168,7 @@ export type WeekOptions = {
   labMinutes: number;
   coldMinutes: number;
   freezerSlots?: number;
+  freezerOpening?: number;
   thawSlots?: number;
   crewBonus: number;
   fasterAsset?: string;
@@ -109,6 +189,22 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  maintenance?: true;
+  machineHold?: "waiting" | "unavailable";
+  itemIds?: string[];
+  signal?: boolean;
+  transportPhase?: "empty" | "pickup" | "loaded" | "dropoff";
+  driverId?: string;
+  progressStart?: number;
+  progressEnd?: number;
+  stopIndex?: number;
+  stock?: "film" | "tape" | "finished";
+  // A planned wait reserves no staff or machine time.
+  plannedAt?: number;
+  processStage?: ProcessStage;
+  processOwner?: FlowOwner;
+  service?: "lab" | "logistics";
+  blockId?: string;
   assetId: string;
   lotId: string;
   start: number;
@@ -134,7 +230,14 @@ export type Unit = {
   consumed?: number;
 };
 export type WeekItem = {
+  removedAt?: number;
+  frozen?: number;
+  exit?: number;
+  consumed?: number;
+  available?: number;
   id: string;
+  // Several master rolls can share one tape-line operation.
+  workId?: string;
   parents: string[];
   kind: "upper" | "lower" | "tape" | "slit";
   at: number;
@@ -143,7 +246,33 @@ export type WeekItem = {
   area: number;
   expires: number;
 };
+export type WeekProcessRun = {
+  preparedInAdvance?: true;
+  stage: ProcessStage;
+  itemId?: string;
+  modelId: string;
+  started: number;
+  seed: number;
+  result: import("./process-v7").ProcessResult;
+  released?: boolean;
+  sharedWith?: string;
+};
 export type WeekLot = {
+  rollLosses?: {
+    ids: string[];
+    itemId: string;
+    at: number;
+    bundles: number;
+    area: number;
+  }[];
+  handedOverArea?: number;
+  handedOverLength?: number;
+  expiredItemId?: string;
+  lastDraw?: number;
+  shipReady?: number;
+  pickupAt?: number;
+  process?: WeekProcessRun;
+  processRuns?: WeekProcessRun[];
   lengthM?: number;
   id: string;
   orderId: string;
@@ -166,10 +295,14 @@ export type WeekLot = {
   saleKg?: number;
   area: number;
   usedKg: number;
-  status: "open" | "complete" | "expired" | "blocked";
+  status: "open" | "complete" | "expired" | "blocked" | "partial";
   reason: string;
 };
 export type WeekResult = {
+  maintenance?: import("./maintenance-runtime").MaintenanceReport;
+  kanban?: import("./kanban-runtime").KanbanReport;
+  shifts?: import("./shift-calendar").ShiftReport;
+  loadedTrips?: number;
   paperChanges?: number;
   remainders?: import("./material-balance").Remainder[];
   support?: import("./support-runtime").SupportSummary;
@@ -181,7 +314,10 @@ export type WeekResult = {
   saleKg: number;
   onTime: number;
   totalOrders: number;
+  dueOrders: number;
+  dueOnTime: number;
   capacity: Record<string, number>;
+  opening?: Record<string, number>;
   issues: string[];
   setup: number;
   peak: Record<string, number>;

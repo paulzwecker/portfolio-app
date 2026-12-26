@@ -45,6 +45,9 @@ test("edit the plant without changing the game, save, undo and reload", async ({
     .getByText("Components & maintenance", { exact: false })
     .first()
     .click();
+  await expect(
+    page.getByText(/Operating hours do not trigger downtime/),
+  ).toBeVisible();
   await input("Maintenance interval").first().fill("360");
   await input("Maintenance interval").first().press("Enter");
   await page.reload();

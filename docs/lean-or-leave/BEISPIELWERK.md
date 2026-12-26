@@ -12,14 +12,51 @@ Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepr
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.
 
+### Ein Produkt von der Anlieferung bis zum Versand anlegen
+
+In „Processes“ unter „New product“ das „Prepreg example“ wählen. „Receipt and release“ öffnet die parallelen Prüfungen. „Expand all“ zeigt die Schritte im Zusammenhang. „Simulate“ verfolgt den Weg bis „Hand over to shipping“. Unter „Scenario inputs“ das Startsignal `incoming-hold` setzen, um die Sperre mit Meldung an den Einkauf zu prüfen. Ein Auftrag für die Werkswoche entsteht erst separat in der Planung.
+
+Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wählen und „Whole process“ auf „Test lab“ umstellen. Die elf Probentransporte und elf Rückmeldungen beziehen sich auf alle freigegebenen Anlagen des Produkts. Der Einzelversuch durchläuft nur die gewählte Kombination. „Fit to view“ zeigt alle Verbindungen.
+
+### Einen Wareneingang für zwei Produkte ändern
+
+1. Unter „Processes → New product → Blank canvas“ zwei Produkte nacheinander anlegen. Jeweils „Library → Shared processes → Receiving“ einfügen. Für „Put into storage“ unter „This use only“ ein Material und einen passenden Lagerort je Produkt wählen.
+2. „Edit shared process“ öffnet die gemeinsame Definition. Die Produktnamen vor dem Speichern kontrollieren. „Release stock“ öffnen, unter „Transitions“ den Ausgang zu „Put into storage“ wählen und mit „Edit transition → Insert block between“ eine Aktivität von 20 Minuten einfügen.
+3. „Apply to all“ übernimmt die Änderung für beide. Im Einzelversuch ohne weitere Wartezeiten dauert der normale Pfad jetzt 20 Minuten länger. Bei `incoming-hold` führt der Weg weiterhin in die Quarantäne. Mit „Detach this use“ eine Variante lösen und die nächste Änderung nur bei den verknüpften Verwendungen prüfen.
+
+### Eine Laborentscheidung selbst zeichnen
+
+1. „Processes → New product → Blank canvas“ öffnen. Aus „Material & testing“ die Blöcke „Goods receipt“ und „Laboratory test“ einfügen. Dann „Decision“ und zwei Aktivitäten hinzufügen. Die Aktivitäten „Release stock“ und „Quarantine lot“ nennen.
+2. Vom Rand des Wareneingangs zum Labor ziehen. Den Ergebnisausgang des Labors mit „Decision“ verbinden. Auf dem Telefon erst den Ausgang und dann den Zielblock antippen.
+3. „Passed“ mit „Release stock“ und „Failed“ mit „Quarantine lot“ verbinden. „Inconclusive“ zurück auf die Prüfung ziehen. Am Rückpfeil die Höchstzahl der Nachprüfungen prüfen. Die beispielhaften 95, 3 und 2 Prozent im Laborblock ändern. Die Summe muss 100 Prozent ergeben.
+4. Den Pfeil vom Labor zur Entscheidung anklicken. Als zusätzliche Arbeit für die Berichtsprüfung „Quality“, drei Minuten und eine Person eintragen. Im Durchlauf ohne Nachprüfung fallen bei Quality drei Personenminuten an, bei einer Nachprüfung sechs.
+5. „Simulate → Scenario inputs“ öffnen. Beim ersten Prüfergebnis nacheinander „Failed“ und „Passed“ vorgeben und jeweils den übersprungenen Pfad verfolgen. Bei „Inconclusive“ bleibt der Wareneingang einmalig. Die zweite Laborprüfung zieht ein eigenes Ergebnis.
+
+Für einen schnelleren Einstieg das Bibliotheksbeispiel „Sample release and retest“ auf eine leere Zeichenfläche ziehen. Es enthält zusätzlich eine Probenfahrt und die parallele Bereitstellung des Loses. Den Gruppentitel öffnen und „Test group“ wählen. Das Beispiel lässt sich wie jeder selbst angelegte Ablauf verändern.
+
+Bei frei gezeichneten Sperrausgängen unter „Weekly check“ die Rolle „Always hold the lot“ setzen. Der Name eines eigenen Blocks allein legt seine Wirkung nicht fest. Die Vorlage „Sample release and retest“ kennzeichnet „Quarantine lot“ bereits als Sperre. Treffen Freigabe und Sperre gleichzeitig ein, bleibt das Los gesperrt.
+
+### Zwei Lieferungen an einem Prüfplatz
+
+1. Im leeren Produkt „Sample release and retest“ einfügen. Für eine eindeutige Gegenprobe „Laboratory test“ auf 100 % Passed, 0 % Failed und 0 % Inconclusive setzen. Unter „Test this process“ die Dauer und den Startwert merken.
+2. „Try in empty week“ öffnet eine Versuchskopie. Als „Release step“ den Ausgang „Release stock“ wählen und „Schedule delivery“ anklicken. Bei gleicher Besetzung und freiem Labor entspricht die verstrichene Zeit dem Einzelversuch. Der Startwert wird übernommen. Manuelle Ergebnisvorgaben und Startsignale gelten nur im Einzelversuch.
+3. Unter „Orders“ die Zahl der „Deliveries“ auf zwei erhöhen. In „Lot tracking“ D01-2 auswählen. Bei einem Prüfplatz wartet es, bis D01-1 den Platz freigibt. Über den Wartegrund zum ersten Los wechseln. Die Prüfung, das Ergebnis und die Personenminuten für die Berichtsprüfung sind je Los sichtbar.
+4. Über „Leave experiment“ und bei Änderungen „Discard experiment“ zum eigenen Werk zurückkehren. Die Versuchskopie verändert den Auftragsbestand im Werk nicht. Für einen Versuch mit Sperre ein zweites Produkt mit 100 % Failed anlegen und unter „Orders → Add delivery“ beide Produkte mit demselben Labor einplanen. Den Sperrpfad am ersten Los und die unabhängige Freigabe am zweiten verfolgen.
+5. Für einen bestehenden Produktionsauftrag unter „Plan → Orders“ gegebenenfalls „Unlock week“ wählen. Den Auftrag öffnen und „Use process“ wählen. Stufe, Modell, optional eine Gruppe und den erfolgreichen Ausgang wählen. „Apply process“ aktualisiert die Woche. Mit „Add check“ eine weitere Stufe ergänzen. „Restore standard check“ setzt eine ersetzte Prüfung zurück. „Remove check“ entfernt einen zusätzlichen Schritt. Alle anderen Zuordnungen bleiben erhalten.
+6. Unter „Week review“ die Auswirkung prüfen. „Compare times“ zeigt beide Zeitpläne je Los. Der [Praxischeck](PRAXISCHECK-V15.1.md) führt vom Ergebnis über die betroffene Rolle zur Schicht.
+
+**Direkt aus dem Einzelversuch.** Im unveränderten Werk das Modell „Sample release and retest“ mit 100 % Failed testen. „Test this process → Apply to order“ öffnen, gegebenenfalls „Unlock week“ wählen und A01 auswählen. Als erfolgreicher Ausgang steht nur „Release stock“ zur Wahl. „Apply process“ öffnet „Week review“. Beide Lose bleiben gesperrt. Die Wochenleistung sinkt auf 60.000 m². Über „Undo“ die Zuordnung wieder aufheben.
+
+**Gemeinsame Lieferung.** Bei zwei Aufträgen mit demselben Wareneingang und denselben betroffenen Materialien unter „Shared delivery ID“ dieselbe Kennung eintragen. Im Folgeauftrag verweist „Checked once“ auf das zuerst geprüfte Los. Bei unterschiedlichen Lieferungen das Feld leer lassen. Ohne Materialbezug ersetzt das Modell alle Eingangsprüfungen der Charge. Mit Materialbezug bleiben die anderen Zutaten bei ihrer Standardprüfung.
+
 ### Eine Rolle verfolgen
 
-Unter „Processes“ und „Function blocks“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon und das Qualifikationsprofil der Frühschicht beibehalten.
+Unter „Processes“ (`#processes`) stehen zwei vollständige [Beispielabläufe](../../apps/web/src/app/lean-or-leave/site-builder/werk-process.ts) zur Wahl. H2-A Carbon läuft über M2, F2, T2 und S2, H1-A Glas über M1 und Linie 1. Für den ersten Versuch H2-A Carbon auswählen, „Simulate“ anklicken und unter „Use team from“ die Frühschicht beibehalten.
 
-1. **Ofen prüfen.** Unter „Gesamtwerk › Harzherstellung › Vorbereitung › Temperieren“ die Entscheidung öffnen. In der „Engpassanalyse“ zwischen „Ofen nötig“ und „Bereits temperiert“ wechseln. Bei maximal vier Personen sinkt die Laufzeit im Beispiel von 49 h 25 min auf 41 h 05 min. Unter „Lauf“ den gewählten Weg prüfen.
-2. **Personal prüfen.** Auf „Nach Material“ zurückstellen. Bei zwei Personen bleibt die Tapeline stehen, weil drei benötigt werden. Mit drei Personen endet der Lauf nach 50 h 18 min, mit vier nach 49 h 25 min. Die Grenze gilt für gleichzeitig eingesetzte Personen. Dieses Einzelmodell behält dasselbe Qualifikationsprofil über den gesamten Lauf.
-3. **Freigabe prüfen.** „Verdacht“ wählen und die Entscheidung nach dem Schneiden öffnen. Die Rolle endet gesperrt. Ein kürzerer Lauf bis zur Sperre ist kein zusätzlicher Versand.
-4. **Eine Dauer in der Woche prüfen.** „Unauffällig“ wählen und eine Modellkopie anlegen. Unter „Harz herstellen“ den Zustand „Produktion“ von 430 auf 490 Minuten verlängern. Dieser Schritt dauert damit insgesamt 565 statt 505 Minuten. Zwei Aufträge nutzen den betroffenen Weg. In der Engpassanalyse sinkt die Zahl der pünktlichen Aufträge im gesamten Werk von 21 auf 19 und die Gutfläche von 64.000 auf 63.000 m². Der [Wochenvergleich](ARCHITEKTUR.md#vom-einzelversuch-zum-kalender) übernimmt nur ausgewählte Zeitänderungen.
+1. **Ofen prüfen.** Unter „Scenario inputs“ die Einstellung „Preheating“ von „Oven required“ auf „Already preheated“ ändern. Bei maximal vier Personen sinkt die Laufzeit im Beispiel von 49 h 25 min auf 41 h 05 min. Unter „View path through the model“ den gewählten Weg prüfen.
+2. **Personal prüfen.** Auf „Based on material“ zurückstellen. Bei zwei Personen bleibt die Tapeline stehen, weil drei benötigt werden. Mit drei Personen endet der Lauf nach 50 h 18 min, mit vier nach 49 h 25 min. Die Grenze gilt für gleichzeitig eingesetzte Personen. Dieses Einzelmodell behält dasselbe Qualifikationsprofil über den gesamten Lauf.
+3. **Freigabe prüfen.** „Suspect“ wählen und die Entscheidung nach dem Schneiden öffnen. Die Rolle endet gesperrt. Ein kürzerer Lauf bis zur Sperre ist kein zusätzlicher Versand.
+4. **Eine Dauer in der Woche prüfen.** „Clear“ wählen und über „Edit model“ und „Manage models“ eine Modellkopie anlegen. Unter „Harz herstellen“ den Zustand „Produktion“ von 430 auf 490 Minuten verlängern. Dieser Schritt dauert damit insgesamt 565 statt 505 Minuten. Zwei Aufträge nutzen den betroffenen Weg. In der Engpassanalyse sinkt die Zahl der pünktlichen Aufträge im gesamten Werk von 21 auf 19 und die Gutfläche von 64.000 auf 63.000 m². Der [Wochenvergleich](ARCHITEKTUR.md#vom-einzelversuch-zum-kalender) übernimmt nur ausgewählte Zeitänderungen.
 
 ### Referenzwoche
 
@@ -35,7 +72,117 @@ Unter „Processes“ und „Function blocks“ (`#processes`) stehen zwei volls
 
 **OTIF im Werk** ergibt in der Basis 84 %. Alle Lose eines Auftrags müssen rechtzeitig freigegeben sein, bei Direktverkauf an den Versand übergeben. Die Gesamtmenge muss innerhalb von ±10 % liegen. Die Ankunft beim Kunden bleibt offen. Wartezeiten zählen je Tätigkeit, auch wenn sie sich überschneiden. Zwei Springer verkürzen das Warten hier ohne zusätzliche Gutfläche.
 
+**Einen Termin prüfen.** Unter **Simulate → Results** zeigt „Orders to check“ die vier betroffenen Aufträge. A22 wurde 18 Stunden und 48 Minuten zu spät fertig. Die Zeile öffnet die Aufzeichnung für Los A22-1. Über **Back to results** zurückkehren. Die sieben Balken unter „Freezer“ zeigen die höchste physische Belegung pro Produktionstag. Der erste Höchststand ist farbig markiert. Die Karte öffnet die Bestandsansicht mit den einzelnen Lagerbewegungen.
+
 **OEE-Schätzung** je Linie ergibt sich aus der freigegebenen Bahnlänge je Produkt geteilt durch dessen Rezepttempo. Die Summe dieser Idealzeiten wird durch 8.640 geplante Minuten geteilt. Auf F2 zählen beide Filmseiten mit zusammen 68.000 m und 3.727,3 Idealminuten (43,1 %). Auf T2 zählen 34.000 m einmal je Masterrolle mit 3.277,3 Idealminuten (37,9 %). Die Freigabe dient als Näherung für Qualität. Bei 24/7 steigt der Nenner auf 10.080 Minuten.
+
+### Werksplanung über mehrere Wochen
+
+1. **Plan → Planning rules** öffnen. Die aktuelle Planungsmethode ordnet Mischen, Film und Tape aufeinanderfolgenden Planwochen zu. **Apply rules** übernimmt nur die Abstände. Im bisherigen Einwochenplan kollidieren die neuen Startvorgaben mit 21 Kundenterminen. Diese Termine bleiben unverändert. **Show through week 3** erweitert die Ansicht. Die Rollenkühlung in **Flow settings** separat prüfen. **Undo** nimmt eine Änderung zurück.
+2. Für einen vollständig vorgegebenen Beispieldatensatz **Load example schedule** wählen. Die temporäre Kopie verwendet eigene Liefertermine, 25 Aufträge mit 32 Chargen, zwei Fahrzeuge und Fahrer, drei Stopps zu je fünf Minuten pro Mutterrolle, tägliche Abholfenster und 120 Plätze ohne Anfangsbestand. Die Regeln bleiben editierbar.
+3. In **Freezer** sind am Dienstag um 06:00 Uhr in Woche 2 bereits 46 Plätze belegt, fünf weitere reserviert und 69 frei. Auf **Peak** klicken. Am Freitag um 00:46 Uhr belegen 120 Filme alle Plätze.
+4. Über **Show lots at peak** das Los **W1-A01-1** öffnen. Das erste Filmpaar ist 164 Stunden und 2 Minuten vor dem geplanten Tapestart am Montag der dritten Woche um 06:00 Uhr freigegeben. Um 01:57 Uhr sind beide Filme an T2 verfügbar, 4 Stunden und 3 Minuten vor Plan. **Open order A01** führt zum Auftrag. Über **Back to freezer** zurückkehren. Bei ausgewähltem Oberfilm **W1-A01-1-O1** zeigt **Show on map** die Sammelfahrt am Montag um 00:55 Uhr. **Machine plan** übernimmt den Zeitpunkt.
+5. Über **Simulate → Results** die Zeile **Outtime** öffnen. Die sechs abgelaufenen Lose verteilen sich auf fünf Fälle bei Filmen und einen bei einer Mutterrolle. Einen Fall antippen, das auslösende Material und seine letzten Wartezeiten in **Dispatch** prüfen und zu den Ergebnissen zurückkehren. Die letzte Wartezeit allein erklärt den Verlust oft nur zum Teil.
+6. In **Plan → Flow settings** jeweils nur eine Regel ändern. Bei unveränderten Aufträgen z. B. **Dispatch buffer** zwischen 0, 120 und 240 Minuten variieren und Übergaben, offene Lose und Termintreue zusammen vergleichen. Als weiteren Versuch den Slitter S2 ab Montag 06:00 der dritten Woche für 2.880 Minuten stoppen und den Bestand an Mutterrollen erneut prüfen.
+7. Zum Vergleich mit überlappenden Kampagnen die Dauer auf mindestens vier Wochen erhöhen und **Repeat weekly** wählen. **Leave experiment** führt zurück zur Ausgangswoche.
+
+| Drei Wochen, einmaliger Auftragseingang           | Ohne vorgegebene Anlagenstarts | Mit Planungsregeln |
+| ------------------------------------------------- | -----------------------------: | -----------------: |
+| Tatsächliche Belegung im Mittel, Woche 2          |                    91,2 Plätze |        91,1 Plätze |
+| Höchstbestand in Woche 2                          |                     112 Plätze |         120 Plätze |
+| Freigegebene Fläche bis Ende Woche 3              |                      65.500 m² |          53.000 m² |
+| Tatsächlich übergebene Tape-Fläche                |                      38.000 m² |          28.000 m² |
+| Lose mit abgelaufener Outtime                     |                              6 |                  6 |
+| Vollständig und termingerecht übergebene Aufträge |                      12 von 25 |           9 von 25 |
+
+Das Beispiel ist ein Belastungstest mit synthetischen Aufträgen. Beide Varianten verwenden dieselben [Transport- und Versandregeln](ARCHITEKTUR.md#outtime-und-disposition-ab-v174). Im Lauf mit Planungsregeln sind nach drei Wochen 18 Lose übergeben, sechs wegen abgelaufener Outtime beendet und acht offen. Mit V17.3 waren es fünf übergebene, 17 abgelaufene und zehn offene Lose. Die 100 Stunden Materialgrenze und 18 Stunden Auftauzeit sind unverändert.
+
+**Woche 1 einordnen.** Im Beispieldatensatz zeigt „Simulate → Compare → Week 1“ zwei rechtzeitige Abschlüsse bei 25 gebuchten Aufträgen (8 %). Bis zum Ende der ersten Woche sind vier Aufträge fällig. Bezogen auf diese vier sind es 50 %.
+
+**Jahreslauf.** Über 52 Wochen mit Auftragsbestand und ohne wöchentliche Wiederholung bleiben 563 Aufträge, 1.081 Lose und 7.308 Sollstarts gleich. Die Zahl der abgelaufenen Lose sinkt von 809 in V17.3 auf 526 in V17.4. 438 Lose sind übergeben und 117 offen. Die Fahrzeuge sind im Modell rund 97 % der besetzten Zeit gebunden. Zur Überprüfung im Werk fehlen insbesondere reale Transportzeiten je Teilstrecke, Beladungen, Kühlbuchungen, Anfangsbestände, Freigaben und Abholfenster. Eine Schätzung des tatsächlichen Ausschusses ist daraus nicht möglich.
+
+**Freie Plätze prüfen.** Unter „Freezer → Storage settings“ alle 120 Plätze als Anfangsbestand setzen und mit „Apply storage“ bestätigen. Es bleiben null Plätze frei. Die Balken für die geplanten Lose erfassen die tatsächlich eingelagerten Mengen dieser Lose. Für die freien Plätze zählen zusätzlich Anfangsbestand und aktuell gültige Reservierungen. Die Höchstwerte können zu unterschiedlichen Zeiten auftreten.
+
+### Materiallogistik kalibrieren
+
+1. **Plan → Load example schedule** öffnet die temporäre Kopie im Freezer. Unter **Flow settings → Cold chain and transport** zunächst beide Zusatzregeln ausgeschaltet lassen. **Simulate → Compare → Year · 52 weeks** verwendet denselben Auftragsbestand wie der Referenzlauf. Die Betriebsregeln lassen sich einzeln vergleichen.
+2. **Follow machine availability** hält Material bei einem verspäteten Folgeschritt länger im Freezer. **Staging buffer** steuert die gewünschte Vorbereitungszeit. Startwert ist null Minuten. Bei der Analyse der Kältezeiten auch auf **Frozen · Awaiting** in **Dispatch** achten.
+3. **Isolate expired rolls** zusätzlich einschalten. **Results → Outtime** zählt nun auch einzelne Abläufe in fortgesetzten Losen. Unter **Compare** die Fläche aus Teilübergaben, vollständige Abbrüche, betroffene Lose und OTIF gemeinsam lesen.
+4. Zum Nachspielen einer Teilübergabe im ursprünglichen Dreiwochenbeispiel unter **Transport leg** den Weg vom Freezer (TK) zur Auftaufläche (RT) wählen. **Travel time** auf 30 Minuten setzen. Dieser Wert dient nur der Gegenprobe. In **Results → Outtime** die Rolle **W1-A01-1-T1.2-S** öffnen. Vier Bündel des Loses fallen aus, zwei mit zusammen 1.000 m² werden übergeben. **Use route time** setzt nur diese Strecke zurück.
+
+| 52 Wochen, 563 Aufträge, 1.081 Lose               | Vollständig | Teilweise | Abgelaufen | Offen | Übergebenes Tape | OTIF-Aufträge |
+| ------------------------------------------------- | ----------: | --------: | ---------: | ----: | ---------------: | ------------: |
+| Bisherige Einstellungen                           |         438 |         0 |        526 |   117 |       703.000 m² |            49 |
+| Nur nach Anlagenzustand auslagern                 |         405 |         0 |        559 |   117 |       629.000 m² |            51 |
+| Nur abgelaufene Rollen isolieren                  |         359 |       187 |        392 |   143 |       857.500 m² |            41 |
+| Beide Regeln, kein zusätzlicher Vorlauf           |         387 |       180 |        373 |   141 |       895.500 m² |            46 |
+| Beide Regeln und 180 Minuten Vorlauf              |         382 |       183 |        369 |   147 |       882.000 m² |            36 |
+| Beide Regeln, kein Vorlauf, TK → RT in 30 Minuten |         429 |       163 |        364 |   125 |       939.000 m² |            44 |
+
+Im Lauf mit beiden Regeln bei unveränderten Fahrzeiten sind 555 Lose von mindestens einem Ablauf betroffen. 373 davon brechen vollständig ab. 303.500 m² stammen aus Teilübergaben. Die Ergebnisse sind sensitiv gegenüber den angenommenen Fahrzeiten und der Reihenfolge der Aufträge. Vor einer Übertragung auf das Werk Fahrten, Schichtgrenzen, Entnahmezeitpunkte, Genehmigung von Teilmengen und reale Abholungen abgleichen.
+
+### Versuche prüfen und wiederholen
+
+1. **Model → Materials** öffnen und für „Base resin“ den Vorlauf von zehn auf acht Tage setzen. Nach dem Speichern über **View delivery plan in Orders** direkt zu den Lieferungen dieses Materials springen. In der Standardwoche steht der erste Eingang bei „Day -8“. Über **Back to materials** zur vorherigen Suche zurückkehren. Bei einer separaten Plankopie den Hinweis zum abweichenden Werksstand beachten.
+2. **Plan → Load example schedule → Flow settings** öffnen. Unter **Cold chain and transport** die beiden Regeln aus dem [Logistikbeispiel](#materiallogistik-kalibrieren) aktivieren. Den Weg TK → RT auf 30 Minuten setzen. Unter **Results → Outtime** bei W1-A01-1 die Übergabe von 1.000 m² und 2.000 m² ausgeschlossene Planfläche einmal je Los ablesen. Ein Bündel öffnen und zu den gefilterten Treffern zurückkehren.
+3. **Use route time** setzt die Fahrzeit zurück. **Compare → Year · 52 weeks** vergleicht bei gleicher Nachfrage 563 Aufträge, ausgehend von 25 Anfangsaufträgen. Im Beispiel steigt die Freigabe mit beiden Regeln von 1.227.000 auf 1.235.500 m². Die Übergabe steigt von 703.000 auf 895.500 m². Zugleich sinkt die Zahl der vollständig und rechtzeitig erfüllten Aufträge von 49 auf 46.
+4. Im privaten Editor über **Export experiment** zwischen aktivem Plan und Vergleich wählen. Der Vergleich enthält zusätzlich das Bezugsmodell. Bei **Import experiment file** den gespeicherten Stand aufklappen. „Saved figures match“ bezieht sich auf die dokumentierten Kennzahlen zum Importzeitpunkt. Mit **Results** zurück zum bearbeitbaren Plan wechseln. Eine ältere Datei ohne Ergebnisstand erfordert vor dem Öffnen eine Bestätigung. Änderungen an einer importierten Kopie bleiben im Tab. Zum Aufbewahren erneut exportieren. Eine geänderte Vergleichsbasis über **Compare → Export experiment → Export comparison** mitspeichern.
+
+### Pausen und Ablösung vergleichen
+
+1. **Plan → Load example schedule → Compare → Compare break schedules** rechnet vier Varianten mit den gleichen 25 Aufträgen über drei Wochen. Der Plan bleibt unverändert. **Flow settings → Break strategy** übernimmt eine Strategie für die Plankopie.
+2. Unter **Results → Review crew** eine Person wählen. Bei fester Pause hat P001 in der Frühschicht von 09:00 bis 09:30 und von 11:15 bis 11:30 frei. **Show station assignments** führt zur Anlagenbesetzung.
+3. **Model → People → Breaks and relief** legt die Regeln für das Werk fest. In der Frühschicht sind Starts von 09:00 bis 10:30 und von 11:15 bis 13:00 vorgesehen. Die Schichten um 14 und 22 Uhr verwenden dieselben Abstände zum Schichtbeginn. Drei Minuten je Anlagenwechsel und fünf Minuten für die eingehende Ablösung sind einstellbare Beispielannahmen. Mit **Apply to all shifts in this model** wird die Regel dauerhaft für das Modell aktiv.
+4. Über **Phases → Staffing by phase** die Anwesenheit für einzelne Rezeptphasen festlegen. Im [Prüffall an M1](../../apps/web/src/app/lean-or-leave/site-builder/shift-calendar.test.ts) beginnt eine 20-minütige Phase um 08:50. Bei einer Pause ab 09:00 endet autonomes Mischen um 09:10 und unterbrechbare Reinigung ohne Ersatz um 09:40. Eine qualifizierte zweite Person mit späterer Pause übernimmt nach fünf Minuten und beendet die Arbeit um 09:15. Muss eine Person die gesamte Reinigung ohne Unterbrechung durchführen, liegt sie zwischen 09:30 und 09:50.
+
+Im unveränderten Dreiwochenbeispiel mit Startwert 1 nehmen alle 72 Personen je Schicht beide Pausen. Alle Varianten erfüllen 3.024 von 3.024 Pausen ohne Besetzungskonflikte.
+
+| Pausenbeginn | Personalwartezeit |      CO/C |  Freigabe | Übergeben | OTIF |
+| ------------ | ----------------: | --------: | --------: | --------: | ---: |
+| Fest         |         3.784 min | 4.369 min | 52.000 m² | 26.000 m² | 9/25 |
+| Gestaffelt   |         4.601 min | 4.339 min | 46.000 m² | 31.000 m² | 8/25 |
+| Zufällig     |         5.419 min | 4.369 min | 46.500 m² | 24.000 m² | 8/25 |
+| Adaptiv      |         3.108 min | 4.369 min | 49.000 m² | 26.000 m² | 9/25 |
+
+Die adaptive Regel spart gegenüber dem festen Beginn 676 Minuten Personalwartezeit. Bei gleichem OTIF werden im festen Fall 3.000 m² mehr freigegeben. Der kurze Horizont schneidet laufende Aufträge ab. Für Entscheidungen im Werk müssen Wege, Anwesenheit und Besetzungen mit realen Schichtprotokollen abgeglichen werden.
+
+Im Jahresvergleich mit 563 Aufträgen aus Anfangsplan und Auftragsvorrat liegen alle vier Varianten bei 52.416 von 52.416 Pausen. Die geringste Wartezeit liefert die adaptive Regel mit 59.000 Minuten. Die meisten vollständigen, pünktlichen Lieferungen erreicht die Staffelung mit 63 von 563. Bei festem Beginn sind es 53, bei zufälligem Beginn 57 und bei adaptivem Beginn 50. OTIF zählt hier alle eingeplanten Aufträge. Die freigegebene Fläche ist bei festem Beginn mit 1.217.000 m² am höchsten, die übergebene Fläche bei adaptivem Beginn mit 686.000 m².
+
+### Wartung und Nachschub an M2
+
+Für die Einzelprüfung im [Referenzwerk](../../apps/web/src/app/lean-or-leave/site-builder/equipment-study.test.ts) nur den ersten Auftrag mit seinen zwei M2-Chargen behalten. Der Wochenbeginn ist Montag 06:00 Uhr. Jede Charge benötigt 7,5 kg Additiv.
+
+1. In **Model → Equipment editor → M2 → Components & maintenance** das Rührwerk über **Schedule maintenance for Agitator** aktivieren. Das Intervall bei 500 h lassen, 499 h seit dem letzten Service und 57 min Wartung eintragen.
+2. In **Model → Plant map** den Kanban-Platz **KB2** auswählen. Vier Plätze, zwei belegte Plätze und einen Platz als Meldebestand verwenden. **Simulate Kanban replenishment** aktivieren. Je Platz 7,5 kg und als Fahrzeit 117 min eintragen. Im Prüffall fährt ein Fahrzeug ohne zusätzliche Be- und Entladezeit.
+3. Bei einer vorhandenen Plankopie den aktualisierten Modellstand übernehmen. Über **Simulate → Results → Review operations** dem Auftrag und den einzelnen Bewegungen folgen. **Compare → Maintenance and Kanban** zeigt die Summen. Ein Strich kennzeichnet eine im jeweiligen Modell inaktive Regel.
+
+| Einzelne Änderung                                  | Wirkung im Wochenplan                                                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Wartungszähler von 0 auf 499 h, Kanban aus         | Wartung um 07:00 fällig. Nach der letzten Abholung ist M2 um 13:30 frei. Der Techniker arbeitet bis 14:27.                      |
+| Zwei Plätze belegt, Meldebestand 1, Wartung aus    | Der erste Verbrauch senkt den Bestand von 15 auf 7,5 kg. Eine Fahrt bringt 22,5 kg. Nach dem zweiten Verbrauch bleiben 22,5 kg. |
+| Nur den Meldebestand von 1 auf 0 senken            | Erst der zweite Verbrauch löst die Fahrt aus. Es werden 30 kg geliefert.                                                        |
+| Mit Meldebestand 1 den Anfangsbestand auf 0 setzen | Das Eröffnungssignal löst eine Fahrt für 30 kg aus. M2 wartet 117 Minuten bis zur Ankunft.                                      |
+
+**Kombinierte Kontrolle.** Mit leerem Platz und 499 Betriebsstunden liefert „Vehicle 1“ um 07:57 Uhr. Die Wartung wird um 08:57 fällig. Die letzte Abholung erfolgt um 15:27. „Technician 1“ belegt M2 bis 16:24. Nach dem zweiten Verbrauch verbleiben 15 kg. Der Auftrag bleibt in dieser Modellrechnung mit 6.000 m² rechtzeitig erfüllt.
+
+### M2 und F2 getrennt planen
+
+1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.
+2. Unter **Schedule** die Anlage **F2** wählen. Oben steht die Sollbelegung, darunter der simulierte Verlauf. Unter **Capacity** die Wechselzeiten vergleichen und über die Anlagenzeile zurück zu den Arbeitsgängen springen. Der erste F2-Start verschiebt sich von Dienstag 10:45 auf Mittwoch 06:00. Die zweite Charge startet auf F2 um 12:34, 22 Minuten nach ihrer Sollzeit.
+3. Unter **Freezer** am Dienstag um 06:00 die Lose aufklappen. Zwei Kisten mit 500 kg insgesamt sind eingelagert, 298 Plätze sind frei. Die Outtime pausiert. Am Montag um 14:00 ist der erste Platz bereits reserviert, die erste Kiste aber noch unterwegs. Für den Engpasstest 300 Plätze als **Opening stock** eintragen und **Apply storage** drücken. Beide Lose melden fehlenden Platz. Anschließend den Anfangsbestand auf 0 zurücksetzen.
+4. Unter **Schedule** ist F2 im Versuch schon ausgewählt. **Move → Order on F2**, **Week → 3** und Mittwoch 06:00 einstellen. In der Vorschau die zwölf Vorgänge und den ersten Start prüfen, dann **Set start** wählen. Über **View → Week 2** in **Freezer** die 500 kg prüfen. Der Liefertermin bleibt in Woche 1. **Leave experiment** führt zum ursprünglichen Auftragsbuch zurück.
+
+| Ergebnis im Beispiel                                | Direkte Folge | F2 am Mittwoch | F2 am Mittwoch in Woche 3 |
+| --------------------------------------------------- | ------------: | -------------: | ------------------------: |
+| Freigegebene Fläche bis zum jeweiligen Versuchsende |      6.000 m² |       6.000 m² |                  6.000 m² |
+| Pünktlich und vollständig                           |           1/1 |            1/1 |                       0/1 |
+| Wechsel und Reinigung gesamt                        |       172 min |        172 min |                   172 min |
+| Davon F2                                            |       142 min |        142 min |                   142 min |
+| Maximal reservierte Freezer-Plätze                  |             1 |              2 |                         2 |
+| Reservierungsdauer aller Plätze                     |           2 h |    39 h 02 min |              711 h 02 min |
+| Eingelagerte Harzmenge über die Zeit                |        0 kg·h |  9.258,33 kg·h |           177.258,33 kg·h |
+
+Bei direkter Folge ist die sofortige Auslagerung im Beispiel zulässig. Die zwei Stunden Reservierung entstehen vor dem Eintreffen der Kisten. In diesem Auftrag bleiben Reihenfolge und Wechsel gleich. Die spätere Verarbeitung kostet Lagerzeit und bringt keinen Rüstvorteil. Die Werte hängen von Rezepten, Schichtregeln und Anfangsbestand im gewählten Werk ab.
 
 ### Kapazitätsbedarf im Folgejahr
 
@@ -248,7 +395,7 @@ Das 800 × 500 m große Beispielgelände enthält fünf Hallen. Der Ursprung lie
 | Maschinenrezept | M1 für Comet wählen und ein Rezept anlegen. Den Anteil von Basisharz A ändern. Dann M3 ansehen.                                                                                          | Bei M1 werden beim Anlegen 202,5 kg aus dem Grundrezept übernommen. M3 bleibt bei 405 kg. Ein eigenes Rezept gilt je Anlage, Produkt und Arbeitsgang.                                                                                      |
 | Probe           | Unter „Prozesse“ in Comet „Harz H1 mischen“ und dann „Probe“ wählen. Zuerst nur den Meldeweg wechseln. Dann die Meldezeit von 20 auf 0 min setzen.                                       | Der Kanal allein ändert nichts. Die Zeit bis zum Befund fällt mit der kürzeren Meldezeit von 70 auf 65 min. Die Probe braucht weiterhin 15 min für den Transport. Ein Effekt auf die Produktion ist damit noch nicht belegt.               |
 
-Der Anlieferplatz AN1 hat einen belegten und drei freie Plätze. Der Kanbanplatz von T1 ist im Beispiel den Fasern A zugewiesen. Ein Gebinde ist sein Meldebestand. Die Markierung löst noch keinen Transport aus. Materialplätze haben eine eigene Grundfläche. Beim Verschieben einer einzelnen Maschine bleiben sie vor Ort, ihre Zuordnung bleibt bestehen.
+Der Anlieferplatz AN1 hat einen belegten und drei freie Plätze. Der Kanbanplatz von T1 ist im Beispiel den Fasern A zugewiesen. Ein Gebinde ist sein Meldebestand. Im Wochenplan löst der Meldebestand erst nach Aktivierung der Nachschubregel eine Fahrt aus. Materialplätze haben eine eigene Grundfläche. Beim Verschieben einer einzelnen Maschine bleiben sie vor Ort, ihre Zuordnung bleibt bestehen.
 
 Die 16 Materialien der Vorlage umfassen alle Positionen der beiden Stücklisten und die fertigen Slit Tapes. Für Harz H1 und H2 sind 18 h Auftauen, 0 h zusätzliches Aufwärmen und 100 h zulässige Zeit bei Raumtemperatur eingetragen. Beide Vorbereitungszeiten lassen sich unabhängig ändern. Die Werte sind reine Modellparameter. Die Gefahrmerkmale sind im Beispiel leer. Daraus lässt sich keine Aussage zur tatsächlichen Gefährdung ableiten.
 

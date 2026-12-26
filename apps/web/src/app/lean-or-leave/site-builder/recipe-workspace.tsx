@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Copy, Plus } from "lucide-react";
 import { replaceAsset } from "./geometry";
-import { saveMaterial } from "./materials";
-import type { Asset, MachineKind, Material, Recipe, Site, Step } from "./model";
+import { saveMaterial, validMaterials } from "./materials";
+import type { Asset, MachineKind, Material, Recipe, Site } from "./model";
 import { qty } from "./packaging";
 import { Materials } from "./process";
 import {
@@ -12,6 +12,12 @@ import {
   qualifyRecipe,
   transferableRecipes,
 } from "./recipe-creation";
+import { EquipmentDialog } from "./machines-dialog";
+import {
+  emptyRecipe,
+  type RecipeDrafts,
+  type RecipeDraft,
+} from "./recipe-drafts";
 import { RecipeEditor } from "./recipe-editor";
 import { asUse, recipeUseKey } from "./recipe-groups";
 import { RecipeMaterial } from "./recipe-material";
@@ -20,17 +26,24 @@ import { scaledRecipe } from "./recipe-scaling";
 type Machine = Asset & { kind: MachineKind };
 type Context = { site: Site; machine: Machine };
 type Setup = Context & {
+  drafts: RecipeDrafts;
   finish: (result: { site: Site; recipe: Recipe }) => void;
   cancel: () => void;
 };
 
-function NewRecipe({ site, machine, finish, cancel }: Setup) {
-  const [name, rename] = useState("");
-  const [operation, choose] = useState("");
-  const [output, pick] = useState("");
-  const [minutes, setMinutes] = useState("");
-  const [inputs, setInputs] = useState<Step["inputs"]>([]);
-  const [materials, setMaterials] = useState<Material[]>([]);
+function NewRecipe({ site, machine, finish, cancel, drafts }: Setup) {
+  const form = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    form.current?.scrollIntoView({ block: "start" });
+  }, []);
+  const saved = drafts.get(machine.id);
+  const { name, operation, output, minutes, inputs, materials } =
+    saved ?? emptyRecipe;
+  const [discard, ask] = useState(false);
+  function update(patch: Partial<RecipeDraft>) {
+    drafts.update(machine.id, patch);
+    warn("");
+  }
   const [error, warn] = useState("");
   const operations = availableOperations(site, machine);
   const existing = operations.find(
@@ -41,8 +54,9 @@ function NewRecipe({ site, machine, finish, cancel }: Setup) {
     materials: [...(site.materials ?? []), ...materials],
   };
   function stage(m: Material) {
-    if (!draft.materials.some((a) => a.id === m.id))
-      setMaterials([...materials, m]);
+    return draft.materials.some((a) => a.id === m.id)
+      ? materials
+      : [...materials, m];
   }
   function submit() {
     try {
@@ -55,44 +69,54 @@ function NewRecipe({ site, machine, finish, cancel }: Setup) {
         const used = materials.filter(
           (m) => m.id === output || inputs.some((i) => i.materialId === m.id),
         );
-        finish(
-          createRecipe(used.reduce(saveMaterial, site), machine, {
-            name,
-            outputId: output,
-            inputs,
-            minutes: Number(minutes.trim().replace(",", ".")),
-          }),
-        );
+        const result = createRecipe(used.reduce(saveMaterial, site), machine, {
+          name,
+          outputId: output,
+          inputs,
+          minutes: Number(minutes.trim().replace(",", ".")),
+        });
+        if (!validMaterials(result.site)) {
+          return warn(
+            "The material catalog changed. Check for duplicate names and reselect any renamed or missing materials.",
+          );
+        }
+        finish(result);
       }
     } catch (e) {
       warn(e instanceof Error ? e.message : "Check the recipe values.");
     }
   }
   return (
-    <div className="sbr-create">
+    <div className="sbr-create" ref={form}>
       <h3>New recipe · {machine.name}</h3>
+      <p className="sbr-uses">
+        Draft in this tab only. Create the recipe to add it and its new
+        materials to the plant.
+      </p>
       <label className="sbi-field">
         Recipe name
         <span className="sbi-control">
           <input
             value={name}
-            onChange={(e) => rename(e.currentTarget.value)}
+            onChange={(e) => update({ name: e.currentTarget.value })}
             maxLength={100}
             placeholder="e.g. Resin H5"
           />
         </span>
       </label>
-      {!!operations.length && (
+      {(operations.length > 0 || !!operation) && (
         <label className="sbi-field">
           Production route
           <select
             value={operation}
-            onChange={(e) => {
-              choose(e.currentTarget.value);
-              warn("");
-            }}
+            onChange={(e) => update({ operation: e.currentTarget.value })}
           >
             <option value="">New product and operation</option>
+            {operation && !existing && (
+              <option value={operation} disabled>
+                Operation unavailable
+              </option>
+            )}
             {operations.map((row) => {
               const key = recipeUseKey(asUse(row));
               return (
@@ -106,6 +130,12 @@ function NewRecipe({ site, machine, finish, cancel }: Setup) {
       )}
       {operation ? (
         <p>
+          {(inputs.length > 0 || output || minutes) && (
+            <b>
+              Only the selected operation will be used. Switch back to “New
+              product and operation” to keep your custom inputs.{" "}
+            </b>
+          )}
           This creates an editable copy of the operation’s base recipe and
           approves {machine.name} for this operation. Existing delivery
           permissions stay unchanged.
@@ -117,11 +147,11 @@ function NewRecipe({ site, machine, finish, cancel }: Setup) {
             same name to find it there and connect the rest of the route.
           </p>
           <RecipeMaterial
+            staged
             site={draft}
             output={output}
             choose={(m) => {
-              stage(m);
-              pick(m.id);
+              update({ materials: stage(m), output: m.id });
             }}
           />
           <label className="sbi-field">
@@ -130,7 +160,7 @@ function NewRecipe({ site, machine, finish, cancel }: Setup) {
               <input
                 aria-label="Production time"
                 value={minutes}
-                onChange={(e) => setMinutes(e.currentTarget.value)}
+                onChange={(e) => update({ minutes: e.currentTarget.value })}
                 inputMode="decimal"
                 placeholder="Minutes per run"
               />
@@ -155,23 +185,39 @@ function NewRecipe({ site, machine, finish, cancel }: Setup) {
                 materials={draft.materials}
                 note={false}
                 add={false}
-                update={(s) => setInputs(s.inputs)}
+                update={(s) => update({ inputs: s.inputs })}
               />
             </div>
           )}
           <RecipeMaterial
+            staged
             site={draft}
             choose={(m) => {
-              stage(m);
-              setInputs([...inputs, inputFromMaterial(m)]);
+              update({
+                materials: stage(m),
+                inputs: [...inputs, inputFromMaterial(m)],
+              });
             }}
           />
         </>
       )}
       {error && <span role="alert">{error}</span>}
-      <div className="sbr-actions">
-        <button type="button" onClick={cancel}>
-          Cancel
+      {discard && (
+        <EquipmentDialog
+          title="Discard this recipe?"
+          action="Discard draft"
+          cancel={() => ask(false)}
+          apply={cancel}
+        >
+          <p>
+            The unfinished recipe on {machine.name} and its new materials will
+            be lost.
+          </p>
+        </EquipmentDialog>
+      )}
+      <div className="sbr-actions sbr-draft-actions">
+        <button type="button" onClick={() => (saved ? ask(true) : cancel())}>
+          {saved ? "Discard" : "Cancel"}
         </button>
         <button type="button" className="sbma-primary" onClick={submit}>
           Create recipe
@@ -258,15 +304,24 @@ function Qualify({ site, machine, finish, cancel }: Setup) {
 }
 
 export function RecipeWorkspace({
+  drafts,
   site,
   machine,
   onChange,
   initialRecipe,
 }: Context & {
+  drafts: RecipeDrafts;
   onChange: (s: Site) => void;
   initialRecipe?: string;
 }) {
-  const [mode, setMode] = useState<"new" | "qualify">();
+  const pending = drafts.get(machine.id);
+  const [mode, setMode] = useState<"new" | "qualify" | undefined>(
+    pending && !initialRecipe ? "new" : undefined,
+  );
+  function close() {
+    if (mode === "new") drafts.update(machine.id);
+    setMode(undefined);
+  }
   const [selected, select] = useState(initialRecipe);
   if (mode) {
     const Editor = mode === "new" ? NewRecipe : Qualify;
@@ -274,10 +329,11 @@ export function RecipeWorkspace({
       <Editor
         site={site}
         machine={machine}
-        cancel={() => setMode(undefined)}
+        drafts={drafts}
+        cancel={close}
         finish={({ site, recipe }) => {
           select(recipeUseKey(recipe));
-          setMode(undefined);
+          close();
           onChange(site);
         }}
       />
@@ -292,7 +348,7 @@ export function RecipeWorkspace({
           onClick={() => setMode("new")}
         >
           <Plus size={16} />
-          New recipe
+          {pending ? "Resume draft" : "New recipe"}
         </button>
         {transferableRecipes(site, machine).length > 0 && (
           <button
