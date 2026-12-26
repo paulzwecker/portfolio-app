@@ -48,6 +48,8 @@ import { ExperimentFiles } from "./experiment-files";
 import { launchSeries, type RunResult, type LiveRun } from "./monte-carlo-run";
 import { PrecisionSetup, Convergence, WorkerChoice } from "./convergence-panel";
 import { Tradeoffs } from "./monte-carlo-tradeoffs";
+import { TrialAnalysis } from "./sensitivity-panel";
+import { reveal } from "./trial-replay";
 import "./monte-carlo.css";
 import "./experiment.css";
 
@@ -567,6 +569,14 @@ function Report({
     selected,
   } = series;
   const select = (index: number) => remember({ ...series, selected: index });
+  const analysis = useRef<HTMLDetailsElement>(null);
+  const inspector = useRef<HTMLDetailsElement>(null);
+  const onMetric = (next: MetricKey) =>
+    remember({
+      ...series,
+      metric: next,
+      target: startingTarget(output.rows[selected], next),
+    });
   const { inputs } = form;
   return (
     <>
@@ -574,6 +584,12 @@ function Report({
         <b>
           {form.name} · {form.trials} trials per setting · Seed {form.seed}
         </b>
+        <button className="mc-light" onClick={() => reveal(analysis)}>
+          View sensitivity
+        </button>
+        <button className="mc-light" onClick={() => reveal(inspector)}>
+          Replay a run
+        </button>
         <button className="mc-light" onClick={edit}>
           <SlidersHorizontal size={15} /> Edit settings
         </button>
@@ -623,18 +639,16 @@ function Report({
         identical={output.identical[selected]}
         metric={metric}
         target={target}
-        onMetric={(next) =>
-          remember({
-            ...series,
-            metric: next,
-            target: startingTarget(output.rows[selected], next),
-          })
-        }
+        onMetric={onMetric}
         onTarget={(value) => remember({ ...series, target: value })}
       >
         <Screening {...{ output, form, metric, target, selected, select }} />
         <GoalResults goals={form.goals} rows={output.rows[selected]} />
       </MonteCarloResults>
+      <TrialAnalysis
+        {...{ series, workers, analysis, inspector, onMetric }}
+        onSelect={select}
+      />
       <Tradeoffs {...{ output, form, metric, selected }} />
     </>
   );

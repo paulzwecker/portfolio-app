@@ -17,6 +17,14 @@ export type MonteCarloInputs = {
   processDraws: boolean;
 };
 
+// A sensitivity replay replaces one complete stream, including every
+// occurrence of that source in every week of the period.
+export type Resample = {
+  seed: number;
+  source: keyof MonteCarloInputs | "event";
+  key?: string;
+};
+
 export const defaultMonteCarloInputs: MonteCarloInputs = {
   receiptDelayHours: 24,
   labPercent: 25,
@@ -52,15 +60,23 @@ export function trialSeed(baseSeed: number, index: number) {
 
 // One draw per source for the full horizon. Named streams keep *other*
 // draws fixed when a user changes or disables any one assumption.
-export function sampleDraw(seed: number, inputs: MonteCarloInputs) {
-  if (!within(seed, 1, MAX_PROCESS_SEED) || !validMonteCarloInputs(inputs))
+export function sampleDraw(
+  seed: number,
+  inputs: MonteCarloInputs,
+  change?: Resample,
+) {
+  if (
+    !within(seed, 1, MAX_PROCESS_SEED) ||
+    !validMonteCarloInputs(inputs) ||
+    (change && !within(change.seed, 1, MAX_PROCESS_SEED))
+  )
     throw Error("Check the Monte Carlo seed and uncertainty ranges.");
   const unit = (id: string, draw: number) => percentile(seed, id, draw) / 100;
   // Difference of two independent uniform draws is triangular about zero.
   const symmetric = (id: string, range: number) =>
     Math.round(range * (unit(id, 0) - unit(id, 1))) || 0;
   // The smaller of two uniform draws has a triangular density peaking at zero.
-  return {
+  const draw = {
     receiptDelayHours: Math.round(
       inputs.receiptDelayHours *
         Math.min(unit("receipt", 0), unit("receipt", 1)),
@@ -68,6 +84,10 @@ export function sampleDraw(seed: number, inputs: MonteCarloInputs) {
     labPercent: symmetric("lab", inputs.labPercent),
     changeoverPercent: symmetric("changeover", inputs.changeoverPercent),
   };
+  if (change && change.source !== "event" && change.source !== "processDraws") {
+    draw[change.source] = sampleDraw(change.seed, inputs)[change.source];
+  }
+  return draw;
 }
 
 function processKey(orderId: string, binding: ProcessBinding) {
@@ -223,10 +243,12 @@ export function sampleStudy(
   seed: number,
   inputs: MonteCarloInputs,
   offsets?: ReadonlyMap<string, number>,
+  change?: Resample,
 ): WeekStudy {
   const { receiptDelayHours, labPercent, changeoverPercent } = sampleDraw(
     seed,
     inputs,
+    change,
   );
   const { site, options, plan } = study;
   const sampled = labPercent ? labTimes(site, labPercent) : site;
@@ -250,6 +272,12 @@ export function sampleStudy(
         ),
       }),
     },
-    plan: inputs.processDraws ? sampleProcesses(plan, seed, offsets) : plan,
+    plan: inputs.processDraws
+      ? sampleProcesses(
+          plan,
+          change?.source === "processDraws" ? change.seed : seed,
+          offsets,
+        )
+      : plan,
   };
 }

@@ -1,4 +1,5 @@
 import { bindDraws } from "./event-draws";
+import { createDrawLog, type DrawLog } from "./trial-draws";
 import {
   decisions,
   experimentRows,
@@ -14,6 +15,7 @@ import {
   sampleStudy,
   sampleProcesses,
   type MonteCarloInputs,
+  type Resample,
 } from "./monte-carlo-inputs";
 import {
   scheduleRules,
@@ -31,6 +33,17 @@ export type GapTest = {
 };
 
 export type TrialMetrics = ReturnType<typeof trialMetrics>;
+export type { Resample };
+export type ReplaySide = {
+  study: WeekStudy;
+  plans: WeekPlan[];
+  run: WeekResult;
+  metrics: TrialMetrics;
+  orderIds: ReadonlyMap<string, string>;
+  usesOrderIds: boolean;
+  draws: DrawLog;
+};
+export type Replay = { a: ReplaySide; b: ReplaySide };
 export type TrialPair = {
   seed: number;
   draw: ReturnType<typeof sampleDraw>;
@@ -92,8 +105,12 @@ export function freezerPeak(study: WeekStudy, run: WeekResult) {
   return peak;
 }
 
-function trialMetrics(study: WeekStudy, plans: WeekPlan[], side: string) {
-  const run = simulatePeriod(study.site, plans, study.options);
+function trialMetrics(
+  study: WeekStudy,
+  plans: WeekPlan[],
+  side: string,
+  run: WeekResult,
+) {
   if (run.issues.length) throw Error(side + " · " + run.issues[0]);
   const issue = run.kanban?.locations.find((row) => row.issue);
   if (issue) throw Error(side + " · " + issue.placeId + " · " + issue.issue);
@@ -162,27 +179,46 @@ function preparePlan(
   const nominal = oversizedPlans(plans)
     ? plans
     : scheduleRules(study.site, plans, study.options).plans;
-  return (inputs: MonteCarloInputs, seed: number) => {
+  return (
+    inputs: MonteCarloInputs,
+    seed: number,
+    change?: Resample,
+    log?: ReturnType<typeof createDrawLog>,
+  ) => {
     const sampled = sampleStudy(
       { ...study, plan: nominal[0] },
       seed,
       inputs,
       offsets,
+      change,
     );
+    const processSeed = change?.source === "processDraws" ? change.seed : seed;
     const actual = inputs.processDraws
       ? nominal.map((plan, i) =>
-          i === 0 ? sampled.plan : sampleProcesses(plan, seed, offsets),
+          i === 0 ? sampled.plan : sampleProcesses(plan, processSeed, offsets),
         )
       : nominal;
     if (enabled) {
       sampled.site = { ...sampled.site };
-      bindDraws(sampled.site, seed, values, orderIds);
+      bindDraws(sampled.site, seed, values, orderIds, {
+        redraw: change?.source === "event" ? change : undefined,
+        record: log?.record,
+      });
     }
-    return trialMetrics(sampled, actual, side);
+    const run = simulatePeriod(sampled.site, actual, sampled.options);
+    const metrics = trialMetrics(sampled, actual, side, run);
+    return {
+      study: sampled,
+      plans: actual,
+      run,
+      metrics,
+      orderIds,
+      usesOrderIds: enabled,
+    };
   };
 }
 
-export function prepareTrialSet(
+function compilePlans(
   input: HorizonInput,
   period: PlanningHorizon,
   gaps: readonly (Setting | undefined)[],
@@ -212,11 +248,7 @@ export function prepareTrialSet(
   });
   const simulateBaseline = control;
   if (!simulateBaseline) throw Error("Choose a setting to test.");
-  return (
-    inputs: MonteCarloInputs,
-    seed: number,
-    onSettingComplete?: (completed: number) => void,
-  ): TrialPair[] => {
+  function check(inputs: MonteCarloInputs) {
     if (
       individual &&
       (inputs.receiptDelayHours ||
@@ -224,14 +256,96 @@ export function prepareTrialSet(
         inputs.changeoverPercent)
     )
       throw Error("Choose individual distributions or run-wide examples.");
+  }
+  return { simulateBaseline, alternatives, check };
+}
+
+export function prepareTrialSet(
+  input: HorizonInput,
+  period: PlanningHorizon,
+  gaps: readonly (Setting | undefined)[],
+  choices: Choices = {},
+) {
+  const { simulateBaseline, alternatives, check } = compilePlans(
+    input,
+    period,
+    gaps,
+    choices,
+  );
+  return (
+    inputs: MonteCarloInputs,
+    seed: number,
+    onSettingComplete?: (completed: number) => void,
+  ): TrialPair[] => {
+    check(inputs);
     const draw = sampleDraw(seed, inputs);
-    const a = simulateBaseline(inputs, seed);
+    const a = simulateBaseline(inputs, seed).metrics;
     return alternatives.map((simulate, index) => {
-      const b = simulate ? simulate(inputs, seed) : a;
+      const b = simulate ? simulate(inputs, seed).metrics : a;
       onSettingComplete?.(index + 1);
       return { seed, draw, a, b };
     });
   };
+}
+
+// Keep the plan and all other streams paired. Reuse the archived original
+// measurements on the caller's side. No baseline is simulated here.
+export function prepareResample(
+  input: HorizonInput,
+  period: PlanningHorizon,
+  setting: Setting | undefined,
+  choices: Choices,
+) {
+  const { simulateBaseline, alternatives, check } = compilePlans(
+    input,
+    period,
+    [setting],
+    choices,
+  );
+  const variant = alternatives[0] ?? simulateBaseline;
+  return (inputs: MonteCarloInputs, seed: number, change: Resample) => {
+    check(inputs);
+    return variant(inputs, seed, change).metrics;
+  };
+}
+
+// Normal Monte Carlo runs retain only KPI pairs. Recreate just this seed
+// through the same plan compiler before releasing any event history to the UI.
+export function replayPair(
+  input: HorizonInput,
+  period: PlanningHorizon,
+  setting: Setting | undefined,
+  choices: Choices,
+  inputs: MonteCarloInputs,
+  pair: TrialPair,
+): Replay {
+  const { simulateBaseline, alternatives, check } = compilePlans(
+    input,
+    period,
+    [setting],
+    choices,
+  );
+  check(inputs);
+  const { seed } = pair;
+  function replay(simulate: typeof simulateBaseline): ReplaySide {
+    const log = createDrawLog();
+    return { ...simulate(inputs, seed, undefined, log), draws: log.finish() };
+  }
+  const a = replay(simulateBaseline);
+  const b = alternatives[0] ? replay(alternatives[0]) : a;
+  const same = <T extends object>(actual: T, expected: T) =>
+    (Object.keys(actual) as (keyof T)[]).every(
+      (k) => actual[k] === expected[k],
+    );
+  if (
+    !same(sampleDraw(seed, inputs), pair.draw) ||
+    !same(a.metrics, pair.a) ||
+    !same(b.metrics, pair.b)
+  )
+    throw Error(
+      "The replay does not match the recorded trial. Run the experiment again.",
+    );
+  return { a, b };
 }
 
 export function runTrialSet(

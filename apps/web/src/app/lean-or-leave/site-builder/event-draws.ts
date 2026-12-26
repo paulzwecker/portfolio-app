@@ -16,13 +16,17 @@ import { weeklyOrderId } from "./week-model";
 
 // The MC worker supplies a distinct site snapshot per run. Runtime state never
 // enters the model, planning calendar, project history or exported study.
+type DrawOptions = {
+  redraw?: { key?: string; seed: number };
+  record?: (key: string, event: string, value: number) => void;
+};
 const runs = new WeakMap<
   Site,
   {
     seed: number;
     values: Record<string, Distribution>;
     orderIds?: ReadonlyMap<string, string>;
-  }
+  } & DrawOptions
 >();
 
 export function bindDraws(
@@ -30,8 +34,13 @@ export function bindDraws(
   seed: number,
   values: Record<string, Distribution>,
   orderIds?: ReadonlyMap<string, string>,
+  options?: DrawOptions,
 ) {
-  runs.set(site, { seed, values, orderIds });
+  runs.set(site, { seed, values, orderIds, ...options });
+}
+
+function eventSeed(run: DrawOptions & { seed: number }, key: string) {
+  return run.redraw?.key === key ? run.redraw.seed : run.seed;
 }
 
 // The calendar and purchasing share operation IDs. Match shifted backlog
@@ -47,7 +56,13 @@ export function eventDraw(site: Site, key: string, event: string) {
   const run = runs.get(site);
   const distribution = run?.values[key];
   if (!run || !distribution) return;
-  return drawDistribution(distribution, run.seed, JSON.stringify([key, event]));
+  const value = drawDistribution(
+    distribution,
+    eventSeed(run, key),
+    JSON.stringify([key, event]),
+  );
+  run.record?.(key, event, value);
+  return value;
 }
 
 // Keep the process seed, retry counters and connected decision paths intact.
@@ -170,7 +185,7 @@ export function shiftAttendance(site: Site, team: Person[]) {
         .map((person, i) => ({
           person,
           value: percentile(
-            run.seed,
+            eventSeed(run, key),
             JSON.stringify([key, index, "roster"]),
             i,
           ),

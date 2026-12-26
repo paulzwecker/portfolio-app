@@ -23,15 +23,13 @@
   align-items: end;
   gap: 10px 14px;
 }
-.mc-criteria label,
-.mc-inspect label {
+.mc-criteria label {
   display: grid;
   gap: 4px;
   font-weight: 600;
   min-width: 0;
 }
-.mc-results .mc-criteria :is(input, select),
-.mc-results .mc-inspect select {
+.mc-results .mc-criteria :is(input, select) {
   width: 100%;
   min-width: 0;
   min-height: 40px;
@@ -225,35 +223,6 @@
   text-align: left;
   padding-left: 0;
 }
-.mc-results details.mc-inspect {
-  margin: 0;
-}
-.mc-inspect summary {
-  color: var(--action);
-}
-.mc-inspect label {
-  margin-block: 12px;
-  max-width: 340px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.mc-results .mc-inspect select {
-  flex: 1;
-}
-.mc-inspect dl {
-  margin: 0;
-  display: grid;
-  gap: 8px 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
-}
-.mc-inspect dt {
-  color: var(--muted);
-}
-.mc-inspect dd {
-  margin: 2px 0;
-  font-weight: 600;
-}
 @container mc-results (max-width: 720px) {
   .mc-breakdown {
     grid-template-columns: minmax(0, 1fr);
@@ -289,10 +258,6 @@
   .mc-results .mc-distribution :is(th, td) {
     padding-inline-start: 4px;
   }
-  .mc-results .mc-inspect label {
-    display: grid;
-    gap: 4px;
-  }
 }
 .mc-results .mc-curve p b {
   color: var(--action);
@@ -301,8 +266,7 @@
   .mc-rate > .mc-variant:first-child {
     grid-column: 1 / -1;
   }
-  .mc-results .mc-criteria :is(input, select),
-  .mc-results .mc-inspect select {
+  .mc-results .mc-criteria :is(input, select) {
     min-height: 44px;
     font-size: 16px;
   }
@@ -312,18 +276,6 @@
   display: grid;
   min-width: 0;
   gap: 20px;
-}
-.mc-results .mc-inspect input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--rule);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 16px;
 }
 .mc-results .mc-hist {
   min-width: 0;

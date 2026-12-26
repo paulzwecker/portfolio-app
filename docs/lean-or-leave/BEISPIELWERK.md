@@ -205,6 +205,15 @@ Wie wirkt sich eine zusätzliche Person auf die Liefertreue aus, wenn die Verfü
 5. Für einen neuen Versuch bei Bedarf **Stop early** aktivieren. Dann ist **Trials per setting** die Obergrenze. **Finish & keep results** beendet den Versuch mit den vollständigen Durchläufen. **Stop** verwirft den laufenden Rechenauftrag. Ein Dateiimport öffnet die Eingaben zur Neuberechnung. Die direkt fortsetzbare Serie lebt im geöffneten Tab.
 6. Unter **Statistic** zwischen Trefferquote, Mittelwert und mittlerer Änderung gegenüber der Basis wechseln. Das schattierte Band zeigt die Unsicherheit der Schätzung. Das Histogramm zeigt dagegen, wie stark einzelne Wochen voneinander abweichen. Die Box reicht von P25 bis P75, die äußeren Markierungen reichen bis P5 und P95. **Explore trade-offs** zeigt zwei Kennzahlen derselben Durchläufe gemeinsam.
 
+### Eine schlechte Woche untersuchen
+
+1. Den [Versuch mit vier Varianten](#reichen-die-bisherigen-durchläufe) mit Startwert 42 und mindestens 40 Durchläufen je Variante ausführen. Für einen kurzen Probelauf reichen 40. Für stabilere Schätzungen die Serie verlängern.
+2. **View sensitivity** öffnen. Unter **Decision setting** eine zusätzliche Person je Schicht und zwei Fahrzeuge wählen. Die Kennzahl **OTIF · all orders** einstellen, Lieferverzug und Ausfall in der Frühschicht auswählen. **Trials per source** auf 40 setzen und **Run sensitivity** starten. Die 80 zusätzlichen Simulationen verändern die bisherige Versuchsreihe nicht.
+3. Der Gesamteffekt schätzt, wie stark die jeweilige Quelle zur Streuung beiträgt. Die RMS-Änderung zeigt die Größenordnung in Prozentpunkten. Den Einfluss auf die Wartezeit des Personals oder die Freezer-Belegung im selben Bericht prüfen. Ein Wechsel der Kennzahl benötigt keine neuen Ziehungen.
+4. Über **Replay run** bei einer Quelle den ursprünglichen Lauf mit der größten beobachteten Änderung öffnen. Die daneben angegebene Änderung stammt aus der zusätzlichen Ziehung. Für den schlechtesten Lauf der ursprünglichen Serie **Replay a run → Worst outcome** wählen. Über **Find by seed** lässt sich auch ein Startwert aus dem exportierten CSV eingeben.
+5. In **Sampled inputs** die tatsächlich ausgewerteten Verteilungen, ihre Herkunft und die Prozessergebnisse prüfen. In der Zeitleiste das betroffene Los auswählen. Zur längsten Wartezeit springen oder ein Ereignis auf der Karte ansehen. **Variant** und **Baseline** vergleichen denselben Auftrag zur selben Modellzeit. Die längste Wartezeit allein belegt noch keine Ursache für die Verspätung.
+6. Mit **Close replay** zum Bericht zurückkehren. Die Wiedergabe ändert weder die Versuchsdaten noch den Wochenplan. Nach erneutem Öffnen einer Versuchsdatei die Simulation zuerst wieder ausführen.
+
 ### Herkunft und Laborergebnisse prüfen
 
 1. Im Prozesseditor **Sample release and retest** einfügen und **Laboratory test** öffnen. Über **Categorical** die drei Ausgänge **Passed**, **Failed** und **Inconclusive** auf 90, 8 und 2 Prozent setzen. Als Quelle **Assumption** mit der Notiz „Schulungsbeispiel“ speichern. Die Werte im Baustein ändern sich mit.
