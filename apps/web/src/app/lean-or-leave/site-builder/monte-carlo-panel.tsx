@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useMemo, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Download,
@@ -6,12 +6,12 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
-import type { HorizonRequest } from "./horizon";
-import { defaultMonteCarloInputs } from "./monte-carlo-inputs";
+import { comparisonOrders, type HorizonRequest } from "./horizon";
 import {
-  gapLabels,
-  initialForm,
-  parseForm,
+  defaultMonteCarloInputs,
+  validMonteCarloInputs,
+} from "./monte-carlo-inputs";
+import {
   trialCsv,
   type MonteForm,
   type MonteMessage,
@@ -27,7 +27,25 @@ import {
   type MetricKey,
 } from "./monte-carlo-stats";
 import { MAX_PROCESS_SEED } from "./week-model";
+import { GoalEditor, GoalResults } from "./experiment-goals";
+import { Decisions, VariableFields } from "./experiment-fields";
+import type { Variable } from "./distribution-catalog";
+import {
+  experimentRows,
+  labelFor,
+  settingLabel,
+  isOption,
+} from "./experiment-design";
+import {
+  checkExperiment,
+  createExperiment,
+  detailed,
+  fixedRanges,
+  hasRanges,
+} from "./experiment-file";
+import { ExperimentFiles } from "./experiment-files";
 import "./monte-carlo.css";
+import "./experiment.css";
 
 export type Series = {
   request: MonteRequest;
@@ -71,40 +89,59 @@ const rangeFields = [
 function Assumptions({
   form,
   update,
+  locked,
 }: {
+  locked: boolean;
   form: MonteForm;
   update: (patch: Partial<MonteForm>) => void;
 }) {
   const { inputs } = form;
+  const invalidSeed =
+    !/^\d+$/.test(form.seed) ||
+    Number(form.seed) < 1 ||
+    Number(form.seed) > MAX_PROCESS_SEED;
+  // Drafts survive navigation. Reveal invalid, previously hidden values on return.
+  const [expanded, expand] = useState(
+    invalidSeed || !validMonteCarloInputs(inputs),
+  );
   return (
-    <details className="mc-ranges">
+    <details
+      className="mc-ranges"
+      open={expanded}
+      onToggle={(e) => expand(e.currentTarget.open)}
+    >
       <summary>Uncertainty &amp; seed</summary>
       <p>
-        Each trial draws one value per source for the whole period. Small
-        deviations are more likely. Use zero to hold a source fixed.
+        {locked
+          ? "Individual distributions are in use. The three run-wide examples are off to avoid counting the same source twice."
+          : "Example ranges apply once to the whole period. Set a range to zero to hold the source fixed."}
       </p>
       <div className="mc-fields">
-        {rangeFields.map(([key, label, unit, max]) => (
-          <label key={key}>
-            {label} · {key === "receiptDelayHours" ? "max." : "±"} {unit}
-            <input
-              aria-label={label}
-              type="number"
-              min={0}
-              max={max}
-              step={1}
-              value={Number.isFinite(inputs[key]) ? inputs[key] : ""}
-              onChange={(e) =>
-                update({ inputs: { ...inputs, [key]: e.target.valueAsNumber } })
-              }
-            />
-          </label>
-        ))}
+        {!locked &&
+          rangeFields.map(([key, label, unit, max]) => (
+            <label key={key}>
+              {label} · {key === "receiptDelayHours" ? "max." : "±"} {unit}
+              <input
+                aria-label={label}
+                type="number"
+                min={0}
+                max={max}
+                step={1}
+                value={Number.isFinite(inputs[key]) ? inputs[key] : ""}
+                onChange={(e) =>
+                  update({
+                    inputs: { ...inputs, [key]: e.target.valueAsNumber },
+                  })
+                }
+              />
+            </label>
+          ))}
         <label>
           Starting seed
           <input
             type="number"
             min={1}
+            aria-invalid={invalidSeed}
             max={MAX_PROCESS_SEED}
             value={form.seed}
             onChange={(e) => update({ seed: e.target.value })}
@@ -119,23 +156,44 @@ function Assumptions({
             update({ inputs: { ...inputs, processDraws: e.target.checked } })
           }
         />{" "}
-        Sample linked process times and outcomes
+        Resample built-in process ranges and outcomes
       </label>
       <p>
-        Triangular ranges peak at zero. Delay applies to scheduled receipts,
-        capped at 8,760 h total. Lab and setup changes scale the model’s times.
-        Linked checks use their own distributions. Matching checks share the
-        baseline’s random draws while sampling is on. Use the same seed and plan
-        to repeat the series.
+        {!locked && (
+          <>
+            Example ranges peak at zero. Delay applies to scheduled receipts,
+            capped at 8,760 h total. Lab and setup changes scale the model’s
+            times.{" "}
+          </>
+        )}
+        Matching process checks share the baseline’s draws. This switch controls
+        built-in ranges and outcomes only. Individual activity distributions
+        follow the choices above.
       </p>
       <button
         className="mc-link"
         onClick={() =>
-          update({ seed: initialForm(1).seed, inputs: defaultMonteCarloInputs })
+          update({
+            seed: "42",
+            inputs: locked
+              ? { ...defaultMonteCarloInputs, ...fixedRanges }
+              : defaultMonteCarloInputs,
+          })
         }
       >
-        <RotateCcw size={14} /> Restore example ranges and seed
+        <RotateCcw size={14} />{" "}
+        {locked
+          ? "Reset seed and process draws"
+          : "Restore example ranges and seed"}
       </button>
+      {!locked && hasRanges(form) && (
+        <button
+          className="mc-link"
+          onClick={() => update({ inputs: { ...inputs, ...fixedRanges } })}
+        >
+          Turn off example ranges
+        </button>
+      )}
     </details>
   );
 }
@@ -147,110 +205,83 @@ function Setup({
   update,
   start,
   back,
+  openSource,
 }: MonteRequest & {
   update: (patch: Partial<MonteForm>) => void;
   start: () => void;
   back?: () => void;
+  openSource?: (v: Variable) => void;
 }) {
-  const { values, lever, unit, trials, inputs } = form;
-  const rules = input.variant.plan.rules;
-  const existing = lever !== "current" ? rules?.[lever] : undefined;
-  let issue: string | undefined;
+  const { inputs } = form;
+  const rows = useMemo(() => experimentRows(input), [input]);
+  const locked = detailed(rows, form);
+  let issue: string | undefined,
+    combinations = 0,
+    sampled = false;
   try {
-    parseForm(form);
+    const { gaps, draws } = checkExperiment(form, rows);
+    combinations = gaps.length;
+    sampled = !!(Object.keys(draws.a).length || Object.keys(draws.b).length);
   } catch (e) {
     issue = (e as Error).message;
   }
   const varying =
-    inputs.labPercent ||
-    inputs.changeoverPercent ||
-    inputs.receiptDelayHours ||
+    sampled ||
+    hasRanges(form) ||
     (inputs.processDraws &&
-      [input.baseline, input.variant].some((v) =>
-        v.plan.orders.some((o) => o.process),
-      ));
+      (input.baseline.plan.orders.some((o) => o.process) ||
+        comparisonOrders(input).orders.some((o) => o.process)));
+  const axes = [form, ...form.extra];
   return (
     <div className="mc-setup">
       <div className="mc-intro">
-        <strong>How often will the plan meet its target?</strong>
-        <p>
-          Run the same orders under changing conditions. Each alternative faces
-          the same draws as the baseline.
-        </p>
+        <strong>Experiment builder</strong>
+        <span>
+          {period.weeks} {period.weeks === 1 ? "week" : "weeks"} ·{" "}
+          {input.baseline.plan.orders.length} initial orders · Seed {form.seed}
+        </span>
       </div>
-      <div className="mc-main">
+      <div className="ex-names">
         <label>
-          What to test
-          <select
-            value={lever}
-            onChange={(e) =>
-              update({ lever: e.target.value as MonteForm["lever"] })
-            }
-          >
-            <option value="current">Current plan vs baseline</option>
-            {Object.entries(gapLabels).map(([key, title]) => (
-              <option key={key} value={key}>
-                {title}
-                {key !== "cadence" ? " gap" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        {lever !== "current" && (
-          <>
-            <label>
-              Values to test
-              <input
-                type="text"
-                maxLength={70}
-                value={values}
-                onChange={(e) => update({ values: e.target.value })}
-              />
-            </label>
-            <label>
-              Unit
-              <select
-                value={unit}
-                onChange={(e) =>
-                  update({ unit: e.target.value as MonteForm["unit"] })
-                }
-              >
-                <option value="days">Days</option>
-                <option value="hours">Hours</option>
-              </select>
-            </label>
-          </>
-        )}
-        <label>
-          Trials per setting
+          Experiment name
           <input
-            type="number"
-            min={2}
-            max={1000}
-            value={trials}
-            onChange={(e) => update({ trials: e.target.value })}
+            value={form.name}
+            maxLength={90}
+            onChange={(e) => update({ name: e.target.value })}
+          />
+        </label>
+        <label>
+          Description
+          <input
+            value={form.description}
+            maxLength={1000}
+            placeholder="What are you testing?"
+            onChange={(e) => update({ description: e.target.value })}
           />
         </label>
       </div>
-      {lever !== "current" && (
+      <Decisions form={form} update={update} />
+      {axes.some((a) => a.lever !== "current" && !isOption(a.lever)) && (
         <p>
-          Enter up to six comma-separated values.{" "}
-          {existing
-            ? "Current setting · " +
-              existing.value +
-              " " +
-              (existing.value === 1
-                ? existing.unit.slice(0, -1)
-                : existing.unit) +
-              "."
-            : "Testing an interval enables planned starts even at zero. Other gaps start at zero."}{" "}
-          {lever === "cadence"
-            ? "Spacing applies between orders on each machine."
-            : "Each day adds 24 h after planned release. A planning week starts on Monday. Product overrides still take priority."}{" "}
-          Manual starts stay fixed.
+          Days are 24 h after planned release. A planning week starts on Monday.
+          Zero enables planned starts. Manual bookings and product rules still
+          take priority.
         </p>
       )}
-      <Assumptions {...{ form, update }} />
+      {axes.some((a) => a.lever === "campaign") && (
+        <p>
+          This changes the default campaign size. Machine-specific campaigns
+          keep their own values.
+        </p>
+      )}
+      <VariableFields
+        rows={rows}
+        form={form}
+        update={update}
+        openSource={openSource}
+      />
+      <GoalEditor goals={form.goals} update={(goals) => update({ goals })} />
+      <Assumptions {...{ form, update, locked }} />
       {issue ? (
         <p role="alert">{issue}</p>
       ) : !varying ? (
@@ -270,7 +301,13 @@ function Setup({
         )}
         <span>
           {period.weeks > 12 ? "Long horizons can take several minutes. " : ""}
-          Runs in this tab. The saved plan stays unchanged.
+          {combinations > 0 && (
+            <>
+              {combinations} {combinations === 1 ? "setting" : "settings"} ×{" "}
+              {form.trials} trials ·{" "}
+            </>
+          )}
+          Matched draws. The saved plan stays unchanged.
         </span>
       </div>
     </div>
@@ -294,21 +331,21 @@ function Screening({
 }) {
   if (form.lever === "current") return null;
   const cutoff = parseTarget(metric, target);
-  const title = gapLabels[form.lever];
+  const title = form.extra.length
+    ? "Decision combinations"
+    : labelFor(form.lever);
   return (
-    <div className="mc-screen" role="group" aria-label="Planning intervals">
+    <div className="mc-screen" role="group" aria-label="Decision settings">
       <b>{title}</b>
       <div>
         {output.rows.map((rows, i) => {
           const gap = output.gaps[i]!;
           const { b } = summarizeTrials(rows, metric, cutoff);
-          const label =
-            gap.hours / (form.unit === "days" ? 24 : 1) +
-            (form.unit === "days" ? " d" : " h");
+          const label = settingLabel(gap, form);
           return (
             <button
               aria-pressed={i === selected}
-              key={gap.hours}
+              key={label}
               onClick={() => select(i)}
             >
               <strong>{label}</strong>
@@ -356,15 +393,11 @@ function Screening({
                       maximumFractionDigits: 2,
                     }) + (key === "otif" ? "%" : "");
               }
-              const hours = output.gaps[index]?.hours;
+              const choice = output.gaps[index];
               return (
                 <tr key={index} aria-current={index === selected || undefined}>
                   <th scope="row">
-                    {hours === undefined
-                      ? "Baseline"
-                      : form.unit === "days"
-                        ? hours / 24 + " d"
-                        : hours + " h"}
+                    {choice ? settingLabel(choice, form) : "Baseline"}
                   </th>
                   <td>{median("otif")}</td>
                   <td>{median("area")}</td>
@@ -406,7 +439,7 @@ function Report({
     <>
       <div className="mc-buttons">
         <b>
-          {form.trials} trials per setting · Seed {form.seed}
+          {form.name} · {form.trials} trials per setting · Seed {form.seed}
         </b>
         <button className="mc-light" onClick={edit}>
           <SlidersHorizontal size={15} /> Edit settings
@@ -416,9 +449,21 @@ function Report({
         </button>
       </div>
       <p>
-        Extra delay 0–{inputs.receiptDelayHours} h · Lab ±{inputs.labPercent}% ·
-        Changeovers ±{inputs.changeoverPercent}% · Process draws{" "}
-        {inputs.processDraws ? "on" : "off"}
+        {hasRanges(form) ? (
+          <>
+            Example delay 0–{inputs.receiptDelayHours} h · Lab ±
+            {inputs.labPercent}% · Changeovers ±{inputs.changeoverPercent}%
+          </>
+        ) : (
+          <>
+            Model inputs ·{" "}
+            {Object.values(form.choices).filter((v) => v !== "fixed").length}{" "}
+            overrides ·{" "}
+            {Object.values(form.choices).filter((v) => v === "fixed").length}{" "}
+            held fixed
+          </>
+        )}{" "}
+        · Built-in process draws {inputs.processDraws ? "on" : "off"}
       </p>
       <MonteCarloResults
         rows={output.rows[selected]}
@@ -435,6 +480,7 @@ function Report({
         onTarget={(value) => remember({ ...series, target: value })}
       >
         <Screening {...{ output, form, metric, target, selected, select }} />
+        <GoalResults goals={form.goals} rows={output.rows[selected]} />
       </MonteCarloResults>
     </>
   );
@@ -442,16 +488,44 @@ function Report({
 
 type Job = { request: MonteRequest; completed: number; remaining?: number };
 
+export type ExperimentView = {
+  series?: Series;
+  draft?: MonteForm;
+  pending?: MonteForm;
+};
 export function MonteCarlo({
   input,
   period,
-  saved,
-  remember,
-}: HorizonRequest & { saved?: Series; remember: (series: Series) => void }) {
-  const [form, setForm] = useState(
-    () => saved?.request.form ?? initialForm(period.weeks),
+  view,
+  keep,
+  openSource,
+  load,
+}: HorizonRequest & {
+  view: ExperimentView;
+  keep: (value: ExperimentView) => void;
+  openSource?: (v: Variable) => void;
+  load: (req: MonteRequest) => void;
+}) {
+  const saved = view.series;
+  const initial = useMemo(
+    () => createExperiment(input, period.weeks),
+    [input, period.weeks],
   );
-  const [editing, edit] = useState(false);
+  const raw =
+    view.draft ??
+    (saved && !sameModel(saved.request, { input, period })
+      ? view.pending
+      : undefined) ??
+    saved?.request.form ??
+    initial;
+  const form =
+    hasRanges(raw) && !hasRanges(initial)
+      ? { ...raw, inputs: { ...raw.inputs, ...fixedRanges } }
+      : raw;
+  const editing = !!view.draft;
+  function remember(series: Series) {
+    keep({ series });
+  }
   const [error, warn] = useState("");
   const [job, progress] = useState<Job>();
   const worker = useRef<Worker | null>(null);
@@ -496,10 +570,11 @@ export function MonteCarlo({
             request,
             output: data.result,
             selected: 0,
-            metric: "otif",
-            target: startingTarget(data.result.rows[0], "otif"),
+            metric: form.goals[0]?.metric ?? "otif",
+            target:
+              form.goals[0]?.target ??
+              startingTarget(data.result.rows[0], "otif"),
           });
-          edit(false);
         } else {
           const { completed } = data;
           const remaining = Math.ceil(
@@ -517,14 +592,12 @@ export function MonteCarlo({
   }
   return (
     <section className="mc-panel" aria-label="Monte Carlo">
-      <div className="mc-notice">
-        <b>Exploratory</b> Example uncertainty ranges · No calibration against
-        plant records
-      </div>
+      {!running && <ExperimentFiles request={request} load={load} />}
       {running ? (
         <div className="mc-running">
           <div role="status">
-            Trial {running.completed + 1} of {form.trials}
+            {form.name} · Trial {running.completed + 1} of {form.trials} ·{" "}
+            {Math.floor((running.completed / Number(form.trials)) * 100)}%
             {running.remaining !== undefined && running.completed >= 2
               ? " · About " + running.remaining + " s left"
               : ""}
@@ -545,7 +618,21 @@ export function MonteCarlo({
           </button>
         </div>
       ) : previous && !editing ? (
-        <Report series={previous} remember={remember} edit={() => edit(true)} />
+        <>
+          {view.pending &&
+            JSON.stringify(view.pending) !==
+              JSON.stringify(previous.request.form) && (
+              <p role="status">
+                Showing the last completed run. Edit settings to resume your
+                draft.
+              </p>
+            )}
+          <Report
+            series={previous}
+            remember={(series) => keep({ series, pending: view.pending })}
+            edit={() => keep({ series: saved, draft: view.pending ?? form })}
+          />
+        </>
       ) : (
         <>
           {saved && !previous && (
@@ -557,17 +644,17 @@ export function MonteCarlo({
           {error && <p role="alert">{error}</p>}
           <Setup
             {...request}
+            openSource={openSource}
             update={(patch) => {
               warn("");
-              setForm((old) => ({ ...old, ...patch }));
+              keep({ series: saved, draft: { ...form, ...patch } });
             }}
             start={start}
             back={
               previous
                 ? () => {
-                    setForm(previous.request.form);
+                    keep({ series: previous, pending: form });
                     warn("");
-                    edit(false);
                   }
                 : undefined
             }

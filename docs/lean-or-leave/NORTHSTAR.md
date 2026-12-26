@@ -30,6 +30,8 @@ Die langfristige Planung zeigt je Anlage gebuchte und verfügbare Stunden. Im Wo
 
 Die Simulation führt die geplanten Arbeitsgänge mit den Regeln des gewählten Modellstands aus. Einzelversuch, Woche und Jahr sollen bei gleichen Randbedingungen denselben Ablauf erklären. Fixierte Pläne und gespeicherte Versuche behalten ihren Modellstand. Varianten machen geänderte Annahmen und Vereinfachungen sichtbar.
 
+Jede unsichere Eingabe gehört zum betroffenen Arbeitsschritt, zur Schicht oder zur Planungsregel. Verteilung, Herkunft und Einheit reisen mit diesem Wert. Im [Experiment Builder](BEISPIELWERK.md#personal-und-lieferverzug-gemeinsam-prüfen) entscheidet die Planerin getrennt, was sie verändern kann und welche äußeren Einflüsse streuen. Der Versuch bewahrt Annahmen und Vergleichsbasis gemeinsam. Eine Schätzung bleibt erkennbar, auch nach tausend Wiederholungen.
+
 Das Lager disponiert Fahrzeuge und qualifizierte Personen gemeinsam für Warenannahme, Einlagerung, Bereitstellung, Abholung und Versand. Der nächste Einsatz beginnt am letzten Standort. Eine Leerfahrt entsteht aus dem Weg zum nächsten Auftrag oder einer ausdrücklich geplanten Rückkehr. Bei einer Pause entscheidet die laufende Tätigkeit, ob die Anlage weiterproduziert, jemand übernimmt oder Arbeit warten muss.
 
 Ein gemeinsames **Dashboard** führt die geplante Anlagenbelegung, simulierte Produktion, CO/C, Wartezeiten, Bestände, Gutmenge und Liefertreue zusammen. Von einer Terminabweichung führt der Weg zum Auftrag, zum Los und zum auslösenden Ereignis. Werkskarte, Prozessdiagramm und Dashboard lesen dieselben Ereignisse des gewählten Laufs. Aufgeklappte Gruppen legen einzelne Schritte und Signale frei. Die Darstellung der Ergebnisse im Wertstrom erproben wir mit den Nutzern.

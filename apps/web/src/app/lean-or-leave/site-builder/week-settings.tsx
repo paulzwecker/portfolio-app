@@ -1,3 +1,5 @@
+import { DistributionEditor } from "./distribution-editor";
+import { planVariable, type PlanField } from "./plan-distributions";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import {
   ArrowRight,
@@ -35,7 +37,26 @@ type Props = {
   site: Site;
 };
 
-export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
+export function WeekSettings({
+  options: o,
+  onChange,
+  site,
+  onCompare,
+  initialSetting,
+}: Props & { initialSetting?: string }) {
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!initialSetting) return;
+    const field = panel.current?.querySelector<HTMLInputElement>(
+      initialSetting === "slitterStops"
+        ? 'input[aria-label="Stops per master roll"]'
+        : 'input[aria-label="Inbound delay"]',
+    );
+    const section = field?.closest("details");
+    if (section) section.open = true;
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [initialSetting]);
   const { routes, sales } = useMemo(() => weekRoutes(site), [site]);
   const first = routes[0]?.upper;
   const freezer = first?.freezer ?? sales[0]?.upper.freezer;
@@ -60,7 +81,7 @@ export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
     );
   }
   return (
-    <aside className="wsetting" aria-label="Experiment settings">
+    <aside ref={panel} className="wsetting" aria-label="Experiment settings">
       <h3>
         <SlidersHorizontal size={17} />
         Experiment settings
@@ -324,6 +345,11 @@ function VehicleSettings({
         value={o.receiptDelayHours ?? 0}
         save={(receiptDelayHours) => set({ receiptDelayHours })}
       />
+      <PlanDistribution
+        field="receiptDelayHours"
+        options={o}
+        onChange={onChange}
+      />
       <p>
         Delays purchased materials after their planned receipt. Only shortages
         need a delivery. Opening stock is available immediately.
@@ -480,7 +506,8 @@ function BufferSettings({ options: o, onChange }: Omit<Props, "site">) {
         value={o.slitterStops ?? 0}
         save={(slitterStops) => set({ slitterStops })}
       />
-      {o.slitterStops ? (
+      <PlanDistribution field="slitterStops" options={o} onChange={onChange} />
+      {o.slitterStops || o.uncertainty?.slitterStops ? (
         <>
           <Field
             label="Defect cut duration"
@@ -643,5 +670,28 @@ function StopSettings({ site, options: o, onChange }: Props) {
         </p>
       )}
     </>
+  );
+}
+
+function PlanDistribution({
+  field,
+  options,
+  onChange,
+}: Omit<Props, "site"> & { field: PlanField }) {
+  const { label, value, domain, nominal, unit } = planVariable(field, options);
+  return (
+    <DistributionEditor
+      {...{ label, value, domain, nominal, unit }}
+      compact
+      onChange={(d) => {
+        const uncertainty = { ...options.uncertainty };
+        if (d) uncertainty[field] = d;
+        else delete uncertainty[field];
+        const next = { ...options };
+        if (Object.keys(uncertainty).length) next.uncertainty = uncertainty;
+        else delete next.uncertainty;
+        onChange(next);
+      }}
+    />
   );
 }

@@ -13,6 +13,7 @@
 }
 .sbs-row {
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 .sbs-result {
   background: var(--soft);
@@ -44,7 +45,7 @@
 }
 .sbs-fork {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 8px;
 }
 .sbs-fork > div {
@@ -67,6 +68,19 @@
   color: var(--signal);
 }
 .sbs-fork .sbs-value {
+  width: auto;
+  flex: 1;
+}
+.sbs-fork .sbs-row {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.sbs-fork .sbs-value input {
+  min-width: 0;
+  width: 0;
+}
+.sbs-fork select {
+  min-width: 0;
   width: 100%;
 }
 .sbs-join {

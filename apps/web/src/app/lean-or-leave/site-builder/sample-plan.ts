@@ -1,3 +1,4 @@
+import { setDistribution } from "./distribution-keys";
 import {
   initialResinSystem,
   matrixSystems,
@@ -161,7 +162,17 @@ export function resolvedSample(site: Site, step: Step): SamplePlan | undefined {
     measurement === undefined
   )
     return;
-  return { ...sample, people, sampling, measurement };
+  const resolved = { ...sample, people, sampling, measurement };
+  if (plan?.uncertainty)
+    for (const key of ["sampling", "measurement"] as const) {
+      if (sample[key] === undefined && plan.uncertainty[key])
+        resolved.uncertainty = setDistribution(
+          resolved.uncertainty,
+          key,
+          plan.uncertainty[key],
+        );
+    }
+  return resolved;
 }
 
 // Keep the stored workflow editable and valid even while a material is tested
@@ -185,7 +196,11 @@ export function validStoredSample(site: Site, step: Step): boolean {
 
 export function applyMaterialDefaults(sample: SampleWorkflow): SampleWorkflow {
   const next = { ...sample };
-  for (const key of inspectionKeys) delete next[key];
+  for (const key of inspectionKeys) {
+    delete next[key];
+    if (next.uncertainty?.[key])
+      next.uncertainty = setDistribution(next.uncertainty, key);
+  }
   return next;
 }
 
@@ -196,7 +211,8 @@ export function inheritMatching(
 ) {
   const next = { ...sample };
   for (const key of inspectionKeys)
-    if (next[key] === inspection[key]) delete next[key];
+    if (next[key] === inspection[key] && !sample.uncertainty?.[key])
+      delete next[key];
   return next;
 }
 

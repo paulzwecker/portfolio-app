@@ -1,0 +1,130 @@
+import { drawDistribution, type Distribution } from "./distribution";
+import {
+  inspectionKey,
+  sampleKey,
+  speedKey,
+  staffKey,
+} from "./distribution-keys";
+import type { Person, Recipe, SamplePlan, Shift, Site, Step } from "./model";
+import { timedRecipe } from "./recipe-scaling";
+import { sampleLimits, sampleMaterial } from "./sample-plan";
+import { shiftMinutes } from "./shift-policy";
+
+// The MC worker supplies a distinct site snapshot per run. Runtime state never
+// enters the model, planning calendar, project history or exported study.
+const runs = new WeakMap<
+  Site,
+  { seed: number; values: Record<string, Distribution> }
+>();
+
+export function bindDraws(
+  site: Site,
+  seed: number,
+  values: Record<string, Distribution>,
+) {
+  runs.set(site, { seed, values });
+}
+
+// Use physical event identities rather than a stream cursor. Checking a setup
+// twice or dispatching another lot first must not change this lot's draw.
+export function eventDraw(site: Site, key: string, event: string) {
+  const run = runs.get(site);
+  const distribution = run?.values[key];
+  if (!run || !distribution) return;
+  return drawDistribution(distribution, run.seed, JSON.stringify([key, event]));
+}
+
+export function runningRecipe(
+  site: Site,
+  assetId: string,
+  recipe: Recipe,
+  operation: string,
+) {
+  if (!recipe.speedMPerMinute || !runs.has(site)) return recipe;
+  const speed = eventDraw(
+    site,
+    speedKey(assetId, recipe.productId, recipe.stepId),
+    operation,
+  );
+  return speed === undefined
+    ? recipe
+    : timedRecipe({ ...recipe, speedMPerMinute: Math.max(0.01, speed) });
+}
+
+export function inspectionMinutes(
+  site: Site,
+  materialId: string,
+  field: "sampling" | "measurement",
+  event: string,
+  nominal: number,
+) {
+  const draw = eventDraw(site, inspectionKey(materialId, field), event);
+  return draw === undefined ? nominal : Math.max(1, Math.round(draw));
+}
+
+export function sampleAt(
+  site: Site,
+  productId: string,
+  step: Step,
+  plan: SamplePlan | undefined,
+  event: string,
+) {
+  if (!plan || !runs.has(site)) return { sample: plan, delay: 0 };
+  const sample = { ...plan };
+  const material = sampleMaterial(site, step);
+  const draw = (field: string) =>
+    eventDraw(site, sampleKey(productId, step.id, field), event);
+  for (const field of [
+    "sampling",
+    "transport",
+    "notification",
+    "scheduling",
+    "measurement",
+    "feedback",
+  ] as const) {
+    // An explicit workflow value has precedence over a material default.
+    if (
+      (field === "sampling" || field === "measurement") &&
+      step.sample?.[field] === undefined &&
+      material?.inspection
+    ) {
+      sample[field] = inspectionMinutes(
+        site,
+        material.id,
+        field,
+        event,
+        plan[field],
+      );
+    } else {
+      const value = draw(field);
+      if (value !== undefined)
+        sample[field] = Math.max(sampleLimits[field][0], Math.round(value));
+    }
+  }
+  const delay = Math.round(draw("failure") ?? 0);
+  sample.transport += delay;
+  return { sample, delay };
+}
+
+// Use one roster for every assignment, break and rework reservation within
+// a shift. A missing operator cannot be offered to another machine later.
+export function shiftAttendance(site: Site, team: Person[]) {
+  const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
+  const values = runs.get(site)?.values;
+  if (!values || !shifts.some((s) => values[staffKey(s)])) return;
+  const teams = shifts.map((s) => team.filter((p) => p.shift === s));
+  const roster = new Map<number, Person[]>();
+  return (at: number) => {
+    const index = Math.floor(at / shiftMinutes);
+    const cached = roster.get(index);
+    if (cached) return cached;
+    const shift = index % 3;
+    const key = staffKey(shifts[shift]);
+    // The exported study codes personal IDs, preserving roster order.
+    const available = teams[shift].filter(
+      (_, position) => !eventDraw(site, key, JSON.stringify([index, position])),
+    );
+    roster.set(index, available);
+    return available;
+  };
+}

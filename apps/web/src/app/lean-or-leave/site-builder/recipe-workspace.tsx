@@ -280,6 +280,13 @@ function Qualify({ site, machine, finish, cancel }: Setup) {
               ? `Set speed to ${qty(copy.speedMPerMinute)} m/min using the source recipe’s share of rated speed.`
               : "Production minutes scale with rated speed."}{" "}
             Roll sizes, materials and handling times stay unchanged.
+            {recipe.uncertainty?.speed && (
+              <>
+                {" "}
+                Speed stays fixed until you set a distribution on {machine.name}
+                .
+              </>
+            )}
           </p>
         )}
       </div>

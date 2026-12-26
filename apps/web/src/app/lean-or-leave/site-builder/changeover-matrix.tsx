@@ -10,11 +10,17 @@ import {
 } from "./changeovers";
 import { Field } from "./fields";
 import type { Asset, Site } from "./model";
+import { cellField, setDistribution } from "./distribution-keys";
+import { SourceDistribution } from "./source-distribution";
+import type { Variable } from "./distribution-catalog";
 
 export type MatrixProps = {
+  initialCell?: Variable["cell"];
   asset: Asset;
   site: Site;
-  onChange: (patch: Pick<Asset, "changeovers" | "changeEvents">) => void;
+  onChange: (
+    patch: Pick<Asset, "changeovers" | "changeEvents" | "uncertainty">,
+  ) => void;
 };
 
 const views = {
@@ -102,9 +108,14 @@ function MinuteInput({
   );
 }
 
-export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
-  const [view, chooseView] = useState<View>("setup");
-  const [crew, chooseCrew] = useState<number>();
+export function MatrixEditor({
+  asset,
+  site,
+  onChange,
+  initialCell,
+}: MatrixProps) {
+  const [view, chooseView] = useState<View>(initialCell?.activity ?? "setup");
+  const [crew, chooseCrew] = useState(initialCell?.people);
   const [added, add] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const people = crew ?? asset.crew;
@@ -122,8 +133,10 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
         a.localeCompare(b, "en", { numeric: true }),
       );
   // Bound the editable grid even for a sparse, imported matrix with many axes.
-  const [rowPage, setRowPage] = useState(0);
-  const [columnPage, setColumnPage] = useState(0);
+  const offset = (key?: string) =>
+    key ? Math.max(0, Math.floor(keys.indexOf(key) / 12) * 12) : 0;
+  const [rowPage, setRowPage] = useState(() => offset(initialCell?.from));
+  const [columnPage, setColumnPage] = useState(() => offset(initialCell?.to));
   function block(offset: number) {
     return keys.slice(
       offset < keys.length ? offset : 0,
@@ -154,13 +167,23 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
         if (
           value !== undefined &&
           readCell(asset, activity, direction) === undefined
-        )
+        ) {
           next = { ...next, ...writeCell(next, activity, direction, value) };
+          const profile =
+            asset.uncertainty?.[cellField(activity, from, to, asset.crew)];
+          if (profile)
+            next.uncertainty = setDistribution(
+              next.uncertainty,
+              cellField(activity, from, to, people),
+              profile,
+            );
+        }
       }
     if (next !== asset)
       onChange({
         changeovers: next.changeovers,
         changeEvents: next.changeEvents,
+        uncertainty: next.uncertainty,
       });
   };
   const timeFor = (from: string, to: string, n: number) =>
@@ -269,36 +292,61 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
               {rows.map((from) => (
                 <tr key={from}>
                   <th scope="row">{name(from)}</th>
-                  {columns.map((to) => (
-                    <td key={to} data-same={from === to}>
-                      {applies(view, from === to) ? (
-                        <MinuteInput
-                          key={JSON.stringify([view, people])}
-                          label={
-                            views[view] +
-                            " · " +
-                            name(from) +
-                            " to " +
-                            name(to) +
-                            " in minutes"
-                          }
-                          value={timeFor(from, to, people)}
-                          save={(value) =>
-                            onChange(
-                              writeCell(
-                                asset,
-                                activity,
-                                { from, to, people },
-                                value,
-                              ),
-                            )
-                          }
-                        />
-                      ) : (
-                        <span aria-label="not applicable">·</span>
-                      )}
-                    </td>
-                  ))}
+                  {columns.map((to) => {
+                    const minutes = timeFor(from, to, people);
+                    return (
+                      <td key={to} data-same={from === to}>
+                        {applies(view, from === to) ? (
+                          <div className="sbx-time">
+                            <MinuteInput
+                              key={JSON.stringify([view, people])}
+                              label={
+                                views[view] +
+                                " · " +
+                                name(from) +
+                                " to " +
+                                name(to) +
+                                " in minutes"
+                              }
+                              value={minutes}
+                              save={(value) =>
+                                onChange(
+                                  writeCell(
+                                    asset,
+                                    activity,
+                                    { from, to, people },
+                                    value,
+                                  ),
+                                )
+                              }
+                            />
+                            {minutes !== undefined && (
+                              <SourceDistribution
+                                label={
+                                  views[view] +
+                                  " · " +
+                                  name(from) +
+                                  " to " +
+                                  name(to) +
+                                  " · " +
+                                  people +
+                                  " people"
+                                }
+                                field={cellField(activity, from, to, people)}
+                                nominal={minutes}
+                                settings={asset.uncertainty}
+                                save={(uncertainty) =>
+                                  onChange({ uncertainty })
+                                }
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          <span aria-label="not applicable">·</span>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -308,7 +356,7 @@ export function MatrixEditor({ asset, site, onChange }: MatrixProps) {
       {keys.length > 0 && (
         <p>
           Minutes per change · Empty cells (–) still need values. Use 0 for no
-          time.{" "}
+          time. Select the curve beside a time to set its distribution.{" "}
           {!event && "These minutes are in addition to the recipe phases."}
         </p>
       )}

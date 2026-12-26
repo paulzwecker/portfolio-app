@@ -119,6 +119,12 @@ test("cancel a series, reject a bad seed and restart on a changed shift", async 
   await button(page, "Single run").click();
   await button(page, "C · Plant 24/7").click();
   await button(page, "Monte Carlo").click();
+  // Returning from another view retains the draft, including a bad seed.
+  const seed = panel.getByLabel("Starting seed");
+  await expect(seed).toBeVisible();
+  await expect(seed).toHaveValue("0");
+  await expect(button(page, "Run Monte Carlo")).toBeDisabled();
+  await seed.fill("42");
   await panel.getByLabel("Trials per setting").fill("2");
   await button(page, "Run Monte Carlo").click();
   await expect(panel).toContainText("2 matched pairs", { timeout: 45000 });

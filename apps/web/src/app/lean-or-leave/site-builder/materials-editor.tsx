@@ -16,6 +16,8 @@ import {
   mixerOutputs,
 } from "./materials-resin";
 import { useEffect, useRef, useState } from "react";
+import type { Variable } from "./distribution-catalog";
+import { SourceDistribution } from "./source-distribution";
 import {
   Check,
   ChevronRight,
@@ -80,6 +82,9 @@ export function MaterialDialog({
     .filter((s) => s.outputMaterialId === initial.id && s.sample);
   const incoming = v6 && mixerInputIds(site).has(initial.id);
   const preset = initial.inspection ?? exampleInspection(linked[0]);
+  const [uncertainty, setUncertainty] = useState(preset.uncertainty);
+  const [sampling, setSampling] = useState(String(preset.sampling));
+  const [measurement, setMeasurement] = useState(String(preset.measurement));
   const [type, setType] = useState(() => materialType(site, initial));
   const [trigger, setTrigger] = useState(() =>
     inspectionTrigger(site, initial),
@@ -164,6 +169,7 @@ export function MaterialDialog({
         people: number("people"),
         sampling: number("sampling"),
         measurement: number("measurement"),
+        ...(uncertainty && { uncertainty }),
       };
       if (!validInspection(inspection))
         return fail(
@@ -419,30 +425,54 @@ export function MaterialDialog({
                         defaultValue={preset.people}
                       />
                     </label>
-                    <label>
-                      Sampling (min)
-                      <input
-                        name="sampling"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={sampleLimits.sampling[1]}
-                        required
-                        defaultValue={preset.sampling}
+                    <div className="sbm-time">
+                      <label>
+                        Sampling (min)
+                        <input
+                          name="sampling"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={sampleLimits.sampling[1]}
+                          required
+                          value={sampling}
+                          onChange={(event) => setSampling(event.target.value)}
+                        />
+                      </label>
+                      <SourceDistribution
+                        label="Sample collection"
+                        nominal={Number(sampling) || preset.sampling}
+                        field="sampling"
+                        sourceField="inspection-sampling"
+                        settings={uncertainty}
+                        save={setUncertainty}
                       />
-                    </label>
-                    <label>
-                      Lab test (min)
-                      <input
-                        name="measurement"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={sampleLimits.measurement[1]}
-                        required
-                        defaultValue={preset.measurement}
+                    </div>
+                    <div className="sbm-time">
+                      <label>
+                        Lab test (min)
+                        <input
+                          name="measurement"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={sampleLimits.measurement[1]}
+                          required
+                          value={measurement}
+                          onChange={(event) =>
+                            setMeasurement(event.target.value)
+                          }
+                        />
+                      </label>
+                      <SourceDistribution
+                        label="Lab measurement"
+                        nominal={Number(measurement) || preset.measurement}
+                        field="measurement"
+                        sourceField="inspection-measurement"
+                        settings={uncertainty}
+                        save={setUncertainty}
                       />
-                    </label>
+                    </div>
                   </div>
                   <div className="sbm-sizes">
                     <label>
@@ -704,12 +734,14 @@ export function MaterialDialog({
 }
 
 export function MaterialsEditor({
+  target,
   site,
   openOrders,
   onChange,
 }: {
   site: Site;
   openOrders: (materialId?: string) => void;
+  target?: Variable;
   onChange: (site: Site) => void;
 }) {
   const controls = usePortfolioTable(
@@ -718,6 +750,11 @@ export function MaterialsEditor({
     "",
   );
   const [selected, select] = useState<Material>();
+  const [lastTarget, rememberTarget] = useState<Variable>();
+  if (target?.materialId && target !== lastTarget) {
+    rememberTarget(target);
+    select(site.materials?.find((m) => m.id === target.materialId));
+  }
   const [savedId, remember] = useState<string>();
   const deliveryLink = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);

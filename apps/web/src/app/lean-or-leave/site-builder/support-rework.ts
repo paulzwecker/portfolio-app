@@ -2,6 +2,7 @@ import type { Asset, Material, Person, Site, Step } from "./model";
 import type { SupportSettings } from "./support";
 import type { SupportSummary } from "./support-runtime";
 import { activeProductionSample } from "./sample-plan";
+import { sampleAt, inspectionMinutes } from "./event-draws";
 import { shiftMinutes as SHIFT } from "./shift-policy";
 import { staffing } from "./staffing";
 import type { WeekCalendar } from "./week-calendar";
@@ -9,7 +10,12 @@ import type { WeekLot } from "./week-model";
 
 const shifts = ["Früh", "Spät", "Nacht"] as const;
 const DAY = SHIFT * 3;
-type Request = { machine: Asset; material: Material; step: Step };
+type Request = {
+  machine: Asset;
+  material: Material;
+  step: Step;
+  productId: string;
+};
 type Slot = { start: number; end: number; crew: string[] };
 type Rework = SupportSettings["rework"];
 
@@ -34,7 +40,7 @@ export function reworkPaths(site: Site, source: Rework["source"]) {
       if (!material) continue;
       for (const machine of site.assets) {
         if (machine.kind === "rewinder" && step.rework.includes(machine.id))
-          paths.push({ machine, material, step });
+          paths.push({ machine, material, step, productId: product.id });
       }
     }
   return paths;
@@ -104,17 +110,28 @@ export class ReworkSchedule {
         p.skills.some((id) => rewind.has(id)) &&
         p.skills.some((id) => !rewind.has(id)),
     );
+    let planShortage = false;
     for (let i = 0; i * SHIFT < end; i++) {
       const start = i * SHIFT;
       if (!options.production24 && calendar.weekend(start)) continue;
       const shift = shifts[i % 3];
+      const onDuty = calendar.rosterAt(start);
+      const present = onDuty === workers ? undefined : new Set(onDuty);
       const stations = [...machines.values()].filter(
         (m) => (i + 3 - config.firstShift) % 3 < shiftCounts.get(m.id)!,
       );
       const ids = new Set<string>();
       if (stations.length) {
-        const { assigned } = staffing(stations, workers, shift);
+        const { assigned } = staffing(stations, onDuty, shift);
+        // A missing qualification in the saved plan is a setup error.
+        // A missed assignment caused by a sampled absence is a real outcome.
+        const nominal =
+          onDuty === workers
+            ? assigned
+            : staffing(stations, workers, shift).assigned;
         for (const station of stations) {
+          if (nominal.get(station.id)!.length !== station.crew)
+            planShortage = true;
           const crew = assigned.get(station.id)!.map((person) => person.id);
           if (crew.length !== station.crew) {
             totals.reworkMissing++;
@@ -154,7 +171,10 @@ export class ReworkSchedule {
         this.reserved.set(i, ids);
       }
       totals.freePersonHours +=
-        (cross.filter((p) => p.shift === shift && !ids.has(p.id)).length *
+        (cross.filter(
+          (p) =>
+            p.shift === shift && (!present || present.has(p)) && !ids.has(p.id),
+        ).length *
           personMinutes) /
         60;
     }
@@ -166,7 +186,7 @@ export class ReworkSchedule {
       return;
     }
     if (!this.jobs.length) return;
-    if (totals.reworkMissing)
+    if (planShortage)
       calendar.result.issues.push(
         "Scheduled rewinding shifts lack qualified staff.",
       );
@@ -196,7 +216,7 @@ export class ReworkSchedule {
   }
 
   private request(job: Request, index: number) {
-    const { machine, material, step } = job;
+    const { machine, material, step, productId } = job;
     const { calendar: cal, config, totals } = this;
     const frozen =
       Math.floor((index * config.frozen) / 100) >
@@ -204,7 +224,14 @@ export class ReworkSchedule {
     const stock = frozen
       ? this.stock!
       : (this.site.assets.find((a) => a.kind === "room") ?? this.stock!);
-    const sample = activeProductionSample(this.site, step);
+    const sampleId = "NA." + index;
+    const { sample, delay } = sampleAt(
+      this.site,
+      productId,
+      step,
+      activeProductionSample(this.site, step),
+      sampleId,
+    );
     const lab = this.site.assets.find(
       (a) => a.kind === "lab" && (!sample?.labId || sample.labId === a.id),
     );
@@ -216,8 +243,8 @@ export class ReworkSchedule {
       return;
     }
     const lot: WeekLot = {
-      id: "NA." + index,
-      orderId: "NA." + index,
+      id: sampleId,
+      orderId: sampleId,
       routeId: "",
       product: material.name,
       kg: 0,
@@ -264,7 +291,9 @@ export class ReworkSchedule {
           lot,
           machine.id,
           "sample",
-          "Rework · Sample to " + lab.name,
+          "Rework · Sample to " +
+            lab.name +
+            (delay ? " · Failed dispatch +" + delay + " min" : ""),
           cal.now,
           cal.now + sample.transport,
           { from: machine.id, to: lab.id },
@@ -288,8 +317,15 @@ export class ReworkSchedule {
           lab,
           Math.min(cal.options.labSlots, lab.capacity),
           sample?.measurement ??
-            material.inspection?.measurement ??
-            cal.options.labMinutes,
+            (material.inspection
+              ? inspectionMinutes(
+                  this.site,
+                  material.id,
+                  "measurement",
+                  sampleId,
+                  material.inspection.measurement,
+                )
+              : cal.options.labMinutes),
           "Inspect rework · " + material.name,
           () => cal.at(cal.now + (sample?.feedback ?? 0), store),
         ),
@@ -300,7 +336,20 @@ export class ReworkSchedule {
       if (ready > cal.now)
         cal.log(lot, machine.id, "wait", "Rework · Thaw", cal.now, ready);
       cal.at(ready, () => {
-        const duration = config.processing + collectionTime(this.site, job);
+        const duration =
+          config.processing +
+          (!test
+            ? 0
+            : (sample?.sampling ??
+              (material.inspection
+                ? inspectionMinutes(
+                    this.site,
+                    material.id,
+                    "sampling",
+                    sampleId,
+                    material.inspection.sampling,
+                  )
+                : 0)));
         // The setup and sample must fit into one booked shift, no automatic overtime.
         const window = this.windows
           .get(machine.id)

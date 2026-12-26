@@ -138,6 +138,16 @@ Die Bedienung und Berechnung der Versuchsreihen kommen vor dem Abgleich mit Schi
 - [Eingaben](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-inputs.test.ts) und [Terminierung](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-engine.test.ts) trennen Planzeiten, Ausführung und Kundennachfrage. Für das Beispiel sind die Streuungen frei gewählte Annahmen.
 - [Bedienung](../../apps/web/e2e/plant-monte-carlo.spec.ts) und [Auswertung](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-stats.test.ts) verbinden Zielerreichung, Verteilungen, paarweise Differenzen, Einzelläufe und CSV-Export. Ein Wechsel der Kennzahl oder des Ziels braucht keine Neuberechnung.
 
+### V18.3 · Verteilungen am Fachwert
+
+Im [Editor](../../apps/web/src/app/lean-or-leave/site-builder/distribution-editor.tsx) neben dem jeweiligen Wert stehen geeignete Verteilungen, eine Vorschau, die Herkunft und eine Quellennotiz. Das [Modell](../../apps/web/src/app/lean-or-leave/site-builder/distribution-catalog.ts) bestimmt, ob ein Ereignis eine Zeit, Geschwindigkeit, Anzahl oder Wahrscheinlichkeit braucht. Der Einzelversuch behält seine Planwerte. [Tests der Ereignisse](../../apps/web/src/app/lean-or-leave/site-builder/event-draws.test.ts) prüfen, wann sich der Zufallswert ändern darf.
+
+### V18.4 · Experiment Builder
+
+In [Simulate → Compare → Monte Carlo](BEISPIELWERK.md#personal-und-lieferverzug-gemeinsam-prüfen) lassen sich bis zu drei Entscheidungen und 36 Kombinationen bei 2 bis 1.000 Wiederholungen je Kombination vergleichen. Der [Builder](../../apps/web/e2e/plant-experiment.spec.ts) trennt Werkseingaben, feste Werte und einmalige Versuchsannahmen. Die gemeinsame Trefferquote ergänzt die Zielprüfung pro Kennzahl. Private Experimente lassen sich separat als Datei öffnen.
+
+**Danach.** V18.5 vertieft die Ergebnisverteilungen und die Prüfung auf Konvergenz. V18.6 folgt mit Sensitivitätsanalyse und der Wiedergabe einzelner Durchläufe.
+
 ### V19 und V20 · Validieren und Entscheidungen prüfen
 
 In **V19** den [Abgleich mit Schichtprotokollen](#abgleich-mit-schichtprotokollen) über mehrere Lose abschließen. Für **V20** die [Versuchsreihen](ARCHITEKTUR.md#gepaarte-monte-carlo-läufe) mit belegten Verteilungen und Abhängigkeiten prüfen. Optimierungsvorschläge für reale Entscheidungen müssen Lieferfähigkeit, Gutmenge, Aufwand und Bestände gemeinsam ausweisen.

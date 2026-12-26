@@ -1,6 +1,8 @@
 "use client";
 import { useThemeSync } from "@/components/app/theme-selector";
 import { HorizonSession } from "./horizon-comparison";
+import type { Variable } from "./distribution-catalog";
+import { recipeUseKey } from "./recipe-groups";
 import {
   Activity,
   useCallback,
@@ -437,6 +439,26 @@ function Editor({
   const [initialProduct, focusProduct] = useState<string>();
   const [fromProcess, setFromProcess] = useState(false);
   const [recipeKey, focusRecipe] = useState<string>();
+  const [target, focusVariable] = useState<Variable>();
+  const modelPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!target?.field) return;
+    // Let the destination panel (including a material dialog) finish opening.
+    const frame = requestAnimationFrame(() => {
+      const buttons = modelPanel.current?.querySelectorAll<HTMLButtonElement>(
+        "button[data-source-field]",
+      );
+      const button = Array.from(buttons ?? []).find(
+        (el) => el.dataset.sourceField === target.field,
+      );
+      if (!button) return;
+      const section = button.closest("details");
+      if (section) section.open = true;
+      button.scrollIntoView({ block: "center", inline: "center" });
+      button.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
   const [machineId, chooseMachine] = useState<string>();
   const [showSite, setShowSite] = useState(false);
   const [palette, toggle] = useState(() => !visitor && !narrow());
@@ -479,6 +501,7 @@ function Editor({
     [site.assets],
   );
   function show(t: number) {
+    focusVariable(undefined);
     focusRecipe(undefined);
     setFromProcess(false);
     expandModel(false);
@@ -498,6 +521,21 @@ function Editor({
     jump(assetId);
     if (productId) focusProduct(productId);
     resetProcess((k) => k + 1);
+  }
+  function openVariable(variable: Variable) {
+    const { assetId, productId, stepId, shift, materialId, modelId, blockId } =
+      variable;
+    if (modelId && blockId)
+      openProcess(undefined, undefined, { modelId, blockId });
+    else if (assetId) {
+      show(3);
+      chooseMachine(assetId);
+      if (productId && stepId) focusRecipe(recipeUseKey({ productId, stepId }));
+    } else if (shift) show(2);
+    else if (materialId) show(4);
+    else if (productId && stepId) openProcess(productId);
+    else return;
+    focusVariable({ ...variable });
   }
   function find(a?: Asset) {
     if (!a) return;
@@ -1079,7 +1117,7 @@ function Editor({
             </nav>
           </>
         )}
-        <div className="sb-content" inert={modelMenu}>
+        <div className="sb-content" ref={modelPanel} inert={modelMenu}>
           {tab === 0 && (
             <>
               {palette && (
@@ -1192,6 +1230,7 @@ function Editor({
                 site={site}
                 onChange={edit}
                 initialProduct={workflow ? undefined : initialProduct}
+                initialSample={target?.assetId ? undefined : target?.stepId}
                 onOpenRecipe={(assetId, key) => {
                   show(3);
                   chooseMachine(assetId);
@@ -1206,6 +1245,7 @@ function Editor({
           {opened.people && (
             <Activity key={epoch} mode={tab === 2 ? "visible" : "hidden"}>
               <Team
+                target={target}
                 planCopy={!!activePlan?.snapshot}
                 planMode={(activePlan?.options ?? study?.options)?.breakMode}
                 machineId={machineId}
@@ -1227,7 +1267,11 @@ function Editor({
               onBackToProcess={fromProcess ? () => show(1) : undefined}
               machineId={machineId}
               initialRecipe={recipeKey}
+              initialCell={
+                target?.assetId === machineId ? target?.cell : undefined
+              }
               onSelect={(id) => {
+                focusVariable(undefined);
                 focusRecipe(undefined);
                 chooseMachine(id);
               }}
@@ -1242,6 +1286,7 @@ function Editor({
               mode={tab === 4 ? "visible" : "hidden"}
             >
               <MaterialsEditor
+                target={target}
                 site={site}
                 openOrders={(materialId) => {
                   requestPlan((prev) => ({
@@ -1262,6 +1307,7 @@ function Editor({
             <Activity mode={analysis ? "visible" : "hidden"}>
               <HorizonSession
                 key={epoch}
+                openVariable={openVariable}
                 draftPin={study?.pinned}
                 pinDraft={
                   owner || project

@@ -1,4 +1,5 @@
 import { recordRest } from "./material-balance";
+import { inspectionMinutes } from "./event-draws";
 import { fibreId } from "./changeovers";
 import type { ResinRoute } from "./batch-routes";
 import type { Asset, Material, Person, Product, Recipe, Site } from "./model";
@@ -185,14 +186,25 @@ export class SupportRuntime {
       return this.end + 1;
     }
     this.testers.sort((a, b) => a - b);
-    const taken = Math.max(at, this.testers[plan.people - 1]) + plan.sampling;
+    const sampleId = orderKey ?? lotId;
+    const taken =
+      Math.max(at, this.testers[plan.people - 1]) +
+      inspectionMinutes(this.site, m.id, "sampling", sampleId, plan.sampling);
     this.testers.fill(taken, 0, plan.people);
     const slot = earliest(this.labs);
     const start = Math.max(
       taken + Math.max(s.transport, s.notice) + s.scheduling,
       this.labs[slot],
     );
-    const end = (this.labs[slot] = start + plan.measurement);
+    const end = (this.labs[slot] =
+      start +
+      inspectionMinutes(
+        this.site,
+        m.id,
+        "measurement",
+        sampleId,
+        plan.measurement,
+      ));
     this.totals.intakeTests++;
     this.event(lotId, "Incoming inspection · " + m.name, start, end);
     const ready = end + s.feedback;

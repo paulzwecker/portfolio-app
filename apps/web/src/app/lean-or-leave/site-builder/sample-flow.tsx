@@ -25,6 +25,9 @@ import {
   applyMaterialDefaults,
 } from "./sample-plan";
 import "./sample-flow.css";
+import { SourceDistribution } from "./source-distribution";
+import { setDistribution } from "./distribution-keys";
+import { distributionLabel, originLabels } from "./distribution";
 
 export function SampleFlow({
   site,
@@ -73,6 +76,20 @@ export function SampleFlow({
   const delay = plan.notification - plan.transport;
   const update = (patch: Partial<SamplePlan>) =>
     onChange({ ...stored, ...patch });
+  const profile = (
+    key: Exclude<keyof typeof sampleLimits, "people"> | "failure",
+    label: string,
+  ) => (
+    <SourceDistribution
+      label={label}
+      field={key}
+      domain={key === "failure" ? "failure" : "time"}
+      unit={key === "failure" ? "%" : "min"}
+      nominal={key === "failure" ? 0 : plan[key]}
+      settings={stored.uncertainty}
+      save={(uncertainty) => update({ uncertainty })}
+    />
+  );
   const number = (key: keyof typeof sampleLimits, label: string) => {
     const [min, max] = sampleLimits[key];
     return (
@@ -147,6 +164,7 @@ export function SampleFlow({
             <b>Collection</b>
             {number("people", "People collecting the sample")}
             {number("sampling", "Collection time in minutes")}
+            {profile("sampling", "Sample collection")}
           </div>
         </>
       )}
@@ -167,7 +185,14 @@ export function SampleFlow({
               </option>
             ))}
           </select>
-          {number("transport", "Sample transport in minutes")}
+          <div className="sbs-row">
+            {number("transport", "Sample transport in minutes")}
+            {profile("transport", "Sample transport")}
+          </div>
+          <div className="sbs-row">
+            Failure risk
+            {profile("failure", "Sample transport failure")}
+          </div>
         </div>
         <div>
           <b>
@@ -185,7 +210,10 @@ export function SampleFlow({
             <option value="analog">Analogue</option>
             <option value="digital">Digital</option>
           </select>
-          {number("notification", "Notification time in minutes")}
+          <div className="sbs-row">
+            {number("notification", "Notification time in minutes")}
+            {profile("notification", "Lab notification")}
+          </div>
         </div>
       </div>
       <label className="sbs-row">
@@ -218,13 +246,17 @@ export function SampleFlow({
       </p>
       <div className="sbs-row">
         Lab scheduling {number("scheduling", "Scheduling time in minutes")}
+        {profile("scheduling", "Lab scheduling")}
       </div>
       <div className="sbs-row">
         Measurement{" "}
         {inspection ? (
           <b>{plan.measurement} min</b>
         ) : (
-          number("measurement", "Test time in minutes")
+          <>
+            {number("measurement", "Test time in minutes")}
+            {profile("measurement", "Lab measurement")}
+          </>
         )}
       </div>
       <div className="sbs-row">
@@ -245,6 +277,7 @@ export function SampleFlow({
           </select>
         </label>
         {number("feedback", "Feedback time in minutes")}
+        {profile("feedback", "Feedback")}
       </div>
       <div className="sbs-fork">
         <div>
@@ -310,7 +343,24 @@ function InspectionSource({
             <b>
               {workflow[key] ?? inspection[key]} {deviations[key][1]}
             </b>
+            {workflow[key] === undefined && inspection.uncertainty?.[key] && (
+              <small title={inspection.uncertainty[key].note}>
+                {" "}
+                · Materials · {distributionLabel(
+                  inspection.uncertainty[key],
+                )} · {originLabels[inspection.uncertainty[key].origin]}
+              </small>
+            )}
           </span>
+          {key !== "people" && workflow[key] !== undefined && (
+            <SourceDistribution
+              label={deviations[key][0] + " · Operation"}
+              nominal={workflow[key]}
+              field={key}
+              settings={workflow.uncertainty}
+              save={(uncertainty) => onChange({ ...workflow, uncertainty })}
+            />
+          )}
         </div>
       ))}
       <details>
@@ -350,8 +400,10 @@ function InspectionSource({
                   const value = input.value ? input.valueAsNumber : undefined;
                   if (value === workflow[key]) return;
                   const next = { ...workflow };
-                  if (value === undefined) delete next[key];
-                  else next[key] = value;
+                  if (value === undefined) {
+                    delete next[key];
+                    next.uncertainty = setDistribution(next.uncertainty, key);
+                  } else next[key] = value;
                   onChange(next);
                 }}
               />

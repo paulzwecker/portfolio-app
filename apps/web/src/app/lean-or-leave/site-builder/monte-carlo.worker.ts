@@ -21,7 +21,7 @@ self.onmessage = ({ data }: MessageEvent<MonteRequest>) => {
       gaps,
       identical: gaps.map(() => true),
     };
-    const simulate = prepareTrialSet(input, period, gaps);
+    const simulate = prepareTrialSet(input, period, gaps, form.choices);
     for (let i = 0; i < count; i++) {
       const seed = trialSeed(first, i);
       trial = "Trial " + (i + 1) + " · Seed " + seed + " · ";

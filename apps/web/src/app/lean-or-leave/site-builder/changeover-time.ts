@@ -5,7 +5,9 @@ import {
   rollEvents,
   type Activity,
 } from "./changeovers";
-import type { Asset, Material, Recipe } from "./model";
+import { cellKey } from "./distribution-keys";
+import { eventDraw } from "./event-draws";
+import type { Asset, Material, Recipe, Site } from "./model";
 
 export type LastRun = {
   lotId: string;
@@ -20,6 +22,7 @@ type Job = {
   recipe: Recipe;
   resin: string;
   lot: { id: string };
+  itemId?: string;
 };
 
 // The week books paper handling at the start of the coating operation. The
@@ -59,10 +62,11 @@ export function paperRolls(materials: Material[]) {
 }
 
 export function changeTime(
-  { machine, recipe, lot, resin }: Job,
+  { machine, recipe, lot, resin, itemId }: Job,
   prior: LastRun | undefined,
   now: number,
   rolls: Map<string, number>,
+  site?: Site,
 ) {
   const settings = machine.changeEvents;
   const { crew: people } = machine;
@@ -70,9 +74,23 @@ export function changeTime(
   const next: LastRun = { lotId: lot.id, resin };
   const issues: string[] = [];
   const labels: string[] = [];
-  function duration(activity: Activity, a = from, b = resin) {
+  function duration(activity: Activity, a = from, b = resin, count = 1) {
     const value = readCell(machine, activity, { from: a, to: b, people });
-    if (value !== undefined) return value;
+    if (value !== undefined) {
+      if (!site) return value * count;
+      const key = cellKey(machine.id, activity, a, b, people);
+      const draw = (i: number) =>
+        eventDraw(site, key, JSON.stringify([itemId ?? lot.id, i]));
+      let total = draw(0);
+      if (total === undefined) return value * count;
+      // Protect the worker from unbounded paper demand in imported recipes.
+      if (!Number.isSafeInteger(count) || count > 100_000)
+        throw Error(
+          "Check the number of roll changes in " + machine.name + ".",
+        );
+      for (let i = 1; i < count; i++) total += draw(i)!;
+      return total;
+    }
     issues.push(
       machine.name +
         " · " +
@@ -128,8 +146,8 @@ export function changeTime(
     // run all use the current resin.
     const elapsed =
       count > 1 && a !== b
-        ? duration(activity, a, b) + (count - 1) * duration(activity, b, b)
-        : count * duration(activity, a, b);
+        ? duration(activity, a, b) + duration(activity, b, b, count - 1)
+        : duration(activity, a, b, count);
     if (!elapsed) continue;
     labels.push((count > 1 ? count + " × " : "") + eventLabels[activity]);
     if (mode === "extra") extra += elapsed;

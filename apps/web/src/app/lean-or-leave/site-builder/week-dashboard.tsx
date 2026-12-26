@@ -1269,6 +1269,7 @@ function ScheduledWeek({
       .map((process) => ({ lot, process })),
   );
   const outtime = useOuttimeView();
+  const [setting, focusSetting] = useState<string>();
   const inSeries = useComparisonView(source, horizon).reference?.monteCarlo;
   const held = processes.filter((p) => p.process.released === false);
   const released = processes.filter((p) => p.process.released);
@@ -1436,6 +1437,10 @@ function ScheduledWeek({
       )}
       {tab === 4 && site.recipeVersion === 6 ? (
         <HorizonComparison
+          openSetting={(field) => {
+            focusSetting(field);
+            navigate(2);
+          }}
           site={site}
           plan={plan}
           options={options}
@@ -1719,6 +1724,7 @@ function ScheduledWeek({
           {tab === 2 && (
             <div className="ww-experiment">
               <WeekSettings
+                initialSetting={setting}
                 options={options}
                 onChange={change}
                 site={site}

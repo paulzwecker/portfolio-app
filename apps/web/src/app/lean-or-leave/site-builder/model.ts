@@ -15,7 +15,9 @@ export type Kind =
   | "outbound"
   | "kanban"
   | "room";
+export type Uncertainty = Record<string, import("./distribution").Distribution>;
 export type Part = {
+  uncertainty?: Uncertainty;
   name: string;
   hours: number;
   // Elapsed operating hours at the start of the plan, service time in minutes.
@@ -37,6 +39,7 @@ export type Changeover = {
   cleaning: number;
 };
 export type SamplePlan = {
+  uncertainty?: Uncertainty;
   labId?: string;
   people: number;
   sampling: number;
@@ -54,6 +57,7 @@ type SampleValues = Pick<SamplePlan, "people" | "sampling" | "measurement">;
 export type SampleWorkflow = Omit<SamplePlan, keyof SampleValues> &
   Partial<SampleValues>;
 export type Inspection = SampleValues & {
+  uncertainty?: Uncertainty;
   trigger?: "receipt" | "production";
   method: string;
   quantity: number;
@@ -105,6 +109,7 @@ export type WebReference = {
 export type BomBasis = "m" | "m2" | "roll";
 export type RecipeUse = { productId: string; stepId: string };
 export type Recipe = {
+  uncertainty?: Uncertainty;
   bottomPaperId?: string;
   alsoFor?: RecipeUse[];
   web?: WebReference;
@@ -117,6 +122,7 @@ export type Recipe = {
   phases: Step["phases"];
 };
 export type Asset = Box & {
+  uncertainty?: Uncertainty;
   groupId?: string;
   provenance?: import("./intake-provenance").Provenance;
   id: string;
@@ -208,6 +214,7 @@ export type Person = {
   assignment?: string;
 };
 export type Site = {
+  uncertainty?: Uncertainty;
   shiftPolicy?: import("./shift-policy").ShiftPolicy;
   weekProfile?: "v7";
   processComponents?: import("./process-v7").ProcessComponent[];

@@ -13,7 +13,9 @@ import {
   LoaderCircle,
   Pin,
 } from "lucide-react";
-import { MonteCarlo, type Series } from "./monte-carlo-panel";
+import type { Variable } from "./distribution-catalog";
+import type { MonteRequest } from "./monte-carlo";
+import { MonteCarlo, type ExperimentView } from "./monte-carlo-panel";
 import { comparisonChanges } from "./comparison-inputs";
 import { BreakComparison, staffMetrics } from "./break-comparison-panel";
 import { coverageConflict } from "./break-comparison";
@@ -38,7 +40,12 @@ import "./horizon.css";
 
 type Reference = {
   monteCarlo?: boolean;
-  series?: Series;
+  liveExperiment?: ExperimentView;
+  fileExperiment?: {
+    request: MonteRequest;
+    revision: number;
+    view: ExperimentView;
+  };
   view?: PlanningHorizon & { mode: HorizonMode };
   identity?: unknown;
   start: WeekStudy;
@@ -46,6 +53,7 @@ type Reference = {
   pinned?: WeekStudy;
 };
 type DraftPin = {
+  openVariable?: (v: Variable) => void;
   draftPin?: WeekStudy;
   pinDraft?: (pinned: WeekStudy | undefined, active: WeekStudy) => void;
 };
@@ -63,13 +71,16 @@ export function HorizonSession({
   children,
   draftPin,
   pinDraft,
+  openVariable,
 }: DraftPin & { children: ReactNode }) {
   const [references, set] = useState<Record<string, Reference>>({});
   function keep(source: string, value: Reference) {
     set((previous) => ({ ...previous, [source]: value }));
   }
   return (
-    <Context.Provider value={{ references, keep, draftPin, pinDraft }}>
+    <Context.Provider
+      value={{ references, keep, draftPin, pinDraft, openVariable }}
+    >
       {children}
     </Context.Provider>
   );
@@ -714,7 +725,12 @@ export function HorizonComparison({
   options,
   source = "site",
   horizon,
-}: WeekStudy & { source?: string; horizon?: PlanningHorizon }) {
+  openSetting,
+}: WeekStudy & {
+  source?: string;
+  horizon?: PlanningHorizon;
+  openSetting?: (id: string) => void;
+}) {
   const {
     session,
     reference,
@@ -742,6 +758,26 @@ export function HorizonComparison({
       session.keep(source, { ...reference, pinned });
   }
   const monte = !!reference?.monteCarlo;
+  const file = monte ? reference?.fileExperiment : undefined;
+  function mayCloseFile() {
+    if (!file) return true;
+    const edited =
+      file.view.draft ?? file.view.pending ?? file.view.series?.request.form;
+    return (
+      !edited ||
+      JSON.stringify(edited) === JSON.stringify(file.request.form) ||
+      window.confirm(
+        "Close this copy? Unsaved edits to the opened experiment will be lost.",
+      )
+    );
+  }
+  const activeInput = file?.request.input ?? input;
+  const activePeriod = file?.request.period ?? period;
+  function openSource(v: Variable) {
+    if (v.id === "slitterStops" || v.id === "receiptDelayHours")
+      openSetting?.(v.id);
+    else session?.openVariable?.(v);
+  }
   return (
     <section className="ww-card wh-comparison" aria-label="Compare horizons">
       <div className="wh-heading">
@@ -769,71 +805,120 @@ export function HorizonComparison({
             <ChartNoAxesCombined size={17} /> Change vs baseline
           </h3>
         )}
-        <div role="group" aria-label="Simulation horizon">
-          {showPlan && (
-            <button
-              aria-pressed={period === active}
-              onClick={() => change("plan")}
-            >
-              Plan · {weeks} weeks
-            </button>
-          )}
-          <button aria-pressed={period === week} onClick={() => change("week")}>
-            {weeks > 1 ? "Week 1" : "Week"}
-          </button>
-          <button aria-pressed={period === year} onClick={() => change("year")}>
-            Year · 52 weeks
-          </button>
-        </div>
-      </div>
-      <div className="wh-base">
-        <p>
-          {pinned ? "Pinned baseline" : "Starting baseline"} ·{" "}
-          {input.baseline.plan.orders.length}{" "}
-          {period.weeks > 1 && (period.repeat || period.backlog) && "initial "}
-          {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
-          {period.weeks > 1 &&
-            (period.repeat
-              ? " · Same weekly releases as baseline"
-              : period.backlog
-                ? " + backlog over " + period.weeks + " weeks"
-                : " · Week 1 orders carried forward")}
-          {period.weeks === 1 && weeks > 1 && (
-            <strong> · First week only</strong>
-          )}
-          {pinned && (pinDraft ? " · Private draft" : " · This tab only")}
-        </p>
-        {session && reference && (
-          <div className="wh-tools">
-            <button
-              title={
-                pinDraft
-                  ? "Include this reference in the private draft"
-                  : "Use the current variant as the reference in this tab"
-              }
-              onClick={() => setBaseline(structuredClone(input.variant))}
-            >
-              <Pin size={14} />
-              {pinned ? "Update baseline" : "Set as baseline"}
-            </button>
-            {pinned && (
-              <button onClick={() => setBaseline()}>
-                Use starting baseline
+        {!file && (
+          <div role="group" aria-label="Simulation horizon">
+            {showPlan && (
+              <button
+                aria-pressed={period === active}
+                onClick={() => change("plan")}
+              >
+                Plan · {weeks} weeks
               </button>
             )}
+            <button
+              aria-pressed={period === week}
+              onClick={() => change("week")}
+            >
+              {weeks > 1 ? "Week 1" : "Week"}
+            </button>
+            <button
+              aria-pressed={period === year}
+              onClick={() => change("year")}
+            >
+              Year · 52 weeks
+            </button>
           </div>
         )}
       </div>
+      {file && reference && session ? (
+        <div className="wh-base">
+          <p>
+            Saved experiment · Independent copy. The current plant and draft are
+            unchanged.
+          </p>
+          <div className="wh-tools">
+            <button
+              onClick={() =>
+                mayCloseFile() &&
+                session.keep(source, {
+                  ...reference,
+                  fileExperiment: undefined,
+                })
+              }
+            >
+              Return to active plan
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="wh-base">
+          <p>
+            {pinned ? "Pinned baseline" : "Starting baseline"} ·{" "}
+            {input.baseline.plan.orders.length}{" "}
+            {period.weeks > 1 &&
+              (period.repeat || period.backlog) &&
+              "initial "}
+            {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
+            {period.weeks > 1 &&
+              (period.repeat
+                ? " · Same weekly releases as baseline"
+                : period.backlog
+                  ? " + backlog over " + period.weeks + " weeks"
+                  : " · Week 1 orders carried forward")}
+            {period.weeks === 1 && weeks > 1 && (
+              <strong> · First week only</strong>
+            )}
+            {pinned && (pinDraft ? " · Private draft" : " · This tab only")}
+          </p>
+          {session && reference && (
+            <div className="wh-tools">
+              <button
+                title={
+                  pinDraft
+                    ? "Include this reference in the private draft"
+                    : "Use the current variant as the reference in this tab"
+                }
+                onClick={() => setBaseline(structuredClone(input.variant))}
+              >
+                <Pin size={14} />
+                {pinned ? "Update baseline" : "Set as baseline"}
+              </button>
+              {pinned && (
+                <button onClick={() => setBaseline()}>
+                  Use starting baseline
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {monte && session && reference ? (
         <>
-          <Changes input={input} series />
+          <Changes input={activeInput} series />
           <MonteCarlo
-            key={source}
-            input={input}
-            period={period}
-            saved={reference.series}
-            remember={(series) =>
-              session.keep(source, { ...reference, series })
+            key={source + "-" + (file?.revision ?? 0)}
+            input={activeInput}
+            period={activePeriod}
+            view={file?.view ?? reference.liveExperiment ?? {}}
+            openSource={!file && source === "site" ? openSource : undefined}
+            keep={(view) =>
+              session.keep(
+                source,
+                file
+                  ? { ...reference, fileExperiment: { ...file, view } }
+                  : { ...reference, liveExperiment: view },
+              )
+            }
+            load={(request) =>
+              mayCloseFile() &&
+              session.keep(source, {
+                ...reference,
+                fileExperiment: {
+                  revision: (file?.revision ?? 0) + 1,
+                  request,
+                  view: { draft: request.form },
+                },
+              })
             }
           />
         </>

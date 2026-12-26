@@ -684,6 +684,7 @@ type ProcessProps = {
   onChange: (site: Site) => void;
   initialAsset?: string;
   initialProduct?: string;
+  initialSample?: string;
   onLocate: (id: string) => void;
 };
 type Action =
@@ -695,6 +696,7 @@ export function Process({
   onChange,
   initialAsset,
   initialProduct,
+  initialSample,
   workflow,
   onLocate: locate,
   onOpenRecipe,
@@ -733,11 +735,13 @@ export function Process({
   const [stationKey, setStationKey] = useState<string>();
   const [blockId, pickBlock] = useState(workflow?.blockId);
   const [jumpTo, setJump] = useState({ key: 0, block: workflow?.blockId });
-  const [stepId, setStepId] = useState(() => product?.steps.find(matches)?.id);
+  const [stepId, setStepId] = useState(
+    () => initialSample ?? product?.steps.find(matches)?.id,
+  );
   const step = product?.steps.find((s) => s.id === stepId);
 
   const [tab, setTab] = useState<Tab>(
-    initialAsset ? "Equipment" : "Bill of materials",
+    initialSample ? "Sample" : initialAsset ? "Equipment" : "Bill of materials",
   );
   const [linking, setLinking] = useState(false);
   const [notice, setNotice] = useState("");
@@ -1105,6 +1109,7 @@ export function Process({
             site={site}
             productId={product?.id}
             initialBlockId={jumpTo.block}
+            modelId={model.id}
             model={model.graph}
             onPick={pickBlock}
             onChange={changeGraph}

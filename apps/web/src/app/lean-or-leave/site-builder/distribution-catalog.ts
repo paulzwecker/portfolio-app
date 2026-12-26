@@ -1,0 +1,298 @@
+import { eventLabels, type Activity } from "./changeovers";
+import {
+  validDistribution,
+  type Distribution,
+  type Domain,
+} from "./distribution";
+import {
+  cellField,
+  cellKey,
+  inspectionKey,
+  partKey,
+  processKey,
+  sampleKey,
+  speedKey,
+  staffKey,
+} from "./distribution-keys";
+import { shiftName, type Site, type Shift, type Uncertainty } from "./model";
+import { canDistributeDuration } from "./process-duration";
+
+export type Variable = {
+  id: string;
+  label: string;
+  group: string;
+  source: string;
+  rate: string;
+  nominal: number;
+  unit: string;
+  domain: Domain;
+  value?: Distribution;
+  field?: string;
+  cell?: { activity: Activity; from: string; to: string; people: number };
+  assetId?: string;
+  materialId?: string;
+  productId?: string;
+  stepId?: string;
+  shift?: Shift;
+  partName?: string;
+  modelId?: string;
+  blockId?: string;
+  inactive?: string;
+};
+
+const sampleLabels = {
+  transport: "Sample transport",
+  failure: "Sample transport failure",
+  notification: "Lab notification",
+  scheduling: "Lab scheduling",
+  feedback: "Feedback",
+  sampling: "Sample collection",
+  measurement: "Lab measurement",
+};
+
+const fields = Object.keys(sampleLabels) as (keyof typeof sampleLabels)[];
+const minutes = { unit: "min", domain: "time" } as const;
+
+// Validate each map against exactly the fields editable at its source. A plant
+// copy keeps local defaults. Fully scoped IDs exist only in the experiment.
+function visit(site: Site, result?: Variable[]): boolean {
+  let valid = true;
+  function owner(row: { uncertainty?: Uncertainty }) {
+    const data = row.uncertainty;
+    if (
+      data !== undefined &&
+      (!data || typeof data !== "object" || Array.isArray(data))
+    )
+      valid = false;
+    const remaining = data ? new Set(Object.keys(data)) : undefined;
+    function add(key: string, variable: Variable) {
+      const value = data && Object.hasOwn(data, key) ? data[key] : undefined;
+      if (remaining?.delete(key) && !validDistribution(value, variable.domain))
+        valid = false;
+      if (result)
+        result.push({ field: key, ...variable, ...(value ? { value } : {}) });
+    }
+    function finish() {
+      if (remaining?.size) valid = false;
+    }
+    return { add, finish };
+  }
+  const workforce = owner(site);
+  for (const shift of Object.keys(shiftName) as Shift[]) {
+    const id = staffKey(shift);
+    workforce.add(id, {
+      id,
+      label: shiftName[shift] + " shift absence",
+      source: "People · " + shiftName[shift],
+      group: "People",
+      rate: "Per person and shift",
+      nominal: 0,
+      domain: "absence",
+      unit: "%",
+      shift,
+    });
+  }
+  workforce.finish();
+  for (const model of site.workflows ?? []) {
+    const shared = new Map(
+      model.graph.groups.flatMap(
+        (group) =>
+          group.shared?.members.map((m) => [m.id, group.name] as const) ?? [],
+      ),
+    );
+    for (const block of model.graph.blocks) {
+      const value = block.durationDistribution;
+      if (!result && value === undefined) continue;
+      const eligible = canDistributeDuration(block);
+      if (
+        value !== undefined &&
+        (!eligible || !validDistribution(value, "time"))
+      )
+        valid = false;
+      if (!eligible || !result) continue;
+      const id = processKey(model.id, block.id);
+      const component = shared.get(block.id);
+      result.push({
+        ...minutes,
+        id,
+        field: id,
+        modelId: model.id,
+        blockId: block.id,
+        label: block.name,
+        group: "Processes",
+        source:
+          "Processes · " +
+          model.name +
+          (component ? " · Shared · " + component : ""),
+        rate: "Per block visit",
+        nominal: block.minutes,
+        ...(value ? { value } : {}),
+      });
+    }
+  }
+  for (const asset of site.assets) {
+    const assetId = asset.id;
+    if (result || asset.uncertainty !== undefined) {
+      const matrix = owner(asset);
+      function add(
+        activity: Activity,
+        { from, to, people }: { from: string; to: string; people: number },
+        nominal: number,
+      ) {
+        const included =
+          activity !== "setup" &&
+          activity !== "cleaning" &&
+          (asset.changeEvents?.mode?.[activity] ?? "included") === "included";
+        matrix.add(cellField(activity, from, to, people), {
+          ...minutes,
+          assetId,
+          cell: { activity, from, to, people },
+          ...(site.recipeVersion === 6 ? {} : { field: activity }),
+          id: cellKey(assetId, activity, from, to, people),
+          label:
+            eventLabels[activity] +
+            " · " +
+            from +
+            " → " +
+            to +
+            " · " +
+            people +
+            (people === 1 ? " person" : " people"),
+          group: "Changeovers",
+          source: "Equipment · " + asset.name + " · Matrix",
+          rate: "Per change",
+          nominal,
+          ...(people !== asset.crew
+            ? { inactive: "Different scheduled crew" }
+            : included
+              ? { inactive: "Included in recipe" }
+              : {}),
+        });
+      }
+      for (const row of asset.changeovers ?? []) {
+        add("setup", row, row.setup);
+        add("cleaning", row, row.cleaning);
+      }
+      for (const row of asset.changeEvents?.times ?? [])
+        add(row.activity, row, row.minutes);
+      matrix.finish();
+    }
+    for (const [index, part] of asset.parts.entries()) {
+      if (!result && part.uncertainty === undefined) continue;
+      const service = owner(part);
+      if (part.maintenance) {
+        const common = {
+          assetId,
+          partName: part.name,
+          group: "Maintenance",
+          source: "Equipment · " + asset.name + " · " + part.name,
+        };
+        service.add("hours", {
+          ...common,
+          field: "hours-" + index,
+          id: partKey(assetId, index, "hours", part.name),
+          label: "Maintenance interval",
+          rate: "Per service cycle",
+          unit: "h",
+          domain: "interval",
+          nominal: part.hours,
+        });
+        service.add("duration", {
+          ...common,
+          field: "duration-" + index,
+          ...minutes,
+          id: partKey(assetId, index, "duration", part.name),
+          label: "Service duration",
+          rate: "Per service",
+          nominal: part.maintenance.duration,
+        });
+      }
+      service.finish();
+    }
+    for (const recipe of asset.recipes ?? []) {
+      if (!result && recipe.uncertainty === undefined) continue;
+      const model = owner(recipe);
+      const { productId, stepId, speedMPerMinute } = recipe;
+      if (speedMPerMinute !== undefined)
+        model.add("speed", {
+          assetId,
+          productId,
+          stepId,
+          id: speedKey(assetId, productId, stepId),
+          label: "Web speed · " + recipe.name,
+          source: "Equipment · " + asset.name + " · Recipes",
+          group: "Production",
+          domain: "speed",
+          unit: "m/min",
+          nominal: speedMPerMinute,
+          rate: "Per operation",
+        });
+      model.finish();
+    }
+  }
+  for (const material of site.materials ?? []) {
+    const inspection = material.inspection;
+    if (!inspection || (!result && inspection.uncertainty === undefined))
+      continue;
+    const model = owner(inspection);
+    for (const key of ["sampling", "measurement"] as const)
+      model.add(key, {
+        ...minutes,
+        materialId: material.id,
+        field: "inspection-" + key,
+        id: inspectionKey(material.id, key),
+        label: sampleLabels[key],
+        source: "Materials · " + material.name + " · Test plan",
+        group: "Quality",
+        rate: "Per test",
+        nominal: inspection[key],
+      });
+    model.finish();
+  }
+  const receipts = new Set(
+    site.materials
+      ?.filter((m) => m.inspection?.trigger === "receipt")
+      .map((m) => m.id),
+  );
+  for (const product of site.products)
+    for (const step of product.steps) {
+      const sample = step.sample;
+      if (!sample || (!result && sample.uncertainty === undefined)) continue;
+      const model = owner(sample);
+      const atReceipt =
+        step.outputMaterialId && receipts.has(step.outputMaterialId);
+      for (const key of fields) {
+        const nominal = key === "failure" ? 0 : sample[key];
+        // An inherited measurement appears once under Materials, never as a
+        // second independent per-process draw.
+        if (nominal === undefined) continue;
+        model.add(key, {
+          ...minutes,
+          productId: product.id,
+          stepId: step.id,
+          id: sampleKey(product.id, step.id, key),
+          label: sampleLabels[key],
+          group:
+            key === "transport" || key === "failure" ? "Logistics" : "Quality",
+          source: "Processes · " + product.name + " · " + step.name,
+          rate: key === "failure" ? "Per dispatch" : "Per sample",
+          nominal,
+          ...(key === "failure" ? { domain: "failure", unit: "%" } : {}),
+          ...(atReceipt ? { inactive: "Test on receipt" } : {}),
+        });
+      }
+      model.finish();
+    }
+  return valid;
+}
+
+export function distributionCatalog(site: Site): Variable[] {
+  const result: Variable[] = [];
+  if (!visit(site, result))
+    throw Error("Check the plant's distribution settings.");
+  return result;
+}
+
+export function validUncertainty(site: Site) {
+  return visit(site);
+}

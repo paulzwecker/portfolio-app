@@ -186,6 +186,16 @@ Im Beispiel erreicht die Variante mit drei Tagen das gewählte Lieferziel am hä
 
 Über **Inspect individual runs** die schlechteste, mittlere oder beste Beobachtung und die dazugehörigen Eingaben prüfen. **Export trials CSV** liefert 120 Vergleichspaare, also 30 verschiedene Zufallsfolgen für jeweils vier Alternativen. In den Zeilen einer Wiederholung stehen dieselben Basiswerte. Beim Auswerten der Basis jede Wiederholung nur einmal zählen.
 
+### Personal und Lieferverzug gemeinsam prüfen
+
+Wie wirkt sich eine zusätzliche Person auf die Liefertreue aus, wenn die Verfügbarkeit schwankt und Anlieferungen verspätet eintreffen? Die Werte hier sind frei gewählte Annahmen.
+
+1. Unter **Model → People** für **Early shift absence** die Verteilung öffnen. Für **Absence probability** 5 % eintragen. **Origin** auf **Assumption** lassen, in **Source note** den Text „Übung Frühschicht“ eintragen und **Save distribution** wählen.
+2. Unter **Simulate → Compare → Monte Carlo** den Versuch benennen. Für **What to test** die Option **Extra staff per shift** mit den Werten `0, 1` wählen. Über **Add decision** auch **Transport vehicles** mit `1, 2` prüfen. Bei 30 Wiederholungen ergeben sich 120 Vergleichspaare mit 30 gemeinsamen Basisläufen.
+3. Über **Browse inputs** nach **Inbound delay** suchen. Mit **Edit** eine Dreiecksverteilung von 0 bis 12 Stunden mit wahrscheinlichstem Wert 2 einstellen. **Apply override** gilt nur in diesem Experiment. Soll die Verspätung für beide Seiten gelten, die Verteilung vor dem Festlegen der Basis an der Quelle einstellen und im Versuch **Model** wählen.
+4. Über **Objectives & constraints** zwei Ziele hinzufügen, etwa mindestens 40 % OTIF und höchstens 120 belegte Freezer-Plätze. Je Ziel die gewünschte Häufigkeit festlegen. **Run Monte Carlo** starten. Im Ergebnis eine Kombination auswählen. **All targets in the same trial** zeigt, wie häufig beide Grenzen im selben Lauf eingehalten wurden.
+5. Mit **Save experiment** die private Eingabedatei sichern. Über **Open experiment** als eigene Kopie öffnen und erneut berechnen. **Return to active plan** führt zum bisherigen Entwurf zurück. Der CSV-Export enthält die numerischen Ergebnisse. Für die spätere Wiederholung auch die JSON-Datei aufbewahren.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.

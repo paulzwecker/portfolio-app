@@ -1,6 +1,14 @@
 import type { HorizonRequest } from "./horizon";
-import { ruleLimits } from "./planning-rules";
-import type { GapTest, TrialPair, TrialMetrics } from "./monte-carlo-engine";
+import {
+  axesFor,
+  decisions,
+  validateGoals,
+  type Axis,
+  type Goal,
+  type Choices,
+  type Setting,
+} from "./experiment-design";
+import type { TrialPair, TrialMetrics } from "./monte-carlo-engine";
 import {
   defaultMonteCarloInputs,
   validMonteCarloInputs,
@@ -8,22 +16,22 @@ import {
 } from "./monte-carlo-inputs";
 import { MAX_PROCESS_SEED } from "./week-model";
 
-export const gapLabels = {
-  film: "Mixer → film",
-  tape: "Film → tape",
-  slit: "Tape → slitter",
-  cadence: "Order spacing",
-} satisfies Record<GapTest["key"], string>;
-
-export type MonteForm = {
+export type MonteForm = Axis & {
+  name: string;
+  description: string;
   trials: string;
   seed: string;
   inputs: MonteCarloInputs;
-  lever: GapTest["key"] | "current";
-  values: string;
-  unit: "hours" | "days";
+  choices: Choices;
+  goals: Goal[];
+  extra: Axis[];
 };
 export const initialForm = (weeks: number): MonteForm => ({
+  name: "Production study",
+  description: "",
+  choices: {},
+  goals: [],
+  extra: [],
   trials: weeks > 12 ? "5" : "30",
   seed: "42",
   inputs: defaultMonteCarloInputs,
@@ -35,20 +43,32 @@ export const initialForm = (weeks: number): MonteForm => ({
 export type MonteRequest = HorizonRequest & { form: MonteForm };
 export type MonteOutput = {
   rows: TrialPair[][];
-  gaps: (GapTest | undefined)[];
+  gaps: (Setting | undefined)[];
   identical: boolean[];
 };
 export type MonteMessage =
   { completed: number } | { error: string } | { result: MonteOutput };
 
-export function parseForm({
-  trials,
-  seed,
-  inputs,
-  lever,
-  values,
-  unit,
-}: MonteForm) {
+export function parseForm(form: MonteForm) {
+  const { name, description, trials, seed, inputs, extra, goals } = form;
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    name.length > 90 ||
+    typeof description !== "string" ||
+    description.length > 1000
+  )
+    throw Error(
+      "Give your experiment a name and a description of up to 1,000 characters.",
+    );
+  if (
+    typeof trials !== "string" ||
+    typeof seed !== "string" ||
+    !/^\d+$/.test(trials) ||
+    !/^\d+$/.test(seed)
+  )
+    throw Error("Enter whole numbers for trials and seed.");
+  validateGoals(goals);
   const count = Number(trials),
     first = Number(seed);
   if (!Number.isInteger(count) || count < 2 || count > 1000)
@@ -57,36 +77,7 @@ export function parseForm({
     throw Error("Enter a whole starting seed from 1 to 2,147,483,647.");
   if (!validMonteCarloInputs(inputs))
     throw Error("Check the delay and percentage ranges.");
-  const gaps: (GapTest | undefined)[] = [];
-  if (lever === "current") gaps.push(undefined);
-  else {
-    const parts = values.split(",");
-    if (parts.length > 6) throw Error("Test up to six values at a time.");
-    if (
-      !Object.hasOwn(gapLabels, lever) ||
-      (unit !== "hours" && unit !== "days")
-    )
-      throw Error("Choose a planning interval and a unit.");
-    for (const part of parts) {
-      const value = Number(part);
-      if (
-        !/^\d+$/.test(part.trim()) ||
-        !Number.isInteger(value) ||
-        value > ruleLimits[unit]
-      )
-        throw Error(
-          "Enter whole values from 0 to " +
-            ruleLimits[unit] +
-            " " +
-            unit +
-            ", separated by commas.",
-        );
-      const hours = value * (unit === "days" ? 24 : 1);
-      if (gaps.some((g) => g?.hours === hours))
-        throw Error("Use a different value for each interval.");
-      gaps.push({ key: lever, hours });
-    }
-  }
+  const gaps = axesFor(form, extra);
   return { count, first, gaps };
 }
 
@@ -114,6 +105,7 @@ export function trialCsv({ period, form }: MonteRequest, output: MonteOutput) {
     "demand",
     "gap",
     "gapHours",
+    "decisions",
     "trial",
     "seed",
     "maxDelayHours",
@@ -133,7 +125,16 @@ export function trialCsv({ period, form }: MonteRequest, output: MonteOutput) {
         period.weeks,
         period.repeat ? "repeat" : period.backlog ? "pool" : "carry",
         output.gaps[i]?.key ?? "current",
-        output.gaps[i]?.hours,
+        "hours" in (output.gaps[i] ?? {})
+          ? (output.gaps[i] as { hours: number }).hours
+          : undefined,
+        output.gaps[i]
+          ? decisions(output.gaps[i]!)
+              .map(
+                (d) => d.key + "=" + ("hours" in d ? d.hours + "h" : d.value),
+              )
+              .join("|")
+          : "current",
         j + 1,
         seed,
         inputs.receiptDelayHours,

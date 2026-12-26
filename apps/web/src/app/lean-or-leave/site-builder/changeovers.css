@@ -81,6 +81,14 @@
 .sbx-grid td[data-same="true"] {
   background: var(--soft);
 }
+.sbx-time {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.sbx-time > button {
+  flex-shrink: 0;
+}
 .sbx-grid input {
   width: 100%;
   min-width: 38px;

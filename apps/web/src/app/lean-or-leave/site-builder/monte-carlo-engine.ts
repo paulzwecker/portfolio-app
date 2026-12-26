@@ -1,3 +1,12 @@
+import { bindDraws } from "./event-draws";
+import {
+  decisions,
+  experimentRows,
+  resolveDraws,
+  type Choices,
+  type Setting,
+} from "./experiment-design";
+import type { Distribution } from "./distribution";
 import { projectHorizon, summarizeHorizon, type HorizonInput } from "./horizon";
 import {
   processSeedOffsets,
@@ -46,6 +55,16 @@ export function withGap(study: WeekStudy, gap?: GapTest): WeekStudy {
   if (!validPlanningRules(rules))
     throw Error("Check the gap in whole hours and the planning rules.");
   return { ...study, plan: { ...plan, rules } };
+}
+
+export function applySetting(study: WeekStudy, setting?: Setting) {
+  if (!setting) return study;
+  return decisions(setting).reduce<WeekStudy>((s, d) => {
+    if ("hours" in d) return withGap(s, d);
+    if (d.key === "campaign")
+      return { ...s, plan: { ...s.plan, campaign: d.value } };
+    return { ...s, options: { ...s.options, [d.key]: d.value } };
+  }, study);
 }
 
 // A reserved slot is unavailable even while a truck is in transit. With
@@ -134,8 +153,10 @@ function preparePlan(
   study: WeekStudy,
   plans: WeekPlan[],
   side: string,
+  values: Record<string, Distribution>,
   baseline?: WeekPlan[],
 ) {
+  const enabled = Object.keys(values).length > 0;
   const offsets = baseline && processSeedOffsets(baseline, plans);
   const nominal = oversizedPlans(plans)
     ? plans
@@ -152,6 +173,10 @@ function preparePlan(
           i === 0 ? sampled.plan : sampleProcesses(plan, seed, offsets),
         )
       : nominal;
+    if (enabled) {
+      sampled.site = { ...sampled.site };
+      bindDraws(sampled.site, seed, values);
+    }
     return trialMetrics(sampled, actual, side);
   };
 }
@@ -159,26 +184,43 @@ function preparePlan(
 export function prepareTrialSet(
   input: HorizonInput,
   period: PlanningHorizon,
-  gaps: readonly (GapTest | undefined)[],
+  gaps: readonly (Setting | undefined)[],
+  choices: Choices = {},
 ) {
   const { baseline } = input;
+  const draws = resolveDraws(experimentRows(input), choices);
+  const individual =
+    Object.keys(choices).length ||
+    Object.keys(draws.a).length ||
+    Object.keys(draws.b).length;
+  const sameDraws = JSON.stringify(draws.a) === JSON.stringify(draws.b);
   let control: ReturnType<typeof preparePlan> | undefined;
   const alternatives = gaps.map((gap) => {
-    const variant = withGap(input.variant, gap);
-    const side = gap ? "Variant · " + gap.hours + " h" : "Variant";
+    const variant = applySetting(input.variant, gap);
+    const side = gap
+      ? "Variant · " +
+        ("hours" in gap ? gap.hours + " h" : gap.key + " " + gap.value)
+      : "Variant";
     const { plans, adjusted, invalidBookings } = projectHorizon(
       { baseline, variant },
       period,
     );
     if (invalidBookings.length) throw Error(side + " · " + invalidBookings[0]);
-    control ??= preparePlan(baseline, plans, "Baseline");
-    return adjusted === plans
+    control ??= preparePlan(baseline, plans, "Baseline", draws.a);
+    return adjusted === plans && sameDraws
       ? undefined
-      : preparePlan(variant, adjusted, side, plans);
+      : preparePlan(variant, adjusted, side, draws.b, plans);
   });
   const simulateBaseline = control;
   if (!simulateBaseline) throw Error("Choose a setting to test.");
   return (inputs: MonteCarloInputs, seed: number): TrialPair[] => {
+    if (
+      individual &&
+      (inputs.receiptDelayHours ||
+        inputs.labPercent ||
+        inputs.changeoverPercent)
+    )
+      throw Error("Choose individual distributions or run-wide examples.");
     const draw = sampleDraw(seed, inputs);
     const a = simulateBaseline(inputs, seed);
     return alternatives.map((simulate) => ({
@@ -195,9 +237,10 @@ export function runTrialSet(
   period: PlanningHorizon,
   inputs: MonteCarloInputs,
   seed: number,
-  gaps: readonly (GapTest | undefined)[],
+  gaps: readonly (Setting | undefined)[],
+  choices: Choices = {},
 ): TrialPair[] {
-  return prepareTrialSet(input, period, gaps)(inputs, seed);
+  return prepareTrialSet(input, period, gaps, choices)(inputs, seed);
 }
 
 export function runTrial(

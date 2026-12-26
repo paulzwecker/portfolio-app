@@ -1,5 +1,7 @@
 import { flowOwners, isMachine, type Site } from "./model";
 import { retryPaths } from "./process-results";
+import { validDistribution } from "./distribution";
+import { canDistributeDuration } from "./process-duration";
 import { resolveMaterial, resultSource, outputs } from "./process-ports";
 import { acceptsMaterial } from "./places";
 import type {
@@ -201,7 +203,11 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
   }
   return graph.blocks.every(
     (b) =>
-      !parents.has(b.id) && (b.groupId === undefined || parents.has(b.groupId)),
+      !parents.has(b.id) &&
+      (b.groupId === undefined || parents.has(b.groupId)) &&
+      (b.durationDistribution === undefined ||
+        (canDistributeDuration(b) &&
+          validDistribution(b.durationDistribution, "time"))),
   );
 }
 

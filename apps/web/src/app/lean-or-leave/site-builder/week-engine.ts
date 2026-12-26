@@ -5,6 +5,7 @@ import {
   routeForOrder,
 } from "./commitment";
 import { scheduleRules } from "./planning-rules";
+import { sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
 import { plannedPurchases } from "./procurement-plan";
 import { recordRest } from "./material-balance";
@@ -730,11 +731,23 @@ export function simulatePeriod(
           pending.length = 0;
         },
         item,
+        id,
       );
     }
-    function inspect(asset: Asset, step: Step, done: Call, item?: WeekItem) {
-      const sample =
-        timings?.samples.get(step.id) ?? activeProductionSample(site, step);
+    function inspect(
+      asset: Asset,
+      step: Step,
+      done: Call,
+      item?: WeekItem,
+      sampleId = item?.id ?? lot.id,
+    ) {
+      const { sample, delay } = sampleAt(
+        site,
+        b.product.id,
+        step,
+        timings?.samples.get(step.id) ?? activeProductionSample(site, step),
+        sampleId,
+      );
       const matchedLab = sample?.labId
         ? site.assets.find((a) => a.id === sample.labId && a.kind === "lab")
         : (b.lab ?? crewLab);
@@ -765,7 +778,9 @@ export function simulatePeriod(
             lot,
             asset.id,
             "sample",
-            "Sample to " + lab.name,
+            "Sample to " +
+              lab.name +
+              (delay ? " · Failed dispatch +" + delay + " min" : ""),
             t,
             t + minutes(sample.transport),
             { from: asset.id, to: lab.id, itemId: item?.id },

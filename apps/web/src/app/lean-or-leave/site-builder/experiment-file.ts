@@ -1,0 +1,150 @@
+import { experimentRows, resolveDraws, type Row } from "./experiment-design";
+import {
+  initialForm,
+  parseForm,
+  type MonteForm,
+  type MonteRequest,
+} from "./monte-carlo";
+import {
+  parseStudy,
+  serializeStudy,
+  MAX_STUDY_BYTES,
+  STUDY_ENGINE,
+} from "./week-study";
+import type { HorizonInput } from "./horizon";
+
+export const experimentSize = 2 * MAX_STUDY_BYTES + 1_000_000;
+const kind = "factory-twin-experiment";
+const schema = 1;
+export const fixedRanges = {
+  receiptDelayHours: 0,
+  labPercent: 0,
+  changeoverPercent: 0,
+};
+export const hasRanges = ({ inputs: i }: MonteForm) =>
+  !!(i.changeoverPercent || i.receiptDelayHours || i.labPercent);
+export const detailed = (rows: Row[], form: MonteForm) =>
+  Object.keys(form.choices).length > 0 ||
+  rows.some(
+    (r) =>
+      (r.value && !r.inactive) || (r.reference?.value && !r.reference.inactive),
+  );
+export function createExperiment(input: HorizonInput, weeks: number) {
+  const form = initialForm(weeks);
+  if (detailed(experimentRows(input), form))
+    form.inputs = { ...form.inputs, ...fixedRanges };
+  return form;
+}
+
+export function checkExperiment(form: MonteForm, rows: Row[]) {
+  const parsed = parseForm(form);
+  const draws = resolveDraws(rows, form.choices);
+  if (detailed(rows, form) && hasRanges(form))
+    throw Error(
+      "Turn off the example ranges before using individual distributions.",
+    );
+  return { ...parsed, draws };
+}
+
+// Save a standalone input snapshot, never a result, project handle or roster.
+// Reuse study validation and pseudonymisation for both independent models.
+export function saveExperiment({ period, form, input }: MonteRequest) {
+  const data = JSON.stringify({
+    kind,
+    schema,
+    engine: STUDY_ENGINE,
+    period,
+    form,
+    baseline: JSON.parse(serializeStudy(input.baseline)),
+    variant: JSON.parse(serializeStudy(input.variant)),
+  });
+  openExperiment(data);
+  return data;
+}
+
+function object(x: unknown): x is Record<string, unknown> {
+  return !!x && typeof x === "object" && !Array.isArray(x);
+}
+function exact(x: unknown, keys: string[]) {
+  return (
+    object(x) &&
+    Object.keys(x).length === keys.length &&
+    keys.every((k) => Object.hasOwn(x, k))
+  );
+}
+
+export function openExperiment(data: string): MonteRequest {
+  if (
+    data.length > experimentSize ||
+    new TextEncoder().encode(data).length > experimentSize
+  )
+    throw Error("The experiment must be 5 MB or smaller.");
+  let doc: unknown;
+  try {
+    doc = JSON.parse(data);
+  } catch {
+    throw Error("Choose a valid experiment JSON file.");
+  }
+  if (
+    !object(doc) ||
+    !exact(doc, [
+      "kind",
+      "schema",
+      "engine",
+      "form",
+      "period",
+      "baseline",
+      "variant",
+    ]) ||
+    doc.kind !== kind ||
+    doc.schema !== schema ||
+    doc.engine !== STUDY_ENGINE
+  )
+    throw Error("Choose a supported Factory Twin experiment.");
+  const p = doc.period,
+    f = doc.form;
+  if (
+    !object(p) ||
+    !Number.isInteger(p.weeks) ||
+    Number(p.weeks) < 1 ||
+    Number(p.weeks) > 52 ||
+    typeof p.backlog !== "boolean" ||
+    (p.repeat !== undefined && typeof p.repeat !== "boolean") ||
+    (p.repeat && p.backlog) ||
+    Object.keys(p).some((k) => !["weeks", "backlog", "repeat"].includes(k))
+  )
+    throw Error("Check the saved experiment period.");
+  if (
+    !object(f) ||
+    !exact(f, Object.keys(initialForm(1))) ||
+    !exact(f.inputs, Object.keys(initialForm(1).inputs)) ||
+    !Array.isArray(f.extra) ||
+    !f.extra.every((a) => exact(a, ["lever", "unit", "values"])) ||
+    !Array.isArray(f.goals) ||
+    !f.goals.every((g) => exact(g, ["metric", "target", "required"])) ||
+    !object(f.choices)
+  )
+    throw Error("Check the saved experiment settings.");
+  const read = (raw: unknown) => {
+    if (
+      !object(raw) ||
+      raw.engine !== STUDY_ENGINE ||
+      raw.recorded !== undefined ||
+      raw.comparison !== undefined
+    )
+      throw Error("Use an input snapshot without recorded results.");
+    return parseStudy(JSON.stringify(raw));
+  };
+  const input = { baseline: read(doc.baseline), variant: read(doc.variant) };
+  const form = f as MonteForm;
+  checkExperiment(form, experimentRows(input));
+  return {
+    input,
+    period: {
+      weeks: Number(p.weeks),
+      backlog: p.backlog,
+      ...(typeof p.repeat === "boolean" && { repeat: p.repeat }),
+    },
+    form,
+  };
+}

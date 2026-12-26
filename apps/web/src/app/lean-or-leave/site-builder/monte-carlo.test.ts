@@ -25,7 +25,11 @@ describe("Monte Carlo study", () => {
   });
   it("converts elapsed gaps and rejects ambiguous or duplicate inputs", () => {
     const film = { ...base, lever: "film" as const };
-    expect(parseForm(film).gaps.map((g) => g!.hours)).toEqual([0, 24, 72, 168]);
+    expect(
+      parseForm(film).gaps.map((g) =>
+        g && "hours" in g ? g.hours : undefined,
+      ),
+    ).toEqual([0, 24, 72, 168]);
     expect(
       parseForm({ ...film, unit: "hours", values: "0, 7 " }).gaps[1],
     ).toEqual({ key: "film", hours: 7 });

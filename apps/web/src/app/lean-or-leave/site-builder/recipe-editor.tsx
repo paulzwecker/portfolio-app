@@ -13,6 +13,7 @@ import {
 } from "./recipe-groups";
 import { bindRecipe, isProductionPhase } from "./model";
 import { Field } from "./fields";
+import { SourceDistribution } from "./source-distribution";
 import type {
   Asset,
   Material,
@@ -215,8 +216,10 @@ export function RecipeEditor({
   const length = webLength(template);
   const update = ({ inputs, phases }: Step) => {
     const next = { ...template, inputs, phases };
-    if (!webLength(next) || phases.filter(isProductionPhase).length !== 1)
+    if (!webLength(next) || phases.filter(isProductionPhase).length !== 1) {
       delete next.speedMPerMinute;
+      delete next.uncertainty;
+    }
     save(timedRecipe(next));
   };
 
@@ -401,6 +404,16 @@ export function RecipeEditor({
                         save(timedRecipe({ ...template, speedMPerMinute }))
                       }
                     />
+                    <SourceDistribution
+                      label={"Web speed · " + recipe.name}
+                      nominal={recipe.speedMPerMinute}
+                      domain="speed"
+                      unit="m/min"
+                      field="speed"
+                      compact={false}
+                      settings={recipe.uncertainty}
+                      save={(uncertainty) => save({ ...template, uncertainty })}
+                    />
                     <p>
                       {qty(length)} m per{" "}
                       {recipe.web ? "Reference run" : "Roll"} ·{" "}
@@ -412,7 +425,11 @@ export function RecipeEditor({
                       type="button"
                       className="sbi-add"
                       onClick={() =>
-                        save({ ...template, speedMPerMinute: undefined })
+                        save({
+                          ...template,
+                          speedMPerMinute: undefined,
+                          uncertainty: undefined,
+                        })
                       }
                     >
                       Set minutes manually

@@ -133,6 +133,12 @@ export type WeekPlan = {
 };
 export type TravelLeg = { from: string; to: string; minutes: number };
 export type WeekOptions = {
+  uncertainty?: Partial<
+    Record<
+      "slitterStops" | "receiptDelayHours",
+      import("./distribution").Distribution
+    >
+  >;
   breakMode?: import("./shift-policy").BreakMode;
   travelTimes?: TravelLeg[];
   followMachine?: boolean;

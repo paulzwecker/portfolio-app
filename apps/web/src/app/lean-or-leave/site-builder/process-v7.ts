@@ -58,6 +58,7 @@ export type ProcessBlock = {
   compare?: Comparison;
   inputRequired?: boolean;
   maxMinutes?: number;
+  durationDistribution?: import("./distribution").Distribution;
   owner?: FlowOwner;
   id: string;
   name: string;

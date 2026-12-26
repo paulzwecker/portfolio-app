@@ -79,6 +79,7 @@ export class ShiftCalendar {
     readonly policy: ShiftPolicy,
     people: Person[],
     private end: number,
+    private attendance?: (at: number) => Person[],
   ) {
     this.groups = shifts.map((s) => people.filter((p) => p.shift === s));
     this.report = {
@@ -151,7 +152,11 @@ export class ShiftCalendar {
       this.movements.clear();
       this.locations.clear();
       this.lastBusy.clear();
+      // Other operators retain their planned break windows after an absence.
+      const onDuty =
+        this.attendance && new Set(this.attendance(at).map((p) => p.id));
       this.roster(at).forEach(({ id }, index) => {
+        if (onDuty && !onDuty.has(id)) return;
         const slots = this.breaks(
           at,
           index,

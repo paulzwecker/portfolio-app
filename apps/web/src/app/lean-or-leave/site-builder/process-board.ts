@@ -1,5 +1,6 @@
 import { setProducts, type Product, type Site } from "./model";
 import { productGraph } from "./process-library";
+import { clearStaleDuration } from "./process-duration";
 import {
   isProcessGraph,
   type ProcessEdge,
@@ -124,7 +125,7 @@ function refresh(
       )
         Object.assign(updated, { [key]: b[key] });
     }
-    return updated;
+    return clearStaleDuration(updated);
   });
   return { ...graph, blocks };
 }
