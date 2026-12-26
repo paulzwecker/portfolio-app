@@ -157,12 +157,23 @@ export function settingLabel(
   return decisions(s)
     .map((v, i) => {
       const axis = i === 0 ? form : form.extra?.[i - 1];
+      if ("value" in v) {
+        const n = v.value;
+        switch (v.key) {
+          case "crewBonus":
+            return "+" + n + " staff / shift";
+          case "vehicles":
+            return n + (n === 1 ? " vehicle" : " vehicles");
+          case "freezerSlots":
+            return n + (n === 1 ? " freezer slot" : " freezer slots");
+          case "campaign":
+            return n + (n === 1 ? " batch" : " batches") + " / campaign";
+          case "labSlots":
+            return n + (n === 1 ? " station" : " stations") + " / lab";
+        }
+      }
       const label =
-        "value" in v
-          ? v.value + " " + capacity[v.key].unit
-          : axis?.unit === "days"
-            ? v.hours / 24 + " d"
-            : v.hours + " h";
+        axis?.unit === "days" ? v.hours / 24 + " d" : v.hours + " h";
       return s.and ? labelFor(v.key) + " " + label : label;
     })
     .join(" · ");
@@ -304,6 +315,7 @@ export function goalSummary(rows: TrialPair[], goals: Goal[], side: "a" | "b") {
   let complete = 0,
     all = 0;
   const counts = goals.map(() => ({ hits: 0, count: 0 }));
+  const thresholds = goals.map((g) => parseTarget(g.metric, g.target)!);
   for (const pair of rows) {
     let matched = true,
       valid = true;
@@ -314,8 +326,7 @@ export function goalSummary(rows: TrialPair[], goals: Goal[], side: "a" | "b") {
         continue;
       }
       counts[i].count++;
-      if (hitTarget(g.metric, x, parseTarget(g.metric, g.target)!))
-        counts[i].hits++;
+      if (hitTarget(g.metric, x, thresholds[i])) counts[i].hits++;
       else matched = false;
     }
     if (valid) {

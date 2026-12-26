@@ -12,11 +12,9 @@ import {
   validMonteCarloInputs,
 } from "./monte-carlo-inputs";
 import {
-  parseForm,
-  trialCsv,
-  trialProgress,
+  trialCsvParts,
+  trialLimit,
   type MonteForm,
-  type MonteMessage,
   type MonteOutput,
   type MonteRequest,
 } from "./monte-carlo";
@@ -26,6 +24,7 @@ import {
   startingTarget,
   parseTarget,
   summarizeTrials,
+  withTrialTarget,
   type MetricKey,
 } from "./monte-carlo-stats";
 import { MAX_PROCESS_SEED } from "./week-model";
@@ -46,12 +45,13 @@ import {
   hasRanges,
 } from "./experiment-file";
 import { ExperimentFiles } from "./experiment-files";
+import { launchSeries, type RunResult, type LiveRun } from "./monte-carlo-run";
+import { PrecisionSetup, Convergence, WorkerChoice } from "./convergence-panel";
+import { Tradeoffs } from "./monte-carlo-tradeoffs";
 import "./monte-carlo.css";
 import "./experiment.css";
 
-export type Series = {
-  request: MonteRequest;
-  output: MonteOutput;
+export type Series = RunResult & {
   metric: MetricKey;
   target: string;
   selected: number;
@@ -73,7 +73,9 @@ function sameModel({ input, period }: HorizonRequest, other: HorizonRequest) {
 
 function exportRows({ request, output }: Series) {
   const url = URL.createObjectURL(
-    new Blob([trialCsv(request, output)], { type: "text/csv;charset=utf-8" }),
+    new Blob(trialCsvParts(request, output), {
+      type: "text/csv;charset=utf-8",
+    }),
   );
   const link = document.createElement("a");
   link.href = url;
@@ -200,7 +202,11 @@ function Assumptions({
   );
 }
 
+type Execution = { workers: number; setWorkers: (n: number) => void };
+
 function Setup({
+  workers,
+  setWorkers,
   input,
   period,
   form,
@@ -208,12 +214,13 @@ function Setup({
   start,
   back,
   openSource,
-}: MonteRequest & {
-  update: (patch: Partial<MonteForm>) => void;
-  start: () => void;
-  back?: () => void;
-  openSource?: (v: Variable) => void;
-}) {
+}: MonteRequest &
+  Execution & {
+    update: (patch: Partial<MonteForm>) => void;
+    start: () => void;
+    back?: () => void;
+    openSource?: (v: Variable) => void;
+  }) {
   const { inputs } = form;
   const rows = useMemo(() => experimentRows(input), [input]);
   const locked = detailed(rows, form);
@@ -284,6 +291,17 @@ function Setup({
       />
       <GoalEditor goals={form.goals} update={(goals) => update({ goals })} />
       <Assumptions {...{ form, update, locked }} />
+      <PrecisionSetup
+        {...{ workers, setWorkers, form, update }}
+        settings={combinations}
+      />
+      {combinations * Number(form.trials) >= 10000 && !issue && (
+        <p>
+          Large experiments can take hours. Keep this view open. Start with a
+          short series to measure speed, then add trials without repeating
+          completed seeds.
+        </p>
+      )}
       {issue ? (
         <p role="alert">{issue}</p>
       ) : !varying ? (
@@ -331,6 +349,39 @@ function Screening({
   selected: number;
   select: (i: number) => void;
 }) {
+  const summaries = useMemo(
+    () =>
+      form.lever === "current"
+        ? []
+        : output.rows.map((rows) => summarizeTrials(rows, metric)),
+    [form.lever, output, metric],
+  );
+  const [expanded, expand] = useState(false);
+  const medians = useMemo(
+    () =>
+      !expanded
+        ? []
+        : [-1, ...output.rows.keys()].map((index) => {
+            const rows = output.rows[Math.max(0, index)];
+            return (["otif", "area", "loss", "freezerPeak"] as const).map(
+              (key) => {
+                const values: number[] = [];
+                for (const row of rows) {
+                  const x = row[index === -1 ? "a" : "b"][key];
+                  if (x !== undefined && Number.isFinite(x)) values.push(x);
+                }
+                values.sort((a, b) => a - b);
+                const median = values[Math.ceil(values.length / 2) - 1];
+                return median === undefined
+                  ? "—"
+                  : median.toLocaleString("en-US", {
+                      maximumFractionDigits: 2,
+                    }) + (key === "otif" ? "%" : "");
+              },
+            );
+          }),
+    [expanded, output],
+  );
   if (form.lever === "current") return null;
   const cutoff = parseTarget(metric, target);
   const title = form.extra.length
@@ -340,9 +391,9 @@ function Screening({
     <div className="mc-screen" role="group" aria-label="Decision settings">
       <b>{title}</b>
       <div>
-        {output.rows.map((rows, i) => {
+        {summaries.map((summary, i) => {
           const gap = output.gaps[i]!;
-          const { b } = summarizeTrials(rows, metric, cutoff);
+          const { b } = withTrialTarget(summary, metric, cutoff);
           const label = settingLabel(gap, form);
           return (
             <button
@@ -370,46 +421,43 @@ function Screening({
           );
         })}
       </div>
-      <details className="mc-tradeoffs">
+      <details
+        className="mc-tradeoffs"
+        onToggle={(e) => expand(e.currentTarget.open)}
+      >
         <summary>Compare trade-offs · medians</summary>
-        <table aria-label="Medians by setting">
-          <thead>
-            <tr>
-              <th scope="col">Setting</th>
-              <th scope="col">OTIF</th>
-              <th scope="col">Released m²</th>
-              <th scope="col">Expired lots</th>
-              <th scope="col">Peak slots</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[-1, ...output.rows.keys()].map((index) => {
-              const rows = output.rows[Math.max(0, index)];
-              function median(key: MetricKey) {
-                const summary = summarizeTrials(rows, key)[
-                  index === -1 ? "a" : "b"
-                ];
-                return summary.p50 === undefined
-                  ? "—"
-                  : summary.p50.toLocaleString("en-US", {
-                      maximumFractionDigits: 2,
-                    }) + (key === "otif" ? "%" : "");
-              }
-              const choice = output.gaps[index];
-              return (
-                <tr key={index} aria-current={index === selected || undefined}>
-                  <th scope="row">
-                    {choice ? settingLabel(choice, form) : "Baseline"}
-                  </th>
-                  <td>{median("otif")}</td>
-                  <td>{median("area")}</td>
-                  <td>{median("loss")}</td>
-                  <td>{median("freezerPeak")}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        {expanded && (
+          <table aria-label="Medians by setting">
+            <thead>
+              <tr>
+                <th scope="col">Setting</th>
+                <th scope="col">OTIF</th>
+                <th scope="col">Released m²</th>
+                <th scope="col">Expired lots</th>
+                <th scope="col">Peak slots</th>
+              </tr>
+            </thead>
+            <tbody>
+              {medians.map((cells, row) => {
+                const index = row - 1;
+                const choice = output.gaps[index];
+                return (
+                  <tr
+                    key={index}
+                    aria-current={index === selected || undefined}
+                  >
+                    <th scope="row">
+                      {choice ? settingLabel(choice, form) : "Baseline"}
+                    </th>
+                    {cells.map((value, i) => (
+                      <td key={i}>{value}</td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
         <p>
           Each column shows its own median across trials. These values can come
           from different runs.
@@ -419,11 +467,94 @@ function Screening({
   );
 }
 
+function duration(seconds: number) {
+  if (seconds < 60) return Math.ceil(seconds) + " s";
+  if (seconds < 3600)
+    return Math.floor(seconds / 60) + " min " + Math.floor(seconds % 60) + " s";
+  return (
+    Math.floor(seconds / 3600) +
+    " h " +
+    Math.floor((seconds % 3600) / 60) +
+    " min"
+  );
+}
+function Extend({
+  series,
+  extend,
+  workers,
+  setWorkers,
+}: Execution & { series: Series; extend: (n: number) => void }) {
+  const n = series.snapshot.size;
+  const room = trialLimit(series.output.gaps.length) - n;
+  const estimate = (series.snapshot.projected ?? n) - n;
+  const [value, setValue] = useState(String(Math.min(room, Math.max(30, n))));
+  const valid =
+    /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= room;
+  if (!room)
+    return (
+      <p>
+        Trial limit reached. Export the results before starting another study.
+      </p>
+    );
+  return (
+    <section className="cv-extend" aria-label="Continue this experiment">
+      <strong>Continue this experiment</strong>
+      <div className="cv-fields">
+        <label>
+          Additional trials per setting
+          <input
+            type="number"
+            min={1}
+            max={room}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        </label>
+        <WorkerChoice {...{ workers, setWorkers }} />
+        {estimate > 0 && estimate <= room && (
+          <button
+            className="mc-light"
+            onClick={() => setValue(String(estimate))}
+          >
+            Use estimate · +{estimate.toLocaleString("en-US")}
+          </button>
+        )}
+        <button
+          className="mc-primary"
+          disabled={!valid}
+          onClick={() => extend(Number(value))}
+        >
+          Add trials <ArrowRight size={15} />
+        </button>
+      </div>
+      <small>
+        {valid
+          ? "Keep " +
+            n.toLocaleString("en-US") +
+            " trials and continue to " +
+            (n + Number(value)).toLocaleString("en-US") +
+            " per setting with the next seeds. Early stopping is off for extensions."
+          : "Add 1 to " +
+            room.toLocaleString("en-US") +
+            " whole trials per setting."}
+        {valid &&
+          " About " +
+            duration((series.elapsed * Number(value)) / series.added) +
+            " at the previous speed."}
+      </small>
+    </section>
+  );
+}
+
 function Report({
+  workers,
+  setWorkers,
+  extend,
   series,
   remember,
   edit,
-}: {
+}: Execution & {
+  extend: (n: number) => void;
   series: Series;
   remember: (series: Series) => void;
   edit: () => void;
@@ -467,6 +598,26 @@ function Report({
         )}{" "}
         · Built-in process draws {inputs.processDraws ? "on" : "off"}
       </p>
+      <p className="cv-finish">
+        {series.reason === "precision"
+          ? "Precision checkpoint reached"
+          : series.reason === "manual"
+            ? "Finished early by request"
+            : "Run complete"}{" "}
+        · {series.added} trials per setting in {duration(series.elapsed)} ·{" "}
+        {series.workers} {series.workers === 1 ? "worker" : "workers"}
+        {series.planned !== series.snapshot.size &&
+          " · Original limit " + series.planned}
+      </p>
+      <Convergence
+        {...{ form, output, selected, select }}
+        snapshot={series.snapshot}
+        live={false}
+      />
+      <Extend
+        key={series.snapshot.size}
+        {...{ series, workers, setWorkers, extend }}
+      />
       <MonteCarloResults
         rows={output.rows[selected]}
         identical={output.identical[selected]}
@@ -484,14 +635,10 @@ function Report({
         <Screening {...{ output, form, metric, target, selected, select }} />
         <GoalResults goals={form.goals} rows={output.rows[selected]} />
       </MonteCarloResults>
+      <Tradeoffs {...{ output, form, metric, selected }} />
     </>
   );
 }
-
-type Job = ReturnType<typeof trialProgress> & {
-  request: MonteRequest;
-  remaining?: number;
-};
 
 export type ExperimentView = {
   series?: Series;
@@ -528,111 +675,125 @@ export function MonteCarlo({
       ? { ...raw, inputs: { ...raw.inputs, ...fixedRanges } }
       : raw;
   const editing = !!view.draft;
-  function remember(series: Series) {
-    keep({ series });
-  }
   const [error, warn] = useState("");
-  const [job, progress] = useState<Job>();
-  const worker = useRef<Worker | null>(null);
+  const [workers, setWorkers] = useState(0);
+  const [job, progress] = useState<LiveRun>();
+  const [active, setActive] = useState(0);
+  const selectedRef = useRef(0);
+  function select(index: number) {
+    selectedRef.current = index;
+    setActive(index);
+  }
+  const worker = useRef<ReturnType<typeof launchSeries> | null>(null);
   const request = { input, period, form };
   const previous =
     saved && sameModel(saved.request, request) ? saved : undefined;
   const running = job && sameModel(job.request, request) ? job : undefined;
   function stop() {
-    worker.current?.terminate();
+    worker.current?.cancel();
     worker.current = null;
     progress(undefined);
   }
   useLayoutEffect(() => stop, [input, period]);
-  function start() {
+  function start(additional = 0) {
     stop();
     warn("");
-    const failed = (message: string) => {
+    const prior = additional ? previous : undefined;
+    select(prior?.selected ?? 0);
+    function fail(message: string) {
       stop();
       warn(message);
-    };
-    const unavailable =
-      "Could not run the simulation in this browser. Check the plan and retry with fewer trials.";
+    }
     try {
-      const { count, first, gaps } = parseForm(form);
-      const current = new Worker(
-        new URL("./monte-carlo.worker.ts", import.meta.url),
-        { type: "module" },
-      );
-      worker.current = current;
-      const started = performance.now();
-      current.onerror = current.onmessageerror = () => {
-        if (worker.current === current) failed(unavailable);
-      };
-      current.onmessage = ({ data }: MessageEvent<MonteMessage>) => {
-        if (worker.current !== current) return;
-        if ("error" in data) {
-          failed(data.error);
-          return;
-        }
-        if ("result" in data) {
+      worker.current = launchSeries(prior ?? request, additional, workers, {
+        fail,
+        update: progress,
+        finish: (result) => {
           stop();
-          remember({
-            request,
-            output: data.result,
-            selected: 0,
-            metric: form.goals[0]?.metric ?? "otif",
-            target:
-              form.goals[0]?.target ??
-              startingTarget(data.result.rows[0], "otif"),
+          keep({
+            series: {
+              ...result,
+              selected: selectedRef.current,
+              metric:
+                prior?.metric ?? form.goals[0]?.metric ?? form.monitor.metric,
+              target:
+                prior?.target ?? form.goals[0]?.target ?? form.monitor.target,
+            },
+            pending: prior ? view.pending : undefined,
           });
-        } else {
-          const state = trialProgress(data.completedPairs, gaps.length, first);
-          const remaining =
-            data.completedPairs < 2
-              ? undefined
-              : Math.ceil(
-                  ((performance.now() - started) / 1000 / state.completed) *
-                    (count - state.completed),
-                );
-          progress({ request, ...state, remaining });
-        }
-      };
-      progress({ request, ...trialProgress(0, gaps.length, first) });
-      current.postMessage(request);
-    } catch {
-      failed(unavailable);
+        },
+      });
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "Check the experiment settings.");
     }
   }
+  const settings = running?.output.gaps.length ?? 1;
   return (
     <section className="mc-panel" aria-label="Monte Carlo">
       {!running && <ExperimentFiles request={request} load={load} />}
+      {error && <p role="alert">{error}</p>}
       {running ? (
-        <div className="mc-running">
-          <div role="status">
-            {form.name} · Trial {running.trial} of {form.trials} · Seed{" "}
-            {running.seed}
-            {running.settings > 1 && (
-              <>
-                {" "}
-                · Setting {running.setting} of {running.settings}
-              </>
-            )}{" "}
-            · {Math.floor((running.completed / Number(form.trials)) * 100)}%
-            {running.remaining !== undefined
-              ? " · About " + running.remaining + " s left"
-              : ""}
+        <>
+          <div className="mc-running">
+            <div role="status">
+              {form.name} · Trial {running.trial} of {running.planned} · Seed{" "}
+              {running.seed}
+              {settings > 1 &&
+                " · Setting " + running.setting + " of " + settings}
+              {" · " +
+                Math.floor(
+                  (100 * running.completedPairs) / (running.planned * settings),
+                ) +
+                "%"}
+              {running.remaining !== undefined
+                ? " · About " + duration(running.remaining) + " left"
+                : ""}
+            </div>
+            <progress
+              aria-label="Completed trials"
+              value={running.completedPairs / settings}
+              max={running.planned}
+            />
+            <button
+              className="mc-primary"
+              disabled={running.snapshot.size < 2 || !running.added}
+              onClick={() => worker.current?.keep()}
+            >
+              Finish &amp; keep results
+            </button>
+            <button
+              className="mc-light"
+              onClick={() => {
+                stop();
+                warn("Stopped. Incomplete trials were discarded.");
+              }}
+            >
+              <Square size={15} /> Stop
+            </button>
+            <small>
+              {running.workers
+                ? running.workers +
+                  (running.workers === 1 ? " worker" : " workers")
+                : "Starting workers"}{" "}
+              ·{" "}
+              {running.added
+                ? (running.added / running.elapsed).toLocaleString("en-US", {
+                    maximumFractionDigits: 2,
+                  }) + " trials/s per setting"
+                : "Preparing plans"}{" "}
+              · Only complete trials in seed order enter the analysis. Keep this
+              view open. Leaving it or pressing Stop discards the current run.
+            </small>
           </div>
-          <progress
-            aria-label="Completed trials"
-            value={running.completed}
-            max={Number(form.trials)}
+          <Convergence
+            live
+            form={running.request.form}
+            snapshot={running.snapshot}
+            output={running.output}
+            selected={active}
+            select={select}
           />
-          <button
-            className="mc-light"
-            onClick={() => {
-              stop();
-              warn("Stopped. Incomplete trials were discarded.");
-            }}
-          >
-            <Square size={15} /> Stop
-          </button>
-        </div>
+        </>
       ) : previous && !editing ? (
         <>
           {view.pending &&
@@ -645,6 +806,9 @@ export function MonteCarlo({
             )}
           <Report
             series={previous}
+            workers={workers}
+            setWorkers={setWorkers}
+            extend={start}
             remember={(series) => keep({ series, pending: view.pending })}
             edit={() => keep({ series: saved, draft: view.pending ?? form })}
           />
@@ -657,7 +821,6 @@ export function MonteCarlo({
               results.
             </p>
           )}
-          {error && <p role="alert">{error}</p>}
           <Setup
             {...request}
             openSource={openSource}
@@ -665,7 +828,9 @@ export function MonteCarlo({
               warn("");
               keep({ series: saved, draft: { ...form, ...patch } });
             }}
-            start={start}
+            workers={workers}
+            setWorkers={setWorkers}
+            start={() => start()}
             back={
               previous
                 ? () => {

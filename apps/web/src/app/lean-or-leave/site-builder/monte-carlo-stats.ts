@@ -102,7 +102,7 @@ function measured(value: number | undefined): value is number {
 }
 
 // Nearest rank keeps percentiles on observed values, including discrete lot counts.
-function distribution(values: number[], hits = 0) {
+function distribution(values: number[]) {
   values.sort((a, b) => a - b);
   const count = values.length;
   const quantile = (q: number) =>
@@ -110,37 +110,31 @@ function distribution(values: number[], hits = 0) {
   return {
     values,
     count,
-    hits,
+    hits: 0,
     mean: count ? values.reduce((sum, v) => sum + v, 0) / count : undefined,
+    min: values.at(0),
+    p5: quantile(0.05),
     p10: quantile(0.1),
+    p25: quantile(0.25),
     p50: quantile(0.5),
+    p75: quantile(0.75),
     p90: quantile(0.9),
+    p95: quantile(0.95),
+    max: values.at(-1),
   };
 }
 
-export function summarizeTrials(
-  rows: readonly TrialPair[],
-  metric: MetricKey,
-  target?: number,
-) {
+function describeTrials(rows: readonly TrialPair[], metric: MetricKey) {
   const baseline: number[] = [],
     variant: number[] = [],
     changes: number[] = [];
-  let aHits = 0,
-    bHits = 0,
-    wins = 0,
+  let wins = 0,
     ties = 0;
   for (const { a, b } of rows) {
     const x = a[metric],
       y = b[metric];
-    if (measured(x)) {
-      baseline.push(x);
-      if (target !== undefined && hitTarget(metric, x, target)) aHits++;
-    }
-    if (measured(y)) {
-      variant.push(y);
-      if (target !== undefined && hitTarget(metric, y, target)) bHits++;
-    }
+    if (measured(x)) baseline.push(x);
+    if (measured(y)) variant.push(y);
     if (measured(x) && measured(y)) {
       const delta = y - x;
       changes.push(delta);
@@ -149,8 +143,8 @@ export function summarizeTrials(
     }
   }
   return {
-    a: distribution(baseline, aHits),
-    b: distribution(variant, bHits),
+    a: distribution(baseline),
+    b: distribution(variant),
     delta: distribution(changes),
     wins,
     ties,
@@ -158,7 +152,82 @@ export function summarizeTrials(
   };
 }
 
-export type TrialSummary = ReturnType<typeof summarizeTrials>;
+export type TrialSummary = ReturnType<typeof describeTrials>;
+
+// Dragging a target should only look up a boundary in each sorted sample.
+// For a maximum, the prefix through the last tie counts. For a minimum,
+// the suffix starting at the first tie counts.
+export function withTrialTarget(
+  summary: TrialSummary,
+  metric: MetricKey,
+  target?: number,
+): TrialSummary {
+  const { lower } = metrics[metric];
+  function update(side: TrialSummary["a"]) {
+    if (target === undefined) return { ...side, hits: 0 };
+    let left = 0,
+      right = side.count;
+    while (left < right) {
+      const mid = Math.floor((left + right) / 2);
+      const value = side.values[mid];
+      if (lower ? value <= target : value < target) left = mid + 1;
+      else right = mid;
+    }
+    return { ...side, hits: lower ? left : side.count - left };
+  }
+  return { ...summary, a: update(summary.a), b: update(summary.b) };
+}
+
+export function summarizeTrials(
+  rows: readonly TrialPair[],
+  metric: MetricKey,
+  target?: number,
+) {
+  const summary = describeTrials(rows, metric);
+  return target === undefined
+    ? summary
+    : withTrialTarget(summary, metric, target);
+}
+
+// Both sorted samples use the same edges. Intervals include the left edge
+// and the final bin includes the largest reading. Show short integer ranges
+// as exact counts so adjacent lot and slot counts stay distinguishable.
+export function outcomeBins(a: readonly number[], b: readonly number[]) {
+  if (!a.length && !b.length) return [];
+  const min = Math.min(a[0] ?? Infinity, b[0] ?? Infinity);
+  const max = Math.max(a.at(-1) ?? -Infinity, b.at(-1) ?? -Infinity);
+  const span = max - min;
+  const exact =
+    !span ||
+    (span < 10 && a.every(Number.isInteger) && b.every(Number.isInteger));
+  const count = exact
+    ? span + 1
+    : Math.min(
+        10,
+        Math.max(4, Math.ceil(Math.sqrt(Math.max(a.length, b.length)))),
+      );
+  const bins = Array.from({ length: count }, (_, i) => ({
+    low: exact ? min + i : min + (span * i) / count,
+    high: exact
+      ? min + i
+      : i === count - 1
+        ? max
+        : min + (span * (i + 1)) / count,
+    a: a.length ? 0 : undefined,
+    b: b.length ? 0 : undefined,
+  }));
+  function tally(key: "a" | "b", values: readonly number[]) {
+    let index = 0;
+    for (const value of values) {
+      while (index + 1 < count && value >= bins[index + 1].low) index++;
+      const bin = bins[index];
+      bin[key] = (bin[key] ?? 0) + 1;
+    }
+  }
+  tally("a", a);
+  tally("b", b);
+  return bins;
+}
 
 // Start with an observed value from the fixed baseline. Round toward
 // inclusion so that a fractional median itself still meets the threshold.
@@ -185,8 +254,8 @@ export function targetScale(metric: MetricKey, { a, b }: TrialSummary) {
   return { min, max: Math.ceil(high + pad), step };
 }
 
-// Empirical step function. At an observed value, equality counts as a hit.
-// The target marker comes from the actual inclusive count, including all ties.
+// Group steps that would draw in the same 1/1024 of the plot width on
+// large samples. Only drawing is compressed. Targets use all readings.
 export function chanceCurve(
   sorted: readonly number[],
   lower: boolean,
@@ -195,8 +264,16 @@ export function chanceCurve(
 ) {
   if (!sorted.length) return "";
   let path = lower ? "M0 100" : "M0 0";
+  const column = (value: number) =>
+    Math.floor((1024 * (value - min)) / (max - min));
   for (let i = 0; i < sorted.length; i++) {
     if (sorted[i + 1] === sorted[i]) continue;
+    if (
+      sorted.length > 1024 &&
+      i + 1 < sorted.length &&
+      column(sorted[i + 1]) === column(sorted[i])
+    )
+      continue;
     const x = (100 * (sorted[i] - min)) / (max - min);
     const y = (100 * (i + 1)) / sorted.length;
     path += ` H${x} V${lower ? 100 - y : y}`;

@@ -14,7 +14,7 @@ describe("Monte Carlo study", () => {
     });
     for (const patch of [
       { trials: "" },
-      { trials: "1001" },
+      { trials: "100001" },
       { trials: "1.2" },
       { seed: "0" },
       { seed: String(MAX_PROCESS_SEED + 1) },

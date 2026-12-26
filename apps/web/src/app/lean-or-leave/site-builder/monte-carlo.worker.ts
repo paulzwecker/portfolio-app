@@ -1,49 +1,45 @@
-import { prepareTrialSet } from "./monte-carlo-engine";
+import { prepareTrialSet, type TrialPair } from "./monte-carlo-engine";
 import { trialSeed } from "./monte-carlo-inputs";
-import {
-  parseForm,
-  type MonteMessage,
-  type MonteRequest,
-  type MonteOutput,
-} from "./monte-carlo";
+import { parseForm, type MonteRequest } from "./monte-carlo";
+import type { PoolReply, PoolTask } from "./monte-carlo-pool";
 
-const send = (message: MonteMessage) => self.postMessage(message);
+const send = (message: PoolReply) => self.postMessage(message);
 
-// One disposable worker per series. Only complete, paired sets are published.
-// Terminating the worker also interrupts a long year inside simulatePeriod.
-self.onmessage = ({ data }: MessageEvent<MonteRequest>) => {
+// Compile the plans once in each worker. Later chunks only carry seed indices.
+function prepare({ input, period, form }: MonteRequest) {
+  const { first, gaps } = parseForm(form);
+  const simulate = prepareTrialSet(input, period, gaps, form.choices);
+  return { first, gaps, inputs: form.inputs, simulate };
+}
+let plan: ReturnType<typeof prepare> | undefined;
+self.onmessage = ({ data }: MessageEvent<PoolTask>) => {
   let trial = "";
+  let rows: TrialPair[][] = [];
   try {
-    const { input, period, form } = data;
-    const { count, first, gaps } = parseForm(form);
-    const result: MonteOutput = {
-      rows: gaps.map(() => []),
-      gaps,
-      identical: gaps.map(() => true),
-    };
-    const simulate = prepareTrialSet(input, period, gaps, form.choices);
-    const total = count * gaps.length;
-    let lastUpdate = -Infinity;
+    if (data.request) plan = prepare(data.request);
+    if (!plan) throw Error("Start the experiment again.");
+    const { first, gaps, inputs, simulate } = plan;
+    const { count, start } = data;
+    rows = gaps.map(() => []);
+    const started = performance.now();
+    let lastUpdate = started;
     for (let i = 0; i < count; i++) {
-      const seed = trialSeed(first, i);
-      trial = "Trial " + (i + 1) + " · Seed " + seed + " · ";
-      const pairs = simulate(form.inputs, seed, (settingsDone) => {
-        const completedPairs = i * gaps.length + settingsDone;
-        // A fast sweep can otherwise post up to 36,000 React updates.
+      const seed = trialSeed(first, start + i);
+      trial = "Trial " + (start + i + 1) + " · Seed " + seed + " · ";
+      const pairs = simulate(inputs, seed, (done) => {
+        const completedPairs = i * gaps.length + done;
         const now = performance.now();
-        if (completedPairs < total && now - lastUpdate >= 150) {
+        if (completedPairs < count * gaps.length && now - lastUpdate >= 120) {
           send({ completedPairs });
           lastUpdate = now;
         }
       });
-      pairs.forEach((pair, j) => {
-        result.rows[j].push(pair);
-        result.identical[j] &&= pair.a === pair.b;
-      });
+      pairs.forEach((pair, j) => rows[j].push(pair));
     }
-    send({ result });
+    send({ rows, elapsed: performance.now() - started });
   } catch (e) {
     send({
+      rows,
       error:
         trial +
         (e instanceof Error ? e.message : "Check the plan and try again."),

@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { TrialMetrics, TrialPair } from "./monte-carlo-engine";
 import {
   chanceCurve,
+  outcomeBins,
   hitTarget,
   parseTarget,
   summarizeTrials,
   startingTarget,
   targetScale,
+  withTrialTarget,
 } from "./monte-carlo-stats";
 
 const empty: TrialMetrics = {
@@ -120,15 +122,91 @@ describe("Monte Carlo outcomes", () => {
       pair({}, { loss: 20 - i }),
     );
     expect(summarizeTrials(rows, "loss").b).toMatchObject({
+      min: 1,
+      p5: 1,
       p10: 2,
+      p25: 5,
       p50: 10,
+      p75: 15,
       p90: 18,
+      p95: 19,
+      max: 20,
       mean: 10.5,
     });
   });
 });
 
+describe("Outcome frequencies", () => {
+  it("uses common integer bins, including repeated values and empty gaps", () => {
+    expect(outcomeBins([1, 1, 2], [2, 4])).toEqual([
+      { low: 1, high: 1, a: 2, b: 0 },
+      { low: 2, high: 2, a: 1, b: 1 },
+      { low: 3, high: 3, a: 0, b: 0 },
+      { low: 4, high: 4, a: 0, b: 1 },
+    ]);
+  });
+  it("keeps unavailable sides separate from zero and supports a single constant reading", () => {
+    expect(outcomeBins([], [])).toEqual([]);
+    expect(outcomeBins([], [0, 0])).toEqual([
+      { low: 0, high: 0, a: undefined, b: 2 },
+    ]);
+    expect(outcomeBins([3.125], [])).toEqual([
+      { low: 3.125, high: 3.125, a: 1, b: undefined },
+    ]);
+    const emptySide = summarizeTrials(
+      [pair({}, { releaseHours: 0 })],
+      "releaseHours",
+    );
+    expect(emptySide.a.min).toBeUndefined();
+    expect(emptySide.a.p95).toBeUndefined();
+    expect(emptySide.delta.max).toBeUndefined();
+    expect(emptySide.b.min).toBe(0);
+  });
+  it("groups changes on both sides of zero and includes every endpoint once", () => {
+    const bins = outcomeBins([], [-0.5, -0.25, 0, 0, 0.25, 0.5]);
+    expect(bins.map((b) => b.b)).toEqual([1, 1, 2, 2]);
+    expect(bins.map((b) => b.low)).toEqual([-0.5, -0.25, 0, 0.25]);
+    expect(bins.at(-1)?.high).toBe(0.5);
+  });
+  it("reduces drawing cost without losing readings at the chosen target", () => {
+    const sorted = Array.from({ length: 50000 }, (_, i) => i / 500);
+    const bins = outcomeBins(sorted, sorted);
+    expect(bins).toHaveLength(10);
+    expect(bins.reduce((sum, b) => sum + b.b!, 0)).toEqual(50000);
+    expect(
+      chanceCurve(sorted, false, 0, 100).split(" V").length - 1,
+    ).toBeLessThanOrEqual(1025);
+    const summary = summarizeTrials(
+      sorted.map((otif) => pair({}, { otif })),
+      "otif",
+    );
+    const mid = withTrialTarget(summary, "otif", 50.002);
+    expect(mid.b.hits).toBe(24999);
+    expect(mid.b.values).toBe(summary.b.values);
+    expect(mid.a.hits).toBe(0);
+  });
+});
+
 describe("Interactive target", () => {
+  it("retargets through repeated boundaries inclusively without changing the saved summary", () => {
+    for (const metric of ["loss", "otif"] as const) {
+      const values = [0, 0, 1, 1, 3, 7, 9, 9, 9];
+      const data = summarizeTrials(
+        values.map((v) => pair({ [metric]: v }, { [metric]: v })),
+        metric,
+      );
+      for (const target of [0, 0.25, 1, 3, 9, 10]) {
+        const updated = withTrialTarget(data, metric, target);
+        const expected = values.filter((x) =>
+          hitTarget(metric, x, target),
+        ).length;
+        expect(updated.a.hits).toBe(expected);
+        expect(updated.b.hits).toBe(expected);
+        expect(withTrialTarget(updated, metric).a.hits).toBe(0);
+      }
+      expect(data.a.hits).toBe(0);
+    }
+  });
   it("allows decimal commas and refuses out-of-range or malformed values", () => {
     expect(parseTarget("otif", " 89,5 ")).toBe(89.5);
     expect(parseTarget("dueRate", "100")).toBe(100);

@@ -15,7 +15,7 @@ import type { HorizonInput } from "./horizon";
 
 export const experimentSize = 2 * MAX_STUDY_BYTES + 1_000_000;
 const kind = "factory-twin-experiment";
-const schema = 1;
+const schema = 2;
 export const fixedRanges = {
   receiptDelayHours: 0,
   labPercent: 0,
@@ -99,12 +99,15 @@ export function openExperiment(data: string): MonteRequest {
       "variant",
     ]) ||
     doc.kind !== kind ||
-    doc.schema !== schema ||
+    (doc.schema !== 1 && doc.schema !== schema) ||
     doc.engine !== STUDY_ENGINE
   )
     throw Error("Choose a supported Factory Twin experiment.");
   const p = doc.period,
-    f = doc.form;
+    f =
+      doc.schema === 1 && object(doc.form) && !("monitor" in doc.form)
+        ? { ...doc.form, monitor: initialForm(1).monitor }
+        : doc.form;
   if (
     !object(p) ||
     !Number.isInteger(p.weeks) ||
@@ -119,6 +122,7 @@ export function openExperiment(data: string): MonteRequest {
   if (
     !object(f) ||
     !exact(f, Object.keys(initialForm(1))) ||
+    !exact(f.monitor, Object.keys(initialForm(1).monitor)) ||
     !exact(f.inputs, Object.keys(initialForm(1).inputs)) ||
     !Array.isArray(f.extra) ||
     !f.extra.every((a) => exact(a, ["lever", "unit", "values"])) ||

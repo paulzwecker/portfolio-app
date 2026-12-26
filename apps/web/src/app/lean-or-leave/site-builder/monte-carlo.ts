@@ -16,6 +16,13 @@ import {
   type MonteCarloInputs,
 } from "./monte-carlo-inputs";
 import { MAX_PROCESS_SEED } from "./week-model";
+import { validateMonitor, defaultMonitor, type Monitor } from "./convergence";
+
+// Keep a bounded, inspectable set of paired KPI rows in the browser.
+export const MAX_TRIALS = 100_000;
+export const MAX_PAIRS = 200_000;
+export const trialLimit = (settings: number) =>
+  Math.min(MAX_TRIALS, Math.floor(MAX_PAIRS / Math.max(1, settings)));
 
 export type MonteForm = Axis & {
   name: string;
@@ -26,8 +33,10 @@ export type MonteForm = Axis & {
   choices: Choices;
   goals: Goal[];
   extra: Axis[];
+  monitor: Monitor;
 };
 export const initialForm = (weeks: number): MonteForm => ({
+  monitor: defaultMonitor(),
   name: "Production study",
   description: "",
   choices: {},
@@ -47,8 +56,6 @@ export type MonteOutput = {
   gaps: (Setting | undefined)[];
   identical: boolean[];
 };
-export type MonteMessage =
-  { completedPairs: number } | { error: string } | { result: MonteOutput };
 
 // Each trial shares a seed and one baseline across all decision settings.
 // The final pair publishes the report directly, so this is always the next pair.
@@ -87,15 +94,21 @@ export function parseForm(form: MonteForm) {
   )
     throw Error("Enter whole numbers for trials and seed.");
   validateGoals(goals);
+  validateMonitor(form.monitor, goals.length > 0);
+  const gaps = axesFor(form, extra);
+  const limit = trialLimit(gaps.length);
   const count = Number(trials),
     first = Number(seed);
-  if (!Number.isInteger(count) || count < 2 || count > 1000)
-    throw Error("Choose between 2 and 1,000 whole trials.");
+  if (!Number.isInteger(count) || count < 2 || count > limit)
+    throw Error(
+      "Choose between 2 and " +
+        limit.toLocaleString("en-US") +
+        " trials per setting. The browser holds up to 200,000 pairs.",
+    );
   if (!Number.isInteger(first) || first < 1 || first > MAX_PROCESS_SEED)
     throw Error("Enter a whole starting seed from 1 to 2,147,483,647.");
   if (!validMonteCarloInputs(inputs))
     throw Error("Check the delay and percentage ranges.");
-  const gaps = axesFor(form, extra);
   return { count, first, gaps };
 }
 
@@ -116,7 +129,10 @@ const columns: (keyof TrialMetrics)[] = [
   "orders",
   "dueOrders",
 ];
-export function trialCsv({ period, form }: MonteRequest, output: MonteOutput) {
+export function trialCsvParts(
+  { period, form }: MonteRequest,
+  output: MonteOutput,
+) {
   const { inputs } = form;
   const header = [
     "weeks",
@@ -137,35 +153,47 @@ export function trialCsv({ period, form }: MonteRequest, output: MonteOutput) {
       columns.map((c) => side + "_" + c),
     ),
   ];
-  const lines = output.rows.flatMap((rows, i) =>
-    rows.map(({ a, b, seed, draw }, j) =>
-      [
-        period.weeks,
-        period.repeat ? "repeat" : period.backlog ? "pool" : "carry",
-        output.gaps[i]?.key ?? "current",
-        "hours" in (output.gaps[i] ?? {})
-          ? (output.gaps[i] as { hours: number }).hours
-          : undefined,
-        output.gaps[i]
-          ? decisions(output.gaps[i]!)
-              .map(
-                (d) => d.key + "=" + ("hours" in d ? d.hours + "h" : d.value),
-              )
-              .join("|")
-          : "current",
-        j + 1,
-        seed,
-        inputs.receiptDelayHours,
-        inputs.labPercent,
-        inputs.changeoverPercent,
-        inputs.processDraws,
-        draw.receiptDelayHours,
-        draw.labPercent,
-        draw.changeoverPercent,
-        ...columns.map((k) => a[k]),
-        ...columns.map((k) => b[k]),
-      ].join(","),
-    ),
-  );
-  return [header.join(","), ...lines].join("\r\n") + "\r\n";
+  const parts: string[] = [header.join(",") + "\r\n"];
+  const lines: string[] = [];
+  output.rows.forEach((rows, i) => {
+    const label = output.gaps[i]
+      ? decisions(output.gaps[i]!)
+          .map((d) => d.key + "=" + ("hours" in d ? d.hours + "h" : d.value))
+          .join("|")
+      : "current";
+    rows.forEach(({ a, b, seed, draw }, j) => {
+      lines.push(
+        [
+          period.weeks,
+          period.repeat ? "repeat" : period.backlog ? "pool" : "carry",
+          output.gaps[i]?.key ?? "current",
+          "hours" in (output.gaps[i] ?? {})
+            ? (output.gaps[i] as { hours: number }).hours
+            : undefined,
+          label,
+          j + 1,
+          seed,
+          inputs.receiptDelayHours,
+          inputs.labPercent,
+          inputs.changeoverPercent,
+          inputs.processDraws,
+          draw.receiptDelayHours,
+          draw.labPercent,
+          draw.changeoverPercent,
+          ...columns.map((k) => a[k]),
+          ...columns.map((k) => b[k]),
+        ].join(",") + "\r\n",
+      );
+      if (lines.length === 1024) {
+        parts.push(lines.join(""));
+        lines.length = 0;
+      }
+    });
+  });
+  if (lines.length) parts.push(lines.join(""));
+  return parts;
+}
+
+export function trialCsv(request: MonteRequest, output: MonteOutput) {
+  return trialCsvParts(request, output).join("");
 }

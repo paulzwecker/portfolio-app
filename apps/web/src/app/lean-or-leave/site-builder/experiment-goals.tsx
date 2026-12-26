@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { goalSummary, type Goal } from "./experiment-design";
 import type { TrialPair } from "./monte-carlo-engine";
 import { metrics, parseTarget, type MetricKey } from "./monte-carlo-stats";
@@ -118,7 +119,7 @@ function attainment(hits: number, count: number, required?: string) {
   const goal =
     required === undefined ? undefined : parseTarget("otif", required);
   const percent =
-    share.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
+    share.toLocaleString("en-US", { maximumFractionDigits: 3 }) + "%";
   return (
     <>
       <b>{percent}</b>
@@ -132,7 +133,7 @@ function attainment(hits: number, count: number, required?: string) {
   );
 }
 
-export function GoalResults({
+export const GoalResults = memo(function GoalResults({
   goals,
   rows,
 }: {
@@ -183,10 +184,11 @@ export function GoalResults({
         )}
       </table>
       <p>
-        Hits / trials with a reading.
+        Observed hits / trials with a reading. Compare the sequential bands
+        above before drawing conclusions.
         {goals.length > 1 &&
           " The joint rate uses only trials with every reading."}
       </p>
     </section>
   );
-}
+});

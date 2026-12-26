@@ -1,10 +1,12 @@
-import { useId, useState, type ReactNode } from "react";
+import { memo, useId, useMemo, useState, type ReactNode } from "react";
 import type { TrialPair } from "./monte-carlo-engine";
+import { OutcomeHistogram } from "./monte-carlo-histogram";
 import {
   chanceCurve,
   metrics,
   parseTarget,
   summarizeTrials,
+  withTrialTarget,
   targetScale,
   type MetricKey,
   type TrialSummary,
@@ -24,7 +26,7 @@ type Props = {
 const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const share = new Intl.NumberFormat("en-US", {
   style: "percent",
-  maximumFractionDigits: 1,
+  maximumFractionDigits: 3,
 });
 function amount(x: number | undefined, unit: string, change = false) {
   if (x === undefined || !Number.isFinite(x)) return "—";
@@ -65,6 +67,14 @@ function Curve({
 }) {
   const { unit, lower } = metrics[metric];
   const { min, max, step } = targetScale(metric, data);
+  const variant = useMemo(
+    () => chanceCurve(data.b.values, lower, min, max),
+    [data.b.values, lower, min, max],
+  );
+  const baseline = useMemo(
+    () => (identical ? "" : chanceCurve(data.a.values, lower, min, max)),
+    [data.a.values, identical, lower, min, max],
+  );
   const marker =
     threshold !== undefined && threshold >= min && threshold <= max
       ? (100 * (threshold - min)) / (max - min)
@@ -89,15 +99,9 @@ function Curve({
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
           >
-            <path
-              vectorEffect="non-scaling-stroke"
-              d={chanceCurve(data.b.values, lower, min, max)}
-            />
+            <path vectorEffect="non-scaling-stroke" d={variant} />
             {!identical && (
-              <path
-                vectorEffect="non-scaling-stroke"
-                d={chanceCurve(data.a.values, lower, min, max)}
-              />
+              <path vectorEffect="non-scaling-stroke" d={baseline} />
             )}
           </svg>
           {marker !== undefined && (
@@ -170,9 +174,22 @@ function Distribution({
           </tr>
         </thead>
         <tbody>
-          {(["p10", "p50", "p90", "mean"] as const).map((key) => (
-            <tr key={key}>
-              <th scope="row">{key === "mean" ? "Mean" : key.toUpperCase()}</th>
+          {(
+            [
+              "min",
+              "p5",
+              "p10",
+              "p25",
+              "p50",
+              "p75",
+              "p90",
+              "p95",
+              "max",
+              "mean",
+            ] as const
+          ).map((key) => (
+            <tr key={key} className={key === "p50" ? "mc-median" : undefined}>
+              <th scope="row">{key[0].toUpperCase() + key.slice(1)}</th>
               {!identical && <td>{amount(data.a[key], unit)}</td>}
               <td>{amount(data.b[key], unit)}</td>
               {!identical && <td>{amount(data.delta[key], unit, true)}</td>}
@@ -181,8 +198,8 @@ function Distribution({
         </tbody>
       </table>
       <p>
-        P50 is the median. P10 and P90 mark the lower and upper ends of the
-        middle 80% of runs.
+        P50 is the median. P5 and P95 describe the spread of simulated results.
+        Percentiles use the nearest rank.
         {!identical && " Change is calculated within each pair before ranking."}
         {!identical && unit === "%" && " pp means percentage points."}
       </p>
@@ -190,13 +207,15 @@ function Distribution({
   );
 }
 
-function InspectRuns({
+const InspectRuns = memo(function InspectRuns({
   rows,
   metric,
   identical,
   data,
 }: Pick<Props, "rows" | "metric" | "identical"> & { data: TrialSummary }) {
   const [selection, select] = useState("worst");
+  const [number, setNumber] = useState("1");
+  const direct = rows.length > 200;
   const { unit, lower } = metrics[metric];
   const range = data.b.values;
   const ranks = {
@@ -204,77 +223,119 @@ function InspectRuns({
     median: data.b.p50,
     best: lower ? range[0] : range.at(-1),
   };
-  const index = Math.max(
-    0,
-    Object.hasOwn(ranks, selection)
-      ? rows.findIndex(
-          ({ b }) => b[metric] === ranks[selection as keyof typeof ranks],
-        )
-      : rows[Number(selection)]
-        ? Number(selection)
-        : 0,
-  );
-  const { seed, draw, a, b } = rows[index];
+  const named = range.length > 0 && Object.hasOwn(ranks, selection);
+  const index = named
+    ? rows.findIndex(
+        ({ b }) => b[metric] === ranks[selection as keyof typeof ranks],
+      )
+    : direct
+      ? Number(number) - 1
+      : Number(selection) || 0;
+  const row = rows[index];
   return (
     <details className="mc-inspect">
       <summary>Inspect individual runs</summary>
-      <label>
-        Show run
-        <select
-          value={range.length ? selection : String(index)}
-          onChange={(e) => select(e.target.value)}
-        >
-          {range.length > 0 && (
-            <optgroup label={identical ? "Plan" : "Variant"}>
-              <option value="worst">Worst outcome</option>
-              <option value="median">Median outcome</option>
-              <option value="best">Best outcome</option>
-            </optgroup>
-          )}
-          <optgroup label="All runs">
-            {rows.map((r, i) => (
-              <option key={i} value={i}>
-                Run {i + 1} · {amount(r.b[metric], unit)}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      </label>
-      <dl>
-        <div>
-          <dt>Run {index + 1}</dt>
-          <dd>Seed {seed}</dd>
-        </div>
-        {!identical && (
-          <div>
-            <dt>Baseline</dt>
-            <dd>{amount(a[metric], unit)}</dd>
-          </div>
-        )}
-        <div>
-          <dt>{identical ? "Plan" : "Variant"}</dt>
-          <dd>{amount(b[metric], unit)}</dd>
-        </div>
-        <div>
-          <dt>Extra delay</dt>
-          <dd>{amount(draw.receiptDelayHours, "h", true)}</dd>
-        </div>
-        <div>
-          <dt>Lab time</dt>
-          <dd>
-            {draw.labPercent > 0 ? "+" : ""}
-            {amount(draw.labPercent, "%")}
-          </dd>
-        </div>
-        <div>
-          <dt>Changeover time</dt>
-          <dd>
-            {draw.changeoverPercent > 0 ? "+" : ""}
-            {amount(draw.changeoverPercent, "%")}
-          </dd>
-        </div>
-      </dl>
+      {(!direct || range.length > 0) && (
+        <label>
+          Show run
+          <select
+            value={named ? selection : direct ? "number" : String(index)}
+            onChange={(e) => select(e.target.value)}
+          >
+            {range.length > 0 && (
+              <optgroup label={identical ? "Plan" : "Variant"}>
+                <option value="worst">Worst outcome</option>
+                <option value="median">Median outcome</option>
+                <option value="best">Best outcome</option>
+              </optgroup>
+            )}
+            {direct ? (
+              <option value="number">Enter run number</option>
+            ) : (
+              <optgroup label="All runs">
+                {rows.map((r, i) => (
+                  <option key={i} value={i}>
+                    Run {i + 1} · {amount(r.b[metric], unit)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </label>
+      )}
+      {direct && (
+        <label>
+          Run number (1–{rows.length})
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={rows.length}
+            value={named ? String(index + 1) : number}
+            aria-invalid={!row}
+            onChange={(e) => {
+              select("number");
+              setNumber(e.target.value);
+            }}
+          />
+        </label>
+      )}
+      {row ? (
+        <RunDetails
+          row={row}
+          index={index}
+          metric={metric}
+          identical={identical}
+        />
+      ) : (
+        <p role="alert">Enter a whole run number from 1 to {rows.length}.</p>
+      )}
     </details>
+  );
+});
+
+function RunDetails({
+  row: { seed, draw, a, b },
+  index,
+  metric,
+  identical,
+}: Pick<Props, "metric" | "identical"> & { row: TrialPair; index: number }) {
+  const { unit } = metrics[metric];
+  return (
+    <dl>
+      <div>
+        <dt>Run {index + 1}</dt>
+        <dd>Seed {seed}</dd>
+      </div>
+      {!identical && (
+        <div>
+          <dt>Baseline</dt>
+          <dd>{amount(a[metric], unit)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>{identical ? "Plan" : "Variant"}</dt>
+        <dd>{amount(b[metric], unit)}</dd>
+      </div>
+      <div>
+        <dt>Extra delay</dt>
+        <dd>{amount(draw.receiptDelayHours, "h", true)}</dd>
+      </div>
+      <div>
+        <dt>Lab time</dt>
+        <dd>
+          {draw.labPercent > 0 ? "+" : ""}
+          {amount(draw.labPercent, "%")}
+        </dd>
+      </div>
+      <div>
+        <dt>Changeover time</dt>
+        <dd>
+          {draw.changeoverPercent > 0 ? "+" : ""}
+          {amount(draw.changeoverPercent, "%")}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
@@ -290,7 +351,8 @@ export function MonteCarloResults({
   const error = useId();
   const direction = useId();
   const threshold = parseTarget(metric, target);
-  const data = summarizeTrials(rows, metric, threshold);
+  const summary = useMemo(() => summarizeTrials(rows, metric), [rows, metric]);
+  const data = withTrialTarget(summary, metric, threshold);
   const { unit, lower, description } = metrics[metric];
   const available = !!(data.b.count || (!identical && data.a.count));
   return (
@@ -328,7 +390,7 @@ export function MonteCarloResults({
           />
         </label>
         <p>
-          {description} The target starts at the baseline median when available.
+          {description} Adjust the target to see hit rates for these trials.
         </p>
       </div>
       {available && threshold === undefined && (
@@ -390,8 +452,15 @@ export function MonteCarloResults({
             </p>
           )}
           <div className="mc-breakdown">
-            <Curve {...{ data, metric, identical, threshold, onTarget }} />
-            <Distribution {...{ data, metric, identical }} />
+            <div className="mc-charts">
+              <OutcomeHistogram
+                key={metric}
+                data={summary}
+                {...{ metric, identical }}
+              />
+              <Curve {...{ data, metric, identical, threshold, onTarget }} />
+            </div>
+            <Distribution data={summary} {...{ metric, identical }} />
           </div>
           <p>
             {rows.length} simulated {rows.length === 1 ? "run" : "runs"}.{" "}
@@ -402,7 +471,11 @@ export function MonteCarloResults({
         </>
       )}
       {rows.length > 0 && (
-        <InspectRuns key={metric} {...{ rows, metric, identical, data }} />
+        <InspectRuns
+          key={metric}
+          data={summary}
+          {...{ rows, metric, identical }}
+        />
       )}
     </section>
   );

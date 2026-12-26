@@ -17,7 +17,7 @@ import {
   type Row,
 } from "./experiment-design";
 import { fixedRanges, hasRanges } from "./experiment-file";
-import type { MonteForm } from "./monte-carlo";
+import { MAX_TRIALS, type MonteForm } from "./monte-carlo";
 
 type Edit = { form: MonteForm; update: (patch: Partial<MonteForm>) => void };
 const keys = Object.keys({ ...gapLabels, ...capacity }) as Exclude<
@@ -124,7 +124,7 @@ export function Decisions({ form, update }: Edit) {
                 <input
                   type="number"
                   min={2}
-                  max={1000}
+                  max={MAX_TRIALS}
                   value={form.trials}
                   onChange={(e) => update({ trials: e.target.value })}
                 />
