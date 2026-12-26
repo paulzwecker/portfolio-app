@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**26. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. V17.6 erhält den Arbeitskontext, trennt Mengen und dokumentiert den Rechenstand von Versuchen. V18 berücksichtigt Wege, Pausen und Ablösungen in der Besetzung. V18.1 koppelt Wartung an Betriebsstunden und Kanban-Nachschub an den Verbrauch. Als Nächstes folgt der Abgleich mit Schichtprotokollen. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**26. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. V17.6 erhält den Arbeitskontext, trennt Mengen und dokumentiert den Rechenstand von Versuchen. V18 berücksichtigt Wege, Pausen und Ablösungen in der Besetzung. V18.1 koppelt Wartung an Betriebsstunden und Kanban-Nachschub an den Verbrauch. V18.2 zieht Monte-Carlo-Vergleiche mit Beispieldaten vor. Der Abgleich mit Schichtprotokollen folgt in V19. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -22,7 +22,7 @@
 - **V14.2** ergänzt passende Anschlussmöglichkeiten, beschriftete Entscheidungsausgänge, direkte Pfeilbearbeitung und [Gruppentests](../../apps/web/src/app/lean-or-leave/site-builder/group-trial.test.ts).
 - **V14.3** führt eigene Prüfergebnisse, Messwertvergleiche, begrenzte Nachprüfungen und Arbeit auf Übergaben aus. [Browserfall](../../apps/web/e2e/plant-results.spec.ts) und [Simulationsfälle](../../apps/web/src/app/lean-or-leave/site-builder/process-results.test.ts) prüfen die Pfade und ihren Personalaufwand.
 
-**Spätere Versuchsreihen.** Nach der Anbindung an die Werkswoche die Wahrscheinlichkeiten und Zeitspannen aus dem gemeinsamen Modell für Monte-Carlo-Versuche verwenden. Für Varianten dieselben Startwerte vergleichen und die Verteilung von Freigabezeit, Personalstunden und OTIF auswerten. Einzelversuche und Wochenläufe lassen sich bereits mit festem Startwert wiederholen.
+**Versuchsreihen.** In [V18.2](#v182--monte-carlo-mit-beispieldaten) nutzen eingebundene Prüfungen die Wahrscheinlichkeiten und Zeitspannen des Prozessmodells. Varianten erhalten dieselben Startwerte. Freigabezeit, Personalstunden und Liefertreue sind als Verteilungen verfügbar.
 
 ### V15 · Dieselben Regeln im Einzelversuch und in der Woche
 
@@ -130,9 +130,17 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - [Nachschub](../../apps/web/src/app/lean-or-leave/site-builder/kanban-runtime.test.ts) nutzt dieselben Fahrzeuge wie andere Transporte. Die Simulation trennt Signal, wartende Anforderung, Fahrt, Teilanlieferung und tatsächlichen Verbrauch. Ein leeres Fach darf die Produktion erst nach ausreichender Lieferung freigeben.
 - Unter **Results → Review operations** die Ereignisse nach Anlage verfolgen. Der [Vergleich](../../apps/web/src/app/lean-or-leave/site-builder/equipment-study.test.ts) stellt Aufwand, Stillstand, Bestandssignale und Fehlzeiten den Ergebnissen des Plans gegenüber. Die Regeln bleiben je Komponente und Platz einzeln aktivierbar.
 
+### V18.2 · Monte Carlo mit Beispieldaten
+
+Die Bedienung und Berechnung der Versuchsreihen kommen vor dem Abgleich mit Schichtdaten. **Simulate → Compare → Monte Carlo** arbeitet mit der aktuellen Vergleichsbasis, denselben Kundenaufträgen und dem gewählten Zeitraum. Alle Einstellungen gelten nur im Tab.
+
+- [Planungsabstände](BEISPIELWERK.md#planungsabstände-mit-monte-carlo-vergleichen) je Übergang oder den Abstand zwischen Aufträgen mit bis zu sechs Werten prüfen. Alternativ die aktive Variante mit der Ausgangslage vergleichen.
+- [Eingaben](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-inputs.test.ts) und [Terminierung](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-engine.test.ts) trennen Planzeiten, Ausführung und Kundennachfrage. Für das Beispiel sind die Streuungen frei gewählte Annahmen.
+- [Bedienung](../../apps/web/e2e/plant-monte-carlo.spec.ts) und [Auswertung](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-stats.test.ts) verbinden Zielerreichung, Verteilungen, paarweise Differenzen, Einzelläufe und CSV-Export. Ein Wechsel der Kennzahl oder des Ziels braucht keine Neuberechnung.
+
 ### V19 und V20 · Validieren und Entscheidungen prüfen
 
-Ab V14 jeden Schritt mit einem kleinen, nachrechenbaren Fall prüfen. In **V19** den [Abgleich mit Schichtprotokollen](#abgleich-mit-schichtprotokollen) über mehrere Lose abschließen. Erst nach bestandener Gegenprobe in **V20** mit Monte-Carlo-Läufen und belegten Verteilungen untersuchen, wie robust Kampagnen und Pausenpläne bei schwankenden Liefer-, Prüf- und Wechselzeiten sind. Für Optimierungsvorschläge Lieferfähigkeit und Gutmenge gemeinsam mit Aufwand und Beständen ausweisen.
+In **V19** den [Abgleich mit Schichtprotokollen](#abgleich-mit-schichtprotokollen) über mehrere Lose abschließen. Für **V20** die [Versuchsreihen](ARCHITEKTUR.md#gepaarte-monte-carlo-läufe) mit belegten Verteilungen und Abhängigkeiten prüfen. Optimierungsvorschläge für reale Entscheidungen müssen Lieferfähigkeit, Gutmenge, Aufwand und Bestände gemeinsam ausweisen.
 
 ## V13 · Ein Prozess pro Zeichenfläche
 

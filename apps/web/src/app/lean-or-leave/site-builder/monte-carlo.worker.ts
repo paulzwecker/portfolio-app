@@ -1,0 +1,43 @@
+import { prepareTrialSet } from "./monte-carlo-engine";
+import { trialSeed } from "./monte-carlo-inputs";
+import {
+  parseForm,
+  type MonteMessage,
+  type MonteRequest,
+  type MonteOutput,
+} from "./monte-carlo";
+
+const send = (message: MonteMessage) => self.postMessage(message);
+
+// One disposable worker per series. Only complete, paired sets are published.
+// Terminating the worker also interrupts a long year inside simulatePeriod.
+self.onmessage = ({ data }: MessageEvent<MonteRequest>) => {
+  let trial = "";
+  try {
+    const { input, period, form } = data;
+    const { count, first, gaps } = parseForm(form);
+    const result: MonteOutput = {
+      rows: gaps.map(() => []),
+      gaps,
+      identical: gaps.map(() => true),
+    };
+    const simulate = prepareTrialSet(input, period, gaps);
+    for (let i = 0; i < count; i++) {
+      const seed = trialSeed(first, i);
+      trial = "Trial " + (i + 1) + " · Seed " + seed + " · ";
+      const pairs = simulate(form.inputs, seed);
+      pairs.forEach((pair, j) => {
+        result.rows[j].push(pair);
+        result.identical[j] &&= pair.a === pair.b;
+      });
+      if (i + 1 < count) send({ completed: i + 1 });
+    }
+    send({ result });
+  } catch (e) {
+    send({
+      error:
+        trial +
+        (e instanceof Error ? e.message : "Check the plan and try again."),
+    });
+  }
+};

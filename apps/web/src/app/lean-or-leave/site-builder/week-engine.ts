@@ -160,6 +160,15 @@ export function simulateWeek(
   return simulatePeriod(site, [plan], options, trial, rollingPreparation);
 }
 
+export function oversizedPlans(plans: WeekPlan[]) {
+  // Validate workload before expanding physical batches and rolls.
+  return plans.some(
+    (p) =>
+      p.orders.some((o) => !Number.isInteger(o.batches) || o.batches < 1) ||
+      p.orders.reduce((n, o) => n + o.batches, 0) > MAX_BATCHES,
+  );
+}
+
 // Keep the same machines, resources, outtime clocks and open WIP across weeks.
 export function simulatePeriod(
   site: Site,
@@ -170,12 +179,7 @@ export function simulatePeriod(
 ): WeekResult {
   if (!plans.length || plans.length > 52)
     throw new RangeError("Select 1 to 52 weeks.");
-  // Validate workload before expanding physical batches and rolls.
-  const oversized = plans.some(
-    (p) =>
-      p.orders.some((o) => !Number.isInteger(o.batches) || o.batches < 1) ||
-      p.orders.reduce((n, o) => n + o.batches, 0) > MAX_BATCHES,
-  );
+  const oversized = oversizedPlans(plans);
   if (!oversized && plans[0].rules)
     plans = scheduleRules(site, plans, options).plans;
   const end = plans.length * WEEK;

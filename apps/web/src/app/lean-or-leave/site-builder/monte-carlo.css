@@ -1,0 +1,270 @@
+.wh-heading .mc-modes button,
+.mc-buttons,
+.mc-running,
+.mc-notice,
+.mc-panel :is(.mc-primary, .mc-light, .mc-link) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.wh-heading .mc-modes button {
+  justify-content: center;
+  min-height: 38px;
+  padding-inline: 14px;
+}
+.wh-heading .mc-modes button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.mc-panel {
+  margin-block: 14px;
+  color: var(--ink);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.mc-notice {
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-notice b {
+  color: var(--action);
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.mc-setup {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  padding: clamp(12px, 2.4cqi, 24px);
+  border-radius: 14px;
+}
+.mc-intro strong {
+  font-size: clamp(16px, 2cqi, 19px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.mc-panel .mc-setup p,
+.mc-panel > p {
+  font-size: 13px;
+  max-width: 80ch;
+}
+.mc-panel [role="alert"] {
+  color: var(--signal);
+  font-weight: 600;
+}
+.mc-panel .mc-main,
+.mc-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 16px 10px;
+}
+.mc-setup label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-weight: 600;
+  flex: 1 1 124px;
+}
+.mc-main label:first-child {
+  flex: 2 1 244px;
+}
+.mc-fields label {
+  flex: 1 1 194px;
+}
+.mc-main label:last-child {
+  flex: 0 1 148px;
+}
+.mc-setup :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 7px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.mc-setup :is(input, select):focus-visible,
+.mc-panel button:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.mc-setup .mc-ranges {
+  margin: 14px 0 16px;
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.mc-ranges summary {
+  cursor: pointer;
+  color: var(--action);
+  line-height: 25px;
+}
+.mc-setup .mc-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+}
+.mc-check input {
+  accent-color: var(--action);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.mc-buttons {
+  gap: 8px 14px;
+}
+.mc-buttons b {
+  margin-right: auto;
+}
+.mc-buttons span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-panel :is(.mc-primary, .mc-light, .mc-link) {
+  min-height: 38px;
+  font-weight: 650;
+  justify-content: center;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  color: var(--action);
+}
+.mc-panel .mc-primary {
+  background: var(--action);
+  color: var(--paper);
+  padding: 10px 16px;
+}
+.mc-panel .mc-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.mc-panel .mc-link {
+  padding-inline: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mc-panel .mc-light {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.mc-panel .mc-light:hover {
+  background: var(--soft);
+}
+.mc-running {
+  background: var(--canvas);
+  padding: 14px;
+  border-radius: 10px;
+  gap: 12px;
+}
+.mc-running progress {
+  accent-color: var(--action);
+  min-width: 0;
+  flex: 1 1 140px;
+}
+.mc-screen > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.mc-screen button {
+  display: grid;
+  align-content: start;
+  text-align: left;
+  gap: 4px;
+  padding: 9px 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  min-height: 44px;
+}
+.mc-screen button[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.mc-screen button:hover {
+  border-color: var(--action);
+}
+.mc-screen strong {
+  color: var(--action);
+  font-size: 15px;
+}
+.mc-screen button span:last-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+@container comparison (max-width:560px) {
+  .mc-setup .mc-main label,
+  .mc-fields label {
+    flex: 1 1 135px;
+  }
+  .mc-setup .mc-main label:first-child {
+    flex-basis: 100%;
+  }
+  .mc-setup :is(input:not([type="checkbox"]), select) {
+    font-size: 16px;
+  }
+  .mc-panel .mc-primary {
+    width: 100%;
+    min-height: 44px;
+  }
+  .mc-buttons b {
+    width: 100%;
+  }
+  .mc-panel .mc-light {
+    flex: 1 1 auto;
+    padding-inline: 9px;
+  }
+  .wh-heading .mc-modes button {
+    padding-inline: 5px;
+    flex-wrap: nowrap;
+  }
+}
+.mc-screen .mc-tradeoffs {
+  border-top: 0;
+  margin-top: 8px;
+  padding-top: 0;
+}
+.mc-tradeoffs summary {
+  cursor: pointer;
+  color: var(--action);
+  padding: 5px 0;
+}
+.mc-tradeoffs table {
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.35;
+}
+.mc-tradeoffs :is(th, td) {
+  border-bottom: 1px solid var(--rule);
+  padding: 8px 5px;
+  text-align: right;
+}
+.mc-tradeoffs th:first-child {
+  text-align: left;
+}
+.mc-tradeoffs tr[aria-current] {
+  background: var(--soft);
+}
+@container comparison (max-width:520px) {
+  .mc-tradeoffs table {
+    font-size: 12px;
+    table-layout: fixed;
+  }
+  .mc-tradeoffs th:nth-child(3) {
+    width: 24%;
+  }
+  .mc-tradeoffs :is(th, td) {
+    padding: 6px 2px;
+  }
+}

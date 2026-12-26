@@ -165,6 +165,27 @@ Für die Einzelprüfung im [Referenzwerk](../../apps/web/src/app/lean-or-leave/s
 
 **Kombinierte Kontrolle.** Mit leerem Platz und 499 Betriebsstunden liefert „Vehicle 1“ um 07:57 Uhr. Die Wartung wird um 08:57 fällig. Die letzte Abholung erfolgt um 15:27. „Technician 1“ belegt M2 bis 16:24. Nach dem zweiten Verbrauch verbleiben 15 kg. Der Auftrag bleibt in dieser Modellrechnung mit 6.000 m² rechtzeitig erfüllt.
 
+### Planungsabstände mit Monte Carlo vergleichen
+
+Wie viel Abstand zwischen Mischer und Filmline ist im Beispiel günstig? Für einen nachrechenbaren Vergleich im unveränderten Werk beginnen. Die Annahmen stammen aus der Simulation. Sie sind keine Messwerte des Betriebs.
+
+1. **Plan → Load example schedule** lädt 25 Kundenaufträge. Über **Simulate → Compare → Monte Carlo** den Zeitraum **Plan · 3 weeks** beibehalten.
+2. Unter **What to test** die Option **Mixer → film gap** wählen. **Values to test** auf `0, 1, 3, 7` und die Einheit auf **Days** stellen. Die Basis plant nach Kalenderwochen. Ein Kalenderversatz um eine Woche beginnt frühestens am folgenden Montag, sieben Tage Abstand zählen dagegen 168 Stunden ab geplanter Freigabe. Filmline und Tapeline bleiben um eine Kalenderwoche versetzt.
+3. **30** Durchläufe und unter **Uncertainty & seed** den Startwert **42** wählen. Zusätzlicher Lieferverzug bis 24 h, Messdauer im Labor ±25 %, Wechselzeiten ±20 %, Prozessziehungen aktiv. **Run Monte Carlo** starten. Pro Startwert erhält jede Variante dieselben Einflüsse.
+4. Unter **OTIF · all orders** den Zielwert für diese Gegenprobe auf **40** setzen. **Compare trade-offs · medians** aufklappen. Durch Auswahl einer Variante, eines anderen Ziels oder einer anderen Kennzahl ändert sich die Auswertung ohne erneute Simulation.
+
+| Abstand Mischer → Film  | OTIF P10 / P50 / P90 | OTIF ab 40 % | Freigegebene Fläche P50 | Abgelaufene Lose P50 |
+| ----------------------- | -------------------- | -----------: | ----------------------: | -------------------: |
+| Basis · 1 Kalenderwoche | 28 / 36 / 40 %       |     5 von 30 |               53.500 m² |                    6 |
+| 0 Stunden               | 36 / 40 / 44 %       |    24 von 30 |               62.000 m² |                    6 |
+| 24 Stunden              | 36 / 40 / 44 %       |    22 von 30 |               63.500 m² |                    6 |
+| 72 Stunden              | 40 / 44 / 48 %       |    29 von 30 |               58.000 m² |                    8 |
+| 168 Stunden             | 12 / 16 / 24 %       |     0 von 30 |               42.000 m² |                   11 |
+
+Im Beispiel erreicht die Variante mit drei Tagen das gewählte Lieferziel am häufigsten. Bei einem Tag ist der Median der freigegebenen Fläche um 5.500 m² höher. Die Mediane können aus unterschiedlichen Läufen stammen. Bei allen fünf Einstellungen liegt die mediane Spitzenauslastung des Freezers bei 120 belegten oder reservierten Plätzen.
+
+Über **Inspect individual runs** die schlechteste, mittlere oder beste Beobachtung und die dazugehörigen Eingaben prüfen. **Export trials CSV** liefert 120 Vergleichspaare, also 30 verschiedene Zufallsfolgen für jeweils vier Alternativen. In den Zeilen einer Wiederholung stehen dieselben Basiswerte. Beim Auswerten der Basis jede Wiederholung nur einmal zählen.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.

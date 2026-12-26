@@ -10,7 +10,7 @@ import type {
 
 // One independent, reproducible draw per block and attempt. Staffing and layout
 // changes must not reorder draws from unrelated tests in a comparison.
-function percentile(seed: number, id: string, attempt: number) {
+export function percentile(seed: number, id: string, attempt: number) {
   let n = 2166136261;
   for (const c of seed + "/" + attempt + "/" + id)
     n = Math.imul(n ^ c.charCodeAt(0), 16777619);

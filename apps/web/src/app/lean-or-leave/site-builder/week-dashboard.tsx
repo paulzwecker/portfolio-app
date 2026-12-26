@@ -1269,6 +1269,7 @@ function ScheduledWeek({
       .map((process) => ({ lot, process })),
   );
   const outtime = useOuttimeView();
+  const inSeries = useComparisonView(source, horizon).reference?.monteCarlo;
   const held = processes.filter((p) => p.process.released === false);
   const released = processes.filter((p) => p.process.released);
   const effort = processes.reduce(
@@ -1397,7 +1398,7 @@ function ScheduledWeek({
   }
   return (
     <>
-      {(tab === 2 || tab === 4) && (
+      {(tab === 2 || (tab === 4 && !inSeries)) && (
         <>
           <p className="wh-mode-hint">
             Choosing a shift updates the active{" "}

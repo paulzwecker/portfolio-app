@@ -7,7 +7,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ChartNoAxesCombined, LoaderCircle, Pin } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  ChartSpline,
+  LoaderCircle,
+  Pin,
+} from "lucide-react";
+import { MonteCarlo, type Series } from "./monte-carlo-panel";
 import { comparisonChanges } from "./comparison-inputs";
 import { BreakComparison, staffMetrics } from "./break-comparison-panel";
 import { coverageConflict } from "./break-comparison";
@@ -31,6 +37,8 @@ import { comparisonPeriod, sameComparison, week, year } from "./study-results";
 import "./horizon.css";
 
 type Reference = {
+  monteCarlo?: boolean;
+  series?: Series;
   view?: PlanningHorizon & { mode: HorizonMode };
   identity?: unknown;
   start: WeekStudy;
@@ -606,7 +614,13 @@ function Week({ input }: { input: HorizonInput }) {
   return <Results input={input} result={result} period={week} />;
 }
 
-function Changes({ input }: { input: HorizonInput }) {
+function Changes({
+  input,
+  series = false,
+}: {
+  input: HorizonInput;
+  series?: boolean;
+}) {
   const { rows, excluded } = useMemo(() => comparisonChanges(input), [input]);
   return (
     <div className="wh-changes">
@@ -639,8 +653,12 @@ function Changes({ input }: { input: HorizonInput }) {
         <p className="wh-empty">
           {excluded
             ? "No changes applied to the comparison."
-            : "Baseline and variant use the same inputs."}
-          {!excluded && " Choose a shift or edit a custom experiment."}
+            : series
+              ? "Baseline and current plan match before applying trial settings."
+              : "Baseline and variant use the same inputs."}
+          {!excluded &&
+            !series &&
+            " Choose a shift or edit a custom experiment."}
         </p>
       )}
     </div>
@@ -723,12 +741,34 @@ export function HorizonComparison({
     else if (session && reference)
       session.keep(source, { ...reference, pinned });
   }
+  const monte = !!reference?.monteCarlo;
   return (
     <section className="ww-card wh-comparison" aria-label="Compare horizons">
       <div className="wh-heading">
-        <h3>
-          <ChartNoAxesCombined size={17} /> Change vs baseline
-        </h3>
+        {session && reference ? (
+          <div role="group" aria-label="Comparison method" className="mc-modes">
+            <button
+              aria-pressed={!monte}
+              onClick={() =>
+                session.keep(source, { ...reference, monteCarlo: false })
+              }
+            >
+              <ChartNoAxesCombined size={16} /> Single run
+            </button>
+            <button
+              aria-pressed={monte}
+              onClick={() =>
+                session.keep(source, { ...reference, monteCarlo: true })
+              }
+            >
+              <ChartSpline size={16} /> Monte Carlo
+            </button>
+          </div>
+        ) : (
+          <h3>
+            <ChartNoAxesCombined size={17} /> Change vs baseline
+          </h3>
+        )}
         <div role="group" aria-label="Simulation horizon">
           {showPlan && (
             <button
@@ -757,7 +797,7 @@ export function HorizonComparison({
               ? " · Same weekly releases as baseline"
               : period.backlog
                 ? " + backlog over " + period.weeks + " weeks"
-                : " · Week 1 orders only")}
+                : " · Week 1 orders carried forward")}
           {period.weeks === 1 && weeks > 1 && (
             <strong> · First week only</strong>
           )}
@@ -784,7 +824,20 @@ export function HorizonComparison({
           </div>
         )}
       </div>
-      {checked ? (
+      {monte && session && reference ? (
+        <>
+          <Changes input={input} series />
+          <MonteCarlo
+            key={source}
+            input={input}
+            period={period}
+            saved={reference.series}
+            remember={(series) =>
+              session.keep(source, { ...reference, series })
+            }
+          />
+        </>
+      ) : checked ? (
         <Results input={input} result={checked} period={period} />
       ) : period.weeks > 1 ? (
         <MultiWeek input={input} period={period} />
