@@ -4,6 +4,7 @@ import { percentile } from "./process-results";
 import { sampleLimits } from "./sample-plan";
 import {
   MAX_PROCESS_SEED,
+  orderProcesses,
   type ProcessBinding,
   type WeekPlan,
 } from "./week-model";
@@ -69,7 +70,48 @@ export function sampleDraw(seed: number, inputs: MonteCarloInputs) {
   };
 }
 
-export function sampleProcesses(plan: WeekPlan, seed: number) {
+function processKey(orderId: string, binding: ProcessBinding) {
+  return JSON.stringify(
+    binding.deliveryId
+      ? ["receipt", binding.deliveryId]
+      : ["order", orderId, binding.stage],
+  );
+}
+
+// Use the first occurrence of each physical stream as its origin. Applying
+// one offset to the entire stream preserves both the normal weekly stride
+// and any conflicting seeds on consumers of the same receiving lot.
+export function processSeedOffsets(baseline: WeekPlan[], variant: WeekPlan[]) {
+  function origins(plans: WeekPlan[]) {
+    const seeds = new Map<string, number>();
+    for (const plan of plans)
+      for (const order of plan.orders)
+        for (const binding of orderProcesses(order)) {
+          const key = processKey(order.id, binding);
+          if (!seeds.has(key)) seeds.set(key, binding.seed ?? 1);
+        }
+    return seeds;
+  }
+  const reference = origins(baseline);
+  const offsets = new Map<string, number>();
+  for (const [key, seed] of origins(variant)) {
+    const start = reference.get(key);
+    if (
+      start !== undefined &&
+      start !== seed &&
+      within(seed, 1, MAX_PROCESS_SEED) &&
+      within(start, 1, MAX_PROCESS_SEED)
+    )
+      offsets.set(key, (start - seed + MAX_PROCESS_SEED) % MAX_PROCESS_SEED);
+  }
+  return offsets;
+}
+
+export function sampleProcesses(
+  plan: WeekPlan,
+  seed: number,
+  offsets?: ReadonlyMap<string, number>,
+) {
   if (!plan.orders.some((o) => o.process)) return plan;
   return {
     ...plan,
@@ -78,17 +120,12 @@ export function sampleProcesses(plan: WeekPlan, seed: number) {
       function draw(binding: ProcessBinding) {
         const original = binding.seed ?? 1;
         if (!within(original, 1, MAX_PROCESS_SEED)) return binding;
-        // A named delivery has a single draw across all consumers. Shift
-        // existing seeds together so inconsistent delivery bindings still fail
-        // validation. Repeated weeks, individual batches and retries use their
-        // usual substreams in repeatedPlan and the process runtime.
-        const key = binding.deliveryId
-          ? ["receipt", binding.deliveryId]
-          : ["order", order.id, binding.stage];
+        const key = processKey(order.id, binding);
         const offset = Math.floor(
-          (percentile(seed, JSON.stringify(key), 0) / 100) * MAX_PROCESS_SEED,
+          (percentile(seed, key, 0) / 100) * MAX_PROCESS_SEED,
         );
-        return { ...binding, seed: trialSeed(original, offset) };
+        const paired = (offset + (offsets?.get(key) ?? 0)) % MAX_PROCESS_SEED;
+        return { ...binding, seed: trialSeed(original, paired) };
       }
       return {
         ...order,
@@ -185,6 +222,7 @@ export function sampleStudy(
   study: WeekStudy,
   seed: number,
   inputs: MonteCarloInputs,
+  offsets?: ReadonlyMap<string, number>,
 ): WeekStudy {
   const { receiptDelayHours, labPercent, changeoverPercent } = sampleDraw(
     seed,
@@ -212,6 +250,6 @@ export function sampleStudy(
         ),
       }),
     },
-    plan: inputs.processDraws ? sampleProcesses(plan, seed) : plan,
+    plan: inputs.processDraws ? sampleProcesses(plan, seed, offsets) : plan,
   };
 }

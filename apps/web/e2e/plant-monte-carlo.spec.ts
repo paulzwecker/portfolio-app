@@ -64,10 +64,20 @@ test("compare elapsed gaps for the three week example, export, and invalidate on
   const tradeoffs = panel.getByRole("table", { name: "Medians by setting" });
   await expect(tradeoffs.getByRole("row")).toHaveCount(4);
   await expect(tradeoffs.locator("tr[aria-current=true]")).toContainText("3 d");
-  await panel
-    .getByRole("combobox", { name: "Outcome" })
-    .selectOption("freezerPeak");
+  const outcome = panel.getByRole("combobox", { name: "Outcome" });
+  const target = panel.getByLabel("Target", { exact: true });
+  await outcome.selectOption("freezerPeak");
   await expect(panel).toContainText("slots");
+  await target.fill("100");
+  await button(page, "Edit settings").click();
+  await panel.getByLabel("Values to test").fill("1,2");
+  await button(page, "Back to results").click();
+  await expect(outcome).toHaveValue("freezerPeak");
+  await expect(target).toHaveValue("100");
+  await button(page, "Single run").click();
+  await button(page, "Monte Carlo").click();
+  await expect(outcome).toHaveValue("freezerPeak");
+  await expect(target).toHaveValue("100");
   await expect(panel.getByRole("button", { name: /^3 d/ })).toHaveAttribute(
     "aria-pressed",
     "true",

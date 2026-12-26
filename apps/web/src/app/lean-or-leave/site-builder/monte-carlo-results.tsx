@@ -4,7 +4,6 @@ import {
   chanceCurve,
   metrics,
   parseTarget,
-  startingTarget,
   summarizeTrials,
   targetScale,
   type MetricKey,
@@ -294,10 +293,6 @@ export function MonteCarloResults({
   const data = summarizeTrials(rows, metric, threshold);
   const { unit, lower, description } = metrics[metric];
   const available = !!(data.b.count || (!identical && data.a.count));
-  function changeMetric(next: MetricKey) {
-    onMetric(next);
-    onTarget(startingTarget(rows, next));
-  }
   return (
     <section aria-label="Monte Carlo results" className="mc-results">
       <div className="mc-criteria">
@@ -305,7 +300,7 @@ export function MonteCarloResults({
           Outcome
           <select
             value={metric}
-            onChange={(event) => changeMetric(event.target.value as MetricKey)}
+            onChange={(event) => onMetric(event.target.value as MetricKey)}
           >
             {Object.entries(metrics).map(([key, m]) => (
               <option key={key} value={key}>

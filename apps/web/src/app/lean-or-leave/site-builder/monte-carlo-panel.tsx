@@ -29,7 +29,13 @@ import {
 import { MAX_PROCESS_SEED } from "./week-model";
 import "./monte-carlo.css";
 
-export type Series = { request: MonteRequest; output: MonteOutput };
+export type Series = {
+  request: MonteRequest;
+  output: MonteOutput;
+  metric: MetricKey;
+  target: string;
+  selected: number;
+};
 
 function sameModel({ input, period }: HorizonRequest, other: HorizonRequest) {
   const a = input.variant,
@@ -118,8 +124,9 @@ function Assumptions({
       <p>
         Triangular ranges peak at zero. Delay applies to scheduled receipts,
         capped at 8,760 h total. Lab and setup changes scale the model’s times.
-        Linked checks use their own distributions. Use the same seed and plan to
-        repeat the series.
+        Linked checks use their own distributions. Matching checks share the
+        baseline’s random draws while sampling is on. Use the same seed and plan
+        to repeat the series.
       </p>
       <button
         className="mc-link"
@@ -377,16 +384,23 @@ function Screening({
   );
 }
 
-function Report({ series, edit }: { series: Series; edit: () => void }) {
+function Report({
+  series,
+  remember,
+  edit,
+}: {
+  series: Series;
+  remember: (series: Series) => void;
+  edit: () => void;
+}) {
   const {
     request: { form },
     output,
+    metric,
+    target,
+    selected,
   } = series;
-  const [metric, setMetric] = useState<MetricKey>("otif");
-  const [target, setTarget] = useState(() =>
-    startingTarget(output.rows[0], "otif"),
-  );
-  const [selected, select] = useState(0);
+  const select = (index: number) => remember({ ...series, selected: index });
   const { inputs } = form;
   return (
     <>
@@ -411,8 +425,14 @@ function Report({ series, edit }: { series: Series; edit: () => void }) {
         identical={output.identical[selected]}
         metric={metric}
         target={target}
-        onMetric={setMetric}
-        onTarget={setTarget}
+        onMetric={(next) =>
+          remember({
+            ...series,
+            metric: next,
+            target: startingTarget(output.rows[selected], next),
+          })
+        }
+        onTarget={(value) => remember({ ...series, target: value })}
       >
         <Screening {...{ output, form, metric, target, selected, select }} />
       </MonteCarloResults>
@@ -472,7 +492,13 @@ export function MonteCarlo({
         }
         if ("result" in data) {
           stop();
-          remember({ request, output: data.result });
+          remember({
+            request,
+            output: data.result,
+            selected: 0,
+            metric: "otif",
+            target: startingTarget(data.result.rows[0], "otif"),
+          });
           edit(false);
         } else {
           const { completed } = data;
@@ -519,7 +545,7 @@ export function MonteCarlo({
           </button>
         </div>
       ) : previous && !editing ? (
-        <Report series={previous} edit={() => edit(true)} />
+        <Report series={previous} remember={remember} edit={() => edit(true)} />
       ) : (
         <>
           {saved && !previous && (

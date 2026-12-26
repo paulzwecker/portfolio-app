@@ -1,5 +1,6 @@
 import { projectHorizon, summarizeHorizon, type HorizonInput } from "./horizon";
 import {
+  processSeedOffsets,
   sampleDraw,
   sampleStudy,
   sampleProcesses,
@@ -129,15 +130,26 @@ function trialMetrics(study: WeekStudy, plans: WeekPlan[], side: string) {
 
 // Fix promised demand and planned starts BEFORE drawing uncertainty. A later
 // inspection may delay execution, but the planner cannot foresee that delay.
-function preparePlan(study: WeekStudy, plans: WeekPlan[], side: string) {
+function preparePlan(
+  study: WeekStudy,
+  plans: WeekPlan[],
+  side: string,
+  baseline?: WeekPlan[],
+) {
+  const offsets = baseline && processSeedOffsets(baseline, plans);
   const nominal = oversizedPlans(plans)
     ? plans
     : scheduleRules(study.site, plans, study.options).plans;
   return (inputs: MonteCarloInputs, seed: number) => {
-    const sampled = sampleStudy({ ...study, plan: nominal[0] }, seed, inputs);
+    const sampled = sampleStudy(
+      { ...study, plan: nominal[0] },
+      seed,
+      inputs,
+      offsets,
+    );
     const actual = inputs.processDraws
       ? nominal.map((plan, i) =>
-          i === 0 ? sampled.plan : sampleProcesses(plan, seed),
+          i === 0 ? sampled.plan : sampleProcesses(plan, seed, offsets),
         )
       : nominal;
     return trialMetrics(sampled, actual, side);
@@ -162,7 +174,7 @@ export function prepareTrialSet(
     control ??= preparePlan(baseline, plans, "Baseline");
     return adjusted === plans
       ? undefined
-      : preparePlan(variant, adjusted, side);
+      : preparePlan(variant, adjusted, side, plans);
   });
   const simulateBaseline = control;
   if (!simulateBaseline) throw Error("Choose a setting to test.");

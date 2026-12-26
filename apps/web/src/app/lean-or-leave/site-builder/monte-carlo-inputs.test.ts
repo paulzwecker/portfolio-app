@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { maxReceiptDelayHours } from "./flow-settings";
 import { projectHorizon } from "./horizon";
+import { runTrial } from "./monte-carlo-engine";
 import {
   defaultMonteCarloInputs as ranges,
   sampleDraw,
@@ -205,6 +206,27 @@ describe("Paired operating conditions", () => {
       inconsistent[1].process!.seed,
     );
   });
+  it("pairs edited receipt and inspection seeds only during sampling, preserving invalid bindings", () => {
+    const baseline = inspectionStudy();
+    const variant = structuredClone(baseline);
+    for (const order of variant.plan.orders) {
+      order.process!.seed = 73;
+      order.additionalProcesses![0].seed = MAX_PROCESS_SEED;
+    }
+    const period = { weeks: 4, backlog: false, repeat: true };
+    const trial = (processDraws: boolean) =>
+      runTrial({ baseline, variant }, period, { ...fixed, processDraws }, 10);
+    const paired = trial(true);
+    expect(paired.a).toEqual(paired.b);
+    const deterministic = trial(false);
+    expect(deterministic.a.staffHours).not.toEqual(deterministic.b.staffHours);
+    expect(variant.plan.orders[0].process!.seed).toBe(73);
+    variant.plan.orders[1].process!.seed = 72;
+    expect(() => trial(true)).toThrow(/Variant .*raw-1/);
+    variant.plan.orders[1].process!.seed = 0;
+    expect(() => trial(true)).toThrow(/Variant .*seed/);
+  });
+
   it("uses the same physical receipt and per-batch inspection draws for both plans across repeated weeks", () => {
     const base = inspectionStudy();
     const scenario = (seed: number, processDraws: boolean) => {
