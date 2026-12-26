@@ -95,6 +95,8 @@ export function copySelection(
     if (copy.place) {
       const machine = copy.place.machineId;
       if (machine) copy.place.machineId = ids.get(machine) ?? machine;
+      // A standalone copy must not draw the same recipe input twice.
+      if (!machine || !ids.has(machine)) delete copy.place.replenishment;
       copy.place.occupied = 0;
       copy.place.incoming = 0;
     }

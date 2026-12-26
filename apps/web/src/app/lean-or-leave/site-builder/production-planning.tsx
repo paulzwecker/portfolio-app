@@ -1,3 +1,4 @@
+import { OperatingLog } from "./operating-log";
 import { ShiftSummary } from "./shift-review";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -550,6 +551,19 @@ export function ProductionPlanning(props: Props) {
                       </div>
                       <LotBalance lots={run.lots} />
                     </div>
+                    <OperatingLog
+                      site={site}
+                      run={run}
+                      inspect={(lotId, minute, assetId) => {
+                        const lot = run.lots.find((l) => l.id === lotId);
+                        if (!lot) return;
+                        props.onResultLot(week, lot.id);
+                        open(
+                          { lotId, orderId: lot.orderId, minute, assetId },
+                          "dispatch",
+                        );
+                      }}
+                    />
                     <ShiftSummary
                       run={run}
                       open={(minute) => {

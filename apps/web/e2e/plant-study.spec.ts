@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { baselineV7Study } from "../src/app/lean-or-leave/site-builder/baseline-v7";
 import { exampleSchedule } from "../src/app/lean-or-leave/site-builder/example-schedule";
+import { calculateStudy } from "../src/app/lean-or-leave/site-builder/study-results";
 import {
   readStudy,
   serializeStudy,
@@ -145,4 +146,70 @@ test("open valid legacy inputs even when the new calculation reports a staffing 
     "Scheduled rewinding shifts lack qualified staff",
   );
   await expect(page.locator(".study-record table")).toHaveCount(0);
+});
+
+test("recalculate service and stock waits and follow the actual order and refill", async ({
+  page,
+}) => {
+  const baseline = baselineV7Study();
+  baseline.plan.orders = baseline.plan.orders.slice(0, 1);
+  const study = {
+    ...structuredClone(baseline),
+    period: { weeks: 1, week: 1, demand: "carry" as const },
+  };
+  const assets = study.site.assets;
+  assets.find((a) => a.id === "M2")!.parts[0].maintenance = {
+    elapsed: 499,
+    duration: 57,
+  };
+  const stock = assets.find((a) => a.id === "KB2")!.place!;
+  stock.occupied = 0;
+  stock.replenishment = { unitsPerSlot: 7.5, leadMinutes: 117 };
+  const comparison = { mode: "week" as const, baseline };
+  const { outcome } = calculateStudy({ study, comparison });
+  outcome.variant.maintenanceMinutes = 900;
+  const file = serializeStudy(
+    study,
+    { ...outcome, savedAt: "2026-12-26T14:00:00.000Z" },
+    comparison,
+  );
+  await choose(page, file);
+  await page.getByText(/Results differ from file/).click();
+  const changed = page.locator(".study-record tbody tr").filter({
+    has: page.getByRole("rowheader", { name: "Service · min", exact: true }),
+  });
+  await expect(changed).toHaveAttribute("data-change", "true");
+  await expect(changed.getByRole("cell")).toHaveText(["900", "57"]);
+  await button(page, "Results").click();
+  await button(page, "Review operations").click();
+  const log = page.getByRole("region", { name: "Maintenance and Kanban log" });
+  await expect(log).toContainText("Agitator");
+  await expect(log).toContainText("Technician 1");
+  await expect(log).toContainText("KB2");
+  await expect(log).toContainText("Vehicle 1");
+  await expect(log).toContainText("15 kg remaining");
+  expect(await log.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(
+    true,
+  );
+  await button(page, "Compare").click();
+  const results = page.getByRole("region", { name: "Weekly comparison" });
+  await results
+    .locator("summary")
+    .filter({ hasText: "Maintenance and Kanban" })
+    .click();
+  const table = results.getByRole("table", { name: "Maintenance and Kanban" });
+  for (const [name, value] of [
+    ["Service · min", "57"],
+    ["Waiting for stock · min", "117"],
+  ]) {
+    const row = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name, exact: true }) });
+    await expect(row.getByRole("cell")).toHaveText(["–", value, "–"]);
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });

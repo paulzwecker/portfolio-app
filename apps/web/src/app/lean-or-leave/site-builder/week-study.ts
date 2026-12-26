@@ -30,10 +30,10 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 6;
+export const STUDY_ENGINE = 7;
 const format = {
   kind: "lean-or-leave-week",
-  schema: 6,
+  schema: 7,
   engine: STUDY_ENGINE,
 } as const;
 
@@ -64,8 +64,26 @@ export const shiftMeasures = {
   staffWaitMinutes: "Waiting for staff · min",
   setupHours: "CO/C · h",
 } as const;
+const maintenanceMeasures = {
+  maintenanceOrders: "Maintenance orders due",
+  maintenanceCompleted: "Maintenance completed",
+  maintenanceMinutes: "Service · min",
+  maintenanceWaitMinutes: "Waiting for service · min",
+  maintenanceBlockedMinutes: "Unavailable · machine min",
+} as const;
+const kanbanMeasures = {
+  kanbanSignals: "Kanban signals",
+  kanbanTrips: "Refill trips started",
+  kanbanDeliveries: "Refill trips received",
+  kanbanStockouts: "Stockouts",
+  kanbanWaitMinutes: "Waiting for stock · min",
+  kanbanIssues: "Blocked Kanban locations",
+} as const;
+export const equipmentMeasures = { ...maintenanceMeasures, ...kanbanMeasures };
 export type StudyMetrics = Record<keyof typeof measures, number> &
-  Partial<Record<keyof typeof shiftMeasures, number>>;
+  Partial<
+    Record<keyof typeof shiftMeasures | keyof typeof equipmentMeasures, number>
+  >;
 export type StudyOutcome = { variant: StudyMetrics; baseline?: StudyMetrics };
 export type StudyArchive = {
   study: WeekStudy;
@@ -74,12 +92,27 @@ export type StudyArchive = {
   recorded?: StudyOutcome & { savedAt: string };
 };
 
+function equipmentRules(site: Site) {
+  return {
+    maintenance: site.assets.some((a) => a.parts.some((p) => p.maintenance)),
+    kanban: site.assets.some((a) => a.place?.replenishment),
+  };
+}
 function validMetrics(v: unknown, study: WeekStudy): v is StudyMetrics {
   const withShifts = !!effectiveShiftPolicy(study.site, study.options);
-  const fields = withShifts ? { ...measures, ...shiftMeasures } : measures;
+  const { maintenance, kanban } = equipmentRules(study.site);
+  const fields = {
+    ...measures,
+    ...(withShifts && shiftMeasures),
+    ...(maintenance && maintenanceMeasures),
+    ...(kanban && kanbanMeasures),
+  };
   return (
     shape(v, Object.keys(fields)) &&
     (!withShifts || Number(v.taken) <= Number(v.required)) &&
+    (!maintenance ||
+      Number(v.maintenanceCompleted) <= Number(v.maintenanceOrders)) &&
+    (!kanban || Number(v.kanbanDeliveries) <= Number(v.kanbanTrips)) &&
     Object.entries(v).every(
       ([key, n]) =>
         typeof n === "number" &&
@@ -425,7 +458,8 @@ export function readStudy(text: string): StudyArchive {
         !("recorded" in data) &&
         !("comparison" in data)) ||
       (data.schema === 5 && data.engine === 5) ||
-      (data.schema === format.schema && integer(data.engine, 6, STUDY_ENGINE))
+      (data.schema === 6 && data.engine === 6) ||
+      (data.schema === format.schema && data.engine === STUDY_ENGINE)
     )
   )
     throw new Error("Choose a supported Factory Twin production week file.");
@@ -487,6 +521,13 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
       ))
   )
     throw new Error("Shift rules require a newer production week file.");
+  if (engine < 7) {
+    const { maintenance, kanban } = equipmentRules(site);
+    if (maintenance || kanban)
+      throw new Error(
+        "Maintenance and Kanban rules require a newer production week file.",
+      );
+  }
   const { fasterAsset } = data.options;
   if (
     fasterAsset !== undefined &&

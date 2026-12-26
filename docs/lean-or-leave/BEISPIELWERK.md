@@ -148,6 +148,23 @@ Die adaptive Regel spart gegenüber dem festen Beginn 676 Minuten Personalwartez
 
 Im Jahresvergleich mit 563 Aufträgen aus Anfangsplan und Auftragsvorrat liegen alle vier Varianten bei 52.416 von 52.416 Pausen. Die geringste Wartezeit liefert die adaptive Regel mit 59.000 Minuten. Die meisten vollständigen, pünktlichen Lieferungen erreicht die Staffelung mit 63 von 563. Bei festem Beginn sind es 53, bei zufälligem Beginn 57 und bei adaptivem Beginn 50. OTIF zählt hier alle eingeplanten Aufträge. Die freigegebene Fläche ist bei festem Beginn mit 1.217.000 m² am höchsten, die übergebene Fläche bei adaptivem Beginn mit 686.000 m².
 
+### Wartung und Nachschub an M2
+
+Für die Einzelprüfung im [Referenzwerk](../../apps/web/src/app/lean-or-leave/site-builder/equipment-study.test.ts) nur den ersten Auftrag mit seinen zwei M2-Chargen behalten. Der Wochenbeginn ist Montag 06:00 Uhr. Jede Charge benötigt 7,5 kg Additiv.
+
+1. In **Model → Equipment editor → M2 → Components & maintenance** das Rührwerk über **Schedule maintenance for Agitator** aktivieren. Das Intervall bei 500 h lassen, 499 h seit dem letzten Service und 57 min Wartung eintragen.
+2. In **Model → Plant map** den Kanban-Platz **KB2** auswählen. Vier Plätze, zwei belegte Plätze und einen Platz als Meldebestand verwenden. **Simulate Kanban replenishment** aktivieren. Je Platz 7,5 kg und als Fahrzeit 117 min eintragen. Im Prüffall fährt ein Fahrzeug ohne zusätzliche Be- und Entladezeit.
+3. Bei einer vorhandenen Plankopie den aktualisierten Modellstand übernehmen. Über **Simulate → Results → Review operations** dem Auftrag und den einzelnen Bewegungen folgen. **Compare → Maintenance and Kanban** zeigt die Summen. Ein Strich kennzeichnet eine im jeweiligen Modell inaktive Regel.
+
+| Einzelne Änderung                                  | Wirkung im Wochenplan                                                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Wartungszähler von 0 auf 499 h, Kanban aus         | Wartung um 07:00 fällig. Nach der letzten Abholung ist M2 um 13:30 frei. Der Techniker arbeitet bis 14:27.                      |
+| Zwei Plätze belegt, Meldebestand 1, Wartung aus    | Der erste Verbrauch senkt den Bestand von 15 auf 7,5 kg. Eine Fahrt bringt 22,5 kg. Nach dem zweiten Verbrauch bleiben 22,5 kg. |
+| Nur den Meldebestand von 1 auf 0 senken            | Erst der zweite Verbrauch löst die Fahrt aus. Es werden 30 kg geliefert.                                                        |
+| Mit Meldebestand 1 den Anfangsbestand auf 0 setzen | Das Eröffnungssignal löst eine Fahrt für 30 kg aus. M2 wartet 117 Minuten bis zur Ankunft.                                      |
+
+**Kombinierte Kontrolle.** Mit leerem Platz und 499 Betriebsstunden liefert „Vehicle 1“ um 07:57 Uhr. Die Wartung wird um 08:57 fällig. Die letzte Abholung erfolgt um 15:27. „Technician 1“ belegt M2 bis 16:24. Nach dem zweiten Verbrauch verbleiben 15 kg. Der Auftrag bleibt in dieser Modellrechnung mit 6.000 m² rechtzeitig erfüllt.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.
@@ -378,7 +395,7 @@ Das 800 × 500 m große Beispielgelände enthält fünf Hallen. Der Ursprung lie
 | Maschinenrezept | M1 für Comet wählen und ein Rezept anlegen. Den Anteil von Basisharz A ändern. Dann M3 ansehen.                                                                                          | Bei M1 werden beim Anlegen 202,5 kg aus dem Grundrezept übernommen. M3 bleibt bei 405 kg. Ein eigenes Rezept gilt je Anlage, Produkt und Arbeitsgang.                                                                                      |
 | Probe           | Unter „Prozesse“ in Comet „Harz H1 mischen“ und dann „Probe“ wählen. Zuerst nur den Meldeweg wechseln. Dann die Meldezeit von 20 auf 0 min setzen.                                       | Der Kanal allein ändert nichts. Die Zeit bis zum Befund fällt mit der kürzeren Meldezeit von 70 auf 65 min. Die Probe braucht weiterhin 15 min für den Transport. Ein Effekt auf die Produktion ist damit noch nicht belegt.               |
 
-Der Anlieferplatz AN1 hat einen belegten und drei freie Plätze. Der Kanbanplatz von T1 ist im Beispiel den Fasern A zugewiesen. Ein Gebinde ist sein Meldebestand. Die Markierung löst noch keinen Transport aus. Materialplätze haben eine eigene Grundfläche. Beim Verschieben einer einzelnen Maschine bleiben sie vor Ort, ihre Zuordnung bleibt bestehen.
+Der Anlieferplatz AN1 hat einen belegten und drei freie Plätze. Der Kanbanplatz von T1 ist im Beispiel den Fasern A zugewiesen. Ein Gebinde ist sein Meldebestand. Im Wochenplan löst der Meldebestand erst nach Aktivierung der Nachschubregel eine Fahrt aus. Materialplätze haben eine eigene Grundfläche. Beim Verschieben einer einzelnen Maschine bleiben sie vor Ort, ihre Zuordnung bleibt bestehen.
 
 Die 16 Materialien der Vorlage umfassen alle Positionen der beiden Stücklisten und die fertigen Slit Tapes. Für Harz H1 und H2 sind 18 h Auftauen, 0 h zusätzliches Aufwärmen und 100 h zulässige Zeit bei Raumtemperatur eingetragen. Beide Vorbereitungszeiten lassen sich unabhängig ändern. Die Werte sind reine Modellparameter. Die Gefahrmerkmale sind im Beispiel leer. Daraus lässt sich keine Aussage zur tatsächlichen Gefährdung ableiten.
 

@@ -98,13 +98,52 @@ _position = _object("x y")
 _inputs = _list(_object("materialId name amount unit basis"))
 _phases = _list(_object("name minutes", attendance=_attendance))
 
+
+def _service_part(source: Any) -> Fields:
+    part = _object("name hours", maintenance=_object("duration elapsed"))(source)
+    if "maintenance" in part:
+        service = part["maintenance"]
+        hours, duration, elapsed = (
+            part.get("hours"),
+            service.get("duration"),
+            service.get("elapsed"),
+        )
+        if (
+            not isinstance(hours, int | float)
+            or isinstance(hours, bool)
+            or not 1 <= hours <= 1_000_000
+            or type(duration) is not int
+            or not 1 <= duration <= 10_080
+            or type(elapsed) is not int
+            or not 0 <= elapsed <= hours
+        ):
+            raise ValueError("Invalid maintenance settings")
+    return part
+
+
+def _replenishment(source: Any) -> Fields:
+    rule = _object("unitsPerSlot leadMinutes")(source)
+    units, minutes = rule.get("unitsPerSlot"), rule.get("leadMinutes")
+    if (
+        not isinstance(units, int | float)
+        or isinstance(units, bool)
+        or not 0 < units <= 1_000_000_000
+        or type(minutes) is not int
+        or not 1 <= minutes <= 10_080
+    ):
+        raise ValueError("Invalid replenishment settings")
+    return rule
+
+
 _assets = _list(
     _object(
         "id name kind x y width height crew capacity groupId",
-        parts=_list(_object("name hours")),
+        parts=_list(_service_part),
         ports=_list(_object("name type side offset")),
         place=_object(
-            "materialId machineId material occupied incoming reorderAt", materialIds=_strings
+            "materialId machineId material occupied incoming reorderAt",
+            materialIds=_strings,
+            replenishment=_replenishment,
         ),
         changeovers=_list(_object("from to people setup cleaning")),
         changeEvents=_object(

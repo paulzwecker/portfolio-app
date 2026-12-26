@@ -6,6 +6,7 @@ import { parseProject } from "./storage";
 import { standardWeek, weekPlan } from "./week-defaults";
 import { weekExample, weekRoutes } from "./week-routes";
 import {
+  STUDY_ENGINE,
   readStudy,
   serializeStudy,
   validOptions,
@@ -149,7 +150,7 @@ describe("shift policy", () => {
     const savedAt = "2026-12-26T14:00:00.000Z";
     const file = serializeStudy(study, { ...outcome, savedAt }, comparison);
     const opened = readStudy(file);
-    expect(opened.engine).toBe(6);
+    expect(opened.engine).toBe(STUDY_ENGINE);
     expect(opened.recorded?.variant).toEqual(outcome.variant);
     expect(calculateStudy(opened).outcome).toEqual(outcome);
     for (const patch of [

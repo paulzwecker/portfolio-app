@@ -289,6 +289,58 @@ describe("Machine planning", () => {
     );
   });
 
+  it("counts concurrent orders, a technical stop and staff breaks only once across a shift boundary", () => {
+    const { site, options } = fixture();
+    const mixer = site.assets.find((a) => a.id === "M2")!;
+    mixer.parts.forEach((part, index) => {
+      part.maintenance = {
+        elapsed: part.hours,
+        duration: index === 0 ? 300 : 200,
+      };
+    });
+    options.outageAsset = "M2";
+    options.outageStart = 10;
+    options.outageMinutes = 20;
+    options.breakMode = "fixed";
+    const run = simulateWeek(site, { campaign: 1, orders: [] }, options);
+    expect(run.maintenance).toMatchObject({
+      orders: [
+        { queued: 0, start: 30, end: 330 },
+        { queued: 0, start: 330, end: 530 },
+      ],
+      blockedMinutes: 510,
+      waitingMinutes: 10,
+      serviceMinutes: 500,
+    });
+    const minutes = (from: number, to: number) =>
+      machineCapacity(site, options, run, [], from, to).find(
+        (c) => c.asset.id === "M2",
+      )!.available;
+    // The technician takes M2 after its stop. Both early breaks occur on
+    // the locked machine. The two late breaks still cost 45 minutes.
+    expect(minutes(0, 480)).toBe(0);
+    expect(minutes(470, 580)).toBe(50);
+    expect(minutes(530, 660)).toBe(130);
+    expect(minutes(0, 960)).toBe(385);
+  });
+
+  it("leaves a due mixer in production through pickup and clips open service to the observed week", () => {
+    const { site, direct, options } = fixture();
+    const part = site.assets.find((a) => a.id === "M2")!.parts[0];
+    part.maintenance = { elapsed: part.hours - 1, duration: WEEK };
+    const run = simulateWeek(site, direct, options);
+    const order = run.maintenance!.orders[0];
+    expect(order.queued).toBeGreaterThan(order.due);
+    expect(order.end).toBeUndefined();
+    const minutes = (from: number, to: number) =>
+      machineCapacity(site, options, run, [], from, to).find(
+        (c) => c.asset.id === "M2",
+      )!.available;
+    expect(minutes(0, order.queued!)).toBe(order.queued);
+    expect(minutes(order.queued!, WEEK)).toBe(0);
+    expect(minutes(WEEK - 1, WEEK + 1)).toBe(1);
+  });
+
   it("keeps a standalone machine reservation at cutoff without claiming completion", () => {
     const site = weekExample();
     site.workflows = [

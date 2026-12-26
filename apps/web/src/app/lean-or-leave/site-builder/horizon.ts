@@ -77,7 +77,7 @@ export function summarizeHorizon(
     worked <= scheduled &&
     cut <= worked + 1e-6 &&
     Number.isFinite(cut);
-  const shifts = run.shifts;
+  const { shifts, maintenance, kanban } = run;
   const support = run.support;
   const names = new Map(site.materials?.map((m) => [m.id, m.name]));
   return {
@@ -105,6 +105,25 @@ export function summarizeHorizon(
       handoverMinutes: shifts.handoverMinutes,
       reliefs: shifts.reliefs,
       conflicts: shifts.conflicts,
+    },
+    // Keep comparisons and files independent of per-order logs. Absence of
+    // an enabled policy must remain distinguishable from a measured zero.
+    equipment: {
+      ...(maintenance && {
+        maintenanceOrders: maintenance.orders.length,
+        maintenanceCompleted: maintenance.completed,
+        maintenanceMinutes: maintenance.serviceMinutes,
+        maintenanceWaitMinutes: maintenance.waitingMinutes,
+        maintenanceBlockedMinutes: maintenance.blockedMinutes,
+      }),
+      ...(kanban && {
+        kanbanSignals: kanban.signals,
+        kanbanTrips: kanban.trips,
+        kanbanDeliveries: kanban.deliveries,
+        kanbanStockouts: kanban.stockouts,
+        kanbanWaitMinutes: kanban.waitMinutes,
+        kanbanIssues: kanban.locations.filter((l) => l.issue).length,
+      }),
     },
     paperChanges: run.paperChanges,
     remainders: (run.remainders ?? []).map((r) => ({

@@ -226,7 +226,7 @@ export function FlowDialog({
             )}
             <p id={scope}>
               {material
-                ? "Supply labels describe the route. Switching between Direct, Just in Time and Kanban does not change delivery timing or trigger a replenishment order."
+                ? "Supply labels describe the route. Switching between Direct, Just in Time and Kanban does not change delivery timing or trigger a replenishment order. Enable replenishment at the Kanban location on the plant map."
                 : "This channel documents the message. To trigger work in the production week, link an executable process to an order."}
             </p>
             <label>

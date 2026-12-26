@@ -199,6 +199,7 @@ const phases = {
 };
 function eventStatus(event?: WeekEvent): readonly [string, string] {
   if (!event) return styles.idle;
+  if (event.maintenance) return ["Maintenance", styles.blocked[1]];
   if (event.kind === "closed" && event.label.endsWith("Technical stop"))
     return ["Technical stop", styles.blocked[1]];
   if (event.signal || event.label.startsWith("Notification ·"))
@@ -582,8 +583,17 @@ export function WeekMap({
     () => new Map(run.lots.map((l) => [l.id, l])),
     [run.lots],
   );
-  const lot = selected ? lots.get(selected.lotId) : undefined;
+  const lot =
+    selected && !selected.maintenance ? lots.get(selected.lotId) : undefined;
+  const supportActivity = (e: WeekEvent) => {
+    if (e.maintenance) return "Maintenance";
+    if (lots.has(e.lotId)) return;
+    if (e.lotId.startsWith("KB.")) return "Kanban";
+    if (e.lotId.startsWith("NA.")) return "Rework";
+  };
+  const activity = selected && supportActivity(selected);
   const eventLabel = (e: WeekEvent) => {
+    const support = supportActivity(e);
     if (e.transportPhase) {
       const stationName = (id?: string) =>
         stations.find((s) => s.id === id)?.name ?? id;
@@ -591,21 +601,22 @@ export function WeekMap({
         e.from && e.to
           ? stationName(e.from) + " → " + stationName(e.to)
           : stationName(e.assetId);
-      return [e.resource, e.driverId, eventStatus(e)[0], path]
+      return [support, e.resource, e.driverId, eventStatus(e)[0], path]
         .filter(Boolean)
         .join(" · ");
     }
     if (emptyTrip(e)) {
       const dropoff = stations.find((s) => s.id === e.from);
       return (
+        (support ? support + " · " : "") +
         (e.resource ?? "Vehicle") +
         " returning empty" +
         (dropoff ? " after delivery to " + dropoff.name : "")
       );
     }
-    return lots.has(e.lotId) || e.label.includes("Rework")
-      ? e.label
-      : "Rework · " + e.label;
+    return support && !e.label.includes(support)
+      ? support + " · " + e.label
+      : e.label;
   };
   const stationNext = station
     ? events.get(station.id)?.find((e) => e.start > t && e.start < until)
@@ -857,7 +868,9 @@ export function WeekMap({
               ))}
             </select>
             <strong style={{ color: status[1] }}>
-              {selected?.kind === "work" && !lot ? "Rework" : status[0]}
+              {selected?.kind === "work" && activity === "Rework"
+                ? "Rework"
+                : status[0]}
             </strong>
             {isMachine(station) && (
               <span>
@@ -881,7 +894,12 @@ export function WeekMap({
                   · {selected.lotId}
                 </b>
                 <span>
-                  {lot?.product ?? "Rework from roll stock"}{" "}
+                  {lot?.product ??
+                    (activity === "Rework"
+                      ? "Rework from roll stock"
+                      : activity === "Kanban"
+                        ? "Kanban replenishment"
+                        : (selected.resource ?? activity))}{" "}
                   {selected.itemId &&
                     " · " + (selected.itemIds?.join(", ") ?? selected.itemId)}
                 </span>
@@ -903,9 +921,12 @@ export function WeekMap({
                     {controls.active
                       .filter((e) => e !== selected)
                       .slice(0, 3)
-                      .map((e) =>
-                        lots.has(e.lotId) ? e.lotId : "Rework " + e.lotId,
-                      )
+                      .map((e) => {
+                        const support = supportActivity(e);
+                        return support && !e.maintenance
+                          ? support + " " + e.lotId
+                          : e.lotId;
+                      })
                       .join(", ")}
                     {controls.active.length > 4 && " …"}
                   </span>

@@ -20,7 +20,9 @@ export function netRequirements(site: Site, needs: Requirement[]) {
       available.set(
         id,
         (available.get(id) ?? 0) +
-          place.occupied * m.quantity * containersPerSlot(m),
+          place.occupied *
+            (place.replenishment?.unitsPerSlot ??
+              m.quantity * containersPerSlot(m)),
       );
   }
   const lines = [...needs]

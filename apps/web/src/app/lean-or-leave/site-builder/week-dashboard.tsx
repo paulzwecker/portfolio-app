@@ -1,3 +1,4 @@
+import { OperatingLog } from "./operating-log";
 import { ShiftSummary } from "./shift-review";
 import { BaselineV7 } from "./baseline-v7-panel";
 import {
@@ -1128,7 +1129,9 @@ export function WeekDashboard({
                     Orders must reach its selected release step. A standalone
                     delivery contributes to order completion and uses plant
                     resources without producing slit tapes or resin. This model
-                    excludes random breakdowns and maintenance.{" "}
+                    excludes random breakdowns. Configured components use
+                    operating hours. Kanban rules use the material quantity per
+                    slot and the logistics fleet.{" "}
                     {current.recipeVersion === 6 &&
                       "Rewinding stock can occupy staff, vehicles and labs. It adds no released area."}{" "}
                     If a lot expires, previously released slit tapes stay
@@ -1522,6 +1525,13 @@ function ScheduledWeek({
             </div>
           )}
           {tab === 6 && (
+            <OperatingLog
+              site={site}
+              run={custom}
+              inspect={(id, at) => inspect(id, at)}
+            />
+          )}
+          {tab === 6 && (
             <ShiftSummary
               run={custom}
               open={(minute = 0) =>
@@ -1848,7 +1858,15 @@ function Activity({
             key={i}
             onClick={() => inspect(e.lotId, minute, e)}
           >
-            <b>{customerLots.has(e.lotId) ? e.lotId : "Rework"}</b>
+            <b>
+              {e.maintenance
+                ? "Maintenance"
+                : customerLots.has(e.lotId)
+                  ? e.lotId
+                  : e.lotId.startsWith("KB.")
+                    ? "Kanban"
+                    : "Rework"}
+            </b>
             <span>
               {site.assets.find((a) => a.id === e.assetId)?.name ??
                 (e.blockId ? "Process" : e.assetId)}

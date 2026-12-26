@@ -69,6 +69,7 @@ function metrics(result: HorizonMetrics) {
   const values = {} as StudyMetrics;
   for (const key of Object.keys(measures) as (keyof typeof measures)[])
     values[key] = result[key];
+  Object.assign(values, result.equipment);
   if (!result.shifts) return values;
   const {
     required,

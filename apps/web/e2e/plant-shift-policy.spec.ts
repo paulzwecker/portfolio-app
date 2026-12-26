@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { STUDY_ENGINE } from "../src/app/lean-or-leave/site-builder/week-study";
 import { openModel } from "./plant-navigation";
 
 test("edit both break windows in People and override the strategy only for a plan copy", async ({
@@ -73,7 +74,7 @@ test("recalculate an archived shift week and show a discrepancy in recorded walk
   const save = page.waitForEvent("download");
   await button("Export experiment").click();
   const file = JSON.parse(await readFile(await (await save).path(), "utf8"));
-  expect(file.engine).toBe(6);
+  expect(file.engine).toBe(STUDY_ENGINE);
   expect(file.recorded.variant.taken).toBeGreaterThan(0);
   const actual = file.recorded.variant.walkMinutes;
   file.recorded.variant.walkMinutes = actual + 1;

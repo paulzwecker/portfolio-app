@@ -586,7 +586,7 @@ export function simulatePeriod(
           lot.batchEnd,
           at,
         );
-        calendar.held.delete(mixer.id);
+        calendar.releaseMixer(mixer.id, lot);
         lot.mixerFree = at;
       }
       asset = storage.cancel(lot, itemId) ?? asset;
@@ -1472,7 +1472,7 @@ export function simulatePeriod(
               if (!inbound) checkAge();
               if (departed !== n) return;
               if (inbound) {
-                calendar.held.delete(mixer.id);
+                calendar.releaseMixer(mixer.id, lot);
                 lot.mixerFree = now();
                 log(
                   lot,

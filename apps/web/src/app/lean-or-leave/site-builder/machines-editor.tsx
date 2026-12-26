@@ -423,7 +423,11 @@ function MachineDetails({
             save={(crew) => edit({ crew })}
           />
         </div>
-        <Maintenance parts={machine.parts} save={(parts) => edit({ parts })} />
+        <Maintenance
+          schedulable={machine.kind !== "rewinder"}
+          parts={machine.parts}
+          save={(parts) => edit({ parts })}
+        />
       </section>
       <section className="sbma-wide">
         {site.recipeVersion === 6 ? (

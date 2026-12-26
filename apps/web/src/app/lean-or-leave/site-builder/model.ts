@@ -15,7 +15,12 @@ export type Kind =
   | "outbound"
   | "kanban"
   | "room";
-export type Part = { name: string; hours: number };
+export type Part = {
+  name: string;
+  hours: number;
+  // Elapsed operating hours at the start of the plan, service time in minutes.
+  maintenance?: { duration: number; elapsed: number };
+};
 export type Port = {
   name: string;
   type: "in" | "out";
@@ -85,6 +90,7 @@ export type Place = {
   occupied: number;
   incoming: number;
   reorderAt?: number;
+  replenishment?: { unitsPerSlot: number; leadMinutes: number };
 };
 export type Packaging =
   | { kind: "drums"; kgPerDrum: number; drumsPerPallet: number }
@@ -277,7 +283,14 @@ export function withoutAsset(site: Site, id: string): Site {
       .filter((a) => a.id !== id)
       .map((a) =>
         a.place?.machineId === id
-          ? { ...a, place: { ...a.place, machineId: undefined } }
+          ? {
+              ...a,
+              place: {
+                ...a.place,
+                machineId: undefined,
+                replenishment: undefined,
+              },
+            }
           : a,
       ),
     products: site.products.map((p) => ({

@@ -5,6 +5,7 @@ import {
   STUDY_ENGINE,
   measures,
   shiftMeasures,
+  equipmentMeasures,
   readStudy,
   serializeStudy,
   type StudyArchive,
@@ -291,7 +292,7 @@ function TransferDialog({
   );
 }
 
-const recordedLabels = { ...measures, ...shiftMeasures };
+const recordedLabels = { ...measures, ...shiftMeasures, ...equipmentMeasures };
 const keys = Object.keys(recordedLabels) as (keyof StudyMetrics)[];
 const value = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 4 })
   .format;

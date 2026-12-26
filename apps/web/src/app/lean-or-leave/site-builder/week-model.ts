@@ -189,6 +189,7 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  maintenance?: true;
   machineHold?: "waiting" | "unavailable";
   itemIds?: string[];
   signal?: boolean;
@@ -298,6 +299,8 @@ export type WeekLot = {
   reason: string;
 };
 export type WeekResult = {
+  maintenance?: import("./maintenance-runtime").MaintenanceReport;
+  kanban?: import("./kanban-runtime").KanbanReport;
   shifts?: import("./shift-calendar").ShiftReport;
   loadedTrips?: number;
   paperChanges?: number;

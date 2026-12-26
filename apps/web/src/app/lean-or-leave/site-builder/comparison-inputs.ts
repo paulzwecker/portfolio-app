@@ -276,6 +276,41 @@ function compareShifts(rows: InputChange[], a: WeekStudy, b: WeekStudy) {
     collect(rows, "Break seed", x.seed, y.seed);
 }
 
+// Enabling a nested rule is a single change. Show the effective numbers
+// and units even when the previous model had no settings object.
+function equipmentInputs(site: Site) {
+  return Object.fromEntries(
+    site.assets.map((asset) => {
+      const { parts, place } = asset;
+      const entries = parts.map(({ name, hours, maintenance }, index) => {
+        const rule = maintenance
+          ? `${maintenance.elapsed} h elapsed · ${maintenance.duration} min service`
+          : "Reference only";
+        return [
+          `Component ${index + 1}`,
+          `${name} · ${hours} h interval · ${rule}`,
+        ];
+      });
+      const refill = place?.replenishment;
+      const unit =
+        refill && site.materials?.find((m) => m.id === place?.materialId)?.unit;
+      return [
+        asset.id,
+        {
+          ...asset,
+          parts: Object.fromEntries(entries),
+          place: place && {
+            ...place,
+            replenishment: refill
+              ? `${refill.unitsPerSlot} ${unit || "units"} per slot · ${refill.leadMinutes} min`
+              : undefined,
+          },
+        },
+      ];
+    }),
+  );
+}
+
 // Only show starts and checks the engine actually applies. Reordering the
 // booking list during a move must not make every other operation look edited.
 export function comparisonChanges(input: HorizonInput) {
@@ -311,8 +346,8 @@ export function comparisonChanges(input: HorizonInput) {
     JSON.stringify(orders) !== JSON.stringify(b.plan.orders) ||
     JSON.stringify(a.plan.commitments) !== JSON.stringify(b.plan.commitments) ||
     a.plan.seed !== b.plan.seed;
+  collect(rows, "Equipment", equipmentInputs(a.site), equipmentInputs(b.site));
   for (const key of [
-    "assets",
     "products",
     "materials",
     "people",
@@ -321,12 +356,7 @@ export function comparisonChanges(input: HorizonInput) {
   ] as const) {
     const byId = (site: Site) =>
       Object.fromEntries((site[key] ?? []).map((item) => [item.id, item]));
-    collect(
-      rows,
-      key === "assets" ? "Equipment" : key,
-      byId(a.site),
-      byId(b.site),
-    );
+    collect(rows, key, byId(a.site), byId(b.site));
   }
   collect(rows, "Support", a.site.support, b.site.support);
   return { rows, excluded };

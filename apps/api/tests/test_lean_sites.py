@@ -344,6 +344,45 @@ def test_twin_requires_owner_or_unambiguous_public_proxy(unavailable: TestClient
         )
 
 
+def test_only_public_maintenance_and_kanban_inputs_survive_projection() -> None:
+    service = {"duration": 30, "elapsed": 99, "notes": "private"}
+    supply = {"unitsPerSlot": 12.5, "leadMinutes": 20, "owner": "private"}
+    part = {"name": "Motor", "hours": 100, "maintenance": service}
+    assets = [
+        {"id": "M1", "parts": [part]},
+        {"id": "K1", "place": {"reorderAt": 1, "replenishment": supply}},
+    ]
+    doc = {"site": {**SITE, "assets": assets}}
+    projected = public_twin(doc)
+    machine, kanban = projected["site"]["assets"]
+    assert machine["parts"][0]["maintenance"] == {"duration": 30, "elapsed": 99}
+    assert kanban["place"]["replenishment"] == {"unitsPerSlot": 12.5, "leadMinutes": 20}
+    assert "private" not in str(projected)
+    assert public_twin(projected) == projected
+    for field, invalid in [("elapsed", 101), ("duration", 0), ("elapsed", True)]:
+        with pytest.raises(ValueError):
+            public_twin(
+                {
+                    "site": {
+                        **SITE,
+                        "assets": [
+                            {"parts": [{**part, "maintenance": {**service, field: invalid}}]}
+                        ],
+                    }
+                }
+            )
+    for field, bad_input in [("unitsPerSlot", 0), ("leadMinutes", True), ("leadMinutes", 12.5)]:
+        with pytest.raises(ValueError):
+            public_twin(
+                {
+                    "site": {
+                        **SITE,
+                        "assets": [{"place": {"replenishment": {**supply, field: bad_input}}}],
+                    }
+                }
+            )
+
+
 def test_shift_policy_and_attendance_are_projected_without_private_data() -> None:
     policy = {
         "enabled": True,

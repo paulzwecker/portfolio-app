@@ -369,9 +369,36 @@ export function machineCapacity(
     }
   }
 
+  // A due component can still be running or awaiting pickup. Only the
+  // released machine waits for the technician. Index each overlapping shift
+  // once so annual plans do not rescan all orders for every crew interval.
+  const closures = new Map<number, Array<Interval & { assetId: string }>>();
+  function close(assetId: string, start: number, end: number) {
+    const interval = { assetId, start, end };
+    for (
+      let shift =
+        Math.floor(Math.max(start, from) / shiftMinutes) * shiftMinutes;
+      shift < Math.min(end, to);
+      shift += shiftMinutes
+    ) {
+      const blocks = closures.get(shift) ?? [];
+      blocks.push(interval);
+      closures.set(shift, blocks);
+    }
+  }
+  if (options.outageAsset && options.outageMinutes) {
+    const start = options.outageStart ?? 0;
+    close(options.outageAsset, start, start + options.outageMinutes);
+  }
+  if (run.maintenance)
+    for (const order of run.maintenance.orders)
+      if (order.queued !== undefined)
+        close(order.assetId, order.queued, order.end ?? run.maintenance.cutoff);
+
   // Capacity measures one station at a time. Sweep overlapping absences
   // together: a spare qualification covers a break, a common break costs
   // the team one interval, and autonomous operating minutes stay available.
+  // Concurrent component orders and technical stops close a machine once.
   function available(
     asset: Asset,
     start: number,
@@ -379,38 +406,39 @@ export function machineCapacity(
     eligible: (id: string) => boolean,
   ) {
     const end = start + shiftMinutes;
-    const stop = options.outageStart ?? 0;
-    const minutes = (start: number, end: number) =>
-      clip({ start, end }) -
-      (asset.id === options.outageAsset && options.outageMinutes
-        ? clip({
-            start: Math.max(start, stop),
-            end: Math.min(end, stop + options.outageMinutes),
-          })
-        : 0);
-    if (!byShift.has(start) && !autonomous.has(start))
-      return count >= asset.crew ? minutes(start, end) : 0;
-    const deltas = new Map<number, number>();
-    function add(interval: Interval, change: number) {
+    if (!byShift.has(start) && !autonomous.has(start) && !closures.has(start))
+      return count >= asset.crew ? clip({ start, end }) : 0;
+    const deltas = new Map<number, { crew: number; locks: number }>();
+    function add(interval: Interval, key: "crew" | "locks", change: number) {
       const first = Math.max(start, interval.start);
       const last = Math.min(end, interval.end);
       if (first >= last) return;
-      deltas.set(first, (deltas.get(first) ?? 0) + change);
-      deltas.set(last, (deltas.get(last) ?? 0) - change);
+      function at(time: number, amount: number) {
+        const delta = deltas.get(time) ?? { crew: 0, locks: 0 };
+        delta[key] += amount;
+        deltas.set(time, delta);
+      }
+      at(first, change);
+      at(last, -change);
     }
     for (const absence of byShift.get(start) ?? [])
-      if (eligible(absence.personId)) add(absence, -1);
+      if (eligible(absence.personId)) add(absence, "crew", -1);
     for (const work of autonomous.get(start) ?? [])
-      if (work.assetId === asset.id) add(work, asset.crew);
+      if (work.assetId === asset.id) add(work, "crew", asset.crew);
+    for (const block of closures.get(start) ?? [])
+      if (block.assetId === asset.id) add(block, "locks", 1);
 
     let cursor = start;
     let total = 0;
+    let locks = 0;
     for (const [at, delta] of [...deltas].sort(([a], [b]) => a - b)) {
-      if (count >= asset.crew) total += minutes(cursor, at);
-      count += delta;
+      if (!locks && count >= asset.crew)
+        total += clip({ start: cursor, end: at });
+      count += delta.crew;
+      locks += delta.locks;
       cursor = at;
     }
-    if (count >= asset.crew) total += minutes(cursor, end);
+    if (!locks && count >= asset.crew) total += clip({ start: cursor, end });
     return total;
   }
 

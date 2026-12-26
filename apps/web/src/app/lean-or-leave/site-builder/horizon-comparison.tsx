@@ -22,7 +22,11 @@ import {
   type HorizonMessage,
 } from "./horizon";
 import type { OpenedStudy } from "./study-transfer";
-import type { WeekStudy, HorizonMode } from "./week-study";
+import {
+  equipmentMeasures,
+  type WeekStudy,
+  type HorizonMode,
+} from "./week-study";
 import { comparisonPeriod, sameComparison, week, year } from "./study-results";
 import "./horizon.css";
 
@@ -226,7 +230,16 @@ function Results({
       </>
     );
   const isolated = a.excludedArea > 0 || b.excludedArea > 0;
-  const conflict = coverageConflict(a) || coverageConflict(b);
+  const staffConflict = coverageConflict(a) || coverageConflict(b);
+  const supplyConflict = !!(
+    a.equipment.kanbanIssues || b.equipment.kanbanIssues
+  );
+  const conflict = staffConflict || supplyConflict;
+  const equipmentKeys = (
+    Object.keys(equipmentMeasures) as (keyof typeof equipmentMeasures)[]
+  ).filter(
+    (key) => a.equipment[key] !== undefined || b.equipment[key] !== undefined,
+  );
   const left = new Map(a.remainders.map((r) => [r.key, r]));
   const right = new Map(b.remainders.map((r) => [r.key, r]));
   const remainders = new Map([...left, ...right]);
@@ -272,12 +285,20 @@ function Results({
       }
     >
       <Changes input={input} />
-      {conflict && (
+      {staffConflict && (
         <div className="ww-alert" role="alert">
           <strong>Check staff coverage.</strong>{" "}
           {coverageConflict(a) && "Baseline · Coverage conflict. "}
           {coverageConflict(b) && "Variant · Coverage conflict. "}
           Resolve conflicts before treating any gain as available capacity.
+        </div>
+      )}
+      {supplyConflict && (
+        <div className="ww-alert" role="alert">
+          <strong>Check Kanban supply.</strong>{" "}
+          {!!a.equipment.kanbanIssues && "Baseline · Blocked supply. "}
+          {!!b.equipment.kanbanIssues && "Variant · Blocked supply. "}
+          Review the affected locations before comparing output.
         </div>
       )}
       <div
@@ -361,7 +382,7 @@ function Results({
       </div>
       <BreakComparison input={input} period={period} current={b} />
       {(a.shifts || b.shifts) && (
-        <details open={conflict}>
+        <details open={staffConflict}>
           <summary>Breaks and staff coverage</summary>
           <p>
             Baseline ·{" "}
@@ -382,6 +403,30 @@ function Results({
           <p>
             Staff wait adds up delays across operations. Other staffing figures
             require scheduled breaks.
+          </p>
+        </details>
+      )}
+      {equipmentKeys.length > 0 && (
+        <details open={supplyConflict}>
+          <summary>Maintenance and Kanban</summary>
+          <div className="ww-grid">
+            <table aria-label="Maintenance and Kanban">
+              {headers}
+              <tbody>
+                {equipmentKeys.map((key) =>
+                  row(
+                    equipmentMeasures[key],
+                    a.equipment[key],
+                    b.equipment[key],
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A dash means the rule is off. Unavailable time includes service and
+            waiting for the technician. Stock waits add up across delayed
+            operations.
           </p>
         </details>
       )}

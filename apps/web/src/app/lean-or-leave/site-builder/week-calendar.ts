@@ -1,3 +1,5 @@
+import { MaintenanceRuntime } from "./maintenance-runtime";
+import { KanbanRuntime } from "./kanban-runtime";
 import {
   ShiftCalendar,
   type ShiftAssignment as Assignment,
@@ -38,6 +40,8 @@ const shiftEnd = (time: number) => (Math.floor(time / 480) + 1) * 480;
 type Call = () => void;
 type Task = {
   runMinutes?: number;
+  delay?: string;
+  delayedAt?: number;
   bookedAt?: number;
   receipt?: { at: number; material: string };
   lot: WeekLot;
@@ -215,7 +219,9 @@ export class WeekCalendar {
   // Modelled work and recipe work reserve the very same lab and machine.
   processSlot(asset: Asset, ready: number) {
     if (isMachine(asset))
-      return this.held.has(asset.id) || this.active.has(asset.id)
+      return this.maintenance.blocked(asset.id) ||
+        this.held.has(asset.id) ||
+        this.active.has(asset.id)
         ? undefined
         : asset.id;
     // Model dispatch runs before queued recipe services. Leave one free
@@ -278,7 +284,7 @@ export class WeekCalendar {
       this.options.outageAsset === id && this.options.outageMinutes
         ? (this.options.outageStart ?? 0)
         : Infinity;
-    let at = this.now;
+    let at = this.maintenance.readyAt(id);
     const next = this.processes?.next;
     if (this.held.has(id) && next !== undefined && Number.isFinite(next))
       at = Math.max(at, next);
@@ -327,6 +333,8 @@ export class WeekCalendar {
   private lastEvent = new Map<string, WeekEvent>();
   held = new Set<string>();
   readonly support: SupportRuntime;
+  readonly maintenance: MaintenanceRuntime;
+  readonly kanban: KanbanRuntime;
   private byMaterial;
   private lastStaff?: {
     key: string;
@@ -362,6 +370,10 @@ export class WeekCalendar {
       this.shifts = new ShiftCalendar(policy, this.workers, this.end);
       this.result.shifts = this.shifts.report;
     }
+    this.maintenance = new MaintenanceRuntime(site, this);
+    this.kanban = new KanbanRuntime(site, this);
+    this.maintenance.start();
+    this.kanban.start();
     this.support.start(this, this.workers);
     const { outageAsset, outageStart = 0, outageMinutes } = options;
     if (outageAsset && outageMinutes && outageMinutes > 0) {
@@ -638,10 +650,67 @@ export class WeekCalendar {
       ) ?? queue[0]
     );
   }
+  // Split a wait when its cause changes, for example when a service
+  // order ends but the next operation is still short of material.
+  private queueDelay(t: Task, reason?: string) {
+    if (t.delay === reason) return;
+    this.log(
+      t.lot,
+      t.machine.id,
+      "wait",
+      (t.delay ?? t.machine.name + " occupied") + " · " + t.label,
+      t.delayedAt ?? t.at,
+      this.now,
+      { itemId: t.itemId },
+    );
+    t.delayedAt = this.now;
+    t.delay = reason;
+  }
+  releaseMixer(id: string, lot: WeekLot) {
+    if (this.held.delete(id)) this.maintenance.released(id, lot);
+  }
   private dispatch() {
     for (const [id, q] of this.queued) {
-      if (!q.length || this.active.has(id) || this.held.has(id)) continue;
+      if (!q.length || this.active.has(id)) continue;
+      if (this.held.has(id)) {
+        // A concurrent process may claim an idle machine during a shortage.
+        // End the material wait on delivery even if the machine remains busy.
+        const waiting = q.find((t) =>
+          this.kanban.waitingFor(id, t.lot, t.itemId),
+        );
+        if (
+          waiting &&
+          this.kanban.ready(
+            waiting.machine,
+            waiting.recipe,
+            waiting.lot,
+            waiting.itemId,
+          )
+        )
+          this.queueDelay(waiting);
+        continue;
+      }
+      if (this.maintenance.blocked(id)) {
+        for (const t of q)
+          this.queueDelay(
+            t,
+            this.technicalStop(id) ? "Technical stop" : "Maintenance",
+          );
+        continue;
+      }
       const task = this.choose(id, q);
+      const ready = this.kanban.ready(
+        task.machine,
+        task.recipe,
+        task.lot,
+        task.itemId,
+      );
+      for (const t of q)
+        this.queueDelay(
+          t,
+          t === task && !ready ? this.kanban.reason(id) : undefined,
+        );
+      if (!ready) continue;
       q.splice(q.indexOf(task), 1);
       const { machine, lot } = task;
       this.log(
@@ -649,7 +718,7 @@ export class WeekCalendar {
         id,
         "wait",
         machine.name + " occupied · " + task.label,
-        task.at,
+        task.delayedAt ?? task.at,
         this.now,
         { itemId: task.itemId },
       );
@@ -864,6 +933,7 @@ export class WeekCalendar {
       }
       if (!t.setup && !t.processing) {
         t.processing = true;
+        this.kanban.consume(t.machine, t.recipe, t.lot, t.itemId);
         t.begin();
       }
       until = Math.min(until, this.now + (t.setup || t.work[0].left));
@@ -946,6 +1016,8 @@ export class WeekCalendar {
         if (!t.setup) t.held = false;
         this.result.setup += until - this.now;
       } else {
+        if (stopIndex === undefined && until > this.now)
+          this.maintenance.worked(id, t.lot, this.now, until);
         t.work[0].left -= until - this.now;
         if (!t.work[0].left) {
           t.work.shift();
@@ -964,6 +1036,9 @@ export class WeekCalendar {
           if (prior) prior.ended = this.now;
           this.active.delete(id);
           if (runnable(t)) t.done();
+          // A filled mixer stays locked until the last pickup. The
+          // maintenance technician can start only once it is empty.
+          if (!this.held.has(id)) this.maintenance.released(id, t.lot);
         }
       }
       const finished = this.samples.filter((j) => !j.left);
@@ -1011,9 +1086,20 @@ export class WeekCalendar {
         this.lastStaff = undefined;
       }
       for (const [id, t] of this.active)
-        if (!runnable(t)) this.active.delete(id);
+        if (!runnable(t)) {
+          this.active.delete(id);
+          this.maintenance.released(id, t.lot);
+        }
       for (const [id, q] of this.queued) {
-        if (q.length) this.queued.set(id, q.filter(runnable));
+        if (q.length)
+          this.queued.set(
+            id,
+            q.filter((task) => {
+              if (runnable(task)) return true;
+              if (task.delay) this.queueDelay(task);
+              return false;
+            }),
+          );
       }
       for (let i = 0; i < this.services.length;) {
         const entry = this.services[i];
@@ -1032,17 +1118,35 @@ export class WeekCalendar {
       if (this.now === this.end) break;
       if (this.timers.some((t) => t.at === this.now)) continue;
       this.dispatch();
+      if (this.timers.some((t) => t.at === this.now)) continue;
       this.advance();
     }
     this.shifts?.finish();
+    this.maintenance.finish();
+    // A service owns its machine and technician, independent of the order
+    // that reached the interval. Keep the reservation out of customer lead time.
+    this.result.maintenance?.orders.forEach((order, index) => {
+      if (order.start === undefined) return;
+      this.result.events.push({
+        assetId: order.assetId,
+        lotId: "Maintenance " + (index + 1),
+        kind: "closed",
+        maintenance: true,
+        label: "Maintenance · " + order.component,
+        resource: order.technician,
+        start: order.start,
+        end: order.end ?? this.end,
+      });
+    });
+    this.kanban.finish();
     for (const [id, q] of this.queued)
       for (const t of q)
         this.log(
           t.lot,
           id,
           "wait",
-          t.machine.name + " occupied · " + t.label,
-          t.at,
+          (t.delay ?? t.machine.name + " occupied") + " · " + t.label,
+          t.delayedAt ?? t.at,
           this.end,
           { itemId: t.itemId },
         );

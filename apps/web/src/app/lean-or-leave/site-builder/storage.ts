@@ -91,7 +91,21 @@ function checkAsset(a: Asset, site: Site) {
   );
   check(
     Array.isArray(a.parts) &&
-      a.parts.every((p) => label(p?.name) && inRange(p.hours, 1)),
+      a.parts.every((p) => {
+        if (!label(p?.name) || !inRange(p.hours, 1)) return false;
+        const service = p.maintenance;
+        return (
+          service === undefined ||
+          (machine &&
+            a.kind !== "rewinder" &&
+            !!service &&
+            Object.keys(service).length === 2 &&
+            Number.isInteger(service.elapsed) &&
+            inRange(service.elapsed, 0, p.hours) &&
+            Number.isInteger(service.duration) &&
+            inRange(service.duration, 1, 10080))
+        );
+      }),
     "Maintenance interval",
   );
   check(

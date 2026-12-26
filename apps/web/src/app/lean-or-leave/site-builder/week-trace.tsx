@@ -397,8 +397,13 @@ function Delays({
             className="wtrace-related"
             onClick={() => jump(prior.start, prior.assetId)}
           >
-            {prior.resource ?? name(prior.assetId)} until {clock(prior.end)} by
-            rework {prior.lotId} occupied · Show on map →
+            {prior.resource ?? name(prior.assetId)} occupied by{" "}
+            {prior.lotId.startsWith("KB.")
+              ? "Kanban"
+              : prior.maintenance
+                ? "maintenance"
+                : "rework"}{" "}
+            {prior.lotId} until {clock(prior.end)} · Show on map →
           </button>
         ))}
       {next && (

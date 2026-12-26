@@ -1,0 +1,100 @@
+.ft-oplog {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.ft-oplog .op-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ft-oplog .op-heading strong,
+.sb .ft-oplog button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 650;
+}
+.sb .ft-oplog button {
+  background: var(--soft);
+  color: var(--action);
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 8px;
+}
+.ft-oplog button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.ft-oplog p,
+.ft-oplog article span {
+  display: block;
+  color: var(--muted);
+}
+.ft-oplog p[role="alert"] {
+  color: var(--signal);
+  font-weight: 650;
+}
+.ft-oplog label {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ft-oplog select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-height: 38px;
+  max-width: 70%;
+  padding: 5px 8px;
+  background: var(--paper);
+}
+.ft-oplog h4 {
+  font-weight: 700;
+  font-size: 14px;
+  margin: 18px 0 6px;
+}
+.ft-oplog .op-stock {
+  padding: 8px 0;
+}
+.ft-oplog article {
+  display: grid;
+  gap: 6px 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.ft-oplog article:last-of-type {
+  padding-bottom: 4px;
+}
+.sb .ft-oplog .op-lot {
+  display: block;
+  font-size: 12px;
+  min-height: 32px;
+  padding: 4px 0;
+  background: none;
+  text-align: left;
+}
+@container (max-width:590px) {
+  .ft-oplog article {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .ft-oplog article span {
+    display: inline;
+    margin-left: 6px;
+  }
+  .ft-oplog article div:last-child {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+}

@@ -1,25 +1,32 @@
 import { Plus, Trash2, Wrench } from "lucide-react";
-import { Field, Group } from "./fields";
+import { display, Field, Group } from "./fields";
 import type { Part } from "./model";
 import "./inspector.css";
+import "./maintenance.css";
 
 export function Maintenance({
   parts,
+  schedulable,
   save,
 }: {
   parts: Part[];
+  schedulable: boolean;
   save: (next: Part[]) => void;
 }) {
+  const active = parts.some((p) => p.maintenance);
   return (
     <Group icon={Wrench} label="Components & maintenance" count={parts.length}>
       <p>
-        <strong>Reference only.</strong> Operating hours do not trigger
-        downtime. To schedule an interruption, use Plan → Flow settings →
-        Technical stop.
+        {!schedulable
+          ? "Rewinder intervals are for reference. Rework uses a separate calendar."
+          : active
+            ? "Only recipe run time counts. After the operation releases the machine, it waits for one shared technician. Service runs around technical stops, then resets the counter."
+            : "Operating hours do not trigger downtime until you schedule maintenance for a component."}
       </p>
       {parts.map((part, index) => {
         const edit = (change: Partial<Part>) =>
           save(parts.map((p, i) => (i === index ? { ...p, ...change } : p)));
+        const service = part.maintenance;
         return (
           <div key={index} className="sbi-card">
             <Field
@@ -31,7 +38,7 @@ export function Maintenance({
               <Field
                 label="Maintenance interval"
                 value={part.hours}
-                min={1}
+                min={Math.max(1, service?.elapsed ?? 0)}
                 max={1000000}
                 unit="h"
                 save={(hours) => edit({ hours })}
@@ -45,6 +52,58 @@ export function Maintenance({
                 <Trash2 size={16} />
               </button>
             </div>
+            {schedulable && (
+              <label className="sbma-service-toggle">
+                <input
+                  type="checkbox"
+                  checked={!!service}
+                  aria-label={"Schedule maintenance for " + part.name}
+                  onChange={(event) =>
+                    edit({
+                      maintenance: event.target.checked
+                        ? { duration: 60, elapsed: 0 }
+                        : undefined,
+                    })
+                  }
+                />
+                Schedule maintenance
+              </label>
+            )}
+            {schedulable && service && (
+              <>
+                <div className="sbi-pair">
+                  <Field
+                    label="Hours since service"
+                    value={service.elapsed}
+                    min={0}
+                    max={Math.floor(part.hours)}
+                    integer
+                    unit="h"
+                    save={(elapsed) =>
+                      edit({ maintenance: { ...service, elapsed } })
+                    }
+                  />
+                  <Field
+                    label="Service duration"
+                    value={service.duration}
+                    min={1}
+                    max={10080}
+                    integer
+                    unit="min"
+                    save={(duration) =>
+                      edit({ maintenance: { ...service, duration } })
+                    }
+                  />
+                </div>
+                <p className="sbma-service-due">
+                  {part.hours === service.elapsed
+                    ? "Service due at plan start."
+                    : "Next service after " +
+                      display(part.hours - service.elapsed) +
+                      " more operating hours."}
+                </p>
+              </>
+            )}
           </div>
         );
       })}
