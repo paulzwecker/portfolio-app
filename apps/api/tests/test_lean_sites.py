@@ -367,12 +367,13 @@ def test_shift_policy_and_attendance_are_projected_without_private_data() -> Non
     assert published["site"]["assets"][0]["recipes"][0]["phases"][0]["attendance"] == "continuous"
     assert published["study"]["options"]["breakMode"] == "random"
     assert public_twin(published) == published
-    for invalid in [
+    invalid_policies: list[dict[str, object]] = [
         {"mode": "other"},
         {"seed": True},
         {"walkMinutes": -1},
         {"flexible": {"earliest": 270, "latest": 420, "duration": 15}},
-    ]:
+    ]
+    for invalid in invalid_policies:
         with pytest.raises(ValueError):
             public_twin({"site": {**site, "shiftPolicy": {**policy, **invalid}}})
 
