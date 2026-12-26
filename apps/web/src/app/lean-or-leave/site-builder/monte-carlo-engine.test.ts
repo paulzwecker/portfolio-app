@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { compareHorizon, projectHorizon } from "./horizon";
+import { trialProgress } from "./monte-carlo";
 import {
   freezerPeak,
   prepareTrialSet,
@@ -15,7 +16,7 @@ import {
 } from "./monte-carlo-inputs";
 import { currentPlanning, scheduleRules } from "./planning-rules";
 import { simulateWeek } from "./week-engine";
-import { WEEK, type WeekEvent } from "./week-model";
+import { MAX_PROCESS_SEED, WEEK, type WeekEvent } from "./week-model";
 
 const week = { weeks: 1, backlog: false };
 const fixed = {
@@ -34,6 +35,34 @@ function firstOrder() {
 }
 
 describe("Monte Carlo production calendar", () => {
+  it("reports each finished comparison within a trial without changing paired results", () => {
+    const simulate = prepareTrialSet(firstOrder(), week, [undefined, film(24)]);
+    const done: number[] = [];
+    const rows = simulate(ranges, MAX_PROCESS_SEED, (n) => done.push(n));
+    expect(done).toEqual([1, 2]);
+    expect(rows).toEqual(simulate(ranges, MAX_PROCESS_SEED));
+    expect(trialProgress(done[0], 2, MAX_PROCESS_SEED)).toEqual({
+      trial: 1,
+      seed: MAX_PROCESS_SEED,
+      setting: 2,
+      settings: 2,
+      completed: 0.5,
+    });
+    expect(trialProgress(done[1], 2, MAX_PROCESS_SEED)).toEqual({
+      trial: 2,
+      seed: 1,
+      setting: 1,
+      settings: 2,
+      completed: 1,
+    });
+    expect(trialProgress(1, 1, 42)).toMatchObject({
+      trial: 2,
+      seed: 43,
+      setting: 1,
+      completed: 1,
+    });
+  });
+
   it("recovers the deterministic comparison and derives workload and release time from real events", () => {
     const input = firstOrder();
     const { site, plan, options } = input.baseline;
@@ -179,6 +208,38 @@ describe("Monte Carlo production calendar", () => {
     expect(long.b.area).toBe(
       compareHorizon({ baseline, variant }, period).b.area,
     );
+  });
+
+  it("pairs sampled work when a decision pulls demand into a different release week", () => {
+    const { baseline } = firstOrder();
+    baseline.plan.commitments = [
+      {
+        id: "future",
+        productId: "h1-a-c",
+        week: 3,
+        target: 6000,
+        tolerance: 10,
+        priority: 1,
+        due: WEEK,
+      },
+    ];
+    baseline.site.materials!.find(
+      (m) => m.id === "h1",
+    )!.inspection!.uncertainty = {
+      sampling: { kind: "uniform", params: [5, 40], origin: "assumption" },
+    };
+    const period = { weeks: 3, backlog: true };
+    const variant = withGap(structuredClone(baseline), film(1));
+    const input = { baseline, variant };
+    const { adjusted, variantIds } = projectHorizon(input, period);
+    expect(adjusted[1].orders[0].id).toBe("future");
+    expect(variantIds.get("W2-future")).toBe("W3-future");
+    const simulate = prepareTrialSet(input, period, [undefined]);
+    const [first] = simulate(fixed, 42);
+    const [second] = simulate(fixed, 43);
+    expect(first.a.staffHours).not.toEqual(second.a.staffHours);
+    expect(first.a.staffHours).toEqual(first.b.staffHours);
+    expect(second.a.staffHours).toEqual(second.b.staffHours);
   });
 
   it("enables nominal bookings at zero gap and leaves an early manual pin to the calendar", () => {

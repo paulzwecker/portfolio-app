@@ -425,9 +425,10 @@ export function Team({
       <div className="sbt-row sbt-absence">
         <div>
           <strong>{shiftName[shift]} shift absence</strong>
-          <p>Monte Carlo draws attendance once per person and shift.</p>
+          <p>Use individual absence chances or historical rates per shift.</p>
         </div>
         <SourceDistribution
+          rate="Per person and shift"
           label={shiftName[shift] + " shift absence"}
           field={staffKey(shift)}
           nominal={0}

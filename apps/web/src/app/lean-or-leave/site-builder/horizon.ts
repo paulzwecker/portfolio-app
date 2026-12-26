@@ -199,7 +199,10 @@ export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
     throw Error("Choose a period between one and 52 weeks.");
   const demand = customerSeries({ ...baseline, ...horizon });
   const backlog = horizon.backlog && !horizon.repeat;
-  const plans = backlog ? releaseBacklog(baseline.site, demand) : demand;
+  const baselineIds = new Map<string, string>();
+  const plans = backlog
+    ? releaseBacklog(baseline.site, demand, baselineIds)
+    : demand;
   if (plans.length !== weeks)
     throw Error("The order backlog does not cover this period.");
   const { orders, invalidBookings } = comparisonOrders(input);
@@ -213,7 +216,14 @@ export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
     baseline.plan.campaign === variant.plan.campaign &&
     JSON.stringify(baseline.plan.campaigns) ===
       JSON.stringify(variant.plan.campaigns);
-  if (identical) return { plans, adjusted: plans, invalidBookings };
+  if (identical)
+    return {
+      plans,
+      adjusted: plans,
+      invalidBookings,
+      baselineIds,
+      variantIds: baselineIds,
+    };
   const first = {
     ...baseline.plan,
     orders,
@@ -228,8 +238,11 @@ export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
         ? repeatedPlan(first, i)
         : { ...plan, campaign: first.campaign, campaigns: first.campaigns },
   );
-  const adjusted = backlog ? releaseBacklog(variant.site, proposed) : proposed;
-  return { plans, adjusted, invalidBookings };
+  const variantIds = new Map<string, string>();
+  const adjusted = backlog
+    ? releaseBacklog(variant.site, proposed, variantIds)
+    : proposed;
+  return { plans, adjusted, invalidBookings, baselineIds, variantIds };
 }
 
 export function compareHorizon(

@@ -22,15 +22,24 @@ self.onmessage = ({ data }: MessageEvent<MonteRequest>) => {
       identical: gaps.map(() => true),
     };
     const simulate = prepareTrialSet(input, period, gaps, form.choices);
+    const total = count * gaps.length;
+    let lastUpdate = -Infinity;
     for (let i = 0; i < count; i++) {
       const seed = trialSeed(first, i);
       trial = "Trial " + (i + 1) + " · Seed " + seed + " · ";
-      const pairs = simulate(form.inputs, seed);
+      const pairs = simulate(form.inputs, seed, (settingsDone) => {
+        const completedPairs = i * gaps.length + settingsDone;
+        // A fast sweep can otherwise post up to 36,000 React updates.
+        const now = performance.now();
+        if (completedPairs < total && now - lastUpdate >= 150) {
+          send({ completedPairs });
+          lastUpdate = now;
+        }
+      });
       pairs.forEach((pair, j) => {
         result.rows[j].push(pair);
         result.identical[j] &&= pair.a === pair.b;
       });
-      if (i + 1 < count) send({ completed: i + 1 });
     }
     send({ result });
   } catch (e) {

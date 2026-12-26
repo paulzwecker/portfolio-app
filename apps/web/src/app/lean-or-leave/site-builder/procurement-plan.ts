@@ -1,5 +1,5 @@
 import { bookingSteps } from "./week-bookings";
-import { eventDraw } from "./event-draws";
+import { eventDraw, runOrderId } from "./event-draws";
 import { maxReceiptDelayHours } from "./flow-settings";
 import { scheduleRules } from "./planning-rules";
 import { routeForOrder } from "./commitment";
@@ -106,8 +106,7 @@ export function plannedPurchases(
       );
       for (let batch = 1; batch <= order.batches; batch++) {
         const lot =
-          (plans.length > 1 ? "W" + (index + 1) + "-" : "") +
-          order.id +
+          (plans.length > 1 ? runOrderId(site, index, order.id) : order.id) +
           "-" +
           batch;
         let tapeAt = order.release;

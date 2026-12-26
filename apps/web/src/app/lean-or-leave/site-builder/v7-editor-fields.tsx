@@ -1,6 +1,7 @@
 import { ActivityResults, DecisionFields } from "./process-result-fields";
 import { DistributionEditor } from "./distribution-editor";
-import { processKey } from "./distribution-keys";
+import { processKey, outcomeKey } from "./distribution-keys";
+import { outcomeDistribution } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
 import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
@@ -226,6 +227,30 @@ export function BlockFields({
   const machine = machines.find((a) => a.id === b.assetId);
   return (
     <>
+      {b.outcomes && (
+        <DistributionEditor
+          label={b.name + " · Outcomes"}
+          domain="outcome"
+          rate="Per attempt"
+          nominal={0}
+          unit="%"
+          categories={b.outcomes.map((o) => o.name)}
+          value={outcomeDistribution(b)}
+          sourceField={
+            modelId ? outcomeKey(modelId, b.id, b.outcomes) : undefined
+          }
+          onChange={(d) => {
+            if (!d) return;
+            change({
+              outcomes: b.outcomes!.map((o, i) => ({
+                ...o,
+                probability: d.params[i],
+              })),
+              outcomeSource: { origin: d.origin, note: d.note },
+            });
+          }}
+        />
+      )}
       {kind === "decision" && (
         <DecisionFields
           model={model}
@@ -421,6 +446,7 @@ export function BlockFields({
                 <>
                   <DistributionEditor
                     label={b.name + " · Duration"}
+                    rate="Per block visit"
                     domain="time"
                     nominal={b.minutes}
                     unit="min"

@@ -1,5 +1,6 @@
 import { eventLabels, type Activity } from "./changeovers";
 import {
+  outcomeDistribution,
   validDistribution,
   type Distribution,
   type Domain,
@@ -8,6 +9,7 @@ import {
   cellField,
   cellKey,
   inspectionKey,
+  outcomeKey,
   partKey,
   processKey,
   sampleKey,
@@ -37,6 +39,7 @@ export type Variable = {
   partName?: string;
   modelId?: string;
   blockId?: string;
+  categories?: string[];
   inactive?: string;
 };
 
@@ -103,6 +106,36 @@ function visit(site: Site, result?: Variable[]): boolean {
     for (const block of model.graph.blocks) {
       const value = block.durationDistribution;
       if (!result && value === undefined) continue;
+      const component = shared.get(block.id);
+      const source =
+        "Processes · " +
+        model.name +
+        (component ? " · Shared · " + component : "");
+      if (result && block.outcomes) {
+        const probabilities = outcomeDistribution(block);
+        // A work-in-progress graph can contain an unfinished outcome table.
+        // Let the process editor report it before offering it for experiments.
+        if (validDistribution(probabilities, "outcome")) {
+          const id = outcomeKey(model.id, block.id, block.outcomes);
+          result.push({
+            id,
+            field: id,
+            modelId: model.id,
+            blockId: block.id,
+            source,
+            label: block.name + " · Outcomes",
+            group: "Processes",
+            rate: "Per attempt",
+            nominal: probabilities.params.indexOf(
+              Math.max(...probabilities.params),
+            ),
+            domain: "outcome",
+            unit: "%",
+            categories: block.outcomes.map((o) => o.name),
+            value: probabilities,
+          });
+        }
+      }
       const eligible = canDistributeDuration(block);
       if (
         value !== undefined &&
@@ -111,7 +144,6 @@ function visit(site: Site, result?: Variable[]): boolean {
         valid = false;
       if (!eligible || !result) continue;
       const id = processKey(model.id, block.id);
-      const component = shared.get(block.id);
       result.push({
         ...minutes,
         id,
@@ -120,10 +152,7 @@ function visit(site: Site, result?: Variable[]): boolean {
         blockId: block.id,
         label: block.name,
         group: "Processes",
-        source:
-          "Processes · " +
-          model.name +
-          (component ? " · Shared · " + component : ""),
+        source,
         rate: "Per block visit",
         nominal: block.minutes,
         ...(value ? { value } : {}),

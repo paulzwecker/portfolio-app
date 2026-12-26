@@ -8,6 +8,7 @@ import type { Uncertainty } from "./model";
 export function SourceDistribution({
   label,
   field,
+  rate,
   sourceField = field,
   domain = "time",
   nominal,
@@ -18,6 +19,7 @@ export function SourceDistribution({
 }: {
   label: string;
   field: string;
+  rate: string;
   sourceField?: string;
   domain?: Domain;
   nominal: number;
@@ -28,7 +30,7 @@ export function SourceDistribution({
 }) {
   return (
     <DistributionEditor
-      {...{ label, nominal, unit, domain, compact }}
+      {...{ label, nominal, unit, domain, compact, rate }}
       sourceField={sourceField}
       value={settings?.[field]}
       onChange={(d) => save(setDistribution(settings, field, d))}

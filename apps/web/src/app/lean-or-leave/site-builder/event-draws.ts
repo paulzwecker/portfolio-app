@@ -1,6 +1,9 @@
 import { drawDistribution, type Distribution } from "./distribution";
+import { percentile } from "./process-results";
+import type { ProcessGraph } from "./process-v7";
 import {
   inspectionKey,
+  outcomeKey,
   sampleKey,
   speedKey,
   staffKey,
@@ -9,20 +12,33 @@ import type { Person, Recipe, SamplePlan, Shift, Site, Step } from "./model";
 import { timedRecipe } from "./recipe-scaling";
 import { sampleLimits, sampleMaterial } from "./sample-plan";
 import { shiftMinutes } from "./shift-policy";
+import { weeklyOrderId } from "./week-model";
 
 // The MC worker supplies a distinct site snapshot per run. Runtime state never
 // enters the model, planning calendar, project history or exported study.
 const runs = new WeakMap<
   Site,
-  { seed: number; values: Record<string, Distribution> }
+  {
+    seed: number;
+    values: Record<string, Distribution>;
+    orderIds?: ReadonlyMap<string, string>;
+  }
 >();
 
 export function bindDraws(
   site: Site,
   seed: number,
   values: Record<string, Distribution>,
+  orderIds?: ReadonlyMap<string, string>,
 ) {
-  runs.set(site, { seed, values });
+  runs.set(site, { seed, values, orderIds });
+}
+
+// The calendar and purchasing share operation IDs. Match shifted backlog
+// orders by their original demand week while keeping weekly repeats distinct.
+export function runOrderId(site: Site, index: number, id: string) {
+  const scheduled = weeklyOrderId(index, id);
+  return runs.get(site)?.orderIds?.get(scheduled) ?? scheduled;
 }
 
 // Use physical event identities rather than a stream cursor. Checking a setup
@@ -32,6 +48,30 @@ export function eventDraw(site: Site, key: string, event: string) {
   const distribution = run?.values[key];
   if (!run || !distribution) return;
   return drawDistribution(distribution, run.seed, JSON.stringify([key, event]));
+}
+
+// Keep the process seed, retry counters and connected decision paths intact.
+// Only the probability thresholds of selected blocks differ in this run.
+export function processWithChoices(
+  site: Site,
+  modelId: string,
+  graph: ProcessGraph,
+) {
+  const values = runs.get(site)?.values;
+  if (!values) return graph;
+  const blocks = graph.blocks.map((block) => {
+    if (!block.outcomes) return block;
+    const choice = values[outcomeKey(modelId, block.id, block.outcomes)];
+    if (!choice) return block;
+    return {
+      ...block,
+      outcomes: block.outcomes.map((o, i) => ({
+        ...o,
+        probability: choice.params[i],
+      })),
+    };
+  });
+  return { ...graph, blocks };
 }
 
 export function runningRecipe(
@@ -110,8 +150,8 @@ export function sampleAt(
 // a shift. A missing operator cannot be offered to another machine later.
 export function shiftAttendance(site: Site, team: Person[]) {
   const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
-  const values = runs.get(site)?.values;
-  if (!values || !shifts.some((s) => values[staffKey(s)])) return;
+  const run = runs.get(site);
+  if (!run || !shifts.some((s) => run.values[staffKey(s)])) return;
   const teams = shifts.map((s) => team.filter((p) => p.shift === s));
   const roster = new Map<number, Person[]>();
   return (at: number) => {
@@ -120,6 +160,27 @@ export function shiftAttendance(site: Site, team: Person[]) {
     if (cached) return cached;
     const shift = index % 3;
     const key = staffKey(shifts[shift]);
+    if (run.values[key]?.kind === "empirical") {
+      // Draw a single observed shift rate. Sampling distinct people avoids
+      // introducing a second, binomial source of variation into the headcount.
+      const team = teams[shift];
+      const rate = eventDraw(site, key, String(index))!;
+      const absent = Math.round((team.length * rate) / 100);
+      const ranking = team
+        .map((person, i) => ({
+          person,
+          value: percentile(
+            run.seed,
+            JSON.stringify([key, index, "roster"]),
+            i,
+          ),
+        }))
+        .sort((a, b) => a.value - b.value);
+      const missing = new Set(ranking.slice(0, absent).map((r) => r.person));
+      const available = team.filter((p) => !missing.has(p));
+      roster.set(index, available);
+      return available;
+    }
     // The exported study codes personal IDs, preserving roster order.
     const available = teams[shift].filter(
       (_, position) => !eventDraw(site, key, JSON.stringify([index, position])),

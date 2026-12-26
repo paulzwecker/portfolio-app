@@ -27,6 +27,8 @@ type Props = {
   mode?: "model" | "override";
   compact?: boolean;
   sourceField?: string;
+  categories?: string[];
+  rate?: string;
 };
 
 const description: Record<Distribution["kind"], string> = {
@@ -38,6 +40,10 @@ const description: Record<Distribution["kind"], string> = {
   uniform: "All values in this range are equally likely.",
   weibull:
     "Shape below 1 gives a declining hazard. Above 1, the hazard grows over time.",
+  exponential:
+    "Use the mean time between independent events with a constant rate.",
+  categorical:
+    "One result per attempt. Enter the chance of each result. Fixed uses the most likely result, with ties going to the first.",
   empirical:
     "Paste observations separated by commas, spaces or new lines. Use a decimal point. Repeated values carry more weight.",
   poisson: "Draw whole counts, capped at 30 stops per roll.",
@@ -120,13 +126,42 @@ export const DistributionMini = memo(function DistributionMini({
   d: Distribution;
 }) {
   const bars =
-    d.kind === "bernoulli" || d.kind === "binomial"
-      ? [100 - d.params[0], d.params[0]]
-      : histogram(d, 12).bars;
+    d.kind === "categorical"
+      ? d.params
+      : d.kind === "bernoulli" || d.kind === "binomial"
+        ? [100 - d.params[0], d.params[0]]
+        : histogram(d, 12).bars;
   return <Bars bars={bars} mini title={distributionLabel(d)} />;
 });
 
-function Preview({ d, unit }: { d: Distribution; unit: string }) {
+function Preview({
+  d,
+  unit,
+  categories,
+}: {
+  d: Distribution;
+  unit: string;
+  categories?: string[];
+}) {
+  if (d.kind === "categorical")
+    return (
+      <div className="ft-dist-plot">
+        {d.params.map((p, i) => (
+          <div key={i}>
+            <span>{categories?.[i]}</span>
+            <b>{fmt(p)}%</b>
+            <svg
+              viewBox="0 0 100 8"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <rect width="100" height="8" fill="var(--line)" />
+              <rect width={p} height="8" />
+            </svg>
+          </div>
+        ))}
+      </div>
+    );
   if (d.kind === "bernoulli" || d.kind === "binomial") {
     const [chance, delay] = d.params;
     const absent = d.kind === "binomial";
@@ -199,6 +234,8 @@ function Editor({
   onChange,
   mode,
   close,
+  categories,
+  rate,
 }: Props & { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -209,17 +246,14 @@ function Editor({
   const [reset, revised] = useState(false);
   const [note, annotate] = useState(initial.note ?? "");
   const override = mode === "override";
-  const binary = domain === "absence" || domain === "failure";
+  const binary = kind === "binomial" || kind === "bernoulli";
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
     return () => element.close();
   }, []);
   function revise(next: string[]) {
-    if (
-      !reset &&
-      (initial.origin === "measured" || initial.origin === "fitted")
-    ) {
+    if (!reset && initial.origin !== "assumption") {
       revised(true);
       if (origin === initial.origin) {
         source("assumption");
@@ -278,7 +312,14 @@ function Editor({
         <header>
           <small>
             {override ? "Experiment only" : "Model default"}
-            {!binary && " · Fixed value " + fmt(nominal) + " " + unit}
+            {domain === "absence"
+              ? kind === "empirical"
+                ? " · Per shift"
+                : " · Per person and shift"
+              : rate && " · " + rate}
+            {!binary &&
+              !categories &&
+              " · Fixed value " + fmt(nominal) + " " + unit}
           </small>
           <h2 id={title}>{label}</h2>
         </header>
@@ -319,13 +360,23 @@ function Editor({
             origin to confirm new evidence.
           </p>
         )}
-        <p>{description[kind]}</p>
+        <p>
+          {domain === "absence" && kind === "empirical"
+            ? "Enter historical absence percentages separated by spaces or commas. Each shift draws one rate. The nearest whole number of people is randomly selected from its roster."
+            : description[kind]}
+        </p>
         <div className="ft-dist-fields">
-          {parameterLabels[kind].map((name, i) => {
+          {(categories ?? parameterLabels[kind]).map((name, i) => {
             const suffix =
-              name === "Shape" ? "" : binary ? (i ? "min" : "%") : unit;
+              !categories && name === "Shape"
+                ? ""
+                : binary
+                  ? i
+                    ? "min"
+                    : "%"
+                  : unit;
             return (
-              <label key={name}>
+              <label key={i + name}>
                 {name}
                 {suffix && " · " + suffix}
                 {kind === "empirical" ? (
@@ -353,7 +404,14 @@ function Editor({
             );
           })}
         </div>
-        {issue ? <p role="alert">{issue}</p> : <Preview d={d} unit={unit} />}
+        {issue ? (
+          <p role="alert">{issue}</p>
+        ) : (
+          <Preview d={d} unit={unit} categories={categories} />
+        )}
+        {!issue && !binary && !categories && domain !== "absence" && (
+          <p>Preview of inputs before operational limits and rounding.</p>
+        )}
         <label>
           Source note · optional
           <input
@@ -365,7 +423,7 @@ function Editor({
           />
         </label>
         <footer>
-          {value && (
+          {value && (override || !categories) && (
             <button
               type="button"
               className="ft-dist-remove"

@@ -227,12 +227,38 @@ export function resolveDraws(rows: Row[], choices: Choices) {
   for (const v of rows) {
     const choice = choices[v.id];
     left.delete(v.id);
-    if (choice === "fixed") continue;
+    if (choice === "fixed") {
+      // Unlike a duration, a result has no numeric setpoint. Pin each plan
+      // to its most likely branch, including when those branches differ.
+      for (const [source, target] of [
+        [v.reference, a],
+        [v, b],
+      ] as const) {
+        if (source?.categories && source.value && !source.inactive)
+          target[v.id] = {
+            kind: "categorical",
+            origin: "assumption",
+            params: source.categories.map((_, i) =>
+              i === source.nominal ? 100 : 0,
+            ),
+          };
+      }
+      continue;
+    }
     if (
       choice !== undefined &&
-      (!validDistribution(choice, v.domain) || v.missing || v.inactive)
+      (!validDistribution(choice, v.domain) ||
+        v.missing ||
+        v.inactive ||
+        (v.categories && v.categories.length !== choice.params.length))
     )
       throw Error("Check the override for " + v.label + " · " + v.source + ".");
+    // Built-in probabilities already live on the process. Pass only an
+    // override to the runtime to avoid resampling the same result twice.
+    if (v.categories) {
+      if (choice) b[v.id] = choice;
+      continue;
+    }
     if (v.reference?.value && !v.reference.inactive)
       a[v.id] = v.reference.value;
     if (!v.inactive && !v.missing && (choice || v.value))

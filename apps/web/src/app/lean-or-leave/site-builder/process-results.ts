@@ -19,6 +19,15 @@ export function percentile(seed: number, id: string, attempt: number) {
   return ((n ^ (n >>> 16)) >>> 0) * (100 / 4294967296);
 }
 
+export function resultIndex(probabilities: number[], draw: number) {
+  for (const [i, weight] of probabilities.entries()) {
+    draw -= weight;
+    if (draw < 0) return i;
+  }
+  // The sum is validated to 100 within floating-point tolerance.
+  return probabilities.findLastIndex((n) => n > 0);
+}
+
 export function drawResult(
   block: ProcessBlock,
   choices: ResultOption[],
@@ -32,13 +41,13 @@ export function drawResult(
       ? options.forcedOutcomes[block.id]
       : undefined;
   if (forced !== undefined) return choices.find((o) => o.id === forced);
-  let draw = percentile(options.seed ?? 1, block.id, attempt);
-  for (const choice of choices) {
-    draw -= choice.probability;
-    if (draw < 0) return choice;
-  }
-  // The sum is validated to 100 within floating-point tolerance.
-  return choices.findLast((o) => o.probability > 0);
+  const draw = percentile(options.seed ?? 1, block.id, attempt);
+  return choices[
+    resultIndex(
+      choices.map((o) => o.probability),
+      draw,
+    )
+  ];
 }
 
 export function compareMeasurement(

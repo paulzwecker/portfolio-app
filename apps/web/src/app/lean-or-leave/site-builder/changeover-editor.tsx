@@ -192,6 +192,7 @@ function LegacyEditor({ asset, site, onChange, initialCell }: MatrixProps) {
               )}
               {Number.isFinite(next[activity]) && (
                 <SourceDistribution
+                  rate="Per change"
                   label={activity === "setup" ? "Setup" : "Cleaning"}
                   field={activity}
                   nominal={next[activity]}

@@ -175,7 +175,11 @@ export function MatrixEditor({
             next.uncertainty = setDistribution(
               next.uncertainty,
               cellField(activity, from, to, people),
-              profile,
+              {
+                ...profile,
+                origin: "assumption",
+                note: "Copied from the " + asset.crew + "-person crew.",
+              },
             );
         }
       }
@@ -322,6 +326,7 @@ export function MatrixEditor({
                             />
                             {minutes !== undefined && (
                               <SourceDistribution
+                                rate="Per change"
                                 label={
                                   views[view] +
                                   " · " +
@@ -367,10 +372,15 @@ export function MatrixEditor({
         </p>
       )}
       {canCopy && (
-        <button className="sbi-add" type="button" onClick={copy}>
-          <Copy size={15} /> Copy missing times from {asset.crew} people
-          {keys.length > 12 && " (section)"}
-        </button>
+        <>
+          <button className="sbi-add" type="button" onClick={copy}>
+            <Copy size={15} /> Copy missing times from {asset.crew} people
+            {keys.length > 12 && " (section)"}
+          </button>
+          {asset.uncertainty && (
+            <p>Copied distributions start as assumptions for the new crew.</p>
+          )}
+        </>
       )}
       {event && (
         <label className="sbi-field">

@@ -1,7 +1,8 @@
-import { percentile } from "./process-results";
+import { percentile, resultIndex } from "./process-results";
+import type { ProcessBlock } from "./process-v7";
 
 export type Domain =
-  "time" | "interval" | "speed" | "count" | "absence" | "failure";
+  "time" | "interval" | "speed" | "count" | "absence" | "failure" | "outcome";
 
 export const originLabels = {
   assumption: "Assumption",
@@ -17,6 +18,8 @@ export const kindLabels = {
   lognormal: "Lognormal",
   uniform: "Uniform",
   weibull: "Weibull",
+  exponential: "Exponential",
+  categorical: "Categorical",
   empirical: "Empirical",
   poisson: "Poisson",
   binomial: "Binomial · per person",
@@ -30,6 +33,7 @@ export type Distribution = {
   origin: keyof typeof originLabels;
   note?: string;
 };
+export type Evidence = Pick<Distribution, "origin" | "note">;
 
 const continuous = [
   "triangular",
@@ -38,6 +42,7 @@ const continuous = [
   "lognormal",
   "uniform",
   "weibull",
+  "exponential",
   "empirical",
 ] as const;
 export const kindsFor: Record<Domain, readonly Kind[]> = {
@@ -45,6 +50,7 @@ export const kindsFor: Record<Domain, readonly Kind[]> = {
   speed: continuous,
   interval: [
     "weibull",
+    "exponential",
     "lognormal",
     "triangular",
     "normal",
@@ -52,7 +58,8 @@ export const kindsFor: Record<Domain, readonly Kind[]> = {
     "uniform",
     "empirical",
   ],
-  absence: ["binomial"],
+  absence: ["binomial", "empirical"],
+  outcome: ["categorical"],
   failure: ["bernoulli"],
   count: ["poisson", "empirical"],
 };
@@ -64,6 +71,8 @@ export const parameterLabels: Record<Kind, string[]> = {
   lognormal: ["Median", "P90"],
   uniform: ["Minimum", "Maximum"],
   weibull: ["Shape", "Scale"],
+  exponential: ["Mean"],
+  categorical: ["Result 1", "Result 2"],
   empirical: ["Observations"],
   poisson: ["Mean count"],
   binomial: ["Absence probability"],
@@ -81,6 +90,9 @@ export function distributionIssue(d: Distribution, domain?: Domain) {
   if (kind === "empirical") {
     if (params.length < 1 || params.length > observationLimit)
       return "Enter 1 to 2,048 observations.";
+  } else if (kind === "categorical") {
+    if (params.length < 2 || params.length > 6)
+      return "Use two to six named results.";
   } else if (params.length !== parameterLabels[kind].length)
     return "Check the number of parameters.";
   for (let i = 0; i < params.length; i++) {
@@ -98,6 +110,16 @@ export function distributionIssue(d: Distribution, domain?: Domain) {
   )
     return "Enter positive speeds.";
   switch (kind) {
+    case "categorical":
+      if (
+        params.some((n) => n > 100) ||
+        Math.abs(params.reduce((sum, n) => sum + n, 0) - 100) > 1e-8
+      )
+        return "Result probabilities must total 100%.";
+      break;
+    case "exponential":
+      if (!a) return "The mean must be positive.";
+      break;
     case "triangular":
       if (a >= c || a > b || b > c)
         return "Use minimum ≤ most likely ≤ maximum with a non-zero range.";
@@ -117,6 +139,8 @@ export function distributionIssue(d: Distribution, domain?: Domain) {
         return "Use shape 0.1 to 100 and a positive scale.";
       break;
     case "empirical":
+      if (domain === "absence" && params.some((n) => n > 100))
+        return "Use shift absence rates from 0 to 100%.";
       if (
         domain === "count" &&
         params.some((n) => !Number.isInteger(n) || n > 30)
@@ -134,6 +158,18 @@ export function distributionIssue(d: Distribution, domain?: Domain) {
   }
 }
 
+export function validEvidence(v: unknown): v is Evidence {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const d = v as Evidence;
+  return (
+    Object.keys(d).every((key) => key === "origin" || key === "note") &&
+    typeof d.origin === "string" &&
+    Object.hasOwn(originLabels, d.origin) &&
+    (d.note === undefined ||
+      (typeof d.note === "string" && d.note.length <= noteLimit))
+  );
+}
+
 export function validDistribution(
   v: unknown,
   domain?: Domain,
@@ -146,10 +182,7 @@ export function validDistribution(
     ) &&
     typeof d.kind === "string" &&
     Object.hasOwn(kindLabels, d.kind) &&
-    typeof d.origin === "string" &&
-    Object.hasOwn(originLabels, d.origin) &&
-    (d.note === undefined ||
-      (typeof d.note === "string" && d.note.length <= noteLimit)) &&
+    validEvidence({ origin: d.origin, note: d.note }) &&
     Array.isArray(d.params) &&
     !distributionIssue(d, domain)
   );
@@ -185,10 +218,14 @@ export function defaultDistribution(
     ],
     uniform: [low, high],
     weibull: [2, positive],
+    exponential: [positive],
+    categorical: [50, 50],
     empirical:
-      domain === "count"
-        ? [Math.min(30, Math.round(center))]
-        : [low, center, high],
+      domain === "absence"
+        ? [0, 5, 10]
+        : domain === "count"
+          ? [Math.min(30, Math.round(center))]
+          : [low, center, high],
     poisson: [Math.min(30, m || 1)],
     binomial: [5],
     bernoulli: [3, 30],
@@ -221,6 +258,10 @@ export function drawDistribution(
   const [a, b, c] = d.params;
   const bounded = (n: number) => Math.max(0, Math.min(limit, n));
   switch (d.kind) {
+    case "exponential":
+      return bounded(-a * Math.log1p(-u));
+    case "categorical":
+      return resultIndex(d.params, u * 100);
     case "triangular":
       return u < (b - a) / (c - a)
         ? a + Math.sqrt(u * (c - a) * (b - a))
@@ -264,4 +305,14 @@ export function drawDistribution(
     case "binomial":
       return u * 100 < a ? 1 : 0;
   }
+}
+
+// The process owns the probabilities. Only evidence lives alongside them.
+export function outcomeDistribution(block: ProcessBlock): Distribution {
+  return {
+    kind: "categorical",
+    params: block.outcomes!.map((o) => o.probability),
+    origin: block.outcomeSource?.origin ?? "assumption",
+    note: block.outcomeSource?.note,
+  };
 }

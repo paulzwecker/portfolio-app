@@ -405,6 +405,7 @@ export function RecipeEditor({
                       }
                     />
                     <SourceDistribution
+                      rate="Per operation"
                       label={"Web speed · " + recipe.name}
                       nominal={recipe.speedMPerMinute}
                       domain="speed"

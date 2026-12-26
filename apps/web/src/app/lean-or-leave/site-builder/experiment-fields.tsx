@@ -166,12 +166,27 @@ function status(r: Row, form: MonteForm) {
   return r.value || r.reference?.value ? "model" : "fixed";
 }
 
-function profile(d: Distribution, unit: string) {
+function profile(d: Distribution, unit: string, categories?: string[]) {
+  if (categories)
+    return categories
+      .map((name, i) => name + " " + d.params[i] + "%")
+      .join(" · ");
   return (
     distributionLabel(d) +
     (["binomial", "bernoulli", "empirical"].includes(d.kind) ? "" : " " + unit)
   );
 }
+
+function sourceProfile(v?: Variable) {
+  if (!v) return "No matching field";
+  if (v.inactive) return "Inactive · " + v.inactive;
+  const d = v.value;
+  if (!d) return "Fixed · " + v.nominal + " " + v.unit;
+  return [profile(d, v.unit, v.categories), originLabels[d.origin], d.note]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function inputType(row: Row) {
   const name = {
     time: "Duration",
@@ -180,6 +195,7 @@ function inputType(row: Row) {
     interval: "Interval",
     absence: "Absence",
     failure: "Failure",
+    outcome: "Named results",
   }[row.domain];
   return name + " · " + row.unit;
 }
@@ -192,6 +208,7 @@ export function VariableFields({
   const [scope, setScope] = useState("active");
   const [group, setGroup] = useState("");
   const [type, setType] = useState("");
+  const [origin, setOrigin] = useState("");
   const [query, search] = useState("");
   const [amount, limit] = useState(8);
   const [picked, pick] = useState<string[]>([]);
@@ -213,7 +230,17 @@ export function VariableFields({
         (scope === "override" && status(r, form) === "override")) &&
       (!group || group === r.group) &&
       (!type || type === inputType(r)) &&
-      (r.source + " " + r.label + " " + r.group)
+      (!origin || effective(r, form)?.origin === origin) &&
+      [
+        r.source,
+        r.label,
+        r.group,
+        effective(r, form)?.note,
+        r.value?.note,
+        r.reference?.value?.note,
+        ...(r.categories ?? []),
+      ]
+        .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
@@ -223,7 +250,12 @@ export function VariableFields({
   const first = selected[0];
   const bulk =
     first &&
-    selected.every((r) => r.domain === first.domain && r.unit === first.unit);
+    selected.every(
+      (r) =>
+        r.domain === first.domain &&
+        r.unit === first.unit &&
+        JSON.stringify(r.categories) === JSON.stringify(first.categories),
+    );
   const missing = Object.keys(form.choices).filter(
     (k) => !rows.some((r) => r.id === k),
   );
@@ -239,6 +271,7 @@ export function VariableFields({
   const browse = () => {
     setScope("all");
     setType("");
+    setOrigin("");
     setGroup("");
     search("");
     limit(8);
@@ -280,17 +313,22 @@ export function VariableFields({
       ) : (
         <p>
           Fixed uses the planned value on both sides. Model follows each plan.
-          An override changes only the experiment.
+          Overrides apply only to the alternative in this experiment.
         </p>
       )}
-      {(scope !== "active" || count > 6 || group || type || query) && (
+      {(scope !== "active" ||
+        count > 6 ||
+        group ||
+        type ||
+        query ||
+        origin) && (
         <div className="ex-filters">
           <label>
             Search inputs
             <input
               type="search"
               value={query}
-              placeholder="Machine, process or input"
+              placeholder="Machine, input or source note"
               onChange={(e) => {
                 search(e.target.value);
                 limit(8);
@@ -327,6 +365,25 @@ export function VariableFields({
               <option value="">All types</option>
               {types.map((t) => (
                 <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Origin
+            <select
+              aria-label="Filter by origin"
+              value={origin}
+              onChange={(e) => {
+                setOrigin(e.target.value);
+                limit(8);
+                pick([]);
+              }}
+            >
+              <option value="">All origins</option>
+              {Object.entries(originLabels).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
               ))}
             </select>
           </label>
@@ -397,6 +454,21 @@ export function VariableFields({
                 ")"
               }
               nominal={first.nominal}
+              categories={first.categories}
+              rate={
+                selected.every((r) => r.rate === first.rate)
+                  ? first.rate
+                  : "Each input keeps its draw frequency"
+              }
+              value={
+                first.categories
+                  ? {
+                      kind: "categorical",
+                      origin: "assumption",
+                      params: first.value!.params,
+                    }
+                  : undefined
+              }
               unit={first.unit}
               domain={first.domain}
               onChange={(d) =>
@@ -408,7 +480,7 @@ export function VariableFields({
             />
           ) : (
             <span>
-              Select matching types and units to share a distribution.
+              Select matching types, units and outcomes to share a distribution.
             </span>
           )}
         </div>
@@ -424,6 +496,12 @@ export function VariableFields({
         const d = effective(r, form);
         const mode = status(r, form);
         const original = r.reference?.value;
+        const sameSource =
+          !r.missing &&
+          !!r.reference &&
+          r.reference.inactive === r.inactive &&
+          (r.value !== undefined || r.reference.nominal === r.nominal) &&
+          JSON.stringify(original) === JSON.stringify(r.value);
         const stale =
           (r.missing || r.inactive) &&
           form.choices[r.id] &&
@@ -475,37 +553,35 @@ export function VariableFields({
               <div>
                 <b>
                   {d
-                    ? profile(d, r.unit)
+                    ? profile(d, r.unit, r.categories)
                     : r.missing
                       ? "Baseline only"
-                      : r.nominal + " " + r.unit}
+                      : (r.categories?.[r.nominal] ?? r.nominal + " " + r.unit)}
                 </b>
                 <small>
                   {r.inactive ??
-                    (d ? originLabels[d.origin] + " · " + r.rate : r.rate)}
+                    (d
+                      ? originLabels[d.origin] +
+                        " · " +
+                        (r.domain === "absence" && d.kind === "empirical"
+                          ? "Per shift"
+                          : r.categories && !form.inputs.processDraws
+                            ? "Process seed held fixed"
+                            : r.rate)
+                      : r.categories
+                        ? "Most likely result"
+                        : r.rate)}
                 </small>
                 {d?.note && <small>{d.note}</small>}
                 {mode === "override" && (
                   <small>
-                    Model ·{" "}
-                    {r.value
-                      ? profile(r.value, r.unit)
-                      : r.nominal + " " + r.unit}
+                    {sameSource ? "Model and baseline" : "Model"} ·{" "}
+                    {sourceProfile(r)}
                   </small>
                 )}
-                {mode !== "fixed" &&
-                  JSON.stringify(original) !== JSON.stringify(r.value) && (
-                    <small>
-                      Baseline ·{" "}
-                      {original
-                        ? profile(original, r.unit) +
-                          " · " +
-                          originLabels[original.origin]
-                        : r.reference
-                          ? "Fixed"
-                          : "No matching field"}
-                    </small>
-                  )}
+                {mode !== "fixed" && !sameSource && (
+                  <small>Baseline · {sourceProfile(r.reference)}</small>
+                )}
               </div>
             </div>
             <div className="ex-mode">
@@ -534,6 +610,8 @@ export function VariableFields({
                       mode="override"
                       label={full}
                       domain={r.domain}
+                      categories={r.categories}
+                      rate={r.rate}
                       unit={r.unit}
                       nominal={r.nominal}
                       value={d ?? r.value}

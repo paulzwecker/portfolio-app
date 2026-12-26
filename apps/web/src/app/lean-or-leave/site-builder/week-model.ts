@@ -1,6 +1,8 @@
 import type { Asset, FlowOwner, Material, Recipe, Step } from "./model";
 import type { BatchRoute, ResinRoute } from "./batch-routes";
 export const WEEK = 7 * 24 * 60;
+export const weeklyOrderId = (index: number, id: string) =>
+  "W" + (index + 1) + "-" + id;
 export const MAX_BATCHES = 48;
 export type WeekRoute = {
   id: string;

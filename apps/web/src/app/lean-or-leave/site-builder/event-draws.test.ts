@@ -16,6 +16,7 @@ import { defaultShiftPolicy } from "./shift-policy";
 import { defaultSupport } from "./support";
 import { SupportRuntime } from "./support-runtime";
 import { simulateWeek } from "./week-engine";
+import { WEEK } from "./week-model";
 
 const fixed = (value: number): Distribution => ({
   kind: "empirical",
@@ -154,6 +155,31 @@ describe("Event draws in a weekly run", () => {
     expect(report.orders[1]).toMatchObject({ lotId: "A01-2", duration: 17 });
   });
 
+  it("samples one observed absence rate per shift and keeps the selected people for every task", () => {
+    const { site } = fixture();
+    const team = site.people.filter((p) => p.shift === "Früh").slice(0, 8);
+    expect(team.length).toBeGreaterThan(2);
+    const id = staffKey("Früh");
+    bindDraws(site, 42, { [id]: fixed(50) });
+    const roster = shiftAttendance(site, team)!;
+    const expected = team.length - Math.round(team.length / 2);
+    expect(roster(0)).toHaveLength(expected);
+    expect(roster(479)).toBe(roster(0));
+    expect(new Set(roster(0)).size).toBe(expected);
+    const coded = team.map((p, i) => ({
+      ...p,
+      name: "Person " + i,
+      id: "p" + i,
+    }));
+    expect(
+      shiftAttendance(site, coded)!(0).map((p) => coded.indexOf(p)),
+    ).toEqual(roster(0).map((p) => team.indexOf(p)));
+    bindDraws(site, 42, { [id]: { ...fixed(0), params: [0, 100] } });
+    const daily = shiftAttendance(site, team)!;
+    const counts = Array.from({ length: 30 }, (_, i) => daily(i * 1440).length);
+    expect(new Set(counts)).toEqual(new Set([0, team.length]));
+  });
+
   it("uses the material's sampled inspection once per incoming delivery lot", () => {
     const site = campusSite();
     const settings = defaultSupport();
@@ -195,5 +221,26 @@ describe("Event draws in a weekly run", () => {
       expect(sampled.byInput.get(id)?.get("base")).toBe(
         nominal.byInput.get(id)!.get("base")! + 250.5 * 60,
       );
+  });
+
+  it("keeps a moved receipt paired and draws a new delay for an actual weekly repeat", () => {
+    const { site, plan, options } = fixture();
+    const idle = { ...plan, orders: [] };
+    const values: Record<string, Distribution> = {
+      receiptDelayHours: {
+        kind: "uniform",
+        params: [1, 120],
+        origin: "assumption",
+      },
+    };
+    bindDraws(site, 42, values);
+    const original = plannedPurchases(site, [idle, plan], options).byInput;
+    const repeat = plannedPurchases(site, [plan, idle], options).byInput;
+    const arrival = original.get("W2-A01-1-mix")!.get("base")!;
+    expect(repeat.get("W1-A01-1-mix")!.get("base")).not.toBe(arrival - WEEK);
+
+    bindDraws(site, 42, values, new Map([["W1-A01", "W2-A01"]]));
+    const moved = plannedPurchases(site, [plan, idle], options).byInput;
+    expect(moved.get("W2-A01-1-mix")!.get("base")).toBe(arrival - WEEK);
   });
 });

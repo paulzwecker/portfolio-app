@@ -1,5 +1,5 @@
 import { MAX_PROCESS_SEED } from "./week-model";
-import { eventDraw } from "./event-draws";
+import { eventDraw, processWithChoices } from "./event-draws";
 import { processKey } from "./distribution-keys";
 import { canDistributeDuration } from "./process-duration";
 import { isMachine, type Asset, type Site } from "./model";
@@ -113,7 +113,11 @@ export class WeekProcesses {
       started: Math.max(0, at),
       ...(at < 0 && { preparedInAdvance: true }),
       released: true,
-      result: simulateProcess(this.site, graph, { productId, seed }),
+      result: simulateProcess(
+        this.site,
+        processWithChoices(this.site, binding.modelId, graph),
+        { productId, seed },
+      ),
     });
   }
 
@@ -143,7 +147,7 @@ export class WeekProcesses {
     // The calendar starts dispatch only after every arrival at this minute.
     const engine = createScheduledProcess(
       this.site,
-      graph,
+      processWithChoices(this.site, modelId, graph),
       { productId, seed },
       {
         ...pool,

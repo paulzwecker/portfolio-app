@@ -27,6 +27,14 @@ export const inspectionKey = (materialId: string, field: string) =>
 export const processKey = (modelId: string, blockId: string) =>
   JSON.stringify(["process", modelId, blockId]);
 
+// Probabilities follow named branches. Changing the branch set invalidates
+// an old override instead of applying its weights to unrelated results.
+export const outcomeKey = (
+  modelId: string,
+  blockId: string,
+  outcomes: { id: string }[],
+) => JSON.stringify(["outcome", modelId, blockId, outcomes.map((o) => o.id)]);
+
 export const staffKey = (shift: Shift) => JSON.stringify(["staff", shift]);
 
 export const speedKey = (assetId: string, productId: string, stepId: string) =>

@@ -678,10 +678,13 @@ function PlanDistribution({
   options,
   onChange,
 }: Omit<Props, "site"> & { field: PlanField }) {
-  const { label, value, domain, nominal, unit } = planVariable(field, options);
+  const { label, value, domain, nominal, unit, rate } = planVariable(
+    field,
+    options,
+  );
   return (
     <DistributionEditor
-      {...{ label, value, domain, nominal, unit }}
+      {...{ label, value, domain, nominal, unit, rate }}
       compact
       onChange={(d) => {
         const uncertainty = { ...options.uncertainty };

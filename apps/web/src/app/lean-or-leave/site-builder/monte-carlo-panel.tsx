@@ -12,7 +12,9 @@ import {
   validMonteCarloInputs,
 } from "./monte-carlo-inputs";
 import {
+  parseForm,
   trialCsv,
+  trialProgress,
   type MonteForm,
   type MonteMessage,
   type MonteOutput,
@@ -166,9 +168,9 @@ function Assumptions({
             times.{" "}
           </>
         )}
-        Matching process checks share the baseline’s draws. This switch controls
-        built-in ranges and outcomes only. Individual activity distributions
-        follow the choices above.
+        Matching checks share the baseline’s draws. Turning this off keeps
+        process seeds fixed for built-in ranges and named results, including
+        their overrides. Activity duration distributions still draw per visit.
       </p>
       <button
         className="mc-link"
@@ -486,7 +488,10 @@ function Report({
   );
 }
 
-type Job = { request: MonteRequest; completed: number; remaining?: number };
+type Job = ReturnType<typeof trialProgress> & {
+  request: MonteRequest;
+  remaining?: number;
+};
 
 export type ExperimentView = {
   series?: Series;
@@ -549,6 +554,7 @@ export function MonteCarlo({
     const unavailable =
       "Could not run the simulation in this browser. Check the plan and retry with fewer trials.";
     try {
+      const { count, first, gaps } = parseForm(form);
       const current = new Worker(
         new URL("./monte-carlo.worker.ts", import.meta.url),
         { type: "module" },
@@ -576,15 +582,18 @@ export function MonteCarlo({
               startingTarget(data.result.rows[0], "otif"),
           });
         } else {
-          const { completed } = data;
-          const remaining = Math.ceil(
-            ((performance.now() - started) / 1000 / completed) *
-              (Number(form.trials) - completed),
-          );
-          progress({ request, completed, remaining });
+          const state = trialProgress(data.completedPairs, gaps.length, first);
+          const remaining =
+            data.completedPairs < 2
+              ? undefined
+              : Math.ceil(
+                  ((performance.now() - started) / 1000 / state.completed) *
+                    (count - state.completed),
+                );
+          progress({ request, ...state, remaining });
         }
       };
-      progress({ request, completed: 0 });
+      progress({ request, ...trialProgress(0, gaps.length, first) });
       current.postMessage(request);
     } catch {
       failed(unavailable);
@@ -596,9 +605,16 @@ export function MonteCarlo({
       {running ? (
         <div className="mc-running">
           <div role="status">
-            {form.name} · Trial {running.completed + 1} of {form.trials} ·{" "}
-            {Math.floor((running.completed / Number(form.trials)) * 100)}%
-            {running.remaining !== undefined && running.completed >= 2
+            {form.name} · Trial {running.trial} of {form.trials} · Seed{" "}
+            {running.seed}
+            {running.settings > 1 && (
+              <>
+                {" "}
+                · Setting {running.setting} of {running.settings}
+              </>
+            )}{" "}
+            · {Math.floor((running.completed / Number(form.trials)) * 100)}%
+            {running.remaining !== undefined
               ? " · About " + running.remaining + " s left"
               : ""}
           </div>

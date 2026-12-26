@@ -196,6 +196,13 @@ Wie wirkt sich eine zusätzliche Person auf die Liefertreue aus, wenn die Verfü
 4. Über **Objectives & constraints** zwei Ziele hinzufügen, etwa mindestens 40 % OTIF und höchstens 120 belegte Freezer-Plätze. Je Ziel die gewünschte Häufigkeit festlegen. **Run Monte Carlo** starten. Im Ergebnis eine Kombination auswählen. **All targets in the same trial** zeigt, wie häufig beide Grenzen im selben Lauf eingehalten wurden.
 5. Mit **Save experiment** die private Eingabedatei sichern. Über **Open experiment** als eigene Kopie öffnen und erneut berechnen. **Return to active plan** führt zum bisherigen Entwurf zurück. Der CSV-Export enthält die numerischen Ergebnisse. Für die spätere Wiederholung auch die JSON-Datei aufbewahren.
 
+### Herkunft und Laborergebnisse prüfen
+
+1. Im Prozesseditor **Sample release and retest** einfügen und **Laboratory test** öffnen. Über **Categorical** die drei Ausgänge **Passed**, **Failed** und **Inconclusive** auf 90, 8 und 2 Prozent setzen. Als Quelle **Assumption** mit der Notiz „Schulungsbeispiel“ speichern. Die Werte im Baustein ändern sich mit.
+2. Unter **Simulate → Orders** den Ablauf über **Use process** mit einem Auftrag verknüpfen und **Release stock** als Freigabe wählen. Unter **Compare** den Stand als Basis setzen und **Monte Carlo** öffnen.
+3. Über **Browse inputs** nach „Schulungsbeispiel“ suchen oder den Filter **Origin** auf **Assumption** setzen. Bei **Laboratory test · Outcomes** mit **Edit** testweise alle 100 % auf **Failed** verschieben. Die Änderung gilt nur für die Variante. Der Baustein und die Basis behalten die ursprünglichen Werte.
+4. Über **Restore all model defaults** die Versuchsänderungen entfernen. Bei einer geänderten Liste von Ausgängen den alten Override verwerfen und die neue Zuordnung prüfen.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.

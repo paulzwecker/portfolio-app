@@ -6,6 +6,7 @@ import {
   experimentSize,
 } from "./experiment-file";
 import type { MonteRequest } from "./monte-carlo";
+import { STUDY_ENGINE } from "./week-study";
 
 export function ExperimentFiles({
   request,
@@ -65,6 +66,7 @@ export function ExperimentFiles({
           {input.variant.site.name} · {period.weeks}{" "}
           {period.weeks === 1 ? "week" : "weeks"} ·{" "}
           {period.repeat ? "Repeat" : period.backlog ? "Backlog" : "Carry over"}
+          {" · Engine v" + STUDY_ENGINE}
         </b>
         <input
           hidden

@@ -46,6 +46,7 @@ export function Maintenance({
               />
               {schedulable && service && (
                 <SourceDistribution
+                  rate="Per service cycle"
                   label={part.name + " · Maintenance interval"}
                   field="hours"
                   sourceField={"hours-" + index}
@@ -110,6 +111,7 @@ export function Maintenance({
                       }
                     />
                     <SourceDistribution
+                      rate="Per service"
                       label={part.name + " · Service duration"}
                       field="duration"
                       sourceField={"duration-" + index}

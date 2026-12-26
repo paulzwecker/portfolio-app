@@ -440,6 +440,7 @@ export function MaterialDialog({
                         />
                       </label>
                       <SourceDistribution
+                        rate="Per test"
                         label="Sample collection"
                         nominal={Number(sampling) || preset.sampling}
                         field="sampling"
@@ -465,6 +466,7 @@ export function MaterialDialog({
                         />
                       </label>
                       <SourceDistribution
+                        rate="Per test"
                         label="Lab measurement"
                         nominal={Number(measurement) || preset.measurement}
                         field="measurement"

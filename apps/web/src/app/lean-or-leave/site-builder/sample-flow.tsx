@@ -81,6 +81,7 @@ export function SampleFlow({
     label: string,
   ) => (
     <SourceDistribution
+      rate={key === "failure" ? "Per dispatch" : "Per sample"}
       label={label}
       field={key}
       domain={key === "failure" ? "failure" : "time"}
@@ -354,6 +355,7 @@ function InspectionSource({
           </span>
           {key !== "people" && workflow[key] !== undefined && (
             <SourceDistribution
+              rate="Per sample"
               label={deviations[key][0] + " · Operation"}
               nominal={workflow[key]}
               field={key}

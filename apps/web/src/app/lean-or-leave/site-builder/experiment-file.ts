@@ -27,7 +27,9 @@ export const detailed = (rows: Row[], form: MonteForm) =>
   Object.keys(form.choices).length > 0 ||
   rows.some(
     (r) =>
-      (r.value && !r.inactive) || (r.reference?.value && !r.reference.inactive),
+      !r.categories &&
+      ((r.value && !r.inactive) ||
+        (r.reference?.value && !r.reference.inactive)),
   );
 export function createExperiment(input: HorizonInput, weeks: number) {
   const form = initialForm(weeks);

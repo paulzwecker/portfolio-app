@@ -57,6 +57,10 @@ describe("Distribution definitions", () => {
       dist("skew", 1, 2, NaN),
       dist("triangular", 3, 6, 5),
       dist("weibull", 0, 10),
+      dist("exponential", 0),
+      dist("categorical", 100),
+      dist("categorical", 90, 8, 3),
+      dist("categorical", 99, -1, 2),
       dist("lognormal", 10, 8),
       dist("poisson", 31),
       dist("binomial", 101),
@@ -69,6 +73,9 @@ describe("Distribution definitions", () => {
     ])
       expect(validDistribution(invalid)).toBe(false);
     expect(validDistribution(base, "absence")).toBe(false);
+    expect(validDistribution(dist("empirical", 10, 120), "absence")).toBe(
+      false,
+    );
     expect(validDistribution(dist("empirical", 0, 1.5), "count")).toBe(false);
     expect(validDistribution(dist("empirical", 0, 1), "speed")).toBe(false);
     expect(validDistribution(dist("binomial", 1), "failure")).toBe(false);
@@ -90,6 +97,14 @@ describe("Distribution definitions", () => {
 });
 
 describe("Physical draws", () => {
+  it("matches an exponential clock to Weibull shape one and respects named outcome weights", () => {
+    const times = sample(dist("exponential", 60));
+    expect(times).toEqual(sample(dist("weibull", 1, 60)));
+    expect(Math.abs(mean(times) - 60)).toBeLessThan(2);
+    const results = sample(dist("categorical", 90, 0, 10));
+    expect(new Set(results)).toEqual(new Set([0, 2]));
+    expect(Math.abs(mean(results) - 0.2)).toBeLessThan(0.02);
+  });
   it("respects the triangular mode at either boundary and the uniform range", () => {
     const low = sample(dist("triangular", 0, 0, 9)),
       high = sample(dist("triangular", 0, 9, 9));

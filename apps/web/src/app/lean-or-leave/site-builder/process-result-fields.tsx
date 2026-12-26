@@ -57,7 +57,8 @@ function Options({ model, block: b, change }: Fields) {
       ? [b.id]
       : model.edges.filter((e) => e.from === b.id).map((e) => e.to);
   const total = Number(rows.reduce((n, o) => n + o.probability, 0).toFixed(6));
-  const set = (outcomes: ResultOption[]) => change({ outcomes });
+  const set = (outcomes: ResultOption[]) =>
+    change({ outcomes, outcomeSource: undefined });
   return (
     <div className="vp-results">
       <div className="vp-total">
@@ -167,6 +168,7 @@ export function ActivityResults(props: Fields) {
           disabled={hasBranches}
           onChange={(e) =>
             change({
+              outcomeSource: undefined,
               outcomes:
                 e.target.value === "outcomes" ? labOutcomes() : undefined,
               measurement:
@@ -254,6 +256,7 @@ export function DecisionFields({
             const v = e.target.value;
             change({
               condition: v === "rule" ? "signal" : undefined,
+              outcomeSource: undefined,
               value: undefined,
               outcomes:
                 v === "custom"

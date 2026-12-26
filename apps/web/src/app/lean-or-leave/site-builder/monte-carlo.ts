@@ -11,6 +11,7 @@ import {
 import type { TrialPair, TrialMetrics } from "./monte-carlo-engine";
 import {
   defaultMonteCarloInputs,
+  trialSeed,
   validMonteCarloInputs,
   type MonteCarloInputs,
 } from "./monte-carlo-inputs";
@@ -47,7 +48,24 @@ export type MonteOutput = {
   identical: boolean[];
 };
 export type MonteMessage =
-  { completed: number } | { error: string } | { result: MonteOutput };
+  { completedPairs: number } | { error: string } | { result: MonteOutput };
+
+// Each trial shares a seed and one baseline across all decision settings.
+// The final pair publishes the report directly, so this is always the next pair.
+export function trialProgress(
+  completedPairs: number,
+  settings: number,
+  first: number,
+) {
+  const index = Math.floor(completedPairs / settings);
+  return {
+    trial: index + 1,
+    seed: trialSeed(first, index),
+    setting: (completedPairs % settings) + 1,
+    settings,
+    completed: completedPairs / settings,
+  };
+}
 
 export function parseForm(form: MonteForm) {
   const { name, description, trials, seed, inputs, extra, goals } = form;

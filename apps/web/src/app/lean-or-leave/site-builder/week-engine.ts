@@ -5,7 +5,7 @@ import {
   routeForOrder,
 } from "./commitment";
 import { scheduleRules } from "./planning-rules";
-import { sampleAt } from "./event-draws";
+import { runOrderId, sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
 import { plannedPurchases } from "./procurement-plan";
 import { recordRest } from "./material-balance";
@@ -192,7 +192,7 @@ export function simulatePeriod(
           orders: plans.flatMap((p, i) =>
             p.orders.map((o) => ({
               ...o,
-              id: "W" + (i + 1) + "-" + o.id,
+              id: runOrderId(site, i, o.id),
               release: o.release + i * WEEK,
               due: o.due + i * WEEK,
             })),

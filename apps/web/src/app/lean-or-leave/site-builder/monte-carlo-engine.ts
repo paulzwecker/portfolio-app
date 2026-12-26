@@ -154,6 +154,7 @@ function preparePlan(
   plans: WeekPlan[],
   side: string,
   values: Record<string, Distribution>,
+  orderIds: ReadonlyMap<string, string>,
   baseline?: WeekPlan[],
 ) {
   const enabled = Object.keys(values).length > 0;
@@ -175,7 +176,7 @@ function preparePlan(
       : nominal;
     if (enabled) {
       sampled.site = { ...sampled.site };
-      bindDraws(sampled.site, seed, values);
+      bindDraws(sampled.site, seed, values, orderIds);
     }
     return trialMetrics(sampled, actual, side);
   };
@@ -201,19 +202,21 @@ export function prepareTrialSet(
       ? "Variant · " +
         ("hours" in gap ? gap.hours + " h" : gap.key + " " + gap.value)
       : "Variant";
-    const { plans, adjusted, invalidBookings } = projectHorizon(
-      { baseline, variant },
-      period,
-    );
+    const { plans, adjusted, invalidBookings, baselineIds, variantIds } =
+      projectHorizon({ baseline, variant }, period);
     if (invalidBookings.length) throw Error(side + " · " + invalidBookings[0]);
-    control ??= preparePlan(baseline, plans, "Baseline", draws.a);
+    control ??= preparePlan(baseline, plans, "Baseline", draws.a, baselineIds);
     return adjusted === plans && sameDraws
       ? undefined
-      : preparePlan(variant, adjusted, side, draws.b, plans);
+      : preparePlan(variant, adjusted, side, draws.b, variantIds, plans);
   });
   const simulateBaseline = control;
   if (!simulateBaseline) throw Error("Choose a setting to test.");
-  return (inputs: MonteCarloInputs, seed: number): TrialPair[] => {
+  return (
+    inputs: MonteCarloInputs,
+    seed: number,
+    onSettingComplete?: (completed: number) => void,
+  ): TrialPair[] => {
     if (
       individual &&
       (inputs.receiptDelayHours ||
@@ -223,12 +226,11 @@ export function prepareTrialSet(
       throw Error("Choose individual distributions or run-wide examples.");
     const draw = sampleDraw(seed, inputs);
     const a = simulateBaseline(inputs, seed);
-    return alternatives.map((simulate) => ({
-      seed,
-      draw,
-      a,
-      b: simulate ? simulate(inputs, seed) : a,
-    }));
+    return alternatives.map((simulate, index) => {
+      const b = simulate ? simulate(inputs, seed) : a;
+      onSettingComplete?.(index + 1);
+      return { seed, draw, a, b };
+    });
   };
 }
 

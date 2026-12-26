@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import type { Distribution } from "./distribution";
-import { processKey } from "./distribution-keys";
+import { processKey, outcomeKey } from "./distribution-keys";
+import { experimentRows, resolveDraws } from "./experiment-design";
+import {
+  createExperiment,
+  openExperiment,
+  saveExperiment,
+} from "./experiment-file";
 import { bindDraws } from "./event-draws";
 import { runTrialSet } from "./monte-carlo-engine";
 import { clearStaleDuration } from "./process-duration";
@@ -46,6 +52,82 @@ function fixture() {
 }
 
 describe("Linked process durations", () => {
+  it("uses named result probabilities on the real branches and preserves evidence when saving a trial", () => {
+    const { study, graph, block } = fixture();
+    block.outcomes = [
+      { id: "ok", name: "Passed", probability: 100 },
+      { id: "bad", name: "Failed", probability: 0 },
+    ];
+    block.outcomeSource = { origin: "measured", note: "Lab log" };
+    graph.blocks.push(
+      { id: "gate", name: "Decision", kind: "decision" },
+      { id: "release", name: "Release stock", kind: "event" },
+      {
+        id: "reject",
+        name: "Review",
+        kind: "activity",
+        minutes: 15,
+        people: 1,
+      },
+    );
+    graph.edges.push(
+      { from: "test", to: "gate", kind: "information" },
+      { from: "gate", to: "release", when: "ok" },
+      { from: "gate", to: "reject", when: "bad" },
+    );
+    study.plan.orders[0].process!.releaseId = "release";
+    const id = outcomeKey("inspect", "test", block.outcomes);
+    const input = { baseline: study, variant: structuredClone(study) };
+    const form = createExperiment(input, 1);
+    const period = { weeks: 1, backlog: false };
+    form.choices[id] = {
+      kind: "categorical",
+      origin: "expert",
+      params: [0, 100],
+      note: "Stress test",
+    };
+    const request = openExperiment(saveExperiment({ input, period, form }));
+    const rows = experimentRows(request.input);
+    expect(rows.find((r) => r.id === id)).toMatchObject({
+      categories: ["Passed", "Failed"],
+      value: { origin: "measured", params: [100, 0], note: "Lab log" },
+    });
+    expect(request.form.choices[id]).toEqual(form.choices[id]);
+    const [pair] = runTrialSet(
+      request.input,
+      period,
+      form.inputs,
+      42,
+      [undefined],
+      request.form.choices,
+    );
+    expect(pair.a.area).toBeGreaterThan(0);
+    expect(pair.b.area).toBe(0);
+    expect(pair.b.blocked).toBe(1);
+    expect(
+      request.input.variant.site.workflows![0].graph.blocks[0],
+    ).toMatchObject(block);
+    expect(() =>
+      resolveDraws(rows, {
+        [id]: { kind: "categorical", origin: "expert", params: [0, 0, 100] },
+      }),
+    ).toThrow(/override/);
+    block.outcomes[0].probability = 20;
+    block.outcomes[1].probability = 80;
+    const pinned = resolveDraws(experimentRows(input), { [id]: "fixed" });
+    expect(pinned.a[id].params).toEqual([0, 100]);
+    expect(pinned.b[id].params).toEqual([100, 0]);
+    block.outcomes.reverse();
+    expect(() =>
+      resolveDraws(
+        experimentRows({ baseline: study, variant: study }),
+        form.choices,
+      ),
+    ).toThrow(/no longer exists/);
+    block.outcomeSource = { origin: "invalid" as never };
+    expect(isProcessGraph(graph)).toBe(false);
+  });
+
   it("keeps the normal run nominal and scopes the experiment override to the variant", () => {
     const { study } = fixture();
     const baseline = parseStudy(serializeStudy(study));

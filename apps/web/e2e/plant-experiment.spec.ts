@@ -162,3 +162,40 @@ test("navigate to the shift, vary a model value and restore its unchanged proven
   );
   await fits(page);
 });
+
+test("filter measured shift rates and retain the same provenance in a reopened experiment", async ({
+  page,
+}) => {
+  await page.goto(plant);
+  const panel = await compare(page);
+  await panel.getByRole("button", { name: /^Browse inputs/ }).click();
+  await panel.getByLabel("Search inputs").fill("Early shift absence");
+  await panel
+    .getByRole("button", { name: /^Distribution · Early shift absence/ })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Early shift absence/ });
+  await dialog.getByLabel("Distribution type").selectOption("empirical");
+  await dialog.getByLabel("Observations").fill("0, 5, 120");
+  await expect(button(page, "Apply override")).toBeDisabled();
+  await dialog.getByLabel("Observations").fill("0, 0, 5, 10, 15");
+  await dialog.getByLabel("Origin", { exact: true }).selectOption("measured");
+  await dialog
+    .getByLabel("Source note", { exact: true })
+    .fill("December roster");
+  await button(page, "Apply override").click();
+  await panel.getByLabel("Search inputs").fill("December roster");
+  const filter = panel.getByLabel("Filter by origin");
+  await filter.selectOption("assumption");
+  await expect(panel).toContainText("No inputs match");
+  await filter.selectOption("measured");
+  await expect(panel).toContainText("Measured · Per shift");
+  await fits(page);
+  const file = page.waitForEvent("download");
+  await button(page, "Save experiment").click();
+  const path = await (await file).path();
+  await button(page, "Restore all model defaults").click();
+  await panel.locator("input[type=file]").setInputFiles(path!);
+  await expect(panel).toContainText("December roster");
+  await expect(panel).toContainText("Empirical · n = 5");
+  await fits(page);
+});
