@@ -123,6 +123,12 @@ export async function proxy(
   request: NextRequest,
   event: NextFetchEvent,
 ): Promise<Response> {
+  // The exact route checks its own password, including for the owner.
+  if (
+    request.nextUrl.pathname === "/weihnachten" &&
+    ["GET", "HEAD", "POST"].includes(request.method)
+  )
+    return NextResponse.next();
   const config = identity();
   if (config.mode === "legacy")
     return route(request, () => legacyAccessRejection(request));

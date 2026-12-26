@@ -12,6 +12,8 @@
 
 **[Gemeinsame Anmeldung](docs/clerk.md)** · Die Korrektur aus [#166](https://github.com/paulzwecker/portfolio-app/pull/166) ist produktiv. Der Eigentümer hat bestätigt, dass die Bestände nach der Anmeldung wieder sichtbar sind. Andere Konten erhalten keinen Zugang zum privaten Depot.
 
+**Privater Direktlink** · Der separate Passwortschutz ist lokal auf dem Handy und Desktop geprüft. Der App Hub bleibt unverändert. Vor Freigabe den geschützten Einstieg auf der Zieldomain testen.
+
 **App-Navigation** · Im [App Hub](docs/architecture/personal-universe.md#web-routing) sind Portfolio Research, LF Detail, Lean Lab und Blattwerk als illustrierte Karten oder Liste erreichbar. Die Karte öffnet die Kurzbeschreibung mit animiertem Titelbild. Der Pfeil führt direkt zur App. StudFinder-Lesezeichen führen zur Startseite. In [Lean or Leave](docs/architecture/personal-universe.md#lean-or-leave) laufen zwei Prepreg-Linien über 21 Schichten. Das Werksetup steuert die Annahmen für Materialfluss, Personal, Labor und Kosten. Die Einführung bleibt öffentlich und das Spiel geschützt. Die Vorschau und der Direktpfeil aus [#176](https://github.com/paulzwecker/portfolio-app/pull/176) sind live geprüft. Als Nächstes die [Linkvorschauen](apps/web/e2e/production-access.spec.ts) auf der öffentlichen Domain verifizieren.
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
