@@ -1,5 +1,9 @@
 import { BaselineV7 } from "./baseline-v7-panel";
-import { useComparisonStart, HorizonComparison } from "./horizon-comparison";
+import {
+  useComparisonStart,
+  useComparisonView,
+  HorizonComparison,
+} from "./horizon-comparison";
 import { SupportResults } from "./support-results";
 import {
   Activity as KeepView,
@@ -18,11 +22,14 @@ import {
   initialPeriod,
   travel,
   changePlan,
+  type ActivePlan,
   type PlanHistory,
   type Period,
   type Snapshot,
 } from "./planning-session";
-import { LotBalance } from "./outtime-review";
+import { LotBalance, useOuttimeView } from "./outtime-review";
+import { TapeResults } from "./tape-results";
+import { tapeOutput } from "./week-isolation";
 import { ResultLinks } from "./result-links";
 import { Procurement } from "./procurement";
 import {
@@ -36,9 +43,7 @@ import {
   Map as PlantMap,
   ChartNoAxesCombined,
   ClipboardList,
-  Download,
   Factory,
-  FileUp,
   FlaskConical,
   GitFork,
   Info,
@@ -68,7 +73,12 @@ import {
 } from "./week-review-panel";
 import { WeekTrace } from "./week-trace";
 import { WeekSettings } from "./week-settings";
-import { serializeStudy, parseStudy, type WeekStudy } from "./week-study";
+import { STUDY_ENGINE, type WeekStudy } from "./week-study";
+import {
+  StudyTransfer,
+  ImportRecord,
+  type OpenedStudy,
+} from "./study-transfer";
 import { isMachine, type Site } from "./model";
 import { WEEK } from "./week-model";
 import type {
@@ -85,12 +95,16 @@ import {
   type Scenario,
   type ProjectDocument,
 } from "./project-model";
+export type PlanLink = { key: number } & (
+  { kind: "orders"; materialId?: string } | { kind: "fleet" }
+);
 type Props = {
   planning?: boolean;
-  ordersLink: number;
+  planLink?: PlanLink;
+  openMaterials: () => void;
   historyHost: HTMLDivElement | null;
   confirmDiscard: (apply: () => void) => void;
-  onTemporary: (temporary: boolean) => void;
+  onActivePlan: (active: ActivePlan) => void;
   initialBatch?: { productId: string; machineId?: string };
   openSimulation?: () => void;
   openPlanning?: () => void;
@@ -125,9 +139,10 @@ const area = (n: number) => qty(n) + " m²";
 const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 
 export function WeekDashboard({
-  ordersLink,
+  planLink,
+  openMaterials,
   historyHost,
-  onTemporary,
+  onActivePlan,
   confirmDiscard,
   initialBatch,
   planning,
@@ -164,16 +179,15 @@ export function WeekDashboard({
     plan: WeekPlan;
     options: WeekOptions;
   }>();
-  const [imported, setImported] = useState<WeekStudy>();
+  const [imported, setImported] = useState<OpenedStudy>();
   const [revision, update] = useState(0);
   const [error, warn] = useState("");
-  const input = useRef<HTMLInputElement>(null);
   const current = useMemo(() => {
     if (source === "schedule" && copy) return copy.site;
     if (source === "example") return withExampleSources(campusSite());
     if (source === "reference") return withExampleSources(weekExample());
     if (source === "v7" && preview) return preview.site;
-    if (source === "import" && imported) return imported.site;
+    if (source === "import" && imported) return imported.study.site;
     return site;
   }, [source, imported, site, preview, copy]);
   const { routes, issues } = useMemo(() => planningRoutes(current), [current]);
@@ -181,20 +195,27 @@ export function WeekDashboard({
   const [replayTab, chooseReplay] = useState(0);
   const [scheduleKey, focusSchedule] = useState(0);
   const [restoredLot, restoreLot] = useState<string>();
-  const [resultsWeek, rememberResults] = useState<number>();
+  const [resultOrigin, setResultOrigin] = useState<{
+    week: number;
+    lotId?: string;
+  }>();
+  const resultsWeek = resultOrigin?.week;
+  function rememberResults(week?: number, lotId?: string) {
+    setResultOrigin(week === undefined ? undefined : { week, lotId });
+  }
   const [linkedOrder, linkOrder] = useState<string>();
   const [orderReturn, returnTo] = useState<number>();
   const [planTab, setPlanTab] = useState<"schedule" | "capacity" | "orders">(
     "schedule",
   );
-  const [lastOrders, readOrders] = useState(0);
-  const [delivery, expandDelivery] = useState(false);
-  if (lastOrders !== ordersLink) {
-    readOrders(ordersLink);
+  const [lastLink, readLink] = useState<PlanLink>();
+  const [activeLink, targetLink] = useState<PlanLink>();
+  if (planLink && lastLink !== planLink) {
+    readLink(planLink);
+    targetLink(planLink);
     linkOrder(undefined);
     returnTo(undefined);
-    expandDelivery(true);
-    setPlanTab("orders");
+    setPlanTab(planLink.kind === "orders" ? "orders" : "schedule");
   }
   const [focusKey, retarget] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
@@ -218,16 +239,16 @@ export function WeekDashboard({
         : source === "import"
           ? imported
           : undefined;
-  const hasPin = useComparisonStart(
-    { site: current, plan, options },
-    source,
-    pin,
-  );
   const temporary = source === "schedule" || source === "v7";
-  useEffect(() => onTemporary(temporary), [temporary, onTemporary]);
   const period =
     preset?.period ??
     initialPeriod(plan, source === "schedule" && copy?.demo === "staggered");
+  const hasPin = useComparisonStart(
+    { site: current, plan, options, period },
+    source,
+    pin,
+    source === "import" ? imported : undefined,
+  );
   const history = preset?.history ?? emptyHistory;
   function beforeReplacingExperiment(proceed: () => void) {
     if (temporary && (preset?.edited || hasPin)) confirmDiscard(proceed);
@@ -284,6 +305,7 @@ export function WeekDashboard({
   }
   function apply(next: Snapshot, history: PlanHistory) {
     rememberResults(undefined);
+    restoreLot(undefined);
     if (source === "site") onStudy?.({ ...next, pinned: study?.pinned });
     save((prev) => ({ ...prev, [source]: { ...next, history, edited: true } }));
     follow(undefined);
@@ -328,13 +350,13 @@ export function WeekDashboard({
             : "weekly";
   const weekly = section === "weekly" || section === "orders";
   function show(next: PlanningView, orderId?: string) {
+    targetLink(undefined);
     scroll.current?.scrollTo(0, 0);
     if (next === "orders" || next === "capacity" || next === "schedule") {
       rememberResults(undefined);
       linkOrder(orderId);
       returnTo(next === "orders" && !planning ? tab : undefined);
       setPlanTab(next);
-      expandDelivery(false);
       if (!planning) openPlanning?.();
     } else {
       navigate(
@@ -396,6 +418,7 @@ export function WeekDashboard({
     );
   }
   function navigate(i: number) {
+    targetLink(undefined);
     restoreLot(undefined);
     if (i !== 8 && i !== 3) rememberResults(undefined);
     if (i === 1) {
@@ -411,51 +434,48 @@ export function WeekDashboard({
     if (resultsWeek !== undefined && resultsWeek !== period.week)
       setPeriod({ ...period, week: Math.min(resultsWeek, period.weeks) });
     navigate(6);
-    if (resultsWeek !== undefined && multi) restoreLot(initialFocus?.lotId);
+    restoreLot(resultOrigin?.lotId);
   }
-  function exportFile() {
-    try {
-      const data = serializeStudy({ plan, site: current, options, period });
-      const link = document.createElement("a");
-      const url = URL.createObjectURL(
-        new Blob([data], { type: "application/json" }),
-      );
-      link.href = url;
-      link.download = "Factory-Twin-production-week.json";
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-    } catch {
-      warn("Export failed. Check the plant and orders.");
-    }
+  function openStudy(file: OpenedStudy) {
+    const { plan, options, period } = file.study;
+    setImported(file);
+    save((prev) => ({ ...prev, import: { period, plan, options } }));
+    update((n) => n + 1);
+    choose("import");
+    setTrace(undefined);
+    warn("");
+    if (file.comparison) navigate(4);
+    else if (planning) show("schedule");
+    else navigate(6);
   }
-  async function load(file?: File) {
-    if (!file) return;
-    try {
-      if (file.size > 2_000_000) throw Error("This file exceeds 2 MB.");
-      const study = parseStudy(await file.text());
-      setImported(study);
-      save((prev) => ({
-        ...prev,
-        import: {
-          period: study.period,
-          plan: study.plan,
-          options: study.options,
-        },
-      }));
-      update((n) => n + 1);
-      choose("import");
-      warn("");
-      if (planning) show("schedule");
-      else navigate(6);
-    } catch (e) {
-      warn(
-        e instanceof Error ? e.message : "Could not read this experiment file.",
-      );
-    }
-  }
+  const view = useComparisonView(source, horizon);
+  const importedRef = view.session?.references.import;
+  const hasUnsavedImport =
+    !!saved.import?.edited ||
+    (!!imported &&
+      importedRef?.identity === imported &&
+      importedRef.pinned !== imported.comparison?.baseline);
   const comparison = !planning && tab === 4 && current.recipeVersion === 6;
   const stale =
     source === "site" && preset && !routesAvailable(site, preset, routes);
+  const canOpenFleet = !stale && !plan.frozen && plan.orders.length > 0;
+  useEffect(() => {
+    onActivePlan({
+      temporary,
+      hasUnsavedImport,
+      snapshot: source === "site" ? undefined : current,
+      options,
+      canOpenFleet,
+    });
+  }, [
+    onActivePlan,
+    temporary,
+    hasUnsavedImport,
+    source,
+    current,
+    options,
+    canOpenFleet,
+  ]);
   function explore(trial: WeekStudy, modelId?: string, seed = 1) {
     beforeReplacingExperiment(() => {
       if (source === "schedule") setCopy(undefined);
@@ -602,15 +622,21 @@ export function WeekDashboard({
                   </h2>
                   <span>
                     {temporary ? "Temporary copy · " : ""}
-                    {multi && !planning && (tab === 6 || comparison)
-                      ? period.weeks + " week plan"
-                      : multi
-                        ? "Week " + period.week + " of " + period.weeks
-                        : plan.orders.length +
-                          " " +
-                          (plan.orders.length === 1 ? "order" : "orders") +
-                          " · 1 week"}
-                    {period.demand === "repeat" ? " · Repeat weekly" : ""}
+                    {comparison
+                      ? "Comparing " +
+                        view.period.weeks +
+                        (view.period.weeks === 1 ? " week" : " weeks")
+                      : multi && !planning && tab === 6
+                        ? period.weeks + " week plan"
+                        : multi
+                          ? "Week " + period.week + " of " + period.weeks
+                          : plan.orders.length +
+                            " " +
+                            (plan.orders.length === 1 ? "order" : "orders") +
+                            " · 1 week"}
+                    {(comparison ? view.period.repeat : horizon.repeat)
+                      ? " · Repeat weekly"
+                      : ""}
                   </span>
                 </div>
                 <div className="ft-session-actions">
@@ -677,39 +703,33 @@ export function WeekDashboard({
                         </option>
                         {imported && (
                           <option value="import">
-                            Import · {imported.site.name}
+                            Import · {imported.study.site.name}
                           </option>
                         )}
                       </select>
-                      <button
-                        title="Import experiment file"
-                        aria-label="Import experiment file"
-                        onClick={() => input.current?.click()}
-                      >
-                        <FileUp size={17} />
-                      </button>
-                      <input
-                        type="file"
-                        accept=".json,application/json"
-                        hidden
-                        ref={input}
-                        onChange={(e) => {
-                          void load(e.target.files?.[0]);
-                          e.target.value = "";
+                      <StudyTransfer
+                        current={{
+                          study: { site: current, plan, options, period },
+                          comparison:
+                            comparison && view.baseline
+                              ? { baseline: view.baseline, mode: view.mode }
+                              : undefined,
                         }}
+                        replaceEdited={hasUnsavedImport}
+                        onImport={openStudy}
+                        onError={warn}
                       />
-                      <button
-                        title="Export experiment"
-                        aria-label="Export experiment"
-                        onClick={exportFile}
-                        disabled={!plan.orders.length}
-                      >
-                        <Download size={17} />
-                      </button>
                     </div>
                   )}
                 </div>
               </header>
+              {source === "import" && imported && (
+                <ImportRecord
+                  key={revision}
+                  file={imported}
+                  edited={hasUnsavedImport}
+                />
+              )}
               {source === "schedule" &&
                 copy?.origin === "site" &&
                 copy.site !== site && (
@@ -905,6 +925,9 @@ export function WeekDashboard({
                 <>
                   <ProductionPlanning
                     key={"plan-" + source + "-" + revision + "-" + scheduleKey}
+                    fleetLink={
+                      activeLink?.kind === "fleet" ? activeLink.key : undefined
+                    }
                     {...{
                       site: current,
                       plan,
@@ -934,9 +957,22 @@ export function WeekDashboard({
                   />
                   {section === "orders" && (
                     <Procurement
+                      key={activeLink?.key}
                       site={current}
                       study={{ plan, options, period }}
-                      expanded={delivery}
+                      openMaterials={
+                        activeLink?.kind === "orders"
+                          ? openMaterials
+                          : undefined
+                      }
+                      linkedMaterial={
+                        activeLink?.kind === "orders"
+                          ? site.materials?.find(
+                              (m) => m.id === activeLink.materialId,
+                            )
+                          : undefined
+                      }
+                      separateModel={current !== site}
                     />
                   )}
                   {!visitor && onCopy && !!plan.orders.length && (
@@ -969,6 +1005,7 @@ export function WeekDashboard({
                       key={source + "-" + revision + "-" + focusKey}
                       horizon={horizon}
                       onResultLot={rememberResults}
+                      restoredLot={restoredLot}
                       selectedLot={selectedLot}
                       linkedOrder={linkedOrder}
                       openOrder={(id) => show("orders", id)}
@@ -1106,11 +1143,12 @@ export function WeekDashboard({
                   )}
                   {!visitor && (
                     <p>
-                      An experiment file includes the plant model, free text,
-                      pseudonymised shift data, the plan and the selected
-                      scenario. Review the file before sharing it. Importing a
-                      file or running a simulation leaves the plant in the
-                      builder unchanged.
+                      Engine {STUDY_ENGINE}. Export saves inputs and a summary
+                      for the active plan. In Compare you can include the
+                      baseline and selected horizon. Files contain plant data,
+                      free text and coded crew information. Review before
+                      sharing. Importing a file or running a simulation leaves
+                      the plant in the builder unchanged.
                     </p>
                   )}
                 </details>
@@ -1124,7 +1162,8 @@ export function WeekDashboard({
 }
 
 type RunProps = {
-  onResultLot: (week: number) => void;
+  onResultLot: (week: number, lotId: string) => void;
+  restoredLot?: string;
   linkedOrder?: string;
   openOrder: (id: string) => void;
   selectedLot?: string;
@@ -1170,6 +1209,7 @@ function WeekRun(props: RunProps) {
 
 function ScheduledWeek({
   onResultLot,
+  restoredLot,
   linkedOrder,
   openOrder,
   selectedLot,
@@ -1224,8 +1264,7 @@ function ScheduledWeek({
       .filter((p) => !p.sharedWith)
       .map((process) => ({ lot, process })),
   );
-  const [expiryLot, returnExpiry] = useState<string>();
-  const [expiryItem, returnItem] = useState<string>();
+  const outtime = useOuttimeView();
   const held = processes.filter((p) => p.process.released === false);
   const released = processes.filter((p) => p.process.released);
   const effort = processes.reduce(
@@ -1424,17 +1463,23 @@ function ScheduledWeek({
                 </>
               ) : (
                 <>
-                  <div>
-                    <span>Released tape</span>
-                    <strong>{area(custom.area)}</strong>
-                    <small>
-                      {area(custom.plannedArea)} planned
-                      {custom.plannedSaleKg > 0 &&
-                        selected !== fixed[0] &&
-                        " · " + signed(delta) + " m² vs shift A"}
-                    </small>
-                  </div>
-                  {custom.plannedSaleKg > 0 ? (
+                  <TapeResults
+                    run={custom}
+                    releaseComparison={
+                      selected === fixed[0]
+                        ? undefined
+                        : signed(delta) +
+                          " m² vs shift A" +
+                          (!custom.plannedSaleKg && base.area
+                            ? " (" +
+                              signed(
+                                Math.round((delta / base.area) * 1000) / 10,
+                              ) +
+                              " %)"
+                            : "")
+                    }
+                  />
+                  {custom.plannedSaleKg > 0 && (
                     <div>
                       <span>Direct resin sales</span>
                       <strong>{qty(custom.saleKg)} kg</strong>
@@ -1444,18 +1489,6 @@ function ScheduledWeek({
                           " · " +
                             signed(custom.saleKg - base.saleKg) +
                             " kg vs shift A"}
-                      </small>
-                    </div>
-                  ) : (
-                    <div>
-                      <span>Compared with shift A</span>
-                      <strong>{signed(delta)} m²</strong>
-                      <small>
-                        {base.area
-                          ? signed(
-                              Math.round((delta / base.area) * 1000) / 10,
-                            ) + " %"
-                          : "Baseline has no output"}
                       </small>
                     </div>
                   )}
@@ -1577,13 +1610,10 @@ function ScheduledWeek({
               run={custom}
               site={site}
               plans={[plan]}
-              restoredExpiry={
-                expiryLot === focus?.lotId ? expiryItem : undefined
-              }
-              inspect={(lot, event, at, expiry) => {
-                returnExpiry(expiry ? lot.id : undefined);
-                returnItem(expiry ? (event?.itemId ?? lot.id) : undefined);
-                onResultLot(1);
+              restoredLot={restoredLot}
+              outtime={outtime}
+              inspect={(lot, event, at) => {
+                onResultLot(1, lot.id);
                 inspect(lot.id, at, event);
               }}
               options={options}
@@ -1882,7 +1912,8 @@ function Comparison({
               <tr>
                 <th scope="col">Variant</th>
                 <th scope="col">Released output</th>
-                <th scope="col">Area vs A</th>
+                <th scope="col">Handed over</th>
+                <th scope="col">Released vs A</th>
                 {run.plannedSaleKg > 0 && <th scope="col">Direct sale</th>}
                 <th scope="col">On time</th>
                 <th scope="col">Changeovers</th>
@@ -1893,7 +1924,10 @@ function Comparison({
                 <tr key={s.name} data-on={s.run === run}>
                   <th scope="row">{s.name}</th>
                   <td data-label="Released output">{area(s.run.area)}</td>
-                  <td data-label="Area vs A">
+                  <td data-label="Handed over">
+                    {area(tapeOutput(s.run.lots).handedOver)}
+                  </td>
+                  <td data-label="Released vs A">
                     {signed(s.run.area - base.area)} m²
                   </td>
                   {run.plannedSaleKg > 0 && (

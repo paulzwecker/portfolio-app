@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
   ArrowRight,
   FlaskConical,
@@ -24,6 +24,7 @@ import {
 import { Moment } from "./week-moment";
 import { HANDLING_MINUTES } from "./week-logistics";
 import { weekRoutes } from "./week-routes";
+import { supportSettings } from "./support";
 import "./week-settings.css";
 
 type Props = {
@@ -109,7 +110,7 @@ export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
         </p>
       </Group>
       <Group label="Logistics and packaging" icon={Truck}>
-        <VehicleSettings options={o} onChange={onChange} />
+        <VehicleSettings site={site} options={o} onChange={onChange} />
         <label className="sbi-field">
           Filling
           <select
@@ -210,9 +211,9 @@ export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
       <Group label="Lab and people" icon={FlaskConical}>
         {toggle("Use shift staff for sampling", "sampleStaff")}
         <p>
-          Sampling reserves qualified operators. If the line is also due for a
-          changeover, the sample takes priority. The crew can hand the sample
-          over at shift change.
+          {o.sampleStaff
+            ? "Sampling reserves qualified operators and takes priority over changeovers. Crews can hand off samples at shift change."
+            : "Sampling takes time without reserving shift staff."}
         </p>
         <Field
           label="Test stations per lab"
@@ -222,7 +223,10 @@ export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
           value={o.labSlots}
           save={(labSlots) => set({ labSlots })}
         />
-        <p>Lab capacity limits how many tests can run at once.</p>
+        <p>
+          Production tests share these stations. Plant services sets separate
+          capacity for incoming inspection.
+        </p>
         <Field
           label="Test duration without a test plan"
           integer
@@ -252,7 +256,11 @@ export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
 // Planning and simulation edit the same study fields. Keep the extra controls
 // collapsed while editing the Gantt or comparing storage at a point in time.
 export function FlowSettings(
-  props: Props & { expanded?: boolean; toggle?: (open: boolean) => void },
+  props: Props & {
+    expanded?: boolean;
+    toggle?: (open: boolean) => void;
+    fleetLink?: number;
+  },
 ) {
   return (
     <div className="wsetting wsetting-plan">
@@ -281,8 +289,22 @@ export function FlowSettings(
   );
 }
 
-function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
+function VehicleSettings({
+  site,
+  options: o,
+  onChange,
+  fleetLink,
+}: Props & { fleetLink?: number }) {
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
+  const services = supportSettings(site);
+  const shared = useRef<HTMLInputElement>(null);
+  const focused = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (fleetLink === undefined || focused.current === fleetLink) return;
+    focused.current = fleetLink;
+    shared.current?.focus({ preventScroll: true });
+    shared.current?.scrollIntoView({ block: "center" });
+  }, [fleetLink]);
   return (
     <>
       <Field
@@ -301,6 +323,7 @@ function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
       <label className="wsetting-toggle">
         Shared vehicles and drivers
         <input
+          ref={shared}
           type="checkbox"
           checked={!!o.dynamicLogistics}
           onChange={(e) =>
@@ -311,6 +334,13 @@ function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
           }
         />
       </label>
+      {services.enabled && (
+        <p>
+          {o.dynamicLogistics
+            ? "Mixer and creel deliveries use this fleet. Dedicated staging vehicles and warehouse returns are inactive."
+            : `Mixer and creel deliveries use separate vehicles from Plant services → Supply (${services.supply.vehicles}).`}
+        </p>
+      )}
       <div className="sbi-pair">
         <Field
           label="Vehicles"
@@ -355,9 +385,10 @@ function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
             save={(drivers) => set({ drivers })}
           />
           <p>
-            Each trip needs one vehicle and one driver. Vehicles start at their
-            first pickup. They drive empty to the next pickup if the location
-            changes. Loading and unloading take {HANDLING_MINUTES} minutes each.
+            Each trip needs one vehicle and one driver. Up to{" "}
+            {Math.min(o.vehicles, o.drivers ?? o.vehicles)} can run at once.
+            Empty travel applies between different locations. Loading and
+            unloading take {HANDLING_MINUTES} minutes each.
           </p>
           <label className="wsetting-toggle">
             Combine compatible rolls
@@ -401,13 +432,15 @@ function VehicleSettings({ options: o, onChange }: Omit<Props, "site">) {
             Keep loads cold during shutdown
             <input
               type="checkbox"
+              disabled={o.logistics24}
               checked={!!o.protectColdPickup}
               onChange={(e) => set({ protectColdPickup: e.target.checked })}
             />
           </label>
           <p>
-            Leave frozen loads in storage if the trip cannot finish before
-            logistics closes. This can delay the next step.
+            {o.logistics24
+              ? "Inactive while Logistics 24/7 is on. The saved setting applies again when shutdowns resume."
+              : "Leave frozen loads in storage if the trip cannot finish before logistics closes. This can delay the next step."}
           </p>
         </>
       )}
@@ -530,7 +563,11 @@ function BufferSettings({ options: o, onChange }: Omit<Props, "site">) {
           )}
         </>
       ) : (
-        <p>Zero means immediate handover. Set an interval to plan pickups.</p>
+        <p>
+          {o.dynamicLogistics
+            ? "No scheduled pickup. The trip to shipping still takes time."
+            : "Zero means immediate handover. Set an interval to plan pickups."}
+        </p>
       )}
     </>
   );

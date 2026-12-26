@@ -709,7 +709,7 @@ export function MaterialsEditor({
   onChange,
 }: {
   site: Site;
-  openOrders: () => void;
+  openOrders: (materialId?: string) => void;
   onChange: (site: Site) => void;
 }) {
   const controls = usePortfolioTable(
@@ -718,7 +718,16 @@ export function MaterialsEditor({
     "",
   );
   const [selected, select] = useState<Material>();
+  const [savedId, remember] = useState<string>();
+  const deliveryLink = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  useEffect(() => {
+    // The Materials activity resumes here after a trip to the order book.
+    if (returning.current) deliveryLink.current?.focus();
+    returning.current = false;
+  }, []);
   const materials = site.materials ?? [];
+  const saved = materials.find((m) => m.id === savedId);
   const existing = materials.some((m) => m.id === selected?.id);
   return (
     <section className="sbm" aria-label="Material editor">
@@ -730,8 +739,16 @@ export function MaterialsEditor({
           <Plus size={17} /> Add material
         </button>
       </header>
-      <button className="sb-delivery-link" onClick={openOrders}>
-        View delivery plan in Orders →
+      <button
+        ref={deliveryLink}
+        className="sb-delivery-link"
+        aria-label="View delivery plan in Orders →"
+        onClick={() => {
+          returning.current = true;
+          openOrders(saved?.id);
+        }}
+      >
+        View delivery plan in Orders{saved && " · " + saved.name} →
       </button>
       <MaterialTable site={site} controls={controls} edit={select} />
       <p className="sbm-help">
@@ -745,6 +762,7 @@ export function MaterialsEditor({
           cancel={() => select(undefined)}
           save={(m) => {
             onChange(saveMaterial(site, m));
+            remember(purchased(materialType(site, m)) ? m.id : undefined);
             select(undefined);
             if (!existing) {
               controls.setFilters({});

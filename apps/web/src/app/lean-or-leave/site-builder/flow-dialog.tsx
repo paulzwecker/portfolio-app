@@ -37,6 +37,7 @@ export function FlowDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
+  const scope = useId();
   const suggestions = useId();
   const [draft, setDraft] = useState(initial);
   const [minutes, setMinutes] = useState(String(initial.minutes ?? ""));
@@ -188,6 +189,7 @@ export function FlowDialog({
                   Supply
                   <select
                     aria-label="Supply"
+                    aria-describedby={scope}
                     value={draft.method}
                     onChange={(e) =>
                       setDraft({
@@ -207,6 +209,7 @@ export function FlowDialog({
                 Channel
                 <select
                   aria-label="Channel"
+                  aria-describedby={scope}
                   value={draft.channel}
                   onChange={(e) =>
                     setDraft({
@@ -221,6 +224,11 @@ export function FlowDialog({
                 </select>
               </label>
             )}
+            <p id={scope}>
+              {material
+                ? "Supply labels describe the route. Switching between Direct, Just in Time and Kanban does not change delivery timing or trigger a replenishment order."
+                : "This channel documents the message. To trigger work in the production week, link an executable process to an order."}
+            </p>
             <label>
               Owner
               <select

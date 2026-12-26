@@ -1,4 +1,5 @@
 .wh-comparison {
+  container: comparison / inline-size;
   margin-bottom: 14px;
 }
 .wh-base,
@@ -56,11 +57,14 @@
   color: var(--ink);
   font-weight: 550;
 }
+.wh-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
 .wh-summary > div {
   display: grid;
   gap: 2px;
-  flex: 1;
-  min-width: 0;
 }
 .wh-summary > div + div {
   border-inline-start: 1px solid var(--rule);
@@ -78,6 +82,21 @@
 }
 .wh-summary b {
   color: var(--ink);
+}
+@container comparison (max-width: 760px) {
+  .wh-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .wh-summary > div:nth-child(3) {
+    padding-inline-start: 0;
+    border-inline-start: none;
+  }
+  .wh-summary > div:nth-child(2),
+  .wh-comparison .wh-summary p {
+    border-inline-start: 1px solid var(--rule);
+    padding-inline-start: 9px;
+  }
 }
 .wh-comparison [data-effect="higher"] {
   color: var(--positive-signal);
@@ -246,15 +265,6 @@
     padding: 10px;
     font-size: 12px;
   }
-  .wh-summary p {
-    flex: 0 0 100%;
-  }
-  .wh-summary > div:first-child {
-    flex: 1.35;
-  }
-  .wh-summary > div + div {
-    padding-inline-start: 9px;
-  }
   .wh-heading [role="group"] {
     width: 100%;
     flex-wrap: nowrap;
@@ -329,9 +339,6 @@
   .wh-outcomes {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: clamp(24px, 3.5vw, 56px);
-  }
-  .wh-summary p {
-    flex: 1;
   }
   .wh-trend {
     align-self: center;

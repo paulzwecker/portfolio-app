@@ -62,6 +62,14 @@
 .wsetting-toggle input:checked:before {
   left: 17px;
 }
+.wsetting-toggle:has(input:disabled),
+.wsetting-toggle input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.wsetting-toggle input:checked:disabled {
+  background: var(--muted);
+}
 @media (forced-colors: active) {
   .wsetting-toggle input {
     appearance: auto;

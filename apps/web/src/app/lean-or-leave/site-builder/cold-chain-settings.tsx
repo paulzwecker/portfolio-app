@@ -156,8 +156,9 @@ export function ColdChainSettings(props: Props) {
         />
       </label>
       <p>
-        Keep material frozen longer if the next machine falls behind. Booked
-        starts stay fixed.
+        {options.followMachine && !options.rollBuffers
+          ? "Resin only. Turn on Freeze waiting rolls to include films and master rolls."
+          : "Keep material frozen longer if the next machine falls behind. Booked starts stay fixed."}
       </p>
       {options.followMachine && (
         <>

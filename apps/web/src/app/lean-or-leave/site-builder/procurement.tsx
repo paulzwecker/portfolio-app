@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import type { Site } from "./model";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Material, Site } from "./model";
 import type { Scenario } from "./project-model";
 import { planningSeries } from "./production-plan";
 import { procurementPlan, plannedPurchases } from "./procurement-plan";
@@ -18,11 +18,15 @@ function day(minutes: number) {
 export function Procurement({
   site,
   study,
-  expanded,
+  openMaterials,
+  linkedMaterial,
+  separateModel,
 }: {
   site: Site;
   study?: Scenario;
-  expanded?: boolean;
+  openMaterials?: () => void;
+  linkedMaterial?: Material;
+  separateModel?: boolean;
 }) {
   const input = study?.plan;
   const options = study?.options;
@@ -42,14 +46,23 @@ export function Procurement({
     return plannedPurchases(site, plans, options);
   }, [site, input, options, weeks, demand]);
   const delay = options?.receiptDelayHours ?? 0;
-  const [filter, select] = useState("");
+  const [filter, select] = useState(linkedMaterial?.id ?? "");
   const [page, go] = useState(0);
+  const target = useRef<HTMLSelectElement>(null);
+  const reached = useRef(false);
+  useEffect(() => {
+    if (!openMaterials || reached.current || !target.current) return;
+    reached.current = true;
+    target.current.focus({ preventScroll: true });
+    target.current.scrollIntoView({ block: "center" });
+  }, [openMaterials]);
   const materials = new Map(
     plan.lines.map((l) => [l.material.id, l.material.name]),
   );
+  if (linkedMaterial && !materials.has(linkedMaterial.id))
+    materials.set(linkedMaterial.id, linkedMaterial.name);
   const size = 100;
-  const selected =
-    plan.lines.length > size && materials.has(filter) ? filter : "";
+  const selected = materials.has(filter) ? filter : "";
   const lines = selected
     ? plan.lines.filter((l) => l.material.id === selected)
     : plan.lines;
@@ -60,7 +73,7 @@ export function Procurement({
   const start = current * size;
   const deliveries = plan.lines.filter((row) => row.containers > 0);
   return (
-    <details className="sb-receipts" open={expanded}>
+    <details className="sb-receipts" open={!!openMaterials}>
       <summary>
         Delivery plan{" "}
         <span>
@@ -87,9 +100,16 @@ export function Procurement({
       {plan.issues.length > 0 && (
         <p role="alert">Excluded from this plan · {plan.issues.join(" · ")}</p>
       )}
-      {plan.lines.length > size && (
+      {!!openMaterials && separateModel && (
+        <p role="status">
+          This plan uses a separate model. Changes in Materials only apply to
+          your plant.
+        </p>
+      )}
+      {(openMaterials || materials.size > 0) && (
         <div className="sb-receipt-pages">
           <select
+            ref={target}
             aria-label="Filter planned deliveries by material"
             value={selected}
             onChange={(e) => {
@@ -104,9 +124,14 @@ export function Procurement({
               </option>
             ))}
           </select>
-          <span>
-            {start + 1}–{Math.min(start + size, lines.length)} of {lines.length}
-          </span>
+          {lines.length ? (
+            <span>
+              {start + 1}–{Math.min(start + size, lines.length)} of{" "}
+              {lines.length}
+            </span>
+          ) : (
+            selected && <span role="status">No demand in this plan</span>
+          )}
           {lines.length > size && (
             <>
               <button disabled={!current} onClick={() => go(current - 1)}>
@@ -120,9 +145,12 @@ export function Procurement({
               </button>
             </>
           )}
+          {openMaterials && (
+            <button onClick={openMaterials}>← Back to materials</button>
+          )}
         </div>
       )}
-      {plan.lines.length > 0 && (
+      {lines.length > 0 && (
         <div
           className="sb-receipt-list"
           key={selected + "-" + current}

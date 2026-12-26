@@ -92,3 +92,23 @@
 .wd-lanes [data-kind="expiry"] i {
   background: var(--signal);
 }
+.ft-expiry-lot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding: 9px 10px;
+  gap: 4px 14px;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ft-expiry-lot b {
+  color: var(--ink);
+}
+.ft-expiry-lot strong {
+  color: var(--action);
+}
+.ft-expiry-lot span:last-child {
+  margin-inline-start: auto;
+}

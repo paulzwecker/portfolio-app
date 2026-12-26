@@ -74,9 +74,19 @@ test("inspect the second of several isolated bundles and return to the same expi
   await button("Results").click();
   const panel = page.getByRole("region", { name: "Outtime review" });
   await panel.getByRole("button", { name: /^Outtime ·/ }).click();
+  const kpis = page.getByRole("region", { name: "Campaign results" });
+  await expect(kpis).toContainText("55,000 m²");
+  await expect(kpis).toContainText("21,000 m²");
+  await expect(kpis).toContainText("Includes 1,000 m² from partial lots");
+  const lot = panel.getByRole("group", { name: "Lot W1-A01-1", exact: true });
+  await expect(lot.getByText("Partial handover · 1,000 m²")).toHaveCount(1);
+  await expect(lot).toContainText("2,000 m² of plan excluded");
+  await expect(lot.getByRole("button")).toHaveCount(4);
+  const slit = panel.getByRole("button", { name: /^Slit tapes ·/ });
+  await slit.click();
   const id = "W1-A01-1-T1.2-S";
-  const row = panel.getByRole("button", { name: new RegExp(id) });
-  await expect(row).toContainText("Partial handover");
+  const row = lot.getByRole("button", { name: new RegExp(id) });
+  await expect(row).not.toContainText("1,000 m²");
   await row.click();
   const trace = page.getByRole("group", { name: "Exposure at expiry" });
   await expect(trace).toContainText(id);
@@ -84,4 +94,25 @@ test("inspect the second of several isolated bundles and return to the same expi
   await expect(trace).toContainText("Partial handover");
   await page.getByRole("button", { name: /Back to results/ }).click();
   await expect(row).toBeFocused();
+  await expect(slit).toHaveAttribute("aria-pressed", "true");
+  await expect(lot.getByText("Partial handover · 1,000 m²")).toHaveCount(1);
+  expect(
+    await kpis.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+
+  // Make a route default explicit. The worker reruns the same physical
+  // schedule, so the active filter is still meaningful after it returns.
+  await page.getByText("Flow settings", { exact: true }).click();
+  await page.getByLabel("Transport leg").selectOption({
+    value: JSON.stringify(["F2", "TK"]),
+  });
+  await expect(time).toHaveAttribute("placeholder", "60");
+  await time.fill("60");
+  await time.press("Enter");
+  await expect(button("Use route time")).toBeVisible();
+  await expect(kpis).toBeVisible();
+  await expect(slit).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toBeVisible();
+  await expect(row).not.toBeFocused();
+  await expect(time).toBeInViewport();
 });

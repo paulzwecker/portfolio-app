@@ -27,7 +27,70 @@ export type WeekStudy = {
   options: WeekOptions;
 };
 export const MAX_STUDY_BYTES = 2_000_000;
-const format = { kind: "lean-or-leave-week", schema: 4, engine: 4 } as const;
+// Bump ENGINE whenever the same inputs can give different results. Schema
+// changes only when the file structure changes. Engine 4 spans several releases.
+export const STUDY_ENGINE = 5;
+const format = {
+  kind: "lean-or-leave-week",
+  schema: 5,
+  engine: STUDY_ENGINE,
+} as const;
+
+export type HorizonMode = "week" | "plan" | "year";
+export type StudyComparison = { mode: HorizonMode; baseline: WeekStudy };
+export const measures = {
+  area: "Released · m²",
+  handedOver: "Handed over · m²",
+  excludedArea: "Excluded plan · m²",
+  sale: "Resin sold · kg",
+  deliveries: "On time and in full",
+  orders: "Orders",
+  partial: "Partial lots",
+  loss: "Expired lots",
+  open: "Open lots",
+  blocked: "Blocked lots",
+} as const;
+export type StudyMetrics = Record<keyof typeof measures, number>;
+export type StudyOutcome = { variant: StudyMetrics; baseline?: StudyMetrics };
+export type StudyArchive = {
+  study: WeekStudy;
+  engine: number;
+  comparison?: StudyComparison;
+  recorded?: StudyOutcome & { savedAt: string };
+};
+
+function validMetrics(v: unknown): v is StudyMetrics {
+  return (
+    shape(v, Object.keys(measures)) &&
+    Object.entries(v).every(
+      ([key, n]) =>
+        typeof n === "number" &&
+        Number.isFinite(n) &&
+        n >= 0 &&
+        n <= Number.MAX_SAFE_INTEGER &&
+        (["area", "handedOver", "excludedArea", "sale"].includes(key) ||
+          Number.isInteger(n)),
+    ) &&
+    Number(v.deliveries) <= Number(v.orders)
+  );
+}
+
+function validRecord(
+  v: unknown,
+  compare: boolean,
+): v is NonNullable<StudyArchive["recorded"]> {
+  return (
+    shape(
+      v,
+      compare ? ["savedAt", "variant", "baseline"] : ["savedAt", "variant"],
+    ) &&
+    typeof v.savedAt === "string" &&
+    Number.isFinite(Date.parse(v.savedAt)) &&
+    new Date(v.savedAt).toISOString() === v.savedAt &&
+    validMetrics(v.variant) &&
+    (!compare || validMetrics(v.baseline))
+  );
+}
 
 // Crew names and their IDs are not needed to reproduce dispatch. Keep roster
 // order, qualifications, assignments and shifts. Plant and process free text is retained.
@@ -309,7 +372,7 @@ export function validPeriod(value: unknown): value is Period {
   );
 }
 
-export function parseStudy(text: string): WeekStudy {
+export function readStudy(text: string): StudyArchive {
   if (
     text.length > MAX_STUDY_BYTES ||
     new TextEncoder().encode(text).byteLength > MAX_STUDY_BYTES
@@ -325,16 +388,56 @@ export function parseStudy(text: string): WeekStudy {
     !shape(
       data,
       ["kind", "schema", "engine", "site", "plan", "options"],
-      ["period"],
+      ["period", "comparison", "recorded"],
     ) ||
-    (data.period !== undefined && !validPeriod(data.period)) ||
     data.kind !== format.kind ||
-    data.schema !== format.schema ||
-    data.engine !== format.engine
+    !(
+      (data.schema === 4 &&
+        data.engine === 4 &&
+        !("recorded" in data) &&
+        !("comparison" in data)) ||
+      (data.schema === format.schema && integer(data.engine, 5, STUDY_ENGINE))
+    )
   )
-    throw new Error(
-      "Choose a Factory Twin production week file without saved results.",
-    );
+    throw new Error("Choose a supported Factory Twin production week file.");
+  const study = readInputs(data);
+  const archive: StudyArchive = { study, engine: data.engine };
+  const comparison = data.comparison;
+  if (comparison !== undefined) {
+    if (
+      !shape(comparison, ["mode", "baseline"]) ||
+      !(
+        comparison.mode === "week" ||
+        comparison.mode === "plan" ||
+        comparison.mode === "year"
+      ) ||
+      !shape(comparison.baseline, ["site", "plan", "options"]) ||
+      !study.period ||
+      study.site.recipeVersion !== 6 ||
+      !data.recorded
+    )
+      throw new Error("Invalid comparison in the production week file.");
+    archive.comparison = {
+      mode: comparison.mode,
+      baseline: readInputs(comparison.baseline),
+    };
+  }
+  if (data.recorded !== undefined) {
+    if (!study.period || !validRecord(data.recorded, !!comparison))
+      throw new Error("Invalid saved summary in the production week file.");
+    archive.recorded = data.recorded;
+  }
+  return archive;
+}
+
+// Solver and project inputs never include imported results.
+export function parseStudy(text: string): WeekStudy {
+  return readStudy(text).study;
+}
+
+function readInputs(data: Record<string, unknown>): WeekStudy {
+  if (data.period !== undefined && !validPeriod(data.period))
+    throw new Error("Invalid period in the production week file.");
   if (!validOptions(data.options))
     throw new Error("Invalid experiment settings in the production week file.");
   let site: Site;
@@ -369,20 +472,27 @@ export function parseStudy(text: string): WeekStudy {
   };
 }
 
-// Write only reproducible inputs. Validate the same representation on both paths.
-export function serializeStudy({
-  site,
-  plan,
-  options,
-  period,
-}: WeekStudy): string {
+// Each plant is pseudonymised separately. Only the comparison explicitly
+// requested at export may include a second plant. No event log or draft history.
+function inputs({ site, plan, options }: WeekStudy) {
+  return { site: withCodes(site), plan, options };
+}
+
+export function serializeStudy(
+  study: WeekStudy,
+  recorded?: StudyArchive["recorded"],
+  comparison?: StudyComparison,
+): string {
   const json = JSON.stringify({
     ...format,
-    site: withCodes(site),
-    period,
-    plan,
-    options,
+    ...inputs(study),
+    period: study.period,
+    comparison: comparison && {
+      mode: comparison.mode,
+      baseline: inputs(comparison.baseline),
+    },
+    recorded,
   });
-  parseStudy(json);
+  readStudy(json);
   return json;
 }

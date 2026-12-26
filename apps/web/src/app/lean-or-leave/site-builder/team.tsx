@@ -117,7 +117,7 @@ function Legend({ showRelease = false }: { showRelease?: boolean }) {
       </span>
       <span>
         <SkillMark state="Not qualified" />
-        Clear both
+        Clear assignment and skill
       </span>
       {showRelease && (
         <span>

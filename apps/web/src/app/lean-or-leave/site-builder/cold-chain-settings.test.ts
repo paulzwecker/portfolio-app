@@ -19,6 +19,41 @@ const options = {
 const variant = { ...baseline, options };
 
 describe("Cold chain settings", () => {
+  it("only attributes cold pickup protection to a fleet with a shutdown", () => {
+    const shared = { ...options, dynamicLogistics: true };
+    const saved = { ...shared, protectColdPickup: true };
+    expect(
+      comparisonChanges({
+        baseline: { ...baseline, options: { ...saved, logistics24: false } },
+        variant: { ...baseline, options: { ...saved, logistics24: true } },
+      }).rows,
+    ).toEqual([{ name: "Logistics 24/7", before: "Off", after: "On" }]);
+    for (const logistics24 of [true, false]) {
+      const active = { ...shared, logistics24 };
+      const before = {
+        ...baseline,
+        options: { ...active, protectColdPickup: false },
+      };
+      const after = {
+        ...baseline,
+        options: { ...active, protectColdPickup: true },
+      };
+      expect(
+        comparisonChanges({ baseline: before, variant: after }).rows,
+      ).toEqual(
+        logistics24
+          ? []
+          : [
+              {
+                name: "Keep loads cold during shutdown",
+                before: "Off",
+                after: "On",
+              },
+            ],
+      );
+    }
+  });
+
   it("preserves optional fields on export and leaves legacy studies unchanged", () => {
     for (const study of [baseline, variant]) {
       expect(parseStudy(serializeStudy(study)).options).toEqual(study.options);

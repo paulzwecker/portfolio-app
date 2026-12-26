@@ -60,7 +60,8 @@ import { Team } from "./team";
 import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
 import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
-import { WeekDashboard } from "./week-dashboard";
+import { WeekDashboard, type PlanLink } from "./week-dashboard";
+import type { ActivePlan } from "./planning-session";
 import type { ProcessTrial } from "./process-analysis";
 import type { WorkflowFocus } from "./process-studio";
 import { Process } from "./process";
@@ -347,17 +348,22 @@ function Editor({
   }>();
   const [historyHost, setHistoryHost] = useState<HTMLDivElement | null>(null);
   const recipeDrafts = useRecipeDrafts(epoch, site.assets);
-  const [temporary, setTemporary] = useState(false);
+  const [activePlan, setActivePlan] = useState<ActivePlan>();
+  const temporary = activePlan?.temporary ?? false;
+  const canOpenFleet =
+    activePlan?.canOpenFleet ??
+    (!!study?.plan.orders.length && !study.plan.frozen);
   useEffect(() => {
-    if (!temporary && !recipeDrafts.pending) return;
+    if (!temporary && !activePlan?.hasUnsavedImport && !recipeDrafts.pending)
+      return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [temporary, recipeDrafts.pending]);
-  const [ordersLink, requestOrders] = useState(0);
+  }, [temporary, activePlan?.hasUnsavedImport, recipeDrafts.pending]);
+  const [planLink, requestPlan] = useState<PlanLink>();
   const analysis = tab === 5 || tab === 6;
   if (modelMenu && (!smallScreen || analysis)) expandModel(false);
   const processTest = tab === 5 && simulation === "process";
@@ -368,16 +374,19 @@ function Editor({
   const [opened, markOpen] = useState({
     process: tab === 1,
     people: tab === 2,
+    materials: tab === 4,
     dashboard: analysis,
   });
   if (
     (tab === 1 && !opened.process) ||
     (tab === 2 && !opened.people) ||
+    (tab === 4 && !opened.materials) ||
     (analysis && !opened.dashboard)
   )
     markOpen({
       process: opened.process || tab === 1,
       people: opened.people || tab === 2,
+      materials: opened.materials || tab === 4,
       dashboard: opened.dashboard || analysis,
     });
   if (tab < 5 && modelTab !== tab) rememberModel(tab);
@@ -543,7 +552,8 @@ function Editor({
         "This replaces your local draft. You can undo it or export a permanent copy first.",
       apply: () => {
         edit(next, true);
-        setTemporary(false);
+        requestPlan(undefined);
+        setActivePlan(undefined);
         resetProcess((k) => k + 1);
         chooseMachine(undefined);
         show(0);
@@ -1153,6 +1163,19 @@ function Editor({
           {opened.process && (
             <Activity mode={tab === 1 ? "visible" : "hidden"}>
               <Process
+                fleet={{
+                  options: activePlan?.options ?? study?.options,
+                  snapshot: activePlan?.snapshot,
+                  open: canOpenFleet
+                    ? () => {
+                        requestPlan((prev) => ({
+                          key: (prev?.key ?? 0) + 1,
+                          kind: "fleet",
+                        }));
+                        show(6);
+                      }
+                    : undefined,
+                }}
                 workflow={workflow}
                 rememberProduct={focusProduct}
                 onSimulate={(modelId, blockId, productId) => {
@@ -1211,15 +1234,24 @@ function Editor({
               onLocate={(id) => find(site.assets.find((a) => a.id === id))}
             />
           )}
-          {tab === 4 && (
-            <MaterialsEditor
-              site={site}
-              openOrders={() => {
-                requestOrders((n) => n + 1);
-                show(6);
-              }}
-              onChange={edit}
-            />
+          {opened.materials && (
+            <Activity
+              key={"materials-" + epoch}
+              mode={tab === 4 ? "visible" : "hidden"}
+            >
+              <MaterialsEditor
+                site={site}
+                openOrders={(materialId) => {
+                  requestPlan((prev) => ({
+                    key: (prev?.key ?? 0) + 1,
+                    kind: "orders",
+                    materialId,
+                  }));
+                  show(6);
+                }}
+                onChange={edit}
+              />
+            </Activity>
           )}
           {!visitor && tab === 7 && (
             <Intake site={site} onChange={edit} onLocate={find} onOpen={show} />
@@ -1246,7 +1278,7 @@ function Editor({
                   historyHost={
                     analysis && simulation === "week" ? historyHost : null
                   }
-                  onTemporary={setTemporary}
+                  onActivePlan={setActivePlan}
                   confirmDiscard={(apply) =>
                     ask({
                       title: "Discard experiment?",
@@ -1256,7 +1288,8 @@ function Editor({
                       apply,
                     })
                   }
-                  ordersLink={ordersLink}
+                  planLink={planLink}
+                  openMaterials={() => show(4)}
                   initialBatch={batch}
                   planning={lastTask === 6}
                   openSimulation={() => show(5)}

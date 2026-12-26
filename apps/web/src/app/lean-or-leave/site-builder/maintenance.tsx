@@ -12,7 +12,11 @@ export function Maintenance({
 }) {
   return (
     <Group icon={Wrench} label="Components & maintenance" count={parts.length}>
-      <p>Intervals are in operating hours per component.</p>
+      <p>
+        <strong>Reference only.</strong> Operating hours do not trigger
+        downtime. To schedule an interruption, use Plan → Flow settings →
+        Technical stop.
+      </p>
       {parts.map((part, index) => {
         const edit = (change: Partial<Part>) =>
           save(parts.map((p, i) => (i === index ? { ...p, ...change } : p)));

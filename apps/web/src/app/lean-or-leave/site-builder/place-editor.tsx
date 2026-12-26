@@ -257,7 +257,8 @@ export function PlaceEditor({
               {replenish
                 ? "Reorder level reached · replenish stock."
                 : "Stock above reorder level."}{" "}
-              No automatic order.
+              This map check does not trigger a replenishment order or a trip in
+              the production week.
             </p>
           </>
         )}

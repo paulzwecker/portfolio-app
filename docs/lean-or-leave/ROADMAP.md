@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**25. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. Als Nächstes folgen Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**26. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. V17.6 erhält den Arbeitskontext, trennt Mengen und dokumentiert den Rechenstand von Versuchen. Als Nächstes folgen Wege, Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -105,11 +105,24 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - [Teilübergaben](../../apps/web/src/app/lean-or-leave/site-builder/week-isolation.test.ts) zählen zur übergebenen Fläche. Ein unvollständiges Los bleibt aus dem OTIF-Zähler ausgeschlossen. Die [Bedienprüfung](../../apps/web/e2e/plant-calibration.spec.ts) folgt einer bestimmten Rolle aus mehreren zeitgleichen Verlusten zurück zum Ergebnis.
 - [Jahresvergleich](BEISPIELWERK.md#materiallogistik-kalibrieren) bei gleichem Bedarf. Mit anlagenabhängiger Auslagerung und Rollenisolierung steigen die Übergaben auf 895.500 m². Die vollständig und fristgerecht belieferten Aufträge sinken von 49 auf 46. Für die Wahl der Betriebsregeln fehlen Messdaten und die Freigabe zur Lieferung von Teilmengen.
 
+### V17.6 · Bedienung und reproduzierbare Studien
+
+**Auf PR #192 umgesetzt.** [Prüfwege](BEISPIELWERK.md#versuche-prüfen-und-wiederholen) · [Studienformat](ARCHITEKTUR.md#versuchseinstellungen-und-studien).
+
+- [Material und Rückwege](../../apps/web/e2e/plant-context.spec.ts) behalten Material-ID, Filter und Tastaturfokus. Die Materialfluss-Einstellungen bleiben während der Neuberechnung bedienbar.
+- [Teilübergaben](../../apps/web/e2e/plant-calibration.spec.ts) erscheinen einmal je Los. Freigegebenes Tape, übergebene Fläche und durch Rollenisolierung ausgeschlossene Planfläche werden separat ausgewiesen. Der Vergleich kennzeichnet Horizont und Auftragsbasis.
+- [Wirksame Einstellungen](../../apps/web/e2e/plant-setting-scope.spec.ts) machen die aktive Fahrzeugflotte und die Grenzen von Materialsignalen und Wartungsintervallen sichtbar. Die Simulation und die Vorgaben für die Nacharbeit bleiben unverändert.
+- [Versionsprüfung](../../apps/web/e2e/plant-study.spec.ts) und [Gegenproben](../../apps/web/src/app/lean-or-leave/site-builder/study-results.test.ts) trennen archivierte Kennzahlen von der Neuberechnung. Das Modell für Pausen bleibt V18 vorbehalten.
+
 ### V18 · Pausen und Ablösung
 
-Je Person und Schicht im Beispielwerk 30 Minuten reguläre und 15 Minuten flexible Pause vorsehen. Feste, gestaffelte, zufällige und an den Ablauf angepasste Pausen bei gleichen Aufträgen, Besetzungen und Störungen vergleichen. Die Pausenfenster bleiben in allen Varianten verbindlich. Je Variante Pauseneinhaltung, Wartezeit auf Personal, CO/C, Gutmenge und OTIF vergleichen.
+Wegezeit zwischen Anlagen und Übergabe an eine qualifizierte Ablösung im selben Personenkalender berücksichtigen. Je Person und Schicht im Beispielwerk 30 Minuten reguläre und 15 Minuten flexible Pause vorsehen. Feste, gestaffelte, zufällige und an den Ablauf angepasste Pausen bei gleichen Aufträgen, Besetzungen und Störungen vergleichen. Die Pausenfenster bleiben in allen Varianten verbindlich. Je Variante Pauseneinhaltung, Wartezeit auf Personal, CO/C, Gutmenge und OTIF vergleichen.
 
 **Gegenprobe.** Dieselbe Pause einmal während einer autonomen Mischphase und einmal beim manuellen Reinigen ansetzen. Im ersten Fall kann die Anlage weiterlaufen. Im zweiten Fall braucht es eine qualifizierte Ablösung, eine zulässige Unterbrechung der Reinigung oder einen anderen Pausenbeginn innerhalb des Zeitfensters. Mindestbesetzung, Übergabezeit und Unterbrechbarkeit beachten. Unmögliche Belegungen ausweisen. Ausgefallene Pausen zählen nicht als Kapazitätsgewinn.
+
+### V18.1 · Wartung und Materialsignale
+
+Für einen konkreten Referenzfall den Betriebsstundenzähler mit einem Wartungsauftrag verbinden. Beim Kanban-Platz die Kette vom Verbrauch über den Meldebestand bis zur Nachschubfahrt abbilden. Bei identischen Aufträgen einzeln prüfen, welche Einstellung ein Ereignis auslöst und welche Ressource dabei belegt wird.
 
 ### V19 und V20 · Validieren und Entscheidungen prüfen
 

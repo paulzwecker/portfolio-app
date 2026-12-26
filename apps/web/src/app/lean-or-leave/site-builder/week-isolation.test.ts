@@ -6,7 +6,7 @@ import { summarizeHorizon } from "./horizon";
 import { outtimeReview, lotBalance } from "./outtime";
 import { planningReport } from "./production-plan";
 import { simulateWeek } from "./week-engine";
-import { handedOver, stopped } from "./week-isolation";
+import { handedOver, stopped, tapeOutput } from "./week-isolation";
 import type { WeekOrder, WeekOptions, WeekResult } from "./week-model";
 import { statusOf } from "./week-review";
 import { weekRoutes } from "./week-routes";
@@ -101,12 +101,17 @@ describe("Isolate affected rolls", () => {
       ).length * 500;
     expect(awaitingCollection([lot], first).area).toBe(expected - 500);
     expect(awaitingCollection([lot], lot.end!).area).toBe(0);
-    expect(summarizeHorizon(study, result, 1)).toMatchObject({
+    const output = tapeOutput(result.lots);
+    expect(output).toEqual({
       affected: 1,
       partial: 1,
       partialArea: 1000,
       excludedArea: 2000,
       handedOver: 1000,
+      releasedOnExpiredLots: 0,
+    });
+    expect(summarizeHorizon(study, result, 1)).toMatchObject({
+      ...output,
       area: 3000,
       loss: 0,
     });
@@ -117,6 +122,11 @@ describe("Isolate affected rolls", () => {
     const resin = run();
     expect(resin.lots[0].status).toBe("expired");
     expect(resin.lots[0].rollLosses).toBeUndefined();
+    expect(tapeOutput(resin.lots)).toMatchObject({
+      affected: 1,
+      excludedArea: 0,
+      handedOver: 0,
+    });
     expect(review(resin).counts.resin).toBe(1);
     route.upper.material.outtime = 100;
     route.upperMaterial.outtime = 0.5;

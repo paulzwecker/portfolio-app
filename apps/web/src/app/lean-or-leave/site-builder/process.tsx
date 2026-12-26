@@ -57,7 +57,7 @@ import {
 import { isProcessGraph, type ProcessGraph } from "./process-v7";
 import { SampleFlow } from "./sample-flow";
 import { ProcessVariants, type WorkflowFocus } from "./process-studio";
-import { SupportEditor } from "./support-editor";
+import { SupportEditor, type FleetView } from "./support-editor";
 import "./process.css";
 import "./operation-sections.css";
 
@@ -637,6 +637,7 @@ function Routes({
 }
 
 type ProcessProps = {
+  fleet: FleetView;
   onSimulate: (id: string, block?: string, productId?: string) => void;
   rememberProduct: (id: string) => void;
   workflow?: WorkflowFocus;
@@ -651,6 +652,7 @@ type Action =
   "Edit product" | "Remove product" | "New operation" | "Remove operation";
 
 export function Process({
+  fleet,
   site,
   onChange,
   initialAsset,
@@ -906,7 +908,7 @@ export function Process({
             <ArrowLeft size={15} /> Back to process
           </button>
         </div>
-        <SupportEditor site={site} onChange={onChange} />
+        <SupportEditor site={site} fleet={fleet} onChange={onChange} />
       </div>
     );
   return (

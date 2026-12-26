@@ -35,7 +35,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 4, engine: 4 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 5, engine: 5 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -63,7 +63,7 @@ describe("versioned week studies", () => {
       s.site,
       null,
       [],
-      { ...data, schema: 5 },
+      { ...data, schema: 6 },
       { ...data, engine: 3 },
       { ...data, result: { area: 1000000 } },
       { ...data, site: { assets: [] } },

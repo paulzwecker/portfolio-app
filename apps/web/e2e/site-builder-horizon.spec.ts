@@ -132,3 +132,50 @@ test("returning from a custom edit keeps the chosen horizon and contrasts gains 
     page.getByRole("region", { name: "Compare horizons" }).locator("dt"),
   ).toHaveText(["Lab 24/7"]);
 });
+
+test("separate initial demand, QA release, actual handover and the plan excluded by roll isolation", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/lean-lab/factory-twin/plant#planning");
+  await button("Load example schedule").click();
+  await page.getByText("Flow settings", { exact: true }).click();
+  await page.getByLabel("Follow machine availability").check();
+  await page.getByLabel("Isolate expired rolls").check();
+  await button("Compare").click();
+  await button("Year · 52 weeks").click();
+  await expect(
+    page.getByRole("region", { name: "Compare horizons" }),
+  ).toContainText("25 initial orders + backlog over 52 weeks");
+  const annual = page.getByRole("region", { name: "Annual results" });
+  const summary = annual.getByRole("group", { name: "Change versus baseline" });
+  await expect(summary).toContainText("of 563 orders · 52 weeks", {
+    timeout: 100_000,
+  });
+  await expect(summary).toContainText("+8,500 m²");
+  await expect(summary).toContainText("+192,500 m²");
+  await expect(summary).toContainText("49 → 46");
+  const cells = (name: string) =>
+    annual.getByRole("row").filter({ hasText: name }).locator("td");
+  await expect(cells("OEE · Slitter")).toHaveText([
+    "4.93 %",
+    "4.96 %",
+    "+0.03 pp",
+  ]);
+  await expect(cells("Plan excluded by isolation")).toHaveText([
+    "0 m²",
+    "1,138,500 m²",
+    "+1,138,500 m²",
+  ]);
+  await expect(annual).toContainText("Actual scrap is unmeasured.");
+  expect(
+    await summary.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

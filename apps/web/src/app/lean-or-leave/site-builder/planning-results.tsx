@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Snowflake } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
+import { tapeOutput } from "./week-isolation";
 import {
   WEEK,
   isSale,
@@ -62,6 +63,11 @@ export function Comparison({
         <b>Planned</b>
         {[
           ["Released tape", qty(a.area) + " m²", qty(b.area) + " m²"],
+          [
+            "Tape handed over",
+            qty(tapeOutput(a.lots).handedOver) + " m²",
+            qty(tapeOutput(b.lots).handedOver) + " m²",
+          ],
           ...(a.plannedSaleKg
             ? [["Direct sales", qty(a.saleKg) + " kg", qty(b.saleKg) + " kg"]]
             : []),
@@ -266,7 +272,7 @@ type ColdProps = {
   change: (o: WeekOptions) => void;
   open: OpenTrace;
   openOrder: (id: string) => void;
-  flowSettings?: React.ReactNode;
+  restore?: boolean;
   view: ColdView;
   setView: (view: ColdView) => void;
 };
@@ -280,7 +286,7 @@ export function ColdChain({
   change,
   open,
   openOrder,
-  flowSettings,
+  restore,
   view,
   setView,
 }: ColdProps) {
@@ -290,8 +296,8 @@ export function ColdChain({
   const current = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     // When returning from the map or plan, bring the open lot back into view.
-    current.current?.scrollIntoView({ block: "nearest" });
-  }, []);
+    if (restore) current.current?.scrollIntoView({ block: "nearest" });
+  }, [restore]);
   const { run } = report;
   const at = (week - 1) * WEEK + minute;
   // Only week-one operations correspond to editable rows in the order book.
@@ -485,7 +491,6 @@ export function ColdChain({
           {error && <p role="alert">{error}</p>}
         </details>
       )}
-      {flowSettings}
       {!report.issues.length && (
         <>
           {detailed ? (

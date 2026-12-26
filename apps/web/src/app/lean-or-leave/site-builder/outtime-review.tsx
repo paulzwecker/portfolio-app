@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, TimerOff } from "lucide-react";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { qty } from "./packaging";
+import { tapeOutput } from "./week-isolation";
 import { clock, duration } from "./batch-engine";
 import {
   expiryRecord,
@@ -37,14 +38,25 @@ export function LotBalance({ lots }: { lots: WeekLot[] }) {
   );
 }
 
+// Keep the user's view above the planning worker. Its report unmounts
+// while recalculating and while the selected expiry is open in Dispatch.
+export function useOuttimeView() {
+  const [shown, show] = useState(false);
+  const [stage, choose] = useState<OuttimeStage>();
+  const [selected, select] = useState<{ lot: string; item: string }>();
+  return { shown, show, stage, choose, selected, select };
+}
+
 export function OuttimeReview({
   lots,
   activity,
+  view: { shown, show, stage, choose, select },
   restore,
   inspect,
 }: {
   lots: WeekLot[];
   activity: Map<string, WeekEvent[]>;
+  view: ReturnType<typeof useOuttimeView>;
   restore?: string;
   inspect: (lot: WeekLot, event: WeekEvent, at: number) => void;
 }) {
@@ -52,8 +64,6 @@ export function OuttimeReview({
     () => outtimeReview(lots, activity),
     [lots, activity],
   );
-  const [shown, show] = useState(!!restore);
-  const [stage, choose] = useState<OuttimeStage>();
   const previous = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (restore) previous.current?.focus();
@@ -88,7 +98,7 @@ export function OuttimeReview({
         <>
           <p>
             {isolated
-              ? "Each expiry removes the affected roll or film pair. A partial handover counts towards delivered area only."
+              ? "Lot totals include all stages. Isolated rolls and film pairs exclude planned area, including work yet to start. Actual scrap is unmeasured. Partial handovers count toward delivered area but miss OTIF."
               : "The first item to run out of time stops its entire lot. Each lot appears once."}{" "}
             Exposure can carry over from earlier steps. A wait at expiry may be
             one of several delays.
@@ -115,31 +125,61 @@ export function OuttimeReview({
             )}
           </div>
           <div className="ft-expiry-rows" key={active ?? "all"}>
-            {filtered.map(({ lot, event, stage, id, at, storage, wait }) => (
-              <button
-                key={id ?? lot.id}
-                ref={restore === (id ?? lot.id) ? previous : undefined}
-                disabled={!event}
-                onClick={() => event && inspect(lot, event, event.start)}
-              >
-                <span>
-                  <b>{id ?? lot.id}</b> · {stages[stage]}
-                  <small>
-                    {storage}
-                    {lot.status === "partial" &&
-                      " · Partial handover " + qty(lot.handedOverArea!) + " m²"}
-                    {wait && " · " + wait.label}
-                  </small>
-                </span>
-                <span>
-                  {at !== undefined ? clock(at) : "Time unavailable"}
-                  <small>
-                    {event ? "Trace expiry" : "No event in this period"}
-                  </small>
-                </span>
-                {event && <ChevronRight size={15} />}
-              </button>
-            ))}
+            {Array.from(
+              Map.groupBy(filtered, (row) => row.lot),
+              ([lot, matches]) => (
+                <div key={lot.id} role="group" aria-label={"Lot " + lot.id}>
+                  {isolated && (
+                    <div className="ft-expiry-lot">
+                      <b>{lot.id}</b>
+                      {lot.status === "partial" && (
+                        <strong>
+                          Partial handover · {qty(lot.handedOverArea!)} m²
+                        </strong>
+                      )}
+                      {lot.status === "expired" && <span>Expired lot</span>}
+                      {!!lot.rollLosses?.length && (
+                        <span>
+                          {qty(tapeOutput([lot]).excludedArea)} m² of plan
+                          excluded
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {matches.map(({ event, stage, id, at, storage, wait }) => {
+                    const item = id ?? lot.id;
+                    return (
+                      <button
+                        key={item}
+                        ref={restore === item ? previous : undefined}
+                        disabled={!event}
+                        onClick={() => {
+                          if (event) {
+                            select({ lot: lot.id, item });
+                            inspect(lot, event, event.start);
+                          }
+                        }}
+                      >
+                        <span>
+                          <b>{item}</b> · {stages[stage]}
+                          <small>
+                            {storage}
+                            {wait && " · " + wait.label}
+                          </small>
+                        </span>
+                        <span>
+                          {at !== undefined ? clock(at) : "Time unavailable"}
+                          <small>
+                            {event ? "Trace expiry" : "No event in this period"}
+                          </small>
+                        </span>
+                        {event && <ChevronRight size={15} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              ),
+            )}
           </div>
         </>
       )}
@@ -175,7 +215,11 @@ export function ExpiryTrace({
           {row.loss.bundles} {row.loss.bundles === 1 ? "bundle" : "bundles"} ·{" "}
           {qty(row.loss.area)} m² planned
           {lot.status === "partial"
-            ? " · Partial handover " + qty(lot.handedOverArea!) + " m²"
+            ? " · Partial handover for lot " +
+              lot.id +
+              " · " +
+              qty(lot.handedOverArea!) +
+              " m²"
             : " · Lot " + lot.status}
         </small>
       )}

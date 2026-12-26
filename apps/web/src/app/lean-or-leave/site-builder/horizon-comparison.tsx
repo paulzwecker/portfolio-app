@@ -18,14 +18,16 @@ import {
   type HorizonResult,
   type HorizonMessage,
 } from "./horizon";
-import type { WeekStudy } from "./week-study";
+import type { OpenedStudy } from "./study-transfer";
+import type { WeekStudy, HorizonMode } from "./week-study";
+import { comparisonPeriod, sameComparison, week, year } from "./study-results";
 import "./horizon.css";
 
-type HorizonMode = "week" | "plan" | "year";
 type Reference = {
   view?: PlanningHorizon & { mode: HorizonMode };
   identity?: unknown;
   start: WeekStudy;
+  opened?: OpenedStudy;
   pinned?: WeekStudy;
 };
 type DraftPin = {
@@ -61,9 +63,10 @@ export function HorizonSession({
 // Capture in the dashboard, before an edit in Plan or Results. Waiting for the
 // first visit to Compare would lose the very change we want to measure.
 export function useComparisonStart(
-  { site, plan, options }: WeekStudy,
+  { site, plan, options, period }: WeekStudy,
   source: string,
   identity?: unknown,
+  opened?: OpenedStudy,
 ) {
   const session = useContext(Context);
   useLayoutEffect(() => {
@@ -75,30 +78,51 @@ export function useComparisonStart(
         (prior.start.plan.orders.length || !plan.orders.length))
     )
       return;
+    const imported = opened?.comparison;
     session.keep(source, {
       identity,
+      opened,
+      pinned: imported?.baseline,
+      view:
+        imported && period
+          ? {
+              mode: imported.mode,
+              weeks: period.weeks,
+              backlog: period.demand === "pool",
+              repeat: period.demand === "repeat",
+            }
+          : undefined,
       start: structuredClone({ site, plan, options }),
     });
-  }, [session, source, identity, site, plan, options]);
+  }, [session, source, identity, site, plan, options, opened, period]);
   return !!session?.references[source]?.pinned;
 }
 
-const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 })
+const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
   .format;
 const value = (n: number | undefined, unit: string) =>
-  n === undefined ? "–" : number(n) + (unit ? " " + unit : "");
-function delta(a: number | undefined, b: number | undefined, unit: string) {
-  if (a === undefined || b === undefined) return "–";
-  const d = Math.round((b - a) * 10) / 10;
-  return (d > 0 ? "+" : "") + value(d, unit === "%" ? "pp" : unit);
+  n === undefined
+    ? "–"
+    : number(Math.round(n * 100) / 100) + (unit ? " " + unit : "");
+
+// Derive both sign and delta from the same hundredths as the visible values.
+// The underlying simulation and exported measurements retain full precision.
+function changeIn(a: number | undefined, b: number | undefined) {
+  if (a === undefined || b === undefined) return;
+  return (Math.round(b * 100) - Math.round(a * 100)) / 100;
 }
 
-// Only label effects on measures where a larger result is preferable.
-// Mask sub-display differences, just as the value column does.
+function delta(a: number | undefined, b: number | undefined, unit: string) {
+  const d = changeIn(a, b);
+  return (
+    (d !== undefined && d > 0 ? "+" : "") + value(d, unit === "%" ? "pp" : unit)
+  );
+}
+
 function effect(a: number | undefined, b: number | undefined) {
-  if (a === undefined || b === undefined) return;
-  const change = Math.round((b - a) * 10);
-  return change > 0 ? "higher" : change < 0 ? "lower" : undefined;
+  const d = changeIn(a, b);
+  if (!d) return;
+  return d > 0 ? "higher" : "lower";
 }
 
 function OutputTrend({ a, b, weeks }: HorizonResult) {
@@ -200,6 +224,7 @@ function Results({
         </div>
       </>
     );
+  const isolated = a.excludedArea > 0 || b.excludedArea > 0;
   const left = new Map(a.remainders.map((r) => [r.key, r]));
   const right = new Map(b.remainders.map((r) => [r.key, r]));
   const remainders = new Map([...left, ...right]);
@@ -253,9 +278,15 @@ function Results({
         aria-atomic="true"
       >
         <div>
-          <span>Released tape</span>
+          <span>QA released tape</span>
           <strong data-effect={effect(a.area, b.area)}>
             {delta(a.area, b.area, "m²")}
+          </strong>
+        </div>
+        <div>
+          <span>Tape handed over</span>
+          <strong data-effect={effect(a.handedOver, b.handedOver)}>
+            {delta(a.handedOver, b.handedOver, "m²")}
           </strong>
         </div>
         <div>
@@ -295,8 +326,22 @@ function Results({
               {metric("OTIF", a.otif, b.otif, "%")}
               {metric("Direct sale", a.sale, b.sale, "kg")}
               {metric("OEE · Slitter", a.oee, b.oee, "%")}
+              {isolated &&
+                row(
+                  "Plan excluded by isolation",
+                  a.excludedArea,
+                  b.excludedArea,
+                  "m²",
+                )}
             </tbody>
           </table>
+          {isolated && (
+            <p>
+              Roll isolation excludes planned area, including work yet to start.
+              Actual scrap is unmeasured. Whole-lot stops are tracked
+              separately.
+            </p>
+          )}
         </div>
         <OutputTrend key={weeks} {...result} />
       </div>
@@ -354,15 +399,9 @@ function Results({
               {row("Open lots", a.open, b.open)}
               {row("Blocked lots", a.blocked, b.blocked)}
               {row("Fully expired lots", a.loss, b.loss)}
-              {(a.excludedArea > 0 || b.excludedArea > 0) && (
+              {isolated && (
                 <>
                   {row("Lots with any expiry", a.affected, b.affected)}
-                  {row(
-                    "Planned area excluded",
-                    a.excludedArea,
-                    b.excludedArea,
-                    "m²",
-                  )}
                   {row("Partial handovers", a.partial, b.partial)}
                   {row(
                     "Tape from partial handovers",
@@ -386,10 +425,11 @@ function Results({
           </table>
         </div>
         <p>
-          Estimated OEE across all slitters multiplies availability, performance
-          and release rate. Availability compares recipe runtime including
-          regular phases to scheduled shift minutes. Performance compares ideal
-          time for the cut length at rated speed with that runtime.
+          Changes use the displayed values. Estimated OEE across all slitters
+          multiplies availability, performance and release rate. Availability
+          compares recipe runtime including regular phases to scheduled shift
+          minutes. Performance compares ideal time for the cut length at rated
+          speed with that runtime.
         </p>
         <p>
           Release is a proxy for quality. Each roll is weighted by its ideal
@@ -522,16 +562,7 @@ function Changes({ input }: { input: HorizonInput }) {
   );
 }
 
-const week: PlanningHorizon = { weeks: 1, backlog: false };
-const year: PlanningHorizon = { weeks: 52, backlog: true };
-
-export function HorizonComparison({
-  site,
-  plan,
-  options,
-  source = "site",
-  horizon,
-}: WeekStudy & { source?: string; horizon?: PlanningHorizon }) {
+export function useComparisonView(source: string, horizon?: PlanningHorizon) {
   const session = useContext(Context);
   const reference = session?.references[source];
   const pinDraft = source === "site" ? session?.pinDraft : undefined;
@@ -558,18 +589,50 @@ export function HorizonComparison({
       session.keep(source, { ...reference, view: { ...active, mode } });
   }
   const showPlan = weeks > 1 && !(weeks === 52 && backlog && !repeat);
-  const period =
-    mode === "year"
-      ? year
-      : mode === "week" || weeks === 1
-        ? week
-        : showPlan
-          ? active
-          : year;
+  const period = comparisonPeriod(active, mode);
+  return {
+    session,
+    reference,
+    pinDraft,
+    pinned,
+    baseline,
+    weeks,
+    active,
+    change,
+    showPlan,
+    period,
+    mode,
+  };
+}
+
+export function HorizonComparison({
+  site,
+  plan,
+  options,
+  source = "site",
+  horizon,
+}: WeekStudy & { source?: string; horizon?: PlanningHorizon }) {
+  const {
+    session,
+    reference,
+    pinDraft,
+    pinned,
+    baseline,
+    weeks,
+    active,
+    change,
+    showPlan,
+    period,
+  } = useComparisonView(source, horizon);
   const input = useMemo(() => {
     const variant = { site, plan, options };
     return { baseline: baseline ?? variant, variant };
   }, [site, plan, options, baseline]);
+  const opened = reference?.opened;
+  const checked =
+    opened?.calculated && sameComparison(opened, input, period)
+      ? opened.calculated.result
+      : undefined;
   function setBaseline(pinned?: WeekStudy) {
     if (pinDraft) pinDraft(pinned, input.variant);
     else if (session && reference)
@@ -602,12 +665,13 @@ export function HorizonComparison({
         <p>
           {pinned ? "Pinned baseline" : "Starting baseline"} ·{" "}
           {input.baseline.plan.orders.length}{" "}
+          {period.weeks > 1 && (period.repeat || period.backlog) && "initial "}
           {input.baseline.plan.orders.length === 1 ? "order" : "orders"}
           {period.weeks > 1 &&
             (period.repeat
               ? " · Same weekly releases as baseline"
               : period.backlog
-                ? " · Include backlog"
+                ? " + backlog over " + period.weeks + " weeks"
                 : " · Week 1 orders only")}
           {period.weeks === 1 && weeks > 1 && (
             <strong> · First week only</strong>
@@ -635,7 +699,9 @@ export function HorizonComparison({
           </div>
         )}
       </div>
-      {period.weeks > 1 ? (
+      {checked ? (
+        <Results input={input} result={checked} />
+      ) : period.weeks > 1 ? (
         <MultiWeek input={input} period={period} />
       ) : (
         <Week input={input} />

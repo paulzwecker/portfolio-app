@@ -26,6 +26,16 @@ export function initialPeriod(plan: WeekPlan, campaign = false): Period {
 }
 
 export type Snapshot = Scenario & { period: Period };
+
+// Model editors need the active plan's settings, including unsaved experiments.
+// A snapshot can have different plant services from the editable site.
+export type ActivePlan = {
+  temporary: boolean;
+  hasUnsavedImport: boolean;
+  snapshot?: Site;
+  options: Scenario["options"];
+  canOpenFleet: boolean;
+};
 type Step = { title: string; snapshot: Snapshot };
 export type PlanHistory = { past: Step[]; future: Step[] };
 

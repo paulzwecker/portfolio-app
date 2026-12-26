@@ -14,7 +14,10 @@ test("set a week 3 deadline, reserve a machine stop and keep flow settings on a 
   };
   await button("Try M2 → F2").click();
   await flow.click();
+  await control("Follow machine availability").check();
+  await expect(page.getByText(/^Resin only\./)).toBeVisible();
   await control("Freeze waiting rolls").check();
+  await expect(page.getByText(/^Resin only\./)).toHaveCount(0);
   await expect(control("Inbound delay")).toHaveValue("0");
   await edit("Inbound delay", "12");
   await control("Shared vehicles and drivers").check();

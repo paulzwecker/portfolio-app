@@ -18,12 +18,12 @@ import {
   type WeekResult,
   type WeekEvent,
 } from "./week-model";
-import { OuttimeReview } from "./outtime-review";
+import { OuttimeReview, type useOuttimeView } from "./outtime-review";
 import "./result-links.css";
 
 type Props = {
   restoredLot?: string;
-  restoredExpiry?: string;
+  outtime: ReturnType<typeof useOuttimeView>;
   run: WeekResult;
   site: Site;
   plans: WeekPlan[];
@@ -31,12 +31,7 @@ type Props = {
   week: number;
   stock: () => void;
   review: () => void;
-  inspect: (
-    lot: WeekLot,
-    event: WeekEvent | undefined,
-    at: number,
-    expiry?: boolean,
-  ) => void;
+  inspect: (lot: WeekLot, event: WeekEvent | undefined, at: number) => void;
 };
 
 // Match the order calendar and the existing review. A multi-lot order
@@ -83,8 +78,8 @@ export function dailyPeaks(history: {
 }
 
 export function ResultLinks({
-  restoredExpiry,
-  restoredLot,
+  outtime,
+  restoredLot: origin,
   run,
   site,
   options,
@@ -94,6 +89,11 @@ export function ResultLinks({
   plans,
   inspect,
 }: Props) {
+  const restoredExpiry =
+    origin && origin === outtime.selected?.lot
+      ? outtime.selected.item
+      : undefined;
+  const restoredLot = restoredExpiry ? undefined : origin;
   const freezer = site.assets.find((a) => a.kind === "freezer");
   const history = useMemo(
     () => freezer && stockHistory(run, freezer.id, week),
@@ -129,8 +129,9 @@ export function ResultLinks({
       <OuttimeReview
         lots={run.lots}
         activity={activity}
+        view={outtime}
         restore={restoredExpiry}
-        inspect={(lot, event, at) => inspect(lot, event, at, true)}
+        inspect={inspect}
       />
       <div className="ft-delivery">
         <header>
@@ -186,6 +187,7 @@ export function ResultLinks({
                     (lot ? " · Lot " + lot.id : "")
                   }
                   onClick={() => {
+                    outtime.select(undefined);
                     const event = deliveryEvidence(
                       activity.get(lot.id) ?? [],
                       due,

@@ -101,6 +101,9 @@ test("records a material with distinct handling times and assigns it to a Kanban
     .getByLabel("Material at location")
     .selectOption({ label: "Test material" });
   await expect(page.getByText(/Reorder level reached/)).toBeVisible();
+  await expect(
+    page.getByText(/does not trigger a replenishment order/),
+  ).toBeVisible();
   await openModel(page, "Materials");
   await button("Test material · Edit").click();
   await expect(button("Toxic")).toHaveAttribute("aria-pressed", "true");
@@ -161,6 +164,9 @@ test("follows material and information flows and keeps the sample plan as their 
   await page.getByLabel("Station in focus").selectOption("asset:F1");
   await button("Edit flow · Stage resin · Thaw → F1").click();
   await page.getByLabel("Supply").selectOption("kanban");
+  await expect(page.getByLabel("Supply")).toHaveAccessibleDescription(
+    /does not change delivery timing/,
+  );
   await button("Save").click();
   await page.reload();
   await openModel(page, "Processes");

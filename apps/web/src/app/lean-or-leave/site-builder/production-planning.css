@@ -165,6 +165,10 @@
   margin: 10px 0;
   line-height: 1.6;
 }
+/* Keep the viewport below a focused control while the worker is in flight. */
+.pp .wsetting-plan:has(details[open]) + .pp-running {
+  margin-bottom: 100dvh;
+}
 .pp .pp-legend {
   font-size: 12px;
   gap: 6px 16px;

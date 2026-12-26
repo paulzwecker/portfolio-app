@@ -84,8 +84,9 @@ function optionValue(o: WeekOptions, key: keyof WeekOptions) {
   switch (key) {
     case "combineRolls":
     case "prioritizeOuttime":
-    case "protectColdPickup":
       return !!o.dynamicLogistics && !!o[key];
+    case "protectColdPickup":
+      return !!o.dynamicLogistics && !o.logistics24 && !!o.protectColdPickup;
     case "maxQueueHours":
       return o.dynamicLogistics && o.prioritizeOuttime
         ? (o.maxQueueHours ?? defaultMaxQueueHours)
@@ -248,6 +249,10 @@ export function comparisonChanges(input: HorizonInput) {
   compareTravel(rows, a, b);
   for (const key of Object.keys(labels) as (keyof WeekOptions)[]) {
     if (key === "travelTimes") continue;
+    // Switching to 24/7 removes the shutdown, but keeps the saved pickup
+    // policy. Count the shift change once, never a fictitious policy edit.
+    if (key === "protectColdPickup" && !!a.options[key] === !!b.options[key])
+      continue;
     collect(
       rows,
       labels[key],

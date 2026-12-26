@@ -157,6 +157,39 @@
 .sbu-fields label {
   align-self: end;
 }
+.sbu-fleet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 8px;
+}
+.sbu-fleet button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 10px;
+  background: var(--paper);
+  color: var(--action);
+  font-weight: 650;
+  border-radius: 8px;
+}
+.sbu-fields legend {
+  margin-bottom: 10px;
+}
+fieldset.sbu-fields {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.sbu-fields:disabled input {
+  cursor: not-allowed;
+  color: var(--muted);
+}
 .sbu-results {
   margin: 14px 0;
   padding: 14px;

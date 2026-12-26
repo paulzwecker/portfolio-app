@@ -43,3 +43,26 @@ export function isolate(
 export function handedOver(lot: WeekLot) {
   return lot.handedOverArea ?? (lot.status === "complete" ? lot.area : 0);
 }
+
+// Compare like-for-like throughout Results, Compare and the study record.
+// An excluded roll represents planned area. It may never have been produced.
+export function tapeOutput(lots: WeekLot[]) {
+  const total = {
+    handedOver: 0,
+    releasedOnExpiredLots: 0,
+    partial: 0,
+    partialArea: 0,
+    affected: 0,
+    excludedArea: 0,
+  };
+  for (const lot of lots) {
+    total.handedOver += handedOver(lot);
+    if (lot.status === "expired") total.releasedOnExpiredLots += lot.area;
+    if (lot.status === "partial") total.partial++;
+    total.partialArea += lot.handedOverArea ?? 0;
+    if (lot.status === "expired" || lot.rollLosses?.length) total.affected++;
+    total.excludedArea +=
+      lot.rollLosses?.reduce((sum, loss) => sum + loss.area, 0) ?? 0;
+  }
+  return total;
+}

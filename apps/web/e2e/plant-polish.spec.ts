@@ -18,8 +18,9 @@ test("inspect the late order and replay the week without a second dashboard", as
   await expect(page.getByLabel("Select lot", { exact: true })).toHaveValue(
     "A22-1",
   );
-  await button(page, "← Back to results").click();
-  await expect(late).toBeVisible();
+  await button(page, "← Back to results").press("Enter");
+  await expect(late).toBeFocused();
+  await expect(late).toBeInViewport();
   await expect(button(page, "Freezer")).toContainText("Peak 7 / 120");
   await button(page, "Replay").click();
   await button(page, "Live plant").click();
@@ -46,7 +47,16 @@ test("inspect a campaign order in dispatch and return to week two", async ({
   await expect(button(page, "Freezer")).toContainText("Peak 120 / 120");
   const first = button(page, "Inspect order W1-A24 · 24 h late · Lot W1-A24-1");
   await first.click();
-  await expect(page.getByLabel("Dispatch lot")).toHaveValue("W1-A24-1");
+  const dispatch = page.getByLabel("Dispatch lot");
+  await expect(dispatch).toHaveValue("W1-A24-1");
+  await dispatch.selectOption({
+    index:
+      (await dispatch.locator("option").first().getAttribute("value")) ===
+      "W1-A24-1"
+        ? 1
+        : 0,
+  });
+  await expect(dispatch).not.toHaveValue("W1-A24-1");
   await button(page, "← Back to results · Week 2").click();
   await expect(first).toBeFocused();
   await expect(

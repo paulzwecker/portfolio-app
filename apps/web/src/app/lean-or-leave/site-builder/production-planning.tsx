@@ -11,7 +11,8 @@ import { clock } from "./batch-engine";
 import { replayPoint, type ReplayFocus } from "./week-review";
 import { ShiftReview, type ShiftSelection } from "./week-review-panel";
 import type { Period } from "./planning-session";
-import { LotBalance } from "./outtime-review";
+import { LotBalance, useOuttimeView } from "./outtime-review";
+import { TapeResults } from "./tape-results";
 import { ResultLinks } from "./result-links";
 import type { ColdView } from "./planning-results";
 import { qty } from "./packaging";
@@ -55,9 +56,10 @@ export type PlanningView =
   | "results"
   | "weekly";
 type Props = WeekStudy & {
+  fleetLink?: number;
   mode: PlanningView;
   restoredLot?: string;
-  onResultLot: (week?: number) => void;
+  onResultLot: (week?: number, lotId?: string) => void;
   show: (mode: PlanningView, orderId?: string) => void;
   period: Period;
   setPeriod: (period: Period) => void;
@@ -83,10 +85,16 @@ export function ProductionPlanning(props: Props) {
   const { week, weeks, demand } = period;
   const [coldView, setColdView] = useState<ColdView>({});
   const [rulesOpen, toggleRules] = useState(false);
-  const [flowOpen, toggleFlow] = useState(false);
-  const [expiryLot, returnExpiry] = useState<string>();
-  const [expiryItem, returnItem] = useState<string>();
+  const [flowView, toggleFlow] = useState<PlanningView>();
+  const flowOpen = flowView === mode;
+  const [lastFleet, markFleet] = useState<number>();
+  if (props.fleetLink !== undefined && lastFleet !== props.fleetLink) {
+    markFleet(props.fleetLink);
+    toggleFlow("schedule");
+  }
+  const outtime = useOuttimeView();
   const [returnWeek, rememberWeek] = useState<number>();
+  const [returnInput, restoreStock] = useState<PlanningInput>();
   const [map, openMap] = useState(false);
   const [shift, chooseShift] = useState<ShiftSelection>({
     index: 0,
@@ -205,9 +213,12 @@ export function ProductionPlanning(props: Props) {
   }
   const flowSettings = !frozen && (
     <FlowSettings
+      fleetLink={props.fleetLink}
       {...{ site, options }}
       expanded={flowOpen}
-      toggle={toggleFlow}
+      toggle={(open) => {
+        if (open !== flowOpen) toggleFlow(open ? mode : undefined);
+      }}
       onChange={(o) => {
         setTrace(undefined);
         change(plan, o);
@@ -221,6 +232,7 @@ export function ProductionPlanning(props: Props) {
           className="pp-link ft-return"
           onClick={() => {
             focus(Math.min(weeks, returnWeek));
+            restoreStock(input);
             rememberWeek(undefined);
             show("stock");
           }}
@@ -472,6 +484,9 @@ export function ProductionPlanning(props: Props) {
               in storage.
             </p>
           )}
+          {/* The worker replaces its results while calculating. Keep the
+              edited controls mounted, including focus and the selected leg. */}
+          {(schedule || mode === "stock" || mode === "results") && flowSettings}
           <Calculate input={input}>
             {(report) => {
               if (mode === "stock")
@@ -479,10 +494,13 @@ export function ProductionPlanning(props: Props) {
                   <ColdChain
                     {...{ report, site, options, routes, frozen }}
                     week={planningWeek}
-                    flowSettings={flowSettings}
+                    restore={returnInput === input}
                     view={coldView}
                     setView={setColdView}
-                    openOrder={(id) => show("orders", id)}
+                    openOrder={(id) => {
+                      restoreStock(input);
+                      show("orders", id);
+                    }}
                     open={(point, target) => {
                       rememberWeek(week);
                       open(point, target);
@@ -503,11 +521,7 @@ export function ProductionPlanning(props: Props) {
                       role="region"
                       aria-label="Campaign results"
                     >
-                      <div>
-                        <span>Released tape</span>
-                        <strong>{qty(run.area)} m²</strong>
-                        <small>{qty(run.plannedArea)} m² planned</small>
-                      </div>
+                      <TapeResults run={run} />
                       <div>
                         <span>Direct resin sales</span>
                         <strong>{qty(run.saleKg)} kg</strong>
@@ -536,23 +550,13 @@ export function ProductionPlanning(props: Props) {
                       <LotBalance lots={run.lots} />
                     </div>
                     <ResultLinks
-                      restoredLot={
-                        props.restoredLot === expiryLot
-                          ? undefined
-                          : props.restoredLot
-                      }
-                      restoredExpiry={
-                        props.restoredLot === expiryLot ? expiryItem : undefined
-                      }
+                      restoredLot={props.restoredLot}
+                      outtime={outtime}
                       plans={report.plans}
-                      inspect={(lot, event, at, expiry) => {
-                        returnExpiry(expiry ? lot.id : undefined);
-                        returnItem(
-                          expiry ? (event?.itemId ?? lot.id) : undefined,
-                        );
+                      inspect={(lot, event, at) => {
                         rememberWeek(undefined);
                         remember(undefined);
-                        props.onResultLot(week);
+                        props.onResultLot(week, lot.id);
                         open(
                           event
                             ? replayPoint(lot, event, at)
@@ -575,7 +579,6 @@ export function ProductionPlanning(props: Props) {
                         show("dispatch");
                       }}
                     />
-                    {flowSettings}
                     <Comparison {...{ site, report, weeks }} />
                   </>
                 );
@@ -750,7 +753,6 @@ export function ProductionPlanning(props: Props) {
                   Dispatch
                 </button>
               </div>
-              {flowSettings}
             </div>
           )}
         </>

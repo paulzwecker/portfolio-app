@@ -19,6 +19,9 @@ test("People filters the matrix and cycles each skill through a single shift ass
   await expect(cell).toHaveAccessibleName("P001 · F1 · Qualified");
   await cell.click();
   await expect(cell).toHaveAccessibleName("P001 · F1 · Assigned");
+  await expect(cell).toHaveAccessibleDescription(
+    "Remove assignment and qualification",
+  );
   await expect(people.getByText("Assigned · F1")).toBeVisible();
   await button("Unassign, keep skill · P001 · F1").click();
   await expect(cell).toHaveAccessibleName("P001 · F1 · Qualified");

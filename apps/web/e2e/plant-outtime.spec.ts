@@ -36,6 +36,10 @@ test("follow a film expiry from the result count to its exact event and back", a
   await expect(
     panel.getByRole("button", { name: new RegExp(id) }),
   ).toBeFocused();
+  await expect(film).toHaveAttribute("aria-pressed", "true");
+  await expect(rows).toHaveCount(
+    Number((await film.innerText()).split("·")[1]),
+  );
   expect(
     await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBeTruthy();

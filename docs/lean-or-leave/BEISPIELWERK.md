@@ -121,6 +121,13 @@ Das Beispiel ist ein Belastungstest mit synthetischen Aufträgen. Beide Variante
 
 Im Lauf mit beiden Regeln bei unveränderten Fahrzeiten sind 555 Lose von mindestens einem Ablauf betroffen. 373 davon brechen vollständig ab. 303.500 m² stammen aus Teilübergaben. Die Ergebnisse sind sensitiv gegenüber den angenommenen Fahrzeiten und der Reihenfolge der Aufträge. Vor einer Übertragung auf das Werk Fahrten, Schichtgrenzen, Entnahmezeitpunkte, Genehmigung von Teilmengen und reale Abholungen abgleichen.
 
+### Versuche prüfen und wiederholen
+
+1. **Model → Materials** öffnen und für „Base resin“ den Vorlauf von zehn auf acht Tage setzen. Nach dem Speichern über **View delivery plan in Orders** direkt zu den Lieferungen dieses Materials springen. In der Standardwoche steht der erste Eingang bei „Day -8“. Über **Back to materials** zur vorherigen Suche zurückkehren. Bei einer separaten Plankopie den Hinweis zum abweichenden Werksstand beachten.
+2. **Plan → Load example schedule → Flow settings** öffnen. Unter **Cold chain and transport** die beiden Regeln aus dem [Logistikbeispiel](#materiallogistik-kalibrieren) aktivieren. Den Weg TK → RT auf 30 Minuten setzen. Unter **Results → Outtime** bei W1-A01-1 die Übergabe von 1.000 m² und 2.000 m² ausgeschlossene Planfläche einmal je Los ablesen. Ein Bündel öffnen und zu den gefilterten Treffern zurückkehren.
+3. **Use route time** setzt die Fahrzeit zurück. **Compare → Year · 52 weeks** vergleicht bei gleicher Nachfrage 563 Aufträge, ausgehend von 25 Anfangsaufträgen. Im Beispiel steigt die Freigabe mit beiden Regeln von 1.227.000 auf 1.235.500 m². Die Übergabe steigt von 703.000 auf 895.500 m². Zugleich sinkt die Zahl der vollständig und rechtzeitig erfüllten Aufträge von 49 auf 46.
+4. Im privaten Editor über **Export experiment** zwischen aktivem Plan und Vergleich wählen. Der Vergleich enthält zusätzlich das Bezugsmodell. Bei **Import experiment file** den gespeicherten Stand aufklappen. „Saved figures match“ bezieht sich auf die dokumentierten Kennzahlen zum Importzeitpunkt. Mit **Results** zurück zum bearbeitbaren Plan wechseln. Eine ältere Datei ohne Ergebnisstand erfordert vor dem Öffnen eine Bestätigung. Änderungen an einer importierten Kopie bleiben im Tab. Zum Aufbewahren erneut exportieren. Eine geänderte Vergleichsbasis über **Compare → Export experiment → Export comparison** mitspeichern.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.
