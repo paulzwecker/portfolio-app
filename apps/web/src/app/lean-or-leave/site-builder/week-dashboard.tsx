@@ -1,3 +1,4 @@
+import { ShiftSummary } from "./shift-review";
 import { BaselineV7 } from "./baseline-v7-panel";
 import {
   useComparisonStart,
@@ -1519,6 +1520,18 @@ function ScheduledWeek({
               </div>
               <LotBalance lots={custom.lots} />
             </div>
+          )}
+          {tab === 6 && (
+            <ShiftSummary
+              run={custom}
+              open={(minute = 0) =>
+                showShift({
+                  index: Math.floor(minute / 480),
+                  role: "mixer",
+                  attendance: true,
+                })
+              }
+            />
           )}
           {!!processes.length && tab === 6 && (
             <div className="ww-lab">

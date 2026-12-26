@@ -133,6 +133,7 @@ export type WeekPlan = {
 };
 export type TravelLeg = { from: string; to: string; minutes: number };
 export type WeekOptions = {
+  breakMode?: import("./shift-policy").BreakMode;
   travelTimes?: TravelLeg[];
   followMachine?: boolean;
   stagingBufferMinutes?: number;
@@ -297,6 +298,7 @@ export type WeekLot = {
   reason: string;
 };
 export type WeekResult = {
+  shifts?: import("./shift-calendar").ShiftReport;
   loadedTrips?: number;
   paperChanges?: number;
   remainders?: import("./material-balance").Remainder[];

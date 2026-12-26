@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**26. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. V17.6 erhält den Arbeitskontext, trennt Mengen und dokumentiert den Rechenstand von Versuchen. Als Nächstes folgen Wege, Pausen und Ablösung. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**26. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. V17.6 erhält den Arbeitskontext, trennt Mengen und dokumentiert den Rechenstand von Versuchen. V18 berücksichtigt Wege, Pausen und Ablösungen in der Besetzung. Als Nächstes folgen Wartungsaufträge und Materialsignale. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -87,7 +87,7 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 
 - [Plan, Beschaffung und Simulation](../../apps/web/src/app/lean-or-leave/site-builder/planning-integration.test.ts) prüfen 216 abgeleitete Starts bei unveränderten Kundenzusagen, Materialtermine je Arbeitsgang, den Eingang von Fasern und 48 zusätzliche Kundenaufträge in sechs Wochen.
 - [Bedienung](../../apps/web/e2e/plant-rules.spec.ts) prüft Vorschau, Konflikte, Produktabweichung, manuelle Fixierung, Rücknahme und Restpuffer auf Desktop und Mobilgeräten. Die Einstellungen für Transport, Rollenkühlung, Schnitte und Abholung bleiben separat.
-- **Offen.** Für V18 die Schichten, Pausen und Ablösung auf einen gemeinsamen Kalender stützen. Reale Anfangslose, Wartung und Betriebsdaten vor einer Bewertung von Planungsalternativen einbeziehen. Die reproduzierbaren Wiederholungen und die Vergleichsbasis sind Vorarbeiten für V20.
+- **Offen.** Reale Anfangslose, Wartung und Betriebsdaten vor einer Bewertung von Planungsalternativen einbeziehen. Die reproduzierbaren Wiederholungen und die Vergleichsbasis sind Vorarbeiten für V20.
 
 ### V17.4 · Outtime und Kühlkette
 
@@ -116,9 +116,11 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 
 ### V18 · Pausen und Ablösung
 
-Wegezeit zwischen Anlagen und Übergabe an eine qualifizierte Ablösung im selben Personenkalender berücksichtigen. Je Person und Schicht im Beispielwerk 30 Minuten reguläre und 15 Minuten flexible Pause vorsehen. Feste, gestaffelte, zufällige und an den Ablauf angepasste Pausen bei gleichen Aufträgen, Besetzungen und Störungen vergleichen. Die Pausenfenster bleiben in allen Varianten verbindlich. Je Variante Pauseneinhaltung, Wartezeit auf Personal, CO/C, Gutmenge und OTIF vergleichen.
+**In der PR umgesetzt.** [Pausen im Beispielwerk vergleichen](BEISPIELWERK.md#pausen-und-ablösung-vergleichen) · [Gegenprobe am Mischer](../../apps/web/src/app/lean-or-leave/site-builder/shift-calendar.test.ts) · [Besetzung](../../apps/web/src/app/lean-or-leave/site-builder/shift-coverage.test.ts) · [Prozess und Nacharbeit](../../apps/web/src/app/lean-or-leave/site-builder/shift-services.test.ts).
 
-**Gegenprobe.** Dieselbe Pause einmal während einer autonomen Mischphase und einmal beim manuellen Reinigen ansetzen. Im ersten Fall kann die Anlage weiterlaufen. Im zweiten Fall braucht es eine qualifizierte Ablösung, eine zulässige Unterbrechung der Reinigung oder einen anderen Pausenbeginn innerhalb des Zeitfensters. Mindestbesetzung, Übergabezeit und Unterbrechbarkeit beachten. Unmögliche Belegungen ausweisen. Ausgefallene Pausen zählen nicht als Kapazitätsgewinn.
+- [Regeln im Werk](../../apps/web/e2e/plant-shift-policy.spec.ts) definieren die zwei verbindlichen Startfenster, Dauer, Wegezeit, Übergabe und Unterbrechbarkeit. Ein Plan kann die Pausenstrategie separat wählen. Bestehende Modelle behalten ihre Rechnung bis zur Aktivierung.
+- [Vier Varianten](../../apps/web/e2e/plant-break-compare.spec.ts) verwenden die gleiche Nachfrage, Belegschaft und Störungen. Die Tabelle zeigt Pausen, Konflikte, Personalwartezeit, Wege, Übergaben, CO/C, Freigabe, übergebene Fläche und OTIF. Bei fehlender Abdeckung erscheint ein Hinweis.
+- [Schichtprotokoll](../../apps/web/e2e/plant-crew-log.spec.ts) verbindet die Ergebnisse mit Personen und Anlagen. In der Gegenprobe arbeitet der Mischer während der Pause autonom weiter. Manuelle Reinigung wartet auf Rückkehr oder qualifizierte Ablösung. Bei durchgehender Mindestbesetzung verschiebt der Kalender den Start bis zu einem ausreichend großen Zeitfenster.
 
 ### V18.1 · Wartung und Materialsignale
 

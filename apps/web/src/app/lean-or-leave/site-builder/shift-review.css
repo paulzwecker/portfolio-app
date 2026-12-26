@@ -1,0 +1,51 @@
+.ft-shift-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.ft-shift-summary strong,
+.ft-shift-summary button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ft-shift-summary p {
+  color: var(--muted);
+}
+.ft-shift-summary [role="alert"] {
+  color: var(--signal);
+  font-weight: 650;
+}
+.sb .ft-shift-summary button,
+.sb .ft-shift-toggle {
+  color: var(--action);
+  font-weight: 650;
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 38px;
+}
+.ft-crew .wr-log article {
+  grid-template-columns: minmax(100px, 130px) minmax(0, 1fr);
+}
+.ft-crew .wr-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.ft-crew p {
+  margin-block: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ft-crew select {
+  min-width: 0;
+  width: 100%;
+}

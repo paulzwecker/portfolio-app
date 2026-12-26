@@ -53,10 +53,50 @@ def _owner(value: Any) -> str:
     return name
 
 
+def _attendance(value: Any) -> str:
+    if value not in ("manual", "automatic", "continuous"):
+        raise ValueError("Invalid phase attendance")
+    return _text(value)
+
+
+def _break_mode(value: Any) -> str:
+    if value not in ("fixed", "staggered", "random", "adaptive"):
+        raise ValueError("Invalid break strategy")
+    return _text(value)
+
+
+def _shift_policy(value: Any) -> Fields:
+    window = _object("earliest latest duration")
+    flags = ("enabled", "relief", "interruptSetup", "autonomousMixing")
+    result = _object(
+        "enabled relief interruptSetup autonomousMixing walkMinutes handoverMinutes seed",
+        mode=_break_mode,
+        regular=window,
+        flexible=window,
+    )(value)
+    if len(result) != 10 or any(type(result[k]) is not bool for k in flags):
+        raise ValueError("Invalid shift policy")
+    for key in ("walkMinutes", "handoverMinutes", "seed"):
+        low, high = (1, 2_147_483_647) if key == "seed" else (0, 480)
+        if type(result[key]) is not int or not low <= result[key] <= high:
+            raise ValueError("Invalid shift parameter")
+    after = 0
+    for kind in ("regular", "flexible"):
+        slot = result[kind]
+        if len(slot) != 3 or any(type(v) is not int for v in slot.values()):
+            raise ValueError("Invalid break window")
+        if not after <= slot["earliest"] <= slot["latest"] or slot["duration"] < 1:
+            raise ValueError("Invalid break window")
+        after = slot["latest"] + slot["duration"]
+        if after > 480:
+            raise ValueError("Break exceeds shift")
+    return result
+
+
 _strings = _list(_text)
 _position = _object("x y")
 _inputs = _list(_object("materialId name amount unit basis"))
-_phases = _list(_object("name minutes"))
+_phases = _list(_object("name minutes", attendance=_attendance))
 
 _assets = _list(
     _object(
@@ -166,6 +206,7 @@ _options = _object(
     "defectMinutes pickupEarlyHours pickupHour receiptDelayHours "
     "outageAsset outageStart outageMinutes",
     travelTimes=_list(_object("from to minutes")),
+    breakMode=_break_mode,
 )
 _bookings = _list(_object("batch at", step=_text, assetId=_text))
 _operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
@@ -421,6 +462,7 @@ def public_twin(document: Fields) -> Fields:
         workflows=_workflows,
         processComponents=_components,
         support=_support,
+        shiftPolicy=_shift_policy,
     )(document["site"])
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.

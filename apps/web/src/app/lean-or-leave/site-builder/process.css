@@ -497,3 +497,29 @@
 .sbp-handoffs small {
   display: block;
 }
+
+.sbp-attendance {
+  font-size: 13px;
+  padding: 8px 0;
+}
+.sbp-attendance summary {
+  font-weight: 650;
+  color: var(--action);
+  cursor: pointer;
+}
+.sbp-attendance p {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 6px 0;
+}
+.sbp-attendance label {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.sbp-attendance select {
+  min-width: 0;
+  width: 100%;
+}

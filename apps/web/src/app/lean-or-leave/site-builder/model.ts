@@ -125,6 +125,15 @@ export type Asset = Box & {
   recipes?: Recipe[];
   ports: Port[];
 };
+export type PhaseAttendance = "automatic" | "manual" | "continuous";
+export function validAttendance(value: unknown) {
+  return (
+    value === undefined ||
+    value === "automatic" ||
+    value === "manual" ||
+    value === "continuous"
+  );
+}
 export type Step = {
   bottom?: boolean;
   outputMaterialId?: string;
@@ -139,7 +148,7 @@ export type Step = {
     unit: string;
     basis?: BomBasis;
   }[];
-  phases: { name: string; minutes: number }[];
+  phases: { name: string; minutes: number; attendance?: PhaseAttendance }[];
   rework: string[];
   position?: Point;
   sample?: SampleWorkflow;
@@ -193,6 +202,7 @@ export type Person = {
   assignment?: string;
 };
 export type Site = {
+  shiftPolicy?: import("./shift-policy").ShiftPolicy;
   weekProfile?: "v7";
   processComponents?: import("./process-v7").ProcessComponent[];
   workflows?: import("./werk-process").Workflow[];

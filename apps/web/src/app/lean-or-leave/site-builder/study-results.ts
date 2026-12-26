@@ -67,9 +67,30 @@ export function sameComparison(
 function metrics(result: HorizonMetrics) {
   if (result.issues.length) throw new SimulationIssue(result.issues[0]);
   const values = {} as StudyMetrics;
-  for (const key of Object.keys(measures) as (keyof StudyMetrics)[])
+  for (const key of Object.keys(measures) as (keyof typeof measures)[])
     values[key] = result[key];
-  return values;
+  if (!result.shifts) return values;
+  const {
+    required,
+    taken,
+    breakMinutes,
+    walkMinutes,
+    handoverMinutes,
+    reliefs,
+    conflicts,
+  } = result.shifts;
+  return {
+    ...values,
+    required,
+    taken,
+    breakMinutes,
+    walkMinutes,
+    handoverMinutes,
+    reliefs,
+    conflicts,
+    staffWaitMinutes: result.staffWaitMinutes,
+    setupHours: result.setupHours,
+  };
 }
 
 // Run the same demand projection as Compare, using only the file's inputs.

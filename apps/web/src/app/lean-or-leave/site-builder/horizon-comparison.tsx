@@ -9,6 +9,9 @@ import {
 } from "react";
 import { ChartNoAxesCombined, LoaderCircle, Pin } from "lucide-react";
 import { comparisonChanges } from "./comparison-inputs";
+import { BreakComparison, staffMetrics } from "./break-comparison-panel";
+import { coverageConflict } from "./break-comparison";
+import { breakLabels } from "./shift-policy";
 import type { PlanningHorizon } from "./production-plan";
 import { DEFAULT_SEED } from "./commitment";
 import {
@@ -205,10 +208,8 @@ function OutputTrend({ a, b, weeks }: HorizonResult) {
 function Results({
   result,
   input,
-}: {
-  result: HorizonResult;
-  input: HorizonInput;
-}) {
+  period,
+}: HorizonRequest & { result: HorizonResult }) {
   const { a, b, weeks } = result;
   const [disposition, select] = useState<"kept" | "scrap">("scrap");
   if (a.issues.length || b.issues.length)
@@ -225,6 +226,7 @@ function Results({
       </>
     );
   const isolated = a.excludedArea > 0 || b.excludedArea > 0;
+  const conflict = coverageConflict(a) || coverageConflict(b);
   const left = new Map(a.remainders.map((r) => [r.key, r]));
   const right = new Map(b.remainders.map((r) => [r.key, r]));
   const remainders = new Map([...left, ...right]);
@@ -241,7 +243,7 @@ function Results({
       <th scope="row">{name}</th>
       <td>{value(x, unit)}</td>
       <td>{value(y, unit)}</td>
-      <td data-effect={highlight ? effect(x, y) : undefined}>
+      <td data-effect={highlight && !conflict ? effect(x, y) : undefined}>
         {delta(x, y, unit)}
       </td>
     </tr>
@@ -270,6 +272,14 @@ function Results({
       }
     >
       <Changes input={input} />
+      {conflict && (
+        <div className="ww-alert" role="alert">
+          <strong>Check staff coverage.</strong>{" "}
+          {coverageConflict(a) && "Baseline · Coverage conflict. "}
+          {coverageConflict(b) && "Variant · Coverage conflict. "}
+          Resolve conflicts before treating any gain as available capacity.
+        </div>
+      )}
       <div
         className="wh-summary"
         role="group"
@@ -279,19 +289,23 @@ function Results({
       >
         <div>
           <span>QA released tape</span>
-          <strong data-effect={effect(a.area, b.area)}>
+          <strong data-effect={conflict ? undefined : effect(a.area, b.area)}>
             {delta(a.area, b.area, "m²")}
           </strong>
         </div>
         <div>
           <span>Tape handed over</span>
-          <strong data-effect={effect(a.handedOver, b.handedOver)}>
+          <strong
+            data-effect={
+              conflict ? undefined : effect(a.handedOver, b.handedOver)
+            }
+          >
             {delta(a.handedOver, b.handedOver, "m²")}
           </strong>
         </div>
         <div>
           <span>OTIF</span>
-          <strong data-effect={effect(a.otif, b.otif)}>
+          <strong data-effect={conflict ? undefined : effect(a.otif, b.otif)}>
             {delta(a.otif, b.otif, "%")}
           </strong>
         </div>
@@ -345,6 +359,32 @@ function Results({
         </div>
         <OutputTrend key={weeks} {...result} />
       </div>
+      <BreakComparison input={input} period={period} current={b} />
+      {(a.shifts || b.shifts) && (
+        <details open={conflict}>
+          <summary>Breaks and staff coverage</summary>
+          <p>
+            Baseline ·{" "}
+            {a.shifts ? breakLabels[a.shifts.mode] : "No scheduled breaks"} ·
+            Variant ·{" "}
+            {b.shifts ? breakLabels[b.shifts.mode] : "No scheduled breaks"}
+          </p>
+          <div className="ww-grid">
+            <table aria-label="Staff coverage">
+              {headers}
+              <tbody>
+                {staffMetrics.map(([name, unit, read]) =>
+                  row(name, read(a), read(b), unit),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Staff wait adds up delays across operations. Other staffing figures
+            require scheduled breaks.
+          </p>
+        </details>
+      )}
       <details>
         <summary>Paper changes and material remnants</summary>
         <p>
@@ -500,7 +540,7 @@ function MultiWeek({
     };
   }, [input, period]);
   if (message && "result" in message)
-    return <Results input={input} result={message.result} />;
+    return <Results input={input} result={message.result} period={period} />;
   return (
     <>
       <Changes input={input} />
@@ -518,7 +558,7 @@ function MultiWeek({
 
 function Week({ input }: { input: HorizonInput }) {
   const result = useMemo(() => compareHorizon(input, 1), [input]);
-  return <Results input={input} result={result} />;
+  return <Results input={input} result={result} period={week} />;
 }
 
 function Changes({ input }: { input: HorizonInput }) {
@@ -700,7 +740,7 @@ export function HorizonComparison({
         )}
       </div>
       {checked ? (
-        <Results input={input} result={checked} />
+        <Results input={input} result={checked} period={period} />
       ) : period.weeks > 1 ? (
         <MultiWeek input={input} period={period} />
       ) : (

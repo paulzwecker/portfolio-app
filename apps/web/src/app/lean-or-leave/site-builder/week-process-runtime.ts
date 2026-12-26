@@ -4,6 +4,7 @@ import type { ProcessBlock, ProcessResource } from "./process-v7";
 import { reachedHold } from "./process-ports";
 import { processResources } from "./process-v7-resources";
 import { createScheduledProcess, simulateProcess } from "./process-v7-runtime";
+import { shiftMinutes } from "./shift-policy";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot, WeekProcessRun } from "./week-model";
 import type { ProcessSchedule, ScheduledProcess } from "./week-process";
@@ -23,6 +24,9 @@ type Slot = {
   job: Job;
   count: number;
   crew: string[];
+  previous?: string[];
+  workedInShift?: boolean;
+  approaching?: boolean;
   station?: Asset;
   resource?: string;
 };
@@ -57,6 +61,7 @@ export class WeekProcesses {
     {
       job: Job;
       reason: string;
+      staff?: boolean;
       since: number;
       service?: "lab";
       deferredAt?: number;
@@ -202,10 +207,11 @@ export class WeekProcesses {
   private reserve(job: Job, block: ProcessBlock) {
     const previous = this.waiting.get(block);
     const since = previous?.since ?? this.cal.now;
-    const wait = (reason: string, service?: "lab") => {
+    const wait = (reason: string, service?: "lab", staff?: boolean) => {
       this.waiting.set(block, {
         job,
         reason,
+        staff,
         since,
         service,
         deferredAt: service ? undefined : this.cal.now,
@@ -245,7 +251,7 @@ export class WeekProcesses {
     }
     const reservation = this.pool.reserve(block);
     if ("wait" in reservation) {
-      wait(reservation.wait);
+      wait(reservation.wait, undefined, reservation.staff);
       return reservation;
     }
     this.waiting.delete(block);
@@ -257,7 +263,9 @@ export class WeekProcesses {
     return reservation;
   }
   private free(block: ProcessBlock, cancel: boolean) {
-    const { crew, station, resource } = this.slots.get(block)!;
+    const { crew, station, previous, resource } = this.slots.get(block)!;
+    if (!cancel && block.kind === "transport" && block.to && previous)
+      this.cal.shifts?.arrive(previous, block.to);
     if (station && resource) this.cal.processLock(station, resource, false);
     this.slots.delete(block);
     this.changed = true;
@@ -267,12 +275,29 @@ export class WeekProcesses {
   }
 
   dispatch() {
-    const { now, end } = this.cal;
-    const shift = Math.floor(now / 480);
+    if (!this.jobs.size) return;
+    const { now, end, shifts } = this.cal;
+    const shift = Math.floor(now / shiftMinutes);
     if (this.shift !== shift) {
       this.shift = shift;
       this.pool.changeShift(this.cal.processTeam());
-      for (const slot of this.slots.values()) slot.crew = [];
+      for (const slot of this.slots.values()) {
+        slot.crew = [];
+        // The new shift may take over even with in-shift relief disabled.
+        // Keep the last actual crew to charge the incoming handover.
+        slot.workedInShift = false;
+      }
+    } else if (shifts) {
+      // Only the person starting a break leaves. Other crew and incoming
+      // relief stay reserved for this exact task, even across a lab retry.
+      for (const slot of this.slots.values()) {
+        slot.crew = slot.crew.filter((id) => {
+          if (!shifts.onBreak(id, now)) return true;
+          this.pool.occupied.delete(id);
+          return false;
+        });
+      }
+      this.pool.changeShift(this.cal.processTeam(), true);
     }
     // A block that resumes after a shift handover keeps its machine and
     // its chosen time/crew row. Only the people on duty can take it over.
@@ -283,8 +308,16 @@ export class WeekProcesses {
           for (const id of s.crew) this.pool.occupied.delete(id);
           s.crew = [];
         }
-        if (!s.crew.length && s.count && !this.closed(b))
-          s.crew = this.pool.takeOver(b, s.count);
+        if (s.crew.length < s.count && !this.closed(b)) {
+          const replacements = this.pool.takeOver(
+            b,
+            s.count - s.crew.length,
+            shifts && !shifts.policy.relief && s.workedInShift
+              ? s.previous
+              : undefined,
+          );
+          if (replacements.length) s.crew = s.crew.concat(replacements);
+        }
       }
       this.next = Infinity;
       for (const job of this.jobs) {
@@ -315,6 +348,20 @@ export class WeekProcesses {
       // A pickup, completion or a newly considered lab request may have
       // freed capacity for another job at this same timestamp.
     } while (this.changed && this.jobs.size && now < end);
+    // Wait until all same-minute completions have released their slots.
+    // A task ending at a break boundary needs no new crew or handover.
+    if (shifts && now < end)
+      for (const [b, s] of this.slots) {
+        if (!s.count || s.crew.length < s.count || this.closed(b)) continue;
+        const station = b.kind === "transport" ? b.from : b.assetId;
+        s.approaching = !shifts.prepare(
+          s.crew,
+          station ?? "",
+          now,
+          s.job.lot.id,
+          s.previous,
+        );
+      }
   }
 
   workUntil(until: number) {
@@ -322,13 +369,15 @@ export class WeekProcesses {
     if (until <= now) return;
     const station = (b: ProcessBlock) =>
       b.assetId ?? b.from ?? b.owner ?? "Process";
-    for (const [b, { job, reason, service }] of this.waiting) {
+    for (const [b, { job, reason, service, staff }] of this.waiting) {
       this.cal.log(
         job.lot,
         station(b),
         reason === "Weekend shutdown" || reason === "Technical stop"
           ? "closed"
-          : "wait",
+          : this.cal.shifts && staff
+            ? "staff"
+            : "wait",
         b.name + " · " + reason,
         now,
         until,
@@ -342,13 +391,19 @@ export class WeekProcesses {
         },
       );
     }
-    for (const [b, { job, crew, count, resource, station: asset }] of this
-      .slots) {
+    for (const [b, slot] of this.slots) {
+      const { job, crew, count, resource, station: asset, approaching } = slot;
       const pause = this.closed(b)
         ? "closed"
-        : crew.length < count
+        : crew.length < count || approaching
           ? "staff"
           : undefined;
+      if (!pause && count && this.cal.shifts) {
+        if (job.engine.continues(b, until - job.start))
+          this.cal.shifts.busy(crew);
+        slot.previous = crew;
+        slot.workedInShift = true;
+      }
       const move = b.kind === "transport";
       const retry = job.visits.get(b.id)! - 1;
       this.cal.log(
@@ -362,12 +417,14 @@ export class WeekProcesses {
               ? " · Technical stop"
               : " · Weekend shutdown"
             : pause
-              ? " · Waiting for staff"
+              ? approaching && crew.length === count
+                ? " · Walking or handing over"
+                : " · Waiting for staff"
               : ""),
         now,
         until,
         {
-          crew: [...crew],
+          crew: pause && this.cal.shifts ? [] : [...crew],
           resource,
           blockId: b.id,
           processStage: job.run.stage,

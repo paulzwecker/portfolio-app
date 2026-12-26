@@ -1,5 +1,7 @@
+import { validAttendance } from "./model";
 import { validLinks, limit as componentLimit } from "./shared-process";
 import { isProcessGraph } from "./process-v7";
+import { validShiftPolicy } from "./shift-policy";
 import { validSupport } from "./support";
 import { validProvenance } from "./intake-provenance";
 import { validFlow } from "./flows";
@@ -147,7 +149,11 @@ function checkProduct(
     check(
       Array.isArray(s.phases) &&
         s.phases.every(
-          (p) => label(p?.name) && Number.isFinite(p.minutes) && p.minutes > 0,
+          (p) =>
+            label(p?.name) &&
+            Number.isFinite(p.minutes) &&
+            p.minutes > 0 &&
+            validAttendance(p.attendance),
         ),
       "Phases",
     );
@@ -209,6 +215,10 @@ function validate(site: Site) {
     site.support === undefined ||
       (site.recipeVersion === 6 && validSupport(site.support)),
     "Support processes",
+  );
+  check(
+    site.shiftPolicy === undefined || validShiftPolicy(site.shiftPolicy),
+    "Shift breaks and relief",
   );
   const assets = index(site.assets, "Objects");
   for (const asset of assets.values()) checkAsset(asset, site);

@@ -1,4 +1,5 @@
 import { isMachine, type Asset, type Site } from "./model";
+import { validBreakMode, validShiftPolicy } from "./shift-policy";
 import { WEEK, type WeekOptions } from "./week-model";
 import { travelKey, travelLegs } from "./week-travel";
 
@@ -19,6 +20,7 @@ export function slitterDelay(options?: WeekOptions) {
 }
 
 export const flowKeys = [
+  "breakMode",
   "travelTimes",
   "followMachine",
   "stagingBufferMinutes",
@@ -86,6 +88,7 @@ function validTravelTimes(value: unknown): value is WeekOptions["travelTimes"] {
 // A draft may reference a removed machine while the user repairs the plan.
 export function validFlowSettings(o: Record<string, unknown>) {
   return (
+    (o.breakMode === undefined || validBreakMode(o.breakMode)) &&
     validTravelTimes(o.travelTimes) &&
     (o.followMachine === undefined || typeof o.followMachine === "boolean") &&
     (o.stagingBufferMinutes === undefined ||
@@ -128,6 +131,11 @@ export function flowSettingsIssue(
   site: Site,
   options: Record<string, unknown>,
 ) {
+  if (
+    (site.shiftPolicy !== undefined && !validShiftPolicy(site.shiftPolicy)) ||
+    (options.breakMode !== undefined && !validBreakMode(options.breakMode))
+  )
+    return "Check the break windows in People and the break strategy in Flow settings.";
   if (!validFlowSettings(options))
     return "Check the flow settings for transport, stops and collection.";
   if (Array.isArray(options.travelTimes) && options.travelTimes.length) {

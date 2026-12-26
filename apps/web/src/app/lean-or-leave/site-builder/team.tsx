@@ -30,6 +30,8 @@ import {
 } from "./model";
 import { cycleQualification, qualification, staffing } from "./staffing";
 import "./plant-table.css";
+import { ShiftSettings } from "./shift-settings";
+import type { BreakMode } from "./shift-policy";
 import "./team.css";
 
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
@@ -271,11 +273,15 @@ function Profile({
 }
 
 export function Team({
+  planCopy = false,
+  planMode,
   coded = false,
   machineId,
   site,
   onChange,
 }: {
+  planCopy?: boolean;
+  planMode?: BreakMode;
   coded?: boolean;
   machineId?: string;
   site: Site;
@@ -372,6 +378,7 @@ export function Team({
           <UserPlus size={17} /> <span>Add person</span>
         </button>
       </div>
+      <ShiftSettings {...{ site, onChange, planCopy, planMode, shift }} />
       <div className="sbt-shifts" role="group" aria-label="Select shift">
         {coverage.map(({ shift: label, required, filled, people }) => {
           const Icon = shiftIcons[label];
@@ -424,8 +431,9 @@ export function Team({
           )}
           {reserve.length > 0 && <span> · {reserve.length} in reserve</span>}
           <p>
-            Assign one machine per person. Qualified people fill open roles
-            automatically. Extra assignments stay in reserve for that machine.
+            Coverage is before breaks. Assign one machine per person. Qualified
+            people fill open roles automatically. Extra assignments stay in
+            reserve for that machine.
           </p>
         </div>
       </div>

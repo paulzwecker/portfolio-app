@@ -7,6 +7,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Field, Group } from "./fields";
+import { BreakStrategy } from "./shift-settings";
 import { ColdChainSettings } from "./cold-chain-settings";
 import { isMachine, type Site } from "./model";
 import { WEEK, type WeekOptions } from "./week-model";
@@ -80,6 +81,9 @@ export function WeekSettings({ options: o, onChange, site, onCompare }: Props) {
           When 24/7 operation is off, this area pauses from Saturday at 22:00 to
           Sunday at 22:00. Mixers remain scheduled.
         </p>
+      </div>
+      <div className="wsetting-breaks">
+        <BreakStrategy site={site} options={o} onChange={onChange} />
       </div>
       <Group label="Buffers, stops and pickup" icon={Snowflake}>
         <BufferSettings options={o} onChange={onChange} />
@@ -283,6 +287,10 @@ export function FlowSettings(
           <StopSettings {...props} />
           <strong>Cold chain and transport</strong>
           <ColdChainSettings {...props} />
+        </div>
+        <div className="wsetting-section">
+          <strong>People on shift</strong>
+          <BreakStrategy {...props} />
         </div>
       </Group>
     </div>

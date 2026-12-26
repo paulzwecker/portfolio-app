@@ -4,7 +4,8 @@ import { acceptsMaterial } from "./places";
 import type { ProcessGraph, ProcessBlock, ProcessOptions } from "./process-v7";
 
 type Reservation =
-  { crew: string[]; minutes: number } | { wait: string; blockers?: string[] };
+  | { crew: string[]; minutes: number }
+  | { wait: string; blockers?: string[]; staff?: true };
 type Stock = {
   initial: number;
   loads: (string | undefined)[];
@@ -146,6 +147,7 @@ export function processResources(
       }
       const [first] = blockers;
       return {
+        staff: true,
         blockers: [...blockers].map((owner) => owner.id),
         wait:
           (cap
@@ -206,13 +208,21 @@ export function processResources(
     if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
   }
   // A shift change replaces the team, never the material or station locks.
-  function changeShift(team: Person[]) {
-    occupied.clear();
+  function changeShift(team: Person[], retainCrew = false) {
+    if (!retainCrew) occupied.clear();
     workers = [...team].sort((a, b) => a.skills.length - b.skills.length);
+    // A worker walking to a reserved task is absent from the new roster
+    // but remains in occupied. Do not deduct their slot a second time.
     limit = workers.length;
+    if (retainCrew && occupied.size) {
+      const roster = new Set(team.map((p) => p.id));
+      for (const id of occupied.keys()) if (!roster.has(id)) limit++;
+    }
   }
-  function takeOver(block: ProcessBlock, count: number) {
-    const crew = available(block).slice(0, count);
+  function takeOver(block: ProcessBlock, count: number, original?: string[]) {
+    const crew = available(block)
+      .filter((id) => !original || original.includes(id))
+      .slice(0, count);
     if (crew.length !== count) return [];
     for (const id of crew) occupied.set(id, block);
     return crew;

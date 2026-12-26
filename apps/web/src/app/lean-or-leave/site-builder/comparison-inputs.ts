@@ -1,3 +1,8 @@
+import {
+  effectiveShiftPolicy,
+  breakLabels,
+  type BreakWindow,
+} from "./shift-policy";
 import { travelKey } from "./week-travel";
 import type { GapRule } from "./planning-rules";
 import type { WeekStudy } from "./week-study";
@@ -38,6 +43,7 @@ export function shiftPresets(site: Site, active?: WeekOptions) {
 }
 
 const labels: Record<keyof WeekOptions, string> = {
+  breakMode: "Break strategy",
   travelTimes: "Travel time (min)",
   followMachine: "Follow machine availability",
   stagingBufferMinutes: "Staging buffer (min)",
@@ -241,14 +247,44 @@ function compareTravel(rows: InputChange[], a: WeekStudy, b: WeekStudy) {
   }
 }
 
+// Compare effective rules. An explicit trial that matches the plant is neutral.
+function compareShifts(rows: InputChange[], a: WeekStudy, b: WeekStudy) {
+  const x = effectiveShiftPolicy(a.site, a.options);
+  const y = effectiveShiftPolicy(b.site, b.options);
+  collect(
+    rows,
+    labels.breakMode,
+    x ? breakLabels[x.mode] : "Off",
+    y ? breakLabels[y.mode] : "Off",
+  );
+  if (!x || !y) return;
+  const window = (w: BreakWindow) =>
+    w.duration + " min · start +" + w.earliest + "–" + w.latest + " min";
+  collect(rows, "Regular break", window(x.regular), window(y.regular));
+  collect(rows, "Flexible break", window(x.flexible), window(y.flexible));
+  collect(rows, "Walk between stations (min)", x.walkMinutes, y.walkMinutes);
+  collect(rows, "Qualified relief", x.relief, y.relief);
+  collect(rows, "Handover (min)", x.handoverMinutes, y.handoverMinutes);
+  collect(
+    rows,
+    "Interrupt setup and cleaning",
+    x.interruptSetup,
+    y.interruptSetup,
+  );
+  collect(rows, "Autonomous mixing", x.autonomousMixing, y.autonomousMixing);
+  if (x.mode === "random" && y.mode === "random")
+    collect(rows, "Break seed", x.seed, y.seed);
+}
+
 // Only show starts and checks the engine actually applies. Reordering the
 // booking list during a move must not make every other operation look edited.
 export function comparisonChanges(input: HorizonInput) {
   const { baseline: a, variant: b } = input;
   const rows: InputChange[] = [];
   compareTravel(rows, a, b);
+  compareShifts(rows, a, b);
   for (const key of Object.keys(labels) as (keyof WeekOptions)[]) {
-    if (key === "travelTimes") continue;
+    if (key === "travelTimes" || key === "breakMode") continue;
     // Switching to 24/7 removes the shutdown, but keeps the saved pickup
     // policy. Count the shift change once, never a fictitious policy edit.
     if (key === "protectColdPickup" && !!a.options[key] === !!b.options[key])

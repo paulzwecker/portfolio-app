@@ -1206,6 +1206,8 @@ function Editor({
           {opened.people && (
             <Activity key={epoch} mode={tab === 2 ? "visible" : "hidden"}>
               <Team
+                planCopy={!!activePlan?.snapshot}
+                planMode={(activePlan?.options ?? study?.options)?.breakMode}
                 machineId={machineId}
                 coded={!!project || !!twin}
                 site={site}

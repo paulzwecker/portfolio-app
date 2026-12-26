@@ -77,6 +77,7 @@ export function summarizeHorizon(
     worked <= scheduled &&
     cut <= worked + 1e-6 &&
     Number.isFinite(cut);
+  const shifts = run.shifts;
   const support = run.support;
   const names = new Map(site.materials?.map((m) => [m.id, m.name]));
   return {
@@ -91,6 +92,20 @@ export function summarizeHorizon(
     orders: run.totalOrders,
     otif: ratio(run.onTime, run.totalOrders),
     setupHours: run.setup / 60,
+    staffWaitMinutes: run.events.reduce(
+      (sum, e) => (e.kind === "staff" ? sum + e.end - e.start : sum),
+      0,
+    ),
+    shifts: shifts && {
+      mode: shifts.mode,
+      taken: shifts.taken,
+      required: shifts.required,
+      breakMinutes: shifts.breakMinutes,
+      walkMinutes: shifts.walkMinutes,
+      handoverMinutes: shifts.handoverMinutes,
+      reliefs: shifts.reliefs,
+      conflicts: shifts.conflicts,
+    },
     paperChanges: run.paperChanges,
     remainders: (run.remainders ?? []).map((r) => ({
       ...r,
@@ -158,14 +173,8 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
 
 // Draw demand once from the starting qualifications, order book and seed.
 // Repeated weeks use the same edited bookings as week 1, unlike new backlog jobs.
-export function compareHorizon(
-  input: HorizonInput,
-  period: 1 | 52 | PlanningHorizon,
-  comparing?: () => void,
-) {
+export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
   const { baseline, variant } = input;
-  const horizon =
-    typeof period === "number" ? { weeks: period, backlog: true } : period;
   const { weeks } = horizon;
   if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52)
     throw Error("Choose a period between one and 52 weeks.");
@@ -174,8 +183,6 @@ export function compareHorizon(
   const plans = backlog ? releaseBacklog(baseline.site, demand) : demand;
   if (plans.length !== weeks)
     throw Error("The order backlog does not cover this period.");
-  const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
-  const a = summarizeHorizon(baseline, baselineRun, weeks);
   const { orders, invalidBookings } = comparisonOrders(input);
   const identical =
     !invalidBookings.length &&
@@ -187,8 +194,7 @@ export function compareHorizon(
     baseline.plan.campaign === variant.plan.campaign &&
     JSON.stringify(baseline.plan.campaigns) ===
       JSON.stringify(variant.plan.campaigns);
-  if (identical) return { a, b: a, weeks };
-  comparing?.();
+  if (identical) return { plans, adjusted: plans, invalidBookings };
   const first = {
     ...baseline.plan,
     orders,
@@ -204,6 +210,23 @@ export function compareHorizon(
         : { ...plan, campaign: first.campaign, campaigns: first.campaigns },
   );
   const adjusted = backlog ? releaseBacklog(variant.site, proposed) : proposed;
+  return { plans, adjusted, invalidBookings };
+}
+
+export function compareHorizon(
+  input: HorizonInput,
+  period: 1 | 52 | PlanningHorizon,
+  comparing?: () => void,
+) {
+  const { baseline, variant } = input;
+  const horizon =
+    typeof period === "number" ? { weeks: period, backlog: true } : period;
+  const { weeks } = horizon;
+  const { plans, adjusted, invalidBookings } = projectHorizon(input, horizon);
+  const baselineRun = simulatePeriod(baseline.site, plans, baseline.options);
+  const a = summarizeHorizon(baseline, baselineRun, weeks);
+  if (adjusted === plans) return { a, b: a, weeks };
+  comparing?.();
   const variantRun = simulatePeriod(variant.site, adjusted, variant.options);
   const b = summarizeHorizon(variant, variantRun, weeks);
   if (invalidBookings.length)

@@ -1,3 +1,9 @@
+import {
+  ShiftCalendar,
+  type ShiftAssignment as Assignment,
+} from "./shift-calendar";
+import { effectiveShiftPolicy, type ShiftPolicy } from "./shift-policy";
+import type { PhaseAttendance } from "./model";
 import { WeekLogistics, type Load, type Transport } from "./week-logistics";
 import { defaultDefectMinutes } from "./flow-settings";
 import type { WeekProcesses } from "./week-process-runtime";
@@ -47,14 +53,20 @@ type Task = {
 };
 const runnable = ({ lot, itemId }: Pick<Task, "lot" | "itemId">) =>
   lot.status === "open" && !stopped(lot, itemId);
-type Active = Task & {
-  work: { left: number; stopIndex?: number }[];
-  setup: number;
-  transition: string;
-  started: boolean;
-  processing: boolean;
-};
-type Sampling = {
+type Active = Task &
+  Assignment & {
+    work: {
+      left: number;
+      stopIndex?: number;
+      phase?: string;
+      attendance?: PhaseAttendance;
+    }[];
+    setup: number;
+    transition: string;
+    started: boolean;
+    processing: boolean;
+  };
+type Sampling = Assignment & {
   lot: WeekLot;
   asset: Asset;
   people: number;
@@ -101,6 +113,59 @@ function workSegments(task: Task, options: WeekOptions): Active["work"] {
   return segments;
 }
 
+// Keep the total and the original defect-cut boundaries. Splitting at
+// rounded cumulative phase ends avoids adding rounding minutes per phase.
+function staffedSegments(
+  task: Task,
+  options: WeekOptions,
+  policy: ShiftPolicy,
+) {
+  const work = workSegments(task, options);
+  const phases = task.recipe.phases;
+  const total = phases.reduce((v, p) => v + p.minutes, 0);
+  if (!total) return work;
+  const duration = work.reduce((v, p) => v + (p.stopIndex ? 0 : p.left), 0);
+  let elapsed = 0;
+  let index = 0;
+  let nominal = phases[0].minutes;
+  const segments: Active["work"] = [];
+  for (const part of work) {
+    if (part.stopIndex) {
+      segments.push(part);
+      continue;
+    }
+    let left = part.left;
+    while (left > 0) {
+      const phase = phases[index];
+      const end =
+        index === phases.length - 1
+          ? duration
+          : Math.round((duration * nominal) / total);
+      const n = Math.min(left, end - elapsed);
+      const automatic =
+        policy.autonomousMixing &&
+        task.machine.kind === "mixer" &&
+        isProductionPhase(phase);
+      const cleaning = /^(cleaning|reinigen|reinigung)$/i.test(
+        phase.name.trim(),
+      );
+      const attendance =
+        phase.attendance ??
+        (automatic
+          ? "automatic"
+          : cleaning && !policy.interruptSetup
+            ? "continuous"
+            : "manual");
+      if (n > 0) segments.push({ left: n, phase: phase.name, attendance });
+      left -= n;
+      elapsed += n;
+      if (elapsed >= end && index < phases.length - 1)
+        nominal += phases[++index].minutes;
+    }
+  }
+  return segments;
+}
+
 export type QueuedService = {
   lot: WeekLot;
   lab?: string;
@@ -114,12 +179,37 @@ export type QueuedService = {
 export class WeekCalendar {
   now = 0;
   processes?: WeekProcesses;
+  readonly shifts?: ShiftCalendar;
+  private ticked = -1;
+  private protectedCrew() {
+    const ids = new Set<string>();
+    for (const job of this.active.values()) {
+      if (
+        job.held ||
+        (!this.shifts?.policy.relief &&
+          !job.reason &&
+          !this.technicalStop(job.machine.id) &&
+          (job.setup || job.work[0].attendance !== "automatic"))
+      )
+        for (const id of job.crew ?? []) ids.add(id);
+      for (const id of job.waiting ?? []) ids.add(id);
+    }
+    for (const job of this.samples)
+      for (const id of job.waiting ?? []) ids.add(id);
+    return ids;
+  }
 
   processTeam() {
     const shift = shiftAt(this.now);
+    const reserved = this.shifts && this.protectedCrew();
     return this.support
       .workersForShift(this.workers, this.now)
-      .filter((p) => p.shift === shift);
+      .filter(
+        (p) =>
+          p.shift === shift &&
+          !reserved?.has(p.id) &&
+          (!this.shifts || this.shifts.available(p.id, this.now)),
+      );
   }
 
   // Modelled work and recipe work reserve the very same lab and machine.
@@ -266,6 +356,11 @@ export class WeekCalendar {
         used.add(id);
         this.workers.push({ id, name, skills, shift });
       }
+    }
+    const policy = effectiveShiftPolicy(site, options);
+    if (policy) {
+      this.shifts = new ShiftCalendar(policy, this.workers, this.end);
+      this.result.shifts = this.shifts.report;
     }
     this.support.start(this, this.workers);
     const { outageAsset, outageStart = 0, outageMinutes } = options;
@@ -560,7 +655,9 @@ export class WeekCalendar {
       );
       this.active.set(id, {
         ...task,
-        work: workSegments(task, this.options),
+        work: this.shifts
+          ? staffedSegments(task, this.options, this.shifts.policy)
+          : workSegments(task, this.options),
         setup: 0,
         started: false,
         processing: false,
@@ -568,7 +665,95 @@ export class WeekCalendar {
       });
     }
   }
+  private shiftAssignments(calendar: ShiftCalendar, shift: Shift) {
+    const paused = new Map<string, "staff" | "closed" | "outage">();
+    const assigned = new Map<string, Site["people"]>();
+    const sampling = new Map<Sampling, string[]>();
+    const workers = this.support
+      .workersForShift(this.workers, this.now)
+      .filter((p) => p.shift === shift && !this.processes?.occupied.has(p.id));
+    const taken = new Set<string>();
+    const weekend = !this.options.production24 && this.weekend(this.now);
+    const reserve = (
+      job: Assignment,
+      station: Asset,
+      count: number,
+      lotId: string,
+      continuous = 0,
+    ) => {
+      const stop =
+        station.id === this.options.outageAsset && this.options.outageMinutes
+          ? (this.options.outageStart ?? 0)
+          : 0;
+      const crew = calendar.assign(
+        job,
+        workers.filter((p) => !taken.has(p.id)),
+        station,
+        count,
+        this.now,
+        lotId,
+        continuous,
+        continuous && stop > this.now ? stop : Infinity,
+      );
+      if (crew) for (const p of crew) taken.add(p.id);
+      else for (const id of job.waiting ?? []) taken.add(id);
+      return crew;
+    };
+    const station = (id: string, t: Active) => {
+      if (this.technicalStop(id)) {
+        paused.set(id, "outage");
+        return;
+      }
+      if (weekend && t.machine.kind !== "mixer") {
+        paused.set(id, "closed");
+        return;
+      }
+      const setup = t.started
+        ? t.setup
+        : changeTime(t, this.previous.get(id), this.now, this.rolls).setup;
+      const phase = t.work[0];
+      if (!setup && phase.attendance === "automatic") {
+        t.crew = undefined;
+        t.workedAt = undefined;
+        t.held = false;
+        t.waiting = undefined;
+        assigned.set(id, []);
+        return;
+      }
+      const continuous = setup
+        ? !calendar.policy.interruptSetup
+          ? setup
+          : 0
+        : phase.attendance === "continuous"
+          ? phase.left
+          : 0;
+      const crew = reserve(t, t.machine, t.machine.crew, t.lot.id, continuous);
+      if (crew) assigned.set(id, crew);
+      else paused.set(id, "staff");
+    };
+    // Ongoing non-interruptible work and journeys keep their reservations.
+    for (const [id, t] of this.active) if (t.held || t.waiting) station(id, t);
+    const sample = (job: Sampling) => {
+      if (weekend && job.asset.kind !== "mixer") return;
+      const crew = reserve(job, job.asset, job.people, job.lot.id);
+      if (crew)
+        sampling.set(
+          job,
+          crew.map((p) => p.id),
+        );
+    };
+    for (const job of this.samples) if (job.waiting) sample(job);
+    for (const [id, t] of this.active)
+      if (t.crew && !t.reason && !assigned.has(id) && !paused.has(id))
+        station(id, t);
+    for (const job of this.samples)
+      if (!job.waiting && !sampling.has(job)) sample(job);
+    for (const [id, t] of this.active)
+      if (!assigned.has(id) && !paused.has(id)) station(id, t);
+    return { paused, assigned, sampling };
+  }
   private assignments(shift: Shift) {
+    if (this.shifts) return this.shiftAssignments(this.shifts, shift);
     const key = JSON.stringify([
       Math.floor(this.now / 480),
       ...this.active.keys(),
@@ -640,6 +825,7 @@ export class WeekCalendar {
     let until = Math.min(
       this.end,
       shiftEnd(this.now),
+      this.shifts?.next ?? Infinity,
       this.processes?.next ?? Infinity,
     );
     for (const e of this.timers) until = Math.min(until, e.at);
@@ -685,6 +871,13 @@ export class WeekCalendar {
     for (const e of this.timers) until = Math.min(until, e.at);
     for (const job of sampling.keys())
       until = Math.min(until, this.now + job.left);
+    // A begin callback can schedule an immediate release. Retain the team
+    // through that dispatch so a just-completed walk actually leads to work.
+    if (until === this.now && this.shifts) {
+      for (const [id, team] of assigned)
+        if (team.length) this.active.get(id)!.waiting = team.map((p) => p.id);
+      for (const [job, team] of sampling) job.waiting = team;
+    }
     for (const job of this.samples) {
       const crew = sampling.get(job);
       const closed =
@@ -699,7 +892,7 @@ export class WeekCalendar {
           ? "Prepare sample"
           : closed
             ? "Sample · Weekend shutdown"
-            : "Sample · Missing qualification",
+            : "Sample · " + (job.reason ?? "Missing qualification"),
         this.now,
         until,
         { crew: crew ?? [], itemId: job.itemId },
@@ -714,7 +907,7 @@ export class WeekCalendar {
           id,
           reason === "outage" ? "closed" : reason,
           reason === "staff"
-            ? "Missing qualification · " + shiftName[shift]
+            ? (t.reason ?? "Missing qualification") + " · " + shiftName[shift]
             : reason === "outage"
               ? "Technical stop"
               : "Weekend shutdown",
@@ -730,7 +923,16 @@ export class WeekCalendar {
         t.lot,
         id,
         change ? "setup" : "work",
-        change ? t.transition : stopIndex ? "Defect cut " + stopIndex : t.label,
+        change
+          ? t.transition
+          : stopIndex
+            ? "Defect cut " + stopIndex
+            : t.work[0].phase
+              ? t.label +
+                " · " +
+                t.work[0].phase +
+                (t.work[0].attendance === "automatic" ? " · Automatic" : "")
+              : t.label,
         this.now,
         until,
         {
@@ -741,10 +943,14 @@ export class WeekCalendar {
       );
       if (change) {
         t.setup -= until - this.now;
+        if (!t.setup) t.held = false;
         this.result.setup += until - this.now;
       } else {
         t.work[0].left -= until - this.now;
-        if (!t.work[0].left) t.work.shift();
+        if (!t.work[0].left) {
+          t.work.shift();
+          t.held = false;
+        }
       }
     }
     this.processes?.workUntil(until);
@@ -765,6 +971,28 @@ export class WeekCalendar {
         this.samples = this.samples.filter((j) => j.left > 0);
         this.lastStaff = undefined;
         for (const j of finished) if (j.lot.status === "open") j.done();
+      }
+      if (this.shifts && this.now < this.end && this.ticked !== this.now) {
+        this.ticked = this.now;
+        const continuing = new Set<string>();
+        const weekend = !this.options.production24 && this.weekend(this.now);
+        for (const [id, t] of this.active)
+          if (
+            runnable(t) &&
+            (!weekend || t.machine.kind === "mixer") &&
+            (!t.reason || t.waiting) &&
+            !this.technicalStop(id) &&
+            (t.setup || t.work[0].attendance !== "automatic")
+          )
+            for (const p of t.waiting ?? t.crew ?? []) continuing.add(p);
+        for (const sample of this.samples)
+          if (
+            (!weekend || sample.asset.kind === "mixer") &&
+            (!sample.reason || sample.waiting)
+          )
+            for (const p of sample.waiting ?? sample.crew ?? [])
+              continuing.add(p);
+        this.shifts.tick(this.now, continuing);
       }
       // Finishes and releases precede expiry and new processing at a tie.
       for (;;) {
@@ -806,6 +1034,7 @@ export class WeekCalendar {
       this.dispatch();
       this.advance();
     }
+    this.shifts?.finish();
     for (const [id, q] of this.queued)
       for (const t of q)
         this.log(

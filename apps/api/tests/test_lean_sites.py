@@ -344,6 +344,39 @@ def test_twin_requires_owner_or_unambiguous_public_proxy(unavailable: TestClient
         )
 
 
+def test_shift_policy_and_attendance_are_projected_without_private_data() -> None:
+    policy = {
+        "enabled": True,
+        "mode": "adaptive",
+        "walkMinutes": 3,
+        "handoverMinutes": 5,
+        "seed": 1,
+        "relief": True,
+        "interruptSetup": True,
+        "autonomousMixing": True,
+        "regular": {"earliest": 180, "latest": 270, "duration": 30, "notes": "private"},
+        "flexible": {"earliest": 315, "latest": 420, "duration": 15},
+        "notes": "private",
+    }
+    phase = {"name": "Dispense", "minutes": 10, "attendance": "continuous", "notes": "private"}
+    site = {**SITE, "shiftPolicy": policy, "assets": [{"recipes": [{"phases": [phase]}]}]}
+    study = {"plan": {"orders": []}, "options": {"breakMode": "random"}}
+    published = public_twin({"site": site, "study": study})
+    assert "private" not in str(published)
+    assert published["site"]["shiftPolicy"]["regular"]["duration"] == 30
+    assert published["site"]["assets"][0]["recipes"][0]["phases"][0]["attendance"] == "continuous"
+    assert published["study"]["options"]["breakMode"] == "random"
+    assert public_twin(published) == published
+    for invalid in [
+        {"mode": "other"},
+        {"seed": True},
+        {"walkMinutes": -1},
+        {"flexible": {"earliest": 270, "latest": 420, "duration": 15}},
+    ]:
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "shiftPolicy": {**policy, **invalid}}})
+
+
 def test_twin_projection_is_recursive_and_preserves_simulation_inputs() -> None:
     private = {"provenance": {"source": "Secret"}, "notes": "Secret", "futureField": "Secret"}
     endpoint = {"role": "Secret"}

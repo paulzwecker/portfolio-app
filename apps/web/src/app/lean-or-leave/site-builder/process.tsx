@@ -384,6 +384,44 @@ export function Phases({
     <>
       <p className="sbp-note">Sequence per lot · Total time {duration(step)}</p>
       {phases.length > 0 && (
+        <details className="sbp-attendance">
+          <summary>Staffing by phase</summary>
+          <p>
+            Applies when a break strategy is active. Manual work can pause.
+            Continuous work needs the full crew for the entire phase. Automatic
+            work runs without an operator. Setup and defect cuts still require
+            staff.
+          </p>
+          {phases.map((p, i) => (
+            <label key={i}>
+              {p.name}
+              <select
+                aria-label={"Staffing for " + p.name + " · " + (i + 1)}
+                value={p.attendance ?? ""}
+                onChange={(e) => {
+                  const attendance = e.target.value as typeof p.attendance;
+                  const next = { ...p };
+                  if (attendance) next.attendance = attendance;
+                  else delete next.attendance;
+                  update({ ...step, phases: change(phases, i, next) });
+                }}
+              >
+                <option value="">
+                  {step.kind === "mixer" && isProductionPhase(p)
+                    ? "Mixer policy"
+                    : /^(cleaning|reinigen|reinigung)$/i.test(p.name.trim())
+                      ? "Cleaning policy"
+                      : "Default · Manual"}
+                </option>
+                <option value="manual">Manual · Can pause</option>
+                <option value="continuous">Continuous · Full crew</option>
+                <option value="automatic">Automatic</option>
+              </select>
+            </label>
+          ))}
+        </details>
+      )}
+      {phases.length > 0 && (
         <div className="sbp-row sbp-phase sbp-label">
           <span>Phase</span>
           <span>Minutes</span>

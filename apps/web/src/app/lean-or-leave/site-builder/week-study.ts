@@ -1,3 +1,4 @@
+import { effectiveShiftPolicy } from "./shift-policy";
 import { validPlanningRules } from "./planning-rules";
 import type { Period } from "./planning-session";
 import { isMachine, type Site } from "./model";
@@ -29,10 +30,10 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 5;
+export const STUDY_ENGINE = 6;
 const format = {
   kind: "lean-or-leave-week",
-  schema: 5,
+  schema: 6,
   engine: STUDY_ENGINE,
 } as const;
 
@@ -50,7 +51,21 @@ export const measures = {
   open: "Open lots",
   blocked: "Blocked lots",
 } as const;
-export type StudyMetrics = Record<keyof typeof measures, number>;
+// Only enabled runs carry these measures. An older or inactive run has no
+// measured break minutes, which is not equivalent to observing zero minutes.
+export const shiftMeasures = {
+  required: "Breaks required",
+  taken: "Breaks taken",
+  breakMinutes: "Breaks · person min",
+  walkMinutes: "Walking · person min",
+  handoverMinutes: "Handover · person min",
+  reliefs: "Reliefs",
+  conflicts: "Staffing conflicts",
+  staffWaitMinutes: "Waiting for staff · min",
+  setupHours: "CO/C · h",
+} as const;
+export type StudyMetrics = Record<keyof typeof measures, number> &
+  Partial<Record<keyof typeof shiftMeasures, number>>;
 export type StudyOutcome = { variant: StudyMetrics; baseline?: StudyMetrics };
 export type StudyArchive = {
   study: WeekStudy;
@@ -59,16 +74,29 @@ export type StudyArchive = {
   recorded?: StudyOutcome & { savedAt: string };
 };
 
-function validMetrics(v: unknown): v is StudyMetrics {
+function validMetrics(v: unknown, study: WeekStudy): v is StudyMetrics {
+  const withShifts = !!effectiveShiftPolicy(study.site, study.options);
+  const fields = withShifts ? { ...measures, ...shiftMeasures } : measures;
   return (
-    shape(v, Object.keys(measures)) &&
+    shape(v, Object.keys(fields)) &&
+    (!withShifts || Number(v.taken) <= Number(v.required)) &&
     Object.entries(v).every(
       ([key, n]) =>
         typeof n === "number" &&
         Number.isFinite(n) &&
         n >= 0 &&
         n <= Number.MAX_SAFE_INTEGER &&
-        (["area", "handedOver", "excludedArea", "sale"].includes(key) ||
+        ([
+          "area",
+          "handedOver",
+          "excludedArea",
+          "sale",
+          "setupHours",
+          "staffWaitMinutes",
+          "breakMinutes",
+          "walkMinutes",
+          "handoverMinutes",
+        ].includes(key) ||
           Number.isInteger(n)),
     ) &&
     Number(v.deliveries) <= Number(v.orders)
@@ -77,18 +105,18 @@ function validMetrics(v: unknown): v is StudyMetrics {
 
 function validRecord(
   v: unknown,
-  compare: boolean,
+  { study, comparison }: StudyArchive,
 ): v is NonNullable<StudyArchive["recorded"]> {
   return (
     shape(
       v,
-      compare ? ["savedAt", "variant", "baseline"] : ["savedAt", "variant"],
+      comparison ? ["savedAt", "variant", "baseline"] : ["savedAt", "variant"],
     ) &&
     typeof v.savedAt === "string" &&
     Number.isFinite(Date.parse(v.savedAt)) &&
     new Date(v.savedAt).toISOString() === v.savedAt &&
-    validMetrics(v.variant) &&
-    (!compare || validMetrics(v.baseline))
+    validMetrics(v.variant, study) &&
+    (!comparison || validMetrics(v.baseline, comparison.baseline))
   );
 }
 
@@ -396,11 +424,12 @@ export function readStudy(text: string): StudyArchive {
         data.engine === 4 &&
         !("recorded" in data) &&
         !("comparison" in data)) ||
-      (data.schema === format.schema && integer(data.engine, 5, STUDY_ENGINE))
+      (data.schema === 5 && data.engine === 5) ||
+      (data.schema === format.schema && integer(data.engine, 6, STUDY_ENGINE))
     )
   )
     throw new Error("Choose a supported Factory Twin production week file.");
-  const study = readInputs(data);
+  const study = readInputs(data, data.engine);
   const archive: StudyArchive = { study, engine: data.engine };
   const comparison = data.comparison;
   if (comparison !== undefined) {
@@ -419,11 +448,11 @@ export function readStudy(text: string): StudyArchive {
       throw new Error("Invalid comparison in the production week file.");
     archive.comparison = {
       mode: comparison.mode,
-      baseline: readInputs(comparison.baseline),
+      baseline: readInputs(comparison.baseline, data.engine),
     };
   }
   if (data.recorded !== undefined) {
-    if (!study.period || !validRecord(data.recorded, !!comparison))
+    if (!study.period || !validRecord(data.recorded, archive))
       throw new Error("Invalid saved summary in the production week file.");
     archive.recorded = data.recorded;
   }
@@ -435,7 +464,7 @@ export function parseStudy(text: string): WeekStudy {
   return readStudy(text).study;
 }
 
-function readInputs(data: Record<string, unknown>): WeekStudy {
+function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   if (data.period !== undefined && !validPeriod(data.period))
     throw new Error("Invalid period in the production week file.");
   if (!validOptions(data.options))
@@ -446,6 +475,18 @@ function readInputs(data: Record<string, unknown>): WeekStudy {
   } catch {
     throw new Error("The plant model in this production week file is invalid.");
   }
+  if (
+    engine < 6 &&
+    (site.shiftPolicy ||
+      data.options.breakMode ||
+      site.assets.some((a) =>
+        a.recipes?.some((r) => r.phases.some((p) => p.attendance)),
+      ) ||
+      site.products.some((p) =>
+        p.steps.some((s) => s.phases.some((phase) => phase.attendance)),
+      ))
+  )
+    throw new Error("Shift rules require a newer production week file.");
   const { fasterAsset } = data.options;
   if (
     fasterAsset !== undefined &&

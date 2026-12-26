@@ -35,13 +35,18 @@ test("qualified machines own separate recipes and crew-specific resin transition
   const ingredient = page.getByLabel("Quantity Base resin A");
   await ingredient.fill("399.5");
   await ingredient.press("Enter");
+  await page.getByText("Staffing by phase", { exact: true }).click();
+  const staffing = page.getByLabel(/^Staffing for /).first();
+  await staffing.selectOption("continuous");
   await openModel(page, "Materials");
   await openModel(page, "Equipment editor");
   await expect(ingredient).toHaveValue("399.5");
+  await expect(staffing).toHaveValue("continuous");
   await qualification.uncheck();
   await expect(ingredient).toHaveCount(0);
   await button("Undo").click();
   await expect(ingredient).toHaveValue("399.5");
+  await expect(staffing).toHaveValue("continuous");
   await button("Go to map").click();
   await expect(page.getByLabel("Label", { exact: true })).toHaveValue(
     "Test mixer",

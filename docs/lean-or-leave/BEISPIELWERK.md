@@ -128,6 +128,26 @@ Im Lauf mit beiden Regeln bei unveränderten Fahrzeiten sind 555 Lose von mindes
 3. **Use route time** setzt die Fahrzeit zurück. **Compare → Year · 52 weeks** vergleicht bei gleicher Nachfrage 563 Aufträge, ausgehend von 25 Anfangsaufträgen. Im Beispiel steigt die Freigabe mit beiden Regeln von 1.227.000 auf 1.235.500 m². Die Übergabe steigt von 703.000 auf 895.500 m². Zugleich sinkt die Zahl der vollständig und rechtzeitig erfüllten Aufträge von 49 auf 46.
 4. Im privaten Editor über **Export experiment** zwischen aktivem Plan und Vergleich wählen. Der Vergleich enthält zusätzlich das Bezugsmodell. Bei **Import experiment file** den gespeicherten Stand aufklappen. „Saved figures match“ bezieht sich auf die dokumentierten Kennzahlen zum Importzeitpunkt. Mit **Results** zurück zum bearbeitbaren Plan wechseln. Eine ältere Datei ohne Ergebnisstand erfordert vor dem Öffnen eine Bestätigung. Änderungen an einer importierten Kopie bleiben im Tab. Zum Aufbewahren erneut exportieren. Eine geänderte Vergleichsbasis über **Compare → Export experiment → Export comparison** mitspeichern.
 
+### Pausen und Ablösung vergleichen
+
+1. **Plan → Load example schedule → Compare → Compare break schedules** rechnet vier Varianten mit den gleichen 25 Aufträgen über drei Wochen. Der Plan bleibt unverändert. **Flow settings → Break strategy** übernimmt eine Strategie für die Plankopie.
+2. Unter **Results → Review crew** eine Person wählen. Bei fester Pause hat P001 in der Frühschicht von 09:00 bis 09:30 und von 11:15 bis 11:30 frei. **Show station assignments** führt zur Anlagenbesetzung.
+3. **Model → People → Breaks and relief** legt die Regeln für das Werk fest. In der Frühschicht sind Starts von 09:00 bis 10:30 und von 11:15 bis 13:00 vorgesehen. Die Schichten um 14 und 22 Uhr verwenden dieselben Abstände zum Schichtbeginn. Drei Minuten je Anlagenwechsel und fünf Minuten für die eingehende Ablösung sind einstellbare Beispielannahmen. Mit **Apply to all shifts in this model** wird die Regel dauerhaft für das Modell aktiv.
+4. Über **Phases → Staffing by phase** die Anwesenheit für einzelne Rezeptphasen festlegen. Im [Prüffall an M1](../../apps/web/src/app/lean-or-leave/site-builder/shift-calendar.test.ts) beginnt eine 20-minütige Phase um 08:50. Bei einer Pause ab 09:00 endet autonomes Mischen um 09:10 und unterbrechbare Reinigung ohne Ersatz um 09:40. Eine qualifizierte zweite Person mit späterer Pause übernimmt nach fünf Minuten und beendet die Arbeit um 09:15. Muss eine Person die gesamte Reinigung ohne Unterbrechung durchführen, liegt sie zwischen 09:30 und 09:50.
+
+Im unveränderten Dreiwochenbeispiel mit Startwert 1 nehmen alle 72 Personen je Schicht beide Pausen. Alle Varianten erfüllen 3.024 von 3.024 Pausen ohne Besetzungskonflikte.
+
+| Pausenbeginn | Personalwartezeit |      CO/C |  Freigabe | Übergeben | OTIF |
+| ------------ | ----------------: | --------: | --------: | --------: | ---: |
+| Fest         |         3.784 min | 4.369 min | 52.000 m² | 26.000 m² | 9/25 |
+| Gestaffelt   |         4.601 min | 4.339 min | 46.000 m² | 31.000 m² | 8/25 |
+| Zufällig     |         5.419 min | 4.369 min | 46.500 m² | 24.000 m² | 8/25 |
+| Adaptiv      |         3.108 min | 4.369 min | 49.000 m² | 26.000 m² | 9/25 |
+
+Die adaptive Regel spart gegenüber dem festen Beginn 676 Minuten Personalwartezeit. Bei gleichem OTIF werden im festen Fall 3.000 m² mehr freigegeben. Der kurze Horizont schneidet laufende Aufträge ab. Für Entscheidungen im Werk müssen Wege, Anwesenheit und Besetzungen mit realen Schichtprotokollen abgeglichen werden.
+
+Im Jahresvergleich mit 563 Aufträgen aus Anfangsplan und Auftragsvorrat liegen alle vier Varianten bei 52.416 von 52.416 Pausen. Die geringste Wartezeit liefert die adaptive Regel mit 59.000 Minuten. Die meisten vollständigen, pünktlichen Lieferungen erreicht die Staffelung mit 63 von 563. Bei festem Beginn sind es 53, bei zufälligem Beginn 57 und bei adaptivem Beginn 50. OTIF zählt hier alle eingeplanten Aufträge. Die freigegebene Fläche ist bei festem Beginn mit 1.217.000 m² am höchsten, die übergebene Fläche bei adaptivem Beginn mit 686.000 m².
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.

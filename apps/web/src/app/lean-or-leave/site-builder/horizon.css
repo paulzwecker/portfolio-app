@@ -430,3 +430,70 @@
   color: var(--ink);
   margin-top: 4px;
 }
+.wh-breaks {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 14px;
+}
+.wh-break-toggle,
+.wh-break-toggle button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.wh-break-toggle button {
+  gap: 8px;
+  color: var(--action);
+  background: var(--soft);
+  font-weight: 650;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+.wh-break-toggle button:hover {
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.wh-breaks [role="status"] {
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.wh-break-grid {
+  font-variant-numeric: tabular-nums;
+}
+.wh-comparison .wh-break-grid td:last-child {
+  font-weight: inherit;
+}
+.wh-break-grid th span {
+  color: var(--signal);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wh-break-toggle button[aria-expanded="true"] .lucide-loader-circle {
+    animation: wh-turn 1s linear infinite;
+  }
+}
+@container trials (max-width: 590px) {
+  .wh-comparison .wh-break-grid tr :is(th, td) {
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .wh-break-grid tbody tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    font-size: 12px;
+    gap: 5px;
+    padding: 9px 0;
+  }
+  .wh-break-grid tr th {
+    font-size: 13px;
+  }
+}
+@container trials (max-width: 314px) {
+  .wh-break-grid tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

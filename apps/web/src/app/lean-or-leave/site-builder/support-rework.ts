@@ -2,12 +2,12 @@ import type { Asset, Material, Person, Site, Step } from "./model";
 import type { SupportSettings } from "./support";
 import type { SupportSummary } from "./support-runtime";
 import { activeProductionSample } from "./sample-plan";
+import { shiftMinutes as SHIFT } from "./shift-policy";
 import { staffing } from "./staffing";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot } from "./week-model";
 
 const shifts = ["Früh", "Spät", "Nacht"] as const;
-const SHIFT = 480;
 const DAY = SHIFT * 3;
 type Request = { machine: Asset; material: Material; step: Step };
 type Slot = { start: number; end: number; crew: string[] };
@@ -45,6 +45,7 @@ export function reworkPaths(site: Site, source: Rework["source"]) {
 export class ReworkSchedule {
   private reserved = new Map<number, Set<string>>();
   private windows = new Map<string, Slot[]>();
+  private longest = new Map<string, number>();
   private jobs: Request[] = [];
   private stock?: Asset;
 
@@ -55,7 +56,10 @@ export class ReworkSchedule {
     private calendar: WeekCalendar,
     workers: Person[],
   ) {
-    const { end, options } = calendar;
+    const { end, options, shifts: breaks } = calendar;
+    const personMinutes = breaks
+      ? SHIFT - breaks.policy.regular.duration - breaks.policy.flexible.duration
+      : SHIFT;
     const paths = reworkPaths(site, config.source);
     const daily = config.enabled ? config.daily : 0;
     this.totals.reworkPlanned = daily * Math.ceil(end / DAY);
@@ -118,19 +122,40 @@ export class ReworkSchedule {
           }
           crew.forEach((id) => ids.add(id));
           const slots = this.windows.get(station.id) ?? [];
-          slots.push({ start, end: start + SHIFT, crew });
+          // This crew is assigned to one rewinder for the whole shift.
+          // Pin their breaks on the shared roster before booking work ahead.
+          // An uninterrupted job can only use gaps common to the entire team.
+          const pauses = breaks
+            ? crew
+                .flatMap((id) => breaks.windows(id, start))
+                .sort((a, b) => a.start - b.start)
+            : [];
+          let cursor = start;
+          const append = (end: number) => {
+            if (cursor >= end) return;
+            slots.push({ start: cursor, end, crew });
+            this.longest.set(
+              station.id,
+              Math.max(this.longest.get(station.id) ?? 0, end - cursor),
+            );
+          };
+          for (const pause of pauses) {
+            append(pause.start);
+            cursor = Math.max(cursor, pause.end);
+          }
+          append(start + SHIFT);
           this.windows.set(station.id, slots);
           // The job queue advances its own cursor. Capacity needs the
           // original shift boundary, including the reserved idle part.
           totals.reworkWindows.push({ assetId: station.id, start, crew });
           totals.reworkShifts++;
-          totals.reworkPersonHours += (crew.length * SHIFT) / 60;
+          totals.reworkPersonHours += (crew.length * personMinutes) / 60;
         }
         this.reserved.set(i, ids);
       }
       totals.freePersonHours +=
         (cross.filter((p) => p.shift === shift && !ids.has(p.id)).length *
-          SHIFT) /
+          personMinutes) /
         60;
     }
     if (!daily) return;
@@ -281,6 +306,17 @@ export class ReworkSchedule {
           .get(machine.id)
           ?.find((w) => Math.max(w.start, ready) + duration <= w.end);
         if (!window) {
+          if (
+            cal.shifts &&
+            this.windows.has(machine.id) &&
+            (this.longest.get(machine.id) ?? 0) < duration
+          )
+            cal.shifts.conflict(
+              machine.id,
+              ready,
+              lot.id,
+              "Rewinding and sampling cannot fit between mandatory breaks.",
+            );
           cal.log(
             lot,
             machine.id,

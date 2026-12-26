@@ -1,3 +1,4 @@
+import { CrewLog } from "./shift-review";
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -46,6 +47,7 @@ type Common = {
   jump: (at: number, station?: string, event?: WeekEvent) => void;
 };
 export type ShiftSelection = {
+  attendance?: boolean;
   index: number;
   role: ShiftRole;
   person?: string;
@@ -363,6 +365,19 @@ export function ShiftReview({
   const visible = expanded ? log.rows : log.rows.slice(0, 20);
   return (
     <>
+      {run.shifts && (
+        <button
+          className="ft-shift-toggle"
+          aria-pressed={!!shift.attendance}
+          onClick={() =>
+            chooseShift({ index, role, attendance: !shift.attendance })
+          }
+        >
+          {shift.attendance
+            ? "Show station assignments"
+            : "Show breaks and relief"}
+        </button>
+      )}
       <div className="wr-fields" data-vehicles={!!vehicles.length}>
         <label>
           Shift
@@ -370,7 +385,11 @@ export function ShiftReview({
             aria-label="Review shift"
             value={index}
             onChange={(e) =>
-              chooseShift({ index: Number(e.target.value), role })
+              chooseShift({
+                index: Number(e.target.value),
+                role,
+                attendance: shift.attendance,
+              })
             }
           >
             {Array.from({ length: WEEK / SHIFT }, (_, j) => {
@@ -383,168 +402,188 @@ export function ShiftReview({
             })}
           </select>
         </label>
-        <label>
-          Work area
-          <select
-            aria-label="Work area"
-            value={role}
-            onChange={(e) =>
-              chooseShift({ index, role: e.target.value as ShiftRole })
-            }
-          >
-            {Object.entries(roles)
-              .filter(
-                ([v]) =>
-                  v === role ||
-                  (v !== "other" && v !== "quality") ||
-                  run.events.some((e) => eventRole(site, e) === v),
-              )
-              .map(([v, name]) => (
-                <option key={v} value={v}>
-                  {name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label>
-          Operator
-          <select
-            aria-label="Shift operator"
-            value={person ?? ""}
-            onChange={(e) =>
-              chooseShift({
-                index,
-                role,
-                vehicle,
-                person: e.target.value || undefined,
-              })
-            }
-          >
-            <option value="">All assignments</option>
-            {full.roster.map((id) => (
-              <option key={id} value={id}>
-                {people.has(id) ? people.get(id) + " · " + id : id}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!!vehicles.length && (
-          <label>
-            Vehicle
-            <select
-              aria-label="Shift vehicle"
-              value={vehicle ?? ""}
-              onChange={(e) =>
-                chooseShift({
-                  index,
-                  role,
-                  person,
-                  vehicle: e.target.value || undefined,
-                })
-              }
-            >
-              <option value="">All vehicles</option>
-              {vehicles.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
-          </label>
+        {!(run.shifts && shift.attendance) && (
+          <>
+            {" "}
+            <label>
+              Work area
+              <select
+                aria-label="Work area"
+                value={role}
+                onChange={(e) =>
+                  chooseShift({ index, role: e.target.value as ShiftRole })
+                }
+              >
+                {Object.entries(roles)
+                  .filter(
+                    ([v]) =>
+                      v === role ||
+                      (v !== "other" && v !== "quality") ||
+                      run.events.some((e) => eventRole(site, e) === v),
+                  )
+                  .map(([v, name]) => (
+                    <option key={v} value={v}>
+                      {name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Operator
+              <select
+                aria-label="Shift operator"
+                value={person ?? ""}
+                onChange={(e) =>
+                  chooseShift({
+                    index,
+                    role,
+                    vehicle,
+                    person: e.target.value || undefined,
+                  })
+                }
+              >
+                <option value="">All assignments</option>
+                {full.roster.map((id) => (
+                  <option key={id} value={id}>
+                    {people.has(id) ? people.get(id) + " · " + id : id}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!!vehicles.length && (
+              <label>
+                Vehicle
+                <select
+                  aria-label="Shift vehicle"
+                  value={vehicle ?? ""}
+                  onChange={(e) =>
+                    chooseShift({
+                      index,
+                      role,
+                      person,
+                      vehicle: e.target.value || undefined,
+                    })
+                  }
+                >
+                  <option value="">All vehicles</option>
+                  {vehicles.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </>
         )}
       </div>
-      <div className="wr-head">
-        <strong>
-          {clock(start)} – {clock(start + SHIFT)}
-        </strong>
-        <span>
-          {log.rows.length} events ·{" "}
-          {log.roster.length
-            ? qty(log.minutes) + " assigned person-min"
-            : "No named labor recorded"}
-        </span>
-      </div>
-      <p>
-        Intervals stop at the shift boundary. Only recorded operator assignments
-        contribute to labor.{" "}
-        {vehicles.length > 0 && "Driver numbers identify staffed positions. "}{" "}
-        Equipment reservations and messages can overlap.
-      </p>
-      {log.parallel.length > 0 && (
-        <p role="alert">Check {log.parallel.length} overlapping assignments.</p>
-      )}
-      {!visible.length && <p>No events recorded in this selection.</p>}
-      <div className="wr-log">
-        {visible.map(({ event: e, start: from, end: to }, i) => {
-          const resource = e.resource ?? names.get(e.assetId) ?? e.assetId;
-          const peopleOnDuty = jobNames(e.crew);
-          const station = names.has(e.assetId);
-          return (
-            <article key={i} data-delay={delay(e)}>
-              <div>
-                <b>
-                  {clock(from).slice(-5)}
-                  {e.kind !== "loss" && " – " + clock(to).slice(-5)}
-                </b>
-                <small>
-                  {e.kind === "loss" ? "Expired" : duration(to - from)}
-                  {from > e.start ? " · Carried in" : ""}
-                  {to < e.end ? " · Continues" : ""}
-                </small>
-              </div>
-              <div>
-                <strong>{e.label}</strong>
-                <small>
-                  {resource}
-                  {e.from &&
-                    e.to &&
-                    " · " +
-                      (names.get(e.from) ?? e.from) +
-                      " → " +
-                      (names.get(e.to) ?? e.to)}
-                  {e.itemId ? " · " + cargoLabel(e) : ""}
-                  {peopleOnDuty
-                    ? " · " + peopleOnDuty
-                    : !delay(e)
-                      ? " · No named operator"
-                      : ""}
-                </small>
-                <div className="wr-bar">
-                  <i
-                    style={{
-                      left: ((from - start) / SHIFT) * 100 + "%",
-                      width: ((to - from) / SHIFT) * 100 + "%",
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="wr-actions">
-                {run.lots.some((l) => l.id === e.lotId) ? (
-                  <button onClick={() => inspect(e.lotId, from, e)}>
-                    {e.lotId} <ArrowRight size={13} />
-                  </button>
-                ) : (
-                  <span>{e.lotId}</span>
-                )}
-                {station && (
-                  <button
-                    aria-label={"Show " + resource + " at " + clock(from)}
-                    onClick={() => jump(from, e.assetId, e)}
-                  >
-                    <MapPin size={15} />
-                  </button>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      {log.rows.length > 20 && (
-        <button className="wr-action" onClick={() => expand(!expanded)}>
-          {expanded
-            ? "Show first 20"
-            : "Show all " + log.rows.length + " events"}
-        </button>
+      {run.shifts && shift.attendance ? (
+        <CrewLog
+          report={run.shifts}
+          site={site}
+          index={index}
+          person={shift.person}
+          select={(person) => chooseShift({ ...shift, person })}
+        />
+      ) : (
+        <>
+          <div className="wr-head">
+            <strong>
+              {clock(start)} – {clock(start + SHIFT)}
+            </strong>
+            <span>
+              {log.rows.length} events ·{" "}
+              {log.roster.length
+                ? qty(log.minutes) + " assigned person-min"
+                : "No named labor recorded"}
+            </span>
+          </div>
+          <p>
+            Intervals stop at the shift boundary. Only recorded operator
+            assignments contribute to labor.{" "}
+            {vehicles.length > 0 &&
+              "Driver numbers identify staffed positions. "}{" "}
+            Equipment reservations and messages can overlap.
+          </p>
+          {log.parallel.length > 0 && (
+            <p role="alert">
+              Check {log.parallel.length} overlapping assignments.
+            </p>
+          )}
+          {!visible.length && <p>No events recorded in this selection.</p>}
+          <div className="wr-log">
+            {visible.map(({ event: e, start: from, end: to }, i) => {
+              const resource = e.resource ?? names.get(e.assetId) ?? e.assetId;
+              const peopleOnDuty = jobNames(e.crew);
+              const station = names.has(e.assetId);
+              return (
+                <article key={i} data-delay={delay(e)}>
+                  <div>
+                    <b>
+                      {clock(from).slice(-5)}
+                      {e.kind !== "loss" && " – " + clock(to).slice(-5)}
+                    </b>
+                    <small>
+                      {e.kind === "loss" ? "Expired" : duration(to - from)}
+                      {from > e.start ? " · Carried in" : ""}
+                      {to < e.end ? " · Continues" : ""}
+                    </small>
+                  </div>
+                  <div>
+                    <strong>{e.label}</strong>
+                    <small>
+                      {resource}
+                      {e.from &&
+                        e.to &&
+                        " · " +
+                          (names.get(e.from) ?? e.from) +
+                          " → " +
+                          (names.get(e.to) ?? e.to)}
+                      {e.itemId ? " · " + cargoLabel(e) : ""}
+                      {peopleOnDuty
+                        ? " · " + peopleOnDuty
+                        : !delay(e)
+                          ? " · No named operator"
+                          : ""}
+                    </small>
+                    <div className="wr-bar">
+                      <i
+                        style={{
+                          left: ((from - start) / SHIFT) * 100 + "%",
+                          width: ((to - from) / SHIFT) * 100 + "%",
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="wr-actions">
+                    {run.lots.some((l) => l.id === e.lotId) ? (
+                      <button onClick={() => inspect(e.lotId, from, e)}>
+                        {e.lotId} <ArrowRight size={13} />
+                      </button>
+                    ) : (
+                      <span>{e.lotId}</span>
+                    )}
+                    {station && (
+                      <button
+                        aria-label={"Show " + resource + " at " + clock(from)}
+                        onClick={() => jump(from, e.assetId, e)}
+                      >
+                        <MapPin size={15} />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          {log.rows.length > 20 && (
+            <button className="wr-action" onClick={() => expand(!expanded)}>
+              {expanded
+                ? "Show first 20"
+                : "Show all " + log.rows.length + " events"}
+            </button>
+          )}
+        </>
       )}
     </>
   );

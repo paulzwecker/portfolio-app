@@ -1,0 +1,117 @@
+.sbt-breaks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sbt-breaks > button {
+  padding: 0 12px;
+  background: var(--soft);
+  color: var(--action);
+}
+.sbt-team .sbt-break-editor {
+  margin: auto;
+  --dialog-space: clamp(14px, 3vw, 22px);
+  padding: var(--dialog-space);
+  scroll-padding-bottom: 115px;
+  width: min(94vw, 530px);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.sbt-break-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--dialog-space));
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 var(--dialog-space);
+  margin-bottom: calc(-1 * var(--dialog-space));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.sbt-break-editor::backdrop {
+  background: color-mix(in srgb, var(--ink) 44%, transparent);
+}
+.sbt-break-editor h3 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.sbt-break-editor p,
+.sbt-break-editor legend span {
+  color: var(--muted);
+  font-weight: 450;
+}
+.sbt-break-editor form {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sbt-break-editor .sbt-row button {
+  min-width: 40px;
+}
+.sbt-break-editor fieldset {
+  min-width: 0;
+}
+.sbt-break-editor legend {
+  margin-bottom: 5px;
+  font-weight: 700;
+}
+.sbt-break-fields {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.sbt-break-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 550;
+}
+.sbt-break-fields :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 8px;
+  min-height: 40px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 450;
+}
+.sbt-break-fields [aria-invalid="true"] {
+  border-color: var(--signal);
+}
+.sbt-break-editor [role="alert"] {
+  color: var(--signal);
+  font-weight: 600;
+}
+.sbt-break-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.sbt-break-toggle input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+}
+.wsetting-breaks {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}

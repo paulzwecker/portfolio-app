@@ -132,6 +132,7 @@ export function createScheduledProcess(
       finished: true,
       advance: () => Infinity,
       delay: () => Infinity,
+      continues: () => false,
       snapshot() {},
       stop() {},
     };
@@ -615,6 +616,16 @@ export function createScheduledProcess(
     return due;
   }
 
+  // Predict only the release of this reservation, without advancing any
+  // guards or signals ahead of the other completions at that timestamp.
+  function continues(block: ProcessBlock, minute: number) {
+    for (const t of running) {
+      if (t.block !== block) continue;
+      return t.due !== minute || !!(t.state?.next || t.state?.otherwise);
+    }
+    return false;
+  }
+
   // Called for the next calendar interval only. Keep the reservation through
   // a shutdown or missed shift, without charging work to the absent crew.
   function delay(block: ProcessBlock, minutes: number): number {
@@ -686,6 +697,7 @@ export function createScheduledProcess(
     },
     advance,
     delay,
+    continues,
     snapshot,
     stop,
   };

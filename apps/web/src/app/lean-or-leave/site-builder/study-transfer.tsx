@@ -4,6 +4,7 @@ import {
   MAX_STUDY_BYTES,
   STUDY_ENGINE,
   measures,
+  shiftMeasures,
   readStudy,
   serializeStudy,
   type StudyArchive,
@@ -290,7 +291,8 @@ function TransferDialog({
   );
 }
 
-const keys = Object.keys(measures) as (keyof StudyMetrics)[];
+const recordedLabels = { ...measures, ...shiftMeasures };
+const keys = Object.keys(recordedLabels) as (keyof StudyMetrics)[];
 const value = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 4 })
   .format;
 function differs(a: StudyMetrics, b: StudyMetrics) {
@@ -366,16 +368,22 @@ export function ImportRecord({
                   </thead>
                   <tbody>
                     {keys.map((key) => {
-                      const changed = !!saved && saved[key] !== result[key];
+                      const a = saved?.[key],
+                        b = result[key];
+                      if (a === undefined && b === undefined) return null;
+                      const changed = !!saved && a !== b;
                       const display =
-                        changed && value(saved[key]) === value(result[key])
+                        changed &&
+                        a !== undefined &&
+                        b !== undefined &&
+                        value(a) === value(b)
                           ? String
                           : value;
                       return (
                         <tr key={key} data-change={changed}>
-                          <th scope="row">{measures[key]}</th>
-                          <td>{saved ? display(saved[key]) : "—"}</td>
-                          <td>{display(result[key])}</td>
+                          <th scope="row">{recordedLabels[key]}</th>
+                          <td>{a === undefined ? "—" : display(a)}</td>
+                          <td>{b === undefined ? "—" : display(b)}</td>
                         </tr>
                       );
                     })}

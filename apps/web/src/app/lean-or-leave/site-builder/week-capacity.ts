@@ -1,6 +1,7 @@
 import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
 import type { RuleTarget } from "./planning-rules";
+import { shiftMinutes } from "./shift-policy";
 import { canStaff } from "./staffing";
 import { bookingSteps } from "./week-bookings";
 import { SAT22, SUN22 } from "./week-calendar";
@@ -338,14 +339,91 @@ export function machineCapacity(
       else row.work += clip(e);
     }
   }
-  const shift = 480;
+  const byShift = new Map<number, Array<Interval & { personId: string }>>();
+  const autonomous = new Map<number, WeekEvent[]>();
+  if (run.shifts) {
+    for (const event of run.shifts.events) {
+      if (event.kind === "conflict" || !clip(event)) continue;
+      const start = Math.floor(event.start / shiftMinutes) * shiftMinutes;
+      const absences = byShift.get(start) ?? [];
+      absences.push(event);
+      byShift.set(start, absences);
+    }
+    for (const event of run.events) {
+      if (
+        event.kind !== "work" ||
+        event.blockId ||
+        event.crew?.length !== 0 ||
+        !clip(event)
+      )
+        continue;
+      for (
+        let start = Math.floor(event.start / shiftMinutes) * shiftMinutes;
+        start < event.end;
+        start += shiftMinutes
+      ) {
+        const unattended = autonomous.get(start) ?? [];
+        unattended.push(event);
+        autonomous.set(start, unattended);
+      }
+    }
+  }
+
+  // Capacity measures one station at a time. Sweep overlapping absences
+  // together: a spare qualification covers a break, a common break costs
+  // the team one interval, and autonomous operating minutes stay available.
+  function available(
+    asset: Asset,
+    start: number,
+    count: number,
+    eligible: (id: string) => boolean,
+  ) {
+    const end = start + shiftMinutes;
+    const stop = options.outageStart ?? 0;
+    const minutes = (start: number, end: number) =>
+      clip({ start, end }) -
+      (asset.id === options.outageAsset && options.outageMinutes
+        ? clip({
+            start: Math.max(start, stop),
+            end: Math.min(end, stop + options.outageMinutes),
+          })
+        : 0);
+    if (!byShift.has(start) && !autonomous.has(start))
+      return count >= asset.crew ? minutes(start, end) : 0;
+    const deltas = new Map<number, number>();
+    function add(interval: Interval, change: number) {
+      const first = Math.max(start, interval.start);
+      const last = Math.min(end, interval.end);
+      if (first >= last) return;
+      deltas.set(first, (deltas.get(first) ?? 0) + change);
+      deltas.set(last, (deltas.get(last) ?? 0) - change);
+    }
+    for (const absence of byShift.get(start) ?? [])
+      if (eligible(absence.personId)) add(absence, -1);
+    for (const work of autonomous.get(start) ?? [])
+      if (work.assetId === asset.id) add(work, asset.crew);
+
+    let cursor = start;
+    let total = 0;
+    for (const [at, delta] of [...deltas].sort(([a], [b]) => a - b)) {
+      if (count >= asset.crew) total += minutes(cursor, at);
+      count += delta;
+      cursor = at;
+    }
+    if (count >= asset.crew) total += minutes(cursor, end);
+    return total;
+  }
+
   const windows = new Map<number, Set<string>>();
   for (const w of run.support?.reworkWindows ?? []) {
     const reserved = windows.get(w.start) ?? new Set<string>();
     for (const id of w.crew) reserved.add(id);
     windows.set(w.start, reserved);
     const row = rows.get(w.assetId);
-    if (row) row.available += clip({ start: w.start, end: w.start + shift });
+    if (row)
+      row.available += available(row.asset, w.start, w.crew.length, (id) =>
+        w.crew.includes(id),
+      );
   }
   const workers = new Set(site.people.map((p) => p.id));
   for (const row of rows.values()) {
@@ -360,9 +438,9 @@ export function machineCapacity(
           ),
       );
       for (
-        let start = Math.floor(from / shift) * shift;
+        let start = Math.floor(from / shiftMinutes) * shiftMinutes;
         start < to;
-        start += shift
+        start += shiftMinutes
       ) {
         if (
           !options.production24 &&
@@ -371,21 +449,18 @@ export function machineCapacity(
           start % WEEK < SUN22
         )
           continue;
-        const qualified = team[(start / shift) % 3];
+        const qualified = team[(start / shiftMinutes) % 3];
+        const reserved = windows.get(start);
+        const qualifiedOrRelief = (id: string) =>
+          qualified.has(id) || !workers.has(id);
         let count = qualified.size + options.crewBonus;
-        for (const id of windows.get(start) ?? []) {
-          if (qualified.has(id) || !workers.has(id)) count--;
-        }
-        if (count >= asset.crew) {
-          row.available += clip({ start, end: start + shift });
-          if (options.outageAsset === asset.id && options.outageMinutes) {
-            const outage = options.outageStart ?? 0;
-            row.available -= clip({
-              start: Math.max(start, outage),
-              end: Math.min(start + shift, outage + options.outageMinutes),
-            });
-          }
-        }
+        for (const id of reserved ?? []) if (qualifiedOrRelief(id)) count--;
+        row.available += available(
+          asset,
+          start,
+          count,
+          (id) => qualifiedOrRelief(id) && !reserved?.has(id),
+        );
       }
     }
     row.missing = Math.max(0, row.booked - row.available);

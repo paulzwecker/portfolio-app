@@ -1,3 +1,4 @@
+import { ShiftSummary } from "./shift-review";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
@@ -549,6 +550,20 @@ export function ProductionPlanning(props: Props) {
                       </div>
                       <LotBalance lots={run.lots} />
                     </div>
+                    <ShiftSummary
+                      run={run}
+                      open={(minute) => {
+                        if (minute !== undefined)
+                          focus(Math.floor(minute / WEEK) + 1);
+                        chooseShift({
+                          index:
+                            minute === undefined ? 0 : Math.floor(minute / 480),
+                          role: "mixer",
+                          attendance: true,
+                        });
+                        show("shifts");
+                      }}
+                    />
                     <ResultLinks
                       restoredLot={props.restoredLot}
                       outtime={outtime}
