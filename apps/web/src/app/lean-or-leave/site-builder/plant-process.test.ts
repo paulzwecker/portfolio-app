@@ -50,6 +50,10 @@ describe("The plant view uses the editable plan", () => {
     const entry = blocks.find((b) => b.id === "order")!;
     expect(blocks.find((b) => b.id === "planned")?.groupId).toBeUndefined();
     expect(entry.groupId).toBeUndefined();
+    // Generated lab services keep their department when a user adds manual labour.
+    const lab = blocks.filter((b) => /Schedule$|Test$|Report$/.test(b.id));
+    expect(lab.length).toBeGreaterThan(0);
+    expect(lab.every((b) => b.owner === "Lab")).toBe(true);
     graph.blocks = blocks.filter((b) => b.id !== "planned");
     Object.assign(entry, { name: "Schedule order", groupId: "prep" });
     delete entry.owner;

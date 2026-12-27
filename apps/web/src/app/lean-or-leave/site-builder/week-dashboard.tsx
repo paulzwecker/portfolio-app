@@ -1041,7 +1041,10 @@ export function WeekDashboard({
                         retarget((k) => k + 1);
                         navigate(3);
                       }}
-                      openOrder={(id) => show("orders", id)}
+                      openOrder={(id, lot) => {
+                        viewLot(lot);
+                        show("orders", id);
+                      }}
                       initialFocus={
                         initialFocus?.lotId === selectedLot
                           ? initialFocus
@@ -1201,7 +1204,7 @@ type RunProps = {
   restoredLot?: string;
   linkedOrder?: string;
   inspectOrder: (id: string) => void;
-  openOrder: (id: string) => void;
+  openOrder: (id: string, lot: string) => void;
   selectedLot?: string;
   initialFocus?: ReplayFocus;
   schedule?: (point: ReplayFocus) => void;
@@ -1876,7 +1879,7 @@ function ScheduledWeek({
             plan.orders.some((o) => o.id === tracked.orderId) && (
               <button
                 className="ft-back"
-                onClick={() => openOrder(tracked.orderId)}
+                onClick={() => openOrder(tracked.orderId, tracked.id)}
               >
                 Open order {tracked.orderId}
               </button>

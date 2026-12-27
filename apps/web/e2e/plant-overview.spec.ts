@@ -68,11 +68,15 @@ test("opening the order book from planning stays on the live plant and refreshes
     .getByLabel("Earliest start · Time")
     .selectOption({ label: "07:00" });
   await button(page, "Model").click();
+  if (await button(page, "Close model tools").isVisible())
+    await button(page, "Processes").click();
   await expect(overview(page)).toBeVisible();
   await expect(details(page)).toContainText("Release Mon 07:00");
   await button(page, "Open order A01").click();
   await expect(page.getByLabel("Earliest start · Time")).toHaveValue("60");
   await button(page, "Model").click();
+  if (await button(page, "Close model tools").isVisible())
+    await button(page, "Processes").click();
   await button(page, "Open schedule").click();
   await expect(
     page.getByRole("region", { name: "Machine schedule" }),

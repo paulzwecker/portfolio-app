@@ -87,8 +87,12 @@ test("preserve week four, repeated demand and an S2 stop across model, simulatio
   await expect(page.getByLabel("Technical stop", { exact: true })).toHaveValue(
     "S2",
   );
-  await expect(page.getByLabel("Stops per master roll")).toHaveValue("3");
-  await expect(page.getByLabel("Pickup interval")).toHaveValue("24");
+  await expect(
+    page.getByLabel("Stops per master roll", { exact: true }),
+  ).toHaveValue("3");
+  await expect(page.getByLabel("Pickup interval", { exact: true })).toHaveValue(
+    "24",
+  );
   await expect(page.getByLabel("Shared vehicles and drivers")).toBeChecked();
   await expect(page.getByLabel("Freeze waiting rolls")).toBeChecked();
   await button(page, "Leave experiment").click();

@@ -317,14 +317,17 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
       signal: key + "-notification",
     });
     add(group, key + "Schedule", label + " · Schedule test", "activity", {
+      owner: "Lab",
       assetId: local("lab-team"),
       minutes: p.scheduling,
     });
     add(group, key + "Test", label + " · Measure", "activity", {
+      owner: "Lab",
       assetId: target,
       minutes: p.measurement,
     });
     add(group, key + "Report", label + " · Report result", "message", {
+      owner: "Lab",
       minutes: p.feedback,
       signal: key + "-result",
     });
