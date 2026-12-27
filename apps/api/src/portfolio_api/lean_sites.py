@@ -29,6 +29,7 @@ from starlette.types import Message
 from portfolio_api.database_write_target import DatabaseWriteTargetError
 from portfolio_api.lean_public_twin import public_twin
 from portfolio_api.lean_schema import projects, versions
+from portfolio_api.lean_vsm import VsmRequest, VsmResponse, draft_vsm
 from portfolio_api.settings import Settings
 
 PREFIX = "/v1/lean-or-leave"
@@ -652,3 +653,12 @@ def read_public_twin(request: Request) -> LeanDocument:
             return _project_twin(projection)
         except ValueError:
             raise HTTPException(503, "Published copy unavailable") from None
+
+
+@router.post("/vsm/draft")
+def propose_process(request: Request, value: VsmRequest) -> VsmResponse:
+    settings: Settings = request.app.state.settings
+    if not settings.clerk_enabled:
+        raise HTTPException(503, "Workspace authentication unavailable")
+    _owner(request)
+    return draft_vsm(value, settings)

@@ -1,4 +1,5 @@
 "use client";
+import { readMaterial } from "./process-data";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link2, Pencil, Unlink, X } from "lucide-react";
 import type { Site } from "./model";
@@ -97,7 +98,9 @@ export function LinkedSettings({
   const materials = site.materials ?? [];
   const { count, names } = useAffectedModels(site, def.id);
   const inputs = def.graph.blocks.filter(
-    (b) => b.kind === "transport" || (b.kind === "activity" && b.materialId),
+    (b) =>
+      b.kind === "transport" ||
+      (b.read ? readMaterial(b.read) : b.kind === "activity" && b.materialId),
   );
   return (
     <div className="sc-box">
@@ -142,7 +145,7 @@ export function LinkedSettings({
                   empty={
                     "Default · " +
                     (materials.find((m) => m.id === b.materialId)?.name ??
-                      "Any load")
+                      (b.read ? "From the running process" : "Any load"))
                   }
                 />
                 {b.kind === "transport" && (

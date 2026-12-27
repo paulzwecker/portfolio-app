@@ -62,6 +62,8 @@ import { Team } from "./team";
 import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
 import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
+import { refreshRouteDefaults } from "./process-board";
+import { planningEvents } from "./werk-process";
 import { WeekDashboard, type PlanLink } from "./week-dashboard";
 import type { ActivePlan } from "./planning-session";
 import type { ProcessTrial } from "./process-analysis";
@@ -308,12 +310,12 @@ function Editor({
     () => twin?.draft.study ?? project?.document.study,
   );
   const [library, open] = useState<{ selected?: ProjectDocument }>();
-  const [{ past, site, future, epoch }, set] = useState<Snapshot>({
+  const [{ past, site, future, epoch }, set] = useState<Snapshot>(() => ({
     past: [],
-    site: first.site,
+    site: planningEvents(first.site),
     epoch: 0,
     future: [],
-  });
+  }));
   const cloud = useCloud(project, site, study);
   const progress = useMemo(() => intakeSummary(site).percent, [site]);
   const [trial, setTrial] = useState<ProcessTrial>();
@@ -511,6 +513,32 @@ function Editor({
     if (narrow()) toggle(false);
     if (t === 5 || t === 6) simulate("week");
   }
+  function confirmDiscard(apply: () => void) {
+    ask({
+      title: "Discard experiment?",
+      description:
+        "This temporary plan and its comparison will be lost. Changes to the plant will stay.",
+      action: "Discard experiment",
+      apply,
+    });
+  }
+  function openLivePlan(
+    kind: "orders" | "schedule" | "capacity" | "simulate",
+    orderId?: string,
+    materialId?: string,
+  ) {
+    const open = () => {
+      requestPlan((prev) => ({
+        key: (prev?.key ?? 0) + 1,
+        kind,
+        orderId,
+        materialId,
+      }));
+      show(kind === "simulate" ? 5 : 6);
+    };
+    if (temporary) confirmDiscard(open);
+    else open();
+  }
   function openProcess(
     productId?: string,
     assetId?: string,
@@ -545,6 +573,7 @@ function Editor({
   }
   function edit(next: Site, replace = false) {
     if (next === site) return;
+    next = replace ? planningEvents(next) : refreshRouteDefaults(site, next);
     set((s) => ({
       past: [...s.past.slice(-49), { site: s.site, area: tab, epoch: s.epoch }],
       epoch: replace ? s.epoch + 1 : s.epoch,
@@ -1201,6 +1230,11 @@ function Editor({
           {opened.process && (
             <Activity mode={tab === 1 ? "visible" : "hidden"}>
               <Process
+                allowAI={!visitor || !!owner}
+                study={study}
+                onPlan={openLivePlan}
+                onMaterials={() => show(4)}
+                onPeople={() => show(2)}
                 fleet={{
                   options: activePlan?.options ?? study?.options,
                   snapshot: activePlan?.snapshot,
@@ -1216,6 +1250,7 @@ function Editor({
                 }}
                 workflow={workflow}
                 rememberProduct={focusProduct}
+                onSimulateWeek={() => openLivePlan("simulate")}
                 onSimulate={(modelId, blockId, productId) => {
                   if (productId) focusProduct(productId);
                   setTrial((prev) =>
@@ -1288,14 +1323,9 @@ function Editor({
               <MaterialsEditor
                 target={target}
                 site={site}
-                openOrders={(materialId) => {
-                  requestPlan((prev) => ({
-                    key: (prev?.key ?? 0) + 1,
-                    kind: "orders",
-                    materialId,
-                  }));
-                  show(6);
-                }}
+                openOrders={(materialId) =>
+                  openLivePlan("orders", undefined, materialId)
+                }
                 onChange={edit}
               />
             </Activity>
@@ -1327,15 +1357,7 @@ function Editor({
                     analysis && simulation === "week" ? historyHost : null
                   }
                   onActivePlan={setActivePlan}
-                  confirmDiscard={(apply) =>
-                    ask({
-                      title: "Discard experiment?",
-                      description:
-                        "This temporary plan and its comparison will be lost. Changes to the plant will stay.",
-                      action: "Discard experiment",
-                      apply,
-                    })
-                  }
+                  confirmDiscard={confirmDiscard}
                   planLink={planLink}
                   openMaterials={() => show(4)}
                   initialBatch={batch}
@@ -1356,7 +1378,7 @@ function Editor({
                   }}
                   study={study}
                   visitor={visitor}
-                  onStudy={project || visitor ? saveStudy : undefined}
+                  onStudy={saveStudy}
                   onCopy={
                     visitor ? undefined : (selected) => open({ selected })
                   }

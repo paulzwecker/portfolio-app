@@ -40,6 +40,40 @@ describe("Process component library", () => {
     ).toHaveLength(2);
   });
 
+  it("compares the product's actual demand with stock and never allocates material in a read-only check", () => {
+    const site = werkSite();
+    const product = site.products.find((p) => p.id === "h1-a-c")!;
+    const check = componentCatalog(site, product, empty)
+      .flatMap((s) => s.items)
+      .find((i) => i.name === "Check material coverage")!
+      .part();
+    const before = structuredClone(site);
+    expect(check.blocks.filter((b) => b.read).map((b) => b.materialId)).toEqual(
+      ["base", "base"],
+    );
+    const live = simulateProcess(site, check, { productId: product.id });
+    expect(live.issues).toEqual([]);
+    expect(live.complete).toBe(true);
+    expect(live.steps.find((s) => s.blockId === "compare")?.reason).toMatch(
+      /kg ≥ .*kg · (Yes|No)/,
+    );
+    for (const inventory of [124, 125]) {
+      const result = simulateProcess(site, check, {
+        productId: product.id,
+        facts: { inventory, demand: 125, unit: "kg", materialId: "base" },
+      });
+      expect(result.complete).toBe(true);
+      expect(result.steps.find((s) => s.blockId === "compare")?.outcome).toBe(
+        inventory === 125 ? "yes" : "no",
+      );
+      expect(result.steps.find((s) => s.blockId === "short")?.state).toBe(
+        inventory === 125 ? "skipped" : "done",
+      );
+      expect(result.duration).toBe(0);
+    }
+    expect(site).toEqual(before);
+  });
+
   it("uses the chosen machine's recipe, people and output material and exposes reusable custom resources", () => {
     const site = werkSite();
     const product = site.products.find((p) => p.id === "h2-a-c")!;

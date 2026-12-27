@@ -33,6 +33,7 @@ export function ProcessVariants({
     return () => dialog.close();
   }, []);
   const list = site.workflows ?? [];
+  const receiving = site.inventory?.some((p) => p.modelId === item?.id);
   const routes = useMemo(() => weekRoutes(site).routes, [site]);
   const owner = (model?: Workflow) => workflowProduct(model, routes);
   const [base, setBase] = useState(initialProduct ?? owner(item));
@@ -153,8 +154,15 @@ export function ProcessVariants({
               <Copy size={15} />
               Duplicate
             </button>
+            {receiving && (
+              <p>
+                Disconnect this model under Plant workflows → Receiving before
+                removing it.
+              </p>
+            )}
             <button
               className="ps-btn"
+              disabled={receiving}
               onClick={() => {
                 if (
                   window.confirm("“" + item.name + "” · Remove from the plant?")

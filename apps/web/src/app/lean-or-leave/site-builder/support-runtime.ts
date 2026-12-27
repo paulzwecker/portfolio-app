@@ -123,6 +123,14 @@ export class SupportRuntime {
       events: [],
     };
   }
+  // Share one set of nominal oven, sampling, lab and supply reservations
+  // across the planning horizon. Draws belong to the execution site only.
+  static nominal(site: Site) {
+    const support = new SupportRuntime({ ...site });
+    support.end = 52 * WEEK;
+    return support;
+  }
+
   start(calendar: WeekCalendar, workers: Person[]) {
     this.end = calendar.end;
     this.calendar = calendar;
@@ -259,10 +267,14 @@ export class SupportRuntime {
     received: ReadonlySet<string> | undefined,
     deferHeating: boolean,
     receipts?: ReadonlyMap<string, number>,
+    notBefore = -Infinity,
   ) {
     if (!this.settings.enabled)
       return { ready: requested, preparedAt: requested };
-    const release = received ? requested : requested - this.settings.oven.lead;
+    const release = Math.max(
+      notBefore,
+      received ? requested : requested - this.settings.oven.lead,
+    );
     let ready = release;
     let firstLoad = Infinity;
     const onLoad = (at: number) => {
@@ -274,7 +286,8 @@ export class SupportRuntime {
         receipts?.get(material.id) ?? -Infinity,
       );
       const verified =
-        received && (!received.size || received.has(material.id))
+        (received && (!received.size || received.has(material.id))) ||
+        this.site.inventory?.some((p) => p.materialId === material.id)
           ? arrival
           : this.receipt(material, arrival, lotId, orderId);
       if (verified > this.end) return { ready: verified };
@@ -302,6 +315,10 @@ export class SupportRuntime {
   ) {
     // Support settings supply one travel time per prepared load. Use its
     // actual mapped stock location when the product has a material flow.
+    for (const id of materials) {
+      const store = this.site.inventory?.find((p) => p.materialId === id);
+      if (store) return store.locationId;
+    }
     const input = product.flows?.find(
       (f) =>
         f.kind === "material" &&
@@ -391,6 +408,7 @@ export class SupportRuntime {
     lotId: string,
     orderId = lotId,
     received?: ReadonlySet<string>,
+    notBefore = -Infinity,
   ) {
     const { ready, preparedAt } = this.prepareMaterials(
       recipe,
@@ -399,6 +417,8 @@ export class SupportRuntime {
       orderId,
       received,
       false,
+      undefined,
+      notBefore,
     );
     return preparedAt === undefined
       ? ready

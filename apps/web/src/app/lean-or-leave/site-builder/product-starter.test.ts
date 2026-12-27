@@ -107,7 +107,8 @@ describe("New product", () => {
       Math.max(...reports.map((e) => step(e.from).end!)),
     );
     expect(step("quarantine").state).toBe("done");
-    for (const id of ["putAway", "mix", "send"])
+    expect(step("planned").state).toBe("done");
+    for (const id of ["putAway", "order", "mix", "send"])
       expect(step(id).state).toBe("skipped");
   });
 

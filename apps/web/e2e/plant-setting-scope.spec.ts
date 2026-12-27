@@ -7,7 +7,7 @@ test("supply follows the selected plan, opens its fleet and keeps dedicated defa
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
-  const services = page.getByRole("region", { name: "Plant services" });
+  const services = page.getByRole("region", { name: "Plant workflow" });
   const shared = field("Shared vehicles and drivers");
   await page.goto("/lean-lab/factory-twin/plant#planning");
   await button("Load example schedule").click();
@@ -19,8 +19,7 @@ test("supply follows the selected plan, opens its fleet and keeps dedicated defa
   await button("Plan").click();
   await button("Orders").click();
   await openModel(page, "Processes");
-  await button("Plant services").click();
-  await button("Supply").click();
+  await button("Open plant workflow · Supply").click();
   await expect(services).toContainText("Plan uses a separate model");
   await expect(services).toContainText("Vehicles 3 · Drivers 1");
   await expect(field("Staging vehicles")).toBeDisabled();
@@ -44,7 +43,9 @@ test("supply follows the selected plan, opens its fleet and keeps dedicated defa
   await openModel(page, "Processes");
   await expect(services).not.toContainText("Plan uses a separate model");
   await expect(field("Staging vehicles")).toBeEnabled();
-  await button("Rework").click();
+  await services
+    .getByRole("combobox", { name: "Plant workflow", exact: true })
+    .selectOption({ label: "Rework" });
   await expect(services).toContainText("No stock rolls scheduled");
   await field("Rolls to rework per day").fill("3");
   await field("Rolls to rework per day").press("Enter");

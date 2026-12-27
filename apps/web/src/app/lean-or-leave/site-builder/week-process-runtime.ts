@@ -1,3 +1,4 @@
+import type { ProcessOptions } from "./process-v7";
 import { MAX_PROCESS_SEED } from "./week-model";
 import { eventDraw, processWithChoices } from "./event-draws";
 import { processKey } from "./distribution-keys";
@@ -12,12 +13,30 @@ import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot, WeekProcessRun } from "./week-model";
 import type { ProcessSchedule, ScheduledProcess } from "./week-process";
 
+export function processJob(id: string, product: string): WeekLot {
+  return {
+    id,
+    orderId: id,
+    routeId: "",
+    product,
+    kg: 0,
+    packs: "",
+    units: [],
+    items: [],
+    area: 0,
+    plannedArea: 0,
+    usedKg: 0,
+    status: "open",
+    reason: "",
+  };
+}
+
 type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
   lot: WeekLot;
   engine: Run;
-  run: WeekProcessRun;
+  run: WeekProcessRun | { stage?: undefined; itemId?: undefined };
   start: number;
   release: string;
   visits: Map<string, number>;
@@ -56,7 +75,7 @@ function record(lot: WeekLot, run: WeekProcessRun) {
 // retry counters and signals. All instances share people, places and benches.
 export class WeekProcesses {
   next = Infinity;
-  private shift = -1;
+  private shift = -Infinity;
   private jobs = new Set<Job>();
   private slots = new Map<ProcessBlock, Slot>();
   private waiting = new Map<
@@ -79,11 +98,14 @@ export class WeekProcesses {
     private site: Site,
     private cal: WeekCalendar,
     models: ProcessSchedule,
+    receiving: ScheduledProcess[] = [],
   ) {
     const resources = new Map<string, ProcessResource>();
     for (const stages of models.values())
       for (const { graph } of stages.values())
         for (const r of graph.resources ?? []) resources.set(r.id, r);
+    for (const { graph } of receiving)
+      for (const r of graph.resources ?? []) resources.set(r.id, r);
     this.assets = new Map(site.assets.map((a) => [a.id, a]));
     this.pool = processResources(
       site,
@@ -91,6 +113,28 @@ export class WeekProcesses {
       {},
     );
   }
+  // Only inbound work exists before Monday. Advance it on the same pool,
+  // retaining unfinished samples, station locks and staff needs at minute zero.
+  // We have a repeating roster, but no historical attendance or breaks.
+  beforeWeek(arrivals: { at: number; start: () => void }[]) {
+    let i = 0;
+    this.cal.now = arrivals[0]?.at ?? 0;
+    while (this.cal.now < 0) {
+      while (arrivals[i]?.at === this.cal.now) arrivals[i++].start();
+      this.dispatch();
+      const until = Math.min(
+        0,
+        arrivals[i]?.at ?? Infinity,
+        this.jobs.size
+          ? (Math.floor(this.cal.now / shiftMinutes) + 1) * shiftMinutes
+          : Infinity,
+        this.jobs.size ? this.next : Infinity,
+      );
+      this.workUntil(until);
+      this.cal.now = until;
+    }
+  }
+
   get occupied() {
     return this.pool.occupied;
   }
@@ -121,12 +165,76 @@ export class WeekProcesses {
     });
   }
 
+  // A plant decision has no production order or machine assignment. It
+  // competes with the other process instances for the same Planning team.
+  plan(
+    id: string,
+    minutes: number,
+    review: boolean,
+    done: (ok: boolean) => void,
+  ) {
+    const start = this.cal.now;
+    const lot = processJob(id, "Production planning");
+    const release = "publish";
+    const engine = createScheduledProcess(
+      this.site,
+      {
+        groups: [],
+        blocks: [
+          {
+            id: "trigger",
+            name: review ? "Disruption observed" : "Customer orders",
+            kind: "event",
+          },
+          {
+            id: "plan",
+            name: review ? "Review mixer sequence" : "Create production plan",
+            kind: "activity",
+            minutes,
+            people: 1,
+            owner: "Planning",
+          },
+          {
+            id: release,
+            name: review ? "Publish revision" : "Order scheduled",
+            kind: "message",
+            owner: "Planning",
+          },
+        ],
+        edges: [
+          { from: "trigger", to: "plan", kind: "information" },
+          { from: "plan", to: release, kind: "information" },
+        ],
+      },
+      {},
+      {
+        ...this.pool,
+        reserve: (block) => this.reserve(job, block),
+        release: (block) => this.free(block, false),
+        abort: (block) => {
+          this.free(block, true);
+        },
+      },
+    );
+    const job: Job = {
+      lot,
+      engine,
+      release,
+      start,
+      run: {},
+      visits: new Map(),
+      done,
+    };
+    this.jobs.add(job);
+  }
+
   start(
     lot: WeekLot,
     model: ScheduledProcess,
     index: number,
     done: Done,
     itemId?: string,
+    facts?: ProcessOptions["facts"],
   ) {
     const { graph, productId, releaseBlock, binding } = model;
     const { deliveryId, modelId, stage } = binding;
@@ -148,7 +256,19 @@ export class WeekProcesses {
     const engine = createScheduledProcess(
       this.site,
       processWithChoices(this.site, modelId, graph),
-      { productId, seed },
+      {
+        productId,
+        seed,
+        facts:
+          facts ??
+          (model.order && !binding.deliveryId
+            ? {
+                orderRelease: model.order.release,
+                orderDue: model.order.due,
+                ...(lot.kg > 0 ? { lotQuantity: lot.kg, unit: "kg" } : {}),
+              }
+            : {}),
+      },
       {
         ...pool,
         reserve: (block) => this.reserve(job, block),
@@ -288,7 +408,13 @@ export class WeekProcesses {
   }
   private free(block: ProcessBlock, cancel: boolean) {
     const { crew, station, previous, resource } = this.slots.get(block)!;
-    if (!cancel && block.kind === "transport" && block.to && previous)
+    if (
+      this.cal.now >= 0 &&
+      !cancel &&
+      block.kind === "transport" &&
+      block.to &&
+      previous
+    )
       this.cal.shifts?.arrive(previous, block.to);
     if (station && resource) this.cal.processLock(station, resource, false);
     this.slots.delete(block);
@@ -300,11 +426,12 @@ export class WeekProcesses {
 
   dispatch() {
     if (!this.jobs.size) return;
-    const { now, end, shifts } = this.cal;
+    const { now, end } = this.cal;
+    const shifts = now < 0 ? undefined : this.cal.shifts;
     const shift = Math.floor(now / shiftMinutes);
     if (this.shift !== shift) {
       this.shift = shift;
-      this.pool.changeShift(this.cal.processTeam());
+      this.pool.changeShift(this.cal.processTeam(), this.cal.currentShift);
       for (const slot of this.slots.values()) {
         slot.crew = [];
         // The new shift may take over even with in-shift relief disabled.
@@ -314,14 +441,19 @@ export class WeekProcesses {
     } else if (shifts) {
       // Only the person starting a break leaves. Other crew and incoming
       // relief stay reserved for this exact task, even across a lab retry.
-      for (const slot of this.slots.values()) {
+      for (const [block, slot] of this.slots) {
+        if (this.pool.ownerOf(block) !== "Production") continue;
         slot.crew = slot.crew.filter((id) => {
           if (!shifts.onBreak(id, now)) return true;
           this.pool.occupied.delete(id);
           return false;
         });
       }
-      this.pool.changeShift(this.cal.processTeam(), true);
+      this.pool.changeShift(
+        this.cal.processTeam(),
+        this.cal.currentShift,
+        true,
+      );
     }
     // A block that resumes after a shift handover keeps its machine and
     // its chosen time/crew row. Only the people on duty can take it over.
@@ -376,7 +508,13 @@ export class WeekProcesses {
     // A task ending at a break boundary needs no new crew or handover.
     if (shifts && now < end)
       for (const [b, s] of this.slots) {
-        if (!s.count || s.crew.length < s.count || this.closed(b)) continue;
+        if (
+          !s.count ||
+          s.crew.length < s.count ||
+          this.closed(b) ||
+          this.pool.ownerOf(b) !== "Production"
+        )
+          continue;
         const station = b.kind === "transport" ? b.from : b.assetId;
         s.approaching = !shifts.prepare(
           s.crew,
@@ -399,7 +537,7 @@ export class WeekProcesses {
         station(b),
         reason === "Weekend shutdown" || reason === "Technical stop"
           ? "closed"
-          : this.cal.shifts && staff
+          : staff && (this.cal.shifts || this.pool.ownerOf(b) !== "Production")
             ? "staff"
             : "wait",
         b.name + " · " + reason,
@@ -422,7 +560,13 @@ export class WeekProcesses {
         : crew.length < count || approaching
           ? "staff"
           : undefined;
-      if (!pause && count && this.cal.shifts) {
+      if (
+        now >= 0 &&
+        !pause &&
+        count &&
+        this.cal.shifts &&
+        this.pool.ownerOf(b) === "Production"
+      ) {
         if (job.engine.continues(b, until - job.start))
           this.cal.shifts.busy(crew);
         slot.previous = crew;

@@ -164,5 +164,12 @@ describe("Sampled inputs in trial playback", () => {
     expect([...counts]).toEqual([
       [outcomeKey("lab", "check", outcomes), [1, 1]],
     ]);
+    // A material pick runs separately from an order's preparation, even
+    // when both use the same named process.
+    const pick = { ...visit, stage: "preparation" as const };
+    const withPick = observedOutcomes(site, [
+      { processRuns: [visit], stockRuns: [pick] },
+    ]);
+    expect(withPick.get(outcomeKey("lab", "check", outcomes))).toEqual([2, 2]);
   });
 });

@@ -1,6 +1,18 @@
+import { changeTime, paperRolls, type LastRun } from "./changeover-time";
+import { runOrderId } from "./event-draws";
 import { routeForOrder } from "./commitment";
 import { slitterDelay } from "./flow-settings";
-import type { Site, Step } from "./model";
+import { nominalInbound } from "./nominal-inbound";
+import { SupportRuntime } from "./support-runtime";
+import { supportSettings } from "./support";
+import { plannedPurchases } from "./material-needs";
+import type { ProductionPlanner, Site, Step } from "./model";
+import {
+  mixerWindows,
+  compareJobs,
+  nominalSignoff,
+  nominalDuration,
+} from "./nominal-mixer";
 import {
   activeProductionSample,
   sampleMaterial,
@@ -123,6 +135,11 @@ export type RuleTarget = OperationBooking & {
   week: number;
   orderId: string;
   predecessor: number;
+  duration?: number;
+  /** End including nominal output checks, relative to the order week. */
+  nominalEnd?: number;
+  /** Machine work across staffed shifts, in absolute horizon minutes. */
+  slices?: { start: number; end: number }[];
   source: "plant" | "product" | "manual";
 };
 type Job = {
@@ -137,6 +154,12 @@ type Task = {
   step: string;
   assetId: string;
   duration: number;
+  setup?: (
+    prior: LastRun | undefined,
+    start: number,
+  ) => ReturnType<typeof changeTime>;
+  slices?: RuleTarget["slices"];
+  materialReady?: number;
   check: Step;
   pin?: OperationBooking;
   gap?: GapRule;
@@ -175,10 +198,12 @@ function nominalChecks(site: Site, options: WeekOptions) {
   };
 }
 
-function prepare(task: Task) {
+function prepare(task: Task, floor = 0) {
   const { job, parents, gap } = task;
   task.predecessor = Math.max(
+    floor,
     job.offset + job.order.release,
+    task.materialReady ?? -Infinity,
     ...parents.map((t) => t.release),
   );
   if (gap?.unit === "weeks") {
@@ -194,6 +219,26 @@ function prepare(task: Task) {
   }
 }
 
+type MixerPolicy = {
+  sequence: ProductionPlanner["sequence"];
+  windows: ReturnType<typeof mixerWindows>;
+};
+function rank(a: Task, b: Task, sequence: MixerPolicy["sequence"]) {
+  const one = a.job.order,
+    two = b.job.order;
+  return (
+    compareJobs(
+      sequence,
+      { priority: one.priority, due: a.job.offset + one.due },
+      { priority: two.priority, due: b.job.offset + two.due },
+    ) ||
+    a.ready - b.ready ||
+    a.job.offset - b.job.offset ||
+    one.id.localeCompare(two.id, "en") ||
+    a.batch - b.batch
+  );
+}
+
 // Reserve manual windows first. Fit work in release order around those
 // windows. Cadence applies only to first starts of distinct orders per asset.
 function allocate(
@@ -201,6 +246,7 @@ function allocate(
   cadence: number,
   conflicts: Set<string>,
   commit: (task: Task) => void,
+  mixer?: MixerPolicy,
 ) {
   const fixed = tasks.filter((t) => t.pin).sort((a, b) => a.start - b.start);
   const queue = tasks
@@ -210,36 +256,66 @@ function allocate(
         a.ready - b.ready || a.job.order.priority - b.job.order.priority,
     );
   const started = new Set<Job>();
+  let previous: LastRun | undefined;
   let free = 0,
     nextOrder = 0,
     i = 0,
     j = 0;
+  const windows = mixer?.windows;
+  const staffed = (at: number) => windows?.next(at) ?? at;
+  const startOf = (task: Task) =>
+    staffed(Math.max(task.ready, free, started.has(task.job) ? 0 : nextOrder));
+  function slot(t: Task, at: number) {
+    const setup = t.setup?.(previous, at);
+    const minutes = t.duration + (setup?.setup ?? 0);
+    const slices = windows?.reserve(at, minutes);
+    return {
+      start: at,
+      setup,
+      minutes,
+      slices,
+      end: slices?.at(-1)?.end ?? at + minutes,
+    };
+  }
   while (i < queue.length || j < fixed.length) {
-    const candidate = queue[i],
-      pin = fixed[j];
-    const earliest =
-      candidate &&
-      Math.max(
-        candidate.ready,
-        free,
-        started.has(candidate.job) ? 0 : nextOrder,
-      );
+    const pin = fixed[j];
+    // Choose only among tasks which can actually start when this machine
+    // becomes free. A newly eligible urgent job can precede a waiting batch.
+    // Avoid re-sorting the full horizon at each dispatch.
+    let chosen = -1;
+    let reservation: ReturnType<typeof slot> | undefined;
+    for (let k = i; k < queue.length; k++) {
+      const t = queue[k];
+      if (reservation && t.ready > reservation.start) break;
+      if (!mixer && k > i) break;
+      const at = startOf(t);
+      if (pin && at >= pin.start) continue;
+      if (
+        mixer &&
+        reservation &&
+        (at > reservation.start ||
+          (at === reservation.start &&
+            rank(t, queue[chosen], mixer.sequence) >= 0))
+      )
+        continue;
+      if (
+        pin &&
+        pin.job !== t.job &&
+        !started.has(pin.job) &&
+        !started.has(t.job) &&
+        at + cadence > pin.start
+      )
+        continue;
+      const offer = slot(t, at);
+      if (pin && offer.end > pin.start) continue;
+      chosen = k;
+      reservation = offer;
+    }
     let task: Task;
-    if (
-      pin &&
-      (!candidate ||
-        earliest + candidate.duration > pin.start ||
-        (pin.job !== candidate.job &&
-          !started.has(pin.job) &&
-          !started.has(candidate.job) &&
-          earliest + cadence > pin.start))
-    ) {
+    if (!reservation && pin) {
       task = pin;
       j++;
-      if (
-        pin.start <
-        Math.max(pin.ready, free, started.has(pin.job) ? 0 : nextOrder)
-      )
+      if (pin.start < Math.max(startOf(pin), staffed(pin.start)))
         conflicts.add(
           pin.job.label +
             " · " +
@@ -250,20 +326,50 @@ function allocate(
         );
       // Keep the user's requested minute on the booking. It cannot release
       // downstream material before either the input or the machine exists.
-      task.start = Math.max(pin.start, pin.predecessor, free);
+      reservation = slot(
+        pin,
+        staffed(Math.max(pin.start, pin.predecessor, free)),
+      );
     } else {
-      task = candidate;
-      task.start = earliest;
+      task = queue[chosen];
+      if (chosen !== i) queue.splice(i, 0, ...queue.splice(chosen, 1));
       i++;
     }
+    task.start = reservation!.start;
+    task.slices = reservation!.slices;
     if (!started.has(task.job)) {
       started.add(task.job);
       nextOrder = Math.max(nextOrder, task.start + cadence);
     }
-    free = Math.max(free, task.start + task.duration);
+    const { setup, end } = reservation!;
+    if (setup) {
+      if (mixer) for (const issue of setup.issues) conflicts.add(issue);
+      previous = { ...setup.next, ended: end };
+    }
+    task.duration = end - task.start;
+    free = end;
     commit(task);
   }
 }
+
+export function hasPlannerSchedule(plans: WeekPlan[]) {
+  return plans.some((p) =>
+    p.orders.some(
+      (o) => Array.isArray(o.bookings) && o.bookings.some((b) => b?.derived),
+    ),
+  );
+}
+type Forecast = {
+  arrivals: Map<string, { at: number; issue?: number }>;
+  prepareInputs?: true;
+};
+const gap: GapRule = { value: 0, unit: "hours" };
+const immediate: PlanningRules = {
+  film: gap,
+  tape: gap,
+  slit: gap,
+  cadence: gap,
+};
 
 // Expand only at the simulation boundary. Drafts retain the rule and any
 // manual exceptions. Removing rules from the output prevents a second pass
@@ -272,15 +378,86 @@ export function scheduleRules(
   site: Site,
   plans: WeekPlan[],
   options: WeekOptions = standardWeek(),
+  forecast?: Forecast,
+) {
+  if (!site.planner || forecast || !plans.length)
+    return compile(site, plans, options, forecast);
+  if (hasPlannerSchedule(plans))
+    return {
+      plans,
+      targets: [] as RuleTarget[],
+      estimates: [] as RuleTarget[],
+      conflicts: [] as string[],
+    };
+  const arrivals: Forecast["arrivals"] = new Map();
+  const forecastInputs = { arrivals, prepareInputs: true as const };
+  let result = compile(site, plans, options, forecastInputs);
+  // Net the whole tentative schedule before moving a slot for a known
+  // receipt. An uncovered requirement with a new purchase has a delivery
+  // calculated *from* its slot, never use that as a constraint on the slot.
+  // Moving a slot may give its original reservation to another batch. Only
+  // raise lower bounds, then verify the netting again. No stochastic draws.
+  if (site.inventory?.length) {
+    const services = nominalInbound(site);
+    const signoff = nominalSignoff(site) ?? site.planner.minutes;
+    for (let pass = 0; ; pass++) {
+      let moved = false;
+      for (const lot of plannedPurchases(site, result.plans).lots) {
+        const service = services.get(lot.materialId);
+        if (!service && lot.source !== "confirmed") continue;
+        // A confirmed order can arrive before Planning signs off. A new
+        // order still needs purchase approval and its normal receipt route.
+        const ready =
+          lot.source === "stock"
+            ? 0
+            : (lot.source === "confirmed"
+                ? lot.plannedAt
+                : signoff + (service?.approval ?? 0)) + (service?.receipt ?? 0);
+        for (const { operation } of lot.uses) {
+          const prior = arrivals.get(operation);
+          const at = Math.max(ready, prior?.at ?? signoff);
+          const issue = Math.max(service?.issue ?? 0, prior?.issue ?? 0);
+          if (at === (prior?.at ?? signoff) && issue === (prior?.issue ?? 0))
+            continue;
+          arrivals.set(operation, { at, issue });
+          moved = true;
+        }
+      }
+      if (!moved) break;
+      if (pass >= 16) {
+        result.conflicts.push(
+          "Check material allocations. Some promised receipts still fall after their proposed use.",
+        );
+        break;
+      }
+      result = compile(site, plans, options, forecastInputs);
+    }
+  }
+  return result;
+}
+
+function compile(
+  site: Site,
+  plans: WeekPlan[],
+  options: WeekOptions,
+  forecast?: Forecast,
 ) {
   const targets: RuleTarget[] = [];
   const estimates: RuleTarget[] = [];
   const conflicts = new Set<string>();
-  const rules = plans[0]?.rules;
+  const policy = site.planner;
+  const signoff = nominalSignoff(site);
+  if (policy && signoff === undefined)
+    conflicts.add(
+      "Planning · No planner on shift. A timetable can be proposed but cannot be released.",
+    );
+  const rules = plans[0]?.rules ?? (policy ? immediate : undefined);
   if (!rules) return { plans, targets, estimates, conflicts: [] as string[] };
   if (!validPlanningRules(rules))
     throw Error("Check planning rules and product overrides.");
   const cadence = ruleGapMinutes(rules.cadence);
+  const rolls = forecast && paperRolls(site.materials ?? []);
+  const machines = forecast && new Map(site.assets.map((a) => [a.id, a]));
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
   const stages = {
     mix: new Map<string, Task[]>(),
@@ -288,6 +465,13 @@ export function scheduleRules(
     tape: new Map<string, Task[]>(),
     slit: new Map<string, Task[]>(),
   };
+  // Gantt forecasts already contain the compiled mixer slots. Only reserve
+  // the shared preparation resources when creating the nominal schedule.
+  const support =
+    policy && forecast?.prepareInputs && supportSettings(site).enabled
+      ? SupportRuntime.nominal(site)
+      : undefined;
+  const inputs: { task: Task; prepareAt: (at: number) => number }[] = [];
   const jobs: Job[] = [];
   const result = plans.map((plan, wi) => {
     const copy = { ...plan };
@@ -351,14 +535,9 @@ export function scheduleRules(
                 : stage === "tape"
                   ? ["O" + step.slice(1), "U" + step.slice(1)]
                   : [step.split(".")[0]];
-          const nominal = recipe.phases.reduce((sum, p) => sum + p.minutes, 0);
           const duration =
-            Math.max(
-              1,
-              Math.ceil(
-                (nominal * (options.fasterAsset === assetId ? 90 : 100)) / 100,
-              ),
-            ) + (stage === "slit" ? slitterDelay(options) : 0);
+            nominalDuration(recipe, assetId, options) +
+            (stage === "slit" ? slitterDelay(options) : 0);
           const task: Task = {
             job,
             batch,
@@ -369,12 +548,42 @@ export function scheduleRules(
             check,
             duration,
             parents: previous.map((id) => batchTasks.get(id)!),
-            source: pin ? "manual" : override ? "product" : "plant",
+            source:
+              pin && !pin.derived ? "manual" : override ? "product" : "plant",
             start: job.offset + (pin?.at ?? 0),
             release: 0,
             ready: 0,
             predecessor: 0,
           };
+          if (forecast && rolls) {
+            const machine = machines?.get(assetId);
+            const id =
+              plans.length > 1 ? runOrderId(site, wi, order.id) : order.id;
+            const lot = { id: id + "-" + batch };
+            const material = forecast.arrivals.get(lot.id + "-" + step);
+            if (material)
+              task.materialReady =
+                Math.max(material.at, job.offset + order.release) +
+                (material.issue ?? 0);
+            if (stage === "mix" && support) {
+              prepare(task, signoff ?? policy?.minutes);
+              inputs.push({
+                task,
+                prepareAt: (at) =>
+                  support.prepareMixer(recipe, at, lot.id, id, undefined, at),
+              });
+            }
+            // Deliberately omit the execution context. Changeover times
+            // come from the current staffing matrix, never its future draws.
+            if (machine)
+              task.setup = (prior, at) =>
+                changeTime(
+                  { machine, recipe, lot, resin: route.resin },
+                  prior,
+                  at,
+                  rolls,
+                );
+          }
           batchTasks.set(step, task);
           const queue = stages[stage].get(assetId) ?? [];
           queue.push(task);
@@ -385,44 +594,85 @@ export function scheduleRules(
     });
     return copy;
   });
+  if (policy && inputs.length) {
+    // All mixers draw from the same supply fleet and ovens. A later order
+    // must not take the only oven from a batch that can already be started.
+    inputs.sort(
+      (a, b) =>
+        a.task.ready - b.task.ready || rank(a.task, b.task, policy.sequence),
+    );
+    for (const { task, prepareAt } of inputs)
+      task.materialReady = prepareAt(task.ready);
+  }
   const inspected = nominalChecks(site, options);
   for (const stage of ["mix", ...links] as const) {
     for (const tasks of stages[stage].values()) {
-      tasks.forEach(prepare);
-      allocate(tasks, cadence, conflicts, (task) => {
-        const { job, assetId, batch, step, start, pin, gap, source } = task;
-        task.release = inspected(task, start + task.duration);
-        const at = pin?.at ?? start - job.offset;
-        const booking = { assetId, batch, step, at };
-        const target = {
-          ...booking,
-          week: job.offset / WEEK + 1,
-          orderId: job.order.id,
-          predecessor: task.predecessor - job.offset,
-          source,
-        };
-        estimates.push(target);
-        // The mixer normally follows the dispatch queue. With a zero
-        // slitting gap the real infeed and freezer decide when to pull.
-        if (
-          pin ||
-          cadence ||
-          stage === "film" ||
-          stage === "tape" ||
-          gap?.value
-        ) {
-          if (!pin) job.bookings.push(booking);
-          targets.push(target);
-          if (at >= 52 * WEEK)
+      const station = machines?.get(tasks[0].assetId);
+      const mixer =
+        policy && stage === "mix" && station
+          ? {
+              sequence: policy.sequence,
+              windows: mixerWindows(site, station, options, conflicts),
+            }
+          : undefined;
+      tasks.forEach((t) =>
+        prepare(t, mixer ? (signoff ?? policy?.minutes) : 0),
+      );
+      allocate(
+        tasks,
+        cadence,
+        conflicts,
+        (task) => {
+          const { job, assetId, batch, step, start, pin, gap, source } = task;
+          task.release = inspected(task, start + task.duration);
+          const at = pin?.at ?? start - job.offset;
+          const booking = {
+            assetId,
+            batch,
+            step,
+            at,
+            ...(mixer &&
+              !pin && {
+                derived: true as const,
+                duration: task.duration,
+                ...(cadence > 0 && { cadence }),
+              }),
+          };
+          const target = {
+            ...booking,
+            week: job.offset / WEEK + 1,
+            orderId: job.order.id,
+            predecessor: task.predecessor - job.offset,
+            ...(forecast && { duration: task.duration }),
+            ...(policy && { nominalEnd: task.release - job.offset }),
+            ...(task.slices &&
+              task.start === at + job.offset && { slices: task.slices }),
+            source,
+          };
+          estimates.push(target);
+          // The mixer normally follows the dispatch queue. With a zero
+          // slitting gap the real infeed and freezer decide when to pull.
+          if (
+            pin ||
+            mixer ||
+            cadence ||
+            (plans[0].rules &&
+              (stage === "film" || stage === "tape" || gap?.value))
+          ) {
+            if (!pin) job.bookings.push(booking);
+            targets.push(target);
+            if (at >= 52 * WEEK)
+              conflicts.add(
+                job.label + " · Start outside the 52-week planning limit.",
+              );
+          }
+          if (task.release > job.offset + job.order.due)
             conflicts.add(
-              job.label + " · Start outside the 52-week planning limit.",
+              job.label + " · Planned work extends past the customer due date.",
             );
-        }
-        if (task.release > job.offset + job.order.due)
-          conflicts.add(
-            job.label + " · Planned work extends past the customer due date.",
-          );
-      });
+        },
+        mixer,
+      );
     }
   }
   for (const job of jobs)

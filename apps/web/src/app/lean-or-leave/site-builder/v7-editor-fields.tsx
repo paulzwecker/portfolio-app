@@ -1,4 +1,10 @@
-import { ActivityResults, DecisionFields } from "./process-result-fields";
+import {
+  ActivityResults,
+  DecisionFields,
+  CompareFields,
+} from "./process-result-fields";
+import { dataKeys, dataNames, readMaterial } from "./process-data";
+import { readDescriptions, readName } from "./process-data-palette";
 import { DistributionEditor } from "./distribution-editor";
 import { processKey, outcomeKey } from "./distribution-keys";
 import { outcomeDistribution } from "./distribution";
@@ -6,6 +12,8 @@ import { canDistributeDuration } from "./process-duration";
 import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
 import { flowOwners, isMachine, uid, type Site } from "./model";
+import { defaultOwner, departmentStaff } from "./department-staff";
+import { effectiveBlock } from "./process-v7-validation";
 import type {
   ProcessGraph,
   ProcessBlock,
@@ -17,9 +25,10 @@ import type {
 export const conditions: Record<ProcessCondition, string> = {
   product: "Product is",
   warm: "Preheating required",
-  crew: "Qualified operators available",
+  crew: "Team available",
   signal: "Signal received",
   suspect: "Quality concern",
+  inventory: "Inventory rule",
 };
 
 export function Field({
@@ -149,7 +158,9 @@ function Condition({
         label="Condition"
         value={rule.condition}
         empty={optional ? "Always" : undefined}
-        options={Object.entries(conditions).map(([id, name]) => ({ id, name }))}
+        options={Object.entries(conditions)
+          .filter(([id]) => id !== "inventory")
+          .map(([id, name]) => ({ id, name }))}
         save={(type) => {
           const condition = (type as ProcessCondition) || undefined;
           change({
@@ -212,6 +223,78 @@ export function BlockFields({
   onLocate,
   saveGraph,
 }: Properties) {
+  if (b.read) {
+    const read = b.read;
+    const material = site.materials?.find((m) => m.id === b.materialId);
+    return (
+      <>
+        <Choice
+          label="Read from"
+          value={read}
+          options={dataKeys.map((id) => ({ id, name: dataNames[id] }))}
+          save={(value) => {
+            const next = dataKeys.find((key) => key === value);
+            if (!next) return;
+            change({
+              read: next,
+              name: b.name === readName(read) ? readName(next) : b.name,
+              materialId: readMaterial(next) ? b.materialId : undefined,
+              owner: next === "crew" ? b.owner : undefined,
+            });
+          }}
+        />
+        {readMaterial(read) && (
+          <Choice
+            label="Material"
+            value={b.materialId}
+            empty="From the running process"
+            options={site.materials ?? []}
+            save={(materialId) =>
+              change({ materialId: materialId || undefined })
+            }
+          />
+        )}
+        {read === "crew" && (
+          <Choice
+            label="Department"
+            options={flowOwners.map((id) => ({ id, name: id }))}
+            value={b.owner ?? "Production"}
+            save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
+          />
+        )}
+        <div className="vp-results">
+          <strong>
+            {readDescriptions[read]}
+            {material && " · " + material.unit}
+          </strong>
+          <p>
+            {read === "inventory" || read === "demand"
+              ? !material
+                ? "The linked process supplies the material. Select one for a standalone test."
+                : read === "inventory"
+                  ? "Standalone tests use the opening stock. A live run uses the stock available at this step."
+                  : "Standalone tests add up the material inputs in the recipe. A live run uses the current demand."
+              : read === "crew" || read === "elapsed"
+                ? "Reads the current simulation state without consuming time or reserving people."
+                : "This value must be available from the active order, delivery or trial."}
+          </p>
+          {!model.edges.some((e) => e.from === b.id) && (
+            <p>Connect this output to Compare.</p>
+          )}
+        </div>
+      </>
+    );
+  }
+  if (b.predicate)
+    return (
+      <CompareFields
+        site={site}
+        model={model}
+        block={b}
+        change={change}
+        saveGraph={saveGraph}
+      />
+    );
   const { kind } = b;
   const assets = site.assets.filter(
     (a) => a.kind !== "wall" && a.kind !== "road",
@@ -225,6 +308,14 @@ export function BlockFields({
     ? resolveMaterial(model, { ...b, materialId: undefined, from: undefined })
     : {};
   const machine = machines.find((a) => a.id === b.assetId);
+  const automatic =
+    effectiveBlock(model, { ...b, owner: undefined }).owner ??
+    defaultOwner(
+      b,
+      assets.find((a) => a.id === b.assetId),
+    );
+  const owner = b.owner ?? automatic;
+  const staff = owner !== "Production" && departmentStaff(site)[owner];
   return (
     <>
       {b.outcomes && (
@@ -251,7 +342,24 @@ export function BlockFields({
           }}
         />
       )}
-      {kind === "decision" && (
+      {b.flowRole === "reorder" && (
+        <NumberField
+          label="Reorder point (material units)"
+          value={Number(b.value ?? 0)}
+          max={1_000_000_000}
+          save={(n) => change({ value: String(n) })}
+        />
+      )}
+      {b.condition === "inventory" && (
+        <p>
+          {b.flowRole === "reorder"
+            ? "Yes when opening stock is at or below the reorder point for this material."
+            : b.flowRole === "open"
+              ? "Yes when confirmed deliveries cover the quantity missing from released stock."
+              : "Yes when released stock covers the material requirement. Configure demand on Inventory."}
+        </p>
+      )}
+      {kind === "decision" && b.condition !== "inventory" && (
         <DecisionFields
           model={model}
           block={b}
@@ -259,7 +367,7 @@ export function BlockFields({
           rule={<Condition site={site} rule={b} change={change} />}
         />
       )}
-      {kind === "activity" && (
+      {kind === "activity" && b.flowRole !== "inventory" && (
         <>
           <ActivityResults model={model} block={b} change={change} />
           {!b.measurement && !b.outcomes && (
@@ -336,6 +444,18 @@ export function BlockFields({
             save={(to) => change({ to: to || undefined })}
           />
         </div>
+      )}
+      {kind === "event" && (
+        <label className="ve-actions">
+          <input
+            type="checkbox"
+            checked={!!b.inputRequired}
+            onChange={(e) =>
+              change({ inputRequired: e.target.checked || undefined })
+            }
+          />
+          Require material and all incoming signals
+        </label>
       )}
       {(kind === "message" || kind === "event" || kind === "wait") && (
         <>
@@ -470,13 +590,6 @@ export function BlockFields({
             </>
           )}
           <Choice
-            label="Owner"
-            options={flowOwners.map((id) => ({ id, name: id }))}
-            empty="Unassigned"
-            value={b.owner}
-            save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
-          />
-          <Choice
             label="Reserve resource"
             options={resources}
             empty="No reservation"
@@ -498,17 +611,36 @@ export function BlockFields({
         </>
       )}
       {(!control || b.condition === "crew") && (
-        <Choice
-          label="Qualification"
-          options={machines}
-          empty={
-            machine
-              ? "Same as machine · " + machine.name
-              : "Any qualified operator"
-          }
-          value={b.skillId}
-          save={(skillId) => change({ skillId: skillId || undefined })}
-        />
+        <>
+          <Choice
+            label="Owner"
+            options={flowOwners.map((id) => ({ id, name: id }))}
+            empty={"Automatic · " + automatic}
+            value={b.owner}
+            save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
+          />
+          {staff && (
+            <p>
+              {owner} staffing · Early {staff.Früh} · Late {staff.Spät} · Night{" "}
+              {staff.Nacht}. Edit in People → Department staffing.
+            </p>
+          )}
+          {(!staff || b.skillId) && (
+            <Choice
+              label="Qualification"
+              options={machines}
+              empty={
+                staff
+                  ? "No machine qualification"
+                  : machine
+                    ? "Same as machine · " + machine.name
+                    : "Any production operator"
+              }
+              value={b.skillId}
+              save={(skillId) => change({ skillId: skillId || undefined })}
+            />
+          )}
+        </>
       )}
       <NumberField
         label="Priority (0–100, highest first)"

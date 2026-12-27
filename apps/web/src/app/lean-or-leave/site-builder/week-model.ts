@@ -86,6 +86,10 @@ export type ProcessBinding = {
 // Earliest setup time, in minutes from the order week's Monday 06:00.
 // The operation stays on the approved route even if that route is edited.
 export type OperationBooking = {
+  /** Computed only in a compiled schedule, never a saved manual pin. */
+  derived?: true;
+  cadence?: number;
+  duration?: number;
   batch: number;
   step: string;
   assetId: string;
@@ -266,6 +270,8 @@ export type WeekProcessRun = {
   sharedWith?: string;
 };
 export type WeekLot = {
+  stockRuns?: WeekProcessRun[];
+  stockUses?: import("./inventory-policy").StockUse[];
   rollLosses?: {
     ids: string[];
     itemId: string;
@@ -307,6 +313,8 @@ export type WeekLot = {
   reason: string;
 };
 export type WeekResult = {
+  planning?: import("./planner-runtime").PlanningLog;
+  inventory?: import("./inventory-policy").InventoryRecord[];
   maintenance?: import("./maintenance-runtime").MaintenanceReport;
   kanban?: import("./kanban-runtime").KanbanReport;
   shifts?: import("./shift-calendar").ShiftReport;

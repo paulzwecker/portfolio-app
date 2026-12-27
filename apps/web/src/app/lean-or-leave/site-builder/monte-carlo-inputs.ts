@@ -98,12 +98,22 @@ function processKey(orderId: string, binding: ProcessBinding) {
   );
 }
 
+const materialStream = (materialId: string) =>
+  JSON.stringify(["inventory", materialId]);
+
 // Use the first occurrence of each physical stream as its origin. Applying
 // one offset to the entire stream preserves both the normal weekly stride
 // and any conflicting seeds on consumers of the same receiving lot.
-export function processSeedOffsets(baseline: WeekPlan[], variant: WeekPlan[]) {
-  function origins(plans: WeekPlan[]) {
+export function processSeedOffsets(
+  baseline: WeekPlan[],
+  variant: WeekPlan[],
+  baselineInventory?: Site["inventory"],
+  variantInventory?: Site["inventory"],
+) {
+  function origins(plans: WeekPlan[], inventory?: Site["inventory"]) {
     const seeds = new Map<string, number>();
+    for (const policy of inventory ?? [])
+      seeds.set(materialStream(policy.materialId), policy.seed ?? 1);
     for (const plan of plans)
       for (const order of plan.orders)
         for (const binding of orderProcesses(order)) {
@@ -112,9 +122,9 @@ export function processSeedOffsets(baseline: WeekPlan[], variant: WeekPlan[]) {
         }
     return seeds;
   }
-  const reference = origins(baseline);
+  const reference = origins(baseline, baselineInventory);
   const offsets = new Map<string, number>();
-  for (const [key, seed] of origins(variant)) {
+  for (const [key, seed] of origins(variant, variantInventory)) {
     const start = reference.get(key);
     if (
       start !== undefined &&
@@ -125,6 +135,21 @@ export function processSeedOffsets(baseline: WeekPlan[], variant: WeekPlan[]) {
       offsets.set(key, (start - seed + MAX_PROCESS_SEED) % MAX_PROCESS_SEED);
   }
   return offsets;
+}
+
+function sampleBinding<T extends { seed?: number }>(
+  binding: T,
+  key: string,
+  seed: number,
+  offsets?: ReadonlyMap<string, number>,
+) {
+  const original = binding.seed ?? 1;
+  if (!within(original, 1, MAX_PROCESS_SEED)) return binding;
+  const offset = Math.floor(
+    (percentile(seed, key, 0) / 100) * MAX_PROCESS_SEED,
+  );
+  const paired = (offset + (offsets?.get(key) ?? 0)) % MAX_PROCESS_SEED;
+  return { ...binding, seed: trialSeed(original, paired) };
 }
 
 export function sampleProcesses(
@@ -138,14 +163,12 @@ export function sampleProcesses(
     orders: plan.orders.map((order) => {
       if (!order.process) return order;
       function draw(binding: ProcessBinding) {
-        const original = binding.seed ?? 1;
-        if (!within(original, 1, MAX_PROCESS_SEED)) return binding;
-        const key = processKey(order.id, binding);
-        const offset = Math.floor(
-          (percentile(seed, key, 0) / 100) * MAX_PROCESS_SEED,
+        return sampleBinding(
+          binding,
+          processKey(order.id, binding),
+          seed,
+          offsets,
         );
-        const paired = (offset + (offsets?.get(key) ?? 0)) % MAX_PROCESS_SEED;
-        return { ...binding, seed: trialSeed(original, paired) };
       }
       return {
         ...order,
@@ -251,33 +274,49 @@ export function sampleStudy(
     change,
   );
   const { site, options, plan } = study;
-  const sampled = labPercent ? labTimes(site, labPercent) : site;
+  const processSeed = change?.source === "processDraws" ? change.seed : seed;
+  let sampled = labPercent ? labTimes(site, labPercent) : site;
+  if (changeoverPercent)
+    sampled = {
+      ...sampled,
+      assets: sampled.assets.map((a) => machineTimes(a, changeoverPercent)),
+    };
+  const delayed = (hours = 0) =>
+    Math.min(maxReceiptDelayHours, hours + receiptDelayHours);
+  if ((inputs.processDraws || receiptDelayHours) && site.inventory?.length)
+    sampled = {
+      ...sampled,
+      inventory: site.inventory.map((policy) => {
+        // A material with its own inbound delay replaces the plan default.
+        // Apply the same run-wide increment once, even with fixed process seeds.
+        const binding =
+          receiptDelayHours && policy.delayHours !== undefined
+            ? { ...policy, delayHours: delayed(policy.delayHours) }
+            : policy;
+        return inputs.processDraws
+          ? sampleBinding(
+              binding,
+              materialStream(policy.materialId),
+              processSeed,
+              offsets,
+            )
+          : binding;
+      }),
+    };
   return {
     ...study,
-    site: changeoverPercent
-      ? {
-          ...sampled,
-          assets: sampled.assets.map((a) => machineTimes(a, changeoverPercent)),
-        }
-      : sampled,
+    site: sampled,
     options: {
       ...options,
       ...(labPercent && {
         labMinutes: measurement(options.labMinutes, labPercent, 0),
       }),
       ...(receiptDelayHours && {
-        receiptDelayHours: Math.min(
-          maxReceiptDelayHours,
-          (options.receiptDelayHours ?? 0) + receiptDelayHours,
-        ),
+        receiptDelayHours: delayed(options.receiptDelayHours),
       }),
     },
     plan: inputs.processDraws
-      ? sampleProcesses(
-          plan,
-          change?.source === "processDraws" ? change.seed : seed,
-          offsets,
-        )
+      ? sampleProcesses(plan, processSeed, offsets)
       : plan,
   };
 }

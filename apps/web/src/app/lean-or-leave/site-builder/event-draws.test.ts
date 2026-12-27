@@ -11,7 +11,7 @@ import {
   staffKey,
 } from "./distribution-keys";
 import { bindDraws, eventDraw, shiftAttendance } from "./event-draws";
-import { plannedPurchases } from "./procurement-plan";
+import { simulatedPurchases } from "./procurement-plan";
 import { defaultShiftPolicy } from "./shift-policy";
 import { defaultSupport } from "./support";
 import { SupportRuntime } from "./support-runtime";
@@ -207,12 +207,12 @@ describe("Event draws in a weekly run", () => {
 
   it("shares the sampled arrival across consumers of one purchase without moving the planned arrival", () => {
     const { site, plan, options } = fixture();
-    const nominal = plannedPurchases(site, [plan], {
+    const nominal = simulatedPurchases(site, [plan], {
       ...options,
       receiptDelayHours: 0,
     });
     bindDraws(site, 1, { receiptDelayHours: fixed(250.5) });
-    const sampled = plannedPurchases(site, [plan], {
+    const sampled = simulatedPurchases(site, [plan], {
       ...options,
       receiptDelayHours: 500,
     });
@@ -234,13 +234,13 @@ describe("Event draws in a weekly run", () => {
       },
     };
     bindDraws(site, 42, values);
-    const original = plannedPurchases(site, [idle, plan], options).byInput;
-    const repeat = plannedPurchases(site, [plan, idle], options).byInput;
+    const original = simulatedPurchases(site, [idle, plan], options).byInput;
+    const repeat = simulatedPurchases(site, [plan, idle], options).byInput;
     const arrival = original.get("W2-A01-1-mix")!.get("base")!;
     expect(repeat.get("W1-A01-1-mix")!.get("base")).not.toBe(arrival - WEEK);
 
     bindDraws(site, 42, values, new Map([["W1-A01", "W2-A01"]]));
-    const moved = plannedPurchases(site, [plan, idle], options).byInput;
+    const moved = simulatedPurchases(site, [plan, idle], options).byInput;
     expect(moved.get("W2-A01-1-mix")!.get("base")).toBe(arrival - WEEK);
   });
 });

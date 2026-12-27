@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import {
   Boxes,
+  ArrowUpRight,
   FlaskConical,
   ChevronsUpDown,
   ChevronRight,
   Component,
+  Database,
   Factory,
   Layers,
   Link2,
@@ -23,6 +25,12 @@ import {
 import type { Product, Site } from "./model";
 import type { ProcessGraph, ProcessKind } from "./process-v7";
 import { kinds } from "./v7-editor-canvas";
+import {
+  plantWorkflows,
+  workflowIds,
+  type PlantWorkflow,
+} from "./support-workflows";
+import { supportSettings } from "./support";
 import "./component-library.css";
 
 export { COMPONENT_DRAG };
@@ -36,7 +44,12 @@ function basicSection(): ComponentSection {
     }),
   };
 }
-const icons = { group: Layers, equipment: Factory, pattern: Component };
+const icons = {
+  group: Layers,
+  equipment: Factory,
+  pattern: Component,
+  data: Database,
+};
 
 type Props = {
   site: Site;
@@ -46,6 +59,7 @@ type Props = {
   model: ProcessGraph;
   onInsert: (part: ProcessGraph) => void;
   onClose: () => void;
+  onWorkflow?: (key: PlantWorkflow) => void;
 };
 
 export function ComponentLibrary({
@@ -55,6 +69,7 @@ export function ComponentLibrary({
   onInsert,
   onLink,
   onClose,
+  onWorkflow,
   shared,
 }: Props) {
   const [browse, setBrowse] = useState(false);
@@ -102,11 +117,24 @@ export function ComponentLibrary({
       return { ...section, items };
     })
     .filter((section) => section.items.length || (!searching && section.hint));
-  const count = results.reduce((sum, section) => sum + section.items.length, 0);
+  const workflows = onWorkflow
+    ? workflowIds.filter((id) => {
+        const { name, hint } = plantWorkflows[id];
+        const label = ("Plant workflows " + name + " " + hint).toLowerCase();
+        return terms.every((term) => label.includes(term));
+      })
+    : [];
+  const count = results.reduce(
+    (sum, section) => sum + section.items.length,
+    workflows.length,
+  );
+  const settings = supportSettings(site);
   const description = shared
     ? "Adding a step opens a shared draft for review."
     : onLink
-      ? "Click or drag to add. Shared processes stay linked."
+      ? onWorkflow
+        ? "Open a plant workflow or drag a component into the product."
+        : "Click or drag to add. Shared processes stay linked."
       : "Click or drag to add a copy.";
   return (
     <aside
@@ -162,6 +190,41 @@ export function ComponentLibrary({
               ? count + (count === 1 ? " match" : " matches")
               : "No matches. Try a block or equipment name."}
           </p>
+        )}
+        {onWorkflow && workflows.length > 0 && (
+          <details className="cl-workflows" open>
+            <summary>
+              <ChevronRight size={15} /> Plant workflows
+              <span>{workflows.length}</span>
+            </summary>
+            <div className="cl-items" data-simple="true">
+              {workflows.map((id) => {
+                const { name, hint } = plantWorkflows[id];
+                const section = settings[id];
+                const enabled =
+                  settings.enabled &&
+                  (!("enabled" in section) || section.enabled);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-label={"Open plant workflow · " + name}
+                    title={hint + (enabled ? " · Active" : " · Off")}
+                    onClick={() => {
+                      setBrowse(false);
+                      onWorkflow(id);
+                    }}
+                  >
+                    <ArrowUpRight size={15} />
+                    <span>
+                      {name}
+                      {!enabled && " · Off"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </details>
         )}
         {results.map((section) => (
           <Category
@@ -225,7 +288,8 @@ function Category({
                 ? FlaskConical
                 : sharedId !== undefined
                   ? Link2
-                  : icon === "group" ||
+                  : icon === "data" ||
+                      icon === "group" ||
                       icon === "equipment" ||
                       icon === "pattern"
                     ? icons[icon]

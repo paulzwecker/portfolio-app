@@ -28,6 +28,8 @@ export function blankMaterial(): Material {
 
 export function materialUses(site: Site, id: string): string[] {
   const uses: string[] = [];
+  if (site.inventory?.some((p) => p.materialId === id))
+    uses.push("Receiving · Linked inventory");
   const contains = (s: Pick<Step, "inputs">) =>
     s.inputs.some((item) => item.materialId === id);
   for (const p of site.products) {

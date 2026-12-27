@@ -14,6 +14,8 @@ import {
   parseDemo,
 } from "@/app/lean-or-leave/site-builder/project-demo";
 
+export const maxDuration = 180;
+
 type Context = { params: Promise<{ path: string[] }> };
 const headers = {
   "Cache-Control": "private, no-store",
@@ -43,6 +45,8 @@ async function json(
 }
 function allowed(method: string, p: string[]) {
   const [root, id, verb, revision] = p;
+  if (root === "vsm")
+    return method === "POST" && p.length === 2 && id === "draft";
   if (root === "factory-twin")
     return p.length === 1
       ? method === "GET" || method === "PUT"
@@ -65,6 +69,45 @@ function allowed(method: string, p: string[]) {
 }
 function payload(method: string, p: string[], input: unknown) {
   if (!isRecord(input)) throw Error();
+  if (p[0] === "vsm") {
+    const { notes, image, context, previous } = input;
+    const catalogs = [
+      "locations",
+      "labs",
+      "materials",
+      "equipment",
+      "processes",
+    ];
+    const label = (n: unknown) =>
+      typeof n === "string" && n.trim() && n.length <= 120;
+    if (
+      Object.keys(input).some(
+        (k) => !["notes", "context", "image", "previous"].includes(k),
+      ) ||
+      typeof notes !== "string" ||
+      notes.length > 8000 ||
+      (!notes.trim() && !image) ||
+      !isRecord(context) ||
+      Object.keys(context).some(
+        (k) => k !== "product" && !catalogs.includes(k),
+      ) ||
+      (context.product !== undefined && !label(context.product)) ||
+      !catalogs.every(
+        (k) =>
+          Array.isArray(context[k]) &&
+          context[k].length <= 60 &&
+          context[k].every(label),
+      ) ||
+      (image !== undefined &&
+        (typeof image !== "string" ||
+          image.length > 2800000 ||
+          !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(image))) ||
+      (previous !== undefined &&
+        (typeof previous !== "string" || previous.length > 100000))
+    )
+      throw Error();
+    return { notes, image, context, previous };
+  }
   if (p[0] === "demo") {
     if (!isToken(input.token)) throw Error();
     return { token: input.token };
@@ -113,6 +156,19 @@ function payload(method: string, p: string[], input: unknown) {
   return { ...contents, revision: input.revision, label: input.label };
 }
 function checked(p: string[], method: string, v: unknown) {
+  if (p[0] === "vsm") {
+    if (
+      !isRecord(v) ||
+      !isRecord(v.draft) ||
+      v.draft.format !== "factory-twin-vsm/1" ||
+      !Array.isArray(v.draft.steps) ||
+      !Array.isArray(v.draft.links) ||
+      !Array.isArray(v.draft.questions) ||
+      JSON.stringify(v.draft).length > 100000
+    )
+      throw Error();
+    return { draft: v.draft };
+  }
   if (p[0] === "demo") return parseDemo(v);
   if (p[0] === "factory-twin") {
     if (!isRecord(v)) throw Error();
@@ -178,6 +234,9 @@ async function handle(request: Request, { params }: Context) {
   const isPublic = demo || (p[0] === "factory-twin" && p[1] === "public");
   const access = isPublic ? undefined : await workspaceAccess(request);
   if (access instanceof Response) return access;
+  const drafting = p[0] === "vsm";
+  // A shared preview password never authorizes a paid inference request.
+  if (drafting && !access?.authorization) return fail(403);
   if (method !== "GET") {
     const source = new URL(request.url);
     if (
@@ -234,7 +293,7 @@ async function handle(request: Request, { params }: Context) {
       return fail(503);
     const signal = AbortSignal.any([
       request.signal,
-      AbortSignal.timeout(20000),
+      AbortSignal.timeout(drafting ? 155000 : 20000),
     ]);
     const call = (parts: string[], verb: string, data?: unknown) =>
       fetch(new URL(parts.join("/"), root), {
@@ -253,7 +312,9 @@ async function handle(request: Request, { params }: Context) {
       });
     const reject = (r: Response) =>
       fail(
-        [401, 403, 404, 409, 413, 422, 503].includes(r.status) ? r.status : 502,
+        [401, 403, 404, 409, 413, 422, 429, 503].includes(r.status)
+          ? r.status
+          : 502,
       );
     let outgoing: unknown = body;
     if (body && "layout" in body) {
@@ -277,7 +338,11 @@ async function handle(request: Request, { params }: Context) {
     if (!res.ok) return reject(res);
     if (method === "DELETE" && res.status === 204)
       return new Response(null, { status: 204, headers });
-    const value = checked(p, method, await json(res, limit + 2048));
+    const value = checked(
+      p,
+      method,
+      await json(res, drafting ? 420000 : limit + 2048),
+    );
     if (
       method === "PUT" &&
       (!body ||

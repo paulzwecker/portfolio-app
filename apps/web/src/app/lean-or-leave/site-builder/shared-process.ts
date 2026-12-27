@@ -1,3 +1,4 @@
+import { readMaterial } from "./process-data";
 import { uid, type Point, type Site } from "./model";
 import { fragment } from "./process-library";
 import { hierarchy } from "./v7-editor-layout";
@@ -124,6 +125,23 @@ export function projectInstance(
     return "A removed step still connects to the product. Reconnect it or detach this use first.";
   for (const e of def.graph.edges)
     edges.push({ ...e, from: ref(e.from), to: ref(e.to) });
+  // A comparison with one external operand belongs partly to the caller.
+  // Projecting the component appends internal edges. Keep that external
+  // operand in its original left/right slot when refreshing the definition.
+  for (const b of blocks) {
+    if (!b.predicate || b.predicate.value !== undefined) continue;
+    const before = model.edges.filter((e) => e.to === b.id);
+    if (
+      before.length !== 2 ||
+      !oldIds.has(before[0].from) ||
+      oldIds.has(before[1].from)
+    )
+      continue;
+    const external = edges.indexOf(before[1]);
+    const internal = edges.findIndex((e) => e.to === b.id && owned.has(e.from));
+    if (external >= 0 && internal > external)
+      [edges[internal], edges[external]] = [edges[external], edges[internal]];
+  }
   const resources = [...(model.resources ?? [])];
   for (const r of def.graph.resources ?? []) {
     const match = resources.find((v) => v.id === r.id);
@@ -277,6 +295,18 @@ function value(record: unknown) {
         : x,
   );
 }
+// Position and general edge ordering are presentation details. Operand order
+// within a two-input comparison changes its result and must match the source.
+function orderedInputs(graph: ProcessGraph) {
+  return sorted(
+    graph.blocks
+      .filter((b) => b.predicate && b.predicate.value === undefined)
+      .map((b) => [
+        b.id,
+        graph.edges.filter((e) => e.to === b.id).map((e) => e.from),
+      ]),
+  );
+}
 function sorted(records: unknown[]) {
   return records.map(value).sort().join("\n");
 }
@@ -326,7 +356,9 @@ export function validLinks(
             (b) =>
               b.id === binding.key &&
               (b.kind === "transport" ||
-                (!binding.to && b.kind === "activity")),
+                (!binding.to &&
+                  b.kind === "activity" &&
+                  (!b.read || readMaterial(b.read)))),
           ),
       )
     )
@@ -341,6 +373,7 @@ export function validLinks(
     if (
       sorted(expected.blocks) !== sorted(part.blocks) ||
       sorted(expected.edges) !== sorted(part.edges) ||
+      orderedInputs(expected) !== orderedInputs(part) ||
       sorted(expected.groups.filter((g) => g.id !== root.id)) !==
         sorted(part.groups.filter((g) => g.id !== root.id))
     )
@@ -415,6 +448,7 @@ export function receivingExample(site: Site): ProcessComponent {
           groupId: "inspection",
           kind: "activity",
           name: "Check delivery",
+          owner: "Lab",
           assetId: test,
           minutes: 15,
           people: 1,
@@ -444,6 +478,7 @@ export function receivingExample(site: Site): ProcessComponent {
           id: "store",
           kind: "transport",
           name: "Put into storage",
+          owner: "Warehouse",
           from: dock,
           to: store,
           minutes: 10,

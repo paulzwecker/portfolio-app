@@ -1,4 +1,11 @@
+import {
+  materialBlock,
+  materialFlow,
+  materialRoles,
+  type MaterialRole,
+} from "./material-flow";
 import { laboratory } from "./process-ports";
+import { coverageExample, dataSection } from "./process-data-palette";
 import { canExchange, streamItems } from "./flows";
 import {
   isMachine,
@@ -22,7 +29,7 @@ export type ComponentItem = {
   sharedId?: string;
   name: string;
   detail: string;
-  icon: ProcessKind | "group" | "equipment" | "pattern";
+  icon: ProcessKind | "group" | "equipment" | "pattern" | "data";
   // Build just the selected subtree. A site may contain many overlapping groups.
   part: () => ProcessGraph;
 };
@@ -348,6 +355,7 @@ export function componentCatalog(
   product: Product | undefined,
   model: ProcessGraph,
 ): ComponentSection[] {
+  const input = materialBlock("inventory", site, product).materialId;
   const groups: ComponentItem[] = [];
   const blocks: ComponentItem[] = [];
   const sources = [
@@ -362,7 +370,7 @@ export function componentCatalog(
         counts.set(group.id, (counts.get(group.id) ?? 0) + 1);
       blocks.push({
         name: block.name,
-        icon: block.kind,
+        icon: block.read ? "data" : block.kind,
         detail: block.groupId ? name + " · " + tree.label(block.groupId) : name,
         part: () => detached(graph, "b:" + block.id),
       });
@@ -404,24 +412,22 @@ export function componentCatalog(
         },
       )
     : [];
+  function roleItems(...roles: MaterialRole[]): ComponentItem[] {
+    return roles.map((role) => {
+      const [name, icon, detail] = materialRoles[role];
+      return {
+        name,
+        icon,
+        detail,
+        part: () => single(materialBlock(role, site, product)),
+      };
+    });
+  }
   return [
     {
       name: "Material & testing",
       items: [
-        {
-          name: "Goods receipt",
-          icon: "activity",
-          detail: "Receive a material lot",
-          part: () =>
-            single({
-              id: "goods",
-              name: "Goods receipt",
-              kind: "activity",
-              owner: "Warehouse",
-              people: 1,
-              minutes: 5,
-            }),
-        },
+        ...roleItems("receipt"),
         {
           name: "Take sample",
           icon: "activity",
@@ -464,10 +470,54 @@ export function componentCatalog(
         },
       ],
     },
+    dataSection(input),
     {
       name: "Starter processes",
       hint: "Open the group to adjust the example times and signals.",
-      items: patterns(site),
+      items: [
+        {
+          name: "Material flow",
+          detail: "Add a separate group, then review product connections",
+          icon: "pattern",
+          part: () => materialFlow(site, product),
+        },
+        {
+          name: "Check material coverage",
+          detail:
+            "Compare stock and demand, then send a message. Leaves stock unchanged.",
+          icon: "pattern",
+          part: () => coverageExample(input),
+        },
+        ...patterns(site),
+      ],
+    },
+    {
+      name: "Planning & procurement",
+      items: roleItems(
+        "order",
+        "demand",
+        "available",
+        "open",
+        "purchase",
+        "await",
+      ),
+    },
+    {
+      name: "Inventory & warehouse",
+      hint: "Use Material flow in Starter processes for an editable example with no external links.",
+      items: roleItems(
+        "inventory",
+        "quarantine",
+        "release",
+        "putaway",
+        "reserve",
+        "pick",
+        "issue",
+      ),
+    },
+    {
+      name: "Events & conditions",
+      items: roleItems("arrived", "released", "reorder", "ready"),
     },
     {
       name: "Equipment & locations",

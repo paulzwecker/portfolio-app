@@ -1,3 +1,4 @@
+import { InventoryTrace } from "./inventory-trace";
 import { carries } from "./week-cargo";
 import { useState, type ReactNode } from "react";
 import {
@@ -223,6 +224,12 @@ export function WeekTrace({
         />
       </div>
       {children}
+      <InventoryTrace
+        key={"inventory-" + lot.id}
+        site={site}
+        lot={lot}
+        run={run}
+      />
       {bindings.length > 0 && (
         <WeekProcessRuns
           key={lot.id}

@@ -1,3 +1,10 @@
+import {
+  compareReadings,
+  readProcessData,
+  readingLabel,
+  type Reading,
+} from "./process-data";
+import { materialTrial } from "./material-trial";
 import type { Site } from "./model";
 import type {
   ProcessBlock,
@@ -37,6 +44,7 @@ type Task = {
   handover?: ProcessEdge;
   gates?: Set<string>;
   delivered?: boolean;
+  reading?: Reading;
 };
 
 function ordered(a: Task, b: Task) {
@@ -138,6 +146,7 @@ export function createScheduledProcess(
       stop() {},
     };
 
+  const stock = materialTrial(site, graph, product);
   const signals = new Map<string, string | undefined>(
     options.signals?.map((s) => [s.trim(), undefined]),
   );
@@ -190,8 +199,9 @@ export function createScheduledProcess(
       minutes === undefined
         ? sampledDuration(block, seed, attempt)
         : { ...block, minutes };
+    const owner = resources.ownerOf(visit);
     const t: Task = {
-      block: pool ? { ...visit } : visit,
+      block: pool || visit.owner !== owner ? { ...visit, owner } : visit,
       step,
       index,
       attempt,
@@ -258,6 +268,8 @@ export function createScheduledProcess(
 
   function evaluate(t: Task, rule: ProcessBlock | ProcessState) {
     switch (rule.condition) {
+      case "inventory":
+        return stock.get(t.block.id)?.outcome ?? false;
       case "warm":
         return warm;
       case "product":
@@ -317,7 +329,8 @@ export function createScheduledProcess(
           id,
           kind: "activity",
           name: edge.name || "Handover from " + source.block.name,
-          owner: edge.owner,
+          owner:
+            edge.owner ?? (edge.kind === "material" ? "Warehouse" : undefined),
           minutes: edge.minutes,
           people: edge.people,
         },
@@ -332,6 +345,17 @@ export function createScheduledProcess(
       target.inputs.push(source);
       if (edge.kind === "material") target.delivered = true;
     }
+    // Every required material must be ready. A skipped input on this edge
+    // means a quarantined delivery and cannot be bypassed by another input.
+    // A call-off needs both the reservation and the order release. A
+    // release message alone must not start picking after a failed test.
+    if (
+      !chosen &&
+      (source.block.flowRole === "ready" ||
+        target.block.flowRole === "released" ||
+        (target.block.kind === "event" && target.block.inputRequired))
+    )
+      target.step.state = "skipped";
     if (--target.remaining) return;
     // A held lot may already be in storage. Its arrival alone must never
     // release it when the gate selected a different disposition.
@@ -405,8 +429,46 @@ export function createScheduledProcess(
     const move = resources.release(block, step.crew);
     step.end = now;
     account(t);
-    let summary = move || "Complete";
-    if (block.outcomes) {
+    let summary = move || stock.get(block.id)?.reason || "Complete";
+    function fail(message: string) {
+      issues.push(block.name + " · " + message);
+      step.reason = message;
+      record(t, "blocked", message);
+    }
+    if (block.read) {
+      const current =
+        typeof options.facts === "function"
+          ? options.facts(block)
+          : options.facts;
+      const local = !pool ? stock.get(block.id)?.facts : undefined;
+      const reading = readProcessData(
+        block,
+        local && current ? { ...local, ...current } : (current ?? local),
+        {
+          site,
+          graph,
+          product,
+          standalone: !pool,
+          elapsed: now,
+          crew: () => resources.available(block).length,
+        },
+      );
+      if (typeof reading === "string") return fail(reading);
+      t.reading = reading;
+      summary = readingLabel(reading);
+    } else if (block.predicate) {
+      // The order of completion is not the order of the operands. A lengthy
+      // information handover can cause the second value to arrive first.
+      const [first, second] = graph.edges
+        .filter((e) => e.to === block.id)
+        .map((e) => tasks.get(e.from)?.reading);
+      if (!first || (block.predicate.value === undefined && !second))
+        return fail("A required comparison input was skipped.");
+      const comparison = compareReadings(block.predicate, first, second);
+      if (typeof comparison === "string") return fail(comparison);
+      step.outcome = comparison.outcome;
+      summary = comparison.reason;
+    } else if (block.outcomes) {
       const chosen = drawResult(block, block.outcomes, options, t.attempt);
       if (!chosen) {
         issues.push(
@@ -511,7 +573,7 @@ export function createScheduledProcess(
         "active",
         t.attempt ? block.name + " · Retry " + t.attempt : block.name,
       );
-      t.due = now + slot.minutes;
+      t.due = Math.max(now, stock.get(block.id)?.arrival ?? 0) + slot.minutes;
     }
   }
 
@@ -571,8 +633,9 @@ export function createScheduledProcess(
         for (const t of signalsNow) start(t);
         continue;
       }
-      const gates = ready.filter((t) =>
-        ["split", "join", "decision"].includes(t.block.kind),
+      const gates = ready.filter(
+        (t) =>
+          t.block.read || ["split", "join", "decision"].includes(t.block.kind),
       );
       if (gates.length) {
         for (const t of gates) start(t);
@@ -678,7 +741,12 @@ export function createScheduledProcess(
       const step = t.step;
       stopWaiting(t);
       if (step.end === undefined) account(t);
-      if (step.state === "done" || step.state === "skipped") continue;
+      if (
+        step.state === "done" ||
+        step.state === "skipped" ||
+        step.state === "blocked"
+      )
+        continue;
       const waiting = step.state === "waiting";
       const reason = waiting ? step.reason : "Previous step incomplete";
       if (waiting) issues.push(t.block.name + " · " + reason);

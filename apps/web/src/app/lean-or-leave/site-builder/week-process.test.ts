@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { werkSite } from "./werk-v7";
+import { departmentStaff } from "./department-staff";
 import { signalChange } from "./process-ports";
 import { componentCatalog } from "./component-catalog";
 import { simulateProcess, type ProcessGraph } from "./process-v7";
@@ -293,9 +294,12 @@ describe("Process orders on the plant clock", () => {
     expect(new Set(crew).size).toBe(2);
   });
 
-  it("keeps a qualified worker exclusive even with two benches and interrupts when the next shift lacks staff", () => {
+  it("keeps a lab worker exclusive even with two benches and interrupts when the next shift lacks lab staff", () => {
     const { site, order, run, options } = setup();
-    site.people = site.people.filter((p) => p.shift === "Früh").slice(0, 1);
+    site.departmentStaff = {
+      ...departmentStaff(site),
+      Lab: { Früh: 1, Spät: 0, Nacht: 0 },
+    };
     options.labSlots = 2;
     order.batches = 2;
     order.release = 475;

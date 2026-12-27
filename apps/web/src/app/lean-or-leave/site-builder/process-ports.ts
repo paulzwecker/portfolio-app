@@ -6,6 +6,7 @@ import type {
   ResultOption,
 } from "./process-v7";
 import { uid } from "./model";
+import { dataIssue, dataNames } from "./process-data";
 
 export type OutputPort = {
   id: string;
@@ -88,7 +89,9 @@ export function outputs(graph: ProcessGraph, b: ProcessBlock): OutputPort[] {
     const source = resultSource(graph, b);
     const outcomes =
       b.outcomes ??
-      (b.condition || source?.measurement ? binary : source?.outcomes);
+      (b.predicate || b.condition || source?.measurement
+        ? binary
+        : source?.outcomes);
     return (outcomes ?? []).map((o) => ({
       id: o.id,
       name: o.name,
@@ -99,12 +102,15 @@ export function outputs(graph: ProcessGraph, b: ProcessBlock): OutputPort[] {
     b.kind === "message" ||
     (b.kind === "event" && b.signal) ||
     b.outcomes ||
+    b.read ||
     b.measurement
   )
     return [
       {
         id: "information",
-        name: b.measurement?.name ?? (b.outcomes ? "Result" : "Information"),
+        name: b.read
+          ? dataNames[b.read]
+          : (b.measurement?.name ?? (b.outcomes ? "Result" : "Information")),
         kind: "information",
       },
     ];
@@ -118,9 +124,24 @@ export function missingInput(graph: ProcessGraph, b: ProcessBlock) {
     b.inputRequired &&
     !graph.edges.some((e) => e.to === b.id && e.kind === "material")
   )
-    return b.kind === "transport"
+    return b.kind === "transport" || b.kind === "event"
       ? "Connect a material input"
       : "Connect a sample";
+  if (b.predicate) {
+    const required = b.predicate.value === undefined ? 2 : 1;
+    const incoming = graph.edges.filter((e) => e.to === b.id);
+    if (
+      incoming.length !== required ||
+      incoming.some(
+        (edge) =>
+          !graph.blocks.some((input) => input.id === edge.from && input.read),
+      )
+    )
+      return required === 2
+        ? "Connect two data reads"
+        : "Connect one data read";
+    return;
+  }
   if (
     b.kind === "decision" &&
     !b.condition &&
@@ -176,6 +197,25 @@ function connection(
   if (from.id === to.id) return "Choose a different block.";
   if (graph.edges.some((e) => e.from === from.id && e.to === to.id))
     return "This connection already exists.";
+  if (to.predicate) {
+    if (!from.read) return "Connect a data read to Compare.";
+    const incoming = graph.edges.filter((e) => e.to === to.id);
+    if (incoming.length >= (to.predicate.value === undefined ? 2 : 1))
+      return "All comparison inputs are connected.";
+    const first = graph.blocks.find((b) => b.id === incoming[0]?.from);
+    const issue = first && dataIssue(first, from);
+    if (issue) return issue;
+  }
+  if (
+    from.read &&
+    to.kind === "decision" &&
+    !to.predicate &&
+    (to.compare ||
+      to.outcomes ||
+      to.condition ||
+      graph.edges.some((e) => e.to === to.id))
+  )
+    return "Connect this value to a new comparison.";
   const branches = outputs(graph, from);
   const output = branches.find(
     (o) =>
@@ -199,7 +239,14 @@ function connection(
         graph.edges.some((out) => out.from === e.to && out.to === from.id),
     );
   // A decision authorizes a move. The upstream lot must supply the material.
-  const material = !choice && (to.kind === "transport" || to.inputRequired);
+  // Release events combine one physical input with scheduling information.
+  // Notifications must remain information when a user reconnects them.
+  const notification =
+    to.kind === "event" &&
+    to.inputRequired &&
+    (output.kind === "information" || from.kind === "event");
+  const material =
+    !choice && !notification && (to.kind === "transport" || to.inputRequired);
   if (material && !retest && output.kind === "information")
     return "This input needs material. Connect a lot or a sample instead of a message.";
   if (
@@ -227,7 +274,7 @@ function connection(
         ? "control"
         : material
           ? "material"
-          : to.kind === "message" && output.kind === "control"
+          : (to.kind === "message" || notification) && output.kind === "control"
             ? "information"
             : output.kind,
     when: choice ? output.id : undefined,
@@ -275,11 +322,13 @@ export function linkBlocks(
   let dest = target;
   if (
     target.kind === "decision" &&
+    !target.predicate &&
     !target.condition &&
     !target.outcomes &&
     !resultSource(graph, target)
   ) {
-    if (block.measurement && !target.compare)
+    if (block.read) dest = { ...target, predicate: { operator: "gte" } };
+    else if (block.measurement && !target.compare)
       dest = {
         ...target,
         compare: { operator: "gte", value: block.measurement.value },

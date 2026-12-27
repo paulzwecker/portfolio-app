@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { departmentStaff } from "./department-staff";
 import type { ProcessGraph } from "./process-v7";
 import { productionModel } from "./werk-process";
 import { werkSite } from "./werk-v7";
@@ -316,7 +317,10 @@ describe("Multiple modeled stages on one production route", () => {
 
   it("queues modeled work by lab arrival and skips ineligible requests", () => {
     const { site, plan, run } = fixture([]);
-    site.people = [];
+    site.departmentStaff = {
+      ...departmentStaff(site),
+      Lab: { Früh: 0, Spät: 0, Nacht: 0 },
+    };
     site.workflows = [];
     plan.orders = [];
     const submit = (

@@ -1,3 +1,9 @@
+import {
+  trialFields,
+  trialFacts,
+  TrialReads,
+  type ReadOverrides,
+} from "./trial-reads";
 import { useMemo, useState } from "react";
 import { ArrowLeft, Pencil, Settings2, Users } from "lucide-react";
 import { shiftName, type Site, type Shift } from "./model";
@@ -21,6 +27,7 @@ export type ProcessTrial = {
   modelId: string;
   blockId?: string;
   options?: ProcessOptions;
+  reads?: ReadOverrides;
   signalText?: string;
 };
 
@@ -65,9 +72,11 @@ export function ProcessAnalysis({
   const roster = site.people.filter((p) => p.shift === shift).length;
   const maxTeam = Math.min(roster, 30);
   const limit = Math.min(maxTeam, options?.crewLimit ?? 4);
+  const fields = useMemo(() => (item ? trialFields(item.graph) : []), [item]);
   const settings = useMemo<ProcessOptions>(
     () => ({
       ...options,
+      facts: trialFacts(fields, run?.reads) ?? options?.facts,
       shift,
       crewLimit: limit,
       productId: product?.id,
@@ -76,7 +85,7 @@ export function ProcessAnalysis({
         .map((s) => s.trim())
         .filter(Boolean),
     }),
-    [options, product, run?.signalText, shift, limit],
+    [options, product, run?.signalText, shift, limit, fields, run?.reads],
   );
   const result = useMemo(
     () => item && simulateProcess(site, item.graph, settings),
@@ -110,7 +119,10 @@ export function ProcessAnalysis({
   const rules = item.graph.blocks.flatMap((b) => [b, ...(b.states ?? [])]);
   const warm = rules.some((b) => b.condition === "warm");
   const check = rules.some((b) => b.condition === "suspect");
-  const byProduct = warm || rules.some((b) => b.condition === "product");
+  const byProduct =
+    warm ||
+    fields.some((f) => f.key === "demand") ||
+    rules.some((b) => b.condition === "product");
   const signals = rules.some(
     (b) =>
       b.condition === "signal" ||
@@ -121,6 +133,7 @@ export function ProcessAnalysis({
     tests.length > 0 ||
     item.graph.blocks.some((b) => b.maxMinutes !== undefined);
   const changed = !!(
+    run?.reads ||
     options?.seed !== undefined ||
     Object.values(options?.forcedOutcomes ?? {}).some(Boolean) ||
     options?.productId ||
@@ -227,17 +240,18 @@ export function ProcessAnalysis({
                     <strong>
                       {limit} of {roster}
                     </strong>{" "}
-                    people on the {shiftName[shift].toLowerCase()} shift can
-                    work at once.
+                    production operators on the {shiftName[shift].toLowerCase()}{" "}
+                    shift can work at once.
                   </>
                 ) : (
                   <>
-                    There are no people on the {shiftName[shift].toLowerCase()}{" "}
-                    shift. Choose another team or add operators in People.
+                    No production operators on the{" "}
+                    {shiftName[shift].toLowerCase()} shift. Add operators in
+                    People for production work.
                   </>
                 )}{" "}
-                Skills and assignments come from People. This team stays for the
-                whole run, even across shift changes.
+                Other departments use their own staffing from People. This trial
+                uses one shift throughout.
               </p>
             </div>
             <div className="ps-tools">
@@ -271,7 +285,12 @@ export function ProcessAnalysis({
               </label>
             </div>
           </div>
-          {(sampling || byProduct || check || signals || changed) && (
+          {(sampling ||
+            !!fields.length ||
+            byProduct ||
+            check ||
+            signals ||
+            changed) && (
             <details className="ps-extra">
               <summary>
                 <Settings2 size={15} /> Scenario inputs
@@ -406,6 +425,12 @@ export function ProcessAnalysis({
                   </label>
                 )}
               </div>
+              <TrialReads
+                fields={fields}
+                site={site}
+                values={run?.reads}
+                change={(reads) => onTrial({ ...run, modelId: item.id, reads })}
+              />
               {sampling && (
                 <p>
                   The same seed repeats the same draws. Override the first
@@ -432,6 +457,7 @@ export function ProcessAnalysis({
                       ...run,
                       modelId: item.id,
                       signalText: "",
+                      reads: undefined,
                       options: { shift, crewLimit: options?.crewLimit },
                     })
                   }

@@ -231,19 +231,20 @@ export function CapacityTable({
         </div>
         <p className="pp-caption">
           Select a machine to inspect the scheduled operations. Available hours
-          account for shifts, qualifications and rework assignments on each
-          machine. Crews qualified for multiple machines can be counted in each
-          row. The simulation allocates them once.
+          reflect the simulated shifts, qualifications, rework and downtime. A
+          qualified person can appear in several machine rows. The simulation
+          assigns them to one task at a time.
         </p>
         <details>
           <summary>How are hours calculated?</summary>
           <p>
             CO/C is changeover and cleaning time. Load is booked time divided by
             available hours. Missing hours are the excess over the period.
-            Simultaneous bookings may still conflict within that period.
-            Unfinished reference operations use recipe estimates. Changeover and
-            run time show simulated machine minutes in this period, excluding
-            breaks.
+            Simultaneous bookings may still conflict within that period. Targets
+            use planned starts, supplier promises, recipes and the changeover
+            matrix. Simulated delays and inspection outcomes do not change
+            targets. Changeover and run time show simulated machine minutes in
+            this period, excluding breaks.
           </p>
         </details>
       </section>

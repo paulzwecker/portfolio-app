@@ -400,3 +400,101 @@ describe("Factory Twin", () => {
     expect((await call(publish, "POST", { revision: 2 })).status).toBe(409);
   });
 });
+
+describe("Factory Twin · review-only VSM drafting", () => {
+  const endpoint = "vsm/draft";
+  const context = {
+    locations: [],
+    labs: [],
+    materials: [],
+    equipment: [],
+    processes: [],
+  };
+  const data = { context, notes: "Anlieferung an Tor 1" };
+  const draft = {
+    format: "factory-twin-vsm/1",
+    title: "Goods receipt",
+    steps: [],
+    links: [],
+    questions: ["Who signs off?"],
+  };
+  it("only sends owner-approved fields with a verified session and does not cache or relay metadata", async () => {
+    upstream.mockResolvedValueOnce(
+      Response.json({ draft, internal: "private metadata" }),
+    );
+    const res = await call(endpoint, "POST", data);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(await res.json()).toEqual({ draft });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    const [url, opts] = upstream.mock.calls[0];
+    expect(String(url)).toBe(
+      "https://prod-api.example.test/v1/lean-or-leave/vsm/draft",
+    );
+    expect(opts?.headers).toEqual({
+      "Content-Type": "application/json",
+      Authorization: "Bearer checked-session",
+      "X-API-Access-Token": "prod-service",
+    });
+    expect(opts?.redirect).toBe("error");
+    expect(JSON.parse(String(opts?.body))).toEqual(data);
+  });
+  it("refuses extra fields, oversized uploads, wrong verbs and cross-site requests before inference", async () => {
+    expect((await call(endpoint, "GET")).status).toBe(404);
+    expect((await call(endpoint + "/extra", "POST", data)).status).toBe(404);
+    expect(
+      (await call(endpoint, "POST", data, "https://other.invalid")).status,
+    ).toBe(403);
+    for (const malformed of [
+      { ...data, notes: " " },
+      { ...data, context: { ...context, people: ["private"] } },
+      { ...data, site },
+      { ...data, image: "https://invalid/image.png" },
+      { ...data, previous: "x".repeat(100001) },
+      { ...data, notes: "x".repeat(8001) },
+    ]) {
+      expect((await call(endpoint, "POST", malformed)).status).toEqual(422);
+    }
+    expect(
+      (await call(endpoint, "POST", { ...data, image: "x".repeat(3500001) }))
+        .status,
+    ).toBe(413);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("rejects visitors and shared passwords, keeps authenticated previews isolated", async () => {
+    auth.mockResolvedValueOnce({ userId: null });
+    expect((await call(endpoint, "POST", data)).status).toBe(401);
+    auth.mockResolvedValueOnce({ ...owner, userId: "user_member" });
+    expect((await call(endpoint, "POST", data)).status).toBe(403);
+    environment(true);
+    upstream.mockResolvedValueOnce(Response.json({ draft }));
+    expect((await call(endpoint, "POST", data)).status).toBe(200);
+    expect(String(upstream.mock.calls[0][0])).toBe(
+      "https://test-api.example.test/v1/lean-or-leave/vsm/draft",
+    );
+    vi.stubEnv("NODE_ENV", "development");
+    for (const key of [
+      "VERCEL_ENV",
+      "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+      "CLERK_SECRET_KEY",
+      "CLERK_ALLOWED_ORIGINS",
+      "CLERK_OWNER_USER_ID",
+    ])
+      vi.stubEnv(key, undefined);
+    expect((await call(endpoint, "POST", data)).status).toBe(403);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+  it("does not retry or disclose backend errors and fails closed on the wrong format", async () => {
+    upstream.mockResolvedValueOnce(
+      Response.json({ internal: "private" }, { status: 429 }),
+    );
+    const res = await call(endpoint, "POST", data);
+    expect(res.status).toBe(429);
+    expect(await res.text()).not.toContain("private");
+    upstream.mockResolvedValueOnce(
+      Response.json({ draft: { ...draft, format: "action" } }),
+    );
+    expect((await call(endpoint, "POST", data)).status).toBe(502);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+});

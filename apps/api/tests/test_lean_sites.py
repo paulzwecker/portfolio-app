@@ -480,7 +480,9 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     assert public.get(PUBLIC_TWIN_PATH).status_code == 404
     assert owner.post(PUBLISH, json={"revision": 1}).status_code == 404
     legacy = owner.post(PATH, json=WORK).json()
-    initial_doc = {"site": {**SITE, "notes": "Private marker", "name": "First layout"}}
+    planner = {"sequence": "due", "minutes": 15, "recovery": "review", "reviewMinutes": 5}
+    initial_site = {**SITE, "name": "First layout", "planner": planner}
+    initial_doc = {"site": {**initial_site, "notes": "Private marker"}}
     create = {"revision": 0, "document": initial_doc, "name": "Ignored", "label": "Ignored"}
 
     def save_first(_: int) -> int:
@@ -509,7 +511,7 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     assert owner.get(path + "/versions/1").json()["document"] == initial_doc
     first = public.get(PUBLIC_TWIN_PATH)
     assert first.headers["Cache-Control"] == "no-store"
-    assert first.json() == {"site": {**SITE, "name": "First layout"}}
+    assert first.json() == {"site": initial_site}
     assert other.get(PUBLIC_TWIN_PATH).status_code == 404
     other.headers.update(session(sub="user_other"))
     assert other.get(TWIN_PATH).status_code == 404
@@ -534,6 +536,7 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     checkpoints = owner.get(path + "/versions").json()
     assert checkpoints[0]["revision"] == 2 and checkpoints[0]["label"] == "Published"
     assert owner.get(path + "/versions/2").json()["document"] == private
+    assert owner.get(path + "/versions/1").json()["document"]["site"]["planner"] == planner
     assert owner.post(PUBLISH, json={"revision": 2}).json() == {"revision": 2}
     assert owner.get(path + "/versions").json() == checkpoints
     assert owner.get(TWIN_PATH).json()["published_revision"] == 2

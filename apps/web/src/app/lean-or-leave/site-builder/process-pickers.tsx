@@ -25,6 +25,7 @@ import {
 } from "./process-ports";
 import { linkedRoot } from "./shared-process";
 import { Choice } from "./v7-editor-fields";
+import { compareBlock } from "./process-data-palette";
 
 function usePicker() {
   const ref = useRef<HTMLDialogElement>(null);
@@ -61,7 +62,10 @@ export function QuickInsert({
     typeof Plus,
     Pick<ProcessBlock, "kind" | "name"> & Partial<ProcessBlock>,
   ][] = [
-    [GitBranch, { kind: "decision", name: "Decision" }],
+    [
+      GitBranch,
+      b.read ? compareBlock() : { kind: "decision", name: "Decision" },
+    ],
     [Settings2, { kind: "activity", name: "Activity" }],
     [
       Truck,
@@ -230,6 +234,11 @@ export function FlowDialog({
           {edge.when && " · " + labelFor(model, source, edge.when)}{" "}
           <ArrowRight size={14} /> {target.name}
         </strong>
+        {edge.mapSource && (
+          <p>
+            <strong>VSM source</strong> {edge.mapSource}
+          </p>
+        )}
         {locked && <p>Open Edit shared process to change this connection.</p>}
         <fieldset className="vp-flow" disabled={locked}>
           <label>
@@ -262,13 +271,17 @@ export function FlowDialog({
             <Choice
               label="Owner"
               value={draft.owner}
-              empty="Unassigned"
+              empty={
+                type === "material"
+                  ? "Automatic · Warehouse"
+                  : "Automatic · Production"
+              }
               options={flowOwners.map((id) => ({ id, name: id }))}
               save={(v) => update({ owner: flowOwners.find((x) => x === v) })}
             />
           </div>
           <p>
-            Owner identifies the responsible team. Only enter extra handover
+            Owner sets which team supplies people. Only enter extra handover
             work here. Leave both at zero for automatic delivery or work already
             in a block.
           </p>

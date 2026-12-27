@@ -1,0 +1,267 @@
+.sb .product-starter.vsm-dialog {
+  width: min(94vw, 680px);
+  overflow-wrap: anywhere;
+}
+.vsm-dialog :is(.vsm-actions, .vsm-title, .vsm-confirm) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vsm-dialog :is(.vsm-actions, .vsm-title, footer) {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.vsm-dialog .vsm-actions button {
+  border: 1px solid var(--line);
+  color: var(--action);
+}
+.vsm-dialog summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.vsm-dialog textarea {
+  width: 100%;
+  resize: vertical;
+  font: 13px/1.45 monospace;
+  color: var(--ink);
+  padding: 10px;
+  background: var(--canvas);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.vsm-dialog details textarea {
+  margin-top: 8px;
+}
+.vsm-title strong {
+  font-size: 15px;
+}
+.vsm-title span,
+.vsm-steps small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.vsm-dialog .vsm-steps {
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 36dvh;
+  overflow: auto;
+  padding: 0;
+  scrollbar-width: thin;
+}
+.vsm-steps li {
+  list-style: none;
+  padding: 10px 12px;
+  background: var(--paper);
+  line-height: 1.5;
+}
+.vsm-dialog .vsm-questions {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 12px;
+  color: var(--ink);
+}
+.vsm-questions ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.vsm-dialog .vsm-confirm input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--action);
+}
+.vsm-dialog button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+@media (max-height: 740px) {
+  .product-starter.vsm-dialog form {
+    gap: 12px;
+  }
+  .vsm-dialog .vsm-steps {
+    max-height: clamp(140px, 92dvh - 390px, 36dvh);
+  }
+}
+@media (max-width: 560px) {
+  .vsm-dialog textarea {
+    font-size: 16px;
+  }
+  .vsm-dialog button {
+    padding-inline: 8px;
+  }
+}
+
+.vsm-dialog .vsm-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 11px;
+  padding: 4px;
+  background: var(--canvas);
+}
+.vsm-dialog .vsm-modes button {
+  justify-content: center;
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+.vsm-dialog .vsm-modes button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--action);
+  border-color: var(--line);
+}
+.vsm-dialog
+  :is(.vsm-source, .vsm-revision, .vsm-context, .vsm-source fieldset) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.vsm-dialog :is(.vsm-revision, .vsm-context) {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.vsm-dialog .vsm-context {
+  gap: 6px;
+}
+.vsm-dialog :is(.vsm-source, .vsm-revision) textarea {
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.55;
+  background: var(--paper);
+}
+.vsm-dialog :is(.vsm-source, .vsm-revision, .vsm-changes, .vsm-links) summary {
+  color: var(--action);
+}
+.vsm-dialog .vsm-preview {
+  width: 100%;
+  height: auto;
+  max-height: 36dvh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--canvas);
+}
+.vsm-dialog :is(.vsm-file, .vsm-send, .vsm-actions span, .vsm-file label) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.vsm-dialog .vsm-file {
+  flex-wrap: wrap;
+}
+.vsm-dialog .vsm-file label {
+  min-height: 40px;
+  position: relative;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  color: var(--action);
+  padding: 0 12px;
+}
+.vsm-dialog .vsm-file input[type="file"] {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.vsm-dialog .vsm-file label:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.vsm-dialog .vsm-notes {
+  margin-block: 8px;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+}
+.vsm-dialog .vsm-names,
+.vsm-dialog .vsm-changes ul {
+  max-height: 24dvh;
+  overflow: auto;
+}
+.vsm-dialog .vsm-names {
+  margin-top: 10px;
+}
+.vsm-dialog .vsm-names > div {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(75px, 22%) minmax(0, 1fr);
+  padding-block: 6px;
+}
+.vsm-dialog .vsm-names dt {
+  font-weight: 600;
+}
+.vsm-dialog .vsm-names dd {
+  margin: 0;
+}
+.vsm-dialog :is(.vsm-send p, .vsm-file small, .vsm-revision small) {
+  font-size: 12px;
+  color: var(--muted);
+}
+.vsm-open {
+  color: var(--action);
+}
+.vsm-included {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+.vsm-included::first-letter {
+  text-transform: uppercase;
+}
+.vsm-dialog .vsm-send {
+  gap: 16px;
+  justify-content: space-between;
+}
+.vsm-dialog .vsm-send .vsm-generate {
+  flex: none;
+  background: var(--action);
+  color: var(--paper);
+  justify-content: center;
+}
+.vsm-dialog .vsm-generate:hover {
+  filter: brightness(0.92);
+}
+.vsm-dialog .vsm-actions span svg {
+  animation: vsm-spin 1.5s linear infinite;
+}
+@keyframes vsm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vsm-dialog .vsm-actions span svg {
+    animation: none;
+  }
+}
+.vsm-dialog :is(.vsm-links, .vsm-changes) summary {
+  margin-bottom: 6px;
+}
+.vsm-dialog .vsm-changes ul {
+  margin-block: 6px;
+  padding-left: 18px;
+  list-style: disc;
+}
+.vsm-dialog .vsm-confirm {
+  line-height: 1.5;
+}
+.vsm-dialog .vsm-steps li small {
+  display: block;
+}
+@media (max-width: 560px) {
+  .vsm-dialog .vsm-send {
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .vsm-dialog :is(.vsm-source, .vsm-revision) textarea {
+    font-size: 16px;
+  }
+  .vsm-dialog .vsm-modes button {
+    padding-inline: 4px;
+  }
+}

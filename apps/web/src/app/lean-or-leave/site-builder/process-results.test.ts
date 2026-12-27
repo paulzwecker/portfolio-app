@@ -174,7 +174,9 @@ describe("Result-based routing and workload", () => {
     expect(ends.size).toBe(16);
     expect(Math.max(...ends)).toBe(60);
     expect(Math.min(...ends)).toBe(45);
-    g.blocks.unshift(block("other", { people: 1, minutes: 120, priority: 1 }));
+    g.blocks.unshift(
+      block("other", { owner: "Lab", people: 2, minutes: 120, priority: 1 }),
+    );
     const delayed = simulateProcess(site, g, { seed: 5, crewLimit: 1 });
     expect(step(delayed, "test").start).toBe(120);
     expect(step(delayed, "test").outcome).toBe(
@@ -231,11 +233,14 @@ describe("Result-based routing and workload", () => {
       ],
     };
     const run = (crewLimit: number) => simulateProcess(site, g, { crewLimit });
-    expect(run(0).issues.join()).toContain("Staffing limit");
-    expect(run(1).duration).toBe(15);
+    expect(run(0).issues).toEqual([]);
+    expect(run(1).duration).toBe(10);
     expect(run(2).duration).toBe(10);
     expect(run(2).personMinutes).toBe(15);
     expect(run(1).ownerMinutes).toEqual({ Planning: 10, Warehouse: 5 });
+    g.edges[1].owner = "Planning";
+    expect(run(2).duration).toBe(15);
+    g.edges[1].owner = "Warehouse";
     g.edges[0].people = 0;
     expect(run(1).personMinutes).toBe(5);
     expect(run(1).ownerMinutes).toEqual({ Warehouse: 5 });

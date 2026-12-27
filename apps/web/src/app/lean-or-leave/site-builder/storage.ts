@@ -1,5 +1,7 @@
+import { validInventory } from "./inventory-policy";
+import { validDepartmentStaff } from "./department-staff";
 import { validUncertainty } from "./distribution-catalog";
-import { validAttendance } from "./model";
+import { validAttendance, validPlanner } from "./model";
 import { validLinks, limit as componentLimit } from "./shared-process";
 import { isProcessGraph } from "./process-v7";
 import { validShiftPolicy } from "./shift-policy";
@@ -235,6 +237,9 @@ function validate(site: Site) {
     site.shiftPolicy === undefined || validShiftPolicy(site.shiftPolicy),
     "Shift breaks and relief",
   );
+  check(validInventory(site), "Material inventory and open purchases");
+  check(validDepartmentStaff(site.departmentStaff), "Department staffing");
+  check(validPlanner(site.planner), "Production planning");
   const assets = index(site.assets, "Objects");
   for (const asset of assets.values()) checkAsset(asset, site);
   for (const product of index(site.products, "Products").values())

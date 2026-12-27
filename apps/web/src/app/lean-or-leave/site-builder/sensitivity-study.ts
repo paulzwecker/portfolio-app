@@ -2,10 +2,10 @@ import { kindLabels, type Distribution } from "./distribution";
 import { outcomeKey } from "./distribution-keys";
 import {
   experimentRows,
+  linkedProcesses,
   resolveDraws,
   type Setting,
 } from "./experiment-design";
-import { groupTrial } from "./group-trial";
 import { comparisonOrders } from "./horizon";
 import type { MonteRequest } from "./monte-carlo";
 import {
@@ -16,7 +16,7 @@ import {
 } from "./monte-carlo-engine";
 import { trialSeed } from "./monte-carlo-inputs";
 import { metrics, type MetricKey } from "./monte-carlo-stats";
-import { MAX_PROCESS_SEED, orderProcesses } from "./week-model";
+import { MAX_PROCESS_SEED } from "./week-model";
 
 export type SensitivitySource = {
   id: string;
@@ -49,25 +49,17 @@ function hasProcessDraws(
   { input }: MonteRequest,
   values: Record<string, Distribution>,
 ) {
-  const models = new Map(input.variant.site.workflows?.map((m) => [m.id, m]));
-  const seen = new Set<string>();
-  for (const order of comparisonOrders(input).orders) {
-    for (const { modelId, groupId } of orderProcesses(order)) {
-      const key = JSON.stringify([modelId, groupId]);
-      const model = models.get(modelId);
-      if (!model || seen.has(key)) continue;
-      seen.add(key);
-      const graph = groupId
-        ? groupTrial(model.graph, groupId).graph
-        : model.graph;
-      for (const block of graph.blocks) {
-        if ((block.maxMinutes ?? 0) > (block.minutes ?? 0)) return true;
-        if (!block.outcomes) continue;
-        const id = outcomeKey(modelId, block.id, block.outcomes);
-        const weights =
-          values[id]?.params ?? block.outcomes.map((o) => o.probability);
-        if (weights.filter((x) => x > 0).length > 1) return true;
-      }
+  for (const { modelId, graph } of linkedProcesses(
+    input.variant,
+    comparisonOrders(input).orders,
+  )) {
+    for (const block of graph.blocks) {
+      if ((block.maxMinutes ?? 0) > (block.minutes ?? 0)) return true;
+      if (!block.outcomes) continue;
+      const id = outcomeKey(modelId, block.id, block.outcomes);
+      const weights =
+        values[id]?.params ?? block.outcomes.map((o) => o.probability);
+      if (weights.filter((x) => x > 0).length > 1) return true;
     }
   }
   return false;

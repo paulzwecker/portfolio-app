@@ -1,3 +1,4 @@
+import { compareValues } from "./process-data";
 import { resultSource } from "./process-ports";
 import type {
   Comparison,
@@ -54,18 +55,7 @@ export function compareMeasurement(
   actual: number,
   { operator, value }: Comparison,
 ) {
-  switch (operator) {
-    case "lt":
-      return actual < value;
-    case "lte":
-      return actual <= value;
-    case "eq":
-      return actual === value;
-    case "gte":
-      return actual >= value;
-    case "gt":
-      return actual > value;
-  }
+  return compareValues(actual, operator, value);
 }
 
 type Retry = {

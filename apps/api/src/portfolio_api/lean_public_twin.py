@@ -46,9 +46,46 @@ def _text(value: Any) -> str:
     return value
 
 
+_DEPARTMENTS = ("Planning", "Purchasing", "Warehouse", "Lab", "Quality", "Maintenance")
+
+
+def _planner(value: Any) -> Fields:
+    # Only inputs to the planning process travel with a plant. Do not copy
+    # simulation decisions, observed disruptions or operator notes.
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"sequence", "minutes", "recovery", "reviewMinutes"}
+        or value["sequence"] not in ("due", "priority")
+        or value["recovery"] not in ("fixed", "review")
+        or any(
+            type(value[k]) is not int or not 1 <= value[k] <= 1440
+            for k in ("minutes", "reviewMinutes")
+        )
+    ):
+        raise ValueError("Invalid production planner")
+    return {k: value[k] for k in ("sequence", "minutes", "recovery", "reviewMinutes")}
+
+
+def _department_staff(value: Any) -> Fields:
+    shifts = ("Früh", "Spät", "Nacht")
+    if not isinstance(value, dict) or set(value) != set(_DEPARTMENTS):
+        raise ValueError("Invalid department staff")
+    result: Fields = {}
+    for department in _DEPARTMENTS:
+        row = value[department]
+        if (
+            not isinstance(row, dict)
+            or set(row) != set(shifts)
+            or any(type(n) is not int or not 0 <= n <= 99 for n in row.values())
+        ):
+            raise ValueError("Invalid shift staffing")
+        result[department] = {shift: row[shift] for shift in shifts}
+    return result
+
+
 def _owner(value: Any) -> str:
     name = _text(value)
-    if name not in ("Planning", "Warehouse", "Lab", "Quality", "Production", "Maintenance"):
+    if name not in (*_DEPARTMENTS, "Production"):
         raise ValueError("Invalid process owner")
     return name
 
@@ -182,6 +219,67 @@ def _hold(value: Any) -> bool:
     return True
 
 
+def _material_role(value: Any) -> str:
+    role = _text(value)
+    if role not in (
+        "order",
+        "demand",
+        "inventory",
+        "available",
+        "open",
+        "purchase",
+        "await",
+        "receipt",
+        "quarantine",
+        "release",
+        "putaway",
+        "reserve",
+        "pick",
+        "issue",
+        "ready",
+        "reorder",
+        "arrived",
+        "released",
+    ):
+        raise ValueError("Invalid material role")
+    return role
+
+
+def _amount(value: Any) -> int | float:
+    if type(value) not in (int, float) or not 0 < value <= 1_000_000_000:
+        raise ValueError("Invalid material amount")
+    return float(value)
+
+
+def _read(value: Any) -> str:
+    name = _text(value)
+    if name not in (
+        "inventory",
+        "demand",
+        "reserved",
+        "lotQuantity",
+        "deliveryNumber",
+        "supplierQualified",
+        "orderRelease",
+        "orderDue",
+        "elapsed",
+        "crew",
+        "inspectionDue",
+    ):
+        raise ValueError("Invalid process data read")
+    return name
+
+
+def _predicate(value: Any) -> Fields:
+    rule = _object("operator value")(value)
+    if rule.get("operator") not in ("lt", "lte", "eq", "gte", "gt"):
+        raise ValueError("Invalid process predicate")
+    threshold = rule.get("value", 0)
+    if type(threshold) not in (int, float) or not -1e308 <= threshold <= 1e308:
+        raise ValueError("Invalid process threshold")
+    return rule
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -192,9 +290,13 @@ def _graph(group: Project) -> Project:
                 "signal condition value priority inputRequired maxMinutes",
                 owner=_owner,
                 hold=_hold,
+                flowRole=_material_role,
+                amount=_amount,
                 outcomes=_list(_object("id name probability")),
                 measurement=_object("name value unit"),
                 compare=_object("operator value"),
+                read=_read,
+                predicate=_predicate,
                 position=_position,
                 times=_list(_object("people minutes")),
                 states=_list(_object("id name minutes signal next condition value otherwise")),
@@ -247,7 +349,7 @@ _options = _object(
     travelTimes=_list(_object("from to minutes")),
     breakMode=_break_mode,
 )
-_bookings = _list(_object("batch at", step=_text, assetId=_text))
+_bookings = _list(_object("batch at derived duration", step=_text, assetId=_text))
 _operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
 _production_stages = {
     "receiving",
@@ -336,6 +438,9 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
     assets = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
     seen: set[tuple[int, str]] = set()
     for row in starts:
+        # Stripping these fields would turn a calculated slot into a manual pin.
+        if "derived" in row or "duration" in row:
+            raise ValueError("Cannot publish a calculated operation booking")
         batch, step, asset, at = (
             row.get("batch"),
             row.get("step", ""),
@@ -455,6 +560,87 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
             raise ValueError("Invalid technical stop")
 
 
+def _public_inventory(value: Any, site: Fields) -> list[Fields]:
+    """Project operational values only. Supplier references stay private."""
+    rows = _list(
+        _object(
+            "materialId locationId modelId groupId releaseId inventoryId "
+            "opening shelfLifeHours delayHours seed inspectEvery",
+            suppliers=_list(_object("id qualified previous")),
+            confirmed=_list(_object("quantity arrival supplierId")),
+        )
+    )(value)
+    graphs = {w["id"]: w.get("graph", {}) for w in site.get("workflows", []) if "id" in w}
+    materials = {m["id"] for m in site.get("materials", []) if "id" in m}
+    locations = {a["id"] for a in site.get("assets", []) if "id" in a}
+    seen: set[str] = set()
+    for row in rows:
+        material = _text(row.get("materialId"))
+        graph = graphs.get(row.get("modelId"), {})
+        if (
+            material not in materials
+            or material in seen
+            or row.get("locationId") not in locations
+            or not _week_release(graph, _text(row.get("releaseId")), _text(row.get("groupId")))
+            or (
+                "inventoryId" in row
+                and not any(
+                    block.get("id") == row["inventoryId"]
+                    and block.get("flowRole") == "inventory"
+                    and block.get("materialId") == material
+                    and block.get("to") == row["locationId"]
+                    for block in graph.get("blocks", [])
+                )
+            )
+        ):
+            raise ValueError("Invalid inventory reference")
+        seen.add(material)
+        for key, low, high in (
+            ("seed", 1, 2147483647),
+            ("delayHours", 0, 8760),
+            ("shelfLifeHours", 1, 87600),
+            ("inspectEvery", 1, 100000),
+        ):
+            if key in row and (type(row[key]) is not int or not low <= row[key] <= high):
+                raise ValueError("Invalid inventory setting")
+        opening = row.get("opening", 0)
+        if type(opening) not in (int, float) or not 0 <= opening <= 1e12:
+            raise ValueError("Invalid inventory quantity")
+        # Aliases are local to the material, including the default supplier.
+        suppliers: dict[str, str] = {}
+        for index, supplier in enumerate(row.get("suppliers", []), 1):
+            code = _text(supplier.get("id"))
+            if (
+                not code
+                or code != code.strip()
+                or len(code) > 160
+                or code in suppliers
+                or index > 64
+                or type(supplier.get("qualified")) is not bool
+                or type(supplier.get("previous")) is not int
+                or not 0 <= supplier["previous"] <= 1000000000
+            ):
+                raise ValueError("Invalid inventory supplier")
+            supplier["id"] = suppliers[code] = f"Supplier {index}"
+        for index, order in enumerate(row.get("confirmed", []), 1):
+            if "supplierId" in order:
+                if order["supplierId"] not in suppliers:
+                    raise ValueError("Invalid inventory supplier reference")
+                order["supplierId"] = suppliers[order["supplierId"]]
+            order["id"] = f"Order-{index}"
+            if (
+                type(order.get("quantity")) not in (int, float)
+                or not 0 < order["quantity"] <= 1e12
+                or type(order.get("arrival")) is not int
+                or abs(order["arrival"]) > 525600
+                or index > 100
+            ):
+                raise ValueError("Invalid inventory purchase")
+    if len(rows) > 128:
+        raise ValueError("Too many inventory links")
+    return rows
+
+
 def public_twin(document: Fields) -> Fields:
     # Preserve equality of information-flow endpoints without sharing the
     # free-text notification recipients, which can contain personal details.
@@ -502,6 +688,7 @@ def public_twin(document: Fields) -> Fields:
         processComponents=_components,
         support=_support,
         shiftPolicy=_shift_policy,
+        planner=_planner,
     )(document["site"])
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
@@ -523,6 +710,10 @@ def public_twin(document: Fields) -> Fields:
                 for field in ("from", "to"):
                     if field in block and block[field] not in locations:
                         block[field] = role(block[field])
+    if "departmentStaff" in document["site"]:
+        site["departmentStaff"] = _department_staff(document["site"]["departmentStaff"])
+    if "inventory" in document["site"]:
+        site["inventory"] = _public_inventory(document["site"]["inventory"], site)
     if document.get("study") is None:
         return {"site": site}
 

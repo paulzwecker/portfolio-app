@@ -72,6 +72,33 @@ it("keeps branches intact when a user renames a result, and bounds a new request
     "skipped",
   );
 });
+it("reconnects scheduling information and material independently on a required release event", () => {
+  const plan: ProcessBlock = {
+    id: "plan",
+    kind: "event",
+    name: "Scheduled",
+    minutes: 12,
+  };
+  const stock: ProcessBlock = {
+    id: "stock",
+    kind: "activity",
+    name: "Stored",
+    minutes: 4,
+    materialId: "base",
+  };
+  const release: ProcessBlock = {
+    id: "release",
+    kind: "event",
+    name: "Released",
+    inputRequired: true,
+  };
+  const pending = connect(graph(plan, stock, release), "stock", "release");
+  const model = connect(pending, "plan", "release");
+  expect(model.edges.map((e) => e.kind)).toEqual(["material", "information"]);
+  const run = simulateProcess(site, model);
+  expect(run.issues).toEqual([]);
+  expect(run.steps.find((step) => step.blockId === "release")?.start).toBe(12);
+});
 it("only transports physical inputs and resolves the material and pickup dynamically", () => {
   const lot: ProcessBlock = {
     id: "lot",

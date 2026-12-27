@@ -6,11 +6,12 @@ import { campusSite } from "./campus";
 import { baselineV7Study } from "./baseline-v7";
 import { comparisonChanges, shiftPresets } from "./comparison-inputs";
 import { campaignTrial, demoRoute, planningReport } from "./production-plan";
-import { compareHorizon, summarizeHorizon } from "./horizon";
+import { compareHorizon, projectHorizon, summarizeHorizon } from "./horizon";
 import { HorizonComparison } from "./horizon-comparison";
 import { standardWeek, planningRoutes, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { WEEK } from "./week-model";
+import { defaultSupport } from "./support";
 import type { WeekStudy } from "./week-study";
 
 function fixture(): WeekStudy {
@@ -23,6 +24,99 @@ function fixture(): WeekStudy {
 }
 
 describe("horizon comparison", () => {
+  it("uses the variant plan lock and priorities while keeping the same customer demand", () => {
+    const baseline = baselineV7Study();
+    baseline.site.planner = {
+      minutes: 30,
+      sequence: "priority",
+      recovery: "review",
+      reviewMinutes: 10,
+    };
+    baseline.site.support = { ...defaultSupport(), enabled: false };
+    baseline.plan.frozen = true;
+    const routeId = baseline.plan.orders[0].routeId;
+    baseline.plan.orders = ["A", "B"].map((id, i) => ({
+      id,
+      routeId,
+      batches: 1,
+      release: 0,
+      priority: i + 1,
+      due: 3000 + i * 2500,
+    }));
+    baseline.site.workflows!.push({
+      id: "verify",
+      name: "Inspection",
+      graph: {
+        blocks: [
+          {
+            id: "test",
+            name: "Sample",
+            kind: "activity",
+            owner: "Lab",
+            minutes: 180,
+            people: 1,
+          },
+        ],
+        edges: [],
+        groups: [],
+      },
+    });
+    baseline.plan.orders[0].process = {
+      modelId: "verify",
+      stage: "receiving",
+      releaseId: "test",
+    };
+    const variant = structuredClone(baseline);
+    const input = { baseline, variant };
+    const project = () => projectHorizon(input, { weeks: 1, backlog: false });
+    const simulate = (study: WeekStudy) =>
+      simulateWeek(study.site, study.plan, study.options).planning!;
+    delete variant.plan.frozen;
+    const first = project();
+    expect(first.plans[0].frozen).toBe(true);
+    expect(first.adjusted[0].frozen).toBeUndefined();
+    const reviewed = simulate({ ...variant, plan: first.adjusted[0] });
+    expect(reviewed).toEqual(simulate(variant));
+    expect(reviewed.slots[1].revision).toBe(40);
+    expect(simulate(baseline).slots[1].revision).toBeUndefined();
+    expect(comparisonChanges(input)).toEqual({
+      rows: [
+        {
+          name: "Production planning · Plan locked",
+          before: "On",
+          after: "Off",
+        },
+      ],
+      excluded: false,
+    });
+
+    variant.plan.frozen = true;
+    variant.plan.orders[0].priority = 2;
+    variant.plan.orders[1].priority = 1;
+    const second = project();
+    expect(second.adjusted).not.toBe(second.plans);
+    expect(simulate({ ...variant, plan: second.adjusted[0] }).slots[1].at).toBe(
+      30,
+    );
+    expect(comparisonChanges(input)).toEqual({
+      rows: [
+        { name: "A · Priority", before: "1", after: "2" },
+        { name: "B · Priority", before: "2", after: "1" },
+      ],
+      excluded: false,
+    });
+    variant.plan.orders[1].due = 8000;
+    expect(project().adjusted[0].orders[1].due).toBe(5500);
+    expect(comparisonChanges(input).excluded).toBe(true);
+
+    variant.site.planner!.recovery = "fixed";
+    expect(comparisonChanges(input).rows).toContainEqual({
+      name: "Production planning · Mixer schedule",
+      before: "Review on disruption",
+      after: "Keep original slots",
+    });
+  });
+
   it("uses the active plant inputs for the first baseline", () => {
     const variant = baselineV7Study();
     const baseline = structuredClone(variant);

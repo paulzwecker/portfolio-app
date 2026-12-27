@@ -39,6 +39,48 @@
   color: var(--muted);
   margin: 2px 0 0;
 }
+.sbt-departments {
+  font-size: 13px;
+  padding: 10px 12px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.sbt-departments summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--action);
+}
+.sbt-departments :is(p, span) {
+  color: var(--muted);
+  font-weight: 450;
+}
+.sbt-departments p {
+  margin: 8px 0;
+  max-width: 76ch;
+}
+.sbt-departments table {
+  width: min(100%, 410px);
+}
+.sbt-departments th {
+  text-align: left;
+  font-weight: 600;
+}
+.sbt-departments :is(th, td) {
+  padding: 3px;
+}
+.sbt-departments input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 16px;
+}
+.sbt-departments input:invalid {
+  border-color: var(--signal);
+}
 .sbt-team button:not(:where(.sbt-table *)) {
   justify-content: center;
   min-height: 40px;

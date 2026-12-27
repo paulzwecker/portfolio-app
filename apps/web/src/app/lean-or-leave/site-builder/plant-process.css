@@ -1,0 +1,412 @@
+.po-shell .po-tools strong,
+.po-caption,
+.po-handover,
+.po-handover button,
+.po-actions,
+.po-actions button,
+.po-routes div,
+.po-routes button,
+.po-reference,
+.po-node span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.po-shell .po-tools strong {
+  white-space: nowrap;
+  margin-right: 8px;
+}
+.po-tools .pb-run {
+  margin-left: auto;
+}
+.po-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.po-main {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(285px, 23%, 360px);
+  align-items: start;
+  background: var(--canvas);
+}
+.po-canvas {
+  padding: clamp(16px, 2.4cqw, 40px);
+  min-height: 100%;
+  background-image: radial-gradient(var(--line) 0.8px, transparent 1px);
+  background-size: 18px 18px;
+}
+.po-caption {
+  justify-content: space-between;
+  font-size: 17px;
+  font-weight: 650;
+  margin-bottom: 24px;
+}
+.po-caption small {
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 4px 10px;
+}
+.po-shell small,
+.po-node span,
+.po-shell h3 {
+  color: var(--muted);
+  font-size: 12px;
+}
+.po-shell h3 {
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.po-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(17px, 2cqw, 34px);
+}
+.po-lane {
+  margin: 0 0 20px;
+}
+.po-node {
+  position: relative;
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 13px 12px;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  line-height: 1.35;
+  box-shadow: 0 2px 3px #16203006;
+}
+.po-node strong,
+.po-node small,
+.po-order,
+.po-reference,
+.po-caption {
+  overflow-wrap: anywhere;
+}
+.po-node strong {
+  font-size: 14px;
+}
+.po-node span {
+  font-size: 11px;
+  gap: 5px;
+}
+.po-node span svg {
+  color: var(--action);
+  flex-shrink: 0;
+}
+.po-lane:nth-of-type(3) .po-node span svg {
+  color: #147568;
+}
+.po-lane:nth-of-type(4) .po-node span svg {
+  color: #3f668e;
+}
+.po-related {
+  border-color: color-mix(in srgb, var(--action) 44%, var(--line));
+}
+.po-node:hover,
+.po-node[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--soft);
+}
+.po-node[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--action);
+}
+.po-lane:not(:nth-of-type(4)) .po-node:not(:last-child)::after,
+.po-row .po-node:nth-child(3)::after,
+.po-lane:nth-of-type(4) .po-node:nth-child(2)::after {
+  content: "→";
+  color: var(--muted);
+  font-size: 17px;
+  position: absolute;
+  top: 50%;
+  left: calc(100% + clamp(8.5px, 1cqw, 17px));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.po-lane:nth-of-type(4) .po-node:first-child::after {
+  content: "+";
+  font-size: 17px;
+  color: var(--muted);
+  position: absolute;
+  top: 50%;
+  left: calc(100% + clamp(8.5px, 1cqw, 17px));
+  transform: translate(-50%, -50%);
+}
+.po-actions,
+.po-handover,
+.po-routes div {
+  flex-wrap: wrap;
+}
+.po-handover,
+.po-routes {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  padding: 12px 14px;
+  margin-top: 16px;
+}
+.po-handover {
+  font-size: 12px;
+  min-height: 52px;
+}
+.po-handover span {
+  color: var(--muted);
+}
+.po-handover button,
+.po-routes button,
+.po-reference {
+  color: var(--action);
+  font-weight: 600;
+  min-height: 28px;
+}
+.po-handover svg,
+.po-actions svg,
+.po-reference svg,
+.po-routes button svg {
+  height: 14px;
+  width: 14px;
+  flex-shrink: 0;
+}
+.po-routes div:first-child button {
+  margin-left: auto;
+}
+.po-routes div:nth-child(2):not(:empty) {
+  margin-top: 8px;
+}
+.po-routes div:nth-child(2) button,
+.po-actions button {
+  background: var(--canvas);
+  padding: 7px 9px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-weight: 550;
+  font-size: 12px;
+}
+.po-routes button:hover,
+.po-actions button:hover,
+.po-reference:hover,
+.po-handover button:hover {
+  color: var(--action);
+  text-decoration: underline;
+}
+.po-detail {
+  padding: 22px;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+  min-height: 100%;
+}
+.po-detail > small {
+  color: var(--action);
+  font-weight: 600;
+}
+.po-detail h2 {
+  font-size: 19px;
+  margin: 6px 0 8px;
+  line-height: 1.2;
+}
+.po-detail p,
+.po-plan {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+.po-actions {
+  padding-bottom: 8px;
+}
+.po-detail h3 {
+  margin-top: 16px;
+}
+.po-reference {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+.po-plan {
+  padding: 12px 8px 12px 28px;
+  background: var(--canvas);
+  margin-top: 13px;
+  border-radius: 8px;
+}
+.po-plan li + li {
+  margin-top: 6px;
+}
+.po-order {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+@container process-board (min-width: 1031px) {
+  .po-shell .po-main {
+    height: 100%;
+    min-height: 510px;
+    align-items: stretch;
+  }
+  .po-detail,
+  .po-canvas {
+    min-height: 0;
+    overflow: auto;
+  }
+}
+@container process-board (max-width: 1030px) {
+  .po-main {
+    display: block;
+  }
+  .po-canvas {
+    min-height: 0;
+  }
+  .po-detail {
+    min-height: 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .pb-shell .po-tools {
+    flex-wrap: wrap;
+    overflow: visible;
+    padding: 8px;
+  }
+  .pb-shell .po-tools strong {
+    font-size: 12px;
+  }
+  .pb-shell .po-tools select {
+    flex: auto;
+    min-width: 100px;
+    max-width: 45%;
+  }
+  .po-shell .po-tools button {
+    height: 31px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+}
+@container process-board (max-width: 680px) {
+  .po-canvas {
+    padding: 14px 11px;
+  }
+  .po-caption {
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+  .po-caption small {
+    font-size: 10px;
+    padding: 4px 7px;
+  }
+  .po-lane {
+    margin-bottom: 13px;
+  }
+  .po-shell h3 {
+    margin-bottom: 6px;
+  }
+  .po-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+  .po-row .po-node:nth-child(2)::after {
+    display: none;
+  }
+  .po-node {
+    padding: 9px;
+    gap: 3px;
+  }
+  .po-node strong {
+    font-size: 12px;
+  }
+  .po-node span,
+  .po-node small {
+    font-size: 10px;
+  }
+  .po-shell .po-tools button {
+    gap: 4px;
+  }
+  .po-shell .po-tools button svg {
+    height: 13px;
+    width: 13px;
+  }
+  .pb-tools button[aria-label="Plant overview"] span {
+    display: none;
+  }
+  .po-tools .pb-run svg {
+    margin: 0;
+  }
+  .po-main {
+    display: flex;
+    flex-direction: column;
+  }
+  .po-canvas,
+  .po-detail {
+    width: 100%;
+  }
+  .po-routes div:first-child button {
+    margin-left: 0;
+  }
+}
+@container process-board (max-width: 1030px) {
+  .pb-shell .po-tools {
+    display: flex;
+  }
+  .pb-shell .po-tools select {
+    flex: 1;
+    max-width: none;
+    width: auto;
+  }
+}
+@container process-board (max-width: 1160px) {
+  .pb-tools button[aria-label="Plant overview"] span {
+    display: none;
+  }
+}
+@container process-board (max-width: 935px) {
+  .pb-tools:has(> button[aria-label="Plant overview"]) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  }
+  .pb-tools:has(> button[aria-label="Plant overview"]) .pb-end {
+    grid-column: 5;
+  }
+}
+@container process-board (max-width: 680px) {
+  .pb-shell .po-tools {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .pb-shell .po-tools select {
+    width: 100%;
+    grid-column: 3/-1;
+    min-width: 0;
+  }
+  .pb-shell .po-tools strong {
+    grid-column: 1/3;
+    margin: 0;
+    gap: 4px;
+  }
+  .pb-shell .po-tools button {
+    margin: 0;
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+@container process-board (max-width: 465px) {
+  .pb-shell .po-tools button svg,
+  .pb-shell .po-tools strong svg {
+    display: none;
+  }
+}
+@container process-board (max-width: 370px) {
+  .pb-shell .po-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pb-shell .po-tools strong,
+  .pb-shell .po-tools select {
+    grid-column: auto;
+  }
+}

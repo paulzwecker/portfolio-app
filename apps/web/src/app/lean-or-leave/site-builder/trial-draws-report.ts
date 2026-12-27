@@ -10,7 +10,7 @@ import type { Site } from "./model";
 import type { MonteRequest } from "./monte-carlo";
 import type { Replay } from "./monte-carlo-engine";
 import type { DrawSummary } from "./trial-draws";
-import type { WeekLot } from "./week-model";
+import type { WeekLot, WeekResult } from "./week-model";
 
 const formatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 const fmt = (n: number) =>
@@ -59,7 +59,8 @@ export function describeSample(d: Distribution, unit: string, s: DrawSummary) {
 // decisions that repeat a result, and followers of a shared receiving lot.
 export function observedOutcomes(
   site: Pick<Site, "workflows">,
-  lots: Pick<WeekLot, "processRuns">[],
+  lots: Pick<WeekLot, "processRuns" | "stockRuns">[],
+  inventory?: WeekResult["inventory"],
 ) {
   const models = new Map(
     site.workflows?.map((m) => [
@@ -72,22 +73,30 @@ export function observedOutcomes(
     ]),
   );
   const counts = new Map<string, number[]>();
-  for (const lot of lots) {
-    for (const visit of lot.processRuns ?? []) {
-      if (visit.sharedWith !== undefined) continue;
-      const blocks = models.get(visit.modelId);
-      if (!blocks?.size) continue;
-      for (const e of visit.result.events) {
-        if (e.state !== "done" || e.outcome === undefined) continue;
-        const outcomes = blocks.get(e.blockId);
-        if (!outcomes) continue;
-        const i = outcomes.findIndex((o) => o.id === e.outcome);
-        if (i < 0) continue;
-        const id = outcomeKey(visit.modelId, e.blockId, outcomes);
-        const row = counts.get(id) ?? outcomes.map(() => 0);
-        row[i]++;
-        counts.set(id, row);
-      }
+  // Standalone inspections belong to the inbound delivery. A delivery can
+  // have several consuming orders, or none at all.
+  const visits = lots.flatMap((lot) => [
+    ...(lot.processRuns ?? []),
+    ...(lot.stockRuns ?? []),
+  ]);
+  for (const lot of inventory ?? []) {
+    if (lot.approval) visits.push(lot.approval);
+    if (lot.inspection) visits.push(lot.inspection);
+  }
+  for (const visit of visits) {
+    if (visit.sharedWith !== undefined) continue;
+    const blocks = models.get(visit.modelId);
+    if (!blocks?.size) continue;
+    for (const e of visit.result.events) {
+      if (e.state !== "done" || e.outcome === undefined) continue;
+      const outcomes = blocks.get(e.blockId);
+      if (!outcomes) continue;
+      const i = outcomes.findIndex((o) => o.id === e.outcome);
+      if (i < 0) continue;
+      const id = outcomeKey(visit.modelId, e.blockId, outcomes);
+      const row = counts.get(id) ?? outcomes.map(() => 0);
+      row[i]++;
+      counts.set(id, row);
     }
   }
   return counts;
@@ -97,8 +106,16 @@ export function sampledRows({ input, form }: MonteRequest, replay: Replay) {
   const rows = experimentRows(input);
   const values = resolveDraws(rows, form.choices);
   const results = {
-    a: observedOutcomes(input.baseline.site, replay.a.run.lots),
-    b: observedOutcomes(input.variant.site, replay.b.run.lots),
+    a: observedOutcomes(
+      input.baseline.site,
+      replay.a.run.lots,
+      replay.a.run.inventory,
+    ),
+    b: observedOutcomes(
+      input.variant.site,
+      replay.b.run.lots,
+      replay.b.run.inventory,
+    ),
   };
   function cell(side: "a" | "b", v?: Variable) {
     if (!v) return { actual: "No matching field" };

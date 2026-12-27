@@ -90,6 +90,7 @@ test("one order can have several inspections and retain its per-roll histories",
     .getByRole("button", { name: "Remove check" })
     .click();
   await expect(checks.getByRole("group")).toHaveCount(2);
+  await click(page, "Compare simulated week");
   await page.getByRole("button", { name: /^A01-1 · Complete/ }).click();
   const visits = select(page, "Select process run");
   await expect(
@@ -129,6 +130,7 @@ test("direct resin skips roll checks and a held shipment has no handover", async
   await applyCheck(page, "tempering");
   await click(page, "Add check");
   await applyCheck(page, "shipping");
+  await click(page, "Compare simulated week");
   await expect(
     page.getByRole("button", { name: /^A21-1 · Complete/ }),
   ).toBeVisible();

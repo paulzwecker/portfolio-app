@@ -1,4 +1,5 @@
 "use client";
+import { processCoverage } from "./process-coverage";
 import { useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -59,11 +60,23 @@ import { clearStaleDuration } from "./process-duration";
 import { GroupTrialDialog } from "./group-trial-dialog";
 import { FlaskConical } from "lucide-react";
 import { QuickInsert, FlowDialog } from "./process-pickers";
+import { duplicateGroup, groupRemoval, linkCopy } from "./group-actions";
+import { GroupControls } from "./group-controls";
+import { InventoryInspector } from "./inventory-inspector";
+import type { WeekPlan } from "./week-model";
+import { materialFlow } from "./material-flow";
+import { PlantWorkflowCanvas, type FleetView } from "./support-editor";
+import { plantWorkflows, type PlantWorkflow } from "./support-workflows";
 import "./v7-editor.css";
 
 type Tab = "Block" | "Transitions" | "States";
 type Props = {
   site: Site;
+  plant?: {
+    fleet: FleetView;
+    flow?: PlantWorkflow;
+    open: (id?: PlantWorkflow) => void;
+  };
   library?: {
     changeGraph: (graph: ProcessGraph, next: Site) => void;
     save: (next: Site) => void;
@@ -71,9 +84,12 @@ type Props = {
   };
   model: ProcessGraph;
   modelId?: string;
+  plan?: WeekPlan;
+  definitionId?: string;
   onChange: (model: ProcessGraph) => void;
   onLocate?: (id: string) => void;
   initialBlockId?: string;
+  initialGroupId?: string;
   onPick: (id?: string) => void;
   productId?: string;
   routeBased?: boolean;
@@ -88,10 +104,14 @@ export function V7Editor({
   site,
   model,
   modelId,
+  plan,
+  definitionId,
+  plant,
   library,
   onChange: commit,
   onLocate,
   initialBlockId,
+  initialGroupId,
   onPick,
   productId,
   routeBased,
@@ -115,7 +135,7 @@ export function V7Editor({
     position: Point;
   }>();
   const [level, setLevel] = useState(
-    blocks.find((b) => b.id === initialBlockId)?.groupId,
+    initialGroupId ?? blocks.find((b) => b.id === initialBlockId)?.groupId,
   );
   const [inline, setInline] = useState(new Set<string>());
   const [reuse, setReuse] = useState(true);
@@ -174,6 +194,44 @@ export function V7Editor({
   );
   const linked = new Set(groups.filter((g) => g.shared).map((g) => g.id));
   const locked = !!library && !!owningGroup;
+  const coverage =
+    details && !resources && plan && modelId && block && !definitionId
+      ? processCoverage(
+          site,
+          model,
+          modelId,
+          block,
+          plan,
+          !!operations?.has(block.id),
+          routeBased,
+        )
+      : undefined;
+  const review =
+    details &&
+    !resources &&
+    !block &&
+    group &&
+    (!locked || group === owningGroup)
+      ? groupRemoval(model, group, site, modelId, plan, definitionId)
+      : undefined;
+  function copyGroup(linked: boolean) {
+    if (!group) return;
+    if (library && !library.canAdd)
+      return warn("Remove an unused process variant first.");
+    const result = linked
+      ? linkCopy(model, group, site)
+      : duplicateGroup(model, group);
+    if (!result) return warn("This copy exceeds the process limits.");
+    if (typeof result === "string") return warn(result);
+    const next = "site" in result ? (result.site as Site) : site;
+    if (!validLinks(result.graph, next.processComponents ?? []))
+      return warn("Check the shared process links.");
+    if (library) library.changeGraph(result.graph, next);
+    else onChange(result.graph);
+    openGroup(result.root);
+    showDetails(true);
+    focusPane(true);
+  }
   function onChange(next: ProcessGraph | string) {
     if (typeof next === "string") return warn(next);
     if (!isProcessGraph(next))
@@ -279,7 +337,7 @@ export function V7Editor({
   function insertComponent(
     part: ProcessGraph,
     position?: Point,
-    target = parent,
+    target?: string,
   ) {
     // A linked group is a view of one shared definition. Adding a block
     // starts a draft there and still requires the explicit Apply to all.
@@ -342,7 +400,14 @@ export function V7Editor({
     warn("");
     if (target && target !== parent)
       setInline(new Set([...inline, ...tree.path(target).map((g) => g.id)]));
-    if (added.some((b) => b.id === first && b.groupId === target)) {
+    const inventory = added.find((b) => b.flowRole === "inventory");
+    if (inventory) {
+      setLevel(inventory.groupId);
+      setInline(new Set());
+      pick(inventory.id);
+      setTab("Block");
+      focusPane(true);
+    } else if (added.some((b) => b.id === first && b.groupId === target)) {
       pick(first);
       setTab("Block");
       focusPane(true);
@@ -486,7 +551,12 @@ export function V7Editor({
           item,
         )[0];
         const destination = blocks.find((b) => b.id === inserting.to);
-        if (destination?.inputRequired && port?.kind === "information") {
+        // Release events can receive both the material and a plan signal.
+        // Splitting the signal must not create another material input.
+        const material =
+          destination?.inputRequired &&
+          (destination.kind !== "event" || inserting.kind === "material");
+        if (material && port?.kind === "information") {
           popup.current?.close();
           return warn(
             "Choose a step that delivers material to this destination.",
@@ -495,9 +565,7 @@ export function V7Editor({
         next.push({
           from: id,
           to: inserting.to,
-          kind: destination?.inputRequired
-            ? "material"
-            : (port?.kind ?? "control"),
+          kind: material ? "material" : (port?.kind ?? "control"),
           when: kind === "decision" ? port?.id : undefined,
         });
       }
@@ -609,7 +677,11 @@ export function V7Editor({
   const sidebarTitle = resources
     ? "Resources"
     : block
-      ? kinds[block.kind][0]
+      ? block.read
+        ? "Read data"
+        : block.predicate
+          ? "Compare"
+          : kinds[block.kind][0]
       : group
         ? "Group"
         : "Entire plant";
@@ -624,12 +696,30 @@ export function V7Editor({
   );
 
   const operation = block && operations?.get(block.id);
+  const relatedFlow: PlantWorkflow | undefined =
+    routeBased && block
+      ? block.id === "request"
+        ? "intake"
+        : ["warm", "load", "heat", "unload"].includes(block.id)
+          ? "oven"
+          : block.id === "creel"
+            ? "creel"
+            : block.id === "direct"
+              ? "supply"
+              : undefined
+      : undefined;
   const selectedStation =
     block && (block.kind === "transport" ? block.from : block.assetId);
   const labels = new Map<string, string>();
   for (const b of blocks) {
     const asset = site.assets.find((a) => a.id === b.assetId);
-    if (asset && b.kind === "activity") {
+    if (b.read && b.materialId) {
+      const material = site.materials?.find((m) => m.id === b.materialId);
+      labels.set(
+        b.id,
+        material ? material.name + " · " + material.unit : "Missing material",
+      );
+    } else if (asset && b.kind === "activity") {
       const minutes =
         b.states?.reduce((acc, s) => acc + s.minutes, 0) ?? b.minutes;
       labels.set(
@@ -642,6 +732,28 @@ export function V7Editor({
           " min",
       );
     }
+  }
+  if (plant?.flow && library) {
+    return (
+      <PlantWorkflowCanvas
+        key={plant.flow}
+        site={site}
+        fleet={plant.fleet}
+        tab={plant.flow}
+        open={plant.open}
+        onChange={library.save}
+        addFlow={
+          localGroup || !library.canAdd || start || attach
+            ? undefined
+            : () => {
+                plant.open();
+                // This plant action adds a peer of production at the product
+                // root, even if a nested group was open before Receiving.
+                insertComponent(materialFlow(site, product));
+              }
+        }
+      />
+    );
   }
   if (activeDef && library) {
     return (
@@ -664,6 +776,8 @@ export function V7Editor({
             <V7Editor
               site={site}
               model={graph}
+              plan={plan}
+              definitionId={activeDef.id}
               caption={activeDef.name}
               productId={productId}
               initialBlockId={editingShared?.selected}
@@ -679,6 +793,7 @@ export function V7Editor({
     <section
       className="ve-editor ve-board"
       onKeyDown={(e) => {
+        if (e.target instanceof Element && e.target.closest("dialog")) return;
         if (e.key === "Escape" && !popup.current?.open && !edge && !quick) {
           linkFrom(undefined);
           openGroup(parent);
@@ -859,7 +974,15 @@ export function V7Editor({
               model={model}
               onLink={library && !localGroup ? addLinkedGroup : undefined}
               shared={!!localGroup}
-              onInsert={insertComponent}
+              onInsert={(part) => insertComponent(part, undefined, parent)}
+              onWorkflow={
+                plant &&
+                ((id) => {
+                  linkFrom(undefined);
+                  setAttach(false);
+                  plant.open(id);
+                })
+              }
               onClose={() => setReuse(false)}
             />
           </div>
@@ -1096,6 +1219,62 @@ export function V7Editor({
                 <X />
               </button>
             </div>
+            {coverage && (
+              <p className="ve-coverage" aria-label="Weekly use">
+                <strong>{coverage.label}</strong> {coverage.hint}
+              </p>
+            )}
+            {!resources && block?.mapSource && (
+              <p className="ve-coverage" aria-label="VSM source">
+                <strong>VSM source</strong> {block.mapSource}
+              </p>
+            )}
+            {group && review && (
+              <GroupControls
+                key={group.id}
+                model={model}
+                group={group}
+                review={review}
+                copy={copyGroup}
+                canLink={
+                  !!library &&
+                  (!!group.shared || !review.part.groups.some((g) => g.shared))
+                }
+                change={onChange}
+                remove={() => {
+                  if (review.reasons.length) return;
+                  onChange(review.graph);
+                  openGroup(group.parentId);
+                }}
+                ungroup={() => {
+                  if (
+                    !review.ungroupIssue &&
+                    window.confirm(
+                      "Ungroup “" +
+                        group.name +
+                        "”? All elements move up one level and keep their transitions.",
+                    )
+                  ) {
+                    onChange(dissolve(model, group));
+                    openGroup(group.parentId);
+                  }
+                }}
+              />
+            )}
+            {!resources && library && (block || group) && (
+              <InventoryInspector
+                site={site}
+                model={model}
+                modelId={modelId}
+                block={block}
+                group={
+                  owningGroup ??
+                  groups.find((g) => g.id === block?.groupId) ??
+                  group
+                }
+                onChange={library.save}
+              />
+            )}
             {!resources && locked && owningGroup && def && (
               <>
                 <LinkedSettings
@@ -1156,6 +1335,16 @@ export function V7Editor({
               />
             ) : locked ? null : block && properties ? (
               <div className="ve-panel" key={block.id}>
+                {relatedFlow && plant && (
+                  <button
+                    type="button"
+                    className="ve-link"
+                    onClick={() => plant.open(relatedFlow)}
+                  >
+                    <Link2 /> {plantWorkflows[relatedFlow].name} · Plant
+                    workflow
+                  </button>
+                )}
                 {operation && (
                   <button
                     type="button"
@@ -1188,7 +1377,8 @@ export function V7Editor({
                 />
                 <div className="ve-tabs">
                   {(["Block", "Transitions", "States"] as const).map((t) =>
-                    t === "States" && block.kind !== "activity" ? null : (
+                    t === "States" &&
+                    (block.kind !== "activity" || block.read) ? null : (
                       <button
                         type="button"
                         key={t}
@@ -1318,27 +1508,6 @@ export function V7Editor({
                   model={model}
                   navigate={(id) => choose(id, "Transitions")}
                 />
-                {group && (
-                  <button
-                    type="button"
-                    className="ve-danger"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "“" +
-                            group.name +
-                            "” will be ungrouped. All elements move up one level and keep their transitions. Continue?",
-                        )
-                      ) {
-                        onChange(dissolve(model, group));
-                        openGroup(group.parentId);
-                      }
-                    }}
-                  >
-                    <Layers />
-                    Ungroup
-                  </button>
-                )}
               </>
             )}
           </aside>
@@ -1346,6 +1515,7 @@ export function V7Editor({
       </div>
       {testing && group && (
         <GroupTrialDialog
+          key={group.id}
           model={model}
           group={group}
           site={site}

@@ -18,11 +18,73 @@ In „Processes“ unter „New product“ das „Prepreg example“ wählen. �
 
 Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wählen und „Whole process“ auf „Test lab“ umstellen. Die elf Probentransporte und elf Rückmeldungen beziehen sich auf alle freigegebenen Anlagen des Produkts. Der Einzelversuch durchläuft nur die gewählte Kombination. „Fit to view“ zeigt alle Verbindungen.
 
+### Einen Lieferverzug an M2 prüfen
+
+1. Im Modell unter **Processes → Production planning → Configure planning** die gemeinsame Planung einschalten. **People → Planning** bestimmt die Besetzung. Für diese Gegenprobe dauert die Planfreigabe 30 Minuten, die Prüfung einer Änderung 10 Minuten.
+2. **Preview** zeigt die Zeiten der Mischer. In **Plan** lässt sich der ursprüngliche Terminplan mit dem Simulationslauf vergleichen. **Simulate → Results → Review planning decisions** zeigt, was die Planung bei ihrer Entscheidung wusste. Über die Losnummer öffnet sich die Wiedergabe.
+3. **Keep original slots** und **Review on disruption** mit denselben Aufträgen und Störungen vergleichen. Neben dem Ende des letzten Auftrags auch die zugesagten Termine einzeln prüfen.
+
+Die [reproduzierbare Probe](../../apps/web/src/app/lean-or-leave/site-builder/planner-runtime.test.ts) verwendet zwei einzelne Chargen auf M2 und synthetische Termine. Ab Montag 06:00 Uhr läuft die Planungszeit. Für H1 sind 50 kg Härter um 08:00 Uhr zugesagt. Um 08:00 Uhr ist die Lieferung überfällig. Erst um 11:00 Uhr trifft sie ein. Der Prüfweg gelingt, die Ausgabe ist um 12:05 Uhr abgeschlossen. Im Modell folgen jetzt Vorbereitung, Vorwärmen und Versorgung. Der Zeitpunkt, ab dem andere Zutaten parallel vorgewärmt werden können, ist mit dem Werk noch zu klären.
+
+| Beobachtung                         | Feste Termine       | Prüfung bei Störung |
+| ----------------------------------- | ------------------- | ------------------- |
+| Geplanter Beginn H1 / H2            | Mo 18:25 / Di 01:50 | Mo 18:25 / Di 01:50 |
+| Tatsächlicher Beginn H1 / H2        | Mo 21:25 / Di 04:55 | Di 03:20 / Mo 18:50 |
+| Abschluss H1, zugesagt für Mi 18:00 | Mi 13:00            | Mi 23:22            |
+| Abschluss H2, zugesagt für Do 04:00 | Do 00:58            | Mi 10:06            |
+| Pünktliche Aufträge                 | 2 von 2             | 1 von 2             |
+
+H2 ist um 18:40 Uhr bereit. Zehn Minuten später nutzt die Planung die Lücke. Das letzte Los wird dadurch 96 Minuten früher fertig. H1 kommt 5 Stunden und 22 Minuten zu spät. Die Gegenprobe zeigt, warum eine freie Anlage allein keine ausreichende Begründung für eine Änderung ist. Welche Regel sich im Werk bewährt, hängt unter anderem von Kundenterminen und tatsächlichen Wechselzeiten ab.
+
 ### Einen Wareneingang für zwei Produkte ändern
 
 1. Unter „Processes → New product → Blank canvas“ zwei Produkte nacheinander anlegen. Jeweils „Library → Shared processes → Receiving“ einfügen. Für „Put into storage“ unter „This use only“ ein Material und einen passenden Lagerort je Produkt wählen.
 2. „Edit shared process“ öffnet die gemeinsame Definition. Die Produktnamen vor dem Speichern kontrollieren. „Release stock“ öffnen, unter „Transitions“ den Ausgang zu „Put into storage“ wählen und mit „Edit transition → Insert block between“ eine Aktivität von 20 Minuten einfügen.
 3. „Apply to all“ übernimmt die Änderung für beide. Im Einzelversuch ohne weitere Wartezeiten dauert der normale Pfad jetzt 20 Minuten länger. Bei `incoming-hold` führt der Weg weiterhin in die Quarantäne. Mit „Detach this use“ eine Variante lösen und die nächste Änderung nur bei den verknüpften Verwendungen prüfen.
+
+### Vom Wareneingang zur Charge
+
+1. In „Model → Processes“ nach „Comet · H1-A Carbon“ filtern. „Production planning“ zeigt die Aufträge und ihre Zeitfenster. „Order scheduled“ löst den Bedarf aus. „Order released“ erlaubt die Vorbereitung. In „Product flow“ liegt beides oberhalb von „Resin production“.
+2. Unter „Library → Starter processes → Material flow“ einen eigenen Strang einsetzen. Ein einzeln platziertes „Goods receipt“ bleibt ein Wareneingang. Unter „Link inventory“ den Rohstoff „Base resin“ und das Rohstofflager „Raw materials“ auswählen. Die vorgeschlagenen Übergaben prüfen und „Apply suggested connections“ aktivieren. Der Auftrag fordert Harz am Mischer an, Trägerpapier erst an der Filmanlage.
+3. Unter „Stock and lead time“ mit 0 kg Anfangsbestand und 2 h Lieferverzug beginnen. Unter „Open purchases → Add open purchase“ als Testdaten „PO-19“, 10.000 kg und 1 h eintragen. Das ist eine fiktive Sammellieferung. Mit „Use for deliveries“ gilt die Zuordnung für alle Aufträge des Werks, die diesen Rohstoff verbrauchen.
+4. Unter „Plan → Orders → Delivery plan → Inventory lots“ nach dem Rohstoff filtern. Die Lieferung ist für Montag 07:00 Uhr angekündigt. „Reserved“ zeigt den geplanten Bedarf aller Verbraucher. Erst „Simulation results“ zeigt die tatsächliche Ankunft um 09:00 Uhr, die Prüfung und die Ausgabe. „Issued“ zählt nur die ausgegebenen Mengen. „Released“ setzt eine erfolgreiche Prüfung voraus.
+5. Unter „Simulate → Replay → Lot tracking“ die Charge „A01-1“ auswählen. „Material supply“ zeigt die Herkunft der Menge, den Wareneingang und die Ausgabe. Die Details enthalten Prüfungen mit ihrem Ergebnis und die Arbeitsschritte der Bereitstellung.
+6. Als Gegenprobe im Block „Inventory“ den Anfangsbestand auf 10.000 kg setzen und die offene Bestellung entfernen. „Update inventory“ drücken. Die Charge kann aus bereits freigegebenem Bestand versorgt werden. Eine stehen gelassene Bestellung käme auch ohne weiteren Bedarf an.
+
+**Zweite Gegenprobe** · Unter „People → Department staffing“ die Frühschicht im Einkauf auf null setzen und im verknüpften Einkaufsweg vor der Bestellung eine Freigabe mit Arbeitszeit einfügen. Bei einer Fehlmenge wartet diese Arbeit auf den Einkauf. Zusätzliche Mischerfahrer lösen den Engpass nicht. Eine bestätigte Bestellung umgeht die neue Freigabe.
+
+**Gruppen ändern** · „Level properties → Group interfaces“ zeigt die Ein- und Ausgänge. Über „Direction“, „Source step“ und „Destination step“ eine Übergabe auswählen und mit „Add connection“ einfügen. „Duplicate group“ erstellt eine eigenständige Kopie. „Linked copy“ teilt die Definition. „Remove this use“ entfernt eine einzelne Verwendung. „Delete group“ zeigt die betroffenen Untergruppen und externen Kanten. Bei aktiven Aufträgen oder Bestandsregeln zuerst die Zuordnung ändern. „Undo“ stellt den Zustand vor dem Eingriff wieder her.
+
+Weitere Varianten lassen sich unter „Plant workflows → Receiving“ einsehen und trennen. „Disconnect“ entfernt die Zuordnung samt offenen Testbestellungen. Der gezeichnete Strang bleibt zum Bearbeiten erhalten. Beim Test eines einzelnen Prozesses werden die hierfür benötigten Lieferungen gemeinsam geprüft. Die Werkswoche rechnet je Lieferlos mit dem gemeinsamen Personal und Labor.
+
+### Mit der KI einen Ablauf entwerfen
+
+1. Im eigenen Werk **Model → Processes → Review VSM → Draft with AI** öffnen. Als ersten Versuch die folgenden fiktiven Prozessnotizen eintragen.
+
+   > Wenn ein Lieferwagen eintrifft, registriert eine Person im Lager die Lieferung. Danach prüft eine Person im Labor die Probe 30 Minuten lang. Laut Prüfprotokoll bestehen 95 % der Lose. Bestandene Lose freigeben, übrige in Quarantäne stellen. Wie lange die Registrierung dauert, muss ich im Lager nachfragen.
+
+2. Optional einen anonymisierten Ausschnitt als PNG, JPEG oder WebP wählen. Die Vorschau zeigt das Bild, das bei **Generate draft** zusammen mit den Notizen an OpenAI geht. Bei einem PDF zuerst den relevanten Ausschnitt als Bild exportieren. Nur für die Weitergabe geeignete Inhalte verwenden.
+3. Über **Include plant names** bei Bedarf ein Produkt auswählen. In **Inspect names to send** kontrollieren, welche Bezeichnungen übergeben werden. Für diese Probe genügen die Notizen.
+4. **Generate draft** wählen. Die fehlende Dauer muss als Rückfrage offenbleiben. In **Answers and corrections** die Antwort „Das Lager bestätigt 17 Minuten pro Lieferung“ eintragen. Mit **Revise draft** eine überarbeitete Fassung anfordern. Die Herkunft der Zeiten und unter **Connections** auch die Ausgänge für Freigabe und Sperrung prüfen. Quellenhinweise vom Modell mit der Karte abgleichen.
+5. Als Ziel **Comet · H1-A Carbon** und gegebenenfalls den konkreten Prozess wählen. Erst nach fachlicher Prüfung bestätigen und **Add group** wählen. In **Test group** die erfolgreiche Prüfung und den Sperrfall erproben. Bei freier Besetzung und ohne weitere Wartezeiten ergeben die beiden Arbeitsschritte 47 Minuten. **Undo** nimmt das Einfügen zurück.
+6. Für die Werkswoche die geprüfte Gruppe bewusst mit einem Auftrag oder dem Bestandsablauf verbinden. Vorher prüfen, ob schon ein Wareneingang aktiv ist. Zweimaliges Erfassen derselben Annahme würde Zeit und Personal doppelt belasten.
+
+### Einen Wertstrom im Editor prüfen
+
+1. In „Model → Processes → Review VSM“ bei Bedarf „Paste JSON“ und anschließend „Load example“ wählen. „Incoming quality check“ ist ein fiktiver Testfall mit fünf Minuten Annahme, 30 Minuten Labor und 95 % bestandenen Prüfungen. Die Quellenhinweise beziehen sich auf das Beispiel.
+2. Für eine eigene Karte „Copy instructions“ verwenden. In einem für die Daten freigegebenen Chat die Anleitung zusammen mit einem anonymisierten Ausschnitt einfügen. Start, Material, Information, Arbeit, Warten und Freigaberegeln unterscheiden. Bei fehlenden Angaben nachfragen lassen. Beim manuellen Einfügen lädt die App kein Bild hoch. Die Quelle jedes Schritts und jeder Verbindung muss im Entwurf stehen. Die Software kann die Richtigkeit dieser Angaben nicht am Original prüfen.
+3. Das Ergebnis in „VSM draft (JSON)“ einfügen. „Review steps“ zeigt Belege und offene Fragen. Fehlt etwa die Prüfzeit, unter „Edit draft“ die bestätigte Dauer samt Herkunft nachtragen. Taktzeit, Durchlaufzeit und Bearbeitungszeit getrennt halten. Für die Auslastung eines bestimmten Prüfstands im Feld `labStation` den eindeutigen Namen aus dem Werk eintragen oder das Betriebsmittel anschließend im Editor zuordnen. Das Team „Lab“ allein reserviert nur Personal.
+4. Produkt und gegebenenfalls Variante wählen, bestätigen und „Add group“ drücken. In der neuen Gruppe „Test group“ öffnen. Bei freiem Personal dauert das Beispiel 35 Minuten. 17 statt fünf Minuten Annahme ergeben 47 Minuten. Beide Ausgänge testen und bei Quarantäne die Sperre prüfen. Die Gruppe wird getrennt eingefügt. „Test this process“ kann auch unverbundene Gruppen ausführen.
+5. Für die Werkswoche die geprüfte Gruppe samt Freigabeausgang einem Auftrag zuordnen oder die Schritte in den passenden Bestandsablauf einbinden. Denselben Arbeitsschritt nur einmal ausführen. Für einen Vergleich die erste Variante erhalten, in der zweiten genau eine Regel ändern und beide mit denselben Zufallswerten rechnen. Verteilungen aus Zeitreihen oder bestätigten Annahmen an den fachlichen Quellen pflegen. Ein Mittelwert allein bestimmt keine Streuung.
+
+**Der Abgleich mit dem Werk** beginnt mit einzelnen Losen. Welche Bestellung deckte die Fehlmenge? Wann kam die Lieferung an? Wie lange wartete sie auf Labor, Freigabe und Ausgabe? Erst wenn diese Reihenfolge stimmt, über weitere Schichten Wartezeiten, Bestände, Ausschuss und Termintreue vergleichen. Andere Tage zur Gegenprüfung zurückhalten. Den Plan jeweils im damaligen Informationsstand verwenden.
+
+### Eine Stichprobe am Wareneingang prüfen
+
+1. Im [Materialfluss](#vom-wareneingang-zur-charge) vor dem Aktivieren unter „Supplier inspection“ die Option „Add inspection decision“ auswählen. „Inspect every Nth delivery“ auf 5 stellen. Mit „Add supplier“ einen Lieferanten anlegen, „Qualified for this material“ aktivieren und drei frühere Ankünfte eintragen. Das erste Profil gilt für neue Einkäufe und Bestellungen ohne Auswahl. Bei bestätigten Bestellungen lässt sich ein anderes Profil wählen.
+2. Bei leerem Bestand zwei bestätigte Lieferungen mit verschiedenen IDs für Stunde 1 und 2 eintragen und „Use for deliveries“ wählen. Unter „Plan → Orders → Delivery plan → Inventory lots“ nach dem Material filtern. Der Plan enthält die Termine und Reservierungen. Erst „Simulation results“ zeigt „Receipt 4 · Outside sample“ und „Receipt 5 · Inspection due“. „Incoming inspection“ aufklappen und die tatsächlich ausgeführten Schritte vergleichen.
+3. Die [Gegenprobe](../../apps/web/src/app/lean-or-leave/site-builder/receipt-rule.test.ts) erreicht bei sofortigem Bedarf und freien Ressourcen die Ausgabe nach 30 Minuten ohne Probe und 65 Minuten mit Probe. Ein negatives Ergebnis sperrt das Los. Für einen nicht qualifizierten Lieferanten greift die Prüfung bei jeder Ankunft. Die Zahlen gelten nur für diesen Prüfaufbau.
+4. Unter „Library → Data & logic“ „Check material coverage“ einsetzen. In „Material available?“ Eingangsreihenfolge und Einheit prüfen. „Test group“ erlaubt abweichende Werte. Der Vergleich allein löst weder Bestellung noch Buchung aus. Ein ausführbarer Pfad braucht dafür den zugehörigen Bestandsablauf.
 
 ### Eine Laborentscheidung selbst zeichnen
 

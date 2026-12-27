@@ -2181,6 +2181,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lean-or-leave/vsm/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose Process */
+        post: operations["propose_process_v1_lean_or_leave_vsm_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/listings/{listing_id}/corporate-actions": {
         parameters: {
             query?: never;
@@ -19548,7 +19565,7 @@ export interface components {
          * Task
          * @enum {string}
          */
-        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge" | "plant_photo";
+        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge" | "plant_photo" | "vsm_draft";
         /** TemporalAlignedValueRead */
         TemporalAlignedValueRead: {
             /** Analyst Count */
@@ -20522,6 +20539,38 @@ export interface components {
         VisitorTransactions: {
             /** Items */
             items: components["schemas"]["VisitorActivity"][];
+        };
+        /** VsmCatalog */
+        VsmCatalog: {
+            /** Equipment */
+            equipment: string[];
+            /** Labs */
+            labs: string[];
+            /** Locations */
+            locations: string[];
+            /** Materials */
+            materials: string[];
+            /** Processes */
+            processes: string[];
+            /** Product */
+            product?: string | null;
+        };
+        /** VsmRequest */
+        VsmRequest: {
+            context: components["schemas"]["VsmCatalog"];
+            /** Image */
+            image?: string | null;
+            /** Notes */
+            notes: string;
+            /** Previous */
+            previous?: string | null;
+        };
+        /** VsmResponse */
+        VsmResponse: {
+            /** Draft */
+            draft: {
+                [key: string]: unknown;
+            };
         };
         /** WatchlistRankInputSnapshot */
         WatchlistRankInputSnapshot: {
@@ -25240,6 +25289,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeanProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_process_v1_lean_or_leave_vsm_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VsmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VsmResponse"];
                 };
             };
             /** @description Validation Error */

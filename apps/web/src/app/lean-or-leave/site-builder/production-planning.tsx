@@ -1,4 +1,5 @@
 import { OperatingLog } from "./operating-log";
+import { PlannerLog } from "./planner-log";
 import { ShiftSummary } from "./shift-review";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -87,6 +88,8 @@ export function ProductionPlanning(props: Props) {
   const { week, weeks, demand } = period;
   const [coldView, setColdView] = useState<ColdView>({});
   const [rulesOpen, toggleRules] = useState(false);
+  const [overlay, compare] = useState(false);
+  const showRun = !site.planner || !!trace || overlay;
   const [flowView, toggleFlow] = useState<PlanningView>();
   const flowOpen = flowView === mode;
   const [lastFleet, markFleet] = useState<number>();
@@ -190,7 +193,7 @@ export function ProductionPlanning(props: Props) {
           " on " +
           op.assetId +
           (at === undefined
-            ? plan.rules
+            ? plan.rules || site.planner
               ? " · Manual start cleared"
               : " · Direct sequence restored"
             : " · " +
@@ -436,7 +439,8 @@ export function ProductionPlanning(props: Props) {
                   <span>
                     {plan.orders.length}{" "}
                     {plan.orders.length === 1 ? "order" : "orders"} in week 1 ·{" "}
-                    {targets} {plan.rules ? "manual" : "planned"}{" "}
+                    {targets}{" "}
+                    {plan.rules || site.planner ? "manual" : "planned"}{" "}
                     {targets === 1 ? "start" : "starts"}
                   </span>
                   {!!targets && !frozen && (
@@ -448,7 +452,9 @@ export function ProductionPlanning(props: Props) {
                         pick("");
                       }}
                     >
-                      {plan.rules ? "Clear manual starts" : "Clear targets"}
+                      {plan.rules || site.planner
+                        ? "Clear manual starts"
+                        : "Clear targets"}
                     </button>
                   )}
                 </div>
@@ -516,6 +522,19 @@ export function ProductionPlanning(props: Props) {
                 );
               if (mode === "results") {
                 const run = report.run;
+                function inspectLot(
+                  lotId: string,
+                  minute: number,
+                  assetId: string,
+                ) {
+                  const lot = run.lots.find((l) => l.id === lotId);
+                  if (!lot) return;
+                  props.onResultLot(week, lot.id);
+                  open(
+                    { lotId, orderId: lot.orderId, minute, assetId },
+                    "dispatch",
+                  );
+                }
                 return (
                   <>
                     <div
@@ -551,19 +570,8 @@ export function ProductionPlanning(props: Props) {
                       </div>
                       <LotBalance lots={run.lots} />
                     </div>
-                    <OperatingLog
-                      site={site}
-                      run={run}
-                      inspect={(lotId, minute, assetId) => {
-                        const lot = run.lots.find((l) => l.id === lotId);
-                        if (!lot) return;
-                        props.onResultLot(week, lot.id);
-                        open(
-                          { lotId, orderId: lot.orderId, minute, assetId },
-                          "dispatch",
-                        );
-                      }}
-                    />
+                    <PlannerLog site={site} run={run} inspect={inspectLot} />
+                    <OperatingLog site={site} run={run} inspect={inspectLot} />
                     <ShiftSummary
                       run={run}
                       open={(minute) => {
@@ -687,15 +695,17 @@ export function ProductionPlanning(props: Props) {
               );
               return (
                 <>
-                  {plan.rules && !rulesOpen && (
+                  {(plan.rules || site.planner) && !rulesOpen && (
                     <div className="pr-summary">
                       <span>
                         {
                           report.targets.filter((t) => t.source !== "manual")
                             .length
                         }{" "}
-                        starts from rules ·{" "}
-                        {weeks === 1 ? "1 week" : weeks + " weeks"}
+                        {site.planner
+                          ? "starts from planning"
+                          : "starts from rules"}{" "}
+                        · {weeks === 1 ? "1 week" : weeks + " weeks"}
                       </span>
                       <RuleConflicts conflicts={report.conflicts} />
                     </div>
@@ -720,6 +730,11 @@ export function ProductionPlanning(props: Props) {
                     </button>
                   )}
                   <Schedule
+                    showRun={showRun}
+                    toggleOverlay={() => {
+                      setTrace(undefined);
+                      compare(!showRun);
+                    }}
                     filterState={filter}
                     setFilter={setFilter}
                     initialFocus={trace}
@@ -752,7 +767,9 @@ export function ProductionPlanning(props: Props) {
                       show("stock");
                     }}
                   />
-                  <Comparison {...{ site, report }} weeks={weeks} />
+                  {showRun && (
+                    <Comparison {...{ site, report }} weeks={weeks} />
+                  )}
                 </>
               );
             }}
