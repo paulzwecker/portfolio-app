@@ -182,6 +182,38 @@ def _hold(value: Any) -> bool:
     return True
 
 
+def _material_role(value: Any) -> str:
+    role = _text(value)
+    if role not in (
+        "order",
+        "demand",
+        "inventory",
+        "available",
+        "open",
+        "purchase",
+        "await",
+        "receipt",
+        "quarantine",
+        "release",
+        "putaway",
+        "reserve",
+        "pick",
+        "issue",
+        "ready",
+        "reorder",
+        "arrived",
+        "released",
+    ):
+        raise ValueError("Invalid material role")
+    return role
+
+
+def _amount(value: Any) -> int | float:
+    if type(value) not in (int, float) or not 0 < value <= 1_000_000_000:
+        raise ValueError("Invalid material amount")
+    return float(value)
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -192,6 +224,8 @@ def _graph(group: Project) -> Project:
                 "signal condition value priority inputRequired maxMinutes",
                 owner=_owner,
                 hold=_hold,
+                flowRole=_material_role,
+                amount=_amount,
                 outcomes=_list(_object("id name probability")),
                 measurement=_object("name value unit"),
                 compare=_object("operator value"),
@@ -455,6 +489,65 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
             raise ValueError("Invalid technical stop")
 
 
+def _public_inventory(value: Any, site: Fields) -> list[Fields]:
+    """Project operational values only. Supplier references stay private."""
+    rows = _list(
+        _object(
+            "materialId locationId modelId groupId releaseId inventoryId "
+            "opening shelfLifeHours delayHours seed",
+            confirmed=_list(_object("quantity arrival")),
+        )
+    )(value)
+    graphs = {w["id"]: w.get("graph", {}) for w in site.get("workflows", []) if "id" in w}
+    materials = {m["id"] for m in site.get("materials", []) if "id" in m}
+    locations = {a["id"] for a in site.get("assets", []) if "id" in a}
+    seen: set[str] = set()
+    for row in rows:
+        material = _text(row.get("materialId"))
+        graph = graphs.get(row.get("modelId"), {})
+        if (
+            material not in materials
+            or material in seen
+            or row.get("locationId") not in locations
+            or not _week_release(graph, _text(row.get("releaseId")), _text(row.get("groupId")))
+            or (
+                "inventoryId" in row
+                and not any(
+                    block.get("id") == row["inventoryId"]
+                    and block.get("flowRole") == "inventory"
+                    and block.get("materialId") == material
+                    and block.get("to") == row["locationId"]
+                    for block in graph.get("blocks", [])
+                )
+            )
+        ):
+            raise ValueError("Invalid inventory reference")
+        seen.add(material)
+        for key, low, high in (
+            ("seed", 1, 2147483647),
+            ("delayHours", 0, 8760),
+            ("shelfLifeHours", 1, 87600),
+        ):
+            if key in row and (type(row[key]) is not int or not low <= row[key] <= high):
+                raise ValueError("Invalid inventory setting")
+        opening = row.get("opening", 0)
+        if type(opening) not in (int, float) or not 0 <= opening <= 1e12:
+            raise ValueError("Invalid inventory quantity")
+        for index, order in enumerate(row.get("confirmed", []), 1):
+            order["id"] = f"Order-{index}"
+            if (
+                type(order.get("quantity")) not in (int, float)
+                or not 0 < order["quantity"] <= 1e12
+                or type(order.get("arrival")) is not int
+                or abs(order["arrival"]) > 525600
+                or index > 100
+            ):
+                raise ValueError("Invalid inventory purchase")
+    if len(rows) > 128:
+        raise ValueError("Too many inventory links")
+    return rows
+
+
 def public_twin(document: Fields) -> Fields:
     # Preserve equality of information-flow endpoints without sharing the
     # free-text notification recipients, which can contain personal details.
@@ -523,6 +616,8 @@ def public_twin(document: Fields) -> Fields:
                 for field in ("from", "to"):
                     if field in block and block[field] not in locations:
                         block[field] = role(block[field])
+    if "inventory" in document["site"]:
+        site["inventory"] = _public_inventory(document["site"]["inventory"], site)
     if document.get("study") is None:
         return {"site": site}
 
