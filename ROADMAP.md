@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V18.6](docs/lean-or-leave/ROADMAP.md#v186--sensitivität-und-wiedergabe) zeigt, welche Eingaben die Streuung einer Kennzahl beeinflussen. [Einzelläufe](docs/lean-or-leave/BEISPIELWERK.md#eine-schlechte-woche-untersuchen) lassen sich mit der Vergleichsbasis bis zum Auftrag auf der Karte nachverfolgen. [PR #194](https://github.com/paulzwecker/portfolio-app/pull/194) bleibt zur Erprobung offen. V19 beginnt mit dem Abgleich gegen Schichtprotokolle.
+**Lean Lab** · [Factory Twin V19](docs/lean-or-leave/ROADMAP.md#v19--materialfluss-und-werksabläufe) verbindet Aufträge, Bestellungen, Wareneingang, Bestände und Materialausgabe. Die fünf Werksabläufe liegen im Prozesseditor. [Comet testen](docs/lean-or-leave/BEISPIELWERK.md#vom-wareneingang-zur-charge) und die Materialfreigabe in der Losverfolgung prüfen. V18.6 ist veröffentlicht. V19 bleibt zur Prüfung offen. Der Abgleich mit Schichtprotokollen folgt separat.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

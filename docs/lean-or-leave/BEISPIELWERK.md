@@ -24,6 +24,17 @@ Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wäh
 2. „Edit shared process“ öffnet die gemeinsame Definition. Die Produktnamen vor dem Speichern kontrollieren. „Release stock“ öffnen, unter „Transitions“ den Ausgang zu „Put into storage“ wählen und mit „Edit transition → Insert block between“ eine Aktivität von 20 Minuten einfügen.
 3. „Apply to all“ übernimmt die Änderung für beide. Im Einzelversuch ohne weitere Wartezeiten dauert der normale Pfad jetzt 20 Minuten länger. Bei `incoming-hold` führt der Weg weiterhin in die Quarantäne. Mit „Detach this use“ eine Variante lösen und die nächste Änderung nur bei den verknüpften Verwendungen prüfen.
 
+### Vom Wareneingang zur Charge
+
+1. Im unveränderten Beispielwerk unter „Model → Processes“ das Produkt „Comet · H1-A Carbon“ auf dem Weg M1 → F1 → T1 → S1 öffnen. Einzeln platziertes „Goods receipt“ auswählen und „Build material flow“ drücken. Alternativ über „Library → Starter processes → Material flow“ einen neuen Strang einsetzen. Ein Weg genügt.
+2. Unter „Link inventory“ den Rohstoff „Base resin“ und das Rohstofflager „Raw materials“ auswählen. Die Auswahl der Stücklistenposition legt fest, wo der neue Strang in der Route benötigt wird. Im Beispiel wird Harz am Mischer gebraucht, Trägerpapier erst an der Filmanlage.
+3. Unter „Stock and lead time“ mit 0 kg Anfangsbestand und 2 h Lieferverzug beginnen. Unter „Open purchases → Add open purchase“ als Testdaten „PO-19“, 10.000 kg und 1 h eintragen. Das ist eine fiktive Sammellieferung. Mit „Use for deliveries“ gilt die Zuordnung für alle Aufträge des Werks, die diesen Rohstoff verbrauchen.
+4. Unter „Plan → Orders → Delivery plan → Inventory lots“ nach dem Rohstoff filtern. Die Lieferung ist für Montag 07:00 Uhr angekündigt und trifft um 09:00 Uhr ein. „Reserved“ zeigt den geplanten Bedarf aller Verbraucher. „Issued“ zählt nur die tatsächlich ausgegebenen Mengen. „Released“ setzt einen erfolgreichen Abschluss der Eingangsprüfung voraus.
+5. Unter „Simulate → Replay → Lot tracking“ die Charge „A01-1“ auswählen. „Material supply“ zeigt die Herkunft der Menge, den Wareneingang und die Ausgabe. Die Details enthalten Prüfungen mit ihrem Ergebnis und die Arbeitsschritte der Bereitstellung.
+6. Als Gegenprobe im Block „Inventory“ den Anfangsbestand auf 10.000 kg setzen und die offene Bestellung entfernen. „Update inventory“ drücken. Die Charge kann aus bereits freigegebenem Bestand versorgt werden. Eine stehen gelassene Bestellung käme auch ohne weiteren Bedarf an.
+
+Weitere Varianten lassen sich unter „Plant workflows → Receiving“ einsehen und trennen. „Disconnect“ entfernt die Zuordnung samt offenen Testbestellungen. Der gezeichnete Strang bleibt zum Bearbeiten erhalten. Beim Test eines einzelnen Prozesses werden die hierfür benötigten Lieferungen gemeinsam geprüft. Die Werkswoche rechnet je Lieferlos mit dem gemeinsamen Personal und Labor.
+
 ### Eine Laborentscheidung selbst zeichnen
 
 1. „Processes → New product → Blank canvas“ öffnen. Aus „Material & testing“ die Blöcke „Goods receipt“ und „Laboratory test“ einfügen. Dann „Decision“ und zwei Aktivitäten hinzufügen. Die Aktivitäten „Release stock“ und „Quarantine lot“ nennen.
