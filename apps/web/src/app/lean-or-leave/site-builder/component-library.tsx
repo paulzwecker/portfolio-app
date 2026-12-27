@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   ChevronRight,
   Component,
+  Database,
   Factory,
   Layers,
   Link2,
@@ -43,7 +44,12 @@ function basicSection(): ComponentSection {
     }),
   };
 }
-const icons = { group: Layers, equipment: Factory, pattern: Component };
+const icons = {
+  group: Layers,
+  equipment: Factory,
+  pattern: Component,
+  data: Database,
+};
 
 type Props = {
   site: Site;
@@ -282,7 +288,8 @@ function Category({
                 ? FlaskConical
                 : sharedId !== undefined
                   ? Link2
-                  : icon === "group" ||
+                  : icon === "data" ||
+                      icon === "group" ||
                       icon === "equipment" ||
                       icon === "pattern"
                     ? icons[icon]

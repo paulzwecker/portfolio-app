@@ -33,8 +33,13 @@ export function processCoverage(
         purchasePath(model, inventory, chains).approval?.graph.blocks.some(
           (b) => b.id === block.id,
         );
+      // Reads may inherit a material from their enclosing inventory. Only
+      // executing services and the ledger's actual roles run in the week.
       const ledger =
-        inventory && chains.get(block.id)?.inventory?.id === inventory;
+        block.flowRole &&
+        block.flowRole !== "reorder" &&
+        inventory &&
+        chains.get(block.id)?.inventory?.id === inventory;
       const receiving = groups.has(policy.groupId);
       const picking = supply && groups.has(supply);
       if (!receiving && !picking && !ledger && !approval) continue;

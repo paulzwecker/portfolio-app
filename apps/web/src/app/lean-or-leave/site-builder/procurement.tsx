@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { Visits } from "./inventory-trace";
 import { duration } from "./batch-engine";
 import type { InventoryLot } from "./inventory-ledger";
 import type { InventoryRecord } from "./inventory-policy";
@@ -33,12 +34,14 @@ const origin = {
 };
 
 function LotTrace({
+  site,
   lot,
   material,
   location,
   record,
   issued,
 }: {
+  site: Site;
   lot: InventoryLot;
   material: Material;
   location?: string;
@@ -83,6 +86,21 @@ function LotTrace({
             fmt(record.remaining) +
             " left at end"}
       </div>
+      {record?.deliveryNumber !== undefined && (
+        <div>
+          {record.supplierId ?? "Default supplier"} · Receipt{" "}
+          {record.deliveryNumber}
+          {record.inspectionDue !== undefined &&
+            (record.inspectionDue ? " · Inspection due" : " · Outside sample")}
+        </div>
+      )}
+      {record?.arrival !== undefined && record.arrival > lot.plannedAt && (
+        <div>Arrived {duration(record.arrival - lot.plannedAt)} after plan</div>
+      )}
+      {record?.approval && (
+        <Visits site={site} visit={record.approval} approval />
+      )}
+      {record?.inspection && <Visits site={site} visit={record.inspection} />}
       {record?.reason && <div>{record.reason}</div>}
       {uses.map((share, i) => {
         const earliest = record?.readyAt ?? arrival;
@@ -352,6 +370,7 @@ export function Procurement({
           {lots.slice(start, start + size).map((lot) => (
             <LotTrace
               key={lot.id}
+              site={site}
               lot={lot}
               material={catalogue.get(lot.materialId)!}
               location={site.assets.find((a) => a.id === lot.locationId)?.name}

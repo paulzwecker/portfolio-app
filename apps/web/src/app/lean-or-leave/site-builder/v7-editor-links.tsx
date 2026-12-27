@@ -190,6 +190,8 @@ export function BlockLinks({
                     className="ve-link"
                     disabled={
                       !!shared ||
+                      !neighbor ||
+                      !!neighbor.predicate ||
                       model.blocks.length >= 512 ||
                       all.length >= 1024
                     }
@@ -240,7 +242,11 @@ export function BlockLinks({
       <strong>Inputs · {incoming.length}</strong>
       {incoming.map((e) => display(e, false))}
       {!incoming.length && (
-        <p>Without an input, the block starts immediately.</p>
+        <p>
+          {block.predicate
+            ? "Connect the reads required by this comparison."
+            : "Without an input, the block starts immediately."}
+        </p>
       )}
     </>
   );

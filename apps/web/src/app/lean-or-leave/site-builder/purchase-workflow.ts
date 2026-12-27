@@ -1,27 +1,45 @@
+import {
+  conflictingRelease,
+  inventoryServiceIssue,
+} from "./inventory-service-path";
 import { materialChains, type MaterialRole } from "./material-flow";
-import type { ProcessBlock, ProcessGraph } from "./process-v7";
+import { holdsLot } from "./process-ports";
+import type { ProcessBlock, ProcessEdge, ProcessGraph } from "./process-v7";
 
-// A generic step added to the purchase path belongs to Purchasing by default.
-// Explicit departments and qualified machine tasks retain their own staffing.
+// The default is inherited from the purchasing path. A data read, a physical
+// resource, a machine qualification or a chosen department keeps its meaning.
+function inheritsPurchasing(b: ProcessBlock) {
+  return (
+    !b.flowRole &&
+    !b.owner &&
+    !b.read &&
+    !b.assetId &&
+    !b.skillId &&
+    b.kind !== "transport"
+  );
+}
+
 export function leadsToPurchase(graph: ProcessGraph, block: ProcessBlock) {
   if (
-    block.flowRole ||
-    !["activity", "message", "wait"].includes(block.kind) ||
-    block.assetId ||
-    block.skillId ||
+    !inheritsPurchasing(block) ||
     !graph.blocks.some((b) => b.flowRole === "purchase")
   )
     return false;
-  const destinations = new Map<string, string | undefined>();
-  for (const e of graph.edges)
-    destinations.set(e.from, destinations.has(e.from) ? undefined : e.to);
-  const blocks = new Map(graph.blocks.map((b) => [b.id, b]));
-  let next = block;
-  for (let i = 0; i < graph.blocks.length; i++) {
-    const target = blocks.get(destinations.get(next.id) ?? "");
-    if (!target) return false;
-    if (target.flowRole) return target.flowRole === "purchase";
-    next = target;
+  const roles = new Map(graph.blocks.map((b) => [b.id, b.flowRole]));
+  const parents = new Map<string, ProcessEdge[]>();
+  for (const e of graph.edges) {
+    if (!parents.has(e.to)) parents.set(e.to, []);
+    parents.get(e.to)!.push(e);
+  }
+  // Follow the shortage trigger backwards, including the rejection arm.
+  // Never walk past another material service on the same canvas.
+  const path = new Set([block.id]);
+  for (const id of path) {
+    for (const e of parents.get(id) ?? []) {
+      const role = roles.get(e.from);
+      if (role === "open" && e.when === "no") return true;
+      if (!role) path.add(e.from);
+    }
   }
   return false;
 }
@@ -31,9 +49,9 @@ type PurchasePath = {
   approval?: { graph: ProcessGraph; releaseBlock: string };
 };
 
-// The ledger owns quantities and decisions. A visual branch may never issue
-// missing stock or purchase against a covered demand. Compile the user's
-// serial approval path for the same process engine as the single trial.
+// The ledger owns quantities, reservations and the existence of a shortfall.
+// Between that trigger and the purchase, execute the actual connected blocks.
+// This transient projection only removes the inventory service boundaries.
 export function purchasePath(
   graph: ProcessGraph,
   inventoryId: string,
@@ -76,51 +94,6 @@ export function purchasePath(
       "open",
       "Connect the open purchase decision and purchase order.",
     );
-  const chain: ProcessBlock[] = [];
-  let edge = outgoing(first).find((e) => e.when === "no");
-  if (edge?.minutes)
-    return invalid(
-      "open",
-      "Use an activity on the No branch for approval work.",
-    );
-  while (
-    edge &&
-    edge.to !== purchase.id &&
-    chain.length < graph.blocks.length
-  ) {
-    const target = edge.to;
-    const b = graph.blocks.find((b) => b.id === target);
-    if (
-      !b ||
-      b.flowRole ||
-      !["activity", "message", "wait"].includes(b.kind) ||
-      incoming(b).length !== 1 ||
-      outgoing(b).length !== 1 ||
-      b.hold ||
-      b.inputRequired
-    )
-      return invalid(
-        "open",
-        "Connect No to Purchase order, optionally through a sequence of approval activities.",
-      );
-    chain.push(b);
-    edge = outgoing(b)[0];
-    if (edge.people && !edge.owner && edge.kind !== "material")
-      return invalid(
-        "purchase",
-        "Assign a department to the staffed approval handover.",
-      );
-  }
-  if (
-    edge?.to !== purchase.id ||
-    incoming(purchase).length !== 1 ||
-    purchase.hold
-  )
-    return invalid(
-      "open",
-      "Connect No to Purchase order. Only confirmed purchases may skip it.",
-    );
-
   const path = (from: MaterialRole, to: MaterialRole, when?: string) => {
     const a = roles.get(from);
     const b = roles.get(to);
@@ -157,31 +130,8 @@ export function purchasePath(
       "await",
       "Connect delivery to Goods receipt and Putaway to Reserve material.",
     );
-  // Inside each service the editor controls the steps and branches. A
-  // disconnected issue or putaway would otherwise start at time zero.
-  function connected(from: MaterialRole, to: MaterialRole) {
-    const start = roles.get(from);
-    const finish = roles.get(to);
-    if (!start || !finish) return false;
-    const seen = new Set([start.id]);
-    for (const id of seen) {
-      if (id === finish.id) return true;
-      for (const edge of graph.edges) if (edge.from === id) seen.add(edge.to);
-    }
-    return false;
-  }
-  if (!connected("receipt", "putaway"))
-    return invalid("receipt", "Reconnect the receiving path through Putaway.");
-  if (
-    !connected("reserve", "released") ||
-    !connected("released", "pick") ||
-    !connected("pick", "issue") ||
-    !connected("issue", "ready")
-  )
-    return invalid(
-      "reserve",
-      "Connect the reservation through order release, pick and issue to the material-ready event.",
-    );
+  const issue = inventoryServiceIssue(graph, roles);
+  if (issue) return { issue };
   // These are ledger lookups, not scheduled work. Explicitly surface work
   // attached to the wrong side of a service boundary instead of losing it.
   for (const role of [
@@ -211,25 +161,117 @@ export function purchasePath(
         "Move timed work and extra prerequisites to a purchase approval, receiving or supply activity.",
       );
   }
+  return approvalGraph(graph, first, purchase, outgoing, invalid);
+}
+
+function approvalGraph(
+  graph: ProcessGraph,
+  first: ProcessBlock,
+  purchase: ProcessBlock,
+  outgoing: (b: ProcessBlock) => ProcessEdge[],
+  invalid: (role: MaterialRole, guidance: string) => PurchasePath,
+): PurchasePath {
+  const trigger = outgoing(first).find((e) => e.when === "no");
+  if (!trigger || holdsLot(purchase))
+    return invalid("open", "Connect No to Purchase order.");
+  const byId = new Map(graph.blocks.map((b) => [b.id, b]));
+  const ids = new Set([trigger.to]);
+  for (const id of ids) {
+    const b = byId.get(id);
+    if (
+      !b ||
+      (b.flowRole && b !== purchase) ||
+      b.kind === "transport" ||
+      b.inputRequired
+    )
+      return invalid(
+        "open",
+        "Connect No to Purchase order through approval steps without physical material transfers.",
+      );
+    if (b === purchase) continue;
+    const next = outgoing(b);
+    if (holdsLot(b) && next.length)
+      return invalid(
+        "purchase",
+        b.name + " · A purchase hold must be a terminal step.",
+      );
+    if (!next.length && !holdsLot(b))
+      return invalid(
+        "purchase",
+        b.name + " · Continue to Purchase order or mark this exit as a hold.",
+      );
+    for (const e of next) ids.add(e.to);
+  }
+  if (!ids.has(purchase.id))
+    return invalid(
+      "open",
+      "Connect No to Purchase order. Only confirmed purchases may skip it.",
+    );
+
+  // No second entry is allowed. In particular a free-standing Read feeding
+  // a decision could otherwise order material even on a covered demand.
+  const edges: ProcessEdge[] = [];
+  let inputIndex = 0;
+  for (const e of graph.edges) {
+    if (!ids.has(e.to)) continue;
+    if (e !== trigger && !ids.has(e.from))
+      return invalid(
+        "purchase",
+        byId.get(e.to)!.name +
+          " · Connect every approval input to the No branch. Use a split for parallel inputs.",
+      );
+    if (e.people && !e.owner && e.kind !== "material")
+      return invalid(
+        "purchase",
+        "Assign a department to the staffed approval handover.",
+      );
+    if (e === trigger) inputIndex = edges.length;
+    else edges.push(e);
+  }
+
+  const conflict = conflictingRelease(graph, trigger.to, purchase.id);
+  if (conflict)
+    return invalid(
+      "purchase",
+      conflict +
+        " · Join parallel approvals before deciding whether to purchase or hold.",
+    );
+
   if (
-    !chain.length &&
+    ids.size === 1 &&
+    !trigger.minutes &&
     !purchase.minutes &&
     !purchase.people &&
+    !purchase.times?.length &&
     !purchase.assetId &&
     !purchase.signal
   )
     return {};
-  chain.push(purchase);
-  const ids = new Set(chain.map((b) => b.id));
+  const blocks = graph.blocks
+    .filter((b) => ids.has(b.id))
+    .map((b): ProcessBlock =>
+      inheritsPurchasing(b) ? { ...b, owner: "Purchasing" } : b,
+    );
+  if (trigger.minutes) {
+    // The trigger has already evaluated to No. Keep its handover in this
+    // service so its owner, duration and resource contention are preserved.
+    const groups = new Set(graph.groups.map((g) => g.id));
+    let i = 0,
+      id: string;
+    do id = "purchase-input-" + ++i;
+    while (byId.has(id) || groups.has(id));
+    blocks.unshift({ id, name: "Uncovered demand", kind: "event" });
+    edges.splice(inputIndex, 0, { ...trigger, from: id, when: undefined });
+  }
   return {
     approval: {
       releaseBlock: purchase.id,
       graph: {
-        groups: [],
-        blocks: chain.map((b) => ({ ...b, groupId: undefined })),
-        edges: graph.edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
+        groups: graph.groups,
+        blocks,
+        edges,
         resources: graph.resources?.filter((r) =>
-          chain.some((b) => b.assetId === r.id),
+          blocks.some((b) => b.assetId === r.id),
         ),
       },
     },

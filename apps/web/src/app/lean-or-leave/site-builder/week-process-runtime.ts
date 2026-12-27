@@ -1,3 +1,4 @@
+import type { ProcessOptions } from "./process-v7";
 import { MAX_PROCESS_SEED } from "./week-model";
 import { eventDraw, processWithChoices } from "./event-draws";
 import { processKey } from "./distribution-keys";
@@ -152,6 +153,7 @@ export class WeekProcesses {
     index: number,
     done: Done,
     itemId?: string,
+    facts?: ProcessOptions["facts"],
   ) {
     const { graph, productId, releaseBlock, binding } = model;
     const { deliveryId, modelId, stage } = binding;
@@ -173,7 +175,19 @@ export class WeekProcesses {
     const engine = createScheduledProcess(
       this.site,
       processWithChoices(this.site, modelId, graph),
-      { productId, seed },
+      {
+        productId,
+        seed,
+        facts:
+          facts ??
+          (model.order && !binding.deliveryId
+            ? {
+                orderRelease: model.order.release,
+                orderDue: model.order.due,
+                ...(lot.kg > 0 ? { lotQuantity: lot.kg, unit: "kg" } : {}),
+              }
+            : {}),
+      },
       {
         ...pool,
         reserve: (block) => this.reserve(job, block),

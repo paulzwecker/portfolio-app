@@ -7,7 +7,7 @@ function stamp(at: number) {
   return at < 0 ? duration(-at) + " before week start" : clock(at);
 }
 
-function Visits({
+export function Visits({
   site,
   visit,
   approval,
@@ -18,6 +18,12 @@ function Visits({
 }) {
   const model = site.workflows?.find((m) => m.id === visit.modelId);
   const names = new Map(model?.graph.blocks.map((b) => [b.id, b.name]));
+  const longestWait = visit.result.steps.reduce<
+    (typeof visit.result.steps)[number] | undefined
+  >(
+    (current, step) => (step.wait > (current?.wait ?? 0) ? step : current),
+    undefined,
+  );
   return (
     <details>
       <summary>
@@ -29,11 +35,21 @@ function Visits({
         · {duration(visit.result.duration)}
         <ChevronDown size={16} />
       </summary>
+      {longestWait && (
+        <p>
+          Longest wait before work ·{" "}
+          {names.get(longestWait.blockId) ?? "Handover"} ·{" "}
+          {duration(longestWait.wait)}
+        </p>
+      )}
       {visit.result.events.map((e, i) =>
         e.state === "done" && names.has(e.blockId) ? (
           <p key={i}>
             {stamp(visit.started + e.at)} · {names.get(e.blockId)}{" "}
-            {e.outcome && <b> · {e.reason}</b>}
+            {(e.outcome ||
+              model?.graph.blocks.find((b) => b.id === e.blockId)?.read) && (
+              <b> · {e.reason}</b>
+            )}
           </p>
         ) : null,
       )}
@@ -100,6 +116,16 @@ export function InventoryTrace({
                 " · Released " + stamp(row.readyAt)}
               {row.expires !== undefined && " · Expires " + stamp(row.expires)}
             </p>
+            {row.deliveryNumber !== undefined && (
+              <p>
+                {row.supplierId ?? "Default supplier"} · Receipt{" "}
+                {row.deliveryNumber}
+                {row.inspectionDue !== undefined &&
+                  (row.inspectionDue
+                    ? " · Inspection due"
+                    : " · Outside sample")}
+              </p>
+            )}
             {row.reason && <p>{row.reason}</p>}
             {row.approval && (
               <Visits site={site} visit={row.approval} approval />

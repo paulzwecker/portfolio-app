@@ -677,7 +677,11 @@ export function V7Editor({
   const sidebarTitle = resources
     ? "Resources"
     : block
-      ? kinds[block.kind][0]
+      ? block.read
+        ? "Read data"
+        : block.predicate
+          ? "Compare"
+          : kinds[block.kind][0]
       : group
         ? "Group"
         : "Entire plant";
@@ -709,7 +713,13 @@ export function V7Editor({
   const labels = new Map<string, string>();
   for (const b of blocks) {
     const asset = site.assets.find((a) => a.id === b.assetId);
-    if (asset && b.kind === "activity") {
+    if (b.read && b.materialId) {
+      const material = site.materials?.find((m) => m.id === b.materialId);
+      labels.set(
+        b.id,
+        material ? material.name + " · " + material.unit : "Missing material",
+      );
+    } else if (asset && b.kind === "activity") {
       const minutes =
         b.states?.reduce((acc, s) => acc + s.minutes, 0) ?? b.minutes;
       labels.set(
@@ -1214,6 +1224,11 @@ export function V7Editor({
                 <strong>{coverage.label}</strong> {coverage.hint}
               </p>
             )}
+            {!resources && block?.mapSource && (
+              <p className="ve-coverage" aria-label="VSM source">
+                <strong>VSM source</strong> {block.mapSource}
+              </p>
+            )}
             {group && review && (
               <GroupControls
                 key={group.id}
@@ -1362,7 +1377,8 @@ export function V7Editor({
                 />
                 <div className="ve-tabs">
                   {(["Block", "Transitions", "States"] as const).map((t) =>
-                    t === "States" && block.kind !== "activity" ? null : (
+                    t === "States" &&
+                    (block.kind !== "activity" || block.read) ? null : (
                       <button
                         type="button"
                         key={t}
@@ -1499,6 +1515,7 @@ export function V7Editor({
       </div>
       {testing && group && (
         <GroupTrialDialog
+          key={group.id}
           model={model}
           group={group}
           site={site}

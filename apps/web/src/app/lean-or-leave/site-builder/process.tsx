@@ -43,7 +43,10 @@ import { StageRecipe, type OpenRecipe } from "./stage-recipe";
 import { V7Editor } from "./v7-editor";
 import { ProductStarterDialog } from "./product-starter-dialog";
 import { weekRoutes } from "./week-routes";
-import { workflowProduct } from "./werk-process";
+import { workflowProduct, type Workflow } from "./werk-process";
+import { VsmDialog } from "./vsm-dialog";
+import { addFragment } from "./process-library";
+import { orderProcesses } from "./week-model";
 import {
   editProduct,
   putWorkflow,
@@ -760,7 +763,7 @@ export function Process({
   const model = saved ?? (product && projectedProcess(site, product, routes));
   const route = routes.find((r) => r.id === model?.routeId);
   const operations = product ? operationIds(product, route) : undefined;
-  const [panel, setPanel] = useState<"new" | "variants">();
+  const [panel, setPanel] = useState<"new" | "variants" | "vsm">();
   const [plantFlow, viewFlow] = useState<PlantWorkflow>();
   function openWorkflow(flow?: PlantWorkflow) {
     closeOperation();
@@ -847,9 +850,14 @@ export function Process({
     }
     onChange(changed);
   }
-  function changeGraph(graph: ProcessGraph, next = site) {
-    if (!model) return;
-    if (!saved && list.length >= 64) {
+  function changeGraph(
+    graph: ProcessGraph,
+    next = site,
+    destination = model,
+    ownerProduct = product,
+  ) {
+    if (!destination) return;
+    if (list.length >= 64 && !list.some((item) => item.id === destination.id)) {
       setNotice("Remove an unused process variant before saving a new canvas.");
       return;
     }
@@ -859,11 +867,37 @@ export function Process({
     }
     onChange(
       putWorkflow(next, {
-        ...model,
+        ...destination,
         graph,
-        productId: product?.id ?? model.productId,
+        productId: ownerProduct?.id ?? destination.productId,
       }),
     );
+  }
+  function addReviewedGroup(
+    target: Product,
+    variant: Workflow | undefined,
+    part: ProcessGraph,
+  ) {
+    if (!variant && list.length >= 64)
+      return "Remove an unused process variant before saving a new canvas.";
+    const destination = variant ?? projectedProcess(site, target, routes);
+    if (
+      scenario.plan.orders.some((o) =>
+        orderProcesses(o).some(
+          (b) => b.modelId === destination.id && !b.groupId,
+        ),
+      )
+    )
+      return "An order runs this entire model. Choose a separate process or assign the order to a specific group first.";
+    const result = addFragment(destination.graph, part);
+    const group = result?.graph.groups[destination.graph.groups.length];
+    if (!result || !group)
+      return "This group exceeds the limits of the selected process.";
+    changeGraph(result.graph, site, destination, target);
+    selectProduct(target.id, destination.id);
+    filterBy(target.id);
+    setGroup(group.id);
+    setOverview(false);
   }
   function update(s: Step) {
     if (product)
@@ -997,6 +1031,7 @@ export function Process({
             if (id) selectProduct(id);
           }}
           onNew={() => setPanel("new")}
+          onVsm={() => setPanel("vsm")}
           onOpen={(destination, group, block) => {
             selectProduct(
               destination ? workflowProduct(destination, routes) : product?.id,
@@ -1018,6 +1053,16 @@ export function Process({
           snapshot={!!fleet.snapshot}
         />
         {starter}
+        {panel === "vsm" && (
+          <VsmDialog
+            site={site}
+            routes={routes}
+            initialProduct={filter}
+            initialModel={filter ? model.id : undefined}
+            onAdd={addReviewedGroup}
+            onClose={() => setPanel(undefined)}
+          />
+        )}
       </>
     );
   return (

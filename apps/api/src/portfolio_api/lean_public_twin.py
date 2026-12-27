@@ -234,6 +234,35 @@ def _amount(value: Any) -> int | float:
     return float(value)
 
 
+def _read(value: Any) -> str:
+    name = _text(value)
+    if name not in (
+        "inventory",
+        "demand",
+        "reserved",
+        "lotQuantity",
+        "deliveryNumber",
+        "supplierQualified",
+        "orderRelease",
+        "orderDue",
+        "elapsed",
+        "crew",
+        "inspectionDue",
+    ):
+        raise ValueError("Invalid process data read")
+    return name
+
+
+def _predicate(value: Any) -> Fields:
+    rule = _object("operator value")(value)
+    if rule.get("operator") not in ("lt", "lte", "eq", "gte", "gt"):
+        raise ValueError("Invalid process predicate")
+    threshold = rule.get("value", 0)
+    if type(threshold) not in (int, float) or not -1e308 <= threshold <= 1e308:
+        raise ValueError("Invalid process threshold")
+    return rule
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -249,6 +278,8 @@ def _graph(group: Project) -> Project:
                 outcomes=_list(_object("id name probability")),
                 measurement=_object("name value unit"),
                 compare=_object("operator value"),
+                read=_read,
+                predicate=_predicate,
                 position=_position,
                 times=_list(_object("people minutes")),
                 states=_list(_object("id name minutes signal next condition value otherwise")),
@@ -514,8 +545,9 @@ def _public_inventory(value: Any, site: Fields) -> list[Fields]:
     rows = _list(
         _object(
             "materialId locationId modelId groupId releaseId inventoryId "
-            "opening shelfLifeHours delayHours seed",
-            confirmed=_list(_object("quantity arrival")),
+            "opening shelfLifeHours delayHours seed inspectEvery",
+            suppliers=_list(_object("id qualified previous")),
+            confirmed=_list(_object("quantity arrival supplierId")),
         )
     )(value)
     graphs = {w["id"]: w.get("graph", {}) for w in site.get("workflows", []) if "id" in w}
@@ -547,13 +579,34 @@ def _public_inventory(value: Any, site: Fields) -> list[Fields]:
             ("seed", 1, 2147483647),
             ("delayHours", 0, 8760),
             ("shelfLifeHours", 1, 87600),
+            ("inspectEvery", 1, 100000),
         ):
             if key in row and (type(row[key]) is not int or not low <= row[key] <= high):
                 raise ValueError("Invalid inventory setting")
         opening = row.get("opening", 0)
         if type(opening) not in (int, float) or not 0 <= opening <= 1e12:
             raise ValueError("Invalid inventory quantity")
+        # Aliases are local to the material, including the default supplier.
+        suppliers: dict[str, str] = {}
+        for index, supplier in enumerate(row.get("suppliers", []), 1):
+            code = _text(supplier.get("id"))
+            if (
+                not code
+                or code != code.strip()
+                or len(code) > 160
+                or code in suppliers
+                or index > 64
+                or type(supplier.get("qualified")) is not bool
+                or type(supplier.get("previous")) is not int
+                or not 0 <= supplier["previous"] <= 1000000000
+            ):
+                raise ValueError("Invalid inventory supplier")
+            supplier["id"] = suppliers[code] = f"Supplier {index}"
         for index, order in enumerate(row.get("confirmed", []), 1):
+            if "supplierId" in order:
+                if order["supplierId"] not in suppliers:
+                    raise ValueError("Invalid inventory supplier reference")
+                order["supplierId"] = suppliers[order["supplierId"]]
             order["id"] = f"Order-{index}"
             if (
                 type(order.get("quantity")) not in (int, float)

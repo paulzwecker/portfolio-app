@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardList,
   Factory,
+  FileInput,
   FlaskConical,
   Forklift,
   GitBranch,
@@ -43,6 +44,7 @@ type Props = {
   onOpen: (model?: Workflow, group?: string, block?: string) => void;
   onService: (key: PlantWorkflow) => void;
   onNew: () => void;
+  onVsm: () => void;
   onPeople: () => void;
   onMaterials: () => void;
   onRun: () => void;
@@ -169,6 +171,7 @@ export function PlantProcessView({
   onOpen,
   onService,
   onNew,
+  onVsm,
   onPeople,
   onMaterials,
   onRun,
@@ -270,6 +273,14 @@ export function PlantProcessView({
         <button aria-label="New product" onClick={onNew}>
           <Plus />
           New product
+        </button>
+        <button
+          type="button"
+          onClick={onVsm}
+          title="Review a value stream map draft"
+        >
+          <FileInput />
+          Review VSM
         </button>
         <button className="pb-run" onClick={onRun}>
           <Play />

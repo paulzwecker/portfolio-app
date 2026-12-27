@@ -1,3 +1,11 @@
+import { reachedHold } from "./process-ports";
+import {
+  trialFields,
+  trialFacts,
+  TrialReads,
+  type ReadOverrides,
+} from "./trial-reads";
+import { materialTrial, type ReceiptChoices } from "./material-trial";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownRight,
@@ -36,17 +44,47 @@ export function GroupTrialDialog({
   const [seed, setSeed] = useState(1);
   const [signals, send] = useState("");
   const trial = useMemo(() => groupTrial(model, group), [model, group]);
+  const [values, change] = useState<ReadOverrides>();
+  const fields = useMemo(() => trialFields(trial.graph, model), [trial, model]);
+  const [selected, select] = useState(new Map<string, string>());
+  const { inherited, choices, scopes } = useMemo(() => {
+    const choices = new Map<string, ReceiptChoices>();
+    const inherited = fields.length
+      ? materialTrial(
+          site,
+          model,
+          site.products.find((p) => p.id === productId) ?? site.products[0],
+          trial.graph.blocks.some((b) => b.flowRole === "inventory")
+            ? undefined
+            : choices,
+        )
+      : undefined;
+    const scopes = new Set(fields.flatMap((f) => choices.get(f.id) ?? []));
+    return { inherited, choices, scopes };
+  }, [fields, model, productId, site, trial]);
   const result = useMemo(
     () =>
       simulateProcess(site, trial.graph, {
         productId,
         seed,
+        facts: trialFacts(fields, values, inherited, choices, selected),
         signals: signals
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
       }),
-    [trial, site, productId, seed, signals],
+    [
+      trial,
+      site,
+      productId,
+      seed,
+      signals,
+      fields,
+      values,
+      inherited,
+      choices,
+      selected,
+    ],
   );
   const done = new Set(
     result.steps.filter((s) => s.state === "done").map((s) => s.blockId),
@@ -54,6 +92,7 @@ export function GroupTrialDialog({
   const boundary = new Set(
     [...trial.inputs, ...trial.outputs].map((b) => b.id),
   );
+  const hold = reachedHold(trial.graph, result);
   const names = new Map(trial.graph.blocks.map((b) => [b.id, b.name]));
   const events = result.events.filter(
     (e) => !boundary.has(e.blockId) && e.state === "done",
@@ -87,6 +126,33 @@ export function GroupTrialDialog({
               <ArrowDownRight size={14} /> {b.name}
             </div>
           ))}
+          {[...scopes].map((scope) =>
+            scope.lots.length === 1 ? (
+              <p key={scope.inventoryId}>
+                {scope.material} · {scope.lots[0].name}
+              </p>
+            ) : (
+              <label key={scope.inventoryId}>
+                Delivery · {scope.material}
+                <select
+                  value={selected.get(scope.inventoryId) ?? ""}
+                  onChange={(e) => {
+                    select(
+                      new Map(selected).set(scope.inventoryId, e.target.value),
+                    );
+                    change(undefined);
+                  }}
+                >
+                  <option value="">Select a delivery…</option>
+                  {scope.lots.map((lot) => (
+                    <option key={lot.id} value={lot.id}>
+                      {lot.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ),
+          )}
           <label>
             Initial signals
             <input
@@ -97,10 +163,37 @@ export function GroupTrialDialog({
             />
           </label>
         </div>
+        {!!fields.length && (
+          <details className="ve-box">
+            <summary>Scenario inputs{values && " · Modified"}</summary>
+            <section>
+              <TrialReads
+                fields={fields}
+                site={site}
+                values={values}
+                change={change}
+                group
+              />
+              {values && (
+                <button
+                  type="button"
+                  className="ve-link"
+                  onClick={() => change(undefined)}
+                >
+                  Reset scenario inputs
+                </button>
+              )}
+            </section>
+          </details>
+        )}
         <div className="vp-total">
           <strong>
-            {result.complete ? "Complete" : "Incomplete"} · {result.duration}{" "}
-            min · {result.personMinutes} person-min
+            {hold
+              ? "Lot on hold · " + hold.name
+              : result.complete
+                ? "Complete"
+                : "Incomplete"}{" "}
+            · {result.duration} min · {result.personMinutes} person-min
           </strong>
           {trial.graph.blocks.some(
             (b) => b.outcomes || b.maxMinutes !== undefined,

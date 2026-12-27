@@ -25,6 +25,7 @@ import {
 } from "./process-ports";
 import { linkedRoot } from "./shared-process";
 import { Choice } from "./v7-editor-fields";
+import { compareBlock } from "./process-data-palette";
 
 function usePicker() {
   const ref = useRef<HTMLDialogElement>(null);
@@ -61,7 +62,10 @@ export function QuickInsert({
     typeof Plus,
     Pick<ProcessBlock, "kind" | "name"> & Partial<ProcessBlock>,
   ][] = [
-    [GitBranch, { kind: "decision", name: "Decision" }],
+    [
+      GitBranch,
+      b.read ? compareBlock() : { kind: "decision", name: "Decision" },
+    ],
     [Settings2, { kind: "activity", name: "Activity" }],
     [
       Truck,
@@ -230,6 +234,11 @@ export function FlowDialog({
           {edge.when && " · " + labelFor(model, source, edge.when)}{" "}
           <ArrowRight size={14} /> {target.name}
         </strong>
+        {edge.mapSource && (
+          <p>
+            <strong>VSM source</strong> {edge.mapSource}
+          </p>
+        )}
         {locked && <p>Open Edit shared process to change this connection.</p>}
         <fieldset className="vp-flow" disabled={locked}>
           <label>

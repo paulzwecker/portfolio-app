@@ -84,6 +84,11 @@ function remainder(value: number, used: number, scale = value) {
   return difference > 16 * Number.EPSILON * scale ? difference : 0;
 }
 
+// A material gate must agree with the ledger when the BOM sums decimals.
+export function sameQuantity(left: number, right: number) {
+  return remainder(Math.max(left, right), Math.min(left, right)) === 0;
+}
+
 const unreserved = (lots: InventoryLot[]) =>
   lots.reduce((total, lot) => total + lot.remaining, 0);
 

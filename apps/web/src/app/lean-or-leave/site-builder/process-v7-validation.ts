@@ -1,3 +1,4 @@
+import { dataKeys, readMaterial, dataIssue } from "./process-data";
 import { leadsToPurchase, purchasePath } from "./purchase-workflow";
 import { stockLocation } from "./inventory-policy";
 import {
@@ -117,7 +118,17 @@ function validOwner(value: unknown) {
 }
 function block(x: Record<string, unknown>) {
   return (
+    (x.mapSource === undefined || text(x.mapSource, 320)) &&
     kinds.some((k) => k === x.kind) &&
+    (x.read === undefined ||
+      (x.kind === "activity" && dataKeys.some((k) => k === x.read))) &&
+    (x.predicate === undefined ||
+      (x.kind === "decision" &&
+        object(x.predicate) &&
+        text(x.predicate.operator) &&
+        ["lt", "lte", "eq", "gte", "gt"].includes(x.predicate.operator) &&
+        (x.predicate.value === undefined ||
+          Number.isFinite(x.predicate.value)))) &&
     (x.flowRole === undefined ||
       (typeof x.flowRole === "string" &&
         Object.hasOwn(materialRoles, x.flowRole) &&
@@ -203,6 +214,7 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
           e.kind === "material" ||
           e.kind === "information" ||
           e.kind === "control") &&
+        (e.mapSource === undefined || text(e.mapSource, 320)) &&
         validOwner(e.owner) &&
         (e.people === undefined || int(e.people, 30)) &&
         (e.minutes === undefined || int(e.minutes)) &&
@@ -289,7 +301,7 @@ function stateIssues(b: ProcessBlock, site: Site, issues: string[]) {
 
 // Resolve wired pickup and material without writing inferred defaults to the model.
 export function effectiveBlock(graph: ProcessGraph, block: ProcessBlock) {
-  if (!block.owner && leadsToPurchase(graph, block))
+  if (!block.read && !block.owner && leadsToPurchase(graph, block))
     return { ...block, owner: "Purchasing" as const };
   if (block.kind !== "transport" || !block.inputRequired) return block;
   return { ...block, ...resolveMaterial(graph, block) };
@@ -358,6 +370,57 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   for (const original of graph.blocks) {
     const b = effectiveBlock(graph, original);
     if (!b.name.trim()) issues.push("A block needs a name.");
+    if (b.read || b.predicate) {
+      if (
+        b.minutes ||
+        b.people ||
+        b.assetId ||
+        b.skillId ||
+        b.from ||
+        b.to ||
+        b.maxMinutes !== undefined ||
+        b.times?.length ||
+        b.states?.length ||
+        b.signal ||
+        b.condition ||
+        b.value !== undefined ||
+        b.outcomes ||
+        b.measurement ||
+        b.compare ||
+        b.flowRole ||
+        b.inputRequired ||
+        b.hold ||
+        b.durationDistribution
+      )
+        issues.push(
+          b.name +
+            " · Data reads and comparisons must be instantaneous and have no work or additional rules.",
+        );
+      if (b.materialId && (!b.read || !readMaterial(b.read)))
+        issues.push(b.name + " · Only quantity reads accept a material.");
+      if (b.read && !next.get(b.id)?.size)
+        issues.push(
+          b.name + " · Connect this read to a comparison or another step.",
+        );
+      if (b.predicate) {
+        const edges = graph.edges.filter((e) => e.to === b.id);
+        const reads = edges.map((e) => blocks.get(e.from));
+        const count = b.predicate.value === undefined ? 2 : 1;
+        if (edges.length !== count || reads.some((r) => !r?.read))
+          issues.push(
+            b.name +
+              (count === 2
+                ? " · Connect two data reads."
+                : " · Connect one data read."),
+          );
+        else if (edges.some((edge) => edge.kind === "material"))
+          issues.push(b.name + " · Send quantities as information.");
+        else if (reads.length === 2) {
+          const issue = dataIssue(reads[0]!, reads[1]!);
+          if (issue) issues.push(b.name + " · " + issue);
+        }
+      }
+    }
     if (b.flowRole === "inventory") {
       const { issue } = purchasePath(graph, b.id, chains);
       if (issue) issues.push(issue);
@@ -489,7 +552,7 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
         issues.push(b.name + " · Connect the result as information.");
       if (b.condition && !validCondition(b, site))
         issues.push(b.name + " · Incomplete decision rule.");
-      if (!b.condition && !options && !incoming?.measurement) {
+      if (!b.predicate && !b.condition && !options && !incoming?.measurement) {
         issues.push(
           b.name + " · Connect one test result or define a decision rule.",
         );

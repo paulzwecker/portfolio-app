@@ -1,3 +1,5 @@
+import { lotFacts, receiptCounter } from "./receipt-rule";
+import type { ProcessFacts } from "./process-data";
 import type { Site } from "./model";
 import { materialChains } from "./material-flow";
 import { purchasePath } from "./purchase-workflow";
@@ -11,7 +13,7 @@ import {
 import type { plannedPurchases } from "./procurement-plan";
 import type { WeekCalendar } from "./week-calendar";
 import { stopped } from "./week-isolation";
-import type { WeekLot } from "./week-model";
+import type { WeekLot, WeekOrder } from "./week-model";
 import {
   inspectProcess,
   type ScheduledProcess,
@@ -34,6 +36,40 @@ type Stock = {
 };
 type Allocation = { stock: Stock; use: StockUse };
 type Purchases = ReturnType<typeof plannedPurchases>;
+
+// Do not let an unavailable delivery fact turn into a lost lot at runtime.
+// The purchasing and receiving services can be shared by multiple orders.
+function dataSourceIssue(
+  graph: ScheduledProcess["graph"],
+  materialId: string,
+  stage: "Receiving" | "Purchasing" | "Material supply",
+) {
+  for (const block of graph.blocks) {
+    const read = block.read;
+    if (!read) continue;
+    const label = stage + " · " + block.name + " · ";
+    if (block.materialId && block.materialId !== materialId)
+      return label + "Select the material linked to this inventory.";
+    if (
+      (read === "orderDue" || read === "orderRelease") &&
+      stage !== "Material supply"
+    )
+      return (
+        label +
+        "A delivery can serve several orders. Read order dates from preparation."
+      );
+    if (
+      (read === "inspectionDue" || read === "deliveryNumber") &&
+      stage !== "Receiving"
+    )
+      return label + "Count actual arrivals inside Receiving.";
+    if (read === "supplierQualified" && stage === "Material supply")
+      return (
+        label +
+        "One issue can combine several suppliers. Check qualification inside Receiving."
+      );
+  }
+}
 
 // One material policy applies plant-wide, including orders for other products.
 // Only its receipt group is scheduled on arrival. Picking belongs to the consumer.
@@ -92,6 +128,11 @@ function sources(
       );
       continue;
     }
+    const receivingIssue = dataSourceIssue(graph, p.materialId, "Receiving");
+    if (receivingIssue) {
+      issues.push(name + " · " + receivingIssue);
+      continue;
+    }
     const receiving: ScheduledProcess = {
       graph,
       releaseBlock,
@@ -123,6 +164,15 @@ function sources(
         );
         if (checked.issues.length) {
           issues.push(name + " · Purchasing · " + checked.issues[0]);
+          continue;
+        }
+        const approvalIssue = dataSourceIssue(
+          path.approval.graph,
+          p.materialId,
+          "Purchasing",
+        );
+        if (approvalIssue) {
+          issues.push(name + " · " + approvalIssue);
           continue;
         }
         entry.approval = { ...receiving, ...path.approval, binding: purchase };
@@ -211,6 +261,15 @@ function sources(
           continue;
         }
       }
+      const issueProblem = dataSourceIssue(
+        task.graph,
+        p.materialId,
+        "Material supply",
+      );
+      if (issueProblem) {
+        issues.push(name + " · " + issueProblem);
+        continue;
+      }
       entry.issue = {
         ...receiving,
         binding: supply,
@@ -277,7 +336,9 @@ export function startInventory(
   calendar: WeekCalendar,
   purchases: Purchases,
   models: ProcessSchedule,
+  orders: WeekOrder[] = [],
 ) {
+  const orderBook = new Map(orders.map((o) => [o.id, o]));
   const { result } = calendar;
   result.issues.push(...purchases.inventoryIssues);
   const profiles = sources(site, models, result.issues, purchases);
@@ -295,6 +356,21 @@ export function startInventory(
   const records: InventoryRecord[] = (result.inventory = []);
   const allocation = new Map<string, Allocation[]>();
   const earlier: { at: number; start: Call }[] = [];
+  const countReceipt = receiptCounter();
+  // Only released, non-expired physical stock is visible to an executing
+  // block. Scheduled receipts and other products never become free stock.
+  function stockAt(materialId: string) {
+    return records.reduce(
+      (n, r) =>
+        n +
+        (r.materialId === materialId &&
+        r.status === "released" &&
+        (r.expires === undefined || r.expires > calendar.now)
+          ? r.remaining
+          : 0),
+      0,
+    );
+  }
   const sequence = new Map<string, number>();
   const indices = new Map<string, number>();
   // Delay draws can change arrival order. Keep the trial seed tied to
@@ -353,6 +429,17 @@ export function startInventory(
     // promised (or delayed) arrival, the lot cannot enter the warehouse.
     // These are independent events, including when both precede the week.
     const n = indices.get(lot.id)!;
+
+    // A purchase approval concerns the entire requirement that triggered
+    // this order, even when part of it comes from already released stock.
+    const requirement = approval
+      ? purchases.lines.find(
+          (line) =>
+            line.containers > 0 && line.shares.some((r) => r.lotId === lot.id),
+        )
+      : undefined;
+    const base = (requested?: number): ProcessFacts =>
+      lotFacts(lot, stockAt(lot.materialId), requested);
     let approved = !approval;
     let arrived = false;
     const receive = () => {
@@ -363,6 +450,11 @@ export function startInventory(
         row.expires = calendar.now + policy.shelfLifeHours * 60;
       // Independent of any consuming batch, including one that never starts.
       const inbound = job(lot.id, name);
+      const { facts, supplierId } = countReceipt(policy, lot);
+      row.deliveryNumber = facts.deliveryNumber;
+      row.supplierId = supplierId;
+      if (receiving.graph.blocks.some((b) => b.read === "inspectionDue"))
+        row.inspectionDue = !!facts.inspectionDue;
 
       processes.start(
         inbound,
@@ -377,6 +469,7 @@ export function startInventory(
           notify();
         },
         lot.id,
+        () => ({ ...base(), ...facts }),
       );
       row.inspection = inbound.process;
     };
@@ -398,6 +491,10 @@ export function startInventory(
             receive();
           },
           lot.id,
+          () => ({
+            ...base(requirement?.quantity),
+            supplierQualified: Number(!!policy.suppliers?.[0]?.qualified),
+          }),
         );
         row.approval = purchase.process;
       });
@@ -505,6 +602,12 @@ export function startInventory(
       lot.reason = "Picking materials · " + operation;
       for (const source of tasks) {
         const work = job(lot.id, source.name);
+        const materialId = source.policy.materialId;
+        const assigned = allocations.filter((a) => a.stock.source === source);
+        const quantity = assigned.reduce((n, a) => n + a.use.amount, 0);
+        const matchingOrder = orderBook.get(lot.orderId);
+        const specific =
+          assigned.length === 1 ? assigned[0].stock.row : undefined;
         processes.start(
           work,
           source.issue!,
@@ -515,6 +618,15 @@ export function startInventory(
             else if (--left === 0) issue();
           },
           operation,
+          () => ({
+            materialId,
+            inventory: stockAt(materialId),
+            demand: quantity,
+            reserved: quantity,
+            lotQuantity: specific?.quantity,
+            orderRelease: matchingOrder?.release,
+            orderDue: matchingOrder?.due,
+          }),
         );
         if (work.process) (lot.stockRuns ??= []).push(work.process);
       }
@@ -554,5 +666,19 @@ export function startInventory(
     gate,
     close,
     uses: (operation: string) => allocation.has(operation),
+    read(operation: string, materialId: string) {
+      if (!profiles.has(materialId)) return {};
+      const current =
+        allocation
+          .get(operation)
+          ?.filter((a) => a.stock.row.materialId === materialId) ?? [];
+      return {
+        inventory: stockAt(materialId),
+        reserved: current.reduce(
+          (sum, a) => sum + (a.use.issuedAt === undefined ? a.use.amount : 0),
+          0,
+        ),
+      };
+    },
   };
 }

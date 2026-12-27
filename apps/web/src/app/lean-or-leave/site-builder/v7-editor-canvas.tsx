@@ -3,6 +3,7 @@ import {
   Boxes,
   ChevronRight,
   Clock3,
+  Database,
   Factory,
   Flag,
   GitBranch,
@@ -28,6 +29,7 @@ import type {
   ProcessStep,
 } from "./process-v7";
 import { conditions } from "./v7-editor-fields";
+import { comparisonSymbols, dataNames } from "./process-data";
 import {
   canConnect,
   missingInput,
@@ -57,6 +59,17 @@ export const kinds: Record<ProcessKind, [string, LucideIcon, string]> = {
 };
 
 function subtitle(item: ProcessBlock) {
+  if (item.read)
+    return item.read === "crew"
+      ? (item.owner ?? "Production")
+      : dataNames[item.read];
+  if (item.predicate)
+    return (
+      "Input 1 " +
+      comparisonSymbols[item.predicate.operator] +
+      " " +
+      (item.predicate.value ?? "Input 2")
+    );
   if (item.kind === "decision")
     return item.condition ? conditions[item.condition] : "Route by result";
   if (item.outcomes?.length)
@@ -631,7 +644,11 @@ export function V7Canvas({
               const pos = points.get(key)!;
               const isBlock = "kind" in item;
               const [label, Icon] = isBlock
-                ? kinds[item.kind]
+                ? item.read
+                  ? ["Read data", Database]
+                  : item.predicate
+                    ? ["Compare", GitBranch]
+                    : kinds[item.kind]
                 : linked?.has(item.id)
                   ? ["Linked", Link2]
                   : ["Group", Layers];
@@ -669,6 +686,8 @@ export function V7Canvas({
                 else if (blocked) detail = "Blocked";
                 else if (!isBlock)
                   detail = done.length + " of " + members.length + " active";
+                else if ((item.read || item.predicate) && step?.reason)
+                  detail = step.reason;
                 else if (step?.outcome)
                   detail = graph
                     ? labelFor(graph, item, step.outcome)

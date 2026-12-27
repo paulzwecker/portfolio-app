@@ -31,7 +31,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 8;
+export const STUDY_ENGINE = 9;
 const format = {
   kind: "lean-or-leave-week",
   schema: 7,
@@ -469,7 +469,9 @@ export function readStudy(text: string): StudyArchive {
       (data.schema === 5 && data.engine === 5) ||
       (data.schema === 6 && data.engine === 6) ||
       (data.schema === format.schema &&
-        (data.engine === 7 || data.engine === STUDY_ENGINE))
+        (data.engine === 7 ||
+          data.engine === 8 ||
+          data.engine === STUDY_ENGINE))
     )
   )
     throw new Error("Choose a supported Factory Twin production week file.");

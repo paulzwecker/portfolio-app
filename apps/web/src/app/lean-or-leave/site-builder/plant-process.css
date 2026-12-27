@@ -376,15 +376,16 @@
 @container process-board (max-width: 680px) {
   .pb-shell .po-tools {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
   }
   .pb-shell .po-tools select {
     width: 100%;
-    grid-column: 2/-1;
+    grid-column: 3/-1;
     min-width: 0;
   }
   .pb-shell .po-tools strong {
+    grid-column: 1/3;
     margin: 0;
     gap: 4px;
   }
@@ -394,9 +395,18 @@
     padding-inline: 0;
   }
 }
-@container process-board (max-width: 370px) {
+@container process-board (max-width: 465px) {
   .pb-shell .po-tools button svg,
   .pb-shell .po-tools strong svg {
     display: none;
+  }
+}
+@container process-board (max-width: 370px) {
+  .pb-shell .po-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pb-shell .po-tools strong,
+  .pb-shell .po-tools select {
+    grid-column: auto;
   }
 }

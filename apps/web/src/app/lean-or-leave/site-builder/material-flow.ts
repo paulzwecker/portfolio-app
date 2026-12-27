@@ -281,7 +281,7 @@ export function materialChains(graph: ProcessGraph) {
   for (const b of graph.blocks)
     if (b.flowRole === "inventory") scopes.set(b.groupId, []);
   for (const b of graph.blocks) {
-    if (!b.flowRole) continue;
+    if (!b.flowRole && !b.read && !b.predicate) continue;
     let id = b.groupId;
     for (let depth = 0; id && !scopes.has(id) && depth < groups.size; depth++)
       id = groups.get(id)?.parentId;

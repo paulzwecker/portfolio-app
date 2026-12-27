@@ -1,4 +1,10 @@
-import { ActivityResults, DecisionFields } from "./process-result-fields";
+import {
+  ActivityResults,
+  DecisionFields,
+  CompareFields,
+} from "./process-result-fields";
+import { dataKeys, dataNames, readMaterial } from "./process-data";
+import { readDescriptions, readName } from "./process-data-palette";
 import { DistributionEditor } from "./distribution-editor";
 import { processKey, outcomeKey } from "./distribution-keys";
 import { outcomeDistribution } from "./distribution";
@@ -217,6 +223,78 @@ export function BlockFields({
   onLocate,
   saveGraph,
 }: Properties) {
+  if (b.read) {
+    const read = b.read;
+    const material = site.materials?.find((m) => m.id === b.materialId);
+    return (
+      <>
+        <Choice
+          label="Read from"
+          value={read}
+          options={dataKeys.map((id) => ({ id, name: dataNames[id] }))}
+          save={(value) => {
+            const next = dataKeys.find((key) => key === value);
+            if (!next) return;
+            change({
+              read: next,
+              name: b.name === readName(read) ? readName(next) : b.name,
+              materialId: readMaterial(next) ? b.materialId : undefined,
+              owner: next === "crew" ? b.owner : undefined,
+            });
+          }}
+        />
+        {readMaterial(read) && (
+          <Choice
+            label="Material"
+            value={b.materialId}
+            empty="From the running process"
+            options={site.materials ?? []}
+            save={(materialId) =>
+              change({ materialId: materialId || undefined })
+            }
+          />
+        )}
+        {read === "crew" && (
+          <Choice
+            label="Department"
+            options={flowOwners.map((id) => ({ id, name: id }))}
+            value={b.owner ?? "Production"}
+            save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
+          />
+        )}
+        <div className="vp-results">
+          <strong>
+            {readDescriptions[read]}
+            {material && " · " + material.unit}
+          </strong>
+          <p>
+            {read === "inventory" || read === "demand"
+              ? !material
+                ? "The linked process supplies the material. Select one for a standalone test."
+                : read === "inventory"
+                  ? "Standalone tests use the opening stock. A live run uses the stock available at this step."
+                  : "Standalone tests add up the material inputs in the recipe. A live run uses the current demand."
+              : read === "crew" || read === "elapsed"
+                ? "Reads the current simulation state without consuming time or reserving people."
+                : "This value must be available from the active order, delivery or trial."}
+          </p>
+          {!model.edges.some((e) => e.from === b.id) && (
+            <p>Connect this output to Compare.</p>
+          )}
+        </div>
+      </>
+    );
+  }
+  if (b.predicate)
+    return (
+      <CompareFields
+        site={site}
+        model={model}
+        block={b}
+        change={change}
+        saveGraph={saveGraph}
+      />
+    );
   const { kind } = b;
   const assets = site.assets.filter(
     (a) => a.kind !== "wall" && a.kind !== "road",

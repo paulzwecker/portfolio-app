@@ -1,4 +1,5 @@
 import type { FlowOwner, Point, Shift } from "./model";
+import type { DataKey, ProcessFacts } from "./process-data";
 
 export type ProcessComponent = {
   id: string;
@@ -51,6 +52,12 @@ export type ProcessState = {
   otherwise?: string;
 };
 export type ProcessBlock = {
+  /** Private source reference from a reviewed VSM, excluded from public snapshots. */
+  mapSource?: string;
+  /** Instantaneous snapshot of a value in this process instance. */
+  read?: DataKey;
+  /** First and second operands follow the order of incoming edges. */
+  predicate?: { operator: Comparison["operator"]; value?: number };
   flowRole?: import("./material-flow").MaterialRole;
   /** Optional single-trial quantity in the material's own unit. */
   amount?: number;
@@ -84,6 +91,7 @@ export type ProcessBlock = {
   states?: ProcessState[];
 };
 export type ProcessEdge = {
+  mapSource?: string;
   retryLimit?: number;
   owner?: FlowOwner;
   minutes?: number;
@@ -103,6 +111,7 @@ export type ProcessGraph = {
   resources?: ProcessResource[];
 };
 export type ProcessOptions = {
+  facts?: ProcessFacts | ((block: ProcessBlock) => ProcessFacts);
   seed?: number;
   forcedOutcomes?: Record<string, string>;
   productId?: string;

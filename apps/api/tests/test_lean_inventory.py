@@ -91,3 +91,59 @@ def test_public_department_staff_and_purchasing_owner() -> None:
     site["departmentStaff"]["Production"] = {}
     with pytest.raises(ValueError, match="department staff"):
         public_twin(template)
+
+
+def test_supplier_sequence_public_aliases_and_executable_data() -> None:
+    document = inventory(
+        suppliers=[
+            {"id": "secret-A", "qualified": True, "previous": 2},
+            {"id": "secret-B", "qualified": False, "previous": 4},
+        ],
+        inspectEvery=5,
+        confirmed=[{"id": "secret-C", "quantity": 20, "arrival": 5, "supplierId": "secret-B"}],
+    )
+    graph = document["site"]["workflows"][0]["graph"]
+    graph["blocks"].extend(
+        [
+            {
+                "id": "read",
+                "kind": "activity",
+                "read": "inspectionDue",
+                "mapSource": "secret-photo",
+            },
+            {
+                "id": "gate",
+                "kind": "decision",
+                "predicate": {"operator": "gte", "value": 1, "private": "secret"},
+            },
+        ]
+    )
+    graph["edges"] = [
+        {"from": "read", "to": "gate", "kind": "information", "mapSource": "secret-page"}
+    ]
+    result = public_twin(document)
+    assert "secret" not in str(result)
+    assert public_twin(result) == result
+    policy = result["site"]["inventory"][0]
+    assert policy["inspectEvery"] == 5
+    assert policy["suppliers"][0] == {"id": "Supplier 1", "qualified": True, "previous": 2}
+    assert policy["confirmed"][0]["supplierId"] == "Supplier 2"
+    assert result["site"]["workflows"][0]["graph"]["blocks"][-2]["read"] == "inspectionDue"
+    assert result["site"]["workflows"][0]["graph"]["blocks"][-1]["predicate"] == {
+        "operator": "gte",
+        "value": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"inspectEvery": 0},
+        {"inspectEvery": True},
+        {"suppliers": [{"id": "s", "qualified": 1, "previous": 0}]},
+        {"confirmed": [{"supplierId": "missing", "quantity": 10, "arrival": 60}]},
+    ],
+)
+def test_bad_public_inspection_policy(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="inventory"):
+        public_twin(inventory(**changes))

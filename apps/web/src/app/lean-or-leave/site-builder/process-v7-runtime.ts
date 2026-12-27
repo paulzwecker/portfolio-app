@@ -1,3 +1,9 @@
+import {
+  compareReadings,
+  readProcessData,
+  readingLabel,
+  type Reading,
+} from "./process-data";
 import { materialTrial } from "./material-trial";
 import type { Site } from "./model";
 import type {
@@ -38,6 +44,7 @@ type Task = {
   handover?: ProcessEdge;
   gates?: Set<string>;
   delivered?: boolean;
+  reading?: Reading;
 };
 
 function ordered(a: Task, b: Task) {
@@ -423,7 +430,45 @@ export function createScheduledProcess(
     step.end = now;
     account(t);
     let summary = move || stock.get(block.id)?.reason || "Complete";
-    if (block.outcomes) {
+    function fail(message: string) {
+      issues.push(block.name + " · " + message);
+      step.reason = message;
+      record(t, "blocked", message);
+    }
+    if (block.read) {
+      const current =
+        typeof options.facts === "function"
+          ? options.facts(block)
+          : options.facts;
+      const local = !pool ? stock.get(block.id)?.facts : undefined;
+      const reading = readProcessData(
+        block,
+        local && current ? { ...local, ...current } : (current ?? local),
+        {
+          site,
+          graph,
+          product,
+          standalone: !pool,
+          elapsed: now,
+          crew: () => resources.available(block).length,
+        },
+      );
+      if (typeof reading === "string") return fail(reading);
+      t.reading = reading;
+      summary = readingLabel(reading);
+    } else if (block.predicate) {
+      // The order of completion is not the order of the operands. A lengthy
+      // information handover can cause the second value to arrive first.
+      const [first, second] = graph.edges
+        .filter((e) => e.to === block.id)
+        .map((e) => tasks.get(e.from)?.reading);
+      if (!first || (block.predicate.value === undefined && !second))
+        return fail("A required comparison input was skipped.");
+      const comparison = compareReadings(block.predicate, first, second);
+      if (typeof comparison === "string") return fail(comparison);
+      step.outcome = comparison.outcome;
+      summary = comparison.reason;
+    } else if (block.outcomes) {
       const chosen = drawResult(block, block.outcomes, options, t.attempt);
       if (!chosen) {
         issues.push(
@@ -588,8 +633,9 @@ export function createScheduledProcess(
         for (const t of signalsNow) start(t);
         continue;
       }
-      const gates = ready.filter((t) =>
-        ["split", "join", "decision"].includes(t.block.kind),
+      const gates = ready.filter(
+        (t) =>
+          t.block.read || ["split", "join", "decision"].includes(t.block.kind),
       );
       if (gates.length) {
         for (const t of gates) start(t);
@@ -695,7 +741,12 @@ export function createScheduledProcess(
       const step = t.step;
       stopWaiting(t);
       if (step.end === undefined) account(t);
-      if (step.state === "done" || step.state === "skipped") continue;
+      if (
+        step.state === "done" ||
+        step.state === "skipped" ||
+        step.state === "blocked"
+      )
+        continue;
       const waiting = step.state === "waiting";
       const reason = waiting ? step.reason : "Previous step incomplete";
       if (waiting) issues.push(t.block.name + " · " + reason);

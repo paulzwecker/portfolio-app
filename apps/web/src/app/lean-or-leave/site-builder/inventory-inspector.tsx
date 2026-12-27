@@ -8,6 +8,7 @@ import {
   materialChain,
   materialRoute,
 } from "./material-flow";
+import { addInspectionGate } from "./receipt-rule";
 import { openingQuantity } from "./inventory-ledger";
 import {
   validInventory,
@@ -165,6 +166,12 @@ export function InventoryInspector(props: Props) {
   );
 }
 
+function checkedRule(graph: ProcessGraph, scope: string) {
+  return graph.blocks.some(
+    (b) => b.read === "inspectionDue" && b.groupId === scope,
+  );
+}
+
 function BindingEditor(
   props: Props & {
     modelId: string;
@@ -199,6 +206,20 @@ function BindingEditor(
     (active?.confirmed ?? []).map((o, i) => ({ ...o, key: i })),
   );
   const [counter, inc] = useState(orders.length);
+  const [suppliers, changeSuppliers] = useState(() =>
+    (active?.suppliers ?? []).map((s, i) => ({ ...s, key: i })),
+  );
+  const [nextKey, setKey] = useState(suppliers.length);
+  const [sources, assign] = useState<Record<number, number>>(() =>
+    Object.fromEntries(
+      orders.map((o) => [
+        o.key,
+        suppliers.findIndex((s) => s.id === o.supplierId),
+      ]),
+    ),
+  );
+  const hasGate = !!checkedRule(model, scope);
+  const canAddGate = !!scope && !hasGate && !!addInspectionGate(model, scope);
   const mat = materials.find((m) => m.id === id);
   const places = site.assets.filter((a) => stockLocation(a, id));
   const destination = places.find((a) => a.id === target);
@@ -254,8 +275,20 @@ function BindingEditor(
       shelfLifeHours: number("life"),
       delayHours: number("delay"),
       seed: active?.seed,
+      suppliers: suppliers.length
+        ? suppliers.map((s) => ({
+            id: s.id.trim(),
+            qualified: s.qualified,
+            previous: s.previous,
+          }))
+        : undefined,
+      inspectEvery:
+        hasGate || data.has("gate") ? number("interval") : undefined,
       confirmed: orders.length
         ? orders.map(({ key }) => ({
+            supplierId: suppliers
+              .find((s) => s.key === sources[key])
+              ?.id.trim(),
             id: String(data.get("ref" + key) ?? "").trim(),
             quantity: Number(data.get("qty" + key)),
             arrival: Math.round(Number(data.get("at" + key)) * 60),
@@ -264,7 +297,7 @@ function BindingEditor(
     };
     if (!validPolicy(policy))
       return warn(
-        "Use unique purchase IDs with letters, numbers, dots, underscores or hyphens and check the quantities and dates.",
+        "Use distinct supplier names and valid previous receipt counts. Use unique purchase IDs with letters, numbers, dots, underscores or hyphens and check the quantities and dates.",
       );
     const changed = inventory
       ? {
@@ -276,11 +309,12 @@ function BindingEditor(
           ),
         }
       : model;
-    const graph =
+    const wired =
       proposal && data.has("connections")
         ? { ...changed, edges: proposal.edges }
         : changed;
-    if (!isProcessGraph(graph))
+    const graph = data.has("gate") ? addInspectionGate(wired, scope) : wired;
+    if (!graph || !isProcessGraph(graph))
       return warn("Check the process size and values.");
     if (!validLinks(graph, site.processComponents ?? []))
       return warn(
@@ -335,6 +369,8 @@ function BindingEditor(
                 onChange={(e) => {
                   select(e.target.value);
                   edit([]);
+                  changeSuppliers([]);
+                  assign({});
                   if (
                     !places.some(
                       (a) =>
@@ -490,6 +526,136 @@ function BindingEditor(
                 </label>
               )}
             </details>
+            <details open={hasGate || !!active?.suppliers?.length}>
+              <summary>Supplier inspection</summary>
+              {canAddGate && (
+                <>
+                  <label className="inv-consent">
+                    <input type="checkbox" name="gate" />
+                    Add inspection decision
+                  </label>
+                  <p>
+                    After Goods receipt, read the inspection rule. Yes → Take
+                    sample. No → Release stock. Both blocks and their
+                    connections will appear in Receiving.
+                  </p>
+                </>
+              )}
+              {hasGate && (
+                <p>
+                  Receiving reads this rule. Follow its comparison and outputs
+                  to see the action taken.
+                </p>
+              )}
+              {hasGate || canAddGate ? (
+                <>
+                  <label>
+                    Inspect every Nth delivery
+                    <input
+                      type="number"
+                      min="1"
+                      max="100000"
+                      required
+                      name="interval"
+                      defaultValue={active?.inspectEvery ?? 1}
+                    />
+                  </label>
+                  <p>
+                    Applies only with the inspection decision. Count arrivals
+                    per qualified supplier for this material. Use 1 for every
+                    lot. Unknown and unqualified suppliers always require
+                    inspection.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  The receiving steps control inspection. Add Read inspection
+                  due and Compare to route the delivery.
+                </p>
+              )}
+              {suppliers.map((s, i) => {
+                const update = (patch: Partial<typeof s>) =>
+                  changeSuppliers(
+                    suppliers.map((x) =>
+                      x.key === s.key ? { ...x, ...patch } : x,
+                    ),
+                  );
+                return (
+                  <fieldset key={s.key}>
+                    <legend>
+                      {i === 0 ? "Default supplier" : "Supplier " + (i + 1)}
+                    </legend>
+                    <label>
+                      Supplier name
+                      <input
+                        required
+                        maxLength={160}
+                        value={s.id}
+                        onChange={(e) => update({ id: e.target.value })}
+                      />
+                    </label>
+                    <label className="inv-consent">
+                      <input
+                        type="checkbox"
+                        checked={s.qualified}
+                        onChange={(e) =>
+                          update({ qualified: e.target.checked })
+                        }
+                      />
+                      Qualified for this material
+                    </label>
+                    <label>
+                      Receipts before this run
+                      <input
+                        type="number"
+                        min="0"
+                        max="1000000000"
+                        required
+                        value={Number.isFinite(s.previous) ? s.previous : ""}
+                        onChange={(e) =>
+                          update({ previous: e.target.valueAsNumber })
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="ve-button"
+                      disabled={
+                        orders.some((o) => sources[o.key] === s.key) ||
+                        (i === 0 && suppliers.length > 1)
+                      }
+                      onClick={() =>
+                        changeSuppliers(
+                          suppliers.filter((x) => x.key !== s.key),
+                        )
+                      }
+                    >
+                      Remove supplier
+                    </button>
+                  </fieldset>
+                );
+              })}
+              <button
+                type="button"
+                className="ve-button"
+                disabled={suppliers.length >= 64}
+                onClick={() => {
+                  changeSuppliers([
+                    ...suppliers,
+                    { key: nextKey, id: "", qualified: false, previous: 0 },
+                  ]);
+                  setKey(nextKey + 1);
+                }}
+              >
+                <Plus size={14} /> Add supplier
+              </button>
+              {!!suppliers.length && (
+                <p>
+                  New purchases use the first supplier. Choose another supplier
+                  on each confirmed delivery if needed.
+                </p>
+              )}
+            </details>
             <details open={orders.length > 0}>
               <summary>Open purchases · {orders.length}</summary>
               <p>
@@ -499,6 +665,27 @@ function BindingEditor(
               {orders.map((order, i) => (
                 <fieldset key={order.key}>
                   <legend>Delivery {i + 1}</legend>
+                  {!!suppliers.length && (
+                    <label>
+                      Delivery supplier
+                      <select
+                        value={sources[order.key] ?? -1}
+                        onChange={(e) =>
+                          assign({
+                            ...sources,
+                            [order.key]: Number(e.target.value),
+                          })
+                        }
+                      >
+                        <option value={-1}>Default · {suppliers[0].id}</option>
+                        {suppliers.map((s) => (
+                          <option key={s.key} value={s.key}>
+                            {s.id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label>
                     Purchase ID
                     <input

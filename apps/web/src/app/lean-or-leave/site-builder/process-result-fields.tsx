@@ -1,6 +1,14 @@
-import { Plus, X } from "lucide-react";
-import { uid } from "./model";
-import { labOutcomes, outputs, resultSource } from "./process-ports";
+import { ArrowDownUp, Plus, X } from "lucide-react";
+import { comparisonSymbols } from "./process-data";
+import { uid, type Site } from "./model";
+import { hierarchy } from "./v7-editor-layout";
+import {
+  canConnect,
+  linkBlocks,
+  labOutcomes,
+  outputs,
+  resultSource,
+} from "./process-ports";
 import type {
   ProcessGraph,
   ProcessBlock,
@@ -242,7 +250,7 @@ export function DecisionFields({
     model.edges.some((e) => e.from === other.id && e.to === b.id),
   );
   const mode = b.condition ? "rule" : b.outcomes ? "custom" : "input";
-  const paths = outputs(model, b);
+
   const compare = b.compare ?? { operator: "gte", value: m?.value ?? 0 };
   const wired = model.edges.some((e) => e.from === b.id);
   return (
@@ -333,29 +341,181 @@ export function DecisionFields({
           )}
         </div>
       )}
-      {paths.length > 0 && (
-        <div className="vp-results">
-          <strong>Connect each output</strong>
-          {paths.map((o) => {
-            const edge = model.edges.find(
-              (e) => e.from === b.id && e.when === o.id,
-            );
-            return (
-              <div key={o.id} className="vp-total">
-                <span>{o.name}</span>
-                <span data-valid={!!edge}>
-                  {edge
-                    ? model.blocks.find((t) => t.id === edge.to)?.name
-                    : "Open"}
-                </span>
-              </div>
-            );
-          })}
-          {wired && (
-            <p>To change the decision type, disconnect its paths first.</p>
-          )}
-        </div>
+      <DecisionPaths model={model} block={b} locked={wired} />
+    </>
+  );
+}
+
+function DecisionPaths({
+  model,
+  block: b,
+  locked,
+}: {
+  model: ProcessGraph;
+  block: ProcessBlock;
+  locked?: boolean;
+}) {
+  const paths = outputs(model, b);
+  if (!paths.length) return null;
+  return (
+    <div className="vp-results">
+      <strong>Connect each output</strong>
+      {paths.map((o) => {
+        const edge = model.edges.find(
+          (e) => e.from === b.id && e.when === o.id,
+        );
+        return (
+          <div key={o.id} className="vp-total">
+            <span>{o.name}</span>
+            <span data-valid={!!edge}>
+              {edge ? model.blocks.find((t) => t.id === edge.to)?.name : "Open"}
+            </span>
+          </div>
+        );
+      })}
+      {locked && (
+        <p>To change the decision type, disconnect its paths first.</p>
       )}
+    </div>
+  );
+}
+
+export function CompareFields({
+  site,
+  model,
+  block,
+  change,
+  saveGraph,
+}: Fields & { site: Site; saveGraph?: (m: ProcessGraph) => void }) {
+  const tree = hierarchy(model);
+  const predicate = block.predicate!;
+  const incoming = model.edges.filter((edge) => edge.to === block.id);
+  const fixed = predicate.value !== undefined;
+  const operands = incoming.map((edge) =>
+    model.blocks.find((b) => b.id === edge.from),
+  );
+  const missing = incoming.length < (fixed ? 1 : 2);
+  const choices =
+    missing && saveGraph
+      ? model.blocks.filter((b) => b.read && canConnect(model, b, block))
+      : [];
+  return (
+    <>
+      <label>
+        Compare with
+        <select
+          value={fixed ? "limit" : "read"}
+          disabled={incoming.length > 1}
+          onChange={(e) =>
+            change({
+              predicate:
+                e.target.value === "limit"
+                  ? { ...predicate, value: 1 }
+                  : { operator: predicate.operator },
+            })
+          }
+        >
+          <option value="read">Another read</option>
+          <option value="limit">Fixed value</option>
+        </select>
+      </label>
+      <label>
+        Comparison
+        <select
+          value={predicate.operator}
+          onChange={(e) =>
+            change({
+              predicate: {
+                ...predicate,
+                operator: e.target.value as Comparison["operator"],
+              },
+            })
+          }
+        >
+          <option value="lt">&lt; Less than</option>
+          <option value="lte">≤ At most</option>
+          <option value="eq">= Equal to</option>
+          <option value="gte">≥ At least</option>
+          <option value="gt">&gt; Greater than</option>
+        </select>
+      </label>
+      {fixed && (
+        <Decimal
+          label="Comparison value"
+          value={predicate.value!}
+          save={(value) => change({ predicate: { ...predicate, value } })}
+        />
+      )}
+      <div className="vp-results">
+        <strong aria-live="polite">
+          {operands[0]?.name ?? "Input 1"}{" "}
+          {comparisonSymbols[predicate.operator]}{" "}
+          {fixed ? predicate.value : (operands[1]?.name ?? "Input 2")}
+        </strong>
+        {missing &&
+          (choices.length ? (
+            <label>
+              Connect input {incoming.length + 1}
+              <select
+                value=""
+                onChange={(e) => {
+                  const source = choices.find((b) => b.id === e.target.value);
+                  if (!source) return;
+                  const linked = linkBlocks(model, source, block.id);
+                  if (typeof linked !== "string") saveGraph?.(linked);
+                }}
+              >
+                <option value="">Choose a read</option>
+                {choices.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {[
+                      b.name,
+                      b.materialId &&
+                        site.materials?.find((m) => m.id === b.materialId)
+                          ?.name,
+                      b.read === "crew" && (b.owner ?? "Production"),
+                      b.groupId && tree.label(b.groupId),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p>
+              Add a read from Data &amp; logic and connect it to input{" "}
+              {incoming.length + 1}.
+            </p>
+          ))}
+        {!fixed && incoming.length === 2 && saveGraph && (
+          <>
+            <button
+              type="button"
+              className="ve-link"
+              onClick={() =>
+                saveGraph({
+                  ...model,
+                  edges: model.edges.map((edge) =>
+                    edge === incoming[0]
+                      ? incoming[1]
+                      : edge === incoming[1]
+                        ? incoming[0]
+                        : edge,
+                  ),
+                })
+              }
+            >
+              <ArrowDownUp /> Swap inputs
+            </button>
+            <p>
+              Disconnect one input in Transitions to compare against a fixed
+              value.
+            </p>
+          </>
+        )}
+      </div>
+      <DecisionPaths block={block} model={model} />
     </>
   );
 }

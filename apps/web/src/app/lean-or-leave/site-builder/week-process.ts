@@ -49,6 +49,14 @@ export function inspectProcess(
   const boundary = new Map<string, string>();
   if (part) {
     const inside = new Set(graph.blocks.map((b) => b.id));
+    if (
+      model.graph.edges.some(
+        (e) => e.minutes && inside.has(e.from) !== inside.has(e.to),
+      )
+    )
+      issues.push(
+        "Move the timed handover inside the selected process group to schedule it once.",
+      );
     model.graph.edges
       .filter((e) => inside.has(e.from) && !inside.has(e.to))
       .forEach((e, i) => {
@@ -202,6 +210,7 @@ export type ScheduledProcess = {
   productId?: string;
   releaseBlock: string;
   materials: Set<string>;
+  order?: Pick<WeekOrder, "release" | "due">;
 };
 export type ProcessSchedule = Map<
   WeekOrder,
@@ -229,6 +238,8 @@ export function isInstantRecord({ graph }: ScheduledProcess) {
     !b.states?.length &&
     !b.condition &&
     !b.outcomes?.length &&
+    !b.read &&
+    !b.predicate &&
     !b.measurement &&
     !b.compare
   );
@@ -314,6 +325,57 @@ export function compileProcesses(
           else materials.add(id);
         }
       }
+      if (graph?.blocks.some((b) => b.flowRole === "inventory"))
+        issues.push(
+          "Use the inventory link for delivery and issue work. Select a bounded process group here.",
+        );
+      for (const b of graph?.blocks ?? []) {
+        if (!b.read) continue;
+        if (
+          ["supplierQualified", "inspectionDue", "deliveryNumber"].includes(
+            b.read,
+          )
+        )
+          issues.push(
+            b.name + " · Read supplier data inside the linked receiving group.",
+          );
+        if (["inventory", "reserved", "demand"].includes(b.read)) {
+          if (
+            !b.materialId ||
+            binding.stage === "delivery" ||
+            binding.deliveryId
+          )
+            issues.push(
+              b.name +
+                " · Choose one material and one consuming order for this read.",
+            );
+          else if (
+            b.read !== "demand" &&
+            !site.inventory?.some((p) => p.materialId === b.materialId)
+          )
+            issues.push(
+              b.name +
+                " · Link inventory to track physical stock and reservations in the week.",
+            );
+        }
+        if (
+          b.read === "lotQuantity" &&
+          (b.materialId || binding.stage === "delivery" || binding.deliveryId)
+        )
+          issues.push(
+            b.name +
+              " · Use the batch quantity without a raw material or select the linked receiving group.",
+          );
+      }
+      if (
+        binding.deliveryId &&
+        graph?.blocks.some(
+          (b) => b.read === "orderRelease" || b.read === "orderDue",
+        )
+      )
+        issues.push(
+          "A shared receipt has no single order. Read order dates from preparation.",
+        );
       if (!binding.releaseId)
         issues.push("Choose which step releases the lot.");
       if (
@@ -359,6 +421,7 @@ export function compileProcesses(
           productId: checked.productId,
           releaseBlock: checked.releaseBlock,
           materials,
+          order,
         });
       return issues.map(
         (message) => order.id + " · " + binding.stage + " · " + message,

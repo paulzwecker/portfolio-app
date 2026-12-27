@@ -329,7 +329,13 @@ export function simulatePeriod(
     return result;
   }
   const inventory = site.inventory?.length
-    ? startInventory(site, calendar, purchases, scheduleModels.models)
+    ? startInventory(
+        site,
+        calendar,
+        purchases,
+        scheduleModels.models,
+        plan.orders,
+      )
     : undefined;
   if (site.inventory?.length && !inventory) {
     if (site.recipeVersion === 6) result.support = calendar.support.summary();
@@ -644,6 +650,27 @@ export function simulatePeriod(
           else failAt(now(), holdReason(run), mixer, true);
         },
         item?.id,
+        (block) => {
+          // The gate belongs to a physical operation. Use that operation's
+          // allocated bill of materials, including order-specific roll lengths.
+          const operation = item?.workId ?? item?.id ?? lot.id + "-mix";
+          if (model.binding.deliveryId) return {};
+          const timing = { orderRelease: order.release, orderDue: order.due };
+          if (!block.materialId)
+            return { ...timing, lotQuantity: lot.kg, unit: "kg" };
+          const materialId = block.materialId;
+          const rows = purchases.reservations
+            .get(operation)
+            ?.filter((r) => r.materialId === materialId);
+          return {
+            ...timing,
+            materialId,
+            ...inventory?.read(operation, materialId),
+            demand: rows?.length
+              ? rows.reduce((sum, r) => sum + r.amount, 0)
+              : undefined,
+          };
+        },
       );
     }
 

@@ -3,7 +3,19 @@ import type { Asset, Site } from "./model";
 import { acceptsMaterial } from "./places";
 import type { WeekProcessRun } from "./week-model";
 
-export type Purchase = { id: string; quantity: number; arrival: number };
+// Qualification belongs to a material/supplier pair. Previous receipts seed
+// the live counter at the beginning of the modeled horizon.
+export type SourceSupplier = {
+  id: string;
+  qualified: boolean;
+  previous: number;
+};
+export type Purchase = {
+  id: string;
+  quantity: number;
+  arrival: number;
+  supplierId?: string;
+};
 export type InventoryPolicy = {
   materialId: string;
   locationId: string;
@@ -15,9 +27,14 @@ export type InventoryPolicy = {
   shelfLifeHours?: number;
   delayHours?: number;
   confirmed?: Purchase[];
+  suppliers?: SourceSupplier[];
+  inspectEvery?: number;
   seed?: number;
 };
 export type InventoryRecord = {
+  deliveryNumber?: number;
+  supplierId?: string;
+  inspectionDue?: boolean;
   source: "stock" | "confirmed" | "purchase";
   id: string;
   materialId: string;
@@ -69,12 +86,28 @@ export function validPolicy(p: InventoryPolicy) {
     count(p.seed, 1, 2147483647) &&
     count(p.delayHours, 0, 8760) &&
     count(p.shelfLifeHours, 1, 87600) &&
+    count(p.inspectEvery, 1, 100000) &&
+    (p.suppliers === undefined ||
+      (Array.isArray(p.suppliers) &&
+        p.suppliers.length <= 64 &&
+        p.suppliers.every(
+          (s) =>
+            !!s &&
+            ref(s.id) &&
+            s.id === s.id.trim() &&
+            typeof s.qualified === "boolean" &&
+            s.previous !== undefined &&
+            count(s.previous, 0, 1000000000),
+        ) &&
+        new Set(p.suppliers.map((s) => s.id)).size === p.suppliers.length)) &&
     (p.confirmed === undefined ||
       (Array.isArray(p.confirmed) &&
         p.confirmed.length <= 100 &&
         p.confirmed.every(
           (c) =>
             c &&
+            (c.supplierId === undefined ||
+              !!p.suppliers?.some((s) => s.id === c.supplierId)) &&
             typeof c.id === "string" &&
             /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(c.id) &&
             Number.isFinite(c.quantity) &&
