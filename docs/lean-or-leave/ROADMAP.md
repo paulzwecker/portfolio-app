@@ -4,7 +4,7 @@
 
 ## Vom Prozess zum Werksplan
 
-**26. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. V17.6 erhält den Arbeitskontext, trennt Mengen und dokumentiert den Rechenstand von Versuchen. V18 berücksichtigt Wege, Pausen und Ablösungen in der Besetzung. V18.1 koppelt Wartung an Betriebsstunden und Kanban-Nachschub an den Verbrauch. Als Nächstes folgt der Abgleich mit Schichtprotokollen. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
+**26. Dezember 2026 · Zielbild und geplante Schritte.** [Model, Plan und Simulate](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) nutzen dasselbe Werk. V14 verknüpft den Wareneingang zweier Produkte im Einzelversuch. V15 bringt die Lieferungen und Freigaben in den gemeinsamen Wochenkalender. V15.1 verbindet mehrere Prüfungen und macht ihre Auswirkungen je Los und Schicht nachvollziehbar. V16 macht die Anlagenbelegung und den Freezer-Bestand über mehrere Wochen nachvollziehbar. V17 verknüpft versetzte Kampagnen, Lagerlogistik und Abholung. V17.1 bündelt die Bedienung in drei Bereichen und erhält den Versuch beim Wechsel. V17.2 sichert Freigaben, Losverfolgung und private Planungsstände ab. V17.3 ergänzt wiederverwendbare Planungsregeln und Materialtermine. V17.4 verfolgt die Outtime je Materialeinheit und stimmt Kühlung, Transport und Versand aufeinander ab. V17.5 ergänzt Fahrzeiten je Teilstrecke, anlagenabhängige Auslagerung und Teilübergaben. V17.6 erhält den Arbeitskontext, trennt Mengen und dokumentiert den Rechenstand von Versuchen. V18 berücksichtigt Wege, Pausen und Ablösungen in der Besetzung. V18.1 koppelt Wartung an Betriebsstunden und Kanban-Nachschub an den Verbrauch. V18.2 zieht Monte-Carlo-Vergleiche mit Beispieldaten vor. V18.3 und V18.4 verbinden Verteilungen aus dem Werk mit speicherbaren Experimenten. V18.5 ergänzt die laufende Konvergenzanalyse und die parallele Berechnung. V18.6 untersucht die Streuung einzelner Kennzahlen und spielt die zugehörigen Werkswochen ab. Der Abgleich mit Schichtprotokollen folgt in V19. Weitere Anlagenarten folgen, sobald ein konkreter Fall eine zusätzliche Regel braucht.
 
 ### V14 · Verknüpfte Prozessgruppen
 
@@ -22,7 +22,7 @@
 - **V14.2** ergänzt passende Anschlussmöglichkeiten, beschriftete Entscheidungsausgänge, direkte Pfeilbearbeitung und [Gruppentests](../../apps/web/src/app/lean-or-leave/site-builder/group-trial.test.ts).
 - **V14.3** führt eigene Prüfergebnisse, Messwertvergleiche, begrenzte Nachprüfungen und Arbeit auf Übergaben aus. [Browserfall](../../apps/web/e2e/plant-results.spec.ts) und [Simulationsfälle](../../apps/web/src/app/lean-or-leave/site-builder/process-results.test.ts) prüfen die Pfade und ihren Personalaufwand.
 
-**Spätere Versuchsreihen.** Nach der Anbindung an die Werkswoche die Wahrscheinlichkeiten und Zeitspannen aus dem gemeinsamen Modell für Monte-Carlo-Versuche verwenden. Für Varianten dieselben Startwerte vergleichen und die Verteilung von Freigabezeit, Personalstunden und OTIF auswerten. Einzelversuche und Wochenläufe lassen sich bereits mit festem Startwert wiederholen.
+**Versuchsreihen.** In [V18.2](#v182--monte-carlo-mit-beispieldaten) nutzen eingebundene Prüfungen die Wahrscheinlichkeiten und Zeitspannen des Prozessmodells. Varianten erhalten dieselben Startwerte. Freigabezeit, Personalstunden und Liefertreue sind als Verteilungen verfügbar.
 
 ### V15 · Dieselben Regeln im Einzelversuch und in der Woche
 
@@ -130,9 +130,35 @@ In V15 ersetzte eine einzelne Zuordnung am Produktionsauftrag die Eingangsprüfu
 - [Nachschub](../../apps/web/src/app/lean-or-leave/site-builder/kanban-runtime.test.ts) nutzt dieselben Fahrzeuge wie andere Transporte. Die Simulation trennt Signal, wartende Anforderung, Fahrt, Teilanlieferung und tatsächlichen Verbrauch. Ein leeres Fach darf die Produktion erst nach ausreichender Lieferung freigeben.
 - Unter **Results → Review operations** die Ereignisse nach Anlage verfolgen. Der [Vergleich](../../apps/web/src/app/lean-or-leave/site-builder/equipment-study.test.ts) stellt Aufwand, Stillstand, Bestandssignale und Fehlzeiten den Ergebnissen des Plans gegenüber. Die Regeln bleiben je Komponente und Platz einzeln aktivierbar.
 
+### V18.2 · Monte Carlo mit Beispieldaten
+
+Die Bedienung und Berechnung der Versuchsreihen kommen vor dem Abgleich mit Schichtdaten. **Simulate → Compare → Monte Carlo** arbeitet mit der aktuellen Vergleichsbasis, denselben Kundenaufträgen und dem gewählten Zeitraum. Alle Einstellungen gelten nur im Tab.
+
+- [Planungsabstände](BEISPIELWERK.md#planungsabstände-mit-monte-carlo-vergleichen) je Übergang oder den Abstand zwischen Aufträgen mit bis zu sechs Werten prüfen. Alternativ die aktive Variante mit der Ausgangslage vergleichen.
+- [Eingaben](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-inputs.test.ts) und [Terminierung](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-engine.test.ts) trennen Planzeiten, Ausführung und Kundennachfrage. Für das Beispiel sind die Streuungen frei gewählte Annahmen.
+- [Bedienung](../../apps/web/e2e/plant-monte-carlo.spec.ts) und [Auswertung](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-stats.test.ts) verbinden Zielerreichung, Verteilungen, paarweise Differenzen, Einzelläufe und CSV-Export. Ein Wechsel der Kennzahl oder des Ziels braucht keine Neuberechnung.
+
+### V18.3 · Verteilungen am Fachwert
+
+Im [Editor](../../apps/web/src/app/lean-or-leave/site-builder/distribution-editor.tsx) neben dem jeweiligen Wert stehen geeignete Verteilungen, eine Vorschau, die Herkunft und eine Quellennotiz. Das [Modell](../../apps/web/src/app/lean-or-leave/site-builder/distribution-catalog.ts) bestimmt, ob ein Ereignis eine Zeit, Geschwindigkeit, Anzahl oder Wahrscheinlichkeit braucht. Zwölf Verteilungsarten decken unter anderem [benannte Laborergebnisse](BEISPIELWERK.md#herkunft-und-laborergebnisse-prüfen), empirische Ausfallquoten je Schicht und Wartungsintervalle ab. Der Einzelversuch behält seine Planwerte. [Tests der Ereignisse](../../apps/web/src/app/lean-or-leave/site-builder/event-draws.test.ts) prüfen, wann sich der Zufallswert ändern darf.
+
+### V18.4 · Experiment Builder
+
+In [Simulate → Compare → Monte Carlo](BEISPIELWERK.md#personal-und-lieferverzug-gemeinsam-prüfen) lassen sich bis zu drei Entscheidungen und 36 Kombinationen mit wiederholten Ziehungen vergleichen. Der [Builder](../../apps/web/e2e/plant-experiment.spec.ts) trennt Werkseingaben, feste Werte und einmalige Versuchsannahmen. Die gemeinsame Trefferquote ergänzt die Zielprüfung pro Kennzahl. Private Experimente lassen sich separat als Datei öffnen. Der Fortschritt wird auch innerhalb einer Wiederholung je Kombination aktualisiert. Der [Herkunftstest](../../apps/web/e2e/plant-provenance.spec.ts) prüft den Wechsel der Teamgröße und die unveränderte Quelle nach einem Override.
+
+### V18.5 · Konvergenz und Ergebnisverteilungen
+
+Die [Live-Analyse](BEISPIELWERK.md#reichen-die-bisherigen-durchläufe) zeigt Trefferquoten und ihre Unsicherheit für jede Variante sowie Mittelwerte und gepaarte Änderungen. Pro Variante sind bis zu 100.000 Durchläufe möglich, insgesamt 200.000 Paare. Der [Worker-Pool](../../apps/web/src/app/lean-or-leave/site-builder/monte-carlo-pool.ts) nutzt bis zu vier Worker und übergibt vollständige Durchläufe in der Reihenfolge der Startwerte. [Browsertests](../../apps/web/e2e/plant-convergence.spec.ts) prüfen frühes Beenden, den automatischen Stopp und die Fortsetzung mit den nächsten Startwerten. Histogramm, Boxplot, Zielkurve und Streudiagramm ergänzen den Variantenvergleich.
+
+### V18.6 · Sensitivität und Wiedergabe
+
+- [Sensitivität](ARCHITEKTUR.md#einfluss-einzelner-zufallsquellen) für eine feste Variante berechnen. Die [Tests](../../apps/web/src/app/lean-or-leave/site-builder/sensitivity.test.ts) prüfen Interaktionen, fehlende Werte, die Unsicherheit der Schätzung und den Abgleich mit unabhängigen Simulationen.
+- [Einen Lauf öffnen](BEISPIELWERK.md#eine-schlechte-woche-untersuchen), seine Ziehungen prüfen und denselben Auftrag in Basis und Variante verfolgen. Der [Browsertest](../../apps/web/e2e/plant-replay.spec.ts) prüft den Sprung zum Einzellauf, die Wiedergabe mehrerer Wochen und den unveränderten Export auf Desktop und Mobilgeräten.
+- Für V19 dieselben Kennzahlen und die dokumentierten Verteilungsquellen mit Beobachtungen aus dem Werk abgleichen.
+
 ### V19 und V20 · Validieren und Entscheidungen prüfen
 
-Ab V14 jeden Schritt mit einem kleinen, nachrechenbaren Fall prüfen. In **V19** den [Abgleich mit Schichtprotokollen](#abgleich-mit-schichtprotokollen) über mehrere Lose abschließen. Erst nach bestandener Gegenprobe in **V20** mit Monte-Carlo-Läufen und belegten Verteilungen untersuchen, wie robust Kampagnen und Pausenpläne bei schwankenden Liefer-, Prüf- und Wechselzeiten sind. Für Optimierungsvorschläge Lieferfähigkeit und Gutmenge gemeinsam mit Aufwand und Beständen ausweisen.
+In **V19** den [Abgleich mit Schichtprotokollen](#abgleich-mit-schichtprotokollen) über mehrere Lose abschließen. Für **V20** die [Versuchsreihen](ARCHITEKTUR.md#gepaarte-monte-carlo-läufe) mit belegten Verteilungen und Abhängigkeiten prüfen. Optimierungsvorschläge für reale Entscheidungen müssen Lieferfähigkeit, Gutmenge, Aufwand und Bestände gemeinsam ausweisen.
 
 ## V13 · Ein Prozess pro Zeichenfläche
 

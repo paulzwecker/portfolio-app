@@ -55,6 +55,7 @@ import { LinkedSettings, SharedEditor, ShareGroup } from "./shared-properties";
 import { ResourceNavigator, resourceUses } from "./resource-navigator";
 import { basicBlock } from "./component-catalog";
 import { outputs } from "./process-ports";
+import { clearStaleDuration } from "./process-duration";
 import { GroupTrialDialog } from "./group-trial-dialog";
 import { FlaskConical } from "lucide-react";
 import { QuickInsert, FlowDialog } from "./process-pickers";
@@ -69,6 +70,7 @@ type Props = {
     canAdd: boolean;
   };
   model: ProcessGraph;
+  modelId?: string;
   onChange: (model: ProcessGraph) => void;
   onLocate?: (id: string) => void;
   initialBlockId?: string;
@@ -85,6 +87,7 @@ type Props = {
 export function V7Editor({
   site,
   model,
+  modelId,
   library,
   onChange: commit,
   onLocate,
@@ -544,7 +547,9 @@ export function V7Editor({
   function update(patch: Partial<ProcessBlock>) {
     onChange({
       ...model,
-      blocks: blocks.map((b) => (b === block ? { ...b, ...patch } : b)),
+      blocks: blocks.map((b) =>
+        b === block ? clearStaleDuration({ ...b, ...patch }) : b,
+      ),
     });
   }
   function connect(
@@ -593,7 +598,14 @@ export function V7Editor({
     });
     openGroup(parent);
   }
-  const properties = block && { site, model, block, change: update, onLocate };
+  const properties = block && {
+    site,
+    model,
+    modelId,
+    block,
+    change: update,
+    onLocate,
+  };
   const sidebarTitle = resources
     ? "Resources"
     : block

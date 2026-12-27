@@ -2,7 +2,9 @@ import { useId, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { changeoverRows, validChangeovers } from "./changeovers";
 import { MatrixEditor, type MatrixProps } from "./changeover-matrix";
-import type { Asset, Changeover, Site } from "./model";
+import type { Changeover, Uncertainty } from "./model";
+import { cellField, setDistribution } from "./distribution-keys";
+import { SourceDistribution } from "./source-distribution";
 import "./changeovers.css";
 
 type Draft = {
@@ -12,6 +14,7 @@ type Draft = {
   setup: string;
   cleaning: string;
   previous?: Changeover;
+  distributions?: Uncertainty;
 };
 
 function parseMinutes(text: string) {
@@ -28,25 +31,42 @@ export function ChangeoverEditor(props: MatrixProps) {
   return props.site.recipeVersion === 6 ? (
     <MatrixEditor key={props.asset.id} {...props} />
   ) : (
-    <LegacyEditor
-      {...props}
-      onChange={(changeovers) => props.onChange({ changeovers })}
-    />
+    <LegacyEditor {...props} />
   );
 }
 
-function LegacyEditor({
-  asset,
-  site,
-  onChange,
-}: {
-  asset: Asset;
-  site: Site;
-  onChange: (rules: Changeover[]) => void;
-}) {
+function LegacyEditor({ asset, site, onChange, initialCell }: MatrixProps) {
   const rules = asset.changeovers ?? [];
-  const [chosen, choose] = useState<number>();
-  const [pending, setDraft] = useState<Draft>();
+  const [chosen, choose] = useState(initialCell?.people);
+  function draftFor(
+    from: string,
+    to: string,
+    people: number,
+    rule?: Changeover,
+  ): Draft {
+    return {
+      from,
+      to,
+      people,
+      setup: rule ? String(rule.setup) : "",
+      cleaning: rule ? String(rule.cleaning) : "",
+      previous: rule,
+      distributions: Object.fromEntries(
+        (["setup", "cleaning"] as const).flatMap((activity) => {
+          const d = asset.uncertainty?.[cellField(activity, from, to, people)];
+          return d ? [[activity, d]] : [];
+        }),
+      ),
+    };
+  }
+  const [pending, setDraft] = useState<Draft | undefined>(() => {
+    if (!initialCell) return;
+    const { from, to, people } = initialCell;
+    const rule = rules.find(
+      (r) => r.from === from && r.to === to && r.people === people,
+    );
+    if (rule) return draftFor(from, to, people, rule);
+  });
   // Undo can remove the rule being edited.
   const draft =
     pending?.previous && !rules.includes(pending.previous)
@@ -101,6 +121,23 @@ function LegacyEditor({
       : [...rules, next];
     const valid = validChangeovers(updated);
     const complete = next.from && next.to && draft.setup && draft.cleaning;
+    function saveRules(changeovers: Changeover[], includeDraft: boolean) {
+      let uncertainty = asset.uncertainty;
+      for (const activity of ["setup", "cleaning"] as const) {
+        if (previous)
+          uncertainty = setDistribution(
+            uncertainty,
+            cellField(activity, previous.from, previous.to, previous.people),
+          );
+        if (includeDraft && draft?.distributions?.[activity])
+          uncertainty = setDistribution(
+            uncertainty,
+            cellField(activity, next.from, next.to, next.people),
+            draft.distributions[activity],
+          );
+      }
+      onChange({ changeovers, uncertainty });
+    }
     const field = (
       key: "from" | "to" | "setup" | "cleaning",
       label: string,
@@ -130,7 +167,7 @@ function LegacyEditor({
         onSubmit={(event) => {
           event.preventDefault();
           if (!valid) return;
-          onChange(updated);
+          saveRules(updated, true);
           choose(next.people);
           setDraft(undefined);
         }}
@@ -147,8 +184,27 @@ function LegacyEditor({
         </div>
         {crew}
         <div className="sbi-pair">
-          {field("setup", "Setup (min)")}
-          {field("cleaning", "Cleaning (min)")}
+          {(["setup", "cleaning"] as const).map((activity) => (
+            <div key={activity}>
+              {field(
+                activity,
+                activity === "setup" ? "Setup (min)" : "Cleaning (min)",
+              )}
+              {Number.isFinite(next[activity]) && (
+                <SourceDistribution
+                  rate="Per change"
+                  label={activity === "setup" ? "Setup" : "Cleaning"}
+                  field={activity}
+                  nominal={next[activity]}
+                  compact={false}
+                  settings={draft.distributions}
+                  save={(distributions) =>
+                    setDraft({ ...draft, distributions })
+                  }
+                />
+              )}
+            </div>
+          ))}
         </div>
         {valid ? (
           <strong aria-live="polite">
@@ -170,7 +226,10 @@ function LegacyEditor({
               className="sbi-danger"
               aria-label="Remove changeover"
               onClick={() => {
-                onChange(rules.filter((r) => r !== previous));
+                saveRules(
+                  rules.filter((r) => r !== previous),
+                  false,
+                );
                 setDraft(undefined);
               }}
             >
@@ -219,16 +278,7 @@ function LegacyEditor({
                     " min · Edit"
                   : "Add times")
               }
-              onClick={() =>
-                setDraft({
-                  from,
-                  to,
-                  people,
-                  setup: rule ? String(rule.setup) : "",
-                  cleaning: rule ? String(rule.cleaning) : "",
-                  previous: rule,
-                })
-              }
+              onClick={() => setDraft(draftFor(from, to, people, rule))}
             >
               <span>
                 {from} → {to}

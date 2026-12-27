@@ -7,6 +7,7 @@ import {
   type RecipeUse,
   type Site,
 } from "./model";
+import { setDistribution } from "./distribution-keys";
 
 export function storedRecipe(asset: Asset, productId: string, stepId: string) {
   return asset.recipes?.find((r) =>
@@ -65,6 +66,10 @@ export function scaledRecipe(
   // Rolls keep their dimensions and material consumption. Preserve the
   // grade's speed relative to nameplate, capped at the target's rated speed.
   if (copy.speedMPerMinute) {
+    // Measured speeds and their provenance belong to the source machine.
+    // Qualification rescales the nominal rate only.
+    if (copy.uncertainty?.speed && source.id !== target.id)
+      copy.uncertainty = setDistribution(copy.uncertainty, "speed");
     copy.speedMPerMinute =
       target.capacity * Math.min(1, copy.speedMPerMinute / source.capacity);
     return timedRecipe(copy);

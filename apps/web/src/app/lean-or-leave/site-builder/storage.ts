@@ -1,3 +1,4 @@
+import { validUncertainty } from "./distribution-catalog";
 import { validAttendance } from "./model";
 import { validLinks, limit as componentLimit } from "./shared-process";
 import { isProcessGraph } from "./process-v7";
@@ -332,6 +333,7 @@ export function parseProject(json: string): Site {
     throw new Error("The file does not contain valid JSON.");
   }
   validate(site);
+  check(validUncertainty(site), "Distributions and origins");
   return site;
 }
 
@@ -342,5 +344,6 @@ export function readProject(): Site | null {
 
 export function saveProject(site: Site) {
   validate(site);
+  check(validUncertainty(site), "Distributions and origins");
   localStorage.setItem(key, JSON.stringify(site));
 }

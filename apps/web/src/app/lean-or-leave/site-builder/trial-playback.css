@@ -1,0 +1,135 @@
+.tp-playback {
+  container: playback / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tp-toolbar,
+.tp-switch,
+.tp-summary,
+.tp-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tp-toolbar {
+  align-items: flex-end;
+  gap: 14px;
+}
+.tp-switch {
+  background: var(--inset);
+  padding: 3px;
+  border-radius: 9px;
+  gap: 3px;
+}
+.tp-switch button {
+  font-weight: 650;
+  border-radius: 7px;
+  min-height: 34px;
+  padding-inline: 12px;
+}
+.tp-switch button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--action);
+  box-shadow: 0 1px 5px #20433519;
+}
+.tp-playback .tp-toolbar label {
+  display: grid;
+  min-width: 0;
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  gap: 4px;
+  font-weight: 600;
+}
+.tp-toolbar label:last-child {
+  flex: 1;
+}
+.tp-toolbar select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 500;
+  padding: 6px 10px;
+  text-overflow: ellipsis;
+}
+.tp-summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tp-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 8px;
+}
+.tp-comparison > div {
+  padding: 10px 12px;
+  border-radius: 9px;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  background: var(--canvas);
+}
+.tp-comparison > div:first-child {
+  background: var(--soft);
+}
+.tp-comparison > div:first-child strong {
+  color: var(--action);
+}
+.tp-comparison span,
+.tp-map > span,
+.tp-summary span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.tp-playback button.tp-wait {
+  justify-self: start;
+  text-align: left;
+  min-height: 36px;
+  color: var(--action);
+  font-size: 13px;
+  font-weight: 650;
+  gap: 6px;
+}
+.tp-wait svg {
+  flex: none;
+}
+.tp-wait:hover span {
+  text-decoration: underline;
+}
+.tp-map {
+  min-width: 0;
+  scroll-margin-top: 100px;
+}
+.tp-map > strong {
+  font-size: 15px;
+}
+.tp-map > span {
+  display: block;
+  margin: 4px 0 10px;
+}
+@container playback (max-width:640px) {
+  .tp-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .tp-switch button {
+    flex: 1;
+    min-height: 38px;
+  }
+  .tp-toolbar select,
+  .tp-playback .wd-picker select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

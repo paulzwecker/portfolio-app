@@ -165,6 +165,62 @@ Für die Einzelprüfung im [Referenzwerk](../../apps/web/src/app/lean-or-leave/s
 
 **Kombinierte Kontrolle.** Mit leerem Platz und 499 Betriebsstunden liefert „Vehicle 1“ um 07:57 Uhr. Die Wartung wird um 08:57 fällig. Die letzte Abholung erfolgt um 15:27. „Technician 1“ belegt M2 bis 16:24. Nach dem zweiten Verbrauch verbleiben 15 kg. Der Auftrag bleibt in dieser Modellrechnung mit 6.000 m² rechtzeitig erfüllt.
 
+### Planungsabstände mit Monte Carlo vergleichen
+
+Wie viel Abstand zwischen Mischer und Filmline ist im Beispiel günstig? Für einen nachrechenbaren Vergleich im unveränderten Werk beginnen. Die Annahmen stammen aus der Simulation. Sie sind keine Messwerte des Betriebs.
+
+1. **Plan → Load example schedule** lädt 25 Kundenaufträge. Über **Simulate → Compare → Monte Carlo** den Zeitraum **Plan · 3 weeks** beibehalten.
+2. Unter **What to test** die Option **Mixer → film gap** wählen. **Values to test** auf `0, 1, 3, 7` und die Einheit auf **Days** stellen. Die Basis plant nach Kalenderwochen. Ein Kalenderversatz um eine Woche beginnt frühestens am folgenden Montag, sieben Tage Abstand zählen dagegen 168 Stunden ab geplanter Freigabe. Filmline und Tapeline bleiben um eine Kalenderwoche versetzt.
+3. **30** Durchläufe und unter **Uncertainty & seed** den Startwert **42** wählen. Zusätzlicher Lieferverzug bis 24 h, Messdauer im Labor ±25 %, Wechselzeiten ±20 %, Prozessziehungen aktiv. **Run Monte Carlo** starten. Pro Startwert erhält jede Variante dieselben Einflüsse.
+4. Unter **OTIF · all orders** den Zielwert für diese Gegenprobe auf **40** setzen. **Compare trade-offs · medians** aufklappen. Durch Auswahl einer Variante, eines anderen Ziels oder einer anderen Kennzahl ändert sich die Auswertung ohne erneute Simulation.
+
+| Abstand Mischer → Film  | OTIF P10 / P50 / P90 | OTIF ab 40 % | Freigegebene Fläche P50 | Abgelaufene Lose P50 |
+| ----------------------- | -------------------- | -----------: | ----------------------: | -------------------: |
+| Basis · 1 Kalenderwoche | 28 / 36 / 40 %       |     5 von 30 |               53.500 m² |                    6 |
+| 0 Stunden               | 36 / 40 / 44 %       |    24 von 30 |               62.000 m² |                    6 |
+| 24 Stunden              | 36 / 40 / 44 %       |    22 von 30 |               63.500 m² |                    6 |
+| 72 Stunden              | 40 / 44 / 48 %       |    29 von 30 |               58.000 m² |                    8 |
+| 168 Stunden             | 12 / 16 / 24 %       |     0 von 30 |               42.000 m² |                   11 |
+
+Im Beispiel erreicht die Variante mit drei Tagen das gewählte Lieferziel am häufigsten. Bei einem Tag ist der Median der freigegebenen Fläche um 5.500 m² höher. Die Mediane können aus unterschiedlichen Läufen stammen. Bei allen fünf Einstellungen liegt die mediane Spitzenauslastung des Freezers bei 120 belegten oder reservierten Plätzen.
+
+Über **Inspect individual runs** die schlechteste, mittlere oder beste Beobachtung und die dazugehörigen Eingaben prüfen. **Export trials CSV** liefert 120 Vergleichspaare, also 30 verschiedene Zufallsfolgen für jeweils vier Alternativen. In den Zeilen einer Wiederholung stehen dieselben Basiswerte. Beim Auswerten der Basis jede Wiederholung nur einmal zählen.
+
+### Personal und Lieferverzug gemeinsam prüfen
+
+Wie wirkt sich eine zusätzliche Person auf die Liefertreue aus, wenn die Verfügbarkeit schwankt und Anlieferungen verspätet eintreffen? Die Werte hier sind frei gewählte Annahmen.
+
+1. Unter **Model → People** für **Early shift absence** die Verteilung öffnen. Für **Absence probability** 5 % eintragen. **Origin** auf **Assumption** lassen, in **Source note** den Text „Übung Frühschicht“ eintragen und **Save distribution** wählen.
+2. Unter **Simulate → Compare → Monte Carlo** den Versuch benennen. Für **What to test** die Option **Extra staff per shift** mit den Werten `0, 1` wählen. Über **Add decision** auch **Transport vehicles** mit `1, 2` prüfen. Bei 30 Wiederholungen ergeben sich 120 Vergleichspaare mit 30 gemeinsamen Basisläufen.
+3. Über **Browse inputs** nach **Inbound delay** suchen. Mit **Edit** eine Dreiecksverteilung von 0 bis 12 Stunden mit wahrscheinlichstem Wert 2 einstellen. **Apply override** gilt nur in diesem Experiment. Soll die Verspätung für beide Seiten gelten, die Verteilung vor dem Festlegen der Basis an der Quelle einstellen und im Versuch **Model** wählen.
+4. Über **Objectives & constraints** zwei Ziele hinzufügen, etwa mindestens 40 % OTIF und höchstens 120 belegte Freezer-Plätze. Je Ziel die gewünschte Häufigkeit festlegen. **Run Monte Carlo** starten. Im Ergebnis eine Kombination auswählen. **All targets in the same trial** zeigt, wie häufig beide Grenzen im selben Lauf eingehalten wurden.
+5. Mit **Save experiment** die private Eingabedatei sichern. Über **Open experiment** als eigene Kopie öffnen und erneut berechnen. **Return to active plan** führt zum bisherigen Entwurf zurück. Der CSV-Export enthält die numerischen Ergebnisse. Für die spätere Wiederholung auch die JSON-Datei aufbewahren.
+
+### Reichen die bisherigen Durchläufe?
+
+1. Unter **Simulate → Compare → Monte Carlo** für eine Werkswoche die zusätzliche Besetzung `0, 1` und die Fahrzeuge `1, 2` vergleichen. Für die Varianten über **Browse inputs** zwei Annahmen einstellen. Der Personalausfall in der Frühschicht beträgt 5 % je Person. Der Lieferverzug folgt einer Dreiecksverteilung von 0 bis 12 Stunden mit dem wahrscheinlichsten Wert 2.
+2. Unter **Objectives & constraints** mindestens 80 % OTIF und höchstens zehn belegte Freezer-Plätze eintragen. Beide Ziele sollen jeweils in mindestens 95 % der Fälle gelten. Mit 30 Durchläufen je Einstellung ab Startwert 42 beginnen. Die Schwellen dienen zur Übung.
+3. **Live convergence** auf ±2 Prozentpunkte stellen. Nach dem Start zeigt **All targets together** den Anteil der Durchläufe, in denen beide Ziele zugleich erreicht wurden. Unter **Monitored event** die Einzelziele prüfen. Mit vier Varianten und drei Quoten je Variante umfasst die Prüfung zwölf Quoten. Der Anteil der Treffer kann die Vorgabe übersteigen, obwohl das Band noch darunter reicht.
+4. Über **Compare precision across settings** die Varianten vergleichen. Bei unzureichender Präzision im selben Tab unter **Additional trials per setting** zum Beispiel 70 ergänzen und **Add trials** wählen. Dann werden nur die Startwerte 72 bis 141 neu gerechnet. **Use estimate** übernimmt, sofern verfügbar, eine Hochrechnung. Vor dem Start die angezeigte ungefähre Rechenzeit prüfen.
+5. Für einen neuen Versuch bei Bedarf **Stop early** aktivieren. Dann ist **Trials per setting** die Obergrenze. **Finish & keep results** beendet den Versuch mit den vollständigen Durchläufen. **Stop** verwirft den laufenden Rechenauftrag. Ein Dateiimport öffnet die Eingaben zur Neuberechnung. Die direkt fortsetzbare Serie lebt im geöffneten Tab.
+6. Unter **Statistic** zwischen Trefferquote, Mittelwert und mittlerer Änderung gegenüber der Basis wechseln. Das schattierte Band zeigt die Unsicherheit der Schätzung. Das Histogramm zeigt dagegen, wie stark einzelne Wochen voneinander abweichen. Die Box reicht von P25 bis P75, die äußeren Markierungen reichen bis P5 und P95. **Explore trade-offs** zeigt zwei Kennzahlen derselben Durchläufe gemeinsam.
+
+### Eine schlechte Woche untersuchen
+
+1. Den [Versuch mit vier Varianten](#reichen-die-bisherigen-durchläufe) mit Startwert 42 und mindestens 40 Durchläufen je Variante ausführen. Für einen kurzen Probelauf reichen 40. Für stabilere Schätzungen die Serie verlängern.
+2. **View sensitivity** öffnen. Unter **Decision setting** eine zusätzliche Person je Schicht und zwei Fahrzeuge wählen. Die Kennzahl **OTIF · all orders** einstellen, Lieferverzug und Ausfall in der Frühschicht auswählen. **Trials per source** auf 40 setzen und **Run sensitivity** starten. Die 80 zusätzlichen Simulationen verändern die bisherige Versuchsreihe nicht.
+3. Der Gesamteffekt schätzt, wie stark die jeweilige Quelle zur Streuung beiträgt. Die RMS-Änderung zeigt die Größenordnung in Prozentpunkten. Den Einfluss auf die Wartezeit des Personals oder die Freezer-Belegung im selben Bericht prüfen. Ein Wechsel der Kennzahl benötigt keine neuen Ziehungen.
+4. Über **Replay run** bei einer Quelle den ursprünglichen Lauf mit der größten beobachteten Änderung öffnen. Die daneben angegebene Änderung stammt aus der zusätzlichen Ziehung. Für den schlechtesten Lauf der ursprünglichen Serie **Replay a run → Worst outcome** wählen. Über **Find by seed** lässt sich auch ein Startwert aus dem exportierten CSV eingeben.
+5. In **Sampled inputs** die tatsächlich ausgewerteten Verteilungen, ihre Herkunft und die Prozessergebnisse prüfen. In der Zeitleiste das betroffene Los auswählen. Zur längsten Wartezeit springen oder ein Ereignis auf der Karte ansehen. **Variant** und **Baseline** vergleichen denselben Auftrag zur selben Modellzeit. Die längste Wartezeit allein belegt noch keine Ursache für die Verspätung.
+6. Mit **Close replay** zum Bericht zurückkehren. Die Wiedergabe ändert weder die Versuchsdaten noch den Wochenplan. Nach erneutem Öffnen einer Versuchsdatei die Simulation zuerst wieder ausführen.
+
+### Herkunft und Laborergebnisse prüfen
+
+1. Im Prozesseditor **Sample release and retest** einfügen und **Laboratory test** öffnen. Über **Categorical** die drei Ausgänge **Passed**, **Failed** und **Inconclusive** auf 90, 8 und 2 Prozent setzen. Als Quelle **Assumption** mit der Notiz „Schulungsbeispiel“ speichern. Die Werte im Baustein ändern sich mit.
+2. Unter **Simulate → Orders** den Ablauf über **Use process** mit einem Auftrag verknüpfen und **Release stock** als Freigabe wählen. Unter **Compare** den Stand als Basis setzen und **Monte Carlo** öffnen.
+3. Über **Browse inputs** nach „Schulungsbeispiel“ suchen oder den Filter **Origin** auf **Assumption** setzen. Bei **Laboratory test · Outcomes** mit **Edit** testweise alle 100 % auf **Failed** verschieben. Die Änderung gilt nur für die Variante. Der Baustein und die Basis behalten die ursprünglichen Werte.
+4. Über **Restore all model defaults** die Versuchsänderungen entfernen. Bei einer geänderten Liste von Ausgängen den alten Override verwerfen und die neue Zuordnung prüfen.
+
 ### M2 und F2 getrennt planen
 
 1. Im unveränderten Beispielwerk **Plan → Try M2 → F2** öffnen. Die Versuchskopie enthält einen Auftrag mit zwei Chargen zu je 250 kg. Beide starten am Montag auf M2. Für F2 sind zwölf Filmvorgänge ab Mittwoch 06:00 vorgesehen. Liefertermin ist Freitag 06:00 der ersten Woche. Der Versuch rechnet mit 300 Freezer-Plätzen und ohne Folgeaufträge.

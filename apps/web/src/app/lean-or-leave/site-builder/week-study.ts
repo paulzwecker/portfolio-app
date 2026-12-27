@@ -1,4 +1,5 @@
 import { effectiveShiftPolicy } from "./shift-policy";
+import { validPlanDistributions } from "./plan-distributions";
 import { validPlanningRules } from "./planning-rules";
 import type { Period } from "./planning-session";
 import { isMachine, type Site } from "./model";
@@ -363,8 +364,16 @@ export function validOptions(o: unknown): o is WeekOptions {
     shape(
       o,
       [...flags, ...capacity, ...times, "crewBonus", "packaging", "width"],
-      [...storage, ...flowKeys, "fasterAsset", "sampleStaff", "freezerOpening"],
+      [
+        ...storage,
+        "uncertainty",
+        ...flowKeys,
+        "fasterAsset",
+        "sampleStaff",
+        "freezerOpening",
+      ],
     ) &&
+    validPlanDistributions(o.uncertainty) &&
     validFlowSettings(o) &&
     (o.fasterAsset === undefined || typeof o.fasterAsset === "string") &&
     (o.sampleStaff === undefined || typeof o.sampleStaff === "boolean") &&

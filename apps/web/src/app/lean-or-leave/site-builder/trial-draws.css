@@ -1,0 +1,55 @@
+.td-inputs {
+  container: td-inputs / inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.td-inputs > summary {
+  color: var(--action);
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 9px;
+}
+.td-breakdown {
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.td-breakdown :is(small, b) {
+  display: block;
+}
+.td-breakdown :is(small, span) {
+  color: var(--muted);
+}
+.td-breakdown small {
+  font-size: 12px;
+  font-weight: 450;
+}
+.td-breakdown :is(strong, b) {
+  color: var(--ink);
+}
+.td-breakdown :is(.td-compare, .td-wide) {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  gap: 8px 20px;
+}
+.td-breakdown .td-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  padding: 12px;
+  border: none;
+  background: var(--canvas);
+  border-radius: 8px;
+}
+.td-breakdown .td-wide strong {
+  grid-column: 1 / -1;
+}
+.td-breakdown .td-compare > div:last-child b {
+  color: var(--positive-signal);
+}
+@container td-inputs (max-width: 620px) {
+  .td-breakdown .td-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

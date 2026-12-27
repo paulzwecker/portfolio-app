@@ -193,3 +193,73 @@ test("a refreshed trial protects a changed horizon on leaving and starting anoth
   await click("Plan");
   await expect(period).toHaveValue("6");
 });
+
+test("edit named lab probabilities at the source, then stress just the alternative", async ({
+  page,
+}) => {
+  const click = (name: string) => button(page, name).click();
+  await click("Open group · Sample release and retest");
+  await click("Laboratory test");
+  await click("Distribution · Laboratory test · Outcomes");
+  const dialog = page.getByRole("dialog", {
+    name: /Laboratory test · Outcomes/,
+  });
+  await expect(dialog.getByLabel("Distribution type")).toHaveValue(
+    "categorical",
+  );
+  await dialog.getByLabel("Passed", { exact: true }).fill("90");
+  await expect(button(page, "Save distribution")).toBeDisabled();
+  await dialog.getByLabel("Failed", { exact: true }).fill("8");
+  await dialog.getByLabel("Origin", { exact: true }).selectOption("measured");
+  await dialog
+    .getByLabel("Source note", { exact: true })
+    .fill("Inspection register");
+  await click("Save distribution");
+  await expect(page.getByLabel("Chance 1 (%)", { exact: true })).toHaveValue(
+    "90",
+  );
+  await click("Close selection");
+  await click("Simulate");
+  await click("Orders");
+  if (await button(page, "Unlock week").isVisible()) await click("Unlock week");
+  await page
+    .getByRole("button", { name: /^Order .+ · Edit$/ })
+    .first()
+    .click();
+  await click("Use process");
+  for (const [name, label] of [
+    ["Process model", "Incoming sample"],
+    ["Process scope", "Sample release and retest"],
+    ["Release step", "Release stock"],
+  ]) {
+    await page
+      .getByRole("combobox", { name, exact: true })
+      .selectOption({ label });
+  }
+  await click("Apply process");
+  await click("Simulate");
+  await click("Compare");
+  await click("Set as baseline");
+  await click("Monte Carlo");
+  const panel = page.getByRole("region", { name: "Monte Carlo", exact: true });
+  await expect(panel).toContainText("Inspection register");
+  await panel
+    .getByRole("button", { name: /^Distribution · Laboratory test · Outcomes/ })
+    .click();
+  await dialog.getByLabel("Passed", { exact: true }).fill("0");
+  await dialog.getByLabel("Failed", { exact: true }).fill("100");
+  await dialog.getByLabel("Inconclusive", { exact: true }).fill("0");
+  await expect(dialog.getByLabel("Origin", { exact: true })).toHaveValue(
+    "assumption",
+  );
+  await click("Apply override");
+  await expect(panel).toContainText("Failed 100%");
+  await expect(panel).toContainText("Inspection register");
+  await panel.getByLabel("Trials per setting").fill("2");
+  await click("Run Monte Carlo");
+  await expect(panel).toContainText("2 matched pairs", { timeout: 45000 });
+  await click("Edit settings");
+  await click("Restore all model defaults");
+  await expect(panel).toContainText("Passed 90%");
+  await expect(panel).not.toContainText("Failed 100%");
+});

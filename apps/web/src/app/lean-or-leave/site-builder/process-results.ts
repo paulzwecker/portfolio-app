@@ -10,13 +10,22 @@ import type {
 
 // One independent, reproducible draw per block and attempt. Staffing and layout
 // changes must not reorder draws from unrelated tests in a comparison.
-function percentile(seed: number, id: string, attempt: number) {
+export function percentile(seed: number, id: string, attempt: number) {
   let n = 2166136261;
   for (const c of seed + "/" + attempt + "/" + id)
     n = Math.imul(n ^ c.charCodeAt(0), 16777619);
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
   n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
   return ((n ^ (n >>> 16)) >>> 0) * (100 / 4294967296);
+}
+
+export function resultIndex(probabilities: number[], draw: number) {
+  for (const [i, weight] of probabilities.entries()) {
+    draw -= weight;
+    if (draw < 0) return i;
+  }
+  // The sum is validated to 100 within floating-point tolerance.
+  return probabilities.findLastIndex((n) => n > 0);
 }
 
 export function drawResult(
@@ -32,13 +41,13 @@ export function drawResult(
       ? options.forcedOutcomes[block.id]
       : undefined;
   if (forced !== undefined) return choices.find((o) => o.id === forced);
-  let draw = percentile(options.seed ?? 1, block.id, attempt);
-  for (const choice of choices) {
-    draw -= choice.probability;
-    if (draw < 0) return choice;
-  }
-  // The sum is validated to 100 within floating-point tolerance.
-  return choices.findLast((o) => o.probability > 0);
+  const draw = percentile(options.seed ?? 1, block.id, attempt);
+  return choices[
+    resultIndex(
+      choices.map((o) => o.probability),
+      draw,
+    )
+  ];
 }
 
 export function compareMeasurement(

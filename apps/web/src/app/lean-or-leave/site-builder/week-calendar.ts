@@ -1,4 +1,5 @@
 import { MaintenanceRuntime } from "./maintenance-runtime";
+import { eventDraw, runningRecipe, shiftAttendance } from "./event-draws";
 import { KanbanRuntime } from "./kanban-runtime";
 import {
   ShiftCalendar,
@@ -207,7 +208,7 @@ export class WeekCalendar {
     const shift = shiftAt(this.now);
     const reserved = this.shifts && this.protectedCrew();
     return this.support
-      .workersForShift(this.workers, this.now)
+      .workersForShift(this.rosterAt(this.now), this.now)
       .filter(
         (p) =>
           p.shift === shift &&
@@ -302,9 +303,9 @@ export class WeekCalendar {
         at = this.weekendEnd(at);
         continue;
       }
-      if (
-        !available(this.support.workersForShift(this.workers, at), shiftAt(at))
-      ) {
+      // Future absences are unknown at the time of this forecast.
+      const team = at < shiftEnd(this.now) ? this.rosterAt(at) : this.workers;
+      if (!available(this.support.workersForShift(team, at), shiftAt(at))) {
         at = shiftEnd(at);
         continue;
       }
@@ -327,6 +328,10 @@ export class WeekCalendar {
   private previous = new Map<string, LastRun & { count: number }>();
   private rolls: Map<string, number>;
   private workers: Site["people"];
+  private attendance: ReturnType<typeof shiftAttendance>;
+  rosterAt(at: number) {
+    return this.attendance?.(at) ?? this.workers;
+  }
   private logistics?: WeekLogistics;
   private available = new Map<string, number>();
   private services: QueuedService[] = [];
@@ -343,7 +348,7 @@ export class WeekCalendar {
     paused: Map<string, "staff" | "closed" | "outage">;
   };
   constructor(
-    site: Site,
+    private site: Site,
     readonly options: WeekOptions,
     readonly result: WeekResult,
     private campaign: number,
@@ -365,9 +370,15 @@ export class WeekCalendar {
         this.workers.push({ id, name, skills, shift });
       }
     }
+    this.attendance = shiftAttendance(site, this.workers);
     const policy = effectiveShiftPolicy(site, options);
     if (policy) {
-      this.shifts = new ShiftCalendar(policy, this.workers, this.end);
+      this.shifts = new ShiftCalendar(
+        policy,
+        this.workers,
+        this.end,
+        this.attendance,
+      );
       this.result.shifts = this.shifts.report;
     }
     this.maintenance = new MaintenanceRuntime(site, this);
@@ -722,11 +733,27 @@ export class WeekCalendar {
         this.now,
         { itemId: task.itemId },
       );
+      // Draw once on dispatch. A handover resumes the remaining work with
+      // the same speed and planned defect cuts.
+      const operation = task.itemId ?? lot.id;
+      const recipe = runningRecipe(this.site, id, task.recipe, operation);
+      const running = recipe === task.recipe ? task : { ...task, recipe };
+      const stops =
+        machine.kind === "slitter"
+          ? eventDraw(this.site, "slitterStops", operation)
+          : undefined;
+      const options =
+        stops === undefined
+          ? this.options
+          : {
+              ...this.options,
+              slitterStops: Math.min(30, Math.round(stops)),
+            };
       this.active.set(id, {
-        ...task,
+        ...running,
         work: this.shifts
-          ? staffedSegments(task, this.options, this.shifts.policy)
-          : workSegments(task, this.options),
+          ? staffedSegments(running, options, this.shifts.policy)
+          : workSegments(running, options),
         setup: 0,
         started: false,
         processing: false,
@@ -739,7 +766,7 @@ export class WeekCalendar {
     const assigned = new Map<string, Site["people"]>();
     const sampling = new Map<Sampling, string[]>();
     const workers = this.support
-      .workersForShift(this.workers, this.now)
+      .workersForShift(this.rosterAt(this.now), this.now)
       .filter((p) => p.shift === shift && !this.processes?.occupied.has(p.id));
     const taken = new Set<string>();
     const weekend = !this.options.production24 && this.weekend(this.now);
@@ -779,7 +806,8 @@ export class WeekCalendar {
       }
       const setup = t.started
         ? t.setup
-        : changeTime(t, this.previous.get(id), this.now, this.rolls).setup;
+        : changeTime(t, this.previous.get(id), this.now, this.rolls, this.site)
+            .setup;
       const phase = t.work[0];
       if (!setup && phase.attendance === "automatic") {
         t.crew = undefined;
@@ -829,7 +857,10 @@ export class WeekCalendar {
       ...(this.processes?.occupied.keys() ?? []),
     ]);
     if (this.lastStaff?.key === key) return this.lastStaff;
-    const roster = this.support.workersForShift(this.workers, this.now);
+    const roster = this.support.workersForShift(
+      this.rosterAt(this.now),
+      this.now,
+    );
     const workers = this.processes?.occupied.size
       ? roster.filter((p) => !this.processes!.occupied.has(p.id))
       : roster;
@@ -903,7 +934,7 @@ export class WeekCalendar {
       if (!t.started) {
         t.started = true;
         const prior = this.previous.get(id);
-        const change = changeTime(t, prior, this.now, this.rolls);
+        const change = changeTime(t, prior, this.now, this.rolls, this.site);
         if (this.result.remainders)
           this.result.paperChanges =
             (this.result.paperChanges ?? 0) + change.paperChanges;

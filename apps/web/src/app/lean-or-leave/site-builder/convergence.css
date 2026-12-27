@@ -1,0 +1,300 @@
+.mc-panel .cv-setup,
+.cv-panel,
+.cv-extend,
+.cv-scatter {
+  margin-block: 14px;
+  padding: clamp(12px, 2cqi, 22px);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cv-panel {
+  container: cv / inline-size;
+}
+.cv-fields,
+.cv-panel header,
+.cv-panel header > *,
+.cv-chart figcaption,
+.cv-index,
+.cv-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cv-fields {
+  align-items: flex-end;
+  gap: 12px;
+  margin: 12px 0;
+}
+.mc-panel .cv-fields label {
+  display: grid;
+  min-width: 0;
+  align-content: end;
+  flex: 1 1 152px;
+  font-size: 13px;
+  gap: 4px;
+  font-weight: 600;
+}
+.mc-panel .cv-setup .cv-fields label:first-child,
+.mc-panel .cv-panel .cv-fields label:last-child {
+  flex-grow: 1.55;
+}
+.mc-panel .cv-fields :is(input, select) {
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  min-height: 40px;
+  padding: 6px 10px;
+  font-weight: 500;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--paper);
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.cv-panel header,
+.cv-index,
+.cv-scale {
+  justify-content: space-between;
+}
+.cv-panel header strong {
+  font-size: clamp(16px, 2cqi, 20px);
+  letter-spacing: -0.02em;
+}
+.cv-panel header span {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--action);
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+.cv-panel header span[data-ready="true"] {
+  color: var(--positive-signal);
+  background: color-mix(in srgb, var(--positive-signal) 9%, var(--paper));
+}
+.cv-note {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.mc-panel :is(.cv-panel, .cv-setup, .cv-extend, .cv-scatter, .mc-running) small,
+.mc-panel :is(.cv-panel, .cv-setup, .cv-scatter) p,
+.mc-panel .cv-finish {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.mc-panel .cv-note small,
+.mc-running small {
+  display: block;
+  width: 100%;
+}
+.cv-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 0 16px;
+}
+.cv-overview > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  align-content: start;
+}
+.cv-overview b {
+  font-size: clamp(17px, 2.4cqi, 24px);
+  letter-spacing: -0.025em;
+  line-height: 1.24;
+}
+.cv-overview > div:first-child b {
+  color: var(--positive-signal);
+}
+.cv-chart {
+  margin: 0;
+  padding: 12px 0 6px;
+}
+.cv-chart-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  padding-right: 6px;
+}
+.cv-scale,
+.cv-index,
+.cv-chart figcaption {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  gap: 4px;
+}
+.cv-scale {
+  flex-flow: column nowrap;
+  align-items: end;
+  max-width: 80px;
+  text-align: right;
+}
+.cv-index {
+  grid-column: 2;
+  display: flex;
+}
+.cv-chart figcaption {
+  margin-block: 10px;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.cv-chart figcaption span {
+  margin-left: auto;
+  color: var(--action);
+  font-weight: 600;
+}
+.cv-graph {
+  height: clamp(150px, 22cqi, 244px);
+  position: relative;
+  min-width: 0;
+}
+.cv-graph svg,
+.cv-graph input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+.cv-graph input {
+  opacity: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.cv-graph:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 3px;
+}
+.cv-graph svg :is(line, polyline) {
+  vector-effect: non-scaling-stroke;
+  stroke: var(--line);
+  stroke-width: 1;
+  fill: none;
+}
+.cv-graph svg polyline {
+  stroke: var(--positive-signal);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.cv-graph svg polygon {
+  fill: var(--positive-signal);
+  opacity: 0.14;
+}
+.cv-graph svg .cv-required {
+  stroke: var(--action);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+}
+.cv-graph svg .cv-guide {
+  stroke: var(--positive-signal);
+  stroke-dasharray: 3 3;
+}
+.cv-graph i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--paper);
+  background: var(--positive-signal);
+  border-radius: 50%;
+}
+.cv-scatter .cv-graph {
+  height: clamp(178px, 32cqi, 340px);
+}
+.cv-scatter path {
+  stroke: var(--positive-signal);
+}
+.cv-scatter path:hover {
+  stroke: var(--action);
+}
+.cv-blank {
+  background: var(--canvas);
+  padding: 36px 12px;
+  text-align: center;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.cv-panel details {
+  border-top: 1px solid var(--line);
+}
+.cv-panel summary,
+.cv-scatter summary {
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--action);
+  cursor: pointer;
+}
+.cv-comparison button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+  text-align: left;
+  min-height: 44px;
+  padding: 10px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.cv-comparison button[aria-pressed="true"] {
+  background: var(--soft);
+  border-radius: 8px;
+}
+.cv-extend {
+  background: var(--canvas);
+}
+.mc-panel .cv-extend .cv-fields .mc-primary {
+  min-height: 40px;
+}
+@container comparison (max-width:590px) {
+  .mc-panel .cv-fields :is(input, select) {
+    font-size: 16px;
+  }
+  .cv-fields label,
+  .mc-panel .cv-fields label {
+    flex: 1 1 135px;
+  }
+  .cv-overview {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cv-overview > div:last-child {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .cv-panel .cv-overview b {
+    font-size: 16px;
+  }
+  .cv-comparison button {
+    grid-template-columns: 1fr;
+  }
+  .cv-chart figcaption span {
+    margin-left: 0;
+  }
+  .cv-index span:nth-child(2) {
+    font-size: 11px;
+    text-align: center;
+    flex: 1;
+  }
+  .cv-panel .cv-chart-grid {
+    gap: 6px 8px;
+  }
+  .cv-panel .cv-scale {
+    font-size: 11px;
+    max-width: 54px;
+  }
+  .cv-scatter .cv-graph {
+    height: 160px;
+  }
+}

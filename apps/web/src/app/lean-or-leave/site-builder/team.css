@@ -31,6 +31,14 @@
 .sbt-row {
   justify-content: space-between;
 }
+.sbt-absence {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.sbt-absence p {
+  color: var(--muted);
+  margin: 2px 0 0;
+}
 .sbt-team button:not(:where(.sbt-table *)) {
   justify-content: center;
   min-height: 40px;

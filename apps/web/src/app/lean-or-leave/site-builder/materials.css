@@ -222,6 +222,16 @@
 .sbm-times {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.sbm-time {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+.sbm-time label {
+  min-width: 0;
+  flex: 1;
+}
 .sbm-fields p,
 .sbm-fields ul {
   margin: 6px 0 0;
@@ -273,6 +283,12 @@
   }
   .sbm-times {
     gap: 5px;
+  }
+  .sbm-inspection .sbm-times {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sbm-inspection .sbm-times > label {
+    grid-column: 1/-1;
   }
   .sbm-fields label {
     font-size: 12px;

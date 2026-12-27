@@ -35,6 +35,7 @@ import {
   recipeUseKey,
 } from "./recipe-groups";
 import { RecipeWorkspace } from "./recipe-workspace";
+import type { Variable } from "./distribution-catalog";
 import { icons } from "./symbols";
 import "./inspector.css";
 import "./machines.css";
@@ -48,6 +49,7 @@ type Props = {
   onLocate: (id: string) => void;
   machineId?: string;
   initialRecipe?: string;
+  initialCell?: Variable["cell"];
   onBackToProcess?: () => void;
   onSelect: (id: string) => void;
 };
@@ -350,6 +352,7 @@ function MachineDetails({
   onLocate,
   onBackToProcess,
   initialRecipe,
+  initialCell,
   matrix,
   showMatrix,
 }: Props & {
@@ -550,7 +553,12 @@ function MachineDetails({
           id={id + "changeovers-panel"}
           aria-labelledby={id + "changeovers"}
         >
-          <ChangeoverEditor site={site} asset={machine} onChange={edit} />
+          <ChangeoverEditor
+            initialCell={initialCell}
+            site={site}
+            asset={machine}
+            onChange={edit}
+          />
         </div>
       </section>
     </div>
@@ -563,7 +571,7 @@ export function MachinesEditor(props: Props) {
   const id = props.machineId ?? machines.find((m) => m.changeovers?.length)?.id;
   const [query, filter] = useState("");
   const [creating, create] = useState(false);
-  const [matrix, showMatrix] = useState(false);
+  const [matrix, showMatrix] = useState(!!props.initialCell);
   const machine = machines.find((m) => m.id === id) ?? machines[0];
   const matches = machines.filter((m) =>
     (names[m.kind] + " " + m.name)

@@ -1,6 +1,7 @@
 import type { Site } from "./model";
 import {
   WEEK,
+  weeklyOrderId,
   MAX_BATCHES,
   isSale,
   type WeekPlan,
@@ -187,7 +188,11 @@ export function customerSeries({
 
 // Only unplanned future commitments may be released earlier. Never move a
 // planner-entered release, change a due date or exceed the weekly lot limit.
-export function releaseBacklog(site: Site, demand: WeekPlan[]): WeekPlan[] {
+export function releaseBacklog(
+  site: Site,
+  demand: WeekPlan[],
+  moved?: Map<string, string>,
+): WeekPlan[] {
   const rules = demand[0]?.rules;
   if (!rules || demand.length <= 1) return demand;
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
@@ -205,6 +210,12 @@ export function releaseBacklog(site: Site, demand: WeekPlan[]): WeekPlan[] {
           ids[earlier].has(order.id)
         )
           continue;
+        // A decision may change the release week of the same physical order.
+        // Retain its original occurrence for paired Monte Carlo event draws.
+        moved?.set(
+          weeklyOrderId(earlier, order.id),
+          weeklyOrderId(week, order.id),
+        );
         series[earlier].orders.push({
           ...order,
           due: order.due + (week - earlier) * WEEK,

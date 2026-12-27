@@ -1,4 +1,6 @@
 import { isMachine, type Site } from "./model";
+import { eventDraw } from "./event-draws";
+import { partKey } from "./distribution-keys";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot } from "./week-model";
 
@@ -36,7 +38,11 @@ export type MaintenanceReport = {
   completed: number;
 };
 
-type Meter = { counter: MaintenanceCounter; order?: MaintenanceOrder };
+type Meter = {
+  counter: MaintenanceCounter;
+  order?: MaintenanceOrder;
+  cycle: number;
+};
 type Slot = { start: number; end: number };
 
 // Service starts at the end of the operation that reaches the threshold.
@@ -49,7 +55,7 @@ export class MaintenanceRuntime {
   private report: MaintenanceReport;
 
   constructor(
-    site: Site,
+    private site: Site,
     private cal: WeekCalendar,
   ) {
     this.report = {
@@ -79,11 +85,25 @@ export class MaintenanceRuntime {
           workedMinutes: 0,
           endMinutes: startMinutes,
         };
-        meters.push({ counter });
+        const meter = { counter, cycle: 0 };
+        this.interval(meter);
+        meters.push(meter);
         this.report.counters.push(counter);
       });
       if (meters.length) this.meters.set(asset.id, meters);
     }
+  }
+
+  private interval({ counter, cycle }: Meter) {
+    const key = partKey(
+      counter.assetId,
+      counter.partIndex,
+      "hours",
+      counter.component,
+    );
+    const hours = eventDraw(this.site, key, String(cycle));
+    if (hours !== undefined)
+      counter.intervalMinutes = Math.max(1, Math.ceil(hours * 60 - 1e-8));
   }
 
   start() {
@@ -102,11 +122,19 @@ export class MaintenanceRuntime {
   private open(meter: Meter, due: number, lotId?: string) {
     const { assetId, component, partIndex, duration, endMinutes } =
       meter.counter;
+    const time = eventDraw(
+      this.site,
+      partKey(assetId, partIndex, "duration", component),
+      String(meter.cycle),
+    );
     meter.order = {
       assetId,
       component,
       partIndex,
-      duration,
+      duration:
+        time === undefined
+          ? duration
+          : Math.max(1, Math.min(10080, Math.round(time))),
       lotId,
       due,
       operatingMinutes: endMinutes,
@@ -196,6 +224,8 @@ export class MaintenanceRuntime {
       this.report.completed++;
       meter.counter.endMinutes = 0;
       meter.order = undefined;
+      meter.cycle++;
+      this.interval(meter);
     });
   }
 

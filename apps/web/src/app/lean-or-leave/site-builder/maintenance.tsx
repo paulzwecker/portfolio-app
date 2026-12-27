@@ -1,6 +1,7 @@
 import { Plus, Trash2, Wrench } from "lucide-react";
 import { display, Field, Group } from "./fields";
 import type { Part } from "./model";
+import { SourceDistribution } from "./source-distribution";
 import "./inspector.css";
 import "./maintenance.css";
 
@@ -43,6 +44,19 @@ export function Maintenance({
                 unit="h"
                 save={(hours) => edit({ hours })}
               />
+              {schedulable && service && (
+                <SourceDistribution
+                  rate="Per service cycle"
+                  label={part.name + " · Maintenance interval"}
+                  field="hours"
+                  sourceField={"hours-" + index}
+                  domain="interval"
+                  unit="h"
+                  nominal={part.hours}
+                  settings={part.uncertainty}
+                  save={(uncertainty) => edit({ uncertainty })}
+                />
+              )}
               <button
                 type="button"
                 className="sbi-danger"
@@ -60,6 +74,7 @@ export function Maintenance({
                   aria-label={"Schedule maintenance for " + part.name}
                   onChange={(event) =>
                     edit({
+                      uncertainty: undefined,
                       maintenance: event.target.checked
                         ? { duration: 60, elapsed: 0 }
                         : undefined,
@@ -83,17 +98,28 @@ export function Maintenance({
                       edit({ maintenance: { ...service, elapsed } })
                     }
                   />
-                  <Field
-                    label="Service duration"
-                    value={service.duration}
-                    min={1}
-                    max={10080}
-                    integer
-                    unit="min"
-                    save={(duration) =>
-                      edit({ maintenance: { ...service, duration } })
-                    }
-                  />
+                  <div>
+                    <Field
+                      label="Service duration"
+                      value={service.duration}
+                      min={1}
+                      max={10080}
+                      integer
+                      unit="min"
+                      save={(duration) =>
+                        edit({ maintenance: { ...service, duration } })
+                      }
+                    />
+                    <SourceDistribution
+                      rate="Per service"
+                      label={part.name + " · Service duration"}
+                      field="duration"
+                      sourceField={"duration-" + index}
+                      nominal={service.duration}
+                      settings={part.uncertainty}
+                      save={(uncertainty) => edit({ uncertainty })}
+                    />
+                  </div>
                 </div>
                 <p className="sbma-service-due">
                   {part.hours === service.elapsed

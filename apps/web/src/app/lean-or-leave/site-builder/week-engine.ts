@@ -5,6 +5,7 @@ import {
   routeForOrder,
 } from "./commitment";
 import { scheduleRules } from "./planning-rules";
+import { runOrderId, sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
 import { plannedPurchases } from "./procurement-plan";
 import { recordRest } from "./material-balance";
@@ -160,6 +161,15 @@ export function simulateWeek(
   return simulatePeriod(site, [plan], options, trial, rollingPreparation);
 }
 
+export function oversizedPlans(plans: WeekPlan[]) {
+  // Validate workload before expanding physical batches and rolls.
+  return plans.some(
+    (p) =>
+      p.orders.some((o) => !Number.isInteger(o.batches) || o.batches < 1) ||
+      p.orders.reduce((n, o) => n + o.batches, 0) > MAX_BATCHES,
+  );
+}
+
 // Keep the same machines, resources, outtime clocks and open WIP across weeks.
 export function simulatePeriod(
   site: Site,
@@ -170,12 +180,7 @@ export function simulatePeriod(
 ): WeekResult {
   if (!plans.length || plans.length > 52)
     throw new RangeError("Select 1 to 52 weeks.");
-  // Validate workload before expanding physical batches and rolls.
-  const oversized = plans.some(
-    (p) =>
-      p.orders.some((o) => !Number.isInteger(o.batches) || o.batches < 1) ||
-      p.orders.reduce((n, o) => n + o.batches, 0) > MAX_BATCHES,
-  );
+  const oversized = oversizedPlans(plans);
   if (!oversized && plans[0].rules)
     plans = scheduleRules(site, plans, options).plans;
   const end = plans.length * WEEK;
@@ -187,7 +192,7 @@ export function simulatePeriod(
           orders: plans.flatMap((p, i) =>
             p.orders.map((o) => ({
               ...o,
-              id: "W" + (i + 1) + "-" + o.id,
+              id: runOrderId(site, i, o.id),
               release: o.release + i * WEEK,
               due: o.due + i * WEEK,
             })),
@@ -726,11 +731,23 @@ export function simulatePeriod(
           pending.length = 0;
         },
         item,
+        id,
       );
     }
-    function inspect(asset: Asset, step: Step, done: Call, item?: WeekItem) {
-      const sample =
-        timings?.samples.get(step.id) ?? activeProductionSample(site, step);
+    function inspect(
+      asset: Asset,
+      step: Step,
+      done: Call,
+      item?: WeekItem,
+      sampleId = item?.id ?? lot.id,
+    ) {
+      const { sample, delay } = sampleAt(
+        site,
+        b.product.id,
+        step,
+        timings?.samples.get(step.id) ?? activeProductionSample(site, step),
+        sampleId,
+      );
       const matchedLab = sample?.labId
         ? site.assets.find((a) => a.id === sample.labId && a.kind === "lab")
         : (b.lab ?? crewLab);
@@ -761,7 +778,9 @@ export function simulatePeriod(
             lot,
             asset.id,
             "sample",
-            "Sample to " + lab.name,
+            "Sample to " +
+              lab.name +
+              (delay ? " · Failed dispatch +" + delay + " min" : ""),
             t,
             t + minutes(sample.transport),
             { from: asset.id, to: lab.id, itemId: item?.id },

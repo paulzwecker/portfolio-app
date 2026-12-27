@@ -4,6 +4,7 @@ import {
   type TableColumn,
 } from "@/components/features/portfolio/portfolio-table";
 import { useEffect, useRef, useState } from "react";
+import type { Variable } from "./distribution-catalog";
 import {
   Check,
   CircleAlert,
@@ -31,6 +32,8 @@ import {
 import { cycleQualification, qualification, staffing } from "./staffing";
 import "./plant-table.css";
 import { ShiftSettings } from "./shift-settings";
+import { staffKey } from "./distribution-keys";
+import { SourceDistribution } from "./source-distribution";
 import type { BreakMode } from "./shift-policy";
 import "./team.css";
 
@@ -273,6 +276,7 @@ function Profile({
 }
 
 export function Team({
+  target,
   planCopy = false,
   planMode,
   coded = false,
@@ -281,6 +285,7 @@ export function Team({
   onChange,
 }: {
   planCopy?: boolean;
+  target?: Variable;
   planMode?: BreakMode;
   coded?: boolean;
   machineId?: string;
@@ -288,6 +293,11 @@ export function Team({
   onChange: (site: Site) => void;
 }) {
   const [shift, setShift] = useState<Shift>("Früh");
+  const [lastTarget, rememberTarget] = useState<Variable>();
+  if (target?.shift && target !== lastTarget) {
+    rememberTarget(target);
+    setShift(target.shift);
+  }
   const [profile, setProfile] = useState<Person | null>(null);
   const [first, prioritize] = useState(machineId ? "station." + machineId : "");
   const table = useRef<HTMLDivElement>(null);
@@ -411,6 +421,23 @@ export function Team({
             </button>
           );
         })}
+      </div>
+      <div className="sbt-row sbt-absence">
+        <div>
+          <strong>{shiftName[shift]} shift absence</strong>
+          <p>Use individual absence chances or historical rates per shift.</p>
+        </div>
+        <SourceDistribution
+          rate="Per person and shift"
+          label={shiftName[shift] + " shift absence"}
+          field={staffKey(shift)}
+          nominal={0}
+          unit="%"
+          domain="absence"
+          compact={false}
+          settings={site.uncertainty}
+          save={(uncertainty) => onChange({ ...site, uncertainty })}
+        />
       </div>
       <div className="sbt-check" role="status">
         {filled < required ? (

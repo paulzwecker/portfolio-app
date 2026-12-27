@@ -54,10 +54,12 @@ export type ProcessBlock = {
   // Completing this block prevents the weekly check from releasing the lot.
   hold?: true;
   outcomes?: ResultOption[];
+  outcomeSource?: import("./distribution").Evidence;
   measurement?: Measurement;
   compare?: Comparison;
   inputRequired?: boolean;
   maxMinutes?: number;
+  durationDistribution?: import("./distribution").Distribution;
   owner?: FlowOwner;
   id: string;
   name: string;

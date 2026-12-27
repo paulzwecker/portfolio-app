@@ -1,4 +1,6 @@
 import { bookingSteps } from "./week-bookings";
+import { eventDraw, runOrderId } from "./event-draws";
+import { maxReceiptDelayHours } from "./flow-settings";
 import { scheduleRules } from "./planning-rules";
 import { routeForOrder } from "./commitment";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
@@ -104,8 +106,7 @@ export function plannedPurchases(
       );
       for (let batch = 1; batch <= order.batches; batch++) {
         const lot =
-          (plans.length > 1 ? "W" + (index + 1) + "-" : "") +
-          order.id +
+          (plans.length > 1 ? runOrderId(site, index, order.id) : order.id) +
           "-" +
           batch;
         let tapeAt = order.release;
@@ -148,22 +149,38 @@ export function plannedPurchases(
     }
   }
   const lines = netRequirements(site, [...needs.values()]);
-  // A fixed delay changes actual availability, never the stated need date.
+  // An inbound delay changes actual availability, never the stated need date.
   // Reserve stock once in chronological need order. Container remainders
   // become usable only after the parent delivery has arrived.
   const available = new Map<string, { at: number; material: string }>();
   const byInput = new Map<string, Map<string, number>>();
   const lastReceipt = new Map<string, number>();
-  const delay = (options?.receiptDelayHours ?? 0) * 60;
   for (const row of lines) {
     const id = row.material.id;
+    const { uses } = needs.get(key(row.need, id))!;
+    // The same material and consuming operations share a physical delivery.
+    // A changed buffer may move its date without changing its random draw.
+    const hours = row.containers
+      ? eventDraw(
+          site,
+          "receiptDelayHours",
+          JSON.stringify([id, uses.map((u) => u.operation).sort()]),
+        )
+      : undefined;
+    const delay =
+      hours === undefined
+        ? (options?.receiptDelayHours ?? 0) * 60
+        : Math.round(Math.min(maxReceiptDelayHours, hours) * 60);
+    const arrival = row.arrival + delay;
     let stock = row.stock;
-    for (const { operation, amount } of needs.get(key(row.need, id))!.uses) {
+    for (const { operation, amount } of uses) {
+      const needsRemainder = stock > 1e-8;
       stock -= amount;
-      const at =
-        stock < -1e-8 && row.containers
-          ? row.arrival + delay
-          : lastReceipt.get(id);
+      let at = lastReceipt.get(id);
+      // Draws can swap arrival order. Mixed stock needs both deliveries.
+      if (stock < -1e-8 && row.containers)
+        at =
+          needsRemainder && at !== undefined ? Math.max(at, arrival) : arrival;
       if (at === undefined) continue;
       const inputs = byInput.get(operation) ?? new Map<string, number>();
       inputs.set(id, at);
@@ -171,7 +188,7 @@ export function plannedPurchases(
       if (at > (available.get(operation)?.at ?? -Infinity))
         available.set(operation, { at, material: row.material.name });
     }
-    if (row.containers) lastReceipt.set(id, row.arrival + delay);
+    if (row.containers) lastReceipt.set(id, arrival);
   }
   return { lines, issues: [...issues], orders, available, byInput };
 }

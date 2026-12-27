@@ -43,6 +43,7 @@ export function shiftPresets(site: Site, active?: WeekOptions) {
 }
 
 const labels: Record<keyof WeekOptions, string> = {
+  uncertainty: "Plan distributions",
   breakMode: "Break strategy",
   travelTimes: "Travel time (min)",
   followMachine: "Follow machine availability",
@@ -158,6 +159,7 @@ function collect(rows: InputChange[], name: string, a: unknown, b: unknown) {
     const left = a as Record<string, unknown>,
       right = b as Record<string, unknown>;
     for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+      if (key === "uncertainty") continue;
       const field = key.replace(/([a-z])([A-Z])/g, "$1 $2");
       collect(rows, name + " · " + field, left[key], right[key]);
     }
@@ -213,9 +215,12 @@ function byLeg(options: WeekOptions) {
 export function equivalentOptions(a: WeekOptions, b: WeekOptions) {
   if (
     (Object.keys({ ...a, ...b }) as (keyof WeekOptions)[]).some(
-      (key) => key !== "travelTimes" && a[key] !== b[key],
+      (key) =>
+        key !== "travelTimes" && key !== "uncertainty" && a[key] !== b[key],
     )
   )
+    return false;
+  if (JSON.stringify(a.uncertainty) !== JSON.stringify(b.uncertainty))
     return false;
   if (a.travelTimes === b.travelTimes) return true;
   const before = byLeg(a),
@@ -319,7 +324,8 @@ export function comparisonChanges(input: HorizonInput) {
   compareTravel(rows, a, b);
   compareShifts(rows, a, b);
   for (const key of Object.keys(labels) as (keyof WeekOptions)[]) {
-    if (key === "travelTimes" || key === "breakMode") continue;
+    if (key === "uncertainty" || key === "travelTimes" || key === "breakMode")
+      continue;
     // Switching to 24/7 removes the shutdown, but keeps the saved pickup
     // policy. Count the shift change once, never a fictitious policy edit.
     if (key === "protectColdPickup" && !!a.options[key] === !!b.options[key])

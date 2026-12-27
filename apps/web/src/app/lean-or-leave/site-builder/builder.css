@@ -41,7 +41,8 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.sb :where(button, select, summary, input, a, [tabindex]):focus-visible {
+.sb :where(button, select, summary, input, a, [tabindex]):focus-visible,
+.sb button[data-source-field]:focus {
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }

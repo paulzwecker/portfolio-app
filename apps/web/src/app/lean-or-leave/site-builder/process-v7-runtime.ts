@@ -96,6 +96,7 @@ export function createScheduledProcess(
   graph: ProcessGraph,
   options: ProcessOptions,
   pool?: ReturnType<typeof processResources>,
+  drawMinutes?: (block: ProcessBlock, attempt: number) => number | undefined,
 ) {
   const issues = validateProcess(site, graph);
   const steps: ProcessStep[] = [];
@@ -182,7 +183,13 @@ export function createScheduledProcess(
     };
     // A shared station tracks concurrent reservations by object identity,
     // even for two lots running the same fixed-duration block.
-    const visit = sampledDuration(block, seed, attempt);
+    // Exclude synthetic handover tasks, whose names are local to the run.
+    const minutes =
+      index < graph.blocks.length ? drawMinutes?.(block, attempt) : undefined;
+    const visit =
+      minutes === undefined
+        ? sampledDuration(block, seed, attempt)
+        : { ...block, minutes };
     const t: Task = {
       block: pool ? { ...visit } : visit,
       step,

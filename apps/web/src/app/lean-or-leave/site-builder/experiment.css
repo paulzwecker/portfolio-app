@@ -1,0 +1,180 @@
+.ex-files {
+  margin-block: 0 16px;
+}
+.ex-files small,
+.ex-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.ex-files small {
+  margin-top: 7px;
+}
+.mc-setup .mc-intro,
+.ex-head,
+.ex-effective,
+.ex-name,
+.ex-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mc-setup .mc-intro,
+.ex-head {
+  flex-wrap: wrap;
+}
+.mc-setup .mc-intro strong,
+.ex-head strong {
+  margin-right: auto;
+}
+.mc-setup .mc-intro span,
+.ex-head span,
+.ex-limit {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ex-names,
+.ex-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  margin-block: 16px;
+}
+.ex-decisions {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.ex-decisions .mc-main {
+  align-items: end;
+  margin-top: 9px;
+}
+.ex-limit {
+  align-self: center;
+  margin-top: 20px;
+}
+.ex-vars {
+  margin-block: 20px 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: clamp(10px, 1.8cqi, 18px);
+}
+.mc-panel .ex-vars p {
+  margin-block: 8px;
+  line-height: 1.55;
+}
+.ex-filters {
+  grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1.2fr)) minmax(
+      0,
+      1fr
+    );
+  margin-bottom: 6px;
+}
+.ex-bulk {
+  padding-block: 5px;
+}
+.ex-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 189px;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.ex-name input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+  flex-shrink: 0;
+  margin: 0;
+}
+.ex-name b,
+.ex-effective b {
+  display: block;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.ex-name > div,
+.ex-effective > div,
+.ex-files b,
+.mc-screen button,
+.mc-buttons b {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.mc-panel .ex-name .mc-link {
+  display: inline;
+  text-align: left;
+  min-height: 26px;
+  line-height: 1.35;
+  font-size: 12px;
+  padding: 3px 0;
+}
+.ex-name .mc-link svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+.ex-effective svg,
+.ex-mode button {
+  flex-shrink: 0;
+}
+.ex-row[data-mode="override"] .ex-mode select {
+  background: var(--soft);
+  border-color: var(--action);
+  color: var(--action);
+}
+.ex-mode select {
+  flex: 1;
+}
+.ex-row .ex-mode .ft-dist-trigger {
+  min-height: 40px;
+}
+@container comparison (max-width:780px) {
+  .ex-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 12px;
+  }
+  .ex-mode {
+    grid-column: 1/-1;
+  }
+  .ex-mode select {
+    max-width: 260px;
+  }
+  .ex-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container comparison (max-width:560px) {
+  .ex-row,
+  .ex-names,
+  .ex-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ex-head {
+    align-items: start;
+    gap: 5px;
+    flex-direction: column;
+  }
+  .ex-head .mc-light,
+  .ex-mode select {
+    width: 100%;
+    max-width: none;
+    justify-content: center;
+  }
+  .ex-name input {
+    width: 22px;
+    height: 22px;
+  }
+  .ex-row {
+    padding-block: 16px;
+  }
+  .ex-effective {
+    margin-bottom: 4px;
+  }
+  .ex-limit {
+    margin-top: 0;
+  }
+}

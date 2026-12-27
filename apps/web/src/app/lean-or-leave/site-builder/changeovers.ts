@@ -1,4 +1,5 @@
 import type { Asset, Changeover, Recipe } from "./model";
+import { cellField, setDistribution } from "./distribution-keys";
 
 function validSystem(value: unknown): value is string {
   return (
@@ -157,7 +158,7 @@ export function writeCell(
   activity: Activity,
   direction: Direction,
   value: number | undefined,
-): Pick<Asset, "changeovers" | "changeEvents"> {
+): Pick<Asset, "changeovers" | "changeEvents" | "uncertainty"> {
   const paired = activity === "setup" || activity === "cleaning";
   const changes = asset.changeovers ?? [];
   const times = (asset.changeEvents?.times ?? []).filter(
@@ -191,7 +192,14 @@ export function writeCell(
     }
   } else if (value !== undefined)
     times.push({ ...ids, activity, minutes: value });
-  return { changeovers, changeEvents: { ...asset.changeEvents, times } };
+  const field = cellField(activity, from, to, people);
+  return {
+    changeovers,
+    changeEvents: { ...asset.changeEvents, times },
+    ...(value === undefined && asset.uncertainty?.[field]
+      ? { uncertainty: setDistribution(asset.uncertainty, field) }
+      : {}),
+  };
 }
 
 export function fibreId(recipe: Pick<Recipe, "inputs">) {

@@ -1,5 +1,7 @@
 import { flowOwners, isMachine, type Site } from "./model";
 import { retryPaths } from "./process-results";
+import { validDistribution, validEvidence } from "./distribution";
+import { canDistributeDuration } from "./process-duration";
 import { resolveMaterial, resultSource, outputs } from "./process-ports";
 import { acceptsMaterial } from "./places";
 import type {
@@ -114,6 +116,8 @@ function block(x: Record<string, unknown>) {
     (x.hold === undefined || x.hold === true) &&
     (x.maxMinutes === undefined || int(x.maxMinutes)) &&
     (x.inputRequired === undefined || typeof x.inputRequired === "boolean") &&
+    (x.outcomeSource === undefined ||
+      (x.outcomes !== undefined && validEvidence(x.outcomeSource))) &&
     (x.outcomes === undefined ||
       identified(
         x.outcomes,
@@ -201,7 +205,11 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
   }
   return graph.blocks.every(
     (b) =>
-      !parents.has(b.id) && (b.groupId === undefined || parents.has(b.groupId)),
+      !parents.has(b.id) &&
+      (b.groupId === undefined || parents.has(b.groupId)) &&
+      (b.durationDistribution === undefined ||
+        (canDistributeDuration(b) &&
+          validDistribution(b.durationDistribution, "time"))),
   );
 }
 

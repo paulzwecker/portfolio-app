@@ -1,4 +1,8 @@
 import { ActivityResults, DecisionFields } from "./process-result-fields";
+import { DistributionEditor } from "./distribution-editor";
+import { processKey, outcomeKey } from "./distribution-keys";
+import { outcomeDistribution } from "./distribution";
+import { canDistributeDuration } from "./process-duration";
 import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
 import { flowOwners, isMachine, uid, type Site } from "./model";
@@ -193,6 +197,7 @@ function Condition({
 type Properties = {
   site: Site;
   model: ProcessGraph;
+  modelId?: string;
   block: ProcessBlock;
   change: (patch: Partial<ProcessBlock>) => void;
   onLocate?: (id: string) => void;
@@ -201,6 +206,7 @@ type Properties = {
 export function BlockFields({
   site,
   model,
+  modelId,
   block: b,
   change,
   onLocate,
@@ -221,6 +227,30 @@ export function BlockFields({
   const machine = machines.find((a) => a.id === b.assetId);
   return (
     <>
+      {b.outcomes && (
+        <DistributionEditor
+          label={b.name + " · Outcomes"}
+          domain="outcome"
+          rate="Per attempt"
+          nominal={0}
+          unit="%"
+          categories={b.outcomes.map((o) => o.name)}
+          value={outcomeDistribution(b)}
+          sourceField={
+            modelId ? outcomeKey(modelId, b.id, b.outcomes) : undefined
+          }
+          onChange={(d) => {
+            if (!d) return;
+            change({
+              outcomes: b.outcomes!.map((o, i) => ({
+                ...o,
+                probability: d.params[i],
+              })),
+              outcomeSource: { origin: d.origin, note: d.note },
+            });
+          }}
+        />
+      )}
       {kind === "decision" && (
         <DecisionFields
           model={model}
@@ -380,6 +410,7 @@ export function BlockFields({
                 Duration model
                 <select
                   value={b.maxMinutes === undefined ? "fixed" : "range"}
+                  disabled={!!b.durationDistribution}
                   onChange={(e) =>
                     change({
                       maxMinutes:
@@ -389,17 +420,52 @@ export function BlockFields({
                     })
                   }
                 >
-                  <option value="fixed">Fixed</option>
+                  <option value="fixed">
+                    {b.durationDistribution
+                      ? "Nominal outside Monte Carlo"
+                      : "Fixed"}
+                  </option>
                   <option value="range">Uniform range</option>
                 </select>
               </label>
               {b.maxMinutes !== undefined && (
-                <NumberField
-                  label="Maximum duration (min)"
-                  value={b.maxMinutes}
-                  min={b.minutes ?? 0}
-                  save={(maxMinutes) => change({ maxMinutes })}
-                />
+                <>
+                  <NumberField
+                    label="Maximum duration (min)"
+                    value={b.maxMinutes}
+                    min={b.minutes ?? 0}
+                    save={(maxMinutes) => change({ maxMinutes })}
+                  />
+                  <p>
+                    Choose Fixed and a positive duration to set a Monte Carlo
+                    distribution.
+                  </p>
+                </>
+              )}
+              {canDistributeDuration(b) && (
+                <>
+                  <DistributionEditor
+                    label={b.name + " · Duration"}
+                    rate="Per block visit"
+                    domain="time"
+                    nominal={b.minutes}
+                    unit="min"
+                    value={b.durationDistribution}
+                    sourceField={
+                      modelId ? processKey(modelId, b.id) : undefined
+                    }
+                    onChange={(durationDistribution) =>
+                      change({ durationDistribution })
+                    }
+                  />
+                  {b.durationDistribution && (
+                    <p>
+                      Monte Carlo draws a new duration on every visit when this
+                      workflow is linked to an order. Remove the distribution to
+                      use a uniform range.
+                    </p>
+                  )}
+                </>
               )}
             </>
           )}
