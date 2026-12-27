@@ -1230,6 +1230,7 @@ function Editor({
           {opened.process && (
             <Activity mode={tab === 1 ? "visible" : "hidden"}>
               <Process
+                allowAI={!visitor || !!owner}
                 study={study}
                 onPlan={openLivePlan}
                 onMaterials={() => show(4)}

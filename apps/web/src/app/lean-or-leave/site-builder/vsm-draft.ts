@@ -94,6 +94,13 @@ type Row = Record<string, unknown>;
 type Review = {
   title: string;
   steps: { name: string; source: string; detail: string }[];
+  links: {
+    from: string;
+    to: string;
+    kind: string;
+    when?: string;
+    source: string;
+  }[];
   questions: string[];
   graph?: ProcessGraph;
 };
@@ -180,6 +187,9 @@ export function reviewVsm(input: string, site: Site): Review {
     }
     return matches[0].id;
   };
+  const rawLinks = list(raw.links, 220).map((v) =>
+    object(v, ["from", "to", "kind", "source", "when"]),
+  );
   for (const v of list(raw.steps, 100)) {
     const r = object(v);
     const id = text(r.id, 48),
@@ -306,21 +316,32 @@ export function reviewVsm(input: string, site: Site): Review {
         "gte",
         "gt",
       ] as const);
-      if (r.value === null) questions.push(name + " · Confirm the threshold.");
-      else if (
-        r.value !== undefined &&
+      // AI drafts omit nulls. A comparison with one input still needs
+      // its missing constant, while two reads compare their live values.
+      const missing =
+        r.value === null ||
+        (r.value === undefined &&
+          rawLinks.filter((l) => l.to === id).length === 1);
+      if (missing) questions.push(name + " · Confirm the threshold.");
+      if (
+        r.value != null &&
         (typeof r.value !== "number" || !Number.isFinite(r.value))
       )
         throw Error("Check the comparison threshold.");
       b.predicate = { operator, value: r.value ?? undefined };
-      details.push(operator + " " + (b.predicate.value ?? "second read"));
+      details.push(
+        operator +
+          " " +
+          (b.predicate.value ??
+            (missing ? "threshold missing" : "second read")),
+      );
     }
     steps.push({ name, source, detail: details.join(" · ") });
   }
+  const links: Review["links"] = [];
   const incoming = new Set<string>(),
     outgoing = new Set<string>();
-  for (const v of list(raw.links, 220)) {
-    const r = object(v, ["from", "to", "kind", "source", "when"]);
+  for (const r of rawLinks) {
     const from = text(r.from),
       to = text(r.to);
     const a = byId.get(from),
@@ -360,11 +381,7 @@ export function reviewVsm(input: string, site: Site): Review {
     graph.edges.push(edge);
     incoming.add(to);
     outgoing.add(from);
-    steps.push({
-      name: a.name + " → " + b.name,
-      source,
-      detail: kind + (edge.when ? " · " + edge.when : ""),
-    });
+    links.push({ from: a.name, to: b.name, source, kind, when: edge.when });
   }
   const roots = [...byId].filter(([id]) => !incoming.has(id));
   if (roots.length !== 1 || roots[0][1].kind !== "event")
@@ -392,5 +409,11 @@ export function reviewVsm(input: string, site: Site): Review {
         );
     }
   }
-  return { title, steps, questions, ...(!questions.length && { graph }) };
+  return {
+    title,
+    steps,
+    links,
+    questions,
+    ...(!questions.length && { graph }),
+  };
 }

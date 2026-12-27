@@ -173,6 +173,12 @@ describe("VSM review", () => {
     const review = () => reviewVsm(JSON.stringify(input), site);
     expect(review().questions.join(" ")).toMatch(/department/);
     input.steps.at(-2).owner = "Warehouse";
+    delete input.steps.at(-1).value;
+    expect(review().questions).toContain(
+      "Three available? · Confirm the threshold.",
+    );
+    expect(review().graph).toBeUndefined();
+    input.steps.at(-1).value = 3;
     const checked = review();
     expect(checked.questions).toEqual([]);
     const graph = checked.graph!;

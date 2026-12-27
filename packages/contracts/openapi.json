@@ -50148,7 +50148,8 @@
           "allocation",
           "execution",
           "execution_challenge",
-          "plant_photo"
+          "plant_photo",
+          "vsm_draft"
         ],
         "title": "Task",
         "type": "string"
@@ -53563,6 +53564,141 @@
           "items"
         ],
         "title": "VisitorTransactions",
+        "type": "object"
+      },
+      "VsmCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "equipment": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Equipment",
+            "type": "array"
+          },
+          "labs": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Labs",
+            "type": "array"
+          },
+          "locations": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Locations",
+            "type": "array"
+          },
+          "materials": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Materials",
+            "type": "array"
+          },
+          "processes": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Processes",
+            "type": "array"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
+          }
+        },
+        "required": [
+          "locations",
+          "labs",
+          "materials",
+          "equipment",
+          "processes"
+        ],
+        "title": "VsmCatalog",
+        "type": "object"
+      },
+      "VsmRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/VsmCatalog"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "maxLength": 2800000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "notes": {
+            "maxLength": 8000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          }
+        },
+        "required": [
+          "notes",
+          "context"
+        ],
+        "title": "VsmRequest",
+        "type": "object"
+      },
+      "VsmResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "additionalProperties": true,
+            "title": "Draft",
+            "type": "object"
+          }
+        },
+        "required": [
+          "draft"
+        ],
+        "title": "VsmResponse",
         "type": "object"
       },
       "WatchlistRankInputSnapshot": {
@@ -62133,6 +62269,47 @@
           }
         },
         "summary": "Read Lean Version",
+        "tags": [
+          "Lean or Leave"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/vsm/draft": {
+      "post": {
+        "operationId": "propose_process_v1_lean_or_leave_vsm_draft_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VsmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VsmResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Process",
         "tags": [
           "Lean or Leave"
         ]

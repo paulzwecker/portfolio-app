@@ -63,6 +63,7 @@ class Task(StrEnum):
     EXECUTION = "execution"
     EXECUTION_CHALLENGE = "execution_challenge"
     PLANT_PHOTO = "plant_photo"
+    VSM_DRAFT = "vsm_draft"
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,7 @@ MATRIX = {
     Task.EXECUTION: Policy("medium", "medium", 55, 6000),
     Task.EXECUTION_CHALLENGE: Policy("hard", "hard", 140, 16000),
     Task.PLANT_PHOTO: Policy("medium", "medium", 45, 2500),
+    Task.VSM_DRAFT: Policy("medium", "medium", 140, 12000),
 }
 
 MANUAL: dict[str, Tier] = {"quick": "light", "standard": "medium", "deep": "hard"}
@@ -258,7 +260,7 @@ class Call:
     def timeout(self, effort: Effort | None) -> int:
         """Reserve time for the selected tier and actual effort, independent of task size."""
         policy = MATRIX[self.task]
-        if effort is None or self.task == Task.PLANT_PHOTO:
+        if effort is None or self.task in (Task.PLANT_PHOTO, Task.VSM_DRAFT):
             return policy.timeout
         tier = MANUAL.get(self.profile, policy.model)
         if self.comparison or tier == "hard" or effort in ("high", "xhigh", "max"):
@@ -312,6 +314,15 @@ class PhotoContext:
     schema: type[BaseModel]
 
 
+@dataclass(frozen=True, repr=False)
+class VsmContext:
+    """A single map excerpt or text transcription. No tools or persistence."""
+
+    metadata: dict[str, object]
+    image: str | None
+    schema: type[BaseModel]
+
+
 def complete(settings: Settings, system: str, context: object, call: Call) -> str:
     """One bounded JSON request. Never retry a paid call or switch profiles on failure."""
     model, effort = call.resolve(settings)
@@ -332,18 +343,29 @@ def complete(settings: Settings, system: str, context: object, call: Call) -> st
                 user_content.append(
                     {"type": "image_url", "image_url": {"url": image, "detail": "high"}}
                 )
+    elif isinstance(context, VsmContext):
+        if call.task != Task.VSM_DRAFT or call.profile != "auto" or call.comparison:
+            raise ValueError("Invalid VSM review policy")
+        user_content = [{"type": "text", "text": json.dumps(context.metadata, ensure_ascii=False)}]
+        if context.image:
+            user_content.append(
+                {"type": "image_url", "image_url": {"url": context.image, "detail": "high"}}
+            )
+    else:
+        if call.task == Task.PLANT_PHOTO:
+            raise ValueError("Photo review requires a photo")
+        if call.task == Task.VSM_DRAFT:
+            raise ValueError("VSM review requires validated input")
+        user_content = json.dumps(context, default=str)
+    if isinstance(context, (PhotoContext, VsmContext)):
         response_format = {
             "type": "json_schema",
             "json_schema": {
-                "name": "plant_assessment",
+                "name": "vsm_draft" if isinstance(context, VsmContext) else "plant_assessment",
                 "strict": True,
                 "schema": context.schema.model_json_schema(),
             },
         }
-    else:
-        if call.task == Task.PLANT_PHOTO:
-            raise ValueError("Photo review requires a photo")
-        user_content = json.dumps(context, default=str)
     data = {
         "model": model,
         "store": False,

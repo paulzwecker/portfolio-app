@@ -684,6 +684,7 @@ function Routes({
 }
 
 type ProcessProps = {
+  allowAI?: boolean;
   study?: Scenario;
   onPlan: (area: PlanArea, orderId?: string) => void;
   onMaterials: () => void;
@@ -705,6 +706,7 @@ type Action =
   "Edit product" | "Remove product" | "New operation" | "Remove operation";
 
 export function Process({
+  allowAI,
   study,
   onPlan,
   onMaterials,
@@ -1061,6 +1063,7 @@ export function Process({
         {starter}
         {panel === "vsm" && (
           <VsmDialog
+            allowAI={allowAI}
             site={site}
             routes={routes}
             initialProduct={filter}
