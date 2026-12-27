@@ -1,3 +1,4 @@
+import { processJob } from "./week-process-runtime";
 import { lotFacts, receiptCounter } from "./receipt-rule";
 import type { ProcessFacts } from "./process-data";
 import type { Site } from "./model";
@@ -73,7 +74,7 @@ function dataSourceIssue(
 
 // One material policy applies plant-wide, including orders for other products.
 // Only its receipt group is scheduled on arrival. Picking belongs to the consumer.
-function sources(
+export function inventorySources(
   site: Site,
   models: ProcessSchedule,
   issues: string[],
@@ -309,26 +310,8 @@ function sources(
 
 export function linkIssue(site: Site, policy: InventoryPolicy) {
   const issues: string[] = [];
-  sources({ ...site, inventory: [policy] }, new Map(), issues);
+  inventorySources({ ...site, inventory: [policy] }, new Map(), issues);
   return issues[0];
-}
-
-function job(id: string, product: string): WeekLot {
-  return {
-    id,
-    orderId: id,
-    routeId: "",
-    product,
-    kg: 0,
-    packs: "",
-    units: [],
-    items: [],
-    area: 0,
-    plannedArea: 0,
-    usedKg: 0,
-    status: "open",
-    reason: "",
-  };
 }
 
 export function startInventory(
@@ -337,11 +320,12 @@ export function startInventory(
   purchases: Purchases,
   models: ProcessSchedule,
   orders: WeekOrder[] = [],
+  planner?: import("./planner-runtime").PlannerRuntime,
 ) {
   const orderBook = new Map(orders.map((o) => [o.id, o]));
   const { result } = calendar;
   result.issues.push(...purchases.inventoryIssues);
-  const profiles = sources(site, models, result.issues, purchases);
+  const profiles = inventorySources(site, models, result.issues, purchases);
   if (result.issues.length || !profiles.size) return;
   const processes = (calendar.processes = new WeekProcesses(
     site,
@@ -400,12 +384,14 @@ export function startInventory(
       materialId: lot.materialId,
       quantity: lot.quantity,
       status: inStore ? "released" : "due",
-      arrival: lot.arrival,
+      arrival: planner && !inStore ? lot.plannedAt : lot.arrival,
+      ...(planner &&
+        lot.source === "purchase" && { reason: "Awaiting production plan" }),
       remaining: lot.quantity,
       issued: 0,
       readyAt: inStore ? 0 : undefined,
       expires:
-        !approval && policy.shelfLifeHours
+        (!planner || inStore) && !approval && policy.shelfLifeHours
           ? lot.arrival + policy.shelfLifeHours * 60
           : undefined,
     };
@@ -421,6 +407,21 @@ export function startInventory(
       if (at < 0) earlier.push({ at, start });
       else calendar.at(at, start);
     };
+    const observed = (reason: string) =>
+      planner?.incident(
+        lot.uses.map((u) => u.operation),
+        name + " · " + reason,
+      );
+    if (planner && lot.source === "confirmed") {
+      // A missed promise is known at the due minute, not at plan creation.
+      calendar.at(
+        Math.max(0, lot.plannedAt),
+        () => {
+          if (row.status === "due") observed("Confirmed delivery overdue");
+        },
+        true,
+      );
+    }
     const notify = () => {
       for (const wake of [...stock.waiting]) wake();
       stock.waiting.clear();
@@ -449,7 +450,7 @@ export function startInventory(
       if (policy.shelfLifeHours)
         row.expires = calendar.now + policy.shelfLifeHours * 60;
       // Independent of any consuming batch, including one that never starts.
-      const inbound = job(lot.id, name);
+      const inbound = processJob(lot.id, name);
       const { facts, supplierId } = countReceipt(policy, lot);
       row.deliveryNumber = facts.deliveryNumber;
       row.supplierId = supplierId;
@@ -473,35 +474,61 @@ export function startInventory(
       );
       row.inspection = inbound.process;
     };
-    if (approval)
-      schedule(lot.plannedAt, () => {
-        const purchase = job(lot.id, name);
-        processes.start(
-          purchase,
-          approval,
-          n,
-          (run) => {
-            if (!run.released) {
-              row.status = "held";
-              row.reason = run.result.issues[0] ?? "Purchase not approved";
-              notify();
-              return;
-            }
-            approved = true;
-            receive();
+    const orderPurchase = () => {
+      if (planner && lot.source === "purchase") {
+        row.reason = undefined;
+        row.arrival = Math.max(calendar.now, lot.plannedAt);
+        calendar.at(
+          row.arrival,
+          () => {
+            if (row.status === "due") observed("Planned delivery outstanding");
           },
-          lot.id,
-          () => ({
-            ...base(requirement?.quantity),
-            supplierQualified: Number(!!policy.suppliers?.[0]?.qualified),
-          }),
+          true,
         );
-        row.approval = purchase.process;
+      }
+      if (approval)
+        schedule(
+          Math.max(planner ? calendar.now : -Infinity, lot.plannedAt),
+          () => {
+            const purchase = processJob(lot.id, name);
+            processes.start(
+              purchase,
+              approval,
+              n,
+              (run) => {
+                if (!run.released) {
+                  row.status = "held";
+                  row.reason = run.result.issues[0] ?? "Purchase not approved";
+                  notify();
+                  return;
+                }
+                approved = true;
+                receive();
+              },
+              lot.id,
+              () => ({
+                ...base(requirement?.quantity),
+                supplierQualified: Number(!!policy.suppliers?.[0]?.qualified),
+              }),
+            );
+            row.approval = purchase.process;
+          },
+        );
+      // New purchases wait for sign-off. Existing orders can arrive at any
+      // time, including before the planning shift. Preserve the same delay draw.
+      const inbound =
+        planner && lot.source === "purchase"
+          ? Math.max(calendar.now, lot.plannedAt) +
+            (lot.arrival - lot.plannedAt)
+          : lot.arrival;
+      schedule(inbound, () => {
+        arrived = true;
+        receive();
       });
-    schedule(lot.arrival, () => {
-      arrived = true;
-      receive();
-    });
+    };
+    if (planner && lot.source === "purchase")
+      planner.afterSignoff(orderPurchase);
+    else orderPurchase();
   }
   for (const lot of purchases.lots) {
     const source = profiles.get(lot.materialId);
@@ -601,7 +628,7 @@ export function startInventory(
       if (!left) return issue();
       lot.reason = "Picking materials · " + operation;
       for (const source of tasks) {
-        const work = job(lot.id, source.name);
+        const work = processJob(lot.id, source.name);
         const materialId = source.policy.materialId;
         const assigned = allocations.filter((a) => a.stock.source === source);
         const quantity = assigned.reduce((n, a) => n + a.use.amount, 0);

@@ -214,7 +214,37 @@ export type Person = {
   skills: string[];
   assignment?: string;
 };
+// A single plant policy governs all orders. Derived schedules and observed
+// disruptions belong to a run and must never become inputs on reload.
+export type ProductionPlanner = {
+  sequence: "due" | "priority";
+  minutes: number;
+  recovery: "fixed" | "review";
+  reviewMinutes: number;
+};
+
+export function validPlanner(
+  value: unknown,
+): value is ProductionPlanner | undefined {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const policy = value as Record<string, unknown>;
+  const duration = (v: unknown) =>
+    typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 1440;
+  return (
+    Object.keys(policy).length === 4 &&
+    ["sequence", "minutes", "recovery", "reviewMinutes"].every((key) =>
+      Object.hasOwn(policy, key),
+    ) &&
+    (policy.sequence === "due" || policy.sequence === "priority") &&
+    (policy.recovery === "fixed" || policy.recovery === "review") &&
+    duration(policy.minutes) &&
+    duration(policy.reviewMinutes)
+  );
+}
+
 export type Site = {
+  planner?: ProductionPlanner;
   departmentStaff?: import("./department-staff").DepartmentStaff;
   inventory?: import("./inventory-policy").InventoryPolicy[];
   uncertainty?: Uncertainty;

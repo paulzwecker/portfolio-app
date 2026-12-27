@@ -20,8 +20,9 @@ import {
   Users,
   Warehouse,
 } from "lucide-react";
-import { clock } from "./batch-engine";
+import { clock, duration } from "./batch-engine";
 import type { Product, Site } from "./model";
+import { PlannerSetup } from "./planner-setup";
 import {
   plantSchedule,
   plantScope,
@@ -48,6 +49,7 @@ type Props = {
   onPeople: () => void;
   onMaterials: () => void;
   onRun: () => void;
+  onPlanner: (policy: Site["planner"]) => void;
   snapshot: boolean;
 };
 
@@ -175,9 +177,11 @@ export function PlantProcessView({
   onPeople,
   onMaterials,
   onRun,
+  onPlanner,
   snapshot,
 }: Props) {
   const [selected, choose] = useState<Key>("planning");
+  const [configuring, configure] = useState(false);
   const inspector = useRef<HTMLElement>(null);
   const [limit, more] = useState(6);
   const data = useMemo(() => plantSchedule(site, scenario), [site, scenario]);
@@ -202,11 +206,15 @@ export function PlantProcessView({
   const names = new Map(site.materials?.map((m) => [m.id, m.name]));
   const details: Record<Key, string> = {
     demand: scope.orders.length + " orders · " + scope.batches + " batches",
-    planning:
-      scope.machines.size +
-      " machines · " +
-      data.weeks +
-      (data.weeks === 1 ? " week" : " weeks"),
+    planning: site.planner
+      ? (site.planner.sequence === "due" ? "Earliest due" : "By priority") +
+        " · " +
+        site.planner.minutes +
+        " min"
+      : scope.machines.size +
+        " machines · " +
+        data.weeks +
+        (data.weeks === 1 ? " week" : " weeks"),
     scheduled: scope.slots ? scope.slots + " booked steps" : "Release windows",
     release: scope.orders.length
       ? "From " + clock(Math.min(...scope.orders.map((o) => o.release)))
@@ -392,6 +400,46 @@ export function PlantProcessView({
             </small>
             <h2>{title}</h2>
             <p>{hint}</p>
+            {selected === "planning" && (
+              <div className="po-planner">
+                <button
+                  type="button"
+                  disabled={snapshot}
+                  onClick={() => configure(true)}
+                >
+                  <CalendarDays size={15} /> Configure planning{" "}
+                  <ChevronRight size={14} />
+                </button>
+                {snapshot ? (
+                  <p>Close the separate scenario to edit planning.</p>
+                ) : site.planner ? (
+                  <>
+                    <p>
+                      One planner · {site.planner.minutes} min for sign-off ·{" "}
+                      {site.planner.recovery === "review"
+                        ? site.planner.reviewMinutes + " min per review"
+                        : "Fixed mixer slots"}
+                    </p>
+                    {data.signoff === undefined ? (
+                      <p role="alert">
+                        No planner is scheduled. Orders will wait for sign-off.
+                      </p>
+                    ) : (
+                      <p>Planned sign-off · {clock(data.signoff)}</p>
+                    )}
+                    <button
+                      type="button"
+                      className="po-reference"
+                      onClick={onRun}
+                    >
+                      Simulate &amp; view planning log <ChevronRight />
+                    </button>
+                  </>
+                ) : (
+                  <p>Enable sign-off and mixer scheduling for all products.</p>
+                )}
+              </div>
+            )}
             <div className="po-actions">
               {planning && (
                 <>
@@ -541,6 +589,23 @@ export function PlantProcessView({
                 <span>
                   Release {clock(o.release)} · Due {clock(o.due)}
                 </span>
+                {site.planner && selected === "planning" && (
+                  <>
+                    {o.mixerSlots.map((slot) => (
+                      <span key={slot.lotId}>
+                        {slot.lotId} · {slot.assetId} · {clock(slot.at)}
+                        {slot.duration !== undefined &&
+                          " · " + duration(slot.duration)}
+                        {slot.manual ? " · Manual" : ""}
+                      </span>
+                    ))}
+                    {o.plannedEnd !== undefined && o.plannedEnd > o.due && (
+                      <strong className="po-risk">
+                        Due date at risk · Work ends {clock(o.plannedEnd)}
+                      </strong>
+                    )}
+                  </>
+                )}
                 <small>
                   {o.order.batches} batches · {o.reservations.length}{" "}
                   reservations
@@ -555,6 +620,17 @@ export function PlantProcessView({
           </aside>
         </div>
       </div>
+      {configuring && !snapshot && (
+        <PlannerSetup
+          site={site}
+          scenario={scenario}
+          close={() => configure(false)}
+          apply={(policy) => {
+            onPlanner(policy);
+            configure(false);
+          }}
+        />
+      )}
     </section>
   );
 }

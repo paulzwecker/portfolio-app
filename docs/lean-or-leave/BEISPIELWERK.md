@@ -18,6 +18,24 @@ In „Processes“ unter „New product“ das „Prepreg example“ wählen. �
 
 Für die Laboransicht das ursprüngliche Produkt „Comet · H1-A Carbon“ wählen und „Whole process“ auf „Test lab“ umstellen. Die elf Probentransporte und elf Rückmeldungen beziehen sich auf alle freigegebenen Anlagen des Produkts. Der Einzelversuch durchläuft nur die gewählte Kombination. „Fit to view“ zeigt alle Verbindungen.
 
+### Einen Lieferverzug an M2 prüfen
+
+1. Im Modell unter **Processes → Production planning → Configure planning** die gemeinsame Planung einschalten. **People → Planning** bestimmt die Besetzung. Für diese Gegenprobe dauert die Planfreigabe 30 Minuten, die Prüfung einer Änderung 10 Minuten.
+2. **Preview** zeigt die Zeiten der Mischer. In **Plan** lässt sich der ursprüngliche Terminplan mit dem Simulationslauf vergleichen. **Simulate → Results → Review planning decisions** zeigt, was die Planung bei ihrer Entscheidung wusste. Über die Losnummer öffnet sich die Wiedergabe.
+3. **Keep original slots** und **Review on disruption** mit denselben Aufträgen und Störungen vergleichen. Neben dem Ende des letzten Auftrags auch die zugesagten Termine einzeln prüfen.
+
+Die [reproduzierbare Probe](../../apps/web/src/app/lean-or-leave/site-builder/planner-runtime.test.ts) verwendet zwei einzelne Chargen auf M2 und synthetische Termine. Ab Montag 06:00 Uhr läuft die Planungszeit. Für H1 sind 50 kg Härter um 08:00 Uhr zugesagt. Um 08:00 Uhr ist die Lieferung überfällig. Erst um 11:00 Uhr trifft sie ein. Der Prüfweg gelingt, die Ausgabe ist um 12:05 Uhr abgeschlossen. Im Modell folgen jetzt Vorbereitung, Vorwärmen und Versorgung. Der Zeitpunkt, ab dem andere Zutaten parallel vorgewärmt werden können, ist mit dem Werk noch zu klären.
+
+| Beobachtung                         | Feste Termine       | Prüfung bei Störung |
+| ----------------------------------- | ------------------- | ------------------- |
+| Geplanter Beginn H1 / H2            | Mo 18:25 / Di 01:50 | Mo 18:25 / Di 01:50 |
+| Tatsächlicher Beginn H1 / H2        | Mo 21:25 / Di 04:55 | Di 03:20 / Mo 18:50 |
+| Abschluss H1, zugesagt für Mi 18:00 | Mi 13:00            | Mi 23:22            |
+| Abschluss H2, zugesagt für Do 04:00 | Do 00:58            | Mi 10:06            |
+| Pünktliche Aufträge                 | 2 von 2             | 1 von 2             |
+
+H2 ist um 18:40 Uhr bereit. Zehn Minuten später nutzt die Planung die Lücke. Das letzte Los wird dadurch 96 Minuten früher fertig. H1 kommt 5 Stunden und 22 Minuten zu spät. Die Gegenprobe zeigt, warum eine freie Anlage allein keine ausreichende Begründung für eine Änderung ist. Welche Regel sich im Werk bewährt, hängt unter anderem von Kundenterminen und tatsächlichen Wechselzeiten ab.
+
 ### Einen Wareneingang für zwei Produkte ändern
 
 1. Unter „Processes → New product → Blank canvas“ zwei Produkte nacheinander anlegen. Jeweils „Library → Shared processes → Receiving“ einfügen. Für „Put into storage“ unter „This use only“ ein Material und einen passenden Lagerort je Produkt wählen.

@@ -146,7 +146,24 @@ export function bookingIssues(
   base?: ProductionRoute,
 ): string[] {
   if (order.bookings === undefined) return [];
-  if (!validBookings(order.bookings, order.batches))
+  const bookings =
+    Array.isArray(order.bookings) && order.bookings.some((b) => b?.derived)
+      ? order.bookings.map((b) => {
+          if (
+            !b?.derived ||
+            b.derived !== true ||
+            b.step !== "mix" ||
+            !Number.isInteger(b.duration) ||
+            !(b.duration! > 0) ||
+            Object.keys(b).length !== (b.cadence === undefined ? 6 : 7) ||
+            (b.cadence !== undefined &&
+              (!Number.isInteger(b.cadence) || b.cadence <= 0))
+          )
+            return b;
+          return { batch: b.batch, step: b.step, assetId: b.assetId, at: b.at };
+        })
+      : order.bookings;
+  if (!validBookings(bookings, order.batches))
     return [
       order.id +
         " · Check operation times, batch numbers and duplicate bookings.",

@@ -4,7 +4,10 @@ import {
   pairsForBatch,
   routeForOrder,
 } from "./commitment";
-import { scheduleRules } from "./planning-rules";
+import { compareJobs } from "./nominal-mixer";
+import { PlannerRuntime } from "./planner-runtime";
+import { validPlanner } from "./model";
+import { hasPlannerSchedule, scheduleRules } from "./planning-rules";
 import { runOrderId, sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
 import { startInventory } from "./inventory-runtime";
@@ -182,7 +185,12 @@ export function simulatePeriod(
   if (!plans.length || plans.length > 52)
     throw new RangeError("Select 1 to 52 weeks.");
   const oversized = oversizedPlans(plans);
-  if (!oversized && plans[0].rules)
+  if (!validPlanner(site.planner))
+    throw Error("Check the production planning settings.");
+  if (
+    !oversized &&
+    (plans[0].rules || (site.planner && !hasPlannerSchedule(plans)))
+  )
     plans = scheduleRules(site, plans, options).plans;
   const end = plans.length * WEEK;
   const plan =
@@ -328,6 +336,9 @@ export function simulatePeriod(
     );
     return result;
   }
+  const planner = site.planner
+    ? new PlannerRuntime(calendar, site.planner, site)
+    : undefined;
   const inventory = site.inventory?.length
     ? startInventory(
         site,
@@ -335,13 +346,14 @@ export function simulatePeriod(
         purchases,
         scheduleModels.models,
         plan.orders,
+        planner,
       )
     : undefined;
   if (site.inventory?.length && !inventory) {
     if (site.recipeVersion === 6) result.support = calendar.support.summary();
     return result;
   }
-  if (!inventory && scheduleModels.models.size)
+  if (!inventory && (scheduleModels.models.size || planner))
     calendar.processes = new WeekProcesses(
       site,
       calendar,
@@ -593,6 +605,11 @@ export function simulatePeriod(
       lot.status = held ? "blocked" : "expired";
       lot.end = at;
       lot.reason = reason;
+      if (lot.start === undefined)
+        planner?.incident(
+          [lot.id + "-mix"],
+          "Batch held before mixing · " + reason,
+        );
       if (lot.batchEnd !== undefined && lot.mixerFree === undefined) {
         log(
           lot,
@@ -1560,18 +1577,23 @@ export function simulatePeriod(
     }
     const received = stages?.get("receiving")?.materials;
     const raw = receipt("mix");
-    const start = Math.max(order.release, raw?.at ?? 0);
-    if (raw && raw.at > order.release) {
+    const earliest = Math.max(order.release, planner?.report.signedAt ?? 0);
+    const start = Math.max(earliest, raw?.at ?? 0);
+    if (raw && raw.at > earliest) {
       lot.reason = "Inbound · " + raw.material;
-      log(lot, mixer.id, "wait", lot.reason, order.release, raw.at);
+      log(lot, mixer.id, "wait", lot.reason, earliest, raw.at);
     }
     const operation = lot.id + "-mix";
     if (inventory?.uses(operation)) {
       // The material call-off follows the scheduled production slot. A late
       // receipt delays preparation, an early one remains in stock until then.
-      const callOff =
-        Math.max(order.release, bookings.get("mix") ?? 0) -
-        (supportPlan.enabled ? supportPlan.oven.lead : 0);
+      const derived = order.bookings?.some(
+        (b) => b.derived && b.step === "mix" && b.batch === index + 1,
+      );
+      const callOff = derived
+        ? earliest
+        : Math.max(order.release, bookings.get("mix") ?? 0) -
+          (supportPlan.enabled ? supportPlan.oven.lead : 0);
       issue(operation, Math.max(callOff, raw?.at ?? 0), () => {
         if (received)
           calendar.at(Math.max(now(), start), () =>
@@ -1599,7 +1621,7 @@ export function simulatePeriod(
         byInput.get(operation),
         // The oven lead is a target, never a licence to work backwards
         // through a warehouse issue which has just completed.
-        inventory?.uses(operation) ? now() : undefined,
+        inventory?.uses(operation) || planner ? now() : undefined,
       );
       if (preparedAt === undefined)
         return mixWhenReady(requested, checked, "Receiving");
@@ -1649,16 +1671,20 @@ export function simulatePeriod(
         lot.reason = reason;
         log(lot, mixer.id, "wait", reason, from, ready);
       }
-      calendar.at(ready, () => gate("mixing", mix));
+      calendar.at(Math.max(ready, now(), earliest), () => gate("mixing", mix));
     }
 
     function mix() {
+      if (planner) planner.ready(lot, enqueueMixer);
+      else enqueueMixer(bookings.get("mix"));
+    }
+    function enqueueMixer(bookedAt?: number) {
       lot.reason = "Waiting for " + mixer.name;
       calendar.enqueue({
         lot,
         priority,
         machine: mixer,
-        bookedAt: bookings.get("mix"),
+        bookedAt,
         recipe: b.mixRecipe,
         runMinutes: timings?.work["mix"],
         resin: r.resin,
@@ -1689,6 +1715,7 @@ export function simulatePeriod(
   // so a Thursday reservation cannot push a Monday approval behind it.
   // Keep the original advance booking for unmodified reference schedules.
   const mixed =
+    !!planner ||
     !!inventory ||
     rollingPreparation ||
     usesRollingPreparation(site, plan, scheduleModels.models);
@@ -1696,23 +1723,62 @@ export function simulatePeriod(
   const starts = new Map<number, Demand[]>();
   for (const d of demands)
     if (d.lot.status === "open") {
+      planner?.register(
+        d.lot,
+        d.order,
+        d.route.upper.mixer.id,
+        d.index + 1,
+        (until) =>
+          calendar.fitsBefore(
+            {
+              machine: d.route.upper.mixer,
+              recipe: d.route.upper.mixRecipe,
+              resin: d.route.resin,
+              lot: d.lot,
+            },
+            until,
+          ),
+        !!plans[Math.floor(d.order.release / WEEK)]?.frozen,
+      );
       const { release } = d.order;
-      const at = mixed
-        ? Math.max(0, release - lead)
-        : release - (release % WEEK);
+      const at = planner
+        ? release
+        : mixed
+          ? Math.max(0, release - lead)
+          : release - (release % WEEK);
       if (!starts.has(at)) starts.set(at, []);
       starts.get(at)!.push(d);
     }
-  for (const [at, jobs] of starts)
-    calendar.at(at, () => {
-      jobs.sort(
-        (a, b) =>
-          a.order.release - b.order.release ||
-          a.order.priority - b.order.priority,
+  function releaseWork() {
+    for (const [at, jobs] of starts)
+      calendar.at(Math.max(now(), at), () => {
+        jobs.sort(
+          (a, b) =>
+            a.order.release - b.order.release ||
+            (site.planner
+              ? compareJobs(site.planner.sequence, a.order, b.order) ||
+                a.order.id.localeCompare(b.order.id, "en") ||
+                a.index - b.index
+              : a.order.priority - b.order.priority),
+        );
+        for (const d of jobs) schedule(d);
+      });
+  }
+  if (planner) {
+    planner.afterSignoff(releaseWork);
+    const { outageAsset: id, outageMinutes = 0, outageStart = 0 } = options;
+    if (id && outageMinutes > 0) {
+      calendar.at(outageStart, () => planner.machine(id, true), true);
+      calendar.at(
+        outageStart + outageMinutes,
+        () => planner.machine(id, false),
+        true,
       );
-      for (const d of jobs) schedule(d);
-    });
+    }
+    planner.start();
+  } else releaseWork();
   calendar.run();
+  planner?.finish();
   inventory?.close();
   if (site.recipeVersion === 6) result.support = calendar.support.summary();
   storage.close();

@@ -9,6 +9,58 @@ import { readStudy, serializeStudy } from "./week-study";
 import { recipeFor } from "./recipes";
 
 describe("The plant view uses the editable plan", () => {
+  it("previews the original mixer slots without reading future disruptions or persisting proposals", () => {
+    const site = werkSite();
+    site.planner = {
+      sequence: "due",
+      minutes: 30,
+      recovery: "review",
+      reviewMinutes: 5,
+    };
+    const scenario = currentScenario(site);
+    const plan = structuredClone(scenario.plan);
+    const data = plantSchedule(site, scenario);
+    const first = data.orders.find((o) => o.id === "A01")!;
+    expect(first.mixerSlots).toHaveLength(first.order.batches);
+    expect(first.mixerSlots[0]).toMatchObject({
+      lotId: "A01-1",
+      assetId: "M1",
+      manual: false,
+    });
+    expect(first.mixerSlots[0].at).toBeGreaterThanOrEqual(30);
+    expect(first.plannedEnd).toBeGreaterThan(first.mixerSlots[0].at);
+    const following = plantSchedule(site, {
+      ...scenario,
+      options: {
+        ...scenario.options,
+        outageAsset: "M1",
+        outageStart: 20,
+        outageMinutes: 180,
+        receiptDelayHours: 120,
+      },
+    });
+    expect(following.orders).toEqual(data.orders);
+    expect(scenario.plan).toEqual(plan);
+    const urgent = plantSchedule(site, {
+      ...scenario,
+      plan: {
+        ...plan,
+        orders: [
+          {
+            ...plan.orders[0],
+            release: 0,
+            due: 10,
+            bookings: [{ assetId: "M1", batch: 1, step: "mix", at: 240 }],
+          },
+        ],
+      },
+    });
+    expect(urgent.orders[0].mixerSlots[0]).toMatchObject({
+      manual: true,
+      at: 240,
+    });
+    expect(urgent.orders[0].plannedEnd).toBeGreaterThan(urgent.orders[0].due);
+  });
   it("allocates across products once and filters without freeing reservations", () => {
     const site = werkSite();
     const scenario = currentScenario(site);

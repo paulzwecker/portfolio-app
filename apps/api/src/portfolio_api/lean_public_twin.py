@@ -49,6 +49,23 @@ def _text(value: Any) -> str:
 _DEPARTMENTS = ("Planning", "Purchasing", "Warehouse", "Lab", "Quality", "Maintenance")
 
 
+def _planner(value: Any) -> Fields:
+    # Only inputs to the planning process travel with a plant. Do not copy
+    # simulation decisions, observed disruptions or operator notes.
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"sequence", "minutes", "recovery", "reviewMinutes"}
+        or value["sequence"] not in ("due", "priority")
+        or value["recovery"] not in ("fixed", "review")
+        or any(
+            type(value[k]) is not int or not 1 <= value[k] <= 1440
+            for k in ("minutes", "reviewMinutes")
+        )
+    ):
+        raise ValueError("Invalid production planner")
+    return {k: value[k] for k in ("sequence", "minutes", "recovery", "reviewMinutes")}
+
+
 def _department_staff(value: Any) -> Fields:
     shifts = ("Früh", "Spät", "Nacht")
     if not isinstance(value, dict) or set(value) != set(_DEPARTMENTS):
@@ -332,7 +349,7 @@ _options = _object(
     travelTimes=_list(_object("from to minutes")),
     breakMode=_break_mode,
 )
-_bookings = _list(_object("batch at", step=_text, assetId=_text))
+_bookings = _list(_object("batch at derived duration", step=_text, assetId=_text))
 _operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
 _production_stages = {
     "receiving",
@@ -421,6 +438,9 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
     assets = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
     seen: set[tuple[int, str]] = set()
     for row in starts:
+        # Stripping these fields would turn a calculated slot into a manual pin.
+        if "derived" in row or "duration" in row:
+            raise ValueError("Cannot publish a calculated operation booking")
         batch, step, asset, at = (
             row.get("batch"),
             row.get("step", ""),
@@ -668,6 +688,7 @@ def public_twin(document: Fields) -> Fields:
         processComponents=_components,
         support=_support,
         shiftPolicy=_shift_policy,
+        planner=_planner,
     )(document["site"])
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.

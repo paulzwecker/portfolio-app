@@ -156,6 +156,9 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
   const orders = baseline.plan.orders.map((order) => {
     const alt = current.get(order.id);
     if (!alt || alt.routeId !== order.routeId) return order;
+    // A staffed planner can reorder the same demand. Historical comparisons
+    // without planning keep the baseline priority as well as the quantities.
+    const priority = variant.site.planner ? alt.priority : order.priority;
     const resize =
       alt.bookings !== undefined &&
       (alt.batches !== order.batches ||
@@ -164,6 +167,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
         alt.tapeM !== order.tapeM);
     if (
       !resize &&
+      priority === order.priority &&
       alt.bookings === order.bookings &&
       alt.process === order.process &&
       alt.additionalProcesses === order.additionalProcesses
@@ -171,6 +175,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       return order;
     const projected = {
       ...order,
+      priority,
       bookings: alt.bookings,
       process: alt.process,
       additionalProcesses: alt.additionalProcesses,
@@ -206,8 +211,13 @@ export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
   if (plans.length !== weeks)
     throw Error("The order backlog does not cover this period.");
   const { orders, invalidBookings } = comparisonOrders(input);
+  // A locked baseline must not suppress reviews in an unlocked variant.
+  const frozen = variant.site.planner
+    ? variant.plan.frozen
+    : baseline.plan.frozen;
   const identical =
     !invalidBookings.length &&
+    !!frozen === !!baseline.plan.frozen &&
     JSON.stringify(orders) === JSON.stringify(baseline.plan.orders) &&
     JSON.stringify(baseline.site) === JSON.stringify(variant.site) &&
     JSON.stringify(baseline.options) === JSON.stringify(variant.options) &&
@@ -226,6 +236,7 @@ export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
     };
   const first = {
     ...baseline.plan,
+    frozen,
     orders,
     rules: variant.plan.rules,
     campaign: variant.plan.campaign,

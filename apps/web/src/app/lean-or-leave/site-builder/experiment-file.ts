@@ -100,7 +100,7 @@ export function openExperiment(data: string): MonteRequest {
     ]) ||
     doc.kind !== kind ||
     (doc.schema !== 1 && doc.schema !== schema) ||
-    (doc.engine !== 8 && doc.engine !== STUDY_ENGINE)
+    (doc.engine !== 8 && doc.engine !== 9 && doc.engine !== STUDY_ENGINE)
   )
     throw Error("Choose a supported Factory Twin experiment.");
   const p = doc.period,

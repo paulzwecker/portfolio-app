@@ -317,6 +317,25 @@ function equipmentInputs(site: Site) {
   );
 }
 
+function plannerInputs({ site, plan }: WeekStudy) {
+  const policy = site.planner;
+  if (!policy) return {};
+  return {
+    Sequence:
+      policy.sequence === "priority"
+        ? "Order priority"
+        : "Earliest customer due date",
+    "Sign-off (min)": policy.minutes,
+    "Mixer schedule":
+      policy.recovery === "review"
+        ? "Review on disruption"
+        : "Keep original slots",
+    "Review (min)":
+      policy.recovery === "review" ? policy.reviewMinutes : undefined,
+    "Plan locked": !!plan.frozen,
+  };
+}
+
 // Only show starts and checks the engine actually applies. Reordering the
 // booking list during a move must not make every other operation look edited.
 export function comparisonChanges(input: HorizonInput) {
@@ -339,12 +358,19 @@ export function comparisonChanges(input: HorizonInput) {
     );
   }
   collect(rows, "Planning rules", intervals(a), intervals(b));
+  collect(rows, "Production planning", plannerInputs(a), plannerInputs(b));
   collect(rows, "Campaign size", a.plan.campaign, b.plan.campaign);
   collect(rows, "Campaign", a.plan.campaigns ?? {}, b.plan.campaigns ?? {});
   const { orders } = comparisonOrders(input);
   for (const [i, order] of orders.entries()) {
     const before = orderInputs(a.plan.orders[i]),
       after = orderInputs(order);
+    collect(
+      rows,
+      order.id + " · Priority",
+      a.plan.orders[i].priority,
+      order.priority,
+    );
     collect(rows, "Start", before.starts, after.starts);
     collect(rows, order.id + " · Check", before.checks, after.checks);
   }
@@ -365,6 +391,9 @@ export function comparisonChanges(input: HorizonInput) {
       Object.fromEntries((site[key] ?? []).map((item) => [item.id, item]));
     collect(rows, key, byId(a.site), byId(b.site));
   }
+  const policies = (site: Site) =>
+    Object.fromEntries((site.inventory ?? []).map((p) => [p.materialId, p]));
+  collect(rows, "Inventory", policies(a.site), policies(b.site));
   collect(rows, "Support", a.site.support, b.site.support);
   const initial = departmentStaff(a.site);
   const changed = departmentStaff(b.site);

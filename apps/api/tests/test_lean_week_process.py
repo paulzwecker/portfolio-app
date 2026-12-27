@@ -233,6 +233,8 @@ def test_project_planned_starts_and_freezer_opening_without_private_fields() -> 
         {"at": 52 * 10080},
         {"at": 0.1},
         {"at": "private"},
+        {"derived": True, "duration": 120},
+        {"derived": False},
         {"assetId": "gone"},
         {"step": "O1", "assetId": "F1"},
         {"step": "O161", "assetId": "F2"},
@@ -262,6 +264,33 @@ def test_only_mixer_starts_on_direct_resin_sale() -> None:
     order["routeId"] = "private"
     with pytest.raises(ValueError):
         public_twin(doc)
+
+
+def test_plan_policy_is_restored_without_runtime_state() -> None:
+    planner = {"sequence": "priority", "minutes": 1, "recovery": "fixed", "reviewMinutes": 1440}
+    doc = booked_site()
+    doc["site"]["planner"] = planner
+    doc["study"]["plan"]["revisions"] = ["Secret supplier was late"]
+    snapshot = public_twin(doc)
+    assert snapshot["site"]["planner"] == planner
+    assert "revisions" not in snapshot["study"]["plan"]
+    assert public_twin(snapshot) == snapshot
+    invalid: list[Any] = [
+        None,
+        [],
+        {},
+        {**planner, "minutes": True},
+        {**planner, "minutes": 1441},
+        {**planner, "reviewMinutes": 0},
+        {**planner, "reviewMinutes": 2.5},
+        {**planner, "sequence": "private"},
+        {**planner, "recovery": "private"},
+        {**planner, "lastDecision": "private"},
+    ]
+    for bad in invalid:
+        doc["site"]["planner"] = bad
+        with pytest.raises(ValueError, match="production planner"):
+            public_twin(doc)
 
 
 @pytest.mark.parametrize("opening", ["private", True, 1.5, -1, 301, 1_000_001])

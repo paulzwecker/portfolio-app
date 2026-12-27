@@ -1,4 +1,5 @@
 import { OperatingLog } from "./operating-log";
+import { PlannerLog } from "./planner-log";
 import { ShiftSummary } from "./shift-review";
 import { BaselineV7 } from "./baseline-v7-panel";
 import {
@@ -1640,6 +1641,13 @@ function ScheduledWeek({
               plan={plan}
               custom={custom}
               base={selected === fixed[0] ? undefined : fixed[0].run}
+            />
+          )}
+          {tab === 6 && (
+            <PlannerLog
+              site={site}
+              run={custom}
+              inspect={(id, at) => inspect(id, at)}
             />
           )}
           {tab === 6 && (

@@ -1,3 +1,4 @@
+import { fitsMixerSlot } from "./nominal-mixer";
 import { MaintenanceRuntime } from "./maintenance-runtime";
 import { eventDraw, runningRecipe, shiftAttendance } from "./event-draws";
 import { KanbanRuntime } from "./kanban-runtime";
@@ -263,6 +264,31 @@ export class WeekCalendar {
       assetId === outageAsset &&
       at >= outageStart &&
       at < outageStart + outageMinutes
+    );
+  }
+
+  // Present-tense test for dispatch. No future outage end, actual cycle
+  // time or hidden material-arrival date enters a planning decision.
+  fitsBefore(
+    job: { machine: Asset; recipe: Recipe; resin: string; lot: WeekLot },
+    until: number,
+  ) {
+    return fitsMixerSlot(
+      this.site,
+      this.options,
+      job,
+      this.previous.get(job.machine.id),
+      this.now,
+      until,
+    );
+  }
+  mixerIdle(id: string) {
+    return (
+      !this.active.has(id) &&
+      !this.held.has(id) &&
+      !this.maintenance.blocked(id) &&
+      !this.technicalStop(id) &&
+      !this.queued.get(id)?.some(runnable)
     );
   }
 
@@ -692,6 +718,14 @@ export class WeekCalendar {
   private dispatch() {
     for (const [id, q] of this.queued) {
       if (!q.length || this.active.has(id)) continue;
+      if (
+        this.site.planner &&
+        q[0].machine.kind === "mixer" &&
+        this.technicalStop(id)
+      ) {
+        for (const t of q) this.queueDelay(t, "Technical stop");
+        continue;
+      }
       if (this.held.has(id)) {
         // A concurrent process may claim an idle machine during a shortage.
         // End the material wait on delivery even if the machine remains busy.

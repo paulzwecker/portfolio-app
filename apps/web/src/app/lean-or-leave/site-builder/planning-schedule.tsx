@@ -28,6 +28,8 @@ type Props = {
   site: Site;
   plan: WeekPlan;
   report: PlanningReport;
+  showRun: boolean;
+  toggleOverlay: () => void;
   week: number;
   asset: string;
   rows: MachineCapacity[];
@@ -99,6 +101,8 @@ export function Schedule({
   review,
   clearTrace,
   report,
+  showRun,
+  toggleOverlay,
   week,
   asset,
   rows,
@@ -142,7 +146,8 @@ export function Schedule({
   const span = day < 0 ? WEEK : 1440;
   const active = rows.filter((row) => !asset || row.asset.id === asset);
   const visible = (op: Operation) =>
-    !order || (op.orderId === order && op.week === 1);
+    (!order || (op.orderId === order && op.week === 1)) &&
+    (showRun || op.planned.some((s) => s.start < from + span && s.end > from));
   const all = active.flatMap((r) => r.operations.filter(visible));
   const options = all.filter(
     (op) =>
@@ -181,7 +186,7 @@ export function Schedule({
   const currentLot =
     selected && report.run.lots.find((l) => l.id === selected.lotId);
   const rule =
-    selected?.booked && plan.rules
+    selected?.booked && (plan.rules || site.planner)
       ? report.targets.find(
           (t) =>
             t.week === selected.week &&
@@ -195,9 +200,13 @@ export function Schedule({
     point && !selection && selected && sameLot.includes(selected)
       ? point
       : undefined;
-  const stops = selected?.actual.filter((e) => e.stopIndex !== undefined) ?? [];
+  const stops = showRun
+    ? (selected?.actual.filter((e) => e.stopIndex !== undefined) ?? [])
+    : [];
 
-  const constraints = lotConstraints(report.run);
+  const constraints = showRun
+    ? lotConstraints(report.run)
+    : new Map<string, Set<string>>();
   const conflicts = Array.from(constraints);
   const stations = new Map(site.assets.map((a) => [a.id, a.name]));
   const [drag, dragTo] = useState<{
@@ -305,25 +314,37 @@ export function Schedule({
       <div className="pp-legend">
         <span>
           <i />
-          Target
+          {site.planner ? "Original plan" : "Target"}
         </span>
-        <span>
-          <i className="pp-work" />
-          Simulated
-        </span>
-        <span>
-          <i className="pp-setup" />
-          Changeover
-        </span>
+        {site.planner && (
+          <button type="button" className="pp-link" onClick={toggleOverlay}>
+            {showRun
+              ? "Hide simulated results"
+              : "Compare with simulated results"}
+          </button>
+        )}
+        {showRun && (
+          <span>
+            <i className="pp-work" />
+            Simulated
+          </span>
+        )}
+        {showRun && (
+          <span>
+            <i className="pp-setup" />
+            Changeover
+          </span>
+        )}
         <span>
           <i className="pp-hit" />
           Overlap
         </span>
-        {report.run.events.some((e) => e.stopIndex !== undefined) && (
-          <span>
-            <i className="pp-defect" /> Defect cut
-          </span>
-        )}
+        {showRun &&
+          report.run.events.some((e) => e.stopIndex !== undefined) && (
+            <span>
+              <i className="pp-defect" /> Defect cut
+            </span>
+          )}
         {point && (
           <span className="pp-trace-label">
             {point.lotId} · {clock(point.minute)}
@@ -371,7 +392,7 @@ export function Schedule({
               )}
             </div>
           </div>
-          {active.map(({ asset: a, operations, utilization }) => (
+          {active.map(({ asset: a, operations, utilization, booked }) => (
             <div className="pp-gantt-row" key={a.id}>
               <button
                 title={asset ? "Show all machines" : "Focus on " + a.name}
@@ -380,9 +401,11 @@ export function Schedule({
               >
                 <b>{a.name}</b>
                 <small>
-                  {utilization === undefined
-                    ? "No hours"
-                    : Math.round(utilization) + "% booked"}
+                  {!showRun
+                    ? duration(booked) + " booked"
+                    : utilization === undefined
+                      ? "No hours"
+                      : Math.round(utilization) + "% booked"}
                 </small>
               </button>
               <div
@@ -402,6 +425,7 @@ export function Schedule({
                     span,
                     (e.clientX - lane.left) / lane.width,
                     16 / lane.width,
+                    showRun,
                   );
                   if (!choices.length) return;
                   const hit = (e.target as HTMLElement).closest("button");
@@ -543,7 +567,7 @@ export function Schedule({
                             </button>
                           ),
                       )}
-                      {op.actual.map(
+                      {(showRun ? op.actual : []).map(
                         (s, i) =>
                           s.start < from + span &&
                           s.end > from && (
@@ -595,6 +619,7 @@ export function Schedule({
       </div>
       {nearby && (
         <OperationPicker
+          showRun={showRun}
           choices={nearby}
           machine={stations.get(nearby[0].assetId) ?? nearby[0].assetId}
           pick={selectTouch}
@@ -682,7 +707,10 @@ export function Schedule({
                     ? {
                         manual: "Manual start",
                         product: "Product exception",
-                        plant: "Plant rule",
+                        plant:
+                          site.planner && selected.step === "mix"
+                            ? "Production planning"
+                            : "Plant rule",
                       }[rule.source]
                     : selected.booked
                       ? "Planned"
@@ -698,28 +726,36 @@ export function Schedule({
                   : "No target"}
               </b>
             </div>
-            <div>
-              <small>Simulated · {starts(selected)}</small>
-              <b>
-                {stamp(selected.actualStart)}
-                {selected.actualStart !== undefined
-                  ? " – " +
-                    (selected.complete
-                      ? stamp(selected.actualEnd)
-                      : "Unfinished")
-                  : ""}
-              </b>
-            </div>
-            <div>
-              <small>Run time / Changeover</small>
-              <b>
-                {selected.actualStart === undefined
-                  ? "–"
-                  : duration(selected.work) + " / " + duration(selected.setup)}
-              </b>
-            </div>
+            {showRun && (
+              <div>
+                <small>Simulated · {starts(selected)}</small>
+                <b>
+                  {stamp(selected.actualStart)}
+                  {selected.actualStart !== undefined
+                    ? " – " +
+                      (selected.complete
+                        ? stamp(selected.actualEnd)
+                        : "Unfinished")
+                    : ""}
+                </b>
+              </div>
+            )}
+            {showRun && (
+              <div>
+                <small>Run time / Changeover</small>
+                <b>
+                  {selected.actualStart === undefined
+                    ? "–"
+                    : duration(selected.work) +
+                      " / " +
+                      duration(selected.setup)}
+                </b>
+              </div>
+            )}
           </div>
-          {rule && currentLot && <RuleBuffer target={rule} lot={currentLot} />}
+          {showRun && rule && currentLot && (
+            <RuleBuffer target={rule} lot={currentLot} />
+          )}
           {!!stops.length && (
             <p className="pp-caption">
               {new Set(stops.map((e) => e.stopIndex)).size} defect stops ·{" "}
@@ -737,7 +773,7 @@ export function Schedule({
               {Array.from(constraints.get(selected.lotId)!).join(" · ")}
             </p>
           )}
-          {!selected.complete && (
+          {showRun && !selected.complete && (
             <p className="pp-caption">
               {report.run.lots.find((l) => l.id === selected.lotId)?.reason}
             </p>
@@ -747,9 +783,10 @@ export function Schedule({
               <EditStart
                 key={selected.id + "-" + selected.plannedStart}
                 op={selected}
-                rules={!!plan.rules}
+                rules={!!plan.rules || !!site.planner}
                 manual={
-                  selected.booked && (!plan.rules || rule?.source === "manual")
+                  selected.booked &&
+                  ((!plan.rules && !site.planner) || rule?.source === "manual")
                 }
                 operations={report.operations}
                 edit={edit}
@@ -811,12 +848,13 @@ function nearbyOperations(
   span: number,
   fraction: number,
   radius: number,
+  showRun: boolean,
 ) {
   const minute = from + span * fraction;
   const nearby: { op: Operation; distance: number }[] = [];
   for (const op of operations) {
     let distance = Infinity;
-    for (const s of [...op.planned, ...op.actual]) {
+    for (const s of showRun ? [...op.planned, ...op.actual] : op.planned) {
       if (s.start >= from + span || s.end <= from) continue;
       distance = Math.min(
         distance,
@@ -829,11 +867,13 @@ function nearbyOperations(
 }
 
 function OperationPicker({
+  showRun,
   machine,
   choices,
   pick,
   close,
 }: {
+  showRun: boolean;
   machine: string;
   choices: Operation[];
   pick: (id: string) => void;
@@ -866,9 +906,13 @@ function OperationPicker({
                   " – " +
                   clock(op.plannedEnd)
                 : "Unscheduled"}
-              <br />
-              Simulated {stamp(op.actualStart)}
-              {op.actualEnd !== undefined && " – " + clock(op.actualEnd)}
+              {showRun && (
+                <>
+                  <br />
+                  Simulated {stamp(op.actualStart)}
+                  {op.actualEnd !== undefined && " – " + clock(op.actualEnd)}
+                </>
+              )}
             </small>
           </button>
         ))}

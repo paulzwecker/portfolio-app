@@ -148,6 +148,9 @@ export function forecastOperations(
   options: WeekOptions,
   run?: WeekResult,
 ) {
+  // The Gantt also accepts a raw week outside the planning report. Use the
+  // same derived mixer slots before estimating remaining unbooked operations.
+  if (site.planner) plans = scheduleRules(site, plans, options).plans;
   const gap = { unit: "hours" as const, value: 0 };
   const targets = !plans.length
     ? []
@@ -272,7 +275,7 @@ export function plannedOperations(
           const preserveBreaks = start === ref[0]?.start;
           const planned = preserveBreaks
             ? ref.map(({ start, end }) => ({ start, end }))
-            : [{ start, end: start + load }];
+            : (projection?.slices ?? [{ start, end: start + load }]);
           if (preserveBreaks && remaining) {
             planned[planned.length - 1].end += remaining;
           }

@@ -1020,6 +1020,12 @@ export function Process({
       <>
         <PlantProcessView
           site={site}
+          onPlanner={(planner) => {
+            const next = { ...site };
+            if (planner) next.planner = planner;
+            else delete next.planner;
+            onChange(next);
+          }}
           scenario={scenario}
           product={product}
           model={model}

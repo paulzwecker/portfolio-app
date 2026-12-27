@@ -123,6 +123,14 @@ export class SupportRuntime {
       events: [],
     };
   }
+  // Share one set of nominal oven, sampling, lab and supply reservations
+  // across the planning horizon. Draws belong to the execution site only.
+  static nominal(site: Site) {
+    const support = new SupportRuntime({ ...site });
+    support.end = 52 * WEEK;
+    return support;
+  }
+
   start(calendar: WeekCalendar, workers: Person[]) {
     this.end = calendar.end;
     this.calendar = calendar;
@@ -400,6 +408,7 @@ export class SupportRuntime {
     lotId: string,
     orderId = lotId,
     received?: ReadonlySet<string>,
+    notBefore = -Infinity,
   ) {
     const { ready, preparedAt } = this.prepareMaterials(
       recipe,
@@ -408,6 +417,8 @@ export class SupportRuntime {
       orderId,
       received,
       false,
+      undefined,
+      notBefore,
     );
     return preparedAt === undefined
       ? ready

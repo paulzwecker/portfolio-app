@@ -175,6 +175,8 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
     lines.push("Material supply, supplier checks or purchases changed");
   if (!same(a.departmentStaff, b.departmentStaff))
     lines.push("Department staffing changed");
+  if (!same(a.planner, b.planner))
+    lines.push("Production planning or rescheduling changed");
   if (!same(a.shiftPolicy, b.shiftPolicy))
     lines.push("Breaks and relief changed");
   compare(

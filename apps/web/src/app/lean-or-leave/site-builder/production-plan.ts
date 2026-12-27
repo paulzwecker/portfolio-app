@@ -253,7 +253,11 @@ export function planningReport(input: PlanningInput) {
   const run = simulatePeriod(site, plans, options);
   const changed = plans.some((p) => p.orders.some((o) => o.bookings?.length));
   const control = changed
-    ? simulatePeriod(site, plans.map(withoutTargets), options)
+    ? simulatePeriod(
+        site.planner ? { ...site, planner: undefined } : site,
+        plans.map(withoutTargets),
+        options,
+      )
     : run;
   const issues = [...new Set([...run.issues, ...control.issues])];
   const operations = issues.length

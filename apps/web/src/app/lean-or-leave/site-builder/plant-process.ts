@@ -5,6 +5,7 @@ import { linkIssue } from "./inventory-runtime";
 import { processIssues } from "./week-process";
 import type { Site } from "./model";
 import { scheduleRules } from "./planning-rules";
+import { nominalSignoff } from "./nominal-mixer";
 import { initialPeriod } from "./planning-session";
 import { plannedPurchases } from "./procurement-plan";
 import { rawPlanningSeries } from "./production-plan";
@@ -44,6 +45,14 @@ export function plantSchedule(
   });
   const scheduled = scheduleRules(site, series, options);
   const purchases = plannedPurchases(site, scheduled.plans);
+  const endByOrder = new Map<string, number>();
+  if (site.planner) {
+    for (const step of scheduled.estimates) {
+      if (step.nominalEnd === undefined) continue;
+      const key = step.week + "/" + step.orderId;
+      endByOrder.set(key, Math.max(endByOrder.get(key) ?? 0, step.nominalEnd));
+    }
+  }
   for (const policy of site.inventory ?? []) {
     const issue = linkIssue(site, policy);
     if (issue) issues.add(issue);
@@ -84,9 +93,20 @@ export function plantSchedule(
       const reservations = [...operations].flatMap(
         (op) => purchases.reservations.get(op) ?? [],
       );
+      const lastStep = endByOrder.get(index + 1 + "/" + order.id);
       return {
         id,
         order,
+        plannedEnd: lastStep === undefined ? undefined : lastStep + offset,
+        mixerSlots: (order.bookings ?? [])
+          .filter((b) => b.step === "mix")
+          .map((b) => ({
+            lotId: id + "-" + b.batch,
+            assetId: b.assetId,
+            at: offset + b.at,
+            duration: b.duration,
+            manual: !b.derived,
+          })),
         editableOrder:
           index === 0 && plan.orders.some((o) => o.id === order.id),
         product: route?.upper.product,
@@ -101,6 +121,7 @@ export function plantSchedule(
   return {
     orders,
     purchases,
+    signoff: nominalSignoff(site),
     issues: [...issues],
     weeks: scheduled.plans.length,
   };

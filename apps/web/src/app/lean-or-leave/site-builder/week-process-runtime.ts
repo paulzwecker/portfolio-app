@@ -13,12 +13,30 @@ import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot, WeekProcessRun } from "./week-model";
 import type { ProcessSchedule, ScheduledProcess } from "./week-process";
 
+export function processJob(id: string, product: string): WeekLot {
+  return {
+    id,
+    orderId: id,
+    routeId: "",
+    product,
+    kg: 0,
+    packs: "",
+    units: [],
+    items: [],
+    area: 0,
+    plannedArea: 0,
+    usedKg: 0,
+    status: "open",
+    reason: "",
+  };
+}
+
 type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
   lot: WeekLot;
   engine: Run;
-  run: WeekProcessRun;
+  run: WeekProcessRun | { stage?: undefined; itemId?: undefined };
   start: number;
   release: string;
   visits: Map<string, number>;
@@ -145,6 +163,69 @@ export class WeekProcesses {
         { productId, seed },
       ),
     });
+  }
+
+  // A plant decision has no production order or machine assignment. It
+  // competes with the other process instances for the same Planning team.
+  plan(
+    id: string,
+    minutes: number,
+    review: boolean,
+    done: (ok: boolean) => void,
+  ) {
+    const start = this.cal.now;
+    const lot = processJob(id, "Production planning");
+    const release = "publish";
+    const engine = createScheduledProcess(
+      this.site,
+      {
+        groups: [],
+        blocks: [
+          {
+            id: "trigger",
+            name: review ? "Disruption observed" : "Customer orders",
+            kind: "event",
+          },
+          {
+            id: "plan",
+            name: review ? "Review mixer sequence" : "Create production plan",
+            kind: "activity",
+            minutes,
+            people: 1,
+            owner: "Planning",
+          },
+          {
+            id: release,
+            name: review ? "Publish revision" : "Order scheduled",
+            kind: "message",
+            owner: "Planning",
+          },
+        ],
+        edges: [
+          { from: "trigger", to: "plan", kind: "information" },
+          { from: "plan", to: release, kind: "information" },
+        ],
+      },
+      {},
+      {
+        ...this.pool,
+        reserve: (block) => this.reserve(job, block),
+        release: (block) => this.free(block, false),
+        abort: (block) => {
+          this.free(block, true);
+        },
+      },
+    );
+    const job: Job = {
+      lot,
+      engine,
+      release,
+      start,
+      run: {},
+      visits: new Map(),
+      done,
+    };
+    this.jobs.add(job);
   }
 
   start(
