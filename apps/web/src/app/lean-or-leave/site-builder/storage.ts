@@ -1,3 +1,4 @@
+import { validInventory } from "./inventory-policy";
 import { validUncertainty } from "./distribution-catalog";
 import { validAttendance } from "./model";
 import { validLinks, limit as componentLimit } from "./shared-process";
@@ -235,6 +236,7 @@ function validate(site: Site) {
     site.shiftPolicy === undefined || validShiftPolicy(site.shiftPolicy),
     "Shift breaks and relief",
   );
+  check(validInventory(site), "Material inventory and open purchases");
   const assets = index(site.assets, "Objects");
   for (const asset of assets.values()) checkAsset(asset, site);
   for (const product of index(site.products, "Products").values())

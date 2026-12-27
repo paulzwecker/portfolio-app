@@ -274,7 +274,8 @@ export class SupportRuntime {
         receipts?.get(material.id) ?? -Infinity,
       );
       const verified =
-        received && (!received.size || received.has(material.id))
+        (received && (!received.size || received.has(material.id))) ||
+        this.site.inventory?.some((p) => p.materialId === material.id)
           ? arrival
           : this.receipt(material, arrival, lotId, orderId);
       if (verified > this.end) return { ready: verified };
@@ -302,6 +303,10 @@ export class SupportRuntime {
   ) {
     // Support settings supply one travel time per prepared load. Use its
     // actual mapped stock location when the product has a material flow.
+    for (const id of materials) {
+      const store = this.site.inventory?.find((p) => p.materialId === id);
+      if (store) return store.locationId;
+    }
     const input = product.flows?.find(
       (f) =>
         f.kind === "material" &&

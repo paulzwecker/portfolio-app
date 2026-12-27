@@ -1216,6 +1216,7 @@ function Editor({
                 }}
                 workflow={workflow}
                 rememberProduct={focusProduct}
+                onSimulateWeek={() => show(5)}
                 onSimulate={(modelId, blockId, productId) => {
                   if (productId) focusProduct(productId);
                   setTrial((prev) =>

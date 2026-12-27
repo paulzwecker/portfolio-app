@@ -1,0 +1,66 @@
+.inv-binding,
+.inv-links,
+.inv-hint {
+  padding: 12px;
+  background: color-mix(in srgb, var(--paper) 94%, #14786b);
+  border: 1px solid color-mix(in srgb, var(--line) 75%, #14786b);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  min-width: 0;
+}
+.inv-binding summary {
+  font-weight: 620;
+  cursor: pointer;
+}
+.inv-binding summary svg {
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.inv-settings,
+.inv-binding form,
+.inv-binding details[open],
+.inv-links,
+.inv-binding fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.inv-binding form {
+  margin-top: 10px;
+}
+.inv-binding details[open] > * + * {
+  margin-top: 7px;
+}
+.inv-binding fieldset {
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 8px;
+  min-width: 0;
+}
+.inv-binding fieldset legend {
+  padding: 0 6px;
+}
+.inv-binding .inv-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #186252;
+  font-weight: 600;
+  gap: 4px;
+}
+.inv-binding :is(select, input, button) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.inv-binding [role="alert"],
+.inv-links [role="alert"] {
+  color: var(--action);
+}
+.inv-links > div {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}

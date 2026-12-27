@@ -1,12 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { duration } from "./batch-engine";
+import type { InventoryLot } from "./inventory-ledger";
+import type { InventoryRecord } from "./inventory-policy";
 import type { Material, Site } from "./model";
 import type { Scenario } from "./project-model";
 import { planningSeries } from "./production-plan";
 import { procurementPlan, plannedPurchases } from "./procurement-plan";
+import type { WeekResult } from "./week-model";
 import "./procurement.css";
 
 const format = (n: number) =>
-  n.toLocaleString("en-GB", { maximumFractionDigits: 3 });
+  n.toLocaleString(
+    "en-GB",
+    Math.abs(n) < 0.001
+      ? { maximumSignificantDigits: 3 }
+      : { maximumFractionDigits: 3 },
+  );
 function day(minutes: number) {
   const d = Math.floor(minutes / 1440);
   const rest = minutes - d * 1440;
@@ -15,18 +25,114 @@ function day(minutes: number) {
     .join(":");
   return "Day " + (d > 0 ? "+" : "") + d + (rest ? " · +" + clock : "");
 }
+
+const origin = {
+  stock: "Opening stock",
+  confirmed: "Confirmed order",
+  purchase: "Planned purchase",
+};
+
+function LotTrace({
+  lot,
+  material,
+  location,
+  record,
+  issued,
+}: {
+  lot: InventoryLot;
+  material: Material;
+  location?: string;
+  record?: InventoryRecord;
+  issued: Map<string, number>;
+}) {
+  const fmt = (n: number) => format(n) + " " + material.unit;
+  const [expanded, setExpanded] = useState(false);
+  const uses = expanded ? lot.uses : lot.uses.slice(0, 5);
+  const arrival = record?.arrival ?? lot.arrival;
+  return (
+    <article className="sb-receipt-lot">
+      <header>
+        <strong>
+          {material.name} · {fmt(lot.quantity)}
+        </strong>
+        <span>
+          {origin[lot.source]} {lot.reference}
+        </span>
+        {record && <b data-status={record.status}>{record.status}</b>}
+      </header>
+      <div>
+        {lot.id}
+        {location && " · " + location}
+        {lot.source !== "stock" && (
+          <>
+            {" "}
+            · Expected {day(lot.plannedAt)}
+            {arrival !== lot.plannedAt && " → " + day(arrival)}
+          </>
+        )}
+        {record?.readyAt !== undefined && " · Released " + day(record.readyAt)}
+        {record?.expires !== undefined && " · Expires " + day(record.expires)}
+      </div>
+      <div>
+        {fmt(lot.quantity - lot.remaining)} reserved · {fmt(lot.remaining)}{" "}
+        unreserved
+        {record &&
+          " · " +
+            fmt(record.issued) +
+            " issued · " +
+            fmt(record.remaining) +
+            " left at end"}
+      </div>
+      {record?.reason && <div>{record.reason}</div>}
+      {uses.map((share, i) => {
+        const earliest = record?.readyAt ?? arrival;
+        const issuedAt = issued.get(lot.id + "/" + share.operation);
+        return (
+          <div className="sb-receipt-consumer" key={i}>
+            <strong>{share.operation}</strong>
+            <span>{fmt(share.amount)}</span>
+            <span>Needed {day(share.need)}</span>
+            {record && (
+              <span>
+                {issuedAt === undefined
+                  ? "Not issued"
+                  : "Issued " + day(issuedAt)}
+              </span>
+            )}
+            {earliest > share.need && (
+              <b>
+                {record?.readyAt === undefined ? "Arrival" : "Release"}{" "}
+                {duration(earliest - share.need)} after need
+              </b>
+            )}
+          </div>
+        );
+      })}
+      {lot.uses.length > 5 && (
+        <button type="button" onClick={() => setExpanded(!expanded)}>
+          {expanded
+            ? "Show fewer"
+            : "Show all " + lot.uses.length + " reservations"}
+        </button>
+      )}
+    </article>
+  );
+}
+
 export function Procurement({
   site,
   study,
   openMaterials,
   linkedMaterial,
   separateModel,
+  result,
 }: {
   site: Site;
   study?: Scenario;
   openMaterials?: () => void;
   linkedMaterial?: Material;
   separateModel?: boolean;
+  result?: WeekResult;
 }) {
   const input = study?.plan;
   const options = study?.options;
@@ -48,6 +154,7 @@ export function Procurement({
   const delay = options?.receiptDelayHours ?? 0;
   const [filter, select] = useState(linkedMaterial?.id ?? "");
   const [page, go] = useState(0);
+  const [trace, setTrace] = useState<"all" | { id: string; need: number }>();
   const target = useRef<HTMLSelectElement>(null);
   const reached = useRef(false);
   useEffect(() => {
@@ -56,9 +163,14 @@ export function Procurement({
     target.current.focus({ preventScroll: true });
     target.current.scrollIntoView({ block: "center" });
   }, [openMaterials]);
+  const catalogue = new Map(site.materials?.map((m) => [m.id, m]));
   const materials = new Map(
     plan.lines.map((l) => [l.material.id, l.material.name]),
   );
+  for (const lot of plan.lots) {
+    const m = catalogue.get(lot.materialId);
+    if (m) materials.set(m.id, m.name);
+  }
   if (linkedMaterial && !materials.has(linkedMaterial.id))
     materials.set(linkedMaterial.id, linkedMaterial.name);
   const size = 100;
@@ -66,40 +178,60 @@ export function Procurement({
   const lines = selected
     ? plan.lines.filter((l) => l.material.id === selected)
     : plan.lines;
-  const current = Math.min(
-    page,
-    Math.max(0, Math.ceil(lines.length / size) - 1),
+  const focus =
+    trace && trace !== "all"
+      ? lines.find((l) => l.material.id === trace.id && l.need === trace.need)
+      : undefined;
+  const ids = focus && new Set(focus.shares.map((s) => s.lotId));
+  const lots = plan.lots.filter((l) =>
+    ids ? ids.has(l.id) : !selected || l.materialId === selected,
   );
+  const byId = new Map(plan.lots.map((l) => [l.id, l]));
+  const records = new Map(
+    result?.issues.length ? [] : result?.inventory?.map((row) => [row.id, row]),
+  );
+  const issued = useMemo(() => {
+    const times = new Map<string, number>();
+    for (const lot of result?.lots ?? [])
+      for (const use of lot.stockUses ?? [])
+        if (use.issuedAt !== undefined)
+          times.set(use.lotId + "/" + use.operation, use.issuedAt);
+    return times;
+  }, [result]);
+  const count = trace ? lots.length : lines.length;
+  const current = Math.min(page, Math.max(0, Math.ceil(count / size) - 1));
   const start = current * size;
-  const deliveries = plan.lines.filter((row) => row.containers > 0);
+  const receipts = plan.lots.filter((l) => l.source !== "stock");
+  const covered = plan.lines.filter((l) => !l.containers);
   return (
     <details className="sb-receipts" open={!!openMaterials}>
       <summary>
         Delivery plan{" "}
         <span>
-          {plan.lines.length
-            ? deliveries.length +
+          {plan.lots.length
+            ? receipts.length +
               " receipts · " +
-              (plan.lines.length - deliveries.length) +
-              " covered by stock"
+              covered.length +
+              " needs covered without new purchases"
             : "No scheduled purchases"}
         </span>
       </summary>
       <p>
-        Day 0 starts Monday at 06:00. Demand follows the consuming start.
-        Unscheduled work uses order release, pull slitting follows tape. The
-        plan uses full slots at single-material locations first, then orders
-        whole containers for the shortfall. Surplus carries forward.
+        Day 0 starts Monday at 06:00. Each operation reserves stock, then
+        confirmed deliveries. Only shortfalls require new whole containers.
+        Surplus carries forward. A late receipt delays its consumers.
       </p>
       <p>
-        {plan.orders} production orders · {study?.period?.weeks ?? 1} week
-        horizon. Only purchases need a receipt. The simulation waits for missing
-        inputs.
-        {delay > 0 && " Inbound delay · " + delay + " h."} No orders are sent.
+        {plan.orders} production orders · {weeks} week horizon.
+        {delay > 0 && " Default inbound delay · " + delay + " h."} No orders are
+        sent.
       </p>
       {plan.issues.length > 0 && (
         <p role="alert">Excluded from this plan · {plan.issues.join(" · ")}</p>
       )}
+      {result?.issues.length ? (
+        <p role="alert">Reservations only · {result.issues[0]}</p>
+      ) : null}
       {!!openMaterials && separateModel && (
         <p role="status">
           This plan uses a separate model. Changes in Materials only apply to
@@ -114,6 +246,7 @@ export function Procurement({
             value={selected}
             onChange={(e) => {
               select(e.target.value);
+              if (trace) setTrace("all");
               go(0);
             }}
           >
@@ -124,21 +257,44 @@ export function Procurement({
               </option>
             ))}
           </select>
-          {lines.length ? (
+          <button
+            type="button"
+            aria-pressed={!trace}
+            onClick={() => {
+              setTrace(undefined);
+              go(0);
+            }}
+          >
+            Demand
+          </button>
+          <button
+            type="button"
+            aria-pressed={!!trace}
+            onClick={() => {
+              setTrace("all");
+              go(0);
+            }}
+          >
+            Inventory lots
+          </button>
+          {count ? (
             <span>
-              {start + 1}–{Math.min(start + size, lines.length)} of{" "}
-              {lines.length}
+              {start + 1}–{Math.min(start + size, count)} of {count}
             </span>
           ) : (
-            selected && <span role="status">No demand in this plan</span>
+            selected && (
+              <span role="status">
+                {trace ? "No lots in this plan" : "No demand in this plan"}
+              </span>
+            )
           )}
-          {lines.length > size && (
+          {count > size && (
             <>
               <button disabled={!current} onClick={() => go(current - 1)}>
                 Previous
               </button>
               <button
-                disabled={start + size >= lines.length}
+                disabled={start + size >= count}
                 onClick={() => go(current + 1)}
               >
                 Next
@@ -150,54 +306,109 @@ export function Procurement({
           )}
         </div>
       )}
-      {lines.length > 0 && (
-        <div
-          className="sb-receipt-list"
-          key={selected + "-" + current}
-          tabIndex={0}
-          role="region"
-          aria-label="Planned deliveries"
-        >
-          <table>
-            <thead>
-              <tr>
-                {[
-                  "Material",
-                  "Receipt",
-                  "Needed",
-                  "Demand",
-                  "On hand",
-                  "Containers",
-                  "Inbound slots",
-                ].map((x) => (
-                  <th key={x}>{x}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {lines.slice(start, start + size).map((r) => (
-                <tr key={JSON.stringify([r.need, r.material.id])}>
-                  <th scope="row">{r.material.name}</th>
-                  <td>
-                    {r.containers ? day(r.arrival) : "Covered"}
-                    {r.containers > 0 && delay > 0 && (
-                      <small> → {day(r.arrival + 60 * delay)}</small>
-                    )}
-                  </td>
-                  <td>{day(r.need)}</td>
-                  <td>
-                    {format(r.quantity)} {r.material.unit}
-                  </td>
-                  <td>
-                    {format(r.stock)} {r.material.unit}
-                  </td>
-                  <td>{format(r.containers)}</td>
-                  <td>{format(r.slots)}</td>
+      {trace ? (
+        <section className="sb-receipt-lots" aria-label="Inventory lots">
+          {focus && (
+            <p>
+              Lots supplying {format(focus.quantity)} {focus.material.unit} of{" "}
+              {focus.material.name} on {day(focus.need)} ·{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  setTrace("all");
+                  go(0);
+                }}
+              >
+                Show all lots
+              </button>
+            </p>
+          )}
+          {lots.slice(start, start + size).map((lot) => (
+            <LotTrace
+              key={lot.id}
+              lot={lot}
+              material={catalogue.get(lot.materialId)!}
+              location={site.assets.find((a) => a.id === lot.locationId)?.name}
+              record={records.get(lot.id)}
+              issued={issued}
+            />
+          ))}
+        </section>
+      ) : (
+        lines.length > 0 && (
+          <div
+            className="sb-receipt-list"
+            key={selected + "-" + current}
+            tabIndex={0}
+            role="region"
+            aria-label="Planned deliveries"
+          >
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Material",
+                    "Receipt",
+                    "Needed",
+                    "Demand",
+                    "Existing supply",
+                    "New containers",
+                    "Inbound slots",
+                  ].map((x) => (
+                    <th key={x}>{x}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {lines.slice(start, start + size).map((r) => {
+                  const supply = r.shares
+                    .map((s) => byId.get(s.lotId)!)
+                    .filter((l) => l.source !== "stock");
+                  const latest = supply.reduce<InventoryLot | undefined>(
+                    (last, lot) =>
+                      !last || last.arrival < lot.arrival ? lot : last,
+                    undefined,
+                  );
+                  return (
+                    <tr key={JSON.stringify([r.need, r.material.id])}>
+                      <th scope="row">
+                        <button
+                          type="button"
+                          title="View reserved lots"
+                          onClick={() => {
+                            setTrace({ id: r.material.id, need: r.need });
+                            go(0);
+                          }}
+                        >
+                          {r.material.name}{" "}
+                          <ChevronRight size={14} aria-hidden />
+                        </button>
+                      </th>
+                      <td>
+                        {latest ? day(latest.plannedAt) : "Covered"}
+                        {latest && latest.arrival !== latest.plannedAt && (
+                          <small> → {day(latest.arrival)}</small>
+                        )}
+                        {latest && latest.arrival > r.need && (
+                          <strong> · Late</strong>
+                        )}
+                      </td>
+                      <td>{day(r.need)}</td>
+                      <td>
+                        {format(r.quantity)} {r.material.unit}
+                      </td>
+                      <td>
+                        {format(r.stock)} {r.material.unit}
+                      </td>
+                      <td>{format(r.containers)}</td>
+                      <td>{format(r.slots)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
       )}
     </details>
   );

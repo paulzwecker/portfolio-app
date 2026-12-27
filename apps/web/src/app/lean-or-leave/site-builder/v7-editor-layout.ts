@@ -219,7 +219,16 @@ function ranks({ tiles, lines }: Pick<Level, "tiles" | "lines">) {
       forward.filter((line) => remaining.has(line.from)).map((line) => line.to),
     );
     let ready = [...remaining].filter((k) => !blocked.has(k));
-    // A group can both feed and receive a step in the same graph.
+    // A collapsed production group can both request and consume material.
+    // In that cycle, put the supplier upstream while retaining the two arrows.
+    if (!ready.length)
+      ready = tiles
+        .filter(
+          (t) =>
+            remaining.has(t.key) &&
+            t.members.some((b) => b.flowRole === "inventory"),
+        )
+        .map((t) => t.key);
     if (!ready.length) ready = [[...remaining][0]];
     for (const key of ready) remaining.delete(key);
     result.push(ready);

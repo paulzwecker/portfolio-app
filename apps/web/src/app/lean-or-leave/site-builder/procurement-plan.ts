@@ -1,68 +1,25 @@
 import { bookingSteps } from "./week-bookings";
-import { eventDraw, runOrderId } from "./event-draws";
-import { maxReceiptDelayHours } from "./flow-settings";
+import { runOrderId } from "./event-draws";
+import { planInventory, type Requirement } from "./inventory-ledger";
 import { scheduleRules } from "./planning-rules";
 import { routeForOrder } from "./commitment";
-import { containersPerSlot, deliveryLeadDays } from "./material-policy";
-import type { Material, Site } from "./model";
+import { deliveryLeadDays } from "./material-policy";
+import type { Site } from "./model";
 import { planningRoutes, weekPlan } from "./week-defaults";
 import { WEEK, type WeekOptions, type WeekPlan } from "./week-model";
 
-const DAY = 1440;
-type Requirement = { material: Material; quantity: number; need: number };
-export function netRequirements(site: Site, needs: Requirement[]) {
-  const available = new Map<string, number>();
-  for (const asset of site.assets) {
-    const place = asset.place;
-    const id = place?.materialId;
-    // Occupied is a slot count. Mixed locations have no allocation by material.
-    if (!id || !place || (place.materialIds?.length ?? 0) > 1) continue;
-    const m = site.materials?.find((m) => m.id === id);
-    if (m)
-      available.set(
-        id,
-        (available.get(id) ?? 0) +
-          place.occupied *
-            (place.replenishment?.unitsPerSlot ??
-              m.quantity * containersPerSlot(m)),
-      );
-  }
-  const lines = [...needs]
-    .sort((a, b) => a.need - b.need)
-    .flatMap(({ material, quantity, need }) => {
-      const days = deliveryLeadDays(site, material);
-      if (days === undefined || quantity <= 0) return [];
-      const stock = available.get(material.id) ?? 0;
-      const deficit = (quantity - stock) / material.quantity;
-      const containers = Math.max(0, Math.ceil(deficit - 1e-9));
-      const slots = Math.ceil(containers / containersPerSlot(material));
-      const remaining = Math.max(
-        0,
-        stock + containers * material.quantity - quantity,
-      );
-      available.set(material.id, remaining);
-      return [
-        {
-          material,
-          quantity,
-          need,
-          stock,
-          containers,
-          slots,
-          remaining,
-          arrival: need - days * DAY,
-        },
-      ];
-    });
-  return lines.sort(
-    (a, b) =>
-      a.arrival - b.arrival ||
-      a.material.name.localeCompare(b.material.name, "en"),
-  );
+export function netRequirements(
+  site: Site,
+  needs: Omit<Requirement, "uses">[],
+) {
+  return planInventory(
+    site,
+    needs.map((row, i) => ({
+      ...row,
+      uses: [{ operation: "requirement-" + i, amount: row.quantity }],
+    })),
+  ).lines;
 }
-
-type Allocation = { operation: string; amount: number };
-type Demand = Requirement & { uses: Allocation[] };
 
 export function procurementPlan(
   site: Site,
@@ -85,8 +42,9 @@ export function plannedPurchases(
   options?: WeekOptions,
 ) {
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
-  const needs = new Map<string, Demand>();
+  const needs = new Map<string, Requirement>();
   const issues = new Set<string>();
+  const inventoryIssues = new Set<string>();
   const catalogue = new Map(site.materials?.map((m) => [m.id, m]));
   let orders = 0;
   const key = (time: number, id: string) => JSON.stringify([time, id]);
@@ -126,7 +84,10 @@ export function plannedPurchases(
               row.unit.trim().toLowerCase() !==
                 material.unit.trim().toLowerCase()
             ) {
-              issues.add(row.name + " · Check material and unit");
+              const problem = row.name + " · Check material and unit";
+              issues.add(problem);
+              if (site.inventory?.some((p) => p.materialId === row.materialId))
+                inventoryIssues.add(problem);
               continue;
             }
             if (deliveryLeadDays(site, material) === undefined) continue;
@@ -148,47 +109,10 @@ export function plannedPurchases(
       }
     }
   }
-  const lines = netRequirements(site, [...needs.values()]);
-  // An inbound delay changes actual availability, never the stated need date.
-  // Reserve stock once in chronological need order. Container remainders
-  // become usable only after the parent delivery has arrived.
-  const available = new Map<string, { at: number; material: string }>();
-  const byInput = new Map<string, Map<string, number>>();
-  const lastReceipt = new Map<string, number>();
-  for (const row of lines) {
-    const id = row.material.id;
-    const { uses } = needs.get(key(row.need, id))!;
-    // The same material and consuming operations share a physical delivery.
-    // A changed buffer may move its date without changing its random draw.
-    const hours = row.containers
-      ? eventDraw(
-          site,
-          "receiptDelayHours",
-          JSON.stringify([id, uses.map((u) => u.operation).sort()]),
-        )
-      : undefined;
-    const delay =
-      hours === undefined
-        ? (options?.receiptDelayHours ?? 0) * 60
-        : Math.round(Math.min(maxReceiptDelayHours, hours) * 60);
-    const arrival = row.arrival + delay;
-    let stock = row.stock;
-    for (const { operation, amount } of uses) {
-      const needsRemainder = stock > 1e-8;
-      stock -= amount;
-      let at = lastReceipt.get(id);
-      // Draws can swap arrival order. Mixed stock needs both deliveries.
-      if (stock < -1e-8 && row.containers)
-        at =
-          needsRemainder && at !== undefined ? Math.max(at, arrival) : arrival;
-      if (at === undefined) continue;
-      const inputs = byInput.get(operation) ?? new Map<string, number>();
-      inputs.set(id, at);
-      byInput.set(operation, inputs);
-      if (at > (available.get(operation)?.at ?? -Infinity))
-        available.set(operation, { at, material: row.material.name });
-    }
-    if (row.containers) lastReceipt.set(id, arrival);
-  }
-  return { lines, issues: [...issues], orders, available, byInput };
+  return {
+    ...planInventory(site, [...needs.values()], options),
+    issues: [...issues],
+    inventoryIssues: [...inventoryIssues],
+    orders,
+  };
 }

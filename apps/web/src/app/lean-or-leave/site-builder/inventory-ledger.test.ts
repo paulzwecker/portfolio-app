@@ -1,0 +1,232 @@
+import { describe, expect, it } from "vitest";
+import { baselineV7Study } from "./baseline-v7";
+import { bindDraws } from "./event-draws";
+import {
+  openingQuantity,
+  planInventory,
+  type Requirement,
+} from "./inventory-ledger";
+import { plannedPurchases } from "./procurement-plan";
+import { WEEK } from "./week-model";
+
+function setup() {
+  const { site, plan, options } = baselineV7Study();
+  const material = site.materials!.find((m) => m.id === "base")!;
+  material.quantity = 200;
+  material.containersPerSlot = 2;
+  const policy = {
+    materialId: material.id,
+    locationId: "warehouse",
+    modelId: "comet",
+    groupId: "receiving",
+    releaseId: "store",
+  };
+  site.inventory = [policy];
+  function request(
+    need: number,
+    ...operations: [string, number][]
+  ): Requirement {
+    return {
+      material,
+      need,
+      quantity: operations.reduce((sum, [, amount]) => sum + amount, 0),
+      uses: operations.map(([operation, amount]) => ({ operation, amount })),
+    };
+  }
+  return { site, plan, options, material, policy, request };
+}
+
+describe("Material receipt ledger", () => {
+  it("counts assigned slots only at the selected location and respects an explicit count", () => {
+    const { site, material, request, policy } = setup();
+    const shelf = {
+      ...site.assets[0],
+      id: policy.locationId,
+      place: {
+        materialId: material.id,
+        material: material.name,
+        occupied: 2,
+        incoming: 100,
+      },
+    };
+    site.assets = [shelf, { ...shelf, id: "remote" }];
+    expect(openingQuantity(site, material)).toBe(800);
+    expect(openingQuantity(site, material, "remote")).toBe(800);
+    const stock = planInventory(site, [request(0, ["A", 800])]);
+    expect(stock.lots).toMatchObject([
+      { source: "stock", quantity: 800, remaining: 0, locationId: "warehouse" },
+    ]);
+    expect(stock.available.size).toBe(0);
+    expect(stock.byInput.size).toBe(0);
+    site.assets[0].place!.materialIds = [material.id, "other"];
+    expect(openingQuantity(site, material)).toBe(0);
+    site.inventory = [{ ...policy, opening: 30 }];
+    expect(openingQuantity(site, material)).toBe(30);
+  });
+  it("reserves each partial lot once and waits for all shares, including a confirmed order arriving late", () => {
+    const { site, request, policy, options } = setup();
+    const settings = {
+      ...policy,
+      opening: 20,
+      delayHours: 2,
+      confirmed: [
+        { id: "B", quantity: 50, arrival: 120 },
+        { id: "A", quantity: 40, arrival: -20 },
+      ],
+    };
+    site.inventory = [settings];
+    const plan = planInventory(
+      site,
+      [request(900, ["C", 140]), request(0, ["A", 80], ["B", 50])],
+      { ...options, receiptDelayHours: 24 },
+    );
+    expect(plan.lines.map((x) => [x.stock, x.containers, x.remaining])).toEqual(
+      [
+        [110, 1, 180],
+        [180, 0, 40],
+      ],
+    );
+    expect(plan.reservations.get("A")?.map((r) => r.amount)).toEqual([
+      20, 40, 20,
+    ]);
+    expect(plan.reservations.get("B")?.map((r) => r.amount)).toEqual([30, 20]);
+    expect(plan.available.get("A")?.at).toBe(240);
+    expect(plan.available.get("B")?.at).toBe(240);
+    expect(plan.byInput.get("C")?.get("base")).toBe(-10 * 1440 + 120);
+    expect(
+      plan.lots
+        .find((l) => l.source === "purchase")
+        ?.uses.map((x) => x.operation),
+    ).toEqual(["B", "C"]);
+    for (const lot of plan.lots) {
+      expect(lot.id).toMatch(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/);
+      expect(lot.uses.reduce((sum, r) => sum + r.amount, lot.remaining)).toBe(
+        lot.quantity,
+      );
+    }
+    expect(settings.confirmed[0].id).toBe("B");
+  });
+  it("never waits on another lot for binary rounding dust, but buys whole containers even for tiny inputs", () => {
+    const { site, policy, material, request } = setup();
+    site.inventory = [
+      {
+        ...policy,
+        opening: 0.3,
+        confirmed: [{ id: "later", quantity: 1, arrival: 65 }],
+      },
+    ];
+    const stocked = planInventory(site, [
+      request(0, ["A", 0.1], ["B", 0.2], ["C", 0.3]),
+    ]);
+    expect([...stocked.available.keys()]).toEqual(["C"]);
+    expect(stocked.reservations.get("B")).toHaveLength(1);
+    expect(stocked.lots.find((l) => l.source === "stock")?.remaining).toBe(0);
+    site.inventory = [{ ...policy, opening: 0 }];
+    material.quantity = 1000000;
+    const tiny = planInventory(site, [request(0, ["A", 0.0001])]);
+    expect(tiny.lots).toMatchObject([
+      { quantity: 1000000, uses: [{ amount: 0.0001 }] },
+    ]);
+  });
+  it("keeps unique bounded calendar keys for long similar purchase IDs", () => {
+    const { site, policy } = setup();
+    const prefix = "X".repeat(60);
+    site.inventory = [
+      {
+        ...policy,
+        confirmed: Array.from({ length: 100 }, (_, i) => ({
+          id: prefix + i,
+          arrival: 0,
+          quantity: 10,
+        })),
+      },
+    ];
+    const plan = planInventory(site, []);
+    expect(new Set(plan.lots.map((l) => l.id)).size).toBe(100);
+    expect(plan.lots.every((l) => l.id.length <= 64)).toBe(true);
+    expect(plan.lots.at(-1)?.reference).toBe(prefix + "99");
+  });
+  it("applies the sampled delay once per confirmed receipt, also when the week has no demand", () => {
+    const { site, policy, request } = setup();
+    site.inventory = [
+      {
+        ...policy,
+        delayHours: 9,
+        confirmed: [{ id: "A", quantity: 600, arrival: -60 }],
+      },
+    ];
+    const events: string[] = [];
+    bindDraws(
+      site,
+      42,
+      {
+        receiptDelayHours: {
+          kind: "empirical",
+          params: [2.5],
+          origin: "assumption",
+        },
+      },
+      undefined,
+      { record: (_, event) => events.push(event) },
+    );
+    const plan = planInventory(site, [
+      request(0, ["A", 20], ["B", 20]),
+      request(2, ["C", 10]),
+    ]);
+    expect(events).toHaveLength(1);
+    expect(plan.lots).toMatchObject([
+      {
+        source: "confirmed",
+        reference: "A",
+        quantity: 600,
+        remaining: 550,
+        arrival: 90,
+      },
+    ]);
+    expect([...plan.available.values()].map((x) => x.at)).toEqual([90, 90, 90]);
+    expect(planInventory(site, []).lots).toMatchObject([
+      { source: "confirmed", remaining: 600, uses: [] },
+    ]);
+  });
+  it("plans a fresh receipt if inventory expires exactly when needed and protects the new delivery from premature expiry", () => {
+    const { site, policy, request } = setup();
+    site.inventory = [{ ...policy, opening: 40, shelfLifeHours: 1 }];
+    const plan = planInventory(site, [
+      request(59, ["A", 10]),
+      request(60, ["B", 10]),
+      request(61, ["C", 10]),
+    ]);
+    expect(plan.lots.map((l) => [l.plannedAt, l.remaining])).toEqual([
+      [0, 30],
+      [30, 180],
+    ]);
+    expect(plan.lots.flatMap((l) => l.uses.map((u) => u.operation))).toEqual([
+      "A",
+      "B",
+      "C",
+    ]);
+  });
+  it("does not repeat opening stock or confirmed receipts across a multiweek horizon", () => {
+    const { site, plan, policy, options } = setup();
+    plan.orders = [{ ...plan.orders[0], batches: 1 }];
+    const initial = plannedPurchases(site, [plan], options);
+    const amount = initial.reservations
+      .get("A01-1-mix")!
+      .find((r) => r.materialId === "base")!.amount;
+    site.inventory = [
+      {
+        ...policy,
+        opening: amount / 2,
+        confirmed: [{ id: "once", quantity: amount, arrival: 30 }],
+      },
+    ];
+    const result = plannedPurchases(site, [plan, plan], options);
+    const base = result.lots.filter((l) => l.materialId === "base");
+    expect(base.filter((l) => l.source === "stock")).toHaveLength(1);
+    expect(base.find((l) => l.reference === "once")?.uses).toMatchObject([
+      { operation: "W1-A01-1-mix", amount: amount / 2, need: 0 },
+      { operation: "W2-A01-1-mix", amount: amount / 2, need: WEEK },
+    ]);
+    expect(base.filter((l) => l.source === "purchase")).toHaveLength(1);
+  });
+});

@@ -249,8 +249,8 @@ export function WeekSettings({
           save={(labSlots) => set({ labSlots })}
         />
         <p>
-          Production tests share these stations. Plant services sets separate
-          capacity for incoming inspection.
+          Production tests share these stations. Set incoming capacity in
+          Processes → Plant workflows → Receiving.
         </p>
         <Field
           label="Test duration without a test plan"
@@ -372,7 +372,7 @@ function VehicleSettings({
         <p>
           {o.dynamicLogistics
             ? "Mixer and creel deliveries use this fleet. Dedicated staging vehicles and warehouse returns are inactive."
-            : `Mixer and creel deliveries use separate vehicles from Plant services → Supply (${services.supply.vehicles}).`}
+            : `Mixer and creel deliveries use separate vehicles from Processes → Plant workflows → Supply (${services.supply.vehicles}).`}
         </p>
       )}
       <div className="sbi-pair">

@@ -214,6 +214,7 @@ export type Person = {
   assignment?: string;
 };
 export type Site = {
+  inventory?: import("./inventory-policy").InventoryPolicy[];
   uncertainty?: Uncertainty;
   shiftPolicy?: import("./shift-policy").ShiftPolicy;
   weekProfile?: "v7";

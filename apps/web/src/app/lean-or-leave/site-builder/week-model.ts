@@ -266,6 +266,8 @@ export type WeekProcessRun = {
   sharedWith?: string;
 };
 export type WeekLot = {
+  stockRuns?: WeekProcessRun[];
+  stockUses?: import("./inventory-policy").StockUse[];
   rollLosses?: {
     ids: string[];
     itemId: string;
@@ -307,6 +309,7 @@ export type WeekLot = {
   reason: string;
 };
 export type WeekResult = {
+  inventory?: import("./inventory-policy").InventoryRecord[];
   maintenance?: import("./maintenance-runtime").MaintenanceReport;
   kanban?: import("./kanban-runtime").KanbanReport;
   shifts?: import("./shift-calendar").ShiftReport;

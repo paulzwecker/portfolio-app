@@ -226,3 +226,15 @@
     gap: 5px;
   }
 }
+
+.cl-workflows .cl-items button {
+  cursor: pointer;
+  color: var(--action);
+  background: var(--soft);
+  border-color: transparent;
+  min-height: 34px;
+  padding: 6px;
+}
+.cl-workflows .cl-items button:is(:hover, :focus-visible) {
+  border-color: var(--action);
+}

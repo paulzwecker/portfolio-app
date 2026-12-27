@@ -1,0 +1,463 @@
+import type { Site } from "./model";
+import { materialChain } from "./material-flow";
+import type { InventoryLot } from "./inventory-ledger";
+import {
+  inventoryIssue,
+  type InventoryPolicy,
+  type InventoryRecord,
+  type StockUse,
+} from "./inventory-policy";
+import type { plannedPurchases } from "./procurement-plan";
+import type { WeekCalendar } from "./week-calendar";
+import { stopped } from "./week-isolation";
+import type { WeekLot } from "./week-model";
+import {
+  inspectProcess,
+  type ScheduledProcess,
+  type ProcessSchedule,
+} from "./week-process";
+import { WeekProcesses } from "./week-process-runtime";
+
+type Call = () => void;
+type Source = {
+  policy: InventoryPolicy;
+  receiving: ScheduledProcess;
+  issue?: ScheduledProcess;
+  name: string;
+};
+type Stock = {
+  row: InventoryRecord;
+  source: Source;
+  waiting: Set<Call>;
+};
+type Allocation = { stock: Stock; use: StockUse };
+type Purchases = ReturnType<typeof plannedPurchases>;
+
+// One material policy applies plant-wide, including orders for other products.
+// Only its receipt group is scheduled on arrival. Picking belongs to the consumer.
+function sources(
+  site: Site,
+  models: ProcessSchedule,
+  issues: string[],
+  purchases?: Purchases,
+) {
+  const policies = new Map<string, Source>();
+  for (const p of site.inventory ?? []) {
+    const problem = inventoryIssue(site, p);
+    if (problem) {
+      issues.push(problem);
+      continue;
+    }
+    const name = site.materials!.find((m) => m.id === p.materialId)!.name;
+    const binding = {
+      stage: "receiving" as const,
+      modelId: p.modelId,
+      groupId: p.groupId,
+      releaseId: p.releaseId,
+      seed: p.seed,
+    };
+    const check = inspectProcess(site, binding);
+    if (check.issues.length || !check.graph || !check.releaseBlock) {
+      issues.push(
+        name +
+          " · Receiving · " +
+          (check.issues[0] ?? "Choose a release step."),
+      );
+      continue;
+    }
+    const { graph, releaseBlock, productId } = check;
+    if (
+      graph.blocks.some((b) => b.materialId && b.materialId !== p.materialId)
+    ) {
+      issues.push(name + " · Check the material on the receiving group.");
+      continue;
+    }
+    if (
+      !p.inventoryId &&
+      site.workflows
+        ?.find((m) => m.id === p.modelId)
+        ?.graph.groups.find((g) => g.id === p.groupId)?.shared &&
+      !graph.blocks.some(
+        (b) =>
+          b.kind === "transport" &&
+          b.to === p.locationId &&
+          b.materialId === p.materialId,
+      )
+    ) {
+      issues.push(
+        name +
+          " · Update the linked receiving material and destination in Processes.",
+      );
+      continue;
+    }
+    const receiving: ScheduledProcess = {
+      graph,
+      releaseBlock,
+      productId,
+      binding,
+      materials: new Set([p.materialId]),
+    };
+    const entry: Source = { receiving, name, policy: p };
+    if (p.inventoryId) {
+      const flow = site.workflows!.find((m) => m.id === p.modelId)!.graph;
+      const {
+        pick,
+        issue,
+        ready,
+        receiving: group,
+      } = materialChain(flow, p.inventoryId);
+      // A standalone inventory node may use a manually chosen receiving
+      // process and the standard plant supply service.
+      if (!pick && !issue && !ready && !group) {
+        policies.set(p.materialId, entry);
+        continue;
+      }
+      if (!pick || !issue || !group || group.id !== p.groupId) {
+        issues.push(
+          name +
+            " · Reconnect the pick, issue and receiving steps in Processes.",
+        );
+        continue;
+      }
+      const supply = {
+        stage: "preparation" as const,
+        modelId: p.modelId,
+        groupId: pick.groupId,
+        releaseId: "",
+        seed: p.seed,
+      };
+      const exit = inspectProcess(site, supply).exits.filter((e) => !e.hold);
+      // One readiness signal can feed several ports on a product route.
+      // All of those ports fire together, so one is enough for the calendar.
+      const outputs = ready
+        ? exit.filter(
+            (e) =>
+              e.id === ready.id ||
+              e.id.startsWith("out:[" + JSON.stringify(ready.id) + ","),
+          )
+        : exit;
+      if (
+        !pick.groupId ||
+        pick.groupId !== issue.groupId ||
+        !outputs.length ||
+        outputs.length !== exit.length ||
+        (!ready && outputs.length !== 1)
+      ) {
+        issues.push(
+          name +
+            " · Keep pick and issue in one supply group with a single release.",
+        );
+        continue;
+      }
+      supply.releaseId = outputs[0].id;
+      const task = inspectProcess(site, supply);
+      if (task.issues.length || !task.graph || !task.releaseBlock) {
+        issues.push(
+          name +
+            " · Material supply · " +
+            (task.issues[0] ?? "Check the release."),
+        );
+        continue;
+      }
+      entry.issue = {
+        ...receiving,
+        binding: supply,
+        releaseBlock: task.releaseBlock,
+        graph: task.graph,
+      };
+    }
+    policies.set(p.materialId, entry);
+  }
+  for (const [order, stages] of models) {
+    const check = stages.get("receiving");
+    if (!check) continue;
+    const conflict = Array.from(policies.values()).find(
+      (s) =>
+        check.materials.has(s.policy.materialId) ||
+        (!check.materials.size &&
+          purchases?.lots.some(
+            (l) =>
+              l.materialId === s.policy.materialId &&
+              l.uses.some(
+                (u) =>
+                  u.operation.startsWith(order.id + "-") &&
+                  u.operation.endsWith("-mix"),
+              ),
+          )),
+    );
+    if (conflict)
+      issues.push(
+        order.id +
+          " · " +
+          conflict.name +
+          " already uses a delivery workflow. Restore the standard order check to avoid duplicate receiving.",
+      );
+  }
+  return policies;
+}
+
+export function linkIssue(site: Site, policy: InventoryPolicy) {
+  const issues: string[] = [];
+  sources({ ...site, inventory: [policy] }, new Map(), issues);
+  return issues[0];
+}
+
+function job(id: string, product: string): WeekLot {
+  return {
+    id,
+    orderId: id,
+    routeId: "",
+    product,
+    kg: 0,
+    packs: "",
+    units: [],
+    items: [],
+    area: 0,
+    plannedArea: 0,
+    usedKg: 0,
+    status: "open",
+    reason: "",
+  };
+}
+
+export function startInventory(
+  site: Site,
+  calendar: WeekCalendar,
+  purchases: Purchases,
+  models: ProcessSchedule,
+) {
+  const { result } = calendar;
+  result.issues.push(...purchases.inventoryIssues);
+  const profiles = sources(site, models, result.issues, purchases);
+  if (result.issues.length || !profiles.size) return;
+  const processes = (calendar.processes = new WeekProcesses(
+    site,
+    calendar,
+    models,
+    Array.from(profiles.values()).flatMap((s) =>
+      s.issue ? [s.receiving, s.issue] : [s.receiving],
+    ),
+  ));
+  const records: InventoryRecord[] = (result.inventory = []);
+  const allocation = new Map<string, Allocation[]>();
+  const earlier: { at: number; start: Call }[] = [];
+  const sequence = new Map<string, number>();
+  const indices = new Map<string, number>();
+  // Delay draws can change arrival order. Keep the trial seed tied to
+  // the planned delivery even if another truck overtakes it.
+  for (const item of [...purchases.lots].sort(
+    (a, b) => a.plannedAt - b.plannedAt || a.id.localeCompare(b.id),
+  )) {
+    if (item.source === "stock" || !profiles.has(item.materialId)) continue;
+    const index = sequence.get(item.materialId) ?? 0;
+    sequence.set(item.materialId, index + 1);
+    indices.set(item.id, index);
+  }
+  const operations = new Map(
+    Array.from(purchases.reservations.keys())
+      .sort()
+      .map((id, i) => [id, i]),
+  );
+  const pendingWaits = new Set<Call>();
+
+  function delivery(lot: InventoryLot, source: Source) {
+    const { policy, name, receiving } = source;
+    const inStore = lot.source === "stock";
+    const row: InventoryRecord = {
+      id: lot.id,
+      source: lot.source,
+      materialId: lot.materialId,
+      quantity: lot.quantity,
+      status: inStore ? "released" : "due",
+      arrival: lot.arrival,
+      remaining: lot.quantity,
+      issued: 0,
+      readyAt: inStore ? 0 : undefined,
+      expires: policy.shelfLifeHours
+        ? lot.arrival + policy.shelfLifeHours * 60
+        : undefined,
+    };
+    records.push(row);
+    const stock: Stock = { row, source, waiting: new Set() };
+    for (const { operation, lotId, amount } of lot.uses) {
+      const list = allocation.get(operation) ?? [];
+      list.push({ stock, use: { operation, lotId, amount } });
+      allocation.set(operation, list);
+    }
+    if (inStore) return;
+    const start = () => {
+      row.status = "checking";
+      // Independent of any consuming batch, including one that never starts.
+      const inbound = job(lot.id, name);
+      const n = indices.get(lot.id)!;
+
+      processes.start(
+        inbound,
+        receiving,
+        n,
+        (run) => {
+          row.status = run.released ? "released" : "held";
+          if (run.released) row.readyAt = calendar.now;
+          else
+            row.reason =
+              run.result.issues[0] ?? "Quarantined · Release not reached";
+          for (const wake of [...stock.waiting]) wake();
+          stock.waiting.clear();
+        },
+        lot.id,
+      );
+      row.inspection = inbound.process;
+    };
+    if (lot.arrival < 0) earlier.push({ at: lot.arrival, start });
+    else calendar.at(lot.arrival, start);
+  }
+  for (const lot of purchases.lots) {
+    const source = profiles.get(lot.materialId);
+    if (source) delivery(lot, source);
+  }
+  processes.beforeWeek(earlier);
+
+  function gate(
+    lot: WeekLot,
+    operation: string,
+    at: number,
+    next: Call,
+    stop: (reason: string) => void,
+  ) {
+    if (stopped(lot, operation)) return;
+    const allocations = allocation.get(operation) ?? [];
+    if (!allocations.length) return next();
+    const supplies = [...new Set(allocations.map((a) => a.stock))];
+    (lot.stockUses ??= []).push(...allocations.map((a) => a.use));
+    const begin = Math.max(calendar.now, at);
+    function close() {
+      pendingWaits.delete(endWait);
+      for (const s of supplies) s.waiting.delete(wake);
+    }
+    let finished = false;
+    const fail = (reason: string) => {
+      close();
+      finished = true;
+      stop(reason);
+    };
+    function usable() {
+      if (finished || lot.status !== "open" || stopped(lot, operation)) {
+        close();
+        return false;
+      }
+      for (const { row, source } of supplies) {
+        if (
+          row.status === "held" ||
+          (row.expires !== undefined && calendar.now >= row.expires)
+        ) {
+          if (row.status !== "held") row.status = "expired";
+          fail(
+            source.name +
+              " · " +
+              row.id +
+              " · " +
+              (row.reason ?? "Shelf life expired"),
+          );
+          return false;
+        }
+      }
+      return true;
+    }
+    function wake() {
+      if (!usable()) return;
+      const pending = supplies.find((s) => s.row.status !== "released");
+      if (pending) {
+        pendingWaits.add(endWait);
+        lot.reason =
+          "Inbound · " + pending.source.name + " · " + pending.row.id;
+        for (const s of supplies)
+          if (s.row.status !== "released") s.waiting.add(wake);
+        return;
+      }
+      close();
+      const elapsed = calendar.now;
+      if (elapsed > begin)
+        calendar.log(
+          lot,
+          supplies[0].source.policy.locationId,
+          "wait",
+          "Material release · " + operation,
+          begin,
+          elapsed,
+        );
+      const tasks = [...new Set(supplies.map((s) => s.source))].filter(
+        (s) => s.issue,
+      );
+      let left = tasks.length;
+      const issue = () => {
+        if (!usable()) return;
+        finished = true;
+        for (const {
+          stock: { row },
+          use,
+        } of allocations) {
+          row.issued += use.amount;
+          row.remaining = Math.max(0, row.quantity - row.issued);
+          use.issuedAt = calendar.now;
+          const ready =
+            purchases.byInput.get(operation) ?? new Map<string, number>();
+          ready.set(row.materialId, calendar.now);
+          purchases.byInput.set(operation, ready);
+        }
+        next();
+      };
+      if (!left) return issue();
+      lot.reason = "Picking materials · " + operation;
+      for (const source of tasks) {
+        const work = job(lot.id, source.name);
+        processes.start(
+          work,
+          source.issue!,
+          operations.get(operation) ?? 0,
+          (run) => {
+            if (!usable()) return;
+            if (!run.released) fail("Issue blocked · " + source.name);
+            else if (--left === 0) issue();
+          },
+          operation,
+        );
+        if (work.process) (lot.stockRuns ??= []).push(work.process);
+      }
+    }
+    if (begin > calendar.now) calendar.at(begin, wake);
+    else wake();
+    function endWait() {
+      if (
+        !finished &&
+        lot.status === "open" &&
+        begin < calendar.end &&
+        supplies.some((s) => s.waiting.has(wake))
+      )
+        calendar.log(
+          lot,
+          supplies[0].source.policy.locationId,
+          "wait",
+          "Material release · " + operation,
+          begin,
+          calendar.end,
+        );
+      close();
+    }
+  }
+  function close() {
+    for (const waiting of pendingWaits) waiting();
+    for (const row of records)
+      if (
+        row.status === "released" &&
+        row.remaining > 0 &&
+        row.expires !== undefined &&
+        row.expires <= calendar.end
+      )
+        row.status = "expired";
+  }
+  return {
+    gate,
+    close,
+    uses: (operation: string) => allocation.has(operation),
+  };
+}

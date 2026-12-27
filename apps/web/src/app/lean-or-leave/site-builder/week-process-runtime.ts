@@ -56,7 +56,7 @@ function record(lot: WeekLot, run: WeekProcessRun) {
 // retry counters and signals. All instances share people, places and benches.
 export class WeekProcesses {
   next = Infinity;
-  private shift = -1;
+  private shift = -Infinity;
   private jobs = new Set<Job>();
   private slots = new Map<ProcessBlock, Slot>();
   private waiting = new Map<
@@ -79,11 +79,14 @@ export class WeekProcesses {
     private site: Site,
     private cal: WeekCalendar,
     models: ProcessSchedule,
+    receiving: ScheduledProcess[] = [],
   ) {
     const resources = new Map<string, ProcessResource>();
     for (const stages of models.values())
       for (const { graph } of stages.values())
         for (const r of graph.resources ?? []) resources.set(r.id, r);
+    for (const { graph } of receiving)
+      for (const r of graph.resources ?? []) resources.set(r.id, r);
     this.assets = new Map(site.assets.map((a) => [a.id, a]));
     this.pool = processResources(
       site,
@@ -91,6 +94,28 @@ export class WeekProcesses {
       {},
     );
   }
+  // Only inbound work exists before Monday. Advance it on the same pool,
+  // retaining unfinished samples, station locks and staff needs at minute zero.
+  // We have a repeating roster, but no historical attendance or breaks.
+  beforeWeek(arrivals: { at: number; start: () => void }[]) {
+    let i = 0;
+    this.cal.now = arrivals[0]?.at ?? 0;
+    while (this.cal.now < 0) {
+      while (arrivals[i]?.at === this.cal.now) arrivals[i++].start();
+      this.dispatch();
+      const until = Math.min(
+        0,
+        arrivals[i]?.at ?? Infinity,
+        this.jobs.size
+          ? (Math.floor(this.cal.now / shiftMinutes) + 1) * shiftMinutes
+          : Infinity,
+        this.jobs.size ? this.next : Infinity,
+      );
+      this.workUntil(until);
+      this.cal.now = until;
+    }
+  }
+
   get occupied() {
     return this.pool.occupied;
   }
@@ -288,7 +313,13 @@ export class WeekProcesses {
   }
   private free(block: ProcessBlock, cancel: boolean) {
     const { crew, station, previous, resource } = this.slots.get(block)!;
-    if (!cancel && block.kind === "transport" && block.to && previous)
+    if (
+      this.cal.now >= 0 &&
+      !cancel &&
+      block.kind === "transport" &&
+      block.to &&
+      previous
+    )
       this.cal.shifts?.arrive(previous, block.to);
     if (station && resource) this.cal.processLock(station, resource, false);
     this.slots.delete(block);
@@ -300,7 +331,8 @@ export class WeekProcesses {
 
   dispatch() {
     if (!this.jobs.size) return;
-    const { now, end, shifts } = this.cal;
+    const { now, end } = this.cal;
+    const shifts = now < 0 ? undefined : this.cal.shifts;
     const shift = Math.floor(now / shiftMinutes);
     if (this.shift !== shift) {
       this.shift = shift;
@@ -422,7 +454,7 @@ export class WeekProcesses {
         : crew.length < count || approaching
           ? "staff"
           : undefined;
-      if (!pause && count && this.cal.shifts) {
+      if (now >= 0 && !pause && count && this.cal.shifts) {
         if (job.engine.continues(b, until - job.start))
           this.cal.shifts.busy(crew);
         slot.previous = crew;

@@ -70,3 +70,61 @@
 .sb-receipt-pages button:disabled {
   opacity: 0.5;
 }
+.sb-receipt-pages button[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--paper);
+  border-color: var(--action);
+}
+.sb-receipt-list th button,
+.sb-receipt-lots button {
+  display: inline-flex;
+  align-items: center;
+  background: none;
+  padding: 3px 0;
+  border: none;
+  color: var(--action);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sb-receipt-list th button:hover,
+.sb-receipt-lots button:hover {
+  text-decoration: underline;
+}
+.sb-receipt-lots {
+  max-height: 390px;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.sb-receipt-lot {
+  display: grid;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  gap: 5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sb-receipt-lot header,
+.sb-receipt-consumer {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.sb-receipt-lot header b {
+  text-transform: capitalize;
+  margin-left: auto;
+}
+.sb-receipt-lot > div:not(.sb-receipt-consumer) {
+  color: var(--muted);
+}
+.sb-receipt-consumer {
+  background: var(--soft);
+  padding: 6px 10px;
+}
+.sb-receipt-consumer b,
+.sb-receipt-lot [data-status="held"],
+.sb-receipt-lot [data-status="expired"],
+.sb-receipt-list td strong {
+  color: var(--action);
+}

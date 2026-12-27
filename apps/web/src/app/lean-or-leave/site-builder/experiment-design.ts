@@ -4,6 +4,7 @@ import { validDistribution, type Distribution } from "./distribution";
 import { planFields, planVariable } from "./plan-distributions";
 import { ruleLimits } from "./planning-rules";
 import { groupTrial } from "./group-trial";
+import { materialChain } from "./material-flow";
 import { orderProcesses } from "./week-model";
 import type { WeekStudy } from "./week-study";
 import {
@@ -179,32 +180,55 @@ export function settingLabel(
     .join(" · ");
 }
 
-export function variablesFor(study: WeekStudy, orders = study.plan.orders) {
-  const bindings = orders.flatMap(orderProcesses);
+// Both the uncertainty catalogue and sensitivity analysis must follow the
+// same bindings as the calendar. Material receipts can run without an order.
+export function* linkedProcesses(study: WeekStudy, orders = study.plan.orders) {
+  const bindings: { modelId: string; groupId?: string }[] =
+    orders.flatMap(orderProcesses);
+  for (const policy of study.site.inventory ?? []) {
+    bindings.push(policy);
+    if (!policy.inventoryId) continue;
+    const graph = study.site.workflows?.find(
+      (m) => m.id === policy.modelId,
+    )?.graph;
+    const groupId =
+      graph && materialChain(graph, policy.inventoryId).pick?.groupId;
+    if (groupId) bindings.push({ modelId: policy.modelId, groupId });
+  }
   const full = new Set(
     bindings.filter((b) => !b.groupId).map((b) => b.modelId),
   );
-  const parts = new Map<string, Set<string>>();
   const groups = new Set<string>();
   for (const { modelId, groupId } of bindings) {
     const key = JSON.stringify([modelId, groupId]);
-    if (!groupId || full.has(modelId) || groups.has(key)) continue;
+    if ((groupId && full.has(modelId)) || groups.has(key)) continue;
     groups.add(key);
-    const model = study.site.workflows?.find((m) => m.id === modelId);
-    if (!model?.graph.groups.some((g) => g.id === groupId)) continue;
+    const graph = study.site.workflows?.find((m) => m.id === modelId)?.graph;
+    if (!graph || (groupId && !graph.groups.some((g) => g.id === groupId)))
+      continue;
+    yield {
+      modelId,
+      graph: groupId ? groupTrial(graph, groupId).graph : graph,
+    };
+  }
+}
+
+export function variablesFor(study: WeekStudy, orders = study.plan.orders) {
+  const parts = new Map<string, Set<string>>();
+  for (const { modelId, graph } of linkedProcesses(study, orders)) {
     const ids = parts.get(modelId) ?? new Set<string>();
-    for (const block of groupTrial(model.graph, groupId).graph.blocks)
-      ids.add(block.id);
+    for (const block of graph.blocks) ids.add(block.id);
     parts.set(modelId, ids);
   }
   return [
     ...planFields.map((k) => planVariable(k, study.options)),
     ...distributionCatalog(study.site).map((v) =>
-      v.modelId &&
-      v.blockId &&
-      !full.has(v.modelId) &&
-      !parts.get(v.modelId)?.has(v.blockId)
-        ? { ...v, inactive: "Link this process or group to an order first." }
+      v.modelId && v.blockId && !parts.get(v.modelId)?.has(v.blockId)
+        ? {
+            ...v,
+            inactive:
+              "Link this process or group to an order or material first.",
+          }
         : v,
     ),
   ];

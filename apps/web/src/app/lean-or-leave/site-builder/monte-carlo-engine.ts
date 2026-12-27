@@ -172,10 +172,17 @@ function preparePlan(
   side: string,
   values: Record<string, Distribution>,
   orderIds: ReadonlyMap<string, string>,
-  baseline?: WeekPlan[],
+  baseline?: { plans: WeekPlan[]; inventory: WeekStudy["site"]["inventory"] },
 ) {
   const enabled = Object.keys(values).length > 0;
-  const offsets = baseline && processSeedOffsets(baseline, plans);
+  const offsets =
+    baseline &&
+    processSeedOffsets(
+      baseline.plans,
+      plans,
+      baseline.inventory,
+      study.site.inventory,
+    );
   const nominal = oversizedPlans(plans)
     ? plans
     : scheduleRules(study.site, plans, study.options).plans;
@@ -244,7 +251,10 @@ function compilePlans(
     control ??= preparePlan(baseline, plans, "Baseline", draws.a, baselineIds);
     return adjusted === plans && sameDraws
       ? undefined
-      : preparePlan(variant, adjusted, side, draws.b, variantIds, plans);
+      : preparePlan(variant, adjusted, side, draws.b, variantIds, {
+          plans,
+          inventory: baseline.site.inventory,
+        });
   });
   const simulateBaseline = control;
   if (!simulateBaseline) throw Error("Choose a setting to test.");

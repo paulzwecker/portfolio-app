@@ -1,3 +1,10 @@
+import { stockLocation } from "./inventory-policy";
+import {
+  materialRoles,
+  materialChains,
+  type MaterialRole,
+} from "./material-flow";
+import { deliveryLeadDays } from "./material-policy";
 import { flowOwners, isMachine, type Site } from "./model";
 import { retryPaths } from "./process-results";
 import { validDistribution, validEvidence } from "./distribution";
@@ -28,6 +35,7 @@ const conditions: ProcessCondition[] = [
   "crew",
   "signal",
   "suspect",
+  "inventory",
 ];
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && !!value && !Array.isArray(value);
@@ -108,6 +116,16 @@ function validOwner(value: unknown) {
 function block(x: Record<string, unknown>) {
   return (
     kinds.some((k) => k === x.kind) &&
+    (x.flowRole === undefined ||
+      (typeof x.flowRole === "string" &&
+        Object.hasOwn(materialRoles, x.flowRole) &&
+        materialRoles[x.flowRole as MaterialRole][1] === x.kind &&
+        (x.kind !== "decision" || x.condition === "inventory"))) &&
+    (x.amount === undefined ||
+      (x.flowRole === "inventory" &&
+        typeof x.amount === "number" &&
+        x.amount > 0 &&
+        x.amount <= 1_000_000_000)) &&
     [x.groupId, x.assetId, x.skillId, x.from, x.to, x.materialId].every(
       optional,
     ) &&
@@ -215,6 +233,13 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
 
 function validCondition(rule: ProcessBlock | ProcessState, site: Site) {
   switch (rule.condition) {
+    case "inventory":
+      return (
+        "flowRole" in rule &&
+        !!rule.flowRole &&
+        "kind" in rule &&
+        rule.kind === "decision"
+      );
     case "product":
       return site.products.some((p) => p.id === rule.value);
     case "crew":
@@ -271,6 +296,9 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
     return ["Invalid process. Check groups, IDs and value ranges."];
   if (!graph.blocks.length) return ["Add a process block first."];
   const issues: string[] = [];
+  const chains = graph.blocks.some((b) => b.flowRole === "inventory")
+    ? materialChains(graph)
+    : undefined;
   const assets = new Map(site.assets.map((a) => [a.id, a]));
   const resources = new Set(graph.resources?.map((r) => r.id));
   const materials = new Set(site.materials?.map((m) => m.id));
@@ -324,6 +352,19 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   for (const original of graph.blocks) {
     const b = effectiveBlock(graph, original);
     if (!b.name.trim()) issues.push("A block needs a name.");
+    if (b.flowRole === "inventory") {
+      const material = site.materials?.find((m) => m.id === b.materialId);
+      if (!material || deliveryLeadDays(site, material) === undefined)
+        issues.push(b.name + " · Select a raw material or consumable.");
+      const place = assets.get(b.to ?? "");
+      if (!place || !stockLocation(place, b.materialId ?? ""))
+        issues.push(b.name + " · Choose a storage location for this material.");
+    }
+    if (b.flowRole === "reorder" && !int(Number(b.value ?? "0"), 1_000_000_000))
+      issues.push(b.name + " · Invalid reorder point.");
+    if (b.condition === "inventory" && !chains?.get(b.id)?.inventory)
+      issues.push(b.name + " · Add a single Inventory block to this flow.");
+
     if (b.assetId && !assets.has(b.assetId) && !resources.has(b.assetId))
       issues.push(b.name + " · Missing resource.");
     const skill = b.skillId ? assets.get(b.skillId) : undefined;

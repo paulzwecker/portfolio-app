@@ -18,6 +18,10 @@ test("Library follows the current group, including shared drafts", async ({
   await toggle.click();
   await button(page, "Open group · Resin production").click();
   await button(page, "Open group · Preparation").click();
+  await button(page, "Open plant workflow · Preheating").click();
+  await expect(page.getByLabel("Oven slots")).toBeVisible();
+  await button(page, "Back to process").click();
+  await expect(button(page, "Preparation")).toBeVisible();
   const activity = page.getByRole("button", { name: /^Add Activity ·/ });
   await activity.click();
   await expect(page.getByLabel("Block name")).toHaveValue("Activity");

@@ -29,7 +29,7 @@ export type ProcessKind =
   | "join"
   | "event";
 export type ProcessCondition =
-  "product" | "warm" | "crew" | "signal" | "suspect";
+  "product" | "warm" | "crew" | "signal" | "suspect" | "inventory";
 export type ProcessOutcome = string;
 export type ResultOption = { id: string; name: string; probability: number };
 export type Measurement = { name: string; value: number; unit: string };
@@ -51,6 +51,9 @@ export type ProcessState = {
   otherwise?: string;
 };
 export type ProcessBlock = {
+  flowRole?: import("./material-flow").MaterialRole;
+  /** Optional single-trial quantity in the material's own unit. */
+  amount?: number;
   // Completing this block prevents the weekly check from releasing the lot.
   hold?: true;
   outcomes?: ResultOption[];

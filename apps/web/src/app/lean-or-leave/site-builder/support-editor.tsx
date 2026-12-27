@@ -1,13 +1,23 @@
 import { useState } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
-  Flame,
-  FlaskConical,
-  RefreshCw,
-  Spool,
-  Truck,
+  Link2,
+  PanelRight,
+  Plus,
+  X,
 } from "lucide-react";
 import { Field } from "./fields";
+import { InventoryLinks } from "./inventory-inspector";
+import { V7Canvas } from "./v7-editor-canvas";
+import { projectGraph } from "./v7-editor-layout";
+import {
+  editPlantWorkflows,
+  plantWorkflows,
+  workflowGraph,
+  workflowIds,
+  type PlantWorkflow,
+} from "./support-workflows";
 import type { Site } from "./model";
 import type { WeekOptions } from "./week-model";
 import { reworkPaths } from "./support-rework";
@@ -18,14 +28,6 @@ import {
 } from "./support";
 import "./support.css";
 
-const processes = [
-  ["intake", "Receiving", FlaskConical],
-  ["oven", "Preheating", Flame],
-  ["creel", "Creeling", Spool],
-  ["supply", "Supply", Truck],
-  ["rework", "Rework", RefreshCw],
-] as const;
-type Process = (typeof processes)[number][0];
 export type FleetView = {
   options?: WeekOptions;
   snapshot?: Site;
@@ -53,28 +55,48 @@ function Switch({
   );
 }
 
-export function SupportEditor({
+export function PlantWorkflowCanvas({
   site,
   fleet,
+  tab,
+  open,
   onChange,
+  addFlow,
 }: {
   site: Site;
   fleet: FleetView;
+  tab: PlantWorkflow;
+  open: (tab?: PlantWorkflow) => void;
   onChange: (site: Site) => void;
+  addFlow?: () => void;
 }) {
-  const [tab, select] = useState<Process>("oven");
+  const [picked, pick] = useState("");
+  const [details, inspect] = useState(true);
+  const title = plantWorkflows[tab].name;
   const s = supportSettings(site);
   const active = fleet.snapshot ? supportSettings(fleet.snapshot) : s;
   const shared = fleet.options?.dynamicLogistics ? fleet.options : undefined;
   const section = s[tab];
-  const set = (next: SupportSettings) => onChange({ ...site, support: next });
-  function change<K extends Process>(
+  const set = (next: SupportSettings) =>
+    onChange(editPlantWorkflows(site, next));
+  const { graph, labels } = workflowGraph(tab, s, fleet.options);
+  const selected = graph.blocks.find((block) => block.id === picked);
+  const show = (...ids: string[]) => !selected || ids.includes(selected.id);
+  function select(id: string) {
+    pick(id);
+    inspect(true);
+  }
+  function closeDetails() {
+    inspect(false);
+    pick("");
+  }
+  function change<K extends PlantWorkflow>(
     kind: K,
     patch: Partial<SupportSettings[K]>,
   ) {
     set({ ...s, [kind]: { ...s[kind], ...patch } });
   }
-  function number<K extends Process>(
+  function number<K extends PlantWorkflow>(
     kind: K,
     key: keyof SupportSettings[K] & string,
     label: string,
@@ -108,70 +130,131 @@ export function SupportEditor({
   const rewind = [
     ...new Set(reworkPaths(site, s.rework.source).map((p) => p.machine)),
   ];
-  const chain: Record<Process, string[]> = {
-    intake: [
-      "Delivery lot",
-      "Sample",
-      "Transport and notification",
-      "Measurement",
-      "Release",
-    ],
-    oven: ["Released material", "Load", "Preheating", "Unload", "Mixer"],
-    creel: ["Fibre store", "Load creel", "Stage material", "Tape Line"],
-    supply: shared
-      ? ["Request", "Approach if needed", "Load", "Deliver", "Unload"]
-      : ["Request", "Load", "Deliver", "Return"],
-    rework: [
-      "Order",
-      "Stage material",
-      "Thaw if needed",
-      "Rewind",
-      "Lab",
-      "Put away",
-    ],
-  };
   return (
-    <section className="sbu" aria-label="Plant services">
-      <div className="sbu-inner">
-        <header>
-          <div>
-            <h2>Plant services</h2>
-            <p>
-              Set up shared teams and resources once for all products. The
-              production week uses these rules whenever an order needs a
-              service.
-            </p>
-          </div>
-          <Switch
-            label="Include in production week"
-            value={s.enabled}
-            set={(enabled) => set({ ...s, enabled })}
-          />
-        </header>
-        <div className="sbu-grid">
-          <nav aria-label="Choose workflow">
-            {processes.map(([key, label, Icon]) => (
-              <button
-                key={key}
-                aria-pressed={tab === key}
-                onClick={() => select(key)}
-              >
-                <Icon size={17} />
-                {label}
-              </button>
+    <section
+      className="ve-editor ve-board sbu-workflow"
+      aria-label="Plant workflow"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          if (details) closeDetails();
+          else open();
+        }
+      }}
+    >
+      <div className="ve-top">
+        <button
+          type="button"
+          className="ve-button"
+          aria-label="Back to process"
+          onClick={() => open()}
+        >
+          <ArrowLeft /> Back to process
+        </button>
+        <div className="ve-crumbs">
+          <Link2 aria-hidden />
+          <span>Plant workflows</span>
+          <select
+            aria-label="Plant workflow"
+            value={tab}
+            onChange={(e) => open(e.target.value as PlantWorkflow)}
+          >
+            {workflowIds.map((key) => (
+              <option key={key} value={key}>
+                {plantWorkflows[key].name}
+              </option>
             ))}
-          </nav>
-          <article key={tab}>
-            <div className="sbu-title">
-              <h3>{processes.find(([k]) => k === tab)![1]}</h3>
-              {tab !== "supply" && "enabled" in section && (
-                <Switch
-                  label="Workflow active"
-                  value={section.enabled}
-                  set={(enabled) => change(tab, { enabled })}
-                />
-              )}
+          </select>
+        </div>
+        <div className="ve-controls">
+          <button
+            type="button"
+            className="ve-button"
+            onClick={() => (details ? closeDetails() : select(""))}
+            aria-expanded={details}
+          >
+            <PanelRight />
+            {details ? "Diagram" : "Settings"}
+          </button>
+        </div>
+      </div>
+      <div className="ve-work">
+        <div className="ve-model">
+          <div className="ve-count">
+            <select
+              aria-label="Workflow step"
+              value={selected?.id ?? ""}
+              onChange={(e) => select(e.target.value)}
+            >
+              <option value="">All steps</option>
+              {graph.blocks.map((block) => (
+                <option key={block.id} value={block.id}>
+                  {block.name}
+                </option>
+              ))}
+            </select>
+            <span>Shared by all products</span>
+          </div>
+          <V7Canvas
+            graph={graph}
+            view={projectGraph(graph)}
+            labels={labels}
+            selected={selected?.id}
+            fitKey={tab}
+            select={({ item }) => select(item.id)}
+          />
+        </div>
+        {details && (
+          <aside
+            key={selected?.id}
+            className="ve-inspector sbu"
+            aria-label="Workflow properties"
+          >
+            <div className="ve-heading">
+              <strong>
+                <Link2 />
+                {selected?.name ?? title}
+              </strong>
+              <button
+                type="button"
+                onClick={closeDetails}
+                aria-label="Close workflow properties"
+              >
+                <X />
+              </button>
             </div>
+            {selected && (
+              <button
+                type="button"
+                className="ve-link"
+                onClick={() => select("")}
+              >
+                <ArrowLeft /> All {title} settings
+              </button>
+            )}
+            {!selected && (
+              <>
+                <p>
+                  These settings apply to the production week for all products.
+                  Select a step to edit its rules.
+                </p>
+                <Switch
+                  label="Enable the five standard workflows"
+                  value={s.enabled}
+                  set={(enabled) => set({ ...s, enabled })}
+                />
+                {"enabled" in section && (
+                  <Switch
+                    label={
+                      tab === "intake"
+                        ? "Standard receiving active"
+                        : title + " active"
+                    }
+                    value={section.enabled}
+                    set={(enabled) => change(tab, { enabled })}
+                  />
+                )}
+              </>
+            )}
             {fleet.snapshot && (
               <p className="sbu-off">
                 Plan uses a separate model. Changes here apply to the plant.
@@ -180,70 +263,107 @@ export function SupportEditor({
             {(!s.enabled || ("enabled" in section && !section.enabled)) && (
               <p className="sbu-off">This workflow is off in the plant.</p>
             )}
-            <ol className="sbu-chain">
-              {chain[tab].map((item, i) => (
-                <li key={item}>
-                  {i > 0 && <ArrowRight size={14} aria-hidden />}
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ol>
+            {tab === "intake" && show("receipt") && (
+              <>
+                <div className="sbu-source">
+                  <strong>Check each purchase on arrival</strong>
+                  <p>
+                    Use Material flow in the library to link a material and
+                    location. Linked materials follow their receipt process
+                    instead of the standard mixer check.
+                  </p>
+                  {addFlow && (
+                    <button
+                      type="button"
+                      className="ve-button"
+                      onClick={addFlow}
+                    >
+                      <Plus /> Add material flow to product
+                    </button>
+                  )}
+                </div>
+                <InventoryLinks site={site} onChange={onChange} />
+              </>
+            )}
+            {selected?.id === "supply" && (
+              <button
+                type="button"
+                className="ve-button"
+                onClick={() => open("supply")}
+              >
+                Edit Supply <ArrowRight />
+              </button>
+            )}
             {tab === "intake" && (
               <>
                 <p>
-                  Each mixer raw material follows its test plan under Materials.
-                  Test once per order or per delivery lot shared across batches.
+                  Standard mixer inputs follow the test plan in Materials. Test
+                  once per order or per delivery lot shared across batches.
                   Release requires both the sample and the notification.
                   Incoming inspection has its own testing stations and staff.
                 </p>
                 <div className="sbu-fields">
-                  {number(
-                    "intake",
-                    "batchesPerLot",
-                    "Batches per delivery lot",
-                    1,
-                    100,
-                    "",
-                  )}
-                  {number(
-                    "intake",
-                    "samplers",
-                    "People collecting incoming samples",
-                    1,
-                    100,
-                    "",
-                  )}
-                  {number(
-                    "intake",
-                    "labSlots",
-                    "Incoming inspection stations",
-                    1,
-                    100,
-                    "",
-                  )}
-                  {number("intake", "transport", "Incoming sample transport")}
-                  {number(
-                    "intake",
-                    "notice",
-                    "Notify the incoming inspection lab",
-                  )}
-                  {number("intake", "scheduling", "Schedule incoming sample")}
-                  {number("intake", "feedback", "Feedback to warehouse")}
+                  {show("receipt") &&
+                    number(
+                      "intake",
+                      "batchesPerLot",
+                      "Batches per delivery lot",
+                      1,
+                      100,
+                      "",
+                    )}
+                  {show("sample") &&
+                    number(
+                      "intake",
+                      "samplers",
+                      "People collecting incoming samples",
+                      1,
+                      100,
+                      "",
+                    )}
+                  {show("test") &&
+                    number(
+                      "intake",
+                      "labSlots",
+                      "Incoming inspection stations",
+                      1,
+                      100,
+                      "",
+                    )}
+                  {show("transport") &&
+                    number("intake", "transport", "Incoming sample transport")}
+                  {show("notice") &&
+                    number(
+                      "intake",
+                      "notice",
+                      "Notify the incoming inspection lab",
+                    )}
+                  {show("schedule") &&
+                    number("intake", "scheduling", "Schedule incoming sample")}
+                  {show("feedback") &&
+                    number("intake", "feedback", "Feedback to warehouse")}
                 </div>
-                <h4>Raw material test plans</h4>
-                {incoming.length ? (
-                  incoming.map((m) => (
-                    <p key={m.id}>
-                      {m.name} ·{" "}
-                      {m.inspection!.frequency === "order"
-                        ? "Per order"
-                        : "Per delivery lot"}{" "}
-                      · {m.inspection!.people} people · {m.inspection!.sampling}{" "}
-                      min collection · {m.inspection!.measurement} min testing
-                    </p>
-                  ))
-                ) : (
-                  <p>No raw material in the mixing recipe has a test plan.</p>
+                {show("test", "sample") && (
+                  <>
+                    <h4>Raw material test plans</h4>
+                    {incoming.length ? (
+                      incoming.map((m) => (
+                        <p key={m.id}>
+                          {m.name} ·{" "}
+                          {m.inspection!.frequency === "order"
+                            ? "Per order"
+                            : "Per delivery lot"}{" "}
+                          · {m.inspection!.people} people ·{" "}
+                          {m.inspection!.sampling} min collection ·{" "}
+                          {m.inspection!.measurement} min testing
+                        </p>
+                      ))
+                    ) : (
+                      <p>
+                        No raw material in the mixing recipe has a test plan.
+                      </p>
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -255,24 +375,32 @@ export function SupportEditor({
                   one oven slot per batch. The oven crew only loads and unloads.
                 </p>
                 <div className="sbu-fields">
-                  {number("oven", "lead", "Lead time before mixing order")}
-                  {number("oven", "slots", "Oven slots", 1, 100, "")}
-                  {number("oven", "operators", "Oven crew size", 1, 100, "")}
-                  {number("oven", "load", "Loading per slot")}
-                  {number("oven", "unload", "Unloading per slot")}
+                  {show("request") &&
+                    number("oven", "lead", "Lead time before mixing order")}
+                  {show("heat") &&
+                    number("oven", "slots", "Oven slots", 1, 100, "")}
+                  {show("heat") &&
+                    number("oven", "operators", "Oven crew size", 1, 100, "")}
+                  {show("load") && number("oven", "load", "Loading per slot")}
+                  {show("unload") &&
+                    number("oven", "unload", "Unloading per slot")}
                 </div>
-                <h4>Heating time from the material master</h4>
-                {hot.length ? (
-                  hot.map((m) => (
-                    <p key={m.id}>
-                      {m.name} · {m.warm} h
-                    </p>
-                  ))
-                ) : (
-                  <p>
-                    No heating time is set for the raw materials in the mixing
-                    recipe.
-                  </p>
+                {show("heat") && (
+                  <>
+                    <h4>Heating time from the material master</h4>
+                    {hot.length ? (
+                      hot.map((m) => (
+                        <p key={m.id}>
+                          {m.name} · {m.warm} h
+                        </p>
+                      ))
+                    ) : (
+                      <p>
+                        No heating time is set for the raw materials in the
+                        mixing recipe.
+                      </p>
+                    )}
+                  </>
                 )}
                 <p>
                   Lead time includes incoming inspection and staging. If the
@@ -290,18 +418,26 @@ export function SupportEditor({
                   creel.
                 </p>
                 <div className="sbu-fields">
-                  {number("creel", "lead", "Lead time before tape order")}
-                  {number("creel", "slots", "Loading stations", 1, 100, "")}
-                  {number("creel", "operators", "Creel crew size", 1, 100, "")}
-                  {number("creel", "minutes", "Loading per creel", 1)}
+                  {show("request") &&
+                    number("creel", "lead", "Lead time before tape order")}
+                  {show("prepare") &&
+                    number("creel", "slots", "Loading stations", 1, 100, "")}
+                  {show("prepare") &&
+                    number("creel", "operators", "Creel crew size", 1, 100, "")}
+                  {show("load") &&
+                    number("creel", "minutes", "Loading per creel", 1)}
                 </div>
-                <h4>Run lengths from the material master</h4>
-                {spools.map((m) => (
-                  <p key={m.id}>
-                    {m.name} · {m.spoolLengthM?.toLocaleString("en-GB")} m per{" "}
-                    {m.container}
-                  </p>
-                ))}
+                {show("load", "request") && (
+                  <>
+                    <h4>Run lengths from the material master</h4>
+                    {spools.map((m) => (
+                      <p key={m.id}>
+                        {m.name} · {m.spoolLengthM?.toLocaleString("en-GB")} m
+                        per {m.container}
+                      </p>
+                    ))}
+                  </>
+                )}
                 <p>
                   If the run length is missing, each reference run uses one
                   load. Each station requires one person.
@@ -338,17 +474,29 @@ export function SupportEditor({
                 </div>
                 <p>One delivery per mixing order or prepared creel.</p>
                 <div className="sbu-fields">
-                  {number("supply", "travel", "Delivery to machine")}
+                  {show("deliver") &&
+                    number("supply", "travel", "Delivery to machine")}
                 </div>
-                <fieldset className="sbu-fields" disabled={!!shared}>
-                  <legend>
-                    {shared
-                      ? "Inactive in the shared fleet. Turn off Shared vehicles and drivers in Plan to use dedicated staging."
-                      : "Dedicated vehicles stay busy until they return to the warehouse."}
-                  </legend>
-                  {number("supply", "vehicles", "Staging vehicles", 1, 100, "")}
-                  {number("supply", "returnMinutes", "Return to warehouse")}
-                </fieldset>
+                {show("fleet", "return") && (
+                  <fieldset className="sbu-fields" disabled={!!shared}>
+                    <legend>
+                      {shared
+                        ? "Inactive in the shared fleet. Turn off Shared vehicles and drivers in Plan to use dedicated staging."
+                        : "Dedicated vehicles stay busy until they return to the warehouse."}
+                    </legend>
+                    {show("fleet") &&
+                      number(
+                        "supply",
+                        "vehicles",
+                        "Staging vehicles",
+                        1,
+                        100,
+                        "",
+                      )}
+                    {show("return") &&
+                      number("supply", "returnMinutes", "Return to warehouse")}
+                  </fieldset>
+                )}
               </>
             )}
             {tab === "rework" && (
@@ -364,69 +512,86 @@ export function SupportEditor({
                   </p>
                 )}
                 <div className="sbu-fields">
-                  {number(
-                    "rework",
-                    "daily",
-                    "Rolls to rework per day",
-                    0,
-                    24,
-                    "",
-                  )}
-                  <label className="sbi-field">
-                    Roll type
-                    <select
-                      value={s.rework.source}
-                      onChange={(e) =>
-                        change("rework", {
-                          source: e.target
-                            .value as SupportSettings["rework"]["source"],
-                        })
-                      }
-                    >
-                      <option value="both">Master rolls and slit tapes</option>
-                      <option value="tape">Master rolls</option>
-                      <option value="slitter">Slit Tapes</option>
-                    </select>
-                  </label>
-                  <label className="sbi-field">
-                    Preferred shift
-                    <select
-                      value={s.rework.firstShift}
-                      onChange={(e) =>
-                        change("rework", { firstShift: Number(e.target.value) })
-                      }
-                    >
-                      {["Early", "Late", "Night"].map((label, i) => (
-                        <option key={label} value={i}>
-                          {label}
+                  {show("order") &&
+                    number(
+                      "rework",
+                      "daily",
+                      "Rolls to rework per day",
+                      0,
+                      24,
+                      "",
+                    )}
+                  {show("order") && (
+                    <label className="sbi-field">
+                      Roll type
+                      <select
+                        value={s.rework.source}
+                        onChange={(e) =>
+                          change("rework", {
+                            source: e.target
+                              .value as SupportSettings["rework"]["source"],
+                          })
+                        }
+                      >
+                        <option value="both">
+                          Master rolls and slit tapes
                         </option>
-                      ))}
-                    </select>
-                  </label>
-                  {number("rework", "frozen", "Frozen share", 0, 100, "%")}
-                  {number("rework", "order", "Create order")}
-                  {number("rework", "inbound", "Transport to rewinder")}
-                  {number(
-                    "rework",
-                    "processing",
-                    "Rewind and remove defects",
-                    1,
-                    480,
+                        <option value="tape">Master rolls</option>
+                        <option value="slitter">Slit Tapes</option>
+                      </select>
+                    </label>
                   )}
-                  {number("rework", "outbound", "Return to storage")}
+                  {show("order", "rewind") && (
+                    <label className="sbi-field">
+                      Preferred shift
+                      <select
+                        value={s.rework.firstShift}
+                        onChange={(e) =>
+                          change("rework", {
+                            firstShift: Number(e.target.value),
+                          })
+                        }
+                      >
+                        {["Early", "Late", "Night"].map((label, i) => (
+                          <option key={label} value={i}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {show("thaw") &&
+                    number("rework", "frozen", "Frozen share", 0, 100, "%")}
+                  {show("order") && number("rework", "order", "Create order")}
+                  {show("inbound") &&
+                    number("rework", "inbound", "Transport to rewinder")}
+                  {show("rewind") &&
+                    number(
+                      "rework",
+                      "processing",
+                      "Rewind and remove defects",
+                      1,
+                      480,
+                    )}
+                  {show("outbound") &&
+                    number("rework", "outbound", "Return to storage")}
                 </div>
-                <h4>Approvals from the product route</h4>
-                {rewind.length ? (
-                  rewind.map((a) => (
-                    <p key={a.id}>
-                      {a.name} · {a.crew} People per booked shift
-                    </p>
-                  ))
-                ) : (
-                  <p>
-                    Under Operations, approve a rewinder for the tape line or
-                    slitter.
-                  </p>
+                {show("rewind", "lab", "order") && (
+                  <>
+                    <h4>Approvals from the product route</h4>
+                    {rewind.length ? (
+                      rewind.map((a) => (
+                        <p key={a.id}>
+                          {a.name} · {a.crew} People per booked shift
+                        </p>
+                      ))
+                    ) : (
+                      <p>
+                        Under Operations, approve a rewinder for the tape line
+                        or slitter.
+                      </p>
+                    )}
+                  </>
                 )}
                 <p>
                   The plan includes fixed daily demand. Each roll and its sample
@@ -441,8 +606,8 @@ export function SupportEditor({
                 </p>
               </>
             )}
-          </article>
-        </div>
+          </aside>
+        )}
       </div>
     </section>
   );

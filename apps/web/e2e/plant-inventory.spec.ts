@@ -1,0 +1,148 @@
+import { expect, test } from "@playwright/test";
+import { openModel } from "./plant-navigation";
+
+test("Comet reserves one confirmed delivery, then traces it to the mixer", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto("/lean-lab/factory-twin/plant");
+  await openModel(page, "Processes");
+  await page.getByLabel("Search components").fill("Material flow");
+  await page
+    .getByRole("button", { name: /^Add Material flow/ })
+    .first()
+    .click();
+  const link = page.getByRole("form", { name: "Inventory link" });
+  await expect(link).toBeVisible();
+  await link.getByLabel("Stock material").selectOption("base");
+  await link.getByLabel("Stock location").selectOption("stock");
+  await link.getByText("Stock and lead time").click();
+  await link.getByLabel("Opening stock").fill("0");
+  await link.getByLabel("Inbound delay").fill("2");
+  await link.getByText(/Open purchases/).click();
+  await click("Add open purchase");
+  await link.getByLabel("Purchase ID").fill("PO-19");
+  await link.getByLabel("Quantity (kg)").fill("10000");
+  await link.getByLabel("Arrival (h)").fill("1");
+  await click("Use for deliveries");
+  await expect(link.getByRole("alert")).toHaveCount(0);
+  await expect(link.getByLabel("Stock material")).toBeDisabled();
+  await expect(link.getByLabel("Purchase ID")).toHaveValue("PO-19");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await click("Plan");
+  await click("Orders");
+  await page.locator("summary").filter({ hasText: "Delivery plan" }).click();
+  await click("Inventory lots");
+  await page
+    .getByLabel("Filter planned deliveries by material")
+    .selectOption("base");
+  const lots = page.getByRole("region", { name: "Inventory lots" });
+  await expect(lots.getByRole("article")).toHaveCount(1);
+  await expect(lots).toContainText("Confirmed order PO-19");
+  await expect(lots).toContainText("released");
+  await expect(lots).toContainText("A01-1-mix");
+  await click("Simulate");
+  await click("Replay");
+  await click("Lot tracking");
+  await page.getByLabel("Select lot").selectOption("A01-1");
+  const trace = page.getByRole("region", { name: "Material supply" });
+  await expect(trace).toContainText("PO-19");
+  await expect(trace).toContainText("Mon 09:00");
+  await expect(trace).toContainText("Issued");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("linked Receiving uses the plant store and guards purchases on a material change", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto("/lean-lab/factory-twin/plant#processes");
+  await page.getByRole("button", { name: /^Add Receiving · Linked/ }).click();
+  const material = page.getByRole("combobox", {
+    name: "Material",
+    exact: true,
+  });
+  await material.selectOption("base");
+  await page.getByLabel("Storage / destination").selectOption("stock");
+  const link = page.getByRole("form", { name: "Inventory link" });
+  await expect(link).toBeVisible();
+  await click("Use for deliveries");
+  await expect(page.getByText("Linked inventory")).toBeVisible();
+  await material.selectOption("paper");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "assigned to another material" }),
+  ).toBeVisible();
+  await material.selectOption("base");
+  await expect(page.getByText("Linked inventory")).toBeVisible();
+  await click("Plan");
+  await click("Orders");
+  await page.locator("summary").filter({ hasText: "Delivery plan" }).click();
+  await click("Inventory lots");
+  await page
+    .getByLabel("Filter planned deliveries by material")
+    .selectOption("base");
+  const lots = page.getByRole("region", { name: "Inventory lots" });
+  await expect(lots).toContainText("released");
+  await expect(lots).toContainText("A01-1-mix");
+});
+
+test("Receiving opens the product flow and disconnecting restores the default", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto("/lean-lab/factory-twin/plant#processes");
+  await click("Open plant workflow · Receiving");
+  await click("Add material flow to product");
+  const link = page.getByRole("form", { name: "Inventory link" });
+  await expect(link).toBeVisible();
+  await link.getByLabel("Stock material").selectOption("base");
+  await link.getByLabel("Stock location").selectOption("stock");
+  await click("Use for deliveries");
+  await expect(link.getByLabel("Stock material")).toBeDisabled();
+  await click("Disconnect inventory");
+  await expect(link.getByLabel("Stock material")).toBeEnabled();
+  await expect(link.getByText("Use for deliveries")).toBeEnabled();
+});
+
+test("builds the full flow around a loose Goods receipt without duplicating it", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto("/lean-lab/factory-twin/plant#processes");
+  await page.getByLabel("Search components").fill("Goods receipt");
+  await page
+    .getByRole("button", { name: /^Add Goods receipt/ })
+    .first()
+    .click();
+  await page.getByLabel("Block name").fill("My receipt");
+  await page.getByLabel("Block name").press("Tab");
+  await click("Build material flow");
+  const link = page.getByRole("form", { name: "Inventory link" });
+  await expect(link).toBeVisible();
+  await click("Use for deliveries");
+  await expect(link.getByLabel("Stock material")).toBeDisabled();
+  await click("Close selection");
+  await click("Open group · Receiving");
+  await expect(
+    page.getByRole("button", { name: "My receipt", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Goods receipt", exact: true }),
+  ).toHaveCount(0);
+});

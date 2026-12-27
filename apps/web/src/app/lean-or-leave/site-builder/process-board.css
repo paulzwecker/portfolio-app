@@ -132,11 +132,6 @@
 .pb-variants .ps-manage .ps-tools {
   margin-block: 14px;
 }
-.sbu-tabs button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .ve-board.ve-editor {
   border: none;
   border-radius: 0;

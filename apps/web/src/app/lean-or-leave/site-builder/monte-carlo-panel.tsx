@@ -240,7 +240,9 @@ function Setup({
     sampled ||
     hasRanges(form) ||
     (inputs.processDraws &&
-      (input.baseline.plan.orders.some((o) => o.process) ||
+      (input.baseline.site.inventory?.length ||
+        input.variant.site.inventory?.length ||
+        input.baseline.plan.orders.some((o) => o.process) ||
         comparisonOrders(input).orders.some((o) => o.process)));
   const axes = [form, ...form.extra];
   return (

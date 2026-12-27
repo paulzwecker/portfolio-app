@@ -59,11 +59,20 @@ import { clearStaleDuration } from "./process-duration";
 import { GroupTrialDialog } from "./group-trial-dialog";
 import { FlaskConical } from "lucide-react";
 import { QuickInsert, FlowDialog } from "./process-pickers";
+import { InventoryInspector } from "./inventory-inspector";
+import { materialFlow } from "./material-flow";
+import { PlantWorkflowCanvas, type FleetView } from "./support-editor";
+import { plantWorkflows, type PlantWorkflow } from "./support-workflows";
 import "./v7-editor.css";
 
 type Tab = "Block" | "Transitions" | "States";
 type Props = {
   site: Site;
+  plant?: {
+    fleet: FleetView;
+    flow?: PlantWorkflow;
+    open: (id?: PlantWorkflow) => void;
+  };
   library?: {
     changeGraph: (graph: ProcessGraph, next: Site) => void;
     save: (next: Site) => void;
@@ -88,6 +97,7 @@ export function V7Editor({
   site,
   model,
   modelId,
+  plant,
   library,
   onChange: commit,
   onLocate,
@@ -276,6 +286,46 @@ export function V7Editor({
       return "This component needs a single entry to connect automatically.";
     return linkBlocks(graph, origin, roots[0].id, start ? output : undefined);
   }
+  // Upgrade a loose Goods receipt, including one saved before V19.
+  // Keep the existing block ID, its durations and uncertainty settings.
+  function buildSupply() {
+    if (!block) return;
+    const target = { ...model, blocks: blocks.filter((b) => b !== block) };
+    const result = addFragment(
+      target,
+      materialFlow(site, product),
+      block.groupId,
+      undefined,
+      true,
+      { site, product },
+    );
+    if (!result)
+      return warn(
+        "Check the size of this process before adding a material flow.",
+      );
+    const { graph } = result;
+    const added = graph.blocks.slice(target.blocks.length);
+    const receipt = added.find((b) => b.flowRole === "receipt")!;
+    const inventory = added.find((b) => b.flowRole === "inventory")!;
+    const root = graph.groups.find((g) => g.id === inventory.groupId)!;
+    root.position = block.position;
+    if (block.materialId) inventory.materialId = block.materialId;
+    for (const edge of graph.edges) {
+      if (edge.to === receipt.id) edge.to = block.id;
+      if (edge.from === receipt.id) edge.from = block.id;
+    }
+    Object.assign(receipt, block, {
+      groupId: receipt.groupId,
+      position: undefined,
+      flowRole: "receipt",
+    });
+    onChange(graph);
+    setLevel(inventory.groupId);
+    setInline(new Set());
+    pick(inventory.id);
+    setTab("Block");
+    focusPane(true);
+  }
   function insertComponent(
     part: ProcessGraph,
     position?: Point,
@@ -310,7 +360,14 @@ export function V7Editor({
       });
       return;
     }
-    const result = addFragment(model, part, target);
+    const result = addFragment(
+      model,
+      part,
+      target,
+      undefined,
+      !start && !attach,
+      { site, product },
+    );
     if (!result) {
       warn(
         "Check component size and connections. A linked component needs a single entry and an available output.",
@@ -342,7 +399,14 @@ export function V7Editor({
     warn("");
     if (target && target !== parent)
       setInline(new Set([...inline, ...tree.path(target).map((g) => g.id)]));
-    if (added.some((b) => b.id === first && b.groupId === target)) {
+    const inventory = added.find((b) => b.flowRole === "inventory");
+    if (inventory) {
+      setLevel(inventory.groupId);
+      setInline(new Set());
+      pick(inventory.id);
+      setTab("Block");
+      focusPane(true);
+    } else if (added.some((b) => b.id === first && b.groupId === target)) {
       pick(first);
       setTab("Block");
       focusPane(true);
@@ -624,6 +688,18 @@ export function V7Editor({
   );
 
   const operation = block && operations?.get(block.id);
+  const relatedFlow: PlantWorkflow | undefined =
+    routeBased && block
+      ? block.id === "request"
+        ? "intake"
+        : ["warm", "load", "heat", "unload"].includes(block.id)
+          ? "oven"
+          : block.id === "creel"
+            ? "creel"
+            : block.id === "direct"
+              ? "supply"
+              : undefined
+      : undefined;
   const selectedStation =
     block && (block.kind === "transport" ? block.from : block.assetId);
   const labels = new Map<string, string>();
@@ -642,6 +718,26 @@ export function V7Editor({
           " min",
       );
     }
+  }
+  if (plant?.flow && library) {
+    return (
+      <PlantWorkflowCanvas
+        key={plant.flow}
+        site={site}
+        fleet={plant.fleet}
+        tab={plant.flow}
+        open={plant.open}
+        onChange={library.save}
+        addFlow={
+          localGroup || !library.canAdd || start || attach
+            ? undefined
+            : () => {
+                plant.open();
+                insertComponent(materialFlow(site, product));
+              }
+        }
+      />
+    );
   }
   if (activeDef && library) {
     return (
@@ -860,6 +956,14 @@ export function V7Editor({
               onLink={library && !localGroup ? addLinkedGroup : undefined}
               shared={!!localGroup}
               onInsert={insertComponent}
+              onWorkflow={
+                plant &&
+                ((id) => {
+                  linkFrom(undefined);
+                  setAttach(false);
+                  plant.open(id);
+                })
+              }
               onClose={() => setReuse(false)}
             />
           </div>
@@ -1096,6 +1200,32 @@ export function V7Editor({
                 <X />
               </button>
             </div>
+            {!resources && library && (block || group) && (
+              <InventoryInspector
+                site={site}
+                model={model}
+                modelId={modelId}
+                block={block}
+                group={
+                  owningGroup ??
+                  groups.find((g) => g.id === block?.groupId) ??
+                  group
+                }
+                onChange={library.save}
+                buildSupply={
+                  block &&
+                  block.kind === "activity" &&
+                  !locked &&
+                  !start &&
+                  !attach &&
+                  !block.outcomes &&
+                  !block.measurement &&
+                  !edges.some((e) => e.from === block.id || e.to === block.id)
+                    ? buildSupply
+                    : undefined
+                }
+              />
+            )}
             {!resources && locked && owningGroup && def && (
               <>
                 <LinkedSettings
@@ -1156,6 +1286,16 @@ export function V7Editor({
               />
             ) : locked ? null : block && properties ? (
               <div className="ve-panel" key={block.id}>
+                {relatedFlow && plant && (
+                  <button
+                    type="button"
+                    className="ve-link"
+                    onClick={() => plant.open(relatedFlow)}
+                  >
+                    <Link2 /> {plantWorkflows[relatedFlow].name} · Plant
+                    workflow
+                  </button>
+                )}
                 {operation && (
                   <button
                     type="button"

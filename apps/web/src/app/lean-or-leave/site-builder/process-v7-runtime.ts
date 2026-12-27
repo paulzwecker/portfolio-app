@@ -1,3 +1,4 @@
+import { materialTrial } from "./material-trial";
 import type { Site } from "./model";
 import type {
   ProcessBlock,
@@ -138,6 +139,7 @@ export function createScheduledProcess(
       stop() {},
     };
 
+  const stock = materialTrial(site, graph, product);
   const signals = new Map<string, string | undefined>(
     options.signals?.map((s) => [s.trim(), undefined]),
   );
@@ -258,6 +260,8 @@ export function createScheduledProcess(
 
   function evaluate(t: Task, rule: ProcessBlock | ProcessState) {
     switch (rule.condition) {
+      case "inventory":
+        return stock.get(t.block.id)?.outcome ?? false;
       case "warm":
         return warm;
       case "product":
@@ -332,6 +336,10 @@ export function createScheduledProcess(
       target.inputs.push(source);
       if (edge.kind === "material") target.delivered = true;
     }
+    // Every required material must be ready. A skipped input on this edge
+    // means a quarantined delivery and cannot be bypassed by another input.
+    if (!chosen && source.block.flowRole === "ready")
+      target.step.state = "skipped";
     if (--target.remaining) return;
     // A held lot may already be in storage. Its arrival alone must never
     // release it when the gate selected a different disposition.
@@ -405,7 +413,7 @@ export function createScheduledProcess(
     const move = resources.release(block, step.crew);
     step.end = now;
     account(t);
-    let summary = move || "Complete";
+    let summary = move || stock.get(block.id)?.reason || "Complete";
     if (block.outcomes) {
       const chosen = drawResult(block, block.outcomes, options, t.attempt);
       if (!chosen) {
@@ -511,7 +519,7 @@ export function createScheduledProcess(
         "active",
         t.attempt ? block.name + " · Retry " + t.attempt : block.name,
       );
-      t.due = now + slot.minutes;
+      t.due = Math.max(now, stock.get(block.id)?.arrival ?? 0) + slot.minutes;
     }
   }
 

@@ -1,3 +1,4 @@
+import { connectMaterialSupply } from "./material-flow";
 import { linkBlocks } from "./process-ports";
 import { uid, type Flow, type Product, type Site } from "./model";
 import {
@@ -100,6 +101,8 @@ export function addFragment(
   part: ProcessGraph,
   parent?: string,
   after?: ProcessBlock,
+  autoSupply = true,
+  context?: { site: Site; product?: Product },
 ) {
   const copy = structuredClone(part);
   // Ordinary copies never inherit a link with stale member IDs.
@@ -156,6 +159,7 @@ export function addFragment(
     if (typeof linked === "string" || !isProcessGraph(linked)) return;
     return { graph: linked, first: roots[0].id };
   }
+  if (autoSupply) connectMaterialSupply(graph, blocks, context);
   if (!isProcessGraph(graph)) return;
   return { graph, first: (roots[0] ?? blocks[0]).id };
 }

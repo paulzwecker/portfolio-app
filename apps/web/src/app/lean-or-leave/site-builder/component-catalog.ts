@@ -1,3 +1,9 @@
+import {
+  materialBlock,
+  materialFlow,
+  materialRoles,
+  type MaterialRole,
+} from "./material-flow";
 import { laboratory } from "./process-ports";
 import { canExchange, streamItems } from "./flows";
 import {
@@ -404,24 +410,22 @@ export function componentCatalog(
         },
       )
     : [];
+  function roleItems(...roles: MaterialRole[]): ComponentItem[] {
+    return roles.map((role) => {
+      const [name, icon, detail] = materialRoles[role];
+      return {
+        name,
+        icon,
+        detail,
+        part: () => single(materialBlock(role, site, product)),
+      };
+    });
+  }
   return [
     {
       name: "Material & testing",
       items: [
-        {
-          name: "Goods receipt",
-          icon: "activity",
-          detail: "Receive a material lot",
-          part: () =>
-            single({
-              id: "goods",
-              name: "Goods receipt",
-              kind: "activity",
-              owner: "Warehouse",
-              people: 1,
-              minutes: 5,
-            }),
-        },
+        ...roleItems("receipt"),
         {
           name: "Take sample",
           icon: "activity",
@@ -467,7 +471,43 @@ export function componentCatalog(
     {
       name: "Starter processes",
       hint: "Open the group to adjust the example times and signals.",
-      items: patterns(site),
+      items: [
+        {
+          name: "Material flow",
+          detail: "Plan, check stock, receive and issue one input",
+          icon: "pattern",
+          part: () => materialFlow(site, product),
+        },
+        ...patterns(site),
+      ],
+    },
+    {
+      name: "Planning & procurement",
+      items: roleItems(
+        "order",
+        "demand",
+        "available",
+        "open",
+        "purchase",
+        "await",
+      ),
+    },
+    {
+      name: "Inventory & warehouse",
+      hint: "Use Material flow in Starter processes for a complete connected example.",
+      items: roleItems(
+        "inventory",
+        "quarantine",
+        "release",
+        "putaway",
+        "reserve",
+        "pick",
+        "issue",
+      ),
+    },
+    {
+      name: "Events & conditions",
+      items: roleItems("arrived", "released", "reorder", "ready"),
     },
     {
       name: "Equipment & locations",

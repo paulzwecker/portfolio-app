@@ -5,11 +5,9 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  ArrowLeft,
   Play,
   RotateCcw,
   Workflow as WorkflowIcon,
-  Factory,
   GitBranch,
   Link2,
   MapPin,
@@ -57,7 +55,12 @@ import {
 import { isProcessGraph, type ProcessGraph } from "./process-v7";
 import { SampleFlow } from "./sample-flow";
 import { ProcessVariants, type WorkflowFocus } from "./process-studio";
-import { SupportEditor, type FleetView } from "./support-editor";
+import type { FleetView } from "./support-editor";
+import {
+  plantWorkflows,
+  workflowIds,
+  type PlantWorkflow,
+} from "./support-workflows";
 import "./process.css";
 import "./operation-sections.css";
 
@@ -676,6 +679,7 @@ function Routes({
 
 type ProcessProps = {
   fleet: FleetView;
+  onSimulateWeek: () => void;
   onSimulate: (id: string, block?: string, productId?: string) => void;
   rememberProduct: (id: string) => void;
   workflow?: WorkflowFocus;
@@ -702,6 +706,7 @@ export function Process({
   onOpenRecipe,
   rememberProduct,
   onSimulate,
+  onSimulateWeek,
 }: ProcessProps) {
   const routes = useMemo(() => weekRoutes(site).routes, [site]);
   const list = site.workflows ?? [];
@@ -731,7 +736,13 @@ export function Process({
   const model = saved ?? (product && projectedProcess(site, product, routes));
   const route = routes.find((r) => r.id === model?.routeId);
   const operations = product ? operationIds(product, route) : undefined;
-  const [panel, setPanel] = useState<"new" | "variants" | "services">();
+  const [panel, setPanel] = useState<"new" | "variants">();
+  const [plantFlow, viewFlow] = useState<PlantWorkflow>();
+  function openWorkflow(flow?: PlantWorkflow) {
+    closeOperation();
+    setStationKey(undefined);
+    viewFlow(flow);
+  }
   const [stationKey, setStationKey] = useState<string>();
   const [blockId, pickBlock] = useState(workflow?.blockId);
   const [jumpTo, setJump] = useState({ key: 0, block: workflow?.blockId });
@@ -762,6 +773,7 @@ export function Process({
   }
   function selectProduct(id?: string, modelId?: string) {
     setPanel(undefined);
+    viewFlow(undefined);
     setPicked(modelId);
     pickProduct(id);
     if (id) rememberProduct(id);
@@ -772,6 +784,7 @@ export function Process({
     setTab("Bill of materials");
   }
   function chooseStation(key?: string) {
+    viewFlow(undefined);
     closeOperation();
     setStationKey(key || undefined);
   }
@@ -942,17 +955,6 @@ export function Process({
         </div>
       </div>
     );
-  if (panel === "services" && site.recipeVersion === 6)
-    return (
-      <div className="sbu-shell">
-        <div className="sbu-tabs">
-          <button onClick={() => setPanel(undefined)}>
-            <ArrowLeft size={15} /> Back to process
-          </button>
-        </div>
-        <SupportEditor site={site} fleet={fleet} onChange={onChange} />
-      </div>
-    );
   return (
     <div
       className="pb-shell"
@@ -1000,9 +1002,13 @@ export function Process({
           <div className="pb-selectors">
             <select
               aria-label="Operations"
-              value={step?.id ?? ""}
+              value={plantFlow ? "workflow/" + plantFlow : (step?.id ?? "")}
               onChange={(e) => {
-                if (e.target.value === "__new") open("New operation");
+                const flow = workflowIds.find(
+                  (id) => e.target.value === "workflow/" + id,
+                );
+                if (flow) openWorkflow(flow);
+                else if (e.target.value === "__new") open("New operation");
                 else {
                   const id = e.target.value;
                   const block = model.graph.blocks.find(
@@ -1021,6 +1027,15 @@ export function Process({
                 </option>
               ))}
               <option value="__new">＋ Add operation</option>
+              {site.recipeVersion === 6 && (
+                <optgroup label="Plant workflows">
+                  {workflowIds.map((id) => (
+                    <option key={id} value={"workflow/" + id}>
+                      {plantWorkflows[id].name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <StationPicker
               model={model.graph}
@@ -1032,16 +1047,6 @@ export function Process({
           </div>
         )}
         <div className="pb-end">
-          {site.recipeVersion === 6 && (
-            <button
-              aria-label="Plant services"
-              title="Plant services"
-              onClick={() => setPanel("services")}
-            >
-              <Factory />
-              <span>Plant services</span>
-            </button>
-          )}
           <button
             aria-label="Process variants"
             title={"Process variants · " + model.name}
@@ -1050,16 +1055,27 @@ export function Process({
             <WorkflowIcon />
             <span>Variants</span>
           </button>
-          <button
-            className="pb-run"
-            aria-label="Test this process"
-            title="Test this process. Use Simulate for the whole plan."
-            disabled={!model.graph.blocks.length}
-            onClick={() => onSimulate(model.id, blockId, product?.id)}
-          >
-            <Play />
-            Test<span> this process</span>
-          </button>
+          {plantFlow ? (
+            <button
+              className="pb-run"
+              aria-label="Simulate week"
+              title="Simulate the active production plan"
+              onClick={onSimulateWeek}
+            >
+              <Play /> Simulate<span> week</span>
+            </button>
+          ) : (
+            <button
+              className="pb-run"
+              aria-label="Test this process"
+              title="Test this process. Use Simulate for the whole plan."
+              disabled={!model.graph.blocks.length}
+              onClick={() => onSimulate(model.id, blockId, product?.id)}
+            >
+              <Play />
+              Test<span> this process</span>
+            </button>
+          )}
         </div>
       </div>
       {notice && (
@@ -1113,6 +1129,11 @@ export function Process({
             model={model.graph}
             onPick={pickBlock}
             onChange={changeGraph}
+            plant={
+              site.recipeVersion === 6
+                ? { fleet, flow: plantFlow, open: openWorkflow }
+                : undefined
+            }
             library={{
               changeGraph,
               save: onChange,

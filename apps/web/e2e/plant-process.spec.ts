@@ -46,10 +46,12 @@ test("a product flow can be edited in context and reused in a new product model"
   await expect(
     page.getByRole("button", { name: /Edit flow · Notify quality team/ }),
   ).toBeVisible();
-  await button("Plant services").click();
+  await button("Whole process").click();
+  await page
+    .getByLabel("Operations", { exact: true })
+    .selectOption({ label: "Preheating" });
   await expect(page.getByText(/for all products/)).toBeVisible();
   await button("Back to process").click();
-  await button("Whole process").click();
   await expect(product).toHaveValue("h1-b-g");
   await button("Process variants").click();
   await expect(page.getByLabel("Product to model")).toHaveValue("h1-b-g");

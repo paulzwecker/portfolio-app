@@ -7,6 +7,7 @@ import {
 import { scheduleRules } from "./planning-rules";
 import { runOrderId, sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
+import { startInventory } from "./inventory-runtime";
 import { plannedPurchases } from "./procurement-plan";
 import { recordRest } from "./material-balance";
 import {
@@ -259,11 +260,8 @@ export function simulatePeriod(
     );
     return result;
   }
-  const { available: receipts, byInput } = plannedPurchases(
-    site,
-    plans,
-    options,
-  );
+  const purchases = plannedPurchases(site, plans, options);
+  const { available: receipts, byInput } = purchases;
   const scheduleModels = compileProcesses(site, plan, choices);
   if (scheduleModels.issues.length) {
     result.issues.push(...scheduleModels.issues);
@@ -330,7 +328,14 @@ export function simulatePeriod(
     );
     return result;
   }
-  if (scheduleModels.models.size)
+  const inventory = site.inventory?.length
+    ? startInventory(site, calendar, purchases, scheduleModels.models)
+    : undefined;
+  if (site.inventory?.length && !inventory) {
+    if (site.recipeVersion === 6) result.support = calendar.support.summary();
+    return result;
+  }
+  if (!inventory && scheduleModels.models.size)
     calendar.processes = new WeekProcesses(
       site,
       calendar,
@@ -606,6 +611,15 @@ export function simulatePeriod(
         tests.delete(key);
         for (const callback of test.pending) callback(true);
       }
+    }
+    function issue(operation: string, at: number, next: Call) {
+      if (!inventory) return next();
+      inventory.gate(lot, operation, at, next, (reason) =>
+        failAt(now(), reason, mixer, true),
+      );
+    }
+    function enqueue(task: Parameters<WeekCalendar["enqueue"]>[0]) {
+      issue(task.itemId!, task.bookedAt ?? now(), () => calendar.enqueue(task));
     }
     function gate(
       stage: ProcessStage,
@@ -1096,7 +1110,7 @@ export function simulatePeriod(
     function cut(r: WeekRoute, mother: WeekItem, ordinal: number) {
       const { slitter } = r;
       const id = mother.id + "-S";
-      calendar.enqueue({
+      enqueue({
         lot,
         priority,
         machine: slitter,
@@ -1227,18 +1241,24 @@ export function simulatePeriod(
         )
           impregnate(r, index, [lot.id + "-O" + index, lot.id + "-U" + index]);
       };
-      const requestCreel = () =>
+      const prepareCreel = () =>
         !stopped(lot, lot.id + "-T" + index) &&
         calendar.support.whenTapeReady(
           r.tapeRecipe,
           lot,
           tape,
           b.product,
-          request > 0 && target !== undefined ? request : incoming?.at,
+          inventory?.uses(lot.id + "-T" + index)
+            ? now()
+            : request > 0 && target !== undefined
+              ? request
+              : incoming?.at,
         )(() => {
           prepared = true;
           startTape();
         });
+      const requestCreel = () =>
+        issue(lot.id + "-T" + index, request, prepareCreel);
       if (request > now()) {
         if (incoming && incoming.at > Math.max(now(), plannedPrep)) {
           const from = Math.max(now(), plannedPrep);
@@ -1261,7 +1281,7 @@ export function simulatePeriod(
         const material = stage === "upper" ? r.upperMaterial : r.lowerMaterial;
         const id = lot.id + (stage === "upper" ? "-O" : "-U") + index;
         const parents: string[] = [];
-        calendar.enqueue({
+        enqueue({
           lot,
           priority,
           machine: film,
@@ -1514,7 +1534,21 @@ export function simulatePeriod(
       lot.reason = "Inbound · " + raw.material;
       log(lot, mixer.id, "wait", lot.reason, order.release, raw.at);
     }
-    if (received)
+    const operation = lot.id + "-mix";
+    if (inventory?.uses(operation)) {
+      // The material call-off follows the scheduled production slot. A late
+      // receipt delays preparation, an early one remains in stock until then.
+      const callOff =
+        Math.max(order.release, bookings.get("mix") ?? 0) -
+        (supportPlan.enabled ? supportPlan.oven.lead : 0);
+      issue(operation, Math.max(callOff, raw?.at ?? 0), () => {
+        if (received)
+          calendar.at(Math.max(now(), start), () =>
+            gate("receiving", () => prepare(now())),
+          );
+        else prepare(Math.max(now(), order.release));
+      });
+    } else if (received)
       calendar.at(start, () => gate("receiving", () => prepare(now())));
     else if (raw && raw.at > now()) calendar.at(raw.at, () => prepare(start));
     else prepare(start);
@@ -1621,6 +1655,7 @@ export function simulatePeriod(
   // so a Thursday reservation cannot push a Monday approval behind it.
   // Keep the original advance booking for unmodified reference schedules.
   const mixed =
+    !!inventory ||
     rollingPreparation ||
     usesRollingPreparation(site, plan, scheduleModels.models);
   const lead = supportSettings(site).oven.lead;
@@ -1644,6 +1679,7 @@ export function simulatePeriod(
       for (const d of jobs) schedule(d);
     });
   calendar.run();
+  inventory?.close();
   if (site.recipeVersion === 6) result.support = calendar.support.summary();
   storage.close();
   for (const [lot, asset] of pickupWaits)

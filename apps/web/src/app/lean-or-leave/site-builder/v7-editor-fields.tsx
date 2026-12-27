@@ -20,6 +20,7 @@ export const conditions: Record<ProcessCondition, string> = {
   crew: "Qualified operators available",
   signal: "Signal received",
   suspect: "Quality concern",
+  inventory: "Inventory rule",
 };
 
 export function Field({
@@ -149,7 +150,9 @@ function Condition({
         label="Condition"
         value={rule.condition}
         empty={optional ? "Always" : undefined}
-        options={Object.entries(conditions).map(([id, name]) => ({ id, name }))}
+        options={Object.entries(conditions)
+          .filter(([id]) => id !== "inventory")
+          .map(([id, name]) => ({ id, name }))}
         save={(type) => {
           const condition = (type as ProcessCondition) || undefined;
           change({
@@ -251,7 +254,24 @@ export function BlockFields({
           }}
         />
       )}
-      {kind === "decision" && (
+      {b.flowRole === "reorder" && (
+        <NumberField
+          label="Reorder point (material units)"
+          value={Number(b.value ?? 0)}
+          max={1_000_000_000}
+          save={(n) => change({ value: String(n) })}
+        />
+      )}
+      {b.condition === "inventory" && (
+        <p>
+          {b.flowRole === "reorder"
+            ? "Yes when opening stock is at or below the reorder point for this material."
+            : b.flowRole === "open"
+              ? "Yes when confirmed deliveries cover the quantity missing from released stock."
+              : "Yes when released stock covers the material requirement. Configure demand on Inventory."}
+        </p>
+      )}
+      {kind === "decision" && b.condition !== "inventory" && (
         <DecisionFields
           model={model}
           block={b}
@@ -259,7 +279,7 @@ export function BlockFields({
           rule={<Condition site={site} rule={b} change={change} />}
         />
       )}
-      {kind === "activity" && (
+      {kind === "activity" && b.flowRole !== "inventory" && (
         <>
           <ActivityResults model={model} block={b} change={change} />
           {!b.measurement && !b.outcomes && (

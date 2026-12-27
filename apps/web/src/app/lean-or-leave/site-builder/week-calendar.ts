@@ -205,6 +205,10 @@ export class WeekCalendar {
   }
 
   processTeam() {
+    if (this.now < 0) {
+      const shift = shiftAt(((this.now % WEEK) + WEEK) % WEEK);
+      return this.workers.filter((p) => p.shift === shift);
+    }
     const shift = shiftAt(this.now);
     const reserved = this.shifts && this.protectedCrew();
     return this.support
@@ -237,7 +241,7 @@ export class WeekCalendar {
         ahead++;
     for (let i = 1; i <= Math.min(asset.capacity, this.options.labSlots); i++) {
       const label = "Lab " + asset.id + " " + i;
-      if ((this.available.get(label) ?? 0) > this.now) continue;
+      if ((this.available.get(label) ?? -Infinity) > this.now) continue;
       if (!ahead) return label;
       ahead--;
     }
@@ -408,6 +412,7 @@ export class WeekCalendar {
     end: number,
     extra: Partial<WeekEvent> = {},
   ) {
+    if (end <= 0) return;
     if (kind === "wait")
       end = Math.min(end, stoppedAt(lot, extra.itemId) ?? end);
     if (start >= this.end || start >= end) return;
@@ -442,7 +447,8 @@ export class WeekCalendar {
     this.result.events.push(event);
   }
   weekend(t: number) {
-    return t % WEEK >= SAT22 && t % WEEK < SUN22;
+    const local = ((t % WEEK) + WEEK) % WEEK;
+    return local >= SAT22 && local < SUN22;
   }
   weekendEnd(time: number) {
     return time - (time % WEEK) + SUN22;

@@ -60,7 +60,8 @@ import { campusSite } from "./campus";
 import { withExampleSources } from "./intake-provenance";
 import { weekExample } from "./week-routes";
 import { planningRoutes, weekPlan } from "./week-defaults";
-import { simulateWeek } from "./week-engine";
+import { planningSeries } from "./production-plan";
+import { simulatePeriod, simulateWeek } from "./week-engine";
 import { LotStream } from "./dispatch-review";
 import { focusedEvent, replayPoint, type ReplayFocus } from "./week-review";
 import { WeekMap } from "./week-map";
@@ -351,6 +352,18 @@ export function WeekDashboard({
             ? "results"
             : "weekly";
   const weekly = section === "weekly" || section === "orders";
+  const inventoryRun = useMemo(() => {
+    if (section !== "orders" || !current.inventory?.length) return;
+    const series = planningSeries({
+      site: current,
+      plan,
+      options,
+      weeks: period.weeks,
+      repeat: period.demand === "repeat",
+      backlog: period.demand === "pool",
+    });
+    return simulatePeriod(current, series, options);
+  }, [section, current, plan, options, period.weeks, period.demand]);
   function show(next: PlanningView, orderId?: string) {
     targetLink(undefined);
     scroll.current?.scrollTo(0, 0);
@@ -959,6 +972,7 @@ export function WeekDashboard({
                   />
                   {section === "orders" && (
                     <Procurement
+                      result={inventoryRun}
                       key={activeLink?.key}
                       site={current}
                       study={{ plan, options, period }}
@@ -1105,7 +1119,7 @@ export function WeekDashboard({
                     Both films in a pair use resin from the same lot. Purchased
                     inputs use assigned stock and the delivery plan.{" "}
                     {current.recipeVersion === 6 &&
-                      "When plant services are active, receiving, oven time, transport and creeling can delay the start."}{" "}
+                      "When plant workflows are active, receiving, oven time, transport and creeling can delay the start."}{" "}
                     The tape line needs both films released. The tape recipe
                     sets the number, length and width of master rolls per
                     reference run. The slitting bill of materials must match

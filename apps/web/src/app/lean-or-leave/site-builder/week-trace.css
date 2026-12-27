@@ -334,3 +334,12 @@
 .wtrace-related:hover {
   text-decoration: underline;
 }
+.inv-source {
+  border-top: 1px solid var(--rule);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.inv-source summary {
+  font-size: 13px;
+  cursor: pointer;
+}
