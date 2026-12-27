@@ -4,7 +4,7 @@ import { groupTrial } from "./group-trial";
 import type { InventoryPolicy } from "./inventory-policy";
 import { layoutGraph, projectGraph } from "./v7-editor-layout";
 import {
-  alignMaterialSupply,
+  materialConnectionProposal,
   materialBlock,
   materialChain,
   materialFlow,
@@ -144,8 +144,36 @@ describe("Material flow in the process editor", () => {
       (r) => r.upper.product.id === product.id && r.upper.mixer.id === "M1",
     )!;
     const original = productionModel(site, route);
-    const once = addFragment(original, graph)!.graph;
-    const twice = addFragment(once, graph)!.graph;
+    function connect(model: ProcessGraph) {
+      const isolated = addFragment(model, graph)!.graph;
+      const inventory = isolated.blocks
+        .slice(model.blocks.length)
+        .find((b) => b.flowRole === "inventory")!;
+      const chain = materialChain(isolated, inventory.id);
+      const review = materialConnectionProposal(
+        isolated,
+        site,
+        inventory.id,
+        inventory.materialId!,
+      )!;
+      expect(review.add).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ from: "planned", to: chain.order!.id }),
+          expect.objectContaining({ from: "order", to: chain.released!.id }),
+        ]),
+      );
+      expect(isolated.edges).toHaveLength(
+        model.edges.length + graph.edges.length,
+      );
+      expect(
+        isolated.edges.some(
+          (e) => e.to === chain.order!.id || e.from === chain.ready!.id,
+        ),
+      ).toBe(false);
+      return { ...isolated, edges: review.edges };
+    }
+    const once = connect(original);
+    const twice = connect(once);
     const tests = twice.blocks.filter((b) => b.outcomes);
     expect(tests).toHaveLength(2);
     const check = (held: boolean) =>
@@ -173,6 +201,57 @@ describe("Material flow in the process editor", () => {
     expect(original.edges).not.toEqual(once.edges);
   });
 
+  it("schedules demand before a delayed release but keeps picking behind both prerequisites", () => {
+    const { site, graph, product } = fixture({ opening: 10000 });
+    const route = weekRoutes(site).routes.find(
+      (r) => r.upper.product.id === product.id,
+    )!;
+    const isolated = addFragment(productionModel(site, route), graph)!.graph;
+    const inventory = isolated.blocks.find((b) => b.flowRole === "inventory")!;
+    const chain = materialChain(isolated, inventory.id);
+    const proposal = materialConnectionProposal(
+      isolated,
+      site,
+      inventory.id,
+      "base",
+    )!;
+    expect(proposal.separateRelease).toBe(true);
+    const approved = { ...isolated, edges: proposal.edges };
+    approved.edges.find(
+      (e) => e.from === "planned" && e.to === "order",
+    )!.minutes = 5000;
+    const test = approved.blocks.find((b) => b.outcomes)!;
+    const result = simulateProcess(site, approved, {
+      productId: product.id,
+      forcedOutcomes: { [test.id]: test.outcomes![0].id },
+    });
+    expect(result.issues).toEqual([]);
+    const task = (id: string) => result.steps.find((s) => s.blockId === id)!;
+    expect(task(chain.order!.id).end!).toBeLessThan(task("order").start!);
+    expect(task(chain.pick!.id).start!).toBeGreaterThanOrEqual(
+      task("order").end!,
+    );
+    expect(task(chain.pick!.id).start!).toBeGreaterThanOrEqual(
+      task(approved.blocks.find((b) => b.flowRole === "reserve")!.id).end!,
+    );
+    const legacy = {
+      ...isolated,
+      blocks: isolated.blocks.filter((b) => b.id !== "planned"),
+      edges: isolated.edges.filter((e) => e.from !== "planned"),
+    };
+    const previous = materialConnectionProposal(
+      legacy,
+      site,
+      inventory.id,
+      "base",
+    )!;
+    expect(previous.separateRelease).toBe(false);
+    expect(
+      previous.add.some((e) => e.from === "order" && e.to === chain.order!.id),
+    ).toBe(true);
+    expect(previous.add.some((e) => e.to === chain.released!.id)).toBe(false);
+  });
+
   it("displays material prerequisites upstream and follows the actual consuming recipe on a material change", () => {
     const { site, product, graph } = fixture();
     const route = weekRoutes(site).routes.find(
@@ -182,11 +261,13 @@ describe("Material flow in the process editor", () => {
     const stock = graph.blocks.find((b) => b.flowRole === "inventory")!;
     stock.materialId = "paper";
     delete stock.amount;
-    const added = addFragment(original, graph, undefined, undefined, true, {
-      site,
-      product,
-    })!.graph;
-    const inventory = added.blocks.find((b) => b.flowRole === "inventory")!;
+    const isolated = addFragment(original, graph)!.graph;
+    const inventory = isolated.blocks.find((b) => b.flowRole === "inventory")!;
+    const added = {
+      ...isolated,
+      edges: materialConnectionProposal(isolated, site, inventory.id, "paper")!
+        .edges,
+    };
     const ready = added.blocks.find((b) => b.flowRole === "ready")!;
     const targets = (g: ProcessGraph) =>
       g.edges.filter((e) => e.from === ready.id).map((e) => e.to);
@@ -195,7 +276,16 @@ describe("Material flow in the process editor", () => {
       { id: "comet", name: product.name, routeId: route.id, graph: added },
     ];
     inventory.materialId = "base";
-    const mixed = alignMaterialSupply(added, site, inventory.id, "comet");
+    const review = materialConnectionProposal(
+      added,
+      site,
+      inventory.id,
+      "base",
+      "comet",
+    )!;
+    expect(review.remove.map((e) => e.to)).toEqual(["upper"]);
+    expect(targets(added)).toEqual(["upper"]);
+    const mixed = { ...added, edges: review.edges };
     expect(targets(mixed)).toEqual(["request", "ready"]);
     const layout = layoutGraph(projectGraph(mixed), 1200);
     expect(layout.points.get("g:" + inventory.groupId)!.y).toBeLessThan(
@@ -208,11 +298,22 @@ describe("Material flow in the process editor", () => {
         .amount + " kg",
     );
     inventory.materialId = "c";
-    const tape = alignMaterialSupply(mixed, site, inventory.id, "comet");
+    const tape = {
+      ...mixed,
+      edges: materialConnectionProposal(
+        mixed,
+        site,
+        inventory.id,
+        "c",
+        "comet",
+      )!.edges,
+    };
     expect(targets(tape)).toEqual(["tape"]);
     tape.edges.find((e) => e.from === ready.id)!.minutes = 8;
     inventory.materialId = "base";
-    expect(alignMaterialSupply(tape, site, inventory.id, "comet")).toBe(tape);
+    expect(
+      materialConnectionProposal(tape, site, inventory.id, "base", "comet"),
+    ).toBeUndefined();
   });
 
   it("compares reorder point to free quantities", () => {

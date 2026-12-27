@@ -336,7 +336,7 @@ export class WeekProcesses {
     const shift = Math.floor(now / shiftMinutes);
     if (this.shift !== shift) {
       this.shift = shift;
-      this.pool.changeShift(this.cal.processTeam());
+      this.pool.changeShift(this.cal.processTeam(), this.cal.currentShift);
       for (const slot of this.slots.values()) {
         slot.crew = [];
         // The new shift may take over even with in-shift relief disabled.
@@ -346,14 +346,19 @@ export class WeekProcesses {
     } else if (shifts) {
       // Only the person starting a break leaves. Other crew and incoming
       // relief stay reserved for this exact task, even across a lab retry.
-      for (const slot of this.slots.values()) {
+      for (const [block, slot] of this.slots) {
+        if (this.pool.ownerOf(block) !== "Production") continue;
         slot.crew = slot.crew.filter((id) => {
           if (!shifts.onBreak(id, now)) return true;
           this.pool.occupied.delete(id);
           return false;
         });
       }
-      this.pool.changeShift(this.cal.processTeam(), true);
+      this.pool.changeShift(
+        this.cal.processTeam(),
+        this.cal.currentShift,
+        true,
+      );
     }
     // A block that resumes after a shift handover keeps its machine and
     // its chosen time/crew row. Only the people on duty can take it over.
@@ -408,7 +413,13 @@ export class WeekProcesses {
     // A task ending at a break boundary needs no new crew or handover.
     if (shifts && now < end)
       for (const [b, s] of this.slots) {
-        if (!s.count || s.crew.length < s.count || this.closed(b)) continue;
+        if (
+          !s.count ||
+          s.crew.length < s.count ||
+          this.closed(b) ||
+          this.pool.ownerOf(b) !== "Production"
+        )
+          continue;
         const station = b.kind === "transport" ? b.from : b.assetId;
         s.approaching = !shifts.prepare(
           s.crew,
@@ -431,7 +442,7 @@ export class WeekProcesses {
         station(b),
         reason === "Weekend shutdown" || reason === "Technical stop"
           ? "closed"
-          : this.cal.shifts && staff
+          : staff && (this.cal.shifts || this.pool.ownerOf(b) !== "Production")
             ? "staff"
             : "wait",
         b.name + " · " + reason,
@@ -454,7 +465,13 @@ export class WeekProcesses {
         : crew.length < count || approaching
           ? "staff"
           : undefined;
-      if (now >= 0 && !pause && count && this.cal.shifts) {
+      if (
+        now >= 0 &&
+        !pause &&
+        count &&
+        this.cal.shifts &&
+        this.pool.ownerOf(b) === "Production"
+      ) {
         if (job.engine.continues(b, until - job.start))
           this.cal.shifts.busy(crew);
         slot.previous = crew;

@@ -1,3 +1,5 @@
+import { changeTime, paperRolls, type LastRun } from "./changeover-time";
+import { runOrderId } from "./event-draws";
 import { routeForOrder } from "./commitment";
 import { slitterDelay } from "./flow-settings";
 import type { Site, Step } from "./model";
@@ -123,6 +125,7 @@ export type RuleTarget = OperationBooking & {
   week: number;
   orderId: string;
   predecessor: number;
+  duration?: number;
   source: "plant" | "product" | "manual";
 };
 type Job = {
@@ -137,6 +140,11 @@ type Task = {
   step: string;
   assetId: string;
   duration: number;
+  setup?: (
+    prior: LastRun | undefined,
+    start: number,
+  ) => ReturnType<typeof changeTime>;
+  materialReady?: number;
   check: Step;
   pin?: OperationBooking;
   gap?: GapRule;
@@ -179,6 +187,7 @@ function prepare(task: Task) {
   const { job, parents, gap } = task;
   task.predecessor = Math.max(
     job.offset + job.order.release,
+    task.materialReady ?? -Infinity,
     ...parents.map((t) => t.release),
   );
   if (gap?.unit === "weeks") {
@@ -210,6 +219,7 @@ function allocate(
         a.ready - b.ready || a.job.order.priority - b.job.order.priority,
     );
   const started = new Set<Job>();
+  let previous: LastRun | undefined;
   let free = 0,
     nextOrder = 0,
     i = 0,
@@ -224,11 +234,12 @@ function allocate(
         free,
         started.has(candidate.job) ? 0 : nextOrder,
       );
+    const change = candidate?.setup?.(previous, earliest);
     let task: Task;
     if (
       pin &&
       (!candidate ||
-        earliest + candidate.duration > pin.start ||
+        earliest + candidate.duration + (change?.setup ?? 0) > pin.start ||
         (pin.job !== candidate.job &&
           !started.has(pin.job) &&
           !started.has(candidate.job) &&
@@ -260,6 +271,12 @@ function allocate(
       started.add(task.job);
       nextOrder = Math.max(nextOrder, task.start + cadence);
     }
+    const setup =
+      task === candidate ? change : task.setup?.(previous, task.start);
+    if (setup) {
+      task.duration += setup.setup;
+      previous = { ...setup.next, ended: task.start + task.duration };
+    }
     free = Math.max(free, task.start + task.duration);
     commit(task);
   }
@@ -272,6 +289,7 @@ export function scheduleRules(
   site: Site,
   plans: WeekPlan[],
   options: WeekOptions = standardWeek(),
+  forecast?: { arrivals: Map<string, { at: number }> },
 ) {
   const targets: RuleTarget[] = [];
   const estimates: RuleTarget[] = [];
@@ -281,6 +299,8 @@ export function scheduleRules(
   if (!validPlanningRules(rules))
     throw Error("Check planning rules and product overrides.");
   const cadence = ruleGapMinutes(rules.cadence);
+  const rolls = forecast && paperRolls(site.materials ?? []);
+  const machines = forecast && new Map(site.assets.map((a) => [a.id, a]));
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
   const stages = {
     mix: new Map<string, Task[]>(),
@@ -375,6 +395,23 @@ export function scheduleRules(
             ready: 0,
             predecessor: 0,
           };
+          if (forecast && rolls) {
+            const machine = machines?.get(assetId);
+            const id =
+              plans.length > 1 ? runOrderId(site, wi, order.id) : order.id;
+            const lot = { id: id + "-" + batch };
+            task.materialReady = forecast.arrivals.get(lot.id + "-" + step)?.at;
+            // Deliberately omit the execution context. Changeover times
+            // come from the current staffing matrix, never its future draws.
+            if (machine)
+              task.setup = (prior, at) =>
+                changeTime(
+                  { machine, recipe, lot, resin: route.resin },
+                  prior,
+                  at,
+                  rolls,
+                );
+          }
           batchTasks.set(step, task);
           const queue = stages[stage].get(assetId) ?? [];
           queue.push(task);
@@ -399,6 +436,7 @@ export function scheduleRules(
           week: job.offset / WEEK + 1,
           orderId: job.order.id,
           predecessor: task.predecessor - job.offset,
+          ...(forecast && { duration: task.duration }),
           source,
         };
         estimates.push(target);

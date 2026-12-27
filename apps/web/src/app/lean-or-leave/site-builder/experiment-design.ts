@@ -4,7 +4,8 @@ import { validDistribution, type Distribution } from "./distribution";
 import { planFields, planVariable } from "./plan-distributions";
 import { ruleLimits } from "./planning-rules";
 import { groupTrial } from "./group-trial";
-import { materialChain } from "./material-flow";
+import { materialChains } from "./material-flow";
+import { purchasePath } from "./purchase-workflow";
 import { orderProcesses } from "./week-model";
 import type { WeekStudy } from "./week-study";
 import {
@@ -191,8 +192,15 @@ export function* linkedProcesses(study: WeekStudy, orders = study.plan.orders) {
     const graph = study.site.workflows?.find(
       (m) => m.id === policy.modelId,
     )?.graph;
-    const groupId =
-      graph && materialChain(graph, policy.inventoryId).pick?.groupId;
+    if (!graph) continue;
+    const chains = materialChains(graph);
+    const groupId = chains.get(policy.inventoryId)?.pick?.groupId;
+    const { approval } = purchasePath(graph, policy.inventoryId, chains);
+    if (
+      approval &&
+      !bindings.some((b) => b.modelId === policy.modelId && !b.groupId)
+    )
+      yield { modelId: policy.modelId, graph: approval.graph };
     if (groupId) bindings.push({ modelId: policy.modelId, groupId });
   }
   const full = new Set(

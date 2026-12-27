@@ -30,6 +30,7 @@ import {
   type Site,
 } from "./model";
 import { cycleQualification, qualification, staffing } from "./staffing";
+import { departmentStaff, departments } from "./department-staff";
 import "./plant-table.css";
 import { ShiftSettings } from "./shift-settings";
 import { staffKey } from "./distribution-keys";
@@ -275,6 +276,97 @@ function Profile({
   );
 }
 
+function DepartmentSettings({
+  site,
+  onChange,
+}: {
+  site: Site;
+  onChange: (site: Site) => void;
+}) {
+  const staff = departmentStaff(site);
+  return (
+    <details className="sbt-departments">
+      <summary>
+        Department staffing{" "}
+        <span>
+          · {site.departmentStaff ? "Plant settings" : "Default staffing"} ·{" "}
+          {departments.length} teams
+        </span>
+      </summary>
+      <p>
+        Set the people available at once for process blocks and handovers. Zero
+        pauses work for that shift. Production operators, relief and absence
+        settings apply only to the skills matrix.
+      </p>
+      <table aria-label="Department staffing by shift">
+        <thead>
+          <tr>
+            <th scope="col">Owner</th>
+            {shifts.map((shift) => (
+              <th key={shift} scope="col">
+                {shiftName[shift]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {departments.map((owner) => (
+            <tr key={owner}>
+              <th scope="row">{owner}</th>
+              {shifts.map((shift) => {
+                const count = staff[owner][shift];
+                return (
+                  <td key={shift}>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      key={count}
+                      min={0}
+                      max={99}
+                      step={1}
+                      defaultValue={count}
+                      aria-label={owner + " · " + shiftName[shift] + " shift"}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape")
+                          e.currentTarget.value = String(count);
+                        if (e.key === "Enter" || e.key === "Escape")
+                          e.currentTarget.blur();
+                      }}
+                      onBlur={(e) => {
+                        const next = e.currentTarget.valueAsNumber;
+                        if (
+                          !Number.isInteger(next) ||
+                          !e.currentTarget.validity.valid ||
+                          next === count
+                        ) {
+                          e.currentTarget.value = String(count);
+                          return;
+                        }
+                        onChange({
+                          ...site,
+                          departmentStaff: {
+                            ...staff,
+                            [owner]: { ...staff[owner], [shift]: next },
+                          },
+                        });
+                      }}
+                    />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Each team covers its own breaks. Lab benches, vehicles and standard
+        services have separate limits. Set a block’s owner and people in
+        Processes to use these teams.
+      </p>
+    </details>
+  );
+}
+
 export function Team({
   target,
   planCopy = false,
@@ -372,7 +464,7 @@ export function Team({
   return (
     <section className="sbt-team" aria-label="Shifts and people">
       <div className="sbt-row">
-        <h2>Skills matrix</h2>
+        <h2>Skills matrix · Production</h2>
         <button
           type="button"
           className="sbt-primary"
@@ -389,6 +481,7 @@ export function Team({
         </button>
       </div>
       <ShiftSettings {...{ site, onChange, planCopy, planMode, shift }} />
+      <DepartmentSettings site={site} onChange={onChange} />
       <div className="sbt-shifts" role="group" aria-label="Select shift">
         {coverage.map(({ shift: label, required, filled, people }) => {
           const Icon = shiftIcons[label];

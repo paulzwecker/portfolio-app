@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Boxes, Link2, Plus, Trash2 } from "lucide-react";
 import { linkIssue } from "./inventory-runtime";
+import { endpointNames } from "./group-actions";
 import { validLinks } from "./shared-process";
 import {
-  alignMaterialSupply,
+  materialConnectionProposal,
   materialChain,
   materialRoute,
 } from "./material-flow";
@@ -16,7 +17,12 @@ import {
 } from "./inventory-policy";
 import { deliveryLeadDays } from "./material-policy";
 import { inspectProcess } from "./week-process";
-import type { ProcessGraph, ProcessGroup, ProcessBlock } from "./process-v7";
+import {
+  isProcessGraph,
+  type ProcessGraph,
+  type ProcessGroup,
+  type ProcessBlock,
+} from "./process-v7";
 import type { Site } from "./model";
 import "./inventory.css";
 
@@ -26,7 +32,6 @@ type Props = Change & {
   modelId?: string;
   block?: ProcessBlock;
   group?: ProcessGroup;
-  buildSupply?: () => void;
 };
 
 function disconnect(props: Change, p: InventoryPolicy) {
@@ -98,27 +103,11 @@ export function InventoryInspector(props: Props) {
   if (!inventory && !linked)
     return block?.flowRole === "receipt" || block?.name === "Goods receipt" ? (
       <div className="inv-hint">
-        {props.buildSupply ? (
-          <>
-            <p>
-              Keep this step and connect orders, purchasing, quality checks,
-              storage and picking.
-            </p>
-            <button
-              type="button"
-              className="ve-button ve-primary"
-              onClick={props.buildSupply}
-            >
-              <Plus size={14} /> Build material flow
-            </button>
-          </>
-        ) : (
-          <p>
-            To connect orders, purchasing, quality checks and stock, add{" "}
-            <b>Library → Starter processes → Material flow</b> and choose{" "}
-            <b>Use for deliveries</b>.
-          </p>
-        )}
+        <p>
+          Goods receipt receives one lot. Connect this step directly, or add a
+          separate <b>Library → Starter processes → Material flow</b> group and
+          review its connections.
+        </p>
       </div>
     ) : null;
   const active = site.inventory?.find(
@@ -242,6 +231,11 @@ function BindingEditor(
             (!exits.length
               ? "Add a release exit to the receiving group."
               : ""));
+  const proposal =
+    inventory && mat
+      ? materialConnectionProposal(model, site, inventory.id, mat.id, modelId)
+      : undefined;
+  const names = proposal ? endpointNames(model) : undefined;
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (error || !mat || !destination) return;
@@ -282,9 +276,12 @@ function BindingEditor(
           ),
         }
       : model;
-    const graph = inventory
-      ? alignMaterialSupply(changed, site, inventory.id, modelId)
-      : changed;
+    const graph =
+      proposal && data.has("connections")
+        ? { ...changed, edges: proposal.edges }
+        : changed;
+    if (!isProcessGraph(graph))
+      return warn("Check the process size and values.");
     if (!validLinks(graph, site.processComponents ?? []))
       return warn(
         "Detach the shared process before changing its inventory settings.",
@@ -565,6 +562,45 @@ function BindingEditor(
               </button>
             </details>
           </section>
+        )}
+        {proposal && names ? (
+          <fieldset key={JSON.stringify([id, proposal.add, proposal.remove])}>
+            <legend>Product connections</legend>
+            <p>
+              {proposal.separateRelease
+                ? "Scheduling starts demand. Picking waits for order release and a reservation."
+                : "This process has a single order trigger for demand and production."}{" "}
+              The consuming steps wait for the material.
+            </p>
+            <ul className="ve-connections">
+              {proposal.remove.map((e, i) => (
+                <li key={"remove" + i}>
+                  <b>Remove</b> · {names.get(e.from)} → {names.get(e.to)}
+                </li>
+              ))}
+              {proposal.add.map((e, i) => (
+                <li key={"add" + i}>
+                  <b>Add</b> · {names.get(e.from)} → {names.get(e.to)}
+                </li>
+              ))}
+            </ul>
+            <label className="inv-consent">
+              <input type="checkbox" name="connections" />
+              Apply suggested connections
+            </label>
+            <p>
+              Leave unchecked to keep current connections. The delivery policy
+              still applies plant-wide. Choose other endpoints in Group
+              interfaces.
+            </p>
+          </fieldset>
+        ) : (
+          inventory && (
+            <p>
+              Product connections stay unchanged. Choose steps under Group
+              interfaces.
+            </p>
+          )
         )}
         {(problem || error) && <p role="alert">{problem || error}</p>}
         <button

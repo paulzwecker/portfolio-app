@@ -4,9 +4,10 @@ import { bindDraws } from "./event-draws";
 import {
   openingQuantity,
   planInventory,
+  simulateInventory,
   type Requirement,
 } from "./inventory-ledger";
-import { plannedPurchases } from "./procurement-plan";
+import { plannedPurchases, simulatedPurchases } from "./procurement-plan";
 import { WEEK } from "./week-model";
 
 function setup() {
@@ -75,7 +76,7 @@ describe("Material receipt ledger", () => {
       ],
     };
     site.inventory = [settings];
-    const plan = planInventory(
+    const plan = simulateInventory(
       site,
       [request(900, ["C", 140]), request(0, ["A", 80], ["B", 50])],
       { ...options, receiptDelayHours: 24 },
@@ -169,7 +170,7 @@ describe("Material receipt ledger", () => {
       undefined,
       { record: (_, event) => events.push(event) },
     );
-    const plan = planInventory(site, [
+    const plan = simulateInventory(site, [
       request(0, ["A", 20], ["B", 20]),
       request(2, ["C", 10]),
     ]);
@@ -187,6 +188,48 @@ describe("Material receipt ledger", () => {
     expect(planInventory(site, []).lots).toMatchObject([
       { source: "confirmed", remaining: 600, uses: [] },
     ]);
+  });
+  it("plans against supplier promises without observing delays or running a Monte Carlo draw", () => {
+    const { site, policy, plan, options } = setup();
+    site.inventory = [
+      {
+        ...policy,
+        opening: 0,
+        delayHours: 8,
+        confirmed: [{ id: "A", quantity: 10000, arrival: 30 }],
+      },
+    ];
+    const draws: string[] = [];
+    bindDraws(
+      site,
+      42,
+      {
+        receiptDelayHours: {
+          kind: "empirical",
+          params: [3],
+          origin: "assumption",
+        },
+      },
+      undefined,
+      { record: (_, key) => draws.push(key) },
+    );
+    const planning = plannedPurchases(site, [plan]);
+    expect(draws).toEqual([]);
+    expect(planning.lots.find((l) => l.source === "confirmed")?.arrival).toBe(
+      30,
+    );
+    expect(planning.byInput.get("A01-1-mix")?.get("base")).toBe(30);
+    const simulation = simulatedPurchases(site, [plan], {
+      ...options,
+      receiptDelayHours: 9,
+    });
+    expect(draws.length).toBeGreaterThan(0);
+    expect(simulation.lots.find((l) => l.source === "confirmed")?.arrival).toBe(
+      210,
+    );
+    expect(simulation.byInput.get("A01-1-mix")?.get("base")).toBe(210);
+    expect(simulation.reservations).toEqual(planning.reservations);
+    expect(simulation.lines).toEqual(planning.lines);
   });
   it("plans a fresh receipt if inventory expires exactly when needed and protects the new delivery from premature expiry", () => {
     const { site, policy, request } = setup();
@@ -207,9 +250,9 @@ describe("Material receipt ledger", () => {
     ]);
   });
   it("does not repeat opening stock or confirmed receipts across a multiweek horizon", () => {
-    const { site, plan, policy, options } = setup();
+    const { site, plan, policy } = setup();
     plan.orders = [{ ...plan.orders[0], batches: 1 }];
-    const initial = plannedPurchases(site, [plan], options);
+    const initial = plannedPurchases(site, [plan]);
     const amount = initial.reservations
       .get("A01-1-mix")!
       .find((r) => r.materialId === "base")!.amount;
@@ -220,7 +263,7 @@ describe("Material receipt ledger", () => {
         confirmed: [{ id: "once", quantity: amount, arrival: 30 }],
       },
     ];
-    const result = plannedPurchases(site, [plan, plan], options);
+    const result = plannedPurchases(site, [plan, plan]);
     const base = result.lots.filter((l) => l.materialId === "base");
     expect(base.filter((l) => l.source === "stock")).toHaveLength(1);
     expect(base.find((l) => l.reference === "once")?.uses).toMatchObject([

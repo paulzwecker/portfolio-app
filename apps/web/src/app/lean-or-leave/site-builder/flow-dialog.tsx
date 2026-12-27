@@ -240,7 +240,11 @@ export function FlowDialog({
                   })
                 }
               >
-                <option value="">Unassigned</option>
+                <option value="">
+                  {material
+                    ? "Automatic · Warehouse"
+                    : "Automatic · Production"}
+                </option>
                 {flowOwners.map((o) => (
                   <option key={o}>{o}</option>
                 ))}

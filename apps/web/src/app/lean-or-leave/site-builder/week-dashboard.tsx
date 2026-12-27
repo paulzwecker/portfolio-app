@@ -99,7 +99,8 @@ import {
   type ProjectDocument,
 } from "./project-model";
 export type PlanLink = { key: number } & (
-  { kind: "orders"; materialId?: string } | { kind: "fleet" }
+  | { kind: "orders"; materialId?: string; orderId?: string }
+  | { kind: "fleet" | "schedule" | "capacity" | "simulate" }
 );
 type Props = {
   planning?: boolean;
@@ -216,9 +217,15 @@ export function WeekDashboard({
   if (planLink && lastLink !== planLink) {
     readLink(planLink);
     targetLink(planLink);
-    linkOrder(undefined);
+    linkOrder(planLink.kind === "orders" ? planLink.orderId : undefined);
     returnTo(undefined);
-    setPlanTab(planLink.kind === "orders" ? "orders" : "schedule");
+    if (planLink.kind !== "fleet") {
+      if (source === "schedule") setCopy(undefined);
+      if (source === "v7") setPreview(undefined);
+      choose("site");
+    }
+    if (planLink.kind === "simulate") go(6);
+    else setPlanTab(planLink.kind === "fleet" ? "schedule" : planLink.kind);
   }
   const [focusKey, retarget] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
@@ -362,7 +369,7 @@ export function WeekDashboard({
       repeat: period.demand === "repeat",
       backlog: period.demand === "pool",
     });
-    return simulatePeriod(current, series, options);
+    return () => simulatePeriod(current, series, options);
   }, [section, current, plan, options, period.weeks, period.demand]);
   function show(next: PlanningView, orderId?: string) {
     targetLink(undefined);
@@ -972,12 +979,12 @@ export function WeekDashboard({
                   />
                   {section === "orders" && (
                     <Procurement
-                      result={inventoryRun}
+                      simulate={inventoryRun}
                       key={activeLink?.key}
                       site={current}
                       study={{ plan, options, period }}
                       openMaterials={
-                        activeLink?.kind === "orders"
+                        activeLink?.kind === "orders" && !!activeLink.materialId
                           ? openMaterials
                           : undefined
                       }
@@ -1018,12 +1025,22 @@ export function WeekDashboard({
                   )}
                   <KeepView mode={weekly ? "visible" : "hidden"}>
                     <WeekRun
-                      key={source + "-" + revision + "-" + focusKey}
+                      key={[
+                        source,
+                        revision,
+                        focusKey,
+                        section === "orders" ? lastLink?.key : undefined,
+                      ].join("-")}
                       horizon={horizon}
                       onResultLot={rememberResults}
                       restoredLot={restoredLot}
                       selectedLot={selectedLot}
                       linkedOrder={linkedOrder}
+                      inspectOrder={(id) => {
+                        viewLot(id);
+                        retarget((k) => k + 1);
+                        navigate(3);
+                      }}
                       openOrder={(id) => show("orders", id)}
                       initialFocus={
                         initialFocus?.lotId === selectedLot
@@ -1183,6 +1200,7 @@ type RunProps = {
   onResultLot: (week: number, lotId: string) => void;
   restoredLot?: string;
   linkedOrder?: string;
+  inspectOrder: (id: string) => void;
   openOrder: (id: string) => void;
   selectedLot?: string;
   initialFocus?: ReplayFocus;
@@ -1202,6 +1220,7 @@ type RunProps = {
 function WeekRun(props: RunProps) {
   const { site, plan, options, routes, initialModel, set, navigate } = props;
   const checks = useMemo(() => processIssues(site, plan), [site, plan]);
+  if (props.tab === 1 && !checks.length) return <OrderEditor {...props} />;
   if (!plan.orders.length || checks.length)
     return (
       <>
@@ -1225,10 +1244,171 @@ function WeekRun(props: RunProps) {
   return <ScheduledWeek {...props} />;
 }
 
+// Keep the order book independent of the run. A comparison is opt-in and
+// expires when the user leaves this view. The open order stays editable.
+function OrderEditor({
+  site,
+  plan,
+  options,
+  routes,
+  initialModel,
+  linkedOrder,
+  inspectOrder,
+  set,
+  horizon,
+}: RunProps) {
+  const [compare, show] = useState(false);
+  const run = useMemo(
+    () =>
+      compare && plan.orders.length
+        ? simulateWeek(site, plan, options)
+        : undefined,
+    [compare, site, plan, options],
+  );
+  return (
+    <>
+      {plan.orders.length > 0 && (
+        <div className="ww-lab">
+          <span>
+            {compare
+              ? "Simulated results update with your edits. They do not change targets."
+              : "The plan shows release windows and customer commitments."}
+            {horizon.weeks > 1 && " The comparison covers week 1."}
+          </span>
+          <button
+            type="button"
+            aria-pressed={compare}
+            onClick={() => show(!compare)}
+          >
+            {compare ? "Hide simulated week" : "Compare simulated week"}
+          </button>
+        </div>
+      )}
+      {run && !run.issues.length && <WeekSummary plan={plan} custom={run} />}
+      {!!run?.issues.length && (
+        <div className="ww-alert" role="alert">
+          {run.issues.slice(0, 4).join(" ")}
+        </div>
+      )}
+      <WeekPlanner
+        {...{ site, initialModel, routes, plan, run }}
+        initialOrder={linkedOrder}
+        onChange={(p) => set(p, options)}
+        inspect={inspectOrder}
+      />
+    </>
+  );
+}
+
+function processSummary(custom: WeekResult) {
+  const processes = custom.lots.flatMap((lot) =>
+    (lot.processRuns ?? [])
+      .filter((p) => !p.sharedWith)
+      .map((process) => ({ lot, process })),
+  );
+  const held = processes.filter((p) => p.process.released === false);
+  const released = processes.filter((p) => p.process.released);
+  const effort = processes.reduce(
+    (sum, p) => sum + p.process.result.personMinutes,
+    0,
+  );
+  return { processes, held, released, effort };
+}
+
+function WeekSummary({
+  plan,
+  custom,
+  base,
+}: {
+  plan: WeekPlan;
+  custom: WeekResult;
+  base?: WeekResult;
+}) {
+  const later = custom.totalOrders - custom.dueOrders;
+  const deliveriesOnly = plan.orders.every(
+    (o) => o.process?.stage === "delivery",
+  );
+  const { held, released, effort } = processSummary(custom);
+  const delta = custom.area - (base?.area ?? 0);
+  return (
+    <div className="ww-kpis" aria-label="Weekly results" role="region">
+      {deliveriesOnly ? (
+        <>
+          <div>
+            <span>Deliveries released</span>
+            <strong>
+              {released.length} / {custom.lots.length}
+            </strong>
+            <small>{held.length} held</small>
+          </div>
+          <div>
+            <span>Process labor</span>
+            <strong>{duration(effort)}</strong>
+            <small>{qty(effort)} person-min</small>
+          </div>
+        </>
+      ) : (
+        <>
+          <TapeResults
+            run={custom}
+            releaseComparison={
+              !base
+                ? undefined
+                : signed(delta) +
+                  " m² vs shift A" +
+                  (!custom.plannedSaleKg && base.area
+                    ? " (" +
+                      signed(Math.round((delta / base.area) * 1000) / 10) +
+                      " %)"
+                    : "")
+            }
+          />
+          {custom.plannedSaleKg > 0 && (
+            <div>
+              <span>Direct resin sales</span>
+              <strong>{qty(custom.saleKg)} kg</strong>
+              <small>
+                {qty(custom.plannedSaleKg)} kg planned
+                {base &&
+                  " · " +
+                    signed(custom.saleKg - base.saleKg) +
+                    " kg vs shift A"}
+              </small>
+            </div>
+          )}
+        </>
+      )}
+      <div>
+        <span>On-time delivery</span>
+        <strong>
+          {custom.onTime} / {custom.totalOrders}
+        </strong>
+        <small>
+          {later ? (
+            <>
+              {Math.round((100 * custom.onTime) / custom.totalOrders)}% of all
+              orders · {later} due after this week
+              <br />
+              {custom.dueOrders
+                ? `Due this week · ${custom.dueOnTime}/${custom.dueOrders} (${Math.round((100 * custom.dueOnTime) / custom.dueOrders)}%)`
+                : "None due this week"}
+            </>
+          ) : custom.totalOrders ? (
+            Math.round((100 * custom.onTime) / custom.totalOrders) +
+            "% on time and in full"
+          ) : (
+            "No orders"
+          )}
+        </small>
+      </div>
+      <LotBalance lots={custom.lots} />
+    </div>
+  );
+}
+
 function ScheduledWeek({
   onResultLot,
   restoredLot,
-  linkedOrder,
   openOrder,
   selectedLot,
   initialFocus,
@@ -1272,25 +1452,10 @@ function ScheduledWeek({
     () => (proposal ? simulateWeek(site, plan, proposal.previous) : undefined),
     [proposal, plan, site],
   );
-  const base = fixed[0].run;
-  const later = custom.totalOrders - custom.dueOrders;
-  const deliveriesOnly = plan.orders.every(
-    (o) => o.process?.stage === "delivery",
-  );
-  const processes = custom.lots.flatMap((lot) =>
-    (lot.processRuns ?? [])
-      .filter((p) => !p.sharedWith)
-      .map((process) => ({ lot, process })),
-  );
+  const { processes, held, released, effort } = processSummary(custom);
   const outtime = useOuttimeView();
   const [setting, focusSetting] = useState<string>();
   const inSeries = useComparisonView(source, horizon).reference?.monteCarlo;
-  const held = processes.filter((p) => p.process.released === false);
-  const released = processes.filter((p) => p.process.released);
-  const effort = processes.reduce(
-    (sum, p) => sum + p.process.result.personMinutes,
-    0,
-  );
   const tracked = custom.lots.find((l) => l.id === id);
   const focus =
     pickedEvent && custom.events.includes(pickedEvent)
@@ -1309,7 +1474,6 @@ function ScheduledWeek({
     chooseShift(selection);
     navigate(5);
   }
-  const delta = custom.area - base.area;
   const cut = custom.lots.flatMap((l) =>
     l.items.filter((i) => i.kind === "slit"),
   );
@@ -1468,81 +1632,12 @@ function ScheduledWeek({
               Week 1 detail · Return to Results for all {horizon.weeks} weeks.
             </p>
           )}
-          {(tab === 6 || tab === 1 || (tab === 2 && horizon.weeks === 1)) && (
-            <div className="ww-kpis" aria-label="Weekly results" role="region">
-              {deliveriesOnly ? (
-                <>
-                  <div>
-                    <span>Deliveries released</span>
-                    <strong>
-                      {released.length} / {custom.lots.length}
-                    </strong>
-                    <small>{held.length} held</small>
-                  </div>
-                  <div>
-                    <span>Process labor</span>
-                    <strong>{duration(effort)}</strong>
-                    <small>{qty(effort)} person-min</small>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <TapeResults
-                    run={custom}
-                    releaseComparison={
-                      selected === fixed[0]
-                        ? undefined
-                        : signed(delta) +
-                          " m² vs shift A" +
-                          (!custom.plannedSaleKg && base.area
-                            ? " (" +
-                              signed(
-                                Math.round((delta / base.area) * 1000) / 10,
-                              ) +
-                              " %)"
-                            : "")
-                    }
-                  />
-                  {custom.plannedSaleKg > 0 && (
-                    <div>
-                      <span>Direct resin sales</span>
-                      <strong>{qty(custom.saleKg)} kg</strong>
-                      <small>
-                        {qty(custom.plannedSaleKg)} kg planned
-                        {selected !== fixed[0] &&
-                          " · " +
-                            signed(custom.saleKg - base.saleKg) +
-                            " kg vs shift A"}
-                      </small>
-                    </div>
-                  )}
-                </>
-              )}
-              <div>
-                <span>On-time delivery</span>
-                <strong>
-                  {custom.onTime} / {custom.totalOrders}
-                </strong>
-                <small>
-                  {later ? (
-                    <>
-                      {Math.round((100 * custom.onTime) / custom.totalOrders)}%
-                      of all orders · {later} due after this week
-                      <br />
-                      {custom.dueOrders
-                        ? `Due this week · ${custom.dueOnTime}/${custom.dueOrders} (${Math.round((100 * custom.dueOnTime) / custom.dueOrders)}%)`
-                        : "None due this week"}
-                    </>
-                  ) : custom.totalOrders ? (
-                    Math.round((100 * custom.onTime) / custom.totalOrders) +
-                    "% on time and in full"
-                  ) : (
-                    "No orders"
-                  )}
-                </small>
-              </div>
-              <LotBalance lots={custom.lots} />
-            </div>
+          {(tab === 6 || (tab === 2 && horizon.weeks === 1)) && (
+            <WeekSummary
+              plan={plan}
+              custom={custom}
+              base={selected === fixed[0] ? undefined : fixed[0].run}
+            />
           )}
           {tab === 6 && (
             <OperatingLog
@@ -1720,20 +1815,6 @@ function ScheduledWeek({
                 </details>
               )}
             </>
-          )}
-          {tab === 1 && (
-            <WeekPlanner
-              site={site}
-              routes={routes}
-              plan={plan}
-              run={custom}
-              initialOrder={linkedOrder}
-              onChange={(p) => {
-                set(p, options);
-                suggest(undefined);
-              }}
-              inspect={inspect}
-            />
           )}
           {tab === 2 && (
             <div className="ww-experiment">

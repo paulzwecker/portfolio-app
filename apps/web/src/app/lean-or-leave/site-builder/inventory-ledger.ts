@@ -89,10 +89,24 @@ const unreserved = (lots: InventoryLot[]) =>
 
 // Reserve each physical quantity exactly once, in consuming-start order. Purchase
 // quantities and owners are fixed before the simulated delay is observed.
-export function planInventory(
+export function planInventory(site: Site, requests: Requirement[]) {
+  return allocate(site, requests);
+}
+
+// Only the simulation may draw an unplanned delay. The planned dates, lot IDs
+// and reservations are independent of uncertainty and release outcomes.
+export function simulateInventory(
   site: Site,
   requests: Requirement[],
   options?: WeekOptions,
+) {
+  return allocate(site, requests, { options });
+}
+
+function allocate(
+  site: Site,
+  requests: Requirement[],
+  execution?: { options?: WeekOptions },
 ) {
   const policies = new Map(site.inventory?.map((p) => [p.materialId, p]));
   const pools = new Map<string, InventoryLot[]>();
@@ -134,8 +148,13 @@ export function planInventory(
       plannedAt,
       arrival:
         plannedAt +
-        (eventKey
-          ? receiptDelayMinutes(site, options, eventKey, policy?.delayHours)
+        (execution && eventKey
+          ? receiptDelayMinutes(
+              site,
+              execution.options,
+              eventKey,
+              policy?.delayHours,
+            )
           : 0),
       uses: [],
     };

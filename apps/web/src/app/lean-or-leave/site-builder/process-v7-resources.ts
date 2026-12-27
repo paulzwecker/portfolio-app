@@ -1,4 +1,15 @@
-import { isMachine, type Person, type Site } from "./model";
+import {
+  isMachine,
+  shiftName,
+  type Person,
+  type Shift,
+  type Site,
+} from "./model";
+import {
+  defaultOwner,
+  departmentStaff,
+  type Department,
+} from "./department-staff";
 import { canStaff } from "./staffing";
 import { acceptsMaterial } from "./places";
 import type { ProcessGraph, ProcessBlock, ProcessOptions } from "./process-v7";
@@ -20,7 +31,7 @@ export function processResources(
   graph: ProcessGraph,
   options: ProcessOptions,
 ) {
-  const shift = options.shift ?? "Früh";
+  let shift = options.shift ?? "Früh";
   const people = site.people.filter((p) => p.shift === shift);
   const helpers = options.extraPeople ?? 0;
   let limit =
@@ -49,6 +60,9 @@ export function processResources(
     (a, b) => a.skills.length - b.skills.length,
   );
   const staff = new Map(site.people.map((p) => [p.id, p]));
+  const positions = departmentStaff(site);
+  const teams = new Map<Department, string[]>();
+  const departmentIds = new Set<string>();
   const synthetic = new Set<string>();
   for (let n = 1; synthetic.size < helpers; n++) {
     const id = "Relief operator " + n;
@@ -61,12 +75,40 @@ export function processResources(
     return a && isMachine(a) ? a.id : b.skillId;
   }
 
+  function ownerOf(b: ProcessBlock) {
+    return b.owner ?? defaultOwner(b, stations.get(b.assetId ?? ""));
+  }
+
+  // Department positions are shared by all concurrent process instances.
+  // Keep the IDs distinct even if a named operator has the same ID.
+  function team(owner: Department) {
+    const cached = teams.get(owner);
+    if (cached) return cached;
+    const ids = Array.from({ length: positions[owner][shift] }, (_, i) => {
+      let id = owner + " · " + shiftName[shift] + " " + (i + 1);
+      while (staff.has(id)) id += "+";
+      departmentIds.add(id);
+      return id;
+    });
+    teams.set(owner, ids);
+    return ids;
+  }
+
+  function productionFree() {
+    let free = limit;
+    for (const id of occupied.keys()) if (!departmentIds.has(id)) free--;
+    return free;
+  }
+
   function available(b: ProcessBlock) {
+    const owner = ownerOf(b);
+    if (owner !== "Production")
+      return team(owner).filter((id) => !occupied.has(id));
     const station = stationFor(b);
     const skill = b.skillId || station;
     const relief = [...synthetic].filter((id) => !occupied.has(id));
-    const free = limit - occupied.size - relief.length;
-    if (!free) return relief;
+    const free = productionFree() - relief.length;
+    if (free <= 0) return relief;
     const regular = workers
       .filter(
         (p) => !occupied.has(p.id) && (!skill || canStaff(p, skill, station)),
@@ -133,9 +175,11 @@ export function processResources(
       const need = Math.min(...matrix.map((r) => r.people));
       const station = stationFor(b);
       const qualification = b.skillId || station;
-      const cap = limit - occupied.size < need;
+      const requiredOwner = ownerOf(b);
+      const cap = requiredOwner !== "Production" || productionFree() < need;
       const blockers = new Set<ProcessBlock>();
       for (const [id, owner] of occupied) {
+        if (ownerOf(owner) !== requiredOwner) continue;
         const worker = staff.get(id);
         if (
           cap ||
@@ -150,11 +194,13 @@ export function processResources(
         staff: true,
         blockers: [...blockers].map((owner) => owner.id),
         wait:
-          (cap
-            ? "Staffing limit"
-            : qualification
-              ? "Qualification " + names.get(qualification)
-              : "People") +
+          (requiredOwner !== "Production"
+            ? requiredOwner + " staffing"
+            : cap
+              ? "Staffing limit"
+              : qualification
+                ? "Qualification " + names.get(qualification)
+                : "People") +
           " · " +
           candidates.length +
           " of " +
@@ -208,15 +254,25 @@ export function processResources(
     if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
   }
   // A shift change replaces the team, never the material or station locks.
-  function changeShift(team: Person[], retainCrew = false) {
+  function changeShift(
+    team: Person[],
+    currentShift: Shift,
+    retainCrew = false,
+  ) {
     if (!retainCrew) occupied.clear();
+    if (currentShift !== shift) {
+      shift = currentShift;
+      teams.clear();
+      departmentIds.clear();
+    }
     workers = [...team].sort((a, b) => a.skills.length - b.skills.length);
     // A worker walking to a reserved task is absent from the new roster
     // but remains in occupied. Do not deduct their slot a second time.
     limit = workers.length;
     if (retainCrew && occupied.size) {
       const roster = new Set(team.map((p) => p.id));
-      for (const id of occupied.keys()) if (!roster.has(id)) limit++;
+      for (const id of occupied.keys())
+        if (!departmentIds.has(id) && !roster.has(id)) limit++;
     }
   }
   function takeOver(block: ProcessBlock, count: number, original?: string[]) {
@@ -228,6 +284,7 @@ export function processResources(
     return crew;
   }
   return {
+    ownerOf,
     reserve,
     release,
     available,

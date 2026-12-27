@@ -362,6 +362,10 @@ export const roles = {
   warehouse: "Warehouse",
   lab: "Laboratory",
   quality: "Quality",
+  production: "Production",
+  planning: "Planning",
+  purchasing: "Purchasing",
+  maintenance: "Maintenance",
   other: "Other assignments",
 };
 export type ShiftRole = keyof typeof roles;
@@ -370,7 +374,18 @@ export const shiftAt = (minute: number) =>
   Math.max(0, Math.min(WEEK / SHIFT - 1, Math.floor(minute / SHIFT)));
 
 export function eventRole(site: Site, e: WeekEvent): ShiftRole | undefined {
+  if (e.processOwner === "Planning") return "planning";
+  if (e.processOwner === "Purchasing") return "purchasing";
+  if (e.processOwner === "Maintenance") return "maintenance";
+  if (e.processOwner === "Warehouse") return "warehouse";
+  if (e.processOwner === "Lab") return "lab";
+  if (e.processOwner === "Quality") return "quality";
   const kind = site.assets.find((a) => a.id === e.assetId)?.kind;
+  if (
+    e.processOwner === "Production" &&
+    (!kind || e.kind === "move" || kind === "lab")
+  )
+    return "production";
   if (
     e.kind === "move" ||
     e.resource?.startsWith("Vehicle ") ||
@@ -392,9 +407,6 @@ export function eventRole(site: Site, e: WeekEvent): ShiftRole | undefined {
     kind === "slitter"
   )
     return kind;
-  if (e.processOwner === "Warehouse") return "warehouse";
-  if (e.processOwner === "Lab") return "lab";
-  if (e.processOwner === "Quality") return "quality";
   if (e.crew?.length || e.processStage) return "other";
 }
 

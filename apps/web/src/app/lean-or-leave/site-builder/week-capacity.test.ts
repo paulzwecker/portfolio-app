@@ -64,6 +64,32 @@ describe("Machine planning", () => {
     expect(capacity(1)).toBe(0);
     expect(capacity(3)).toBeGreaterThan(0);
   });
+  it("keeps every projected start and duration independent of an unexpected receipt delay", () => {
+    const { site, options, direct } = fixture();
+    site.materials!.find((m) => m.id === "base")!.deliveryLeadDays = 0;
+    for (const plan of [direct, { ...direct, rules: currentPlanning }]) {
+      const scenario = { site, options, plan, weeks: 1, backlog: false };
+      const forecast = planningReport(scenario);
+      const late = planningReport({
+        ...scenario,
+        options: { ...options, receiptDelayHours: 12 },
+      });
+      expect(late.issues).toEqual([]);
+      expect(late.run.lots[0].start).toBeGreaterThan(
+        forecast.run.lots[0].start!,
+      );
+      const slots = (x: typeof forecast) =>
+        x.operations.map(({ id, planned, booked, estimated }) => ({
+          id,
+          planned,
+          booked,
+          estimated,
+        }));
+      expect(slots(late)).toEqual(slots(forecast));
+      expect(late.plans).toEqual(forecast.plans);
+    }
+  });
+
   it("uses physical operations for a partial order, with two film sides and one pass for both master rolls", () => {
     const { site, options, control, direct } = fixture();
     const before = structuredClone({ site, control, direct });

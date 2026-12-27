@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { departmentStaff } from "./department-staff";
 import type { ProcessGraph } from "./process-v7";
 import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
@@ -38,7 +39,7 @@ function physicalLot(lot: WeekLot) {
 }
 
 describe("Weekly process reference cases", () => {
-  it("two benches still take 40 minutes with only one qualified operator", () => {
+  it("two benches still take 40 minutes with one lab worker, regardless of machine qualifications", () => {
     const site = weekExample();
     const graph = inspection();
     graph.blocks[0].skillId = "M1";
@@ -57,14 +58,24 @@ describe("Weekly process reference cases", () => {
         { campaign: 1, orders },
         { ...standardWeek(), labSlots: 2 },
       );
+    expect(run().issues.join()).toContain(
+      "Machine qualifications require Production",
+    );
+    delete graph.blocks[0].skillId;
+    site.departmentStaff = {
+      ...departmentStaff(site),
+      Lab: { Früh: 1, Spät: 1, Nacht: 1 },
+    };
     const one = run();
     expect(one.issues).toEqual([]);
     expect(one.lots.map((l) => l.end)).toEqual([20, 40]);
     expect(
       one.events.filter((e) => e.kind === "lab").map((e) => e.crew),
-    ).toEqual([["P001"], ["P001"]]);
+    ).toEqual([["Lab · Early 1"], ["Lab · Early 1"]]);
     expect(one.lots[1].process!.result.steps[0].wait).toBe(20);
     site.people[1].skills.push("M1");
+    expect(run().lots.map((l) => l.end)).toEqual([20, 40]);
+    site.departmentStaff.Lab.Früh = 2;
     const two = run();
     expect(two.lots.map((l) => l.end)).toEqual([20, 20]);
     expect(two.onTime).toBe(2);

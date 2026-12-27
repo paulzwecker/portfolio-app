@@ -1,3 +1,4 @@
+import { leadsToPurchase, purchasePath } from "./purchase-workflow";
 import { stockLocation } from "./inventory-policy";
 import {
   materialRoles,
@@ -6,6 +7,7 @@ import {
 } from "./material-flow";
 import { deliveryLeadDays } from "./material-policy";
 import { flowOwners, isMachine, type Site } from "./model";
+import { defaultOwner, validDepartmentStaff } from "./department-staff";
 import { retryPaths } from "./process-results";
 import { validDistribution, validEvidence } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
@@ -287,6 +289,8 @@ function stateIssues(b: ProcessBlock, site: Site, issues: string[]) {
 
 // Resolve wired pickup and material without writing inferred defaults to the model.
 export function effectiveBlock(graph: ProcessGraph, block: ProcessBlock) {
+  if (!block.owner && leadsToPurchase(graph, block))
+    return { ...block, owner: "Purchasing" as const };
   if (block.kind !== "transport" || !block.inputRequired) return block;
   return { ...block, ...resolveMaterial(graph, block) };
 }
@@ -295,6 +299,8 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   if (!isProcessGraph(graph))
     return ["Invalid process. Check groups, IDs and value ranges."];
   if (!graph.blocks.length) return ["Add a process block first."];
+  if (!validDepartmentStaff(site.departmentStaff))
+    return ["Check department staffing in People."];
   const issues: string[] = [];
   const chains = graph.blocks.some((b) => b.flowRole === "inventory")
     ? materialChains(graph)
@@ -353,6 +359,8 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
     const b = effectiveBlock(graph, original);
     if (!b.name.trim()) issues.push("A block needs a name.");
     if (b.flowRole === "inventory") {
+      const { issue } = purchasePath(graph, b.id, chains);
+      if (issue) issues.push(issue);
       const material = site.materials?.find((m) => m.id === b.materialId);
       if (!material || deliveryLeadDays(site, material) === undefined)
         issues.push(b.name + " · Select a raw material or consumable.");
@@ -370,6 +378,14 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
     const skill = b.skillId ? assets.get(b.skillId) : undefined;
     if (b.skillId && (!skill || !isMachine(skill)))
       issues.push(b.name + " · Missing qualification.");
+    if (
+      b.skillId &&
+      (b.owner ?? defaultOwner(b, assets.get(b.assetId ?? ""))) !== "Production"
+    )
+      issues.push(
+        b.name +
+          " · Machine qualifications require Production. Clear the qualification or change the owner.",
+      );
     if (b.materialId && !materials.has(b.materialId))
       issues.push(b.name + " · Missing material.");
     if (
@@ -397,7 +413,7 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
       if (!deliveries.length)
         issues.push(
           b.name +
-            (b.kind === "transport"
+            (b.kind === "transport" || b.kind === "event"
               ? " · Connect a material input."
               : " · Connect a sample using a material flow."),
         );

@@ -15,7 +15,7 @@ import { planningRoutes } from "./week-defaults";
 import { repeatedPlan } from "./repeated-plan";
 import { annualPlans } from "./commitment";
 import { simulatePeriod } from "./week-engine";
-import { plannedOperations, type ScheduledOperation } from "./week-capacity";
+import { forecastOperations, type ScheduledOperation } from "./week-capacity";
 import { freezerOpening } from "./week-bookings";
 import type { WeekStudy } from "./week-study";
 
@@ -125,16 +125,12 @@ export function campaignTrial(
     ],
   };
   const trialOptions = { ...options, freezerSlots: 300, freezerOpening: 0 };
-  const direct = simulatePeriod(site, [plan], trialOptions);
-  const ops = plannedOperations(site, [plan], direct, direct, trialOptions);
+  const ops = forecastOperations(site, [plan], trialOptions);
   const film = ops.find(
     (op) => op.assetId === route.upper.film.id && op.orderId === "A01",
   );
   if (!film)
-    throw Error(
-      direct.issues[0] ??
-        "Check the M2 and F2 route before starting this trial.",
-    );
+    throw Error("Check the M2 and F2 route before starting this trial.");
   return {
     site,
     plan: moveOperations(plan, ops, film, 2 * 1440, "order"),
@@ -249,7 +245,7 @@ export function planningSeries(
 
 export function planningReport(input: PlanningInput) {
   const { site, options } = input;
-  const { plans, targets, conflicts, estimates } = scheduleRules(
+  const { plans, targets, conflicts } = scheduleRules(
     site,
     rawPlanningSeries(input),
     options,
@@ -262,7 +258,7 @@ export function planningReport(input: PlanningInput) {
   const issues = [...new Set([...run.issues, ...control.issues])];
   const operations = issues.length
     ? []
-    : plannedOperations(site, plans, control, run, options, estimates);
+    : forecastOperations(site, plans, options, run);
   // An early release from the backlog can fall into week one, but it does not
   // become a mutable order in the user's saved first-week book.
   if (input.backlog && !input.repeat && input.plan.rules) {

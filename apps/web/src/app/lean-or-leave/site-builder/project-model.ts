@@ -171,6 +171,8 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
   compare("Material", a.materials ?? [], b.materials ?? []);
   compare("Product", a.products, b.products);
   compare("People", a.people, b.people);
+  if (!same(a.departmentStaff, b.departmentStaff))
+    lines.push("Department staffing changed");
   if (!same(a.shiftPolicy, b.shiftPolicy))
     lines.push("Breaks and relief changed");
   compare(

@@ -1,5 +1,6 @@
 import type { Site } from "./model";
-import { materialChain } from "./material-flow";
+import { materialChains } from "./material-flow";
+import { purchasePath } from "./purchase-workflow";
 import type { InventoryLot } from "./inventory-ledger";
 import {
   inventoryIssue,
@@ -22,6 +23,7 @@ type Call = () => void;
 type Source = {
   policy: InventoryPolicy;
   receiving: ScheduledProcess;
+  approval?: ScheduledProcess;
   issue?: ScheduledProcess;
   name: string;
 };
@@ -99,13 +101,39 @@ function sources(
     };
     const entry: Source = { receiving, name, policy: p };
     if (p.inventoryId) {
-      const flow = site.workflows!.find((m) => m.id === p.modelId)!.graph;
+      const workflow = site.workflows!.find((m) => m.id === p.modelId)!;
+      const flow = workflow.graph;
+      const chains = materialChains(flow);
+      const path = purchasePath(flow, p.inventoryId, chains);
+      if (path.issue) {
+        issues.push(name + " · Purchasing · " + path.issue);
+        continue;
+      }
+      if (path.approval) {
+        // Apply the same resource, signal and release checks as any other
+        // service. The projection is ephemeral, never a second saved model.
+        const purchase = {
+          ...binding,
+          groupId: undefined,
+          releaseId: path.approval.releaseBlock,
+        };
+        const checked = inspectProcess(
+          { ...site, workflows: [{ ...workflow, graph: path.approval.graph }] },
+          purchase,
+        );
+        if (checked.issues.length) {
+          issues.push(name + " · Purchasing · " + checked.issues[0]);
+          continue;
+        }
+        entry.approval = { ...receiving, ...path.approval, binding: purchase };
+      }
       const {
         pick,
         issue,
         ready,
         receiving: group,
-      } = materialChain(flow, p.inventoryId);
+        release: putaway,
+      } = chains.get(p.inventoryId) ?? {};
       // A standalone inventory node may use a manually chosen receiving
       // process and the standard plant supply service.
       if (!pick && !issue && !ready && !group) {
@@ -116,6 +144,15 @@ function sources(
         issues.push(
           name +
             " · Reconnect the pick, issue and receiving steps in Processes.",
+        );
+        continue;
+      }
+      if (
+        !putaway ||
+        !graph.edges.some((e) => e.from === putaway.id && e.to === releaseBlock)
+      ) {
+        issues.push(
+          name + " · Select the Putaway output to release received stock.",
         );
         continue;
       }
@@ -158,6 +195,21 @@ function sources(
             (task.issues[0] ?? "Check the release."),
         );
         continue;
+      }
+      if (entry.approval) {
+        const used = new Set(
+          [...graph.blocks, ...task.graph.blocks].map((b) => b.id),
+        );
+        const duplicate = entry.approval.graph.blocks.find((b) =>
+          used.has(b.id),
+        );
+        if (duplicate) {
+          issues.push(
+            duplicate.name +
+              " · Keep purchasing steps outside the receiving and supply groups to run them only once.",
+          );
+          continue;
+        }
       }
       entry.issue = {
         ...receiving,
@@ -234,9 +286,11 @@ export function startInventory(
     site,
     calendar,
     models,
-    Array.from(profiles.values()).flatMap((s) =>
-      s.issue ? [s.receiving, s.issue] : [s.receiving],
-    ),
+    Array.from(profiles.values()).flatMap((s) => [
+      s.receiving,
+      ...(s.issue ? [s.issue] : []),
+      ...(s.approval ? [s.approval] : []),
+    ]),
   ));
   const records: InventoryRecord[] = (result.inventory = []);
   const allocation = new Map<string, Allocation[]>();
@@ -263,6 +317,7 @@ export function startInventory(
   function delivery(lot: InventoryLot, source: Source) {
     const { policy, name, receiving } = source;
     const inStore = lot.source === "stock";
+    const approval = lot.source === "purchase" ? source.approval : undefined;
     const row: InventoryRecord = {
       id: lot.id,
       source: lot.source,
@@ -273,9 +328,10 @@ export function startInventory(
       remaining: lot.quantity,
       issued: 0,
       readyAt: inStore ? 0 : undefined,
-      expires: policy.shelfLifeHours
-        ? lot.arrival + policy.shelfLifeHours * 60
-        : undefined,
+      expires:
+        !approval && policy.shelfLifeHours
+          ? lot.arrival + policy.shelfLifeHours * 60
+          : undefined,
     };
     records.push(row);
     const stock: Stock = { row, source, waiting: new Set() };
@@ -285,11 +341,28 @@ export function startInventory(
       allocation.set(operation, list);
     }
     if (inStore) return;
-    const start = () => {
+    const schedule = (at: number, start: Call) => {
+      if (at < 0) earlier.push({ at, start });
+      else calendar.at(at, start);
+    };
+    const notify = () => {
+      for (const wake of [...stock.waiting]) wake();
+      stock.waiting.clear();
+    };
+    // Delivery dates are absolute. If Purchasing is still busy at the
+    // promised (or delayed) arrival, the lot cannot enter the warehouse.
+    // These are independent events, including when both precede the week.
+    const n = indices.get(lot.id)!;
+    let approved = !approval;
+    let arrived = false;
+    const receive = () => {
+      if (!approved || !arrived) return;
       row.status = "checking";
+      row.arrival = calendar.now;
+      if (policy.shelfLifeHours)
+        row.expires = calendar.now + policy.shelfLifeHours * 60;
       // Independent of any consuming batch, including one that never starts.
       const inbound = job(lot.id, name);
-      const n = indices.get(lot.id)!;
 
       processes.start(
         inbound,
@@ -301,21 +374,43 @@ export function startInventory(
           else
             row.reason =
               run.result.issues[0] ?? "Quarantined · Release not reached";
-          for (const wake of [...stock.waiting]) wake();
-          stock.waiting.clear();
+          notify();
         },
         lot.id,
       );
       row.inspection = inbound.process;
     };
-    if (lot.arrival < 0) earlier.push({ at: lot.arrival, start });
-    else calendar.at(lot.arrival, start);
+    if (approval)
+      schedule(lot.plannedAt, () => {
+        const purchase = job(lot.id, name);
+        processes.start(
+          purchase,
+          approval,
+          n,
+          (run) => {
+            if (!run.released) {
+              row.status = "held";
+              row.reason = run.result.issues[0] ?? "Purchase not approved";
+              notify();
+              return;
+            }
+            approved = true;
+            receive();
+          },
+          lot.id,
+        );
+        row.approval = purchase.process;
+      });
+    schedule(lot.arrival, () => {
+      arrived = true;
+      receive();
+    });
   }
   for (const lot of purchases.lots) {
     const source = profiles.get(lot.materialId);
     if (source) delivery(lot, source);
   }
-  processes.beforeWeek(earlier);
+  processes.beforeWeek(earlier.sort((a, b) => a.at - b.at));
 
   function gate(
     lot: WeekLot,

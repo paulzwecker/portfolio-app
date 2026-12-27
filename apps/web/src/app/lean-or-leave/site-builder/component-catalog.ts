@@ -474,7 +474,7 @@ export function componentCatalog(
       items: [
         {
           name: "Material flow",
-          detail: "Plan, check stock, receive and issue one input",
+          detail: "Add a separate group, then review product connections",
           icon: "pattern",
           part: () => materialFlow(site, product),
         },
@@ -494,7 +494,7 @@ export function componentCatalog(
     },
     {
       name: "Inventory & warehouse",
-      hint: "Use Material flow in Starter processes for a complete connected example.",
+      hint: "Use Material flow in Starter processes for an editable example with no external links.",
       items: roleItems(
         "inventory",
         "quarantine",

@@ -46,9 +46,29 @@ def _text(value: Any) -> str:
     return value
 
 
+_DEPARTMENTS = ("Planning", "Purchasing", "Warehouse", "Lab", "Quality", "Maintenance")
+
+
+def _department_staff(value: Any) -> Fields:
+    shifts = ("Früh", "Spät", "Nacht")
+    if not isinstance(value, dict) or set(value) != set(_DEPARTMENTS):
+        raise ValueError("Invalid department staff")
+    result: Fields = {}
+    for department in _DEPARTMENTS:
+        row = value[department]
+        if (
+            not isinstance(row, dict)
+            or set(row) != set(shifts)
+            or any(type(n) is not int or not 0 <= n <= 99 for n in row.values())
+        ):
+            raise ValueError("Invalid shift staffing")
+        result[department] = {shift: row[shift] for shift in shifts}
+    return result
+
+
 def _owner(value: Any) -> str:
     name = _text(value)
-    if name not in ("Planning", "Warehouse", "Lab", "Quality", "Production", "Maintenance"):
+    if name not in (*_DEPARTMENTS, "Production"):
         raise ValueError("Invalid process owner")
     return name
 
@@ -616,6 +636,8 @@ def public_twin(document: Fields) -> Fields:
                 for field in ("from", "to"):
                     if field in block and block[field] not in locations:
                         block[field] = role(block[field])
+    if "departmentStaff" in document["site"]:
+        site["departmentStaff"] = _department_staff(document["site"]["departmentStaff"])
     if "inventory" in document["site"]:
         site["inventory"] = _public_inventory(document["site"]["inventory"], site)
     if document.get("study") is None:

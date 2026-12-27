@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
+import { processCoverage } from "./process-coverage";
 import { materialFlow } from "./material-flow";
 import { inspectProcess } from "./week-process";
+import { simulateProcess } from "./process-v7";
+import { planningReport } from "./production-plan";
+import { departmentStaff } from "./department-staff";
 import { simulateWeek } from "./week-engine";
 import { parseProject } from "./storage";
 import type { InventoryPolicy } from "./inventory-policy";
@@ -36,10 +40,30 @@ function fixture() {
   site.inventory = [policy];
   plan.orders = plan.orders.slice(0, 2);
   const run = () => simulateWeek(site, plan, options);
-  return { site, plan, policy, lab, run };
+  return { site, plan, policy, lab, run, graph, options };
 }
 
 describe("Material-linked calendar", () => {
+  it("distinguishes an active receipt, a ledger decision and an unlinked copy", () => {
+    const { site, graph, plan, lab } = fixture();
+    const available = graph.blocks.find((b) => b.flowRole === "available")!;
+    expect(processCoverage(site, graph, "goods", lab, plan).label).toBe(
+      "Linked to week",
+    );
+    expect(processCoverage(site, graph, "goods", available, plan).label).toBe(
+      "Inventory rule",
+    );
+    expect(processCoverage(site, graph, "copy", lab, plan).label).toBe(
+      "Process test",
+    );
+    const inverted = structuredClone(site);
+    const invalid = inverted.workflows!.find((w) => w.id === "goods")!.graph;
+    for (const edge of invalid.edges.filter((e) => e.from === available.id))
+      edge.when = edge.when === "yes" ? "no" : "yes";
+    expect(
+      processCoverage(inverted, invalid, "goods", available, plan).label,
+    ).toBe("Check weekly link");
+  });
   it("releases a pooled purchase before the week and picks for each Comet batch once", () => {
     const { site, run } = fixture();
     expect(parseProject(JSON.stringify(site)).inventory).toEqual(
@@ -62,6 +86,22 @@ describe("Material-linked calendar", () => {
     expect(result.events.every((e) => e.start >= 0)).toBe(true);
     expect(row.issued).toBeGreaterThan(0);
     expect(row.issued + row.remaining).toBeCloseTo(row.quantity);
+  });
+  it("never picks a reserved opening lot before order release or backdates oven work", () => {
+    const { policy, plan, run } = fixture();
+    policy.opening = 2000;
+    plan.orders = [{ ...plan.orders[0], release: 1200, batches: 1 }];
+    const result = run();
+    expect(result.issues).toEqual([]);
+    const lot = result.lots[0];
+    const issued = lot.stockUses![0].issuedAt!;
+    expect(lot.stockRuns![0].started).toBeGreaterThanOrEqual(1200);
+    expect(issued).toBeGreaterThanOrEqual(1215);
+    const oven = result.support!.events.find((e) =>
+      e.resource.startsWith("Oven slot"),
+    )!;
+    expect(oven.start).toBeGreaterThanOrEqual(issued);
+    expect(lot.start).toBeGreaterThanOrEqual(oven.end);
   });
   it("does not re-test released opening stock, even if the inspection would fail", () => {
     const { policy, run, lab } = fixture();
@@ -179,5 +219,118 @@ describe("Material-linked calendar", () => {
     ).toThrow(/inventory/);
     policy.groupId = "removed";
     expect(run().issues[0]).toMatch(/missing receiving/);
+  });
+});
+
+function approvalFlow() {
+  const flow = fixture();
+  const { site, graph, plan } = flow;
+  site.materials!.find((m) => m.id === "base")!.deliveryLeadDays = 0;
+  plan.orders = [{ ...plan.orders[0], batches: 1 }];
+  graph.blocks.push({
+    id: "approval",
+    groupId: "flow",
+    kind: "activity",
+    name: "Purchase approval",
+    minutes: 120,
+    people: 1,
+  });
+  graph.edges.find((e) => e.from === "open" && e.when === "no")!.to =
+    "approval";
+  graph.edges.push({ from: "approval", to: "purchase", kind: "information" });
+  return flow;
+}
+
+describe("Purchase execution from editable material branches", () => {
+  it("executes a new 120 minute approval in the single trial and the calendar", () => {
+    const { site, graph, run } = approvalFlow();
+    const trial = simulateProcess(site, graph);
+    expect(trial.issues).toEqual([]);
+    expect(trial.steps.find((s) => s.blockId === "issue")?.end).toBe(185);
+    const result = run();
+    expect(result.issues).toEqual([]);
+    expect(result.inventory?.[0].approval?.released).toBe(true);
+    expect(result.inventory?.[0].arrival).toBe(120);
+    expect(result.lots[0].stockUses![0].issuedAt).toBe(185);
+    expect(
+      result.events.find((e) => e.blockId === "approval")?.processOwner,
+    ).toBe("Purchasing");
+  });
+  it("holds the purchase for purchasing staff and never charges a production operator", () => {
+    const { site, run } = approvalFlow();
+    site.departmentStaff = departmentStaff(site);
+    site.departmentStaff.Purchasing.Früh = 0;
+    const result = run();
+    expect(result.issues).toEqual([]);
+    expect(result.inventory?.[0].arrival).toBeGreaterThanOrEqual(480 + 120);
+  });
+  it("skips purchase approvals on confirmed deliveries", () => {
+    const { policy, run } = approvalFlow();
+    policy.confirmed = [{ id: "open", quantity: 2000, arrival: 15 }];
+    const result = run();
+    expect(result.issues).toEqual([]);
+    expect(result.inventory?.[0].approval).toBeUndefined();
+    expect(result.lots[0].stockUses![0].issuedAt).toBe(80);
+  });
+  it.each(["available", "open"])(
+    "blocks swapped %s outputs in trial and week",
+    (id) => {
+      const { site, graph, run } = fixture();
+      for (const edge of graph.edges.filter((e) => e.from === id))
+        edge.when = edge.when === "yes" ? "no" : "yes";
+      const trial = simulateProcess(site, graph);
+      expect(trial.issues.join(" ")).toMatch(/Connect (No|Yes)/);
+      expect(trial.complete).toBe(false);
+      const result = run();
+      expect(result.issues.join(" ")).toMatch(/Connect (No|Yes)/);
+      expect(result.lots).toEqual([]);
+    },
+  );
+  it("never receives from a disconnected putaway", () => {
+    const { site, graph, run } = fixture();
+    graph.edges = graph.edges.filter((e) => e.to !== "putaway");
+    expect(simulateProcess(site, graph).issues.join(" ")).toContain("Putaway");
+    expect(run().issues.join(" ")).toContain("Putaway");
+  });
+  it("honours a delayed delivery even when approval completes first", () => {
+    const { site, graph, policy, run } = approvalFlow();
+    policy.delayHours = 3;
+    const trial = simulateProcess(site, graph);
+    expect(trial.steps.find((s) => s.blockId === "issue")?.end).toBe(245);
+    const result = run();
+    expect(result.issues).toEqual([]);
+    expect(result.inventory?.[0].approval?.started).toBe(0);
+    expect(result.inventory?.[0].arrival).toBe(180);
+    expect(result.lots[0].stockUses![0].issuedAt).toBe(245);
+  });
+  it("forecasts a supplier promise without seeing the inspection result or future delay", () => {
+    const { site, plan, options, policy, lab } = approvalFlow();
+    policy.confirmed = [{ id: "expected", quantity: 2000, arrival: 90 }];
+    const input = { site, plan, options, weeks: 1, backlog: false };
+    const normal = planningReport(input);
+    expect(normal.issues).toEqual([]);
+    expect(normal.operations.find((o) => o.step === "mix")?.plannedStart).toBe(
+      90,
+    );
+    expect(normal.run.lots[0].start).toBeDefined();
+    policy.delayHours = 5;
+    lab.outcomes!.forEach((r, i) => (r.probability = i === 1 ? 100 : 0));
+    const failed = planningReport(input);
+    expect(failed.issues).toEqual([]);
+    expect(failed.run.inventory?.[0].status).toBe("held");
+    expect(failed.run.lots[0].start).toBeUndefined();
+    expect(failed.operations.map((o) => o.planned)).toEqual(
+      normal.operations.map((o) => o.planned),
+    );
+    policy.confirmed[0].arrival = 300;
+    expect(
+      planningReport(input).operations.find((o) => o.step === "mix")
+        ?.plannedStart,
+    ).toBe(300);
+  });
+  it("explains unsupported work on unscheduled ledger lookups", () => {
+    const { graph, run } = fixture();
+    graph.blocks.find((b) => b.flowRole === "demand")!.minutes = 120;
+    expect(run().issues.join(" ")).toContain("Move timed work");
   });
 });

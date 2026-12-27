@@ -225,8 +225,9 @@ test("edit a copy while the original week stays frozen", async ({ page }) => {
 test("pick A10-1 directly with a mouse or resolve a near miss on the touch timeline", async ({
   page,
 }, testInfo) => {
+  // A forecast has one nominal slot. Actual breaks are visible on the run only.
   const bar = page.getByRole("button", {
-    name: /^Target M1 · A10-1 · mix · .*Mon 22:00$/,
+    name: /^Target M1 · A10-1 · mix · .*Mon 13:25$/,
   });
   const selected = select(page, "Schedule operation");
   if (!testInfo.project.use.hasTouch) {
@@ -252,7 +253,7 @@ test("pick A10-1 directly with a mouse or resolve a near miss on the touch timel
   await expect(dialog).toHaveCount(0);
   await expect(selected.locator("option:checked")).toContainText("M1 · A10-1");
   await expect(page.locator(".pp-selected")).toContainText(
-    "M1 · A10-1 · mix · Target Mon 17:55",
+    "M1 · A10-1 · mix · Target Mon 13:25",
   );
   await expect(page.locator(".pp-selected")).toBeInViewport();
   await fits(page);

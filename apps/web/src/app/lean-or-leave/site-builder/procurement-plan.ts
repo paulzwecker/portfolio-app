@@ -1,6 +1,10 @@
 import { bookingSteps } from "./week-bookings";
 import { runOrderId } from "./event-draws";
-import { planInventory, type Requirement } from "./inventory-ledger";
+import {
+  planInventory,
+  simulateInventory,
+  type Requirement,
+} from "./inventory-ledger";
 import { scheduleRules } from "./planning-rules";
 import { routeForOrder } from "./commitment";
 import { deliveryLeadDays } from "./material-policy";
@@ -27,20 +31,24 @@ export function procurementPlan(
   options?: WeekOptions,
 ) {
   const active = plan ?? weekPlan(planningRoutes(site).routes);
-  return plannedPurchases(
-    site,
-    scheduleRules(site, [active], options).plans,
-    options,
-  );
+  return plannedPurchases(site, scheduleRules(site, [active], options).plans);
 }
 
 // Inputs are required at the consuming operation, not at a customer's due
 // date. The UI and the calendar share one netting pass for the entire horizon.
-export function plannedPurchases(
+export function plannedPurchases(site: Site, plans: WeekPlan[]) {
+  return purchases(site, plans);
+}
+
+export function simulatedPurchases(
   site: Site,
   plans: WeekPlan[],
-  options?: WeekOptions,
+  options: WeekOptions,
 ) {
+  return purchases(site, plans, options);
+}
+
+function purchases(site: Site, plans: WeekPlan[], execution?: WeekOptions) {
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
   const needs = new Map<string, Requirement>();
   const issues = new Set<string>();
@@ -110,7 +118,9 @@ export function plannedPurchases(
     }
   }
   return {
-    ...planInventory(site, [...needs.values()], options),
+    ...(execution
+      ? simulateInventory(site, [...needs.values()], execution)
+      : planInventory(site, [...needs.values()])),
     issues: [...issues],
     inventoryIssues: [...inventoryIssues],
     orders,

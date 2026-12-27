@@ -29,6 +29,7 @@ export type InventoryRecord = {
   issued: number;
   reason?: string;
   expires?: number;
+  approval?: WeekProcessRun;
   inspection?: WeekProcessRun;
 };
 export type StockUse = {

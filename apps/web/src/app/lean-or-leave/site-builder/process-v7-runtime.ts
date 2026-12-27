@@ -192,8 +192,9 @@ export function createScheduledProcess(
       minutes === undefined
         ? sampledDuration(block, seed, attempt)
         : { ...block, minutes };
+    const owner = resources.ownerOf(visit);
     const t: Task = {
-      block: pool ? { ...visit } : visit,
+      block: pool || visit.owner !== owner ? { ...visit, owner } : visit,
       step,
       index,
       attempt,
@@ -321,7 +322,8 @@ export function createScheduledProcess(
           id,
           kind: "activity",
           name: edge.name || "Handover from " + source.block.name,
-          owner: edge.owner,
+          owner:
+            edge.owner ?? (edge.kind === "material" ? "Warehouse" : undefined),
           minutes: edge.minutes,
           people: edge.people,
         },
@@ -338,7 +340,14 @@ export function createScheduledProcess(
     }
     // Every required material must be ready. A skipped input on this edge
     // means a quarantined delivery and cannot be bypassed by another input.
-    if (!chosen && source.block.flowRole === "ready")
+    // A call-off needs both the reservation and the order release. A
+    // release message alone must not start picking after a failed test.
+    if (
+      !chosen &&
+      (source.block.flowRole === "ready" ||
+        target.block.flowRole === "released" ||
+        (target.block.kind === "event" && target.block.inputRequired))
+    )
       target.step.state = "skipped";
     if (--target.remaining) return;
     // A held lot may already be in storage. Its arrival alone must never

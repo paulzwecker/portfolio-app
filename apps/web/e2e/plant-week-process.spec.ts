@@ -33,6 +33,34 @@ test.beforeEach(async ({ page }) => {
     .click();
 });
 
+test("the lab needs its own shift coverage even when production has enough operators", async ({
+  page,
+}) => {
+  await setLabOutcome(page, "pass");
+  await openModel(page, "People");
+  await page
+    .locator("summary")
+    .filter({ hasText: "Department staffing" })
+    .click();
+  const early = page.getByLabel("Lab · Early shift", { exact: true });
+  await early.fill("0");
+  await early.press("Enter");
+  await expect(
+    page.getByLabel("Lab · Late shift", { exact: true }),
+  ).toHaveValue("2");
+  await openModel(page, "Processes");
+  await button(page, "Test this process").click();
+  const report = page.getByRole("region", {
+    name: "Process bottleneck analysis",
+  });
+  await expect(report).toContainText("Lab staffing · 0 of 1 free");
+  await page.getByLabel("Max. working at once").selectOption("10");
+  await expect(report).toContainText("Lab staffing · 0 of 1 free");
+  await page.getByLabel("Use team from").selectOption("Spät");
+  await expect(report).toContainText("Lead time");
+  await expect(report).not.toContainText("Lab staffing · 0 of 1 free");
+});
+
 test("the lab model runs on an empty calendar and leads to its actual process history", async ({
   page,
 }) => {
@@ -59,6 +87,10 @@ test("the lab model runs on an empty calendar and leads to its actual process hi
   await seed.fill("1");
   await schedule.click();
   await page.getByLabel("Deliveries", { exact: true }).selectOption("2");
+  await expect(
+    page.getByRole("region", { name: "Weekly results" }),
+  ).toHaveCount(0);
+  await click("Compare simulated week");
   await expect(
     page.getByRole("region", { name: "Weekly results" }),
   ).toContainText("Process labor");
@@ -101,6 +133,10 @@ test("an order can replace a receipt check and then restore its standard rule", 
   await click("Simulate");
   await click("Orders");
   if (await button(page, "Unlock week").isVisible()) await click("Unlock week");
+  await expect(
+    page.getByRole("region", { name: "Weekly results" }),
+  ).toHaveCount(0);
+  await click("Compare simulated week");
   const initial = await page
     .getByRole("region", { name: "Weekly results" })
     .innerText();
@@ -126,6 +162,9 @@ test("an order can replace a receipt check and then restore its standard rule", 
   const blocked = page.getByRole("button", { name: /A01-1 · Blocked/ });
   await expect(blocked).toBeVisible();
   await expect(blocked).toContainText("Receiving · Mon 06:00");
+  await click("Hide simulated week");
+  await expect(blocked).toHaveCount(0);
+  await click("Compare simulated week");
   await click("Restore standard check");
   await expect(page.getByRole("region", { name: "Weekly results" })).toHaveText(
     initial,

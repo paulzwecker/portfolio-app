@@ -1,3 +1,16 @@
+.ve-coverage {
+  border-inline-start: 2px solid var(--action);
+  background: var(--canvas);
+  color: var(--muted);
+  padding: 8px 10px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ve-coverage strong {
+  color: var(--ink);
+  margin-right: 4px;
+}
 .ve-editor {
   container: editor / inline-size;
   background: var(--paper);
@@ -774,4 +787,23 @@
 .rn-panel b {
   font-weight: 600;
   font-size: 12px;
+}
+
+.ve-editor .ve-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ve-editor .ve-group-actions button {
+  flex: 1 1 auto;
+  font-size: 12.5px;
+  padding-inline: 8px;
+}
+.ve-connections {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding-inline-start: 18px;
+  overflow-wrap: anywhere;
 }

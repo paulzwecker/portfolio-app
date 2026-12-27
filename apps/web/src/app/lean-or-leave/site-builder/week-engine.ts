@@ -8,7 +8,7 @@ import { scheduleRules } from "./planning-rules";
 import { runOrderId, sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
 import { startInventory } from "./inventory-runtime";
-import { plannedPurchases } from "./procurement-plan";
+import { simulatedPurchases } from "./procurement-plan";
 import { recordRest } from "./material-balance";
 import {
   activeProductionSample,
@@ -260,7 +260,7 @@ export function simulatePeriod(
     );
     return result;
   }
-  const purchases = plannedPurchases(site, plans, options);
+  const purchases = simulatedPurchases(site, plans, options);
   const { available: receipts, byInput } = purchases;
   const scheduleModels = compileProcesses(site, plan, choices);
   if (scheduleModels.issues.length) {
@@ -614,8 +614,12 @@ export function simulatePeriod(
     }
     function issue(operation: string, at: number, next: Call) {
       if (!inventory) return next();
-      inventory.gate(lot, operation, at, next, (reason) =>
-        failAt(now(), reason, mixer, true),
+      inventory.gate(
+        lot,
+        operation,
+        Math.max(at, order.release),
+        next,
+        (reason) => failAt(now(), reason, mixer, true),
       );
     }
     function enqueue(task: Parameters<WeekCalendar["enqueue"]>[0]) {
@@ -1565,7 +1569,10 @@ export function simulatePeriod(
         order.id,
         received,
         deferHeating,
-        byInput.get(lot.id + "-mix"),
+        byInput.get(operation),
+        // The oven lead is a target, never a licence to work backwards
+        // through a warehouse issue which has just completed.
+        inventory?.uses(operation) ? now() : undefined,
       );
       if (preparedAt === undefined)
         return mixWhenReady(requested, checked, "Receiving");

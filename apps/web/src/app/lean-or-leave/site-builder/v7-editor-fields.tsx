@@ -6,6 +6,8 @@ import { canDistributeDuration } from "./process-duration";
 import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
 import { flowOwners, isMachine, uid, type Site } from "./model";
+import { defaultOwner, departmentStaff } from "./department-staff";
+import { effectiveBlock } from "./process-v7-validation";
 import type {
   ProcessGraph,
   ProcessBlock,
@@ -17,7 +19,7 @@ import type {
 export const conditions: Record<ProcessCondition, string> = {
   product: "Product is",
   warm: "Preheating required",
-  crew: "Qualified operators available",
+  crew: "Team available",
   signal: "Signal received",
   suspect: "Quality concern",
   inventory: "Inventory rule",
@@ -228,6 +230,14 @@ export function BlockFields({
     ? resolveMaterial(model, { ...b, materialId: undefined, from: undefined })
     : {};
   const machine = machines.find((a) => a.id === b.assetId);
+  const automatic =
+    effectiveBlock(model, { ...b, owner: undefined }).owner ??
+    defaultOwner(
+      b,
+      assets.find((a) => a.id === b.assetId),
+    );
+  const owner = b.owner ?? automatic;
+  const staff = owner !== "Production" && departmentStaff(site)[owner];
   return (
     <>
       {b.outcomes && (
@@ -356,6 +366,18 @@ export function BlockFields({
             save={(to) => change({ to: to || undefined })}
           />
         </div>
+      )}
+      {kind === "event" && (
+        <label className="ve-actions">
+          <input
+            type="checkbox"
+            checked={!!b.inputRequired}
+            onChange={(e) =>
+              change({ inputRequired: e.target.checked || undefined })
+            }
+          />
+          Require material and all incoming signals
+        </label>
       )}
       {(kind === "message" || kind === "event" || kind === "wait") && (
         <>
@@ -490,13 +512,6 @@ export function BlockFields({
             </>
           )}
           <Choice
-            label="Owner"
-            options={flowOwners.map((id) => ({ id, name: id }))}
-            empty="Unassigned"
-            value={b.owner}
-            save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
-          />
-          <Choice
             label="Reserve resource"
             options={resources}
             empty="No reservation"
@@ -518,17 +533,36 @@ export function BlockFields({
         </>
       )}
       {(!control || b.condition === "crew") && (
-        <Choice
-          label="Qualification"
-          options={machines}
-          empty={
-            machine
-              ? "Same as machine · " + machine.name
-              : "Any qualified operator"
-          }
-          value={b.skillId}
-          save={(skillId) => change({ skillId: skillId || undefined })}
-        />
+        <>
+          <Choice
+            label="Owner"
+            options={flowOwners.map((id) => ({ id, name: id }))}
+            empty={"Automatic · " + automatic}
+            value={b.owner}
+            save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
+          />
+          {staff && (
+            <p>
+              {owner} staffing · Early {staff.Früh} · Late {staff.Spät} · Night{" "}
+              {staff.Nacht}. Edit in People → Department staffing.
+            </p>
+          )}
+          {(!staff || b.skillId) && (
+            <Choice
+              label="Qualification"
+              options={machines}
+              empty={
+                staff
+                  ? "No machine qualification"
+                  : machine
+                    ? "Same as machine · " + machine.name
+                    : "Any production operator"
+              }
+              value={b.skillId}
+              save={(skillId) => change({ skillId: skillId || undefined })}
+            />
+          )}
+        </>
       )}
       <NumberField
         label="Priority (0–100, highest first)"

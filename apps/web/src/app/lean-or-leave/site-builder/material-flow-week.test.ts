@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { nominalQuantity } from "./commitment";
-import { materialChain, materialFlow } from "./material-flow";
+import {
+  materialChain,
+  materialConnectionProposal,
+  materialFlow,
+} from "./material-flow";
 import { addFragment } from "./process-library";
 import { parseProject } from "./storage";
 import { simulateWeek } from "./week-engine";
@@ -24,15 +28,22 @@ describe("Comet material supply from the process editor to shipment", () => {
       const fragment = materialFlow(site, product);
       fragment.blocks.find((b) => b.flowRole === "inventory")!.materialId =
         materialId;
-      const graph = addFragment(
+      const isolated = addFragment(
         productionModel(site, route),
         fragment,
-        undefined,
-        undefined,
-        true,
-        { site, product },
       )!.graph;
-      const inventory = graph.blocks.find((b) => b.flowRole === "inventory")!;
+      const inventory = isolated.blocks.find(
+        (b) => b.flowRole === "inventory",
+      )!;
+      const graph = {
+        ...isolated,
+        edges: materialConnectionProposal(
+          isolated,
+          site,
+          inventory.id,
+          materialId,
+        )!.edges,
+      };
       const { receiving, ready } = materialChain(graph, inventory.id);
       expect(
         graph.edges.filter((e) => e.from === ready!.id).map((e) => e.to),

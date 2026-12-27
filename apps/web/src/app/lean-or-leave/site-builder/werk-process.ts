@@ -137,7 +137,17 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
   const pick = site.assets.find(
     (a) => a.place?.machineId === f.id && a.kind === "outbound",
   )?.id;
-  add("prep", "order", "Schedule order", "event");
+  blocks.push(
+    {
+      id: "planned",
+      name: "Order scheduled",
+      kind: "event",
+      owner: "Planning",
+      signal: "Order scheduled",
+    },
+    { id: "order", name: "Order released", kind: "event", owner: "Planning" },
+  );
+  connect("planned", "order", "information", undefined, "Production slot");
   add("prep", "fork", "Start preparation", "split");
   add("prep", "request", "Request raw material", "message", {
     minutes: 5,
@@ -483,6 +493,73 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
       : []),
   ];
   return { groups, blocks, edges, resources };
+}
+
+// Split only the old factory template, never a custom entry event or a
+// frozen study. Retain the release ID and references from existing bindings.
+export function planningEvents(site: Site): Site {
+  let changed = false;
+  const workflows = site.workflows?.map((workflow) => {
+    const { graph } = workflow;
+    const entry = graph.blocks.find((block) => block.id === "order");
+    if (
+      !workflow.routeId ||
+      !entry ||
+      entry.kind !== "event" ||
+      entry.name !== "Schedule order" ||
+      entry.groupId !== "prep" ||
+      Object.keys(entry).some(
+        (k) => !["id", "kind", "groupId", "name", "position"].includes(k),
+      ) ||
+      !graph.groups.some(
+        (g) => g.id === "prep" && g.parentId === "resin" && !g.shared,
+      ) ||
+      graph.groups.some((g) =>
+        g.shared?.members.some((m) => m.id === "order"),
+      ) ||
+      graph.blocks.some((b) => b.id === "planned") ||
+      graph.edges.some(
+        (e) => e.to === entry.id || (e.from === entry.id && e.to !== "fork"),
+      ) ||
+      !graph.edges.some(
+        (e) => e.from === entry.id && e.to === "fork" && e.kind === "control",
+      ) ||
+      graph.blocks.length >= 512 ||
+      graph.edges.length >= 1024
+    )
+      return workflow;
+    const blocks: ProcessBlock[] = graph.blocks.flatMap((b): ProcessBlock[] =>
+      b === entry
+        ? [
+            {
+              id: "planned",
+              name: "Order scheduled",
+              kind: "event",
+              owner: "Planning",
+              signal: "Order scheduled",
+            },
+            {
+              id: "order",
+              name: "Order released",
+              kind: "event",
+              owner: "Planning",
+            },
+          ]
+        : [b],
+    );
+    const edges: ProcessEdge[] = [
+      {
+        from: "planned",
+        to: "order",
+        kind: "information",
+        name: "Production slot",
+      },
+      ...graph.edges,
+    ];
+    changed = true;
+    return { ...workflow, graph: { ...graph, blocks, edges } };
+  });
+  return changed ? { ...site, workflows } : site;
 }
 
 export function fromRoute(site: Site, r: WeekRoute, id: string): Workflow {

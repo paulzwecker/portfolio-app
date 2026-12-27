@@ -65,6 +65,9 @@ import "./process.css";
 import "./operation-sections.css";
 
 import "./process-board.css";
+import { currentScenario } from "./plant-process";
+import type { Scenario } from "./project-model";
+import { PlantProcessView, type PlanArea } from "./plant-process-view";
 
 const tabs = ["Operation", "Flows", "Sample"] as const;
 const operationSections = [
@@ -678,6 +681,10 @@ function Routes({
 }
 
 type ProcessProps = {
+  study?: Scenario;
+  onPlan: (area: PlanArea, orderId?: string) => void;
+  onMaterials: () => void;
+  onPeople: () => void;
   fleet: FleetView;
   onSimulateWeek: () => void;
   onSimulate: (id: string, block?: string, productId?: string) => void;
@@ -695,6 +702,10 @@ type Action =
   "Edit product" | "Remove product" | "New operation" | "Remove operation";
 
 export function Process({
+  study,
+  onPlan,
+  onMaterials,
+  onPeople,
   fleet,
   site,
   onChange,
@@ -709,6 +720,19 @@ export function Process({
   onSimulateWeek,
 }: ProcessProps) {
   const routes = useMemo(() => weekRoutes(site).routes, [site]);
+  const scenario = useMemo(() => currentScenario(site, study), [site, study]);
+  const hasOverview = site.recipeVersion === 6 && !!site.products.length;
+  const [overview, setOverview] = useState(
+    () =>
+      hasOverview &&
+      !initialAsset &&
+      !initialProduct &&
+      !initialSample &&
+      !workflow?.modelId &&
+      !workflow?.blockId,
+  );
+  const [filter, filterBy] = useState("");
+  const [initialGroupId, setGroup] = useState<string>();
   const list = site.workflows ?? [];
   const matches = (s: Step) =>
     !!initialAsset &&
@@ -772,6 +796,7 @@ export function Process({
     setNotice("");
   }
   function selectProduct(id?: string, modelId?: string) {
+    setGroup(undefined);
     setPanel(undefined);
     viewFlow(undefined);
     setPicked(modelId);
@@ -933,6 +958,7 @@ export function Process({
       onClose={() => setPanel(undefined)}
       onCreate={(next, id, modelId) => {
         onChange(next);
+        setOverview(false);
         selectProduct(id, modelId);
       }}
     />
@@ -955,6 +981,45 @@ export function Process({
         </div>
       </div>
     );
+  if (overview && hasOverview)
+    return (
+      <>
+        <PlantProcessView
+          site={site}
+          scenario={scenario}
+          product={product}
+          model={model}
+          filter={
+            filter && site.products.some((p) => p.id === filter) ? filter : ""
+          }
+          onFilter={(id) => {
+            filterBy(id);
+            if (id) selectProduct(id);
+          }}
+          onNew={() => setPanel("new")}
+          onOpen={(destination, group, block) => {
+            selectProduct(
+              destination ? workflowProduct(destination, routes) : product?.id,
+              destination?.id ?? saved?.id,
+            );
+            setGroup(group);
+            if (block) inspectBlock(block);
+            setOverview(false);
+          }}
+          onService={(key) => {
+            setGroup(undefined);
+            openWorkflow(key);
+            setOverview(false);
+          }}
+          onPlan={onPlan}
+          onRun={onSimulateWeek}
+          onMaterials={onMaterials}
+          onPeople={onPeople}
+          snapshot={!!fleet.snapshot}
+        />
+        {starter}
+      </>
+    );
   return (
     <div
       className="pb-shell"
@@ -969,6 +1034,20 @@ export function Process({
       }}
     >
       <div className="pb-tools">
+        {hasOverview && (
+          <button
+            aria-label="Plant overview"
+            title="Plant overview"
+            onClick={() => {
+              selectProduct(product?.id, saved?.id);
+              filterBy(product?.id ?? "");
+              setOverview(true);
+            }}
+          >
+            <WorkflowIcon />
+            <span>Plant overview</span>
+          </button>
+        )}
         <select
           aria-label="Product"
           value={product?.id ?? ""}
@@ -1101,6 +1180,8 @@ export function Process({
       <div className="pb-body">
         <div className="pb-graph" hidden={!!stationKey && !!product}>
           <V7Editor
+            plan={scenario.plan}
+            initialGroupId={initialGroupId}
             routeBased={!!model.routeId}
             caption={
               [

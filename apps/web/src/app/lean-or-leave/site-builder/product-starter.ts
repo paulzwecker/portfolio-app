@@ -21,6 +21,9 @@ export type ProductStarter =
 // transfer times as the site, with an example check for unconfigured sites.
 function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
   const graph = productionModel(site, route);
+  // Scheduling can happen independently. A schedule alone cannot release
+  // this batch if its incoming lot never reaches storage.
+  graph.blocks.find((b) => b.id === "order")!.inputRequired = true;
   // Reuse the production blocks and their stable IDs for weekly timing trials.
   const press = graph.groups.find((g) => g.id === "press")!;
   press.parentId = undefined;
@@ -88,6 +91,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
         groupId,
         kind: "activity",
         name: "Take sample",
+        owner: "Lab",
         people: plan.people,
         minutes: plan.sampling,
         materialId,
@@ -97,6 +101,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
         groupId,
         kind: "transport",
         name: "Bring sample to lab",
+        owner: "Warehouse",
         from: receiving,
         to: testLab,
         minutes: intake.transport,
@@ -108,6 +113,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
         groupId,
         kind: "message",
         name: "Request lab test",
+        owner: "Warehouse",
         from: receiving,
         to: testLab,
         signal: groupId + "-requested",
@@ -118,6 +124,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
         groupId,
         kind: "activity",
         name: "Schedule test",
+        owner: "Lab",
         minutes: intake.scheduling,
       },
       {
@@ -125,6 +132,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
         groupId,
         kind: "activity",
         name: plan.method.slice(0, 240),
+        owner: "Lab",
         assetId: testLab,
         minutes: plan.measurement,
         materialId,
@@ -134,6 +142,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
         groupId,
         kind: "message",
         name: "Send result to QA",
+        owner: "Lab",
         from: testLab,
         to: "QA",
         signal: groupId + "-result",
@@ -172,6 +181,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
       groupId,
       kind: "message",
       name: "Quarantine lot and notify purchasing",
+      owner: "Quality",
       signal: "lot-quarantined",
       hold: true,
       minutes: intake.feedback,
@@ -181,6 +191,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
       groupId,
       kind: "message",
       name: "Release raw materials",
+      owner: "Quality",
       signal: "lot-released",
       from: "QA",
       to: receiving,
@@ -191,6 +202,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
       groupId,
       kind: "transport",
       name: "Store raw materials",
+      owner: "Warehouse",
       from: receiving,
       to: staging.from,
       assetId: staging.assetId,

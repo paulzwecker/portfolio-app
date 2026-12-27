@@ -204,12 +204,15 @@ export class WeekCalendar {
     return ids;
   }
 
+  get currentShift() {
+    return shiftAt(this.now < 0 ? ((this.now % WEEK) + WEEK) % WEEK : this.now);
+  }
+
   processTeam() {
+    const shift = this.currentShift;
     if (this.now < 0) {
-      const shift = shiftAt(((this.now % WEEK) + WEEK) % WEEK);
       return this.workers.filter((p) => p.shift === shift);
     }
-    const shift = shiftAt(this.now);
     const reserved = this.shifts && this.protectedCrew();
     return this.support
       .workersForShift(this.rosterAt(this.now), this.now)

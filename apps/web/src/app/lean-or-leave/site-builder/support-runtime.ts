@@ -259,10 +259,14 @@ export class SupportRuntime {
     received: ReadonlySet<string> | undefined,
     deferHeating: boolean,
     receipts?: ReadonlyMap<string, number>,
+    notBefore = -Infinity,
   ) {
     if (!this.settings.enabled)
       return { ready: requested, preparedAt: requested };
-    const release = received ? requested : requested - this.settings.oven.lead;
+    const release = Math.max(
+      notBefore,
+      received ? requested : requested - this.settings.oven.lead,
+    );
     let ready = release;
     let firstLoad = Infinity;
     const onLoad = (at: number) => {

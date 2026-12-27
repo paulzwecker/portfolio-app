@@ -53,6 +53,7 @@ test("a visitor groups a heating activity, changes its state machine and compare
 }) => {
   const click = (name: string) => button(page, name).click();
   await page.goto("/lean-lab/factory-twin/plant#processes");
+  await page.getByRole("button", { name: "Product flow", exact: true }).click();
   const editor = page.getByRole("region", {
     name: "Function blocks and state machines",
   });
@@ -150,6 +151,7 @@ test("a visitor groups a heating activity, changes its state machine and compare
   await click("Edit model");
   await expect(editor.getByLabel("Block name")).toHaveValue("Unload oven");
   await page.reload();
+  await click("Product flow");
   await expect(editor.getByLabel("Jump to block")).not.toContainText(group);
   await click("Test this process");
   await expect(duration).toHaveText("49 h 25 min");
@@ -237,6 +239,7 @@ test("a longer M2 state replays only the matched route against the unchanged ord
   page,
 }) => {
   await page.goto("/lean-lab/factory-twin/plant#processes");
+  await page.getByRole("button", { name: "Product flow", exact: true }).click();
   await page.getByLabel("Jump to block").selectOption("mix");
   await button(page, "States").click();
   await page

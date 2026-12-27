@@ -7,15 +7,25 @@ function stamp(at: number) {
   return at < 0 ? duration(-at) + " before week start" : clock(at);
 }
 
-function Visits({ site, visit }: { site: Site; visit: WeekProcessRun }) {
+function Visits({
+  site,
+  visit,
+  approval,
+}: {
+  site: Site;
+  visit: WeekProcessRun;
+  approval?: boolean;
+}) {
   const model = site.workflows?.find((m) => m.id === visit.modelId);
   const names = new Map(model?.graph.blocks.map((b) => [b.id, b.name]));
   return (
     <details>
       <summary>
-        {visit.stage === "receiving"
-          ? "Incoming inspection"
-          : "Picking and issue"}{" "}
+        {approval
+          ? "Purchase approval"
+          : visit.stage === "receiving"
+            ? "Incoming inspection"
+            : "Picking and issue"}{" "}
         · {duration(visit.result.duration)}
         <ChevronDown size={16} />
       </summary>
@@ -91,6 +101,9 @@ export function InventoryTrace({
               {row.expires !== undefined && " · Expires " + stamp(row.expires)}
             </p>
             {row.reason && <p>{row.reason}</p>}
+            {row.approval && (
+              <Visits site={site} visit={row.approval} approval />
+            )}
             {row.inspection && <Visits site={site} visit={row.inspection} />}
             {lot.stockUses
               ?.filter((u) => u.lotId === row.id)

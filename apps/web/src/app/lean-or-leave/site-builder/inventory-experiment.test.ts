@@ -94,6 +94,57 @@ describe("Material flows in experiments", () => {
     expect(input.variant.site.inventory![0].seed).toBe(710);
   });
 
+  it("uses and reports the active purchase approval distribution once per pooled delivery", () => {
+    const { input, period, form } = request();
+    for (const study of [input.baseline, input.variant]) {
+      const graph = study.site.workflows!.find((w) => w.id === "goods")!.graph;
+      graph.blocks.push({
+        id: "approval",
+        groupId: "flow",
+        kind: "activity",
+        name: "Management approval",
+        minutes: 15,
+        people: 1,
+      });
+      graph.edges.find((e) => e.from === "open" && e.when === "no")!.to =
+        "approval";
+      graph.edges.push({
+        from: "approval",
+        to: "purchase",
+        kind: "information",
+      });
+    }
+    const key = processKey("goods", "approval");
+    const field = experimentRows(input).find((v) => v.id === key);
+    expect(field).toBeDefined();
+    expect(field?.inactive).toBeUndefined();
+    form.choices = {
+      [key]: { kind: "empirical", origin: "measured", params: [125] },
+    };
+    const saved = openExperiment(saveExperiment({ input, period, form }));
+    const [pair] = runTrialSet(
+      saved.input,
+      period,
+      form.inputs,
+      42,
+      [undefined],
+      form.choices,
+    );
+    const replay = replayPair(
+      saved.input,
+      period,
+      undefined,
+      form.choices,
+      form.inputs,
+      pair,
+    );
+    expect(replay.a.run.inventory![0].approval?.result.duration).toBe(15);
+    expect(replay.b.run.inventory![0].approval?.result.duration).toBe(125);
+    expect(
+      sampledRows(saved, replay).find((r) => r.id === key)?.b.actual,
+    ).toContain("125 min");
+  });
+
   it("adds the run-wide delay once to an explicit material delay without changing the saved model", () => {
     const { input, form } = request();
     const policy = input.baseline.site.inventory![0];

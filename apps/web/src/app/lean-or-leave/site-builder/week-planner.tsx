@@ -117,7 +117,7 @@ function LeadTimes({
     lots.length > 0 &&
     (last === undefined || last > order.due || !matching);
   const result = !lots.length
-    ? "No run yet"
+    ? "Planned"
     : lots.some((l) => l.status === "partial")
       ? "Partial handover"
       : last === undefined
@@ -361,7 +361,7 @@ function OrderDetails({
         <div className="wplan-actions">
           <p>
             {!lots.length ? (
-              "No calculation available"
+              "Planned quantity · " + order.batches
             ) : delivery ? (
               <>
                 {lots.filter((lot) => lot.status === "complete").length} of{" "}
@@ -522,10 +522,12 @@ export function WeekPlanner({
         <div className="wplan-buttons">
           {!!routes.length && !!orders.length && (
             <>
-              <div className="wplan-setup" aria-live="polite">
-                <small>Plant changeover time</small>
-                <strong>{run ? duration(run.setup) : "–"}</strong>
-              </div>
+              {run && (
+                <div className="wplan-setup" aria-live="polite">
+                  <small>Simulated changeover time</small>
+                  <strong>{duration(run.setup)}</strong>
+                </div>
+              )}
               <label>
                 Campaign size
                 <select
@@ -601,10 +603,12 @@ export function WeekPlanner({
               <i className="wplan-window" />
               Planning window
             </span>
-            <span>
-              <i className="wplan-run" />
-              Lot lead time
-            </span>
+            {run && (
+              <span>
+                <i className="wplan-run" />
+                Simulated lot lead time
+              </span>
+            )}
             <span>
               <i className="wplan-deadline" />
               Due date

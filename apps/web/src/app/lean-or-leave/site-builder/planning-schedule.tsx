@@ -53,12 +53,14 @@ const two = (n: number) => String(n).padStart(2, "0");
 const label = (o: Operation) => o.lotId + " · " + o.step + " · " + o.label;
 const stamp = (t?: number) => (t === undefined ? "Pending" : clock(t));
 const starts = (o: Operation) =>
-  o.actualStart === undefined
-    ? "No start"
-    : o.actualStart === o.plannedStart
-      ? "On time"
-      : duration(Math.abs(o.actualStart - o.plannedStart)) +
-        (o.actualStart > o.plannedStart ? " later" : " earlier");
+  !o.planned.length
+    ? "No target"
+    : o.actualStart === undefined
+      ? "No start"
+      : o.actualStart === o.plannedStart
+        ? "On time"
+        : duration(Math.abs(o.actualStart - o.plannedStart)) +
+          (o.actualStart > o.plannedStart ? " later" : " earlier");
 
 // A vehicle event can point at a secondary roll rather than its machine.
 // Prefer the producing operation or, when it lies outside the visible week,
@@ -642,7 +644,7 @@ export function Schedule({
                 {options.map((o) => (
                   <option key={o.id} value={o.id}>
                     {stations.get(o.assetId)} · {label(o)} ·{" "}
-                    {clock(o.plannedStart)}
+                    {o.planned.length ? clock(o.plannedStart) : "Unscheduled"}
                     {o.booked ? " · Planned" : ""}
                   </option>
                 ))}
@@ -674,20 +676,26 @@ export function Schedule({
           <div className="pp-facts">
             <div>
               <small>
-                {rule
-                  ? {
-                      manual: "Manual start",
-                      product: "Product exception",
-                      plant: "Plant rule",
-                    }[rule.source]
-                  : selected.booked
-                    ? "Planned"
-                    : selected.estimated
-                      ? "Recipe estimate"
-                      : "Direct sequence"}
+                {!selected.planned.length
+                  ? "Unscheduled"
+                  : rule
+                    ? {
+                        manual: "Manual start",
+                        product: "Product exception",
+                        plant: "Plant rule",
+                      }[rule.source]
+                    : selected.booked
+                      ? "Planned"
+                      : selected.estimated
+                        ? "Recipe estimate"
+                        : "Direct sequence"}
               </small>
               <b>
-                {clock(selected.plannedStart)} – {clock(selected.plannedEnd)}
+                {selected.planned.length
+                  ? clock(selected.plannedStart) +
+                    " – " +
+                    clock(selected.plannedEnd)
+                  : "No target"}
               </b>
             </div>
             <div>
@@ -852,7 +860,12 @@ function OperationPicker({
           <button key={op.id} onClick={() => pick(op.id)}>
             <b>{label(op)}</b>
             <small>
-              Target {clock(op.plannedStart)} – {clock(op.plannedEnd)}
+              {op.planned.length
+                ? "Target " +
+                  clock(op.plannedStart) +
+                  " – " +
+                  clock(op.plannedEnd)
+                : "Unscheduled"}
               <br />
               Simulated {stamp(op.actualStart)}
               {op.actualEnd !== undefined && " – " + clock(op.actualEnd)}

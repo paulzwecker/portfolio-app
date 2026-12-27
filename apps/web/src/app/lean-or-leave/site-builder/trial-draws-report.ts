@@ -79,8 +79,10 @@ export function observedOutcomes(
     ...(lot.processRuns ?? []),
     ...(lot.stockRuns ?? []),
   ]);
-  for (const lot of inventory ?? [])
+  for (const lot of inventory ?? []) {
+    if (lot.approval) visits.push(lot.approval);
     if (lot.inspection) visits.push(lot.inspection);
+  }
   for (const visit of visits) {
     if (visit.sharedWith !== undefined) continue;
     const blocks = models.get(visit.modelId);

@@ -69,6 +69,8 @@ test("inspect lots, test a wait cause and edit a campaign", async ({
   await page.getByLabel("Campaign size").selectOption("3");
   await expect(page.getByLabel("Campaign size")).toHaveValue("3");
   await tap("Add order");
+  await expect(result(page)).toHaveCount(0);
+  await tap("Compare simulated week");
   await expect(result(page)).toContainText("/ 11");
   await tap("Simulate");
   await tap("Replay");

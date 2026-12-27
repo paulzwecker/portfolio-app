@@ -122,7 +122,7 @@ export function ProcessReport({
         <section className="ps-panel">
           <h3>
             <Users size={17} />
-            How many operators do you need?
+            How many production operators do you need?
           </h3>
           <p>
             {maxTeam > 1
@@ -159,7 +159,7 @@ export function ProcessReport({
             ))}
           </div>
           <p>
-            <b>One extra operator qualified for every task</b> ·{" "}
+            <b>One extra operator qualified for all production tasks</b> ·{" "}
             {gain === null
               ? relief.complete
                 ? "The process can now finish"
@@ -221,8 +221,8 @@ export function ProcessReport({
             ))}
           </div>
           <p>
-            Assigned work only. People are drawn from the shift according to
-            qualifications, independent of the owner label.
+            Each owner draws from its own team in People. Machine qualifications
+            and the operator limit apply to Production only.
           </p>
         </section>
       )}

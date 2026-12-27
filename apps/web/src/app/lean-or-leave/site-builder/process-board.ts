@@ -98,7 +98,11 @@ function refresh(
 ) {
   const old = new Map(before.blocks.map((b) => [b.id, b]));
   const next = new Map(after.blocks.map((b) => [b.id, b]));
+  const bound = new Set(
+    graph.groups.flatMap((g) => g.shared?.members.map((m) => m.id) ?? []),
+  );
   const blocks = graph.blocks.map((block) => {
+    if (bound.has(block.id)) return block;
     const a = old.get(block.id),
       b = next.get(block.id);
     if (!a || !b || block.kind !== a.kind || block.assetId !== a.assetId)
@@ -261,6 +265,43 @@ function refreshOperations(
       edges.push(edge);
   }
   return { ...changed, blocks, edges };
+}
+
+// Equipment and material editors can change a recipe without visiting
+// Processes. Keep the route projection current, leaving explicit parameters,
+// shared definitions and saved experiments untouched.
+export function refreshRouteDefaults(site: Site, next: Site): Site {
+  if (
+    !next.workflows?.some((w) => w.routeId) ||
+    (site.assets === next.assets &&
+      site.materials === next.materials &&
+      site.products === next.products)
+  )
+    return next;
+  const before = new Map(weekRoutes(site).routes.map((r) => [r.id, r]));
+  const after = new Map(weekRoutes(next).routes.map((r) => [r.id, r]));
+  let changed = false;
+  const workflows = next.workflows.map((w) => {
+    if (
+      !w.routeId ||
+      !site.workflows?.some(
+        (old) => old.id === w.id && old.routeId === w.routeId,
+      )
+    )
+      return w;
+    const previous = before.get(w.routeId),
+      current = after.get(w.routeId);
+    if (!previous || !current) return w;
+    const base = productionModel(site, previous);
+    const now = productionModel(next, current);
+    if (JSON.stringify(base.blocks) === JSON.stringify(now.blocks)) return w;
+    const graph = refresh(w.graph, base, now);
+    if (!isProcessGraph(graph) || fingerprint(graph) === fingerprint(w.graph))
+      return w;
+    changed = true;
+    return { ...w, graph };
+  });
+  return changed ? { ...next, workflows } : next;
 }
 
 export function editProduct(site: Site, product: Product, routes: WeekRoute[]) {

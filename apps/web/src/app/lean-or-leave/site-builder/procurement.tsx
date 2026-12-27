@@ -48,7 +48,7 @@ function LotTrace({
   const fmt = (n: number) => format(n) + " " + material.unit;
   const [expanded, setExpanded] = useState(false);
   const uses = expanded ? lot.uses : lot.uses.slice(0, 5);
-  const arrival = record?.arrival ?? lot.arrival;
+  const arrival = record?.arrival ?? lot.plannedAt;
   return (
     <article className="sb-receipt-lot">
       <header>
@@ -125,14 +125,14 @@ export function Procurement({
   openMaterials,
   linkedMaterial,
   separateModel,
-  result,
+  simulate,
 }: {
   site: Site;
   study?: Scenario;
   openMaterials?: () => void;
   linkedMaterial?: Material;
   separateModel?: boolean;
-  result?: WeekResult;
+  simulate?: () => WeekResult;
 }) {
   const input = study?.plan;
   const options = study?.options;
@@ -149,9 +149,14 @@ export function Procurement({
       repeat: demand === "repeat",
       backlog: demand === "pool",
     });
-    return plannedPurchases(site, plans, options);
+    return plannedPurchases(site, plans);
   }, [site, input, options, weeks, demand]);
-  const delay = options?.receiptDelayHours ?? 0;
+  // Simulation is an explicit comparison. The planner sees only committed
+  // dates and reservations. Drop the comparison on any plan or model edit.
+  const [comparison, compare] = useState<{
+    plan: typeof plan;
+    result: WeekResult;
+  }>();
   const [filter, select] = useState(linkedMaterial?.id ?? "");
   const [page, go] = useState(0);
   const [trace, setTrace] = useState<"all" | { id: string; need: number }>();
@@ -187,6 +192,8 @@ export function Procurement({
     ids ? ids.has(l.id) : !selected || l.materialId === selected,
   );
   const byId = new Map(plan.lots.map((l) => [l.id, l]));
+  const result =
+    trace && comparison?.plan === plan ? comparison.result : undefined;
   const records = new Map(
     result?.issues.length ? [] : result?.inventory?.map((row) => [row.id, row]),
   );
@@ -222,9 +229,9 @@ export function Procurement({
         Surplus carries forward. A late receipt delays its consumers.
       </p>
       <p>
-        {plan.orders} production orders · {weeks} week horizon.
-        {delay > 0 && " Default inbound delay · " + delay + " h."} No orders are
-        sent.
+        {plan.orders} production orders · {weeks} week horizon. The plan uses
+        promised dates and excludes unexpected delays and inspection outcomes.
+        No orders are sent.
       </p>
       {plan.issues.length > 0 && (
         <p role="alert">Excluded from this plan · {plan.issues.join(" · ")}</p>
@@ -262,6 +269,7 @@ export function Procurement({
             aria-pressed={!trace}
             onClick={() => {
               setTrace(undefined);
+              compare(undefined);
               go(0);
             }}
           >
@@ -269,14 +277,26 @@ export function Procurement({
           </button>
           <button
             type="button"
-            aria-pressed={!!trace}
+            aria-pressed={!!trace && !result}
             onClick={() => {
               setTrace("all");
+              compare(undefined);
               go(0);
             }}
           >
             Inventory lots
           </button>
+          {trace && simulate && (
+            <button
+              type="button"
+              aria-pressed={!!result}
+              onClick={() =>
+                compare(result ? undefined : { plan, result: simulate() })
+              }
+            >
+              Simulation results
+            </button>
+          )}
           {count ? (
             <span>
               {start + 1}–{Math.min(start + size, count)} of {count}
@@ -308,6 +328,12 @@ export function Procurement({
       )}
       {trace ? (
         <section className="sb-receipt-lots" aria-label="Inventory lots">
+          {result && !result.issues.length && (
+            <p role="status">
+              Simulation results · Actual arrival, release and issue times for
+              linked materials. These outcomes do not change the plan.
+            </p>
+          )}
           {focus && (
             <p>
               Lots supplying {format(focus.quantity)} {focus.material.unit} of{" "}
@@ -366,7 +392,7 @@ export function Procurement({
                     .filter((l) => l.source !== "stock");
                   const latest = supply.reduce<InventoryLot | undefined>(
                     (last, lot) =>
-                      !last || last.arrival < lot.arrival ? lot : last,
+                      !last || last.plannedAt < lot.plannedAt ? lot : last,
                     undefined,
                   );
                   return (
@@ -386,10 +412,7 @@ export function Procurement({
                       </th>
                       <td>
                         {latest ? day(latest.plannedAt) : "Covered"}
-                        {latest && latest.arrival !== latest.plannedAt && (
-                          <small> → {day(latest.arrival)}</small>
-                        )}
-                        {latest && latest.arrival > r.need && (
+                        {latest && latest.plannedAt > r.need && (
                           <strong> · Late</strong>
                         )}
                       </td>

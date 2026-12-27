@@ -1,6 +1,7 @@
 import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
-import type { RuleTarget } from "./planning-rules";
+import { plannedPurchases } from "./procurement-plan";
+import { scheduleRules, type RuleTarget } from "./planning-rules";
 import { shiftMinutes } from "./shift-policy";
 import { canStaff } from "./staffing";
 import { bookingSteps } from "./week-bookings";
@@ -108,8 +109,8 @@ function times(planned: Interval[], actual: WeekEvent[]) {
   return {
     planned,
     actual,
-    plannedStart: planned[0].start,
-    plannedEnd: planned[planned.length - 1].end,
+    plannedStart: planned[0]?.start ?? 0,
+    plannedEnd: planned.at(-1)?.end ?? 0,
     actualStart: actual[0]?.start,
     actualEnd: actual.at(-1)?.end,
     setup,
@@ -138,13 +139,41 @@ function markOverlaps(operations: ScheduledOperation[]) {
   }
 }
 
-// The control is the same order book with the explicit machine targets
-// removed. Never derive an unedited target from the delayed variant itself.
+// Project the unbooked operations with the same nominal scheduler, even
+// when the user has not selected a spacing policy. These are estimates,
+// never new bookings or constraints on the dispatch queue.
+export function forecastOperations(
+  site: Site,
+  plans: WeekPlan[],
+  options: WeekOptions,
+  run?: WeekResult,
+) {
+  const gap = { unit: "hours" as const, value: 0 };
+  const targets = !plans.length
+    ? []
+    : scheduleRules(
+        site,
+        [
+          {
+            ...plans[0],
+            rules: { film: gap, tape: gap, slit: gap, cadence: gap },
+          },
+          ...plans.slice(1),
+        ],
+        options,
+        { arrivals: plannedPurchases(site, plans).available },
+      ).estimates;
+  return plannedOperations(site, plans, undefined, run, options, targets);
+}
+
+// An explicit reference run is useful in retrospective capacity comparisons.
+// Forecasts pass no reference so even an observed pause, failed inspection
+// or incomplete batch cannot alter a target or its duration.
 export function plannedOperations(
   site: Site,
   plans: WeekPlan[],
-  control: WeekResult,
-  run: WeekResult,
+  control: WeekResult | undefined,
+  run: WeekResult | undefined,
   options?: WeekOptions,
   estimates: RuleTarget[] = [],
 ): ScheduledOperation[] {
@@ -153,15 +182,17 @@ export function plannedOperations(
   const projected = new Map(
     estimates.map((t) => [
       JSON.stringify([t.week, t.orderId, t.batch, t.step, t.assetId]),
-      (t.week - 1) * WEEK + t.at,
+      t,
     ]),
   );
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
   const machines = new Set(site.assets.filter(isMachine).map((a) => a.id));
-  const baseline = machineWork(control, machines);
-  const observed = machineWork(run, machines);
-  const done = completions(run);
-  const referenceDone = completions(control);
+  const baseline = control && machineWork(control, machines);
+  const observed = run
+    ? machineWork(run, machines)
+    : new Map<string, WeekEvent[]>();
+  const done = run && completions(run);
+  const referenceDone = control && completions(control);
   const rows: ScheduledOperation[] = [];
   const deliveries = new Map<
     string,
@@ -202,11 +233,11 @@ export function plannedOperations(
           const target = targets.get(batch + "-" + step);
           const at =
             target?.assetId === assetId ? target.at + offset : undefined;
-          const ref = baseline.get(id) ?? [];
+          const ref = baseline?.get(id) ?? [];
           const actual = observed.get(id) ?? [];
-          baseline.delete(id);
+          baseline?.delete(id);
           observed.delete(id);
-          const estimated = !referenceDone.has(itemId ?? lotId);
+          const estimated = !referenceDone?.has(itemId ?? lotId);
           const nominal = Math.max(
             1,
             Math.ceil(
@@ -225,8 +256,6 @@ export function plannedOperations(
                 nominal + cuts - duration(ref.filter((e) => e.kind === "work")),
               )
             : 0;
-          const load = duration(ref) + remaining;
-          latest = Math.max(offset + order.release, latest - load);
           const operationId = JSON.stringify([
             wi + 1,
             order.id,
@@ -234,8 +263,11 @@ export function plannedOperations(
             step,
             assetId,
           ]);
+          const projection = projected.get(operationId);
+          const load = projection?.duration ?? duration(ref) + remaining;
+          latest = Math.max(offset + order.release, latest - load);
           const estimate =
-            at === undefined ? projected.get(operationId) : undefined;
+            at === undefined && projection ? projection.at + offset : undefined;
           const start = at ?? estimate ?? ref[0]?.start ?? latest;
           const preserveBreaks = start === ref[0]?.start;
           const planned = preserveBreaks
@@ -258,7 +290,7 @@ export function plannedOperations(
             booked: at !== undefined,
             estimated: estimated || estimate !== undefined,
             editable: true,
-            complete: done.has(itemId ?? lotId),
+            complete: !!done?.has(itemId ?? lotId),
             ...times(planned, actual),
           });
         }
@@ -267,11 +299,12 @@ export function plannedOperations(
   }
   // Existing-stock rework and independent process deliveries reserve
   // machines, but they have no production-route step to reschedule.
-  const reports = new Map(run.lots.map((l) => [l.id, l.process?.result]));
-  for (const id of new Set([...baseline.keys(), ...observed.keys()])) {
+  const reports = new Map(run?.lots.map((l) => [l.id, l.process?.result]));
+  for (const id of new Set([...(baseline?.keys() ?? []), ...observed.keys()])) {
     const actual = observed.get(id) ?? [];
-    const ref = baseline.get(id) ?? actual;
-    const e = ref[0];
+    // Independent work seen only in the run has no planned machine slot.
+    const ref = baseline?.get(id) ?? [];
+    const e = ref[0] ?? actual[0];
     const delivery = deliveries.get(e.lotId);
     const complete = e.processStage
       ? reports
@@ -288,7 +321,7 @@ export function plannedOperations(
       assetId: e.assetId,
       label: e.label,
       booked: false,
-      estimated: !baseline.has(id),
+      estimated: !baseline?.has(id),
       editable: false,
       complete: !!actual.length && !!complete,
       ...times(

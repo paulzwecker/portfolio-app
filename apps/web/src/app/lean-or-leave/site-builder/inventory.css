@@ -64,3 +64,17 @@
   padding-top: 8px;
   overflow-wrap: anywhere;
 }
+.inv-binding label.inv-consent {
+  flex-direction: row;
+  align-items: center;
+  font-size: 13px;
+  color: var(--ink);
+  gap: 8px;
+  cursor: pointer;
+}
+.inv-binding .inv-consent input {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: var(--action);
+}

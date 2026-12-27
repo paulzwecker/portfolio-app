@@ -227,17 +227,18 @@ export function ProcessAnalysis({
                     <strong>
                       {limit} of {roster}
                     </strong>{" "}
-                    people on the {shiftName[shift].toLowerCase()} shift can
-                    work at once.
+                    production operators on the {shiftName[shift].toLowerCase()}{" "}
+                    shift can work at once.
                   </>
                 ) : (
                   <>
-                    There are no people on the {shiftName[shift].toLowerCase()}{" "}
-                    shift. Choose another team or add operators in People.
+                    No production operators on the{" "}
+                    {shiftName[shift].toLowerCase()} shift. Add operators in
+                    People for production work.
                   </>
                 )}{" "}
-                Skills and assignments come from People. This team stays for the
-                whole run, even across shift changes.
+                Other departments use their own staffing from People. This trial
+                uses one shift throughout.
               </p>
             </div>
             <div className="ps-tools">

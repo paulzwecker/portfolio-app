@@ -168,6 +168,7 @@ export type Step = {
 export type Endpoint = { assetId: string } | { role: string };
 export const flowOwners = [
   "Planning",
+  "Purchasing",
   "Warehouse",
   "Lab",
   "Quality",
@@ -214,6 +215,7 @@ export type Person = {
   assignment?: string;
 };
 export type Site = {
+  departmentStaff?: import("./department-staff").DepartmentStaff;
   inventory?: import("./inventory-policy").InventoryPolicy[];
   uncertainty?: Uncertainty;
   shiftPolicy?: import("./shift-policy").ShiftPolicy;

@@ -1,4 +1,4 @@
-import { planInventory } from "./inventory-ledger";
+import { simulateInventory } from "./inventory-ledger";
 import { materialChains, materialRoute } from "./material-flow";
 import type { Product, Site } from "./model";
 import type { ProcessGraph } from "./process-v7";
@@ -65,7 +65,7 @@ export function materialTrial(
         (p) => p.materialId === materialId && p.locationId === to,
       ),
     };
-    const plan = planInventory(scoped, requests);
+    const plan = simulateInventory(scoped, requests);
     const lots = new Map(plan.lots.map((lot) => [lot.id, lot]));
     let onHand = plan.lots.find((lot) => lot.source === "stock")?.quantity ?? 0;
     const amount = (quantity: number) =>

@@ -4,6 +4,7 @@ import {
   type BreakWindow,
 } from "./shift-policy";
 import { travelKey } from "./week-travel";
+import { departmentStaff, departments } from "./department-staff";
 import type { GapRule } from "./planning-rules";
 import type { WeekStudy } from "./week-study";
 import { clock } from "./batch-engine";
@@ -15,7 +16,7 @@ import {
   defaultPickupHour,
 } from "./flow-settings";
 import { comparisonOrders, type HorizonInput } from "./horizon";
-import type { Site } from "./model";
+import { shiftName, type Shift, type Site } from "./model";
 import { standardWeek } from "./week-defaults";
 import { orderProcesses, type WeekOptions, type WeekOrder } from "./week-model";
 
@@ -365,5 +366,15 @@ export function comparisonChanges(input: HorizonInput) {
     collect(rows, key, byId(a.site), byId(b.site));
   }
   collect(rows, "Support", a.site.support, b.site.support);
+  const initial = departmentStaff(a.site);
+  const changed = departmentStaff(b.site);
+  for (const owner of departments)
+    for (const shift of Object.keys(shiftName) as Shift[])
+      collect(
+        rows,
+        "Department staffing · " + owner + " · " + shiftName[shift],
+        initial[owner][shift],
+        changed[owner][shift],
+      );
   return { rows, excluded };
 }

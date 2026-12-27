@@ -77,7 +77,7 @@ export const materialRoles = {
   ],
   arrived: ["Delivery arrived", "event", "Notify the receiving team"],
   released: [
-    "Order released",
+    "Call off reservation",
     "event",
     "Call off the reservation for production",
   ],
@@ -159,8 +159,9 @@ export function materialBlock(
         people: 1,
       };
     case "demand":
-    case "purchase":
       return { ...base, owner: "Planning" };
+    case "purchase":
+      return { ...base, owner: "Purchasing" };
     default:
       return base;
   }
@@ -261,6 +262,8 @@ export function materialFlow(site: Site, product?: Product): ProcessGraph {
 }
 
 type Chain = {
+  order?: ProcessBlock;
+  released?: ProcessBlock;
   inventory?: ProcessBlock;
   receiving?: ProcessGroup;
   release?: ProcessBlock;
@@ -292,6 +295,8 @@ export function materialChains(graph: ProcessGraph) {
     };
     const id = one("receipt")?.groupId;
     const chain = {
+      order: one("order"),
+      released: one("released"),
       inventory: one("inventory"),
       receiving: id ? groups.get(id) : undefined,
       release: one("putaway"),
@@ -366,84 +371,99 @@ function supplyLinks(
   ];
 }
 
-// The built-in mixer route has a preparation fork. Trigger demand at order
-// entry, allow cleaning in parallel and require every material at the join.
-// Custom products and explicit connections remain under the user's control.
-export function connectMaterialSupply(
+// Proposals are optional. Only the reviewed edge delta is applied by the
+// editor. A custom route, hand-over, or delay always stays under manual control.
+export function materialConnectionProposal(
   graph: ProcessGraph,
-  inserted: ProcessBlock[],
-  context?: { site: Site; product?: Product },
+  site: Site,
+  inventoryId: string,
+  materialId: string,
+  modelId?: string,
 ) {
-  const trigger = inserted.find((b) => b.flowRole === "order");
-  const ready = inserted.find((b) => b.flowRole === "ready");
-  const inventory = inserted.find((b) => b.flowRole === "inventory");
-  if (!trigger || !ready || !inventory) return;
+  const { order, released, ready, inventory } = materialChain(
+    graph,
+    inventoryId,
+  );
+  if (!order || !ready || !inventory || !released) return;
   const byId = new Map(graph.blocks.map((b) => [b.id, b.kind]));
+  const connected = (from: string, to: string) =>
+    graph.edges.some((e) => e.from === from && e.to === to);
+  const scheduled = byId.get("planned") === "event";
   if (
     byId.get("order") !== "event" ||
     byId.get("fork") !== "split" ||
     byId.get("request") !== "message" ||
     byId.get("ready") !== "join" ||
-    !graph.edges.some((e) => e.from === "order" && e.to === "fork") ||
-    !graph.edges.some((e) => e.from === "fork" && e.to === "request") ||
-    graph.edges.some((e) => e.to === trigger.id || e.from === ready.id)
+    (scheduled && !connected("planned", "order")) ||
+    !connected("order", "fork") ||
+    !connected("fork", "request")
   )
     return;
-  const route =
-    context && materialRoute(graph, context.site, context.product?.id);
-  const edges = supplyLinks(ready.id, inventory.materialId, route);
-  if (!edges.every((e) => byId.has(e.to))) return;
-  graph.edges.push(
-    { from: "order", to: trigger.id, kind: "information" },
-    ...edges,
-  );
-}
-
-// Change only untouched generated edges when switching to another material.
-// A manually routed or timed handover belongs to the process author.
-export function alignMaterialSupply(
-  graph: ProcessGraph,
-  site: Site,
-  inventoryId: string,
-  modelId?: string,
-): ProcessGraph {
-  const { ready, inventory } = materialChain(graph, inventoryId);
-  if (!ready || !inventory) return graph;
-  const current = graph.edges.filter((e) => e.from === ready.id);
+  const route = materialRoute(graph, site, undefined, modelId);
   if (
-    !current.length ||
-    current.some(
-      (e) =>
-        e.owner ||
-        e.minutes ||
-        e.people ||
-        e.when ||
-        e.retryLimit ||
-        !(
-          (e.kind === "information" &&
-            e.to === "request" &&
-            e.name === "Material released") ||
-          (e.kind === "control" &&
-            ["ready", "upper", "lower", "match", "tape", "slit"].includes(
-              e.to,
-            ) &&
-            e.name === "Material required")
-        ),
+    !route ||
+    !Object.values(route).some((r) =>
+      r.inputs.some((i) => i.materialId === materialId),
     )
   )
-    return graph;
-  const model = site.workflows?.find((w) =>
-    modelId
-      ? w.id === modelId
-      : w.graph.blocks.some((b) => b.id === inventoryId),
-  );
-  const route = materialRoute(graph, site, model?.productId, model?.id);
-  if (!route) return graph;
-  const links = supplyLinks(ready.id, inventory.materialId, route);
-  if (!links.every((e) => graph.blocks.some((b) => b.id === e.to)))
-    return graph;
-  return {
-    ...graph,
-    edges: [...graph.edges.filter((e) => e.from !== ready.id), ...links],
-  };
+    return;
+  const trigger = scheduled ? "planned" : "order";
+  const inputs = graph.edges.filter((e) => e.to === order.id);
+  if (inputs.some((e) => e.from !== trigger)) return;
+  const add: ProcessEdge[] = [];
+  if (!inputs.length)
+    add.push({
+      from: trigger,
+      to: order.id,
+      kind: "information",
+      name: "Start demand",
+    });
+  if (scheduled && !connected("order", released.id)) {
+    const callOff = graph.edges.filter((e) => e.to === released.id);
+    if (
+      callOff.length !== 1 ||
+      !graph.blocks.some(
+        (b) => b.id === callOff[0].from && b.flowRole === "reserve",
+      )
+    )
+      return;
+    add.push({
+      from: "order",
+      to: released.id,
+      kind: "information",
+      name: "Release for picking",
+    });
+  }
+  const current = graph.edges.filter((e) => e.from === ready.id);
+  const proposed = supplyLinks(ready.id, materialId, route);
+  if (!proposed.every((e) => byId.has(e.to))) return;
+  // Never replace a hand-written edge, even if its target resembles a
+  // default. Only exact, untimed sets from the route suggestions qualify.
+  const same = (e: ProcessEdge, other: ProcessEdge) =>
+    e.to === other.to &&
+    e.kind === other.kind &&
+    e.name === other.name &&
+    e.owner == null &&
+    e.minutes == null &&
+    e.people == null &&
+    e.when == null &&
+    e.retryLimit == null;
+  if (
+    current.length &&
+    !Object.values(route).some((r) =>
+      r.inputs.some((i) => {
+        const previous = supplyLinks(ready.id, i.materialId, route);
+        return (
+          previous.length === current.length &&
+          previous.every((edge) => current.some((e) => same(e, edge)))
+        );
+      }),
+    )
+  )
+    return;
+  const remove = current.filter((e) => !proposed.some((p) => same(e, p)));
+  add.push(...proposed.filter((p) => !current.some((e) => same(e, p))));
+  if (!add.length && !remove.length) return;
+  const edges = [...graph.edges.filter((e) => !remove.includes(e)), ...add];
+  return { add, remove, edges, separateRelease: scheduled };
 }

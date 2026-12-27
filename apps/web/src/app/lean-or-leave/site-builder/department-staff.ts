@@ -1,0 +1,78 @@
+import {
+  flowOwners,
+  isMachine,
+  shiftName,
+  type Asset,
+  type FlowOwner,
+  type Shift,
+  type Site,
+} from "./model";
+import type { ProcessBlock } from "./process-v7";
+
+export const departments = flowOwners.filter((owner) => owner !== "Production");
+export type Department = (typeof departments)[number];
+export type DepartmentStaff = Record<Department, Record<Shift, number>>;
+
+// Staffed positions available to process blocks, not machine operators or
+// anonymous equipment slots. Existing plants start with editable assumptions.
+export function departmentStaff(site: Site): DepartmentStaff {
+  const allShifts = (count: number) => ({
+    Früh: count,
+    Spät: count,
+    Nacht: count,
+  });
+  return (
+    site.departmentStaff ?? {
+      Planning: allShifts(1),
+      Purchasing: allShifts(1),
+      Warehouse: allShifts(2),
+      Lab: allShifts(2),
+      Quality: allShifts(1),
+      Maintenance: allShifts(1),
+    }
+  );
+}
+
+export function validDepartmentStaff(value?: DepartmentStaff) {
+  if (value === undefined) return true;
+  const shifts = Object.keys(shiftName) as Shift[];
+  return (
+    !!value &&
+    typeof value === "object" &&
+    Object.keys(value).length === departments.length &&
+    departments.every((owner) => {
+      const row = value[owner];
+      return (
+        !!row &&
+        typeof row === "object" &&
+        Object.keys(row).length === shifts.length &&
+        shifts.every(
+          (s) => Number.isInteger(row[s]) && row[s] >= 0 && row[s] <= 99,
+        )
+      );
+    })
+  );
+}
+
+// A deliberately machine-qualified move (e.g. dropping a roll at the line)
+// stays with production. Generic deliveries and tests use dedicated teams.
+export function defaultOwner(b: ProcessBlock, asset?: Asset): FlowOwner {
+  switch (b.flowRole) {
+    case "purchase":
+      return "Purchasing";
+    case "demand":
+      return "Planning";
+    case "quarantine":
+    case "release":
+      return "Quality";
+    case "receipt":
+    case "putaway":
+    case "reserve":
+    case "pick":
+    case "issue":
+      return "Warehouse";
+  }
+  if (asset?.kind === "lab") return "Lab";
+  if (b.skillId || (asset && isMachine(asset))) return "Production";
+  return b.kind === "transport" ? "Warehouse" : "Production";
+}

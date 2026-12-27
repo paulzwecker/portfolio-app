@@ -118,7 +118,7 @@ export function missingInput(graph: ProcessGraph, b: ProcessBlock) {
     b.inputRequired &&
     !graph.edges.some((e) => e.to === b.id && e.kind === "material")
   )
-    return b.kind === "transport"
+    return b.kind === "transport" || b.kind === "event"
       ? "Connect a material input"
       : "Connect a sample";
   if (
@@ -199,7 +199,14 @@ function connection(
         graph.edges.some((out) => out.from === e.to && out.to === from.id),
     );
   // A decision authorizes a move. The upstream lot must supply the material.
-  const material = !choice && (to.kind === "transport" || to.inputRequired);
+  // Release events combine one physical input with scheduling information.
+  // Notifications must remain information when a user reconnects them.
+  const notification =
+    to.kind === "event" &&
+    to.inputRequired &&
+    (output.kind === "information" || from.kind === "event");
+  const material =
+    !choice && !notification && (to.kind === "transport" || to.inputRequired);
   if (material && !retest && output.kind === "information")
     return "This input needs material. Connect a lot or a sample instead of a message.";
   if (
@@ -227,7 +234,7 @@ function connection(
         ? "control"
         : material
           ? "material"
-          : to.kind === "message" && output.kind === "control"
+          : (to.kind === "message" || notification) && output.kind === "control"
             ? "information"
             : output.kind,
     when: choice ? output.id : undefined,

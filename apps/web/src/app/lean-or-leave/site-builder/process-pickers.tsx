@@ -262,13 +262,17 @@ export function FlowDialog({
             <Choice
               label="Owner"
               value={draft.owner}
-              empty="Unassigned"
+              empty={
+                type === "material"
+                  ? "Automatic · Warehouse"
+                  : "Automatic · Production"
+              }
               options={flowOwners.map((id) => ({ id, name: id }))}
               save={(v) => update({ owner: flowOwners.find((x) => x === v) })}
             />
           </div>
           <p>
-            Owner identifies the responsible team. Only enter extra handover
+            Owner sets which team supplies people. Only enter extra handover
             work here. Leave both at zero for automatic delivery or work already
             in a block.
           </p>
