@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { ProcessDraft } from "./assistant-process";
 import type { ModelTarget } from "./assistant-model";
 import type { Proposal } from "./assistant-review";
 import type { ReviewChange } from "./assistant-types";
@@ -27,6 +28,7 @@ type Editor = {
   target: ModelTarget;
   review: ReviewChange;
   asset?: Asset;
+  process?: ProcessDraft & { site: Site };
   material?: Material;
   person?: Person;
   values: Record<string, string>;
@@ -90,7 +92,10 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
   const values: Record<string, string> = {};
   const link = (id?: string) =>
     options.find((o) => o.asset?.id === id && id !== undefined)?.id ?? "none";
-  if ("fields" in change) {
+  if ("operations" in change) {
+    for (const op of change.operations)
+      for (const f of op.fields) values[op.ref + "." + f.key] = f.value;
+  } else if ("fields" in change) {
     if (asset) {
       for (const k of [
         "name",

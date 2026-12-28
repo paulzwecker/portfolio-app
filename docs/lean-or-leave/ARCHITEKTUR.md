@@ -630,6 +630,14 @@ Neue Anlagen starten ohne Produktionsfreigabe. Bestehende Stücklisten, Schichts
 
 Die [lokale Vorschau](../../apps/web/src/app/lean-or-leave/site-builder/assistant-local.ts) ist auf Entwicklungs- und Vorschauumgebungen beschränkt. Sie übersetzt editierbare Beispielsätze in dieselben typisierten Vorschläge und durchläuft die reguläre Prüfung und Übernahme im getrennten Referenzwerk. Eine fachliche Prüfung der Modellantworten erfordert den verbundenen Chat.
 
+## Prozessvorschläge ab V20.5
+
+Bei freigegebenem Kontext beschreibt der [Prozesskatalog](../../apps/web/src/app/lean-or-leave/site-builder/assistant-process.ts) den offenen Produktablauf und noch zu prüfende Prozessvorschläge. Er übermittelt ausgewählte Felder zu Gruppen, Schritten, Ressourcen, Entscheidungen und Verbindungen. Interne Blockkennungen, Belegtexte einer Wertstromkarte und Projektnotizen bleiben lokal. Fachliche Bezeichnungen können sensible Inhalte enthalten. Vor dem Versand den Kontext prüfen.
+
+Ein Vorschlag enthält bis zu 60 typisierte Aktionen für einen Ablauf. Bestehende Elemente erhalten lokale Verweise wie `b1`. Neue Elemente nutzen eigene Verweise wie `B1`. Bei einer veränderten Reihenfolge gilt die vorherige Zuordnung nicht mehr. Die [Umsetzung](../../apps/web/src/app/lean-or-leave/site-builder/assistant-graph.ts) verwendet den Komponentenkatalog, die Anschlussregeln und die Validierung des Editors. Einfügen teilt eine konkrete Verbindung. Löschen und das Überschreiben gemeinsamer Definitionen oder Rezeptphasen stehen dem Assistenten nicht zur Verfügung. Benötigte Anlagen und Materialien müssen im Werk vorhanden sein.
+
+**Test draft** simuliert Original und Entwurf mit demselben aktuellen Werk, Produkt und Startwert. Andere offene Vorschläge bleiben aus beiden Läufen ausgeschlossen. Nutzer können den ersten Befund einer vorgeschlagenen Laborprüfung erzwingen. Diese Einstellung gehört nur zum Versuch. Erst bei **Accept** prüft die Anwendung den aktuellen Stand erneut, legt bei Bedarf den bisher abgeleiteten Produktablauf an und übernimmt den vollständigen Entwurf. Die Werkswoche verwendet weiterhin ihre explizit verknüpften Abläufe. Der [Regressionstest](../../apps/web/src/app/lean-or-leave/site-builder/assistant-graph.test.ts) verlängert die Annahme dort von fünf auf zwölf Minuten und beobachtet eine Verschiebung der Freigabe von Minute 50 auf Minute 57.
+
 ## Mischzyklen und Schichtbelegung ab Engine 11
 
 Editor und Assistent bearbeiten dieselben Werksdaten. Die maximale Chargenmasse steht am Mischer. Eine größere Kapazität ändert keine bestehenden Rezeptmengen. Der Mischzyklus und die Herkunft seiner Verteilung gehören zum freigegebenen Rezept auf dieser Anlage. Alle Produkte, die dieses Rezept nutzen, sehen dieselbe Änderung. Bei der Übernahme auf einen anderen Mischer muss die Zeitverteilung für die neue Anlage gesondert festgelegt werden.

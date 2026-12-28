@@ -15,7 +15,14 @@ import {
 import { editProposal } from "./assistant-input";
 import { AssistantDrawer } from "./assistant-drawer";
 import { assistantTargets, type ModelTarget } from "./assistant-model";
-import { AssistantLocation, PreviewContext } from "./assistant-preview";
+import { processId, type ProcessFocus } from "./assistant-process";
+import type { WeekPlan } from "./week-model";
+import { processIssues } from "./week-process";
+import {
+  AssistantLocation,
+  AssistantProcessLocation,
+  PreviewContext,
+} from "./assistant-preview";
 import {
   acceptChanges,
   chat,
@@ -35,6 +42,7 @@ type Props = {
   preview?: boolean;
   children: ReactNode;
   site: Site;
+  plan?: WeekPlan;
   section: string;
   context: string;
   assetId?: string;
@@ -50,6 +58,7 @@ export function AssistantWorkspace({
   preview,
   children,
   site,
+  plan,
   section,
   context: area,
   assetId,
@@ -60,6 +69,7 @@ export function AssistantWorkspace({
   onMap,
 }: Props) {
   const [location, report] = useState("");
+  const [processFocus, pointTo] = useState<ProcessFocus>();
 
   const [messages, record] = useState<Message[]>([]);
   const [sending, send] = useState<Message>();
@@ -86,17 +96,31 @@ export function AssistantWorkspace({
     view.current = { site, context, follow };
   }, [site, context, follow]);
   useEffect(() => () => request.current?.abort(), []);
+  // Only the open canvas and already staged graphs enter the shared context.
+  // The disconnected sample starts on the map with the first saved route.
+  const processKeys = JSON.stringify([
+    ...new Set(
+      [
+        processFocus?.modelId ??
+          (preview ? site.workflows?.[0]?.id : undefined),
+        ...pending.map((p) => p.source.modelId),
+      ].flatMap((id) => (id ? [processId(id)] : [])),
+    ),
+  ]);
   const catalogue = useMemo(
-    () => (enabled ? assistantTargets(site) : []),
-    [enabled, site],
+    () =>
+      enabled
+        ? assistantTargets(site, new Set<string>(JSON.parse(processKeys)))
+        : [],
+    [enabled, site, processKeys],
   );
   const changes = useMemo(
     () => reviewProposals(catalogue, pending),
     [catalogue, pending],
   );
   const targets = useMemo(
-    () => sharedTargets(catalogue, pending, assetId),
-    [catalogue, pending, assetId],
+    () => sharedTargets(catalogue, pending, assetId, processFocus),
+    [catalogue, pending, assetId, processFocus],
   );
   const marks = useMemo(
     () =>
@@ -248,6 +272,13 @@ export function AssistantWorkspace({
     if (accept) {
       try {
         accepted = acceptChanges(site, batch);
+        if (plan && batch.some((p) => p.process)) {
+          const existing = new Set(processIssues(site, plan));
+          const issue = processIssues(accepted, plan).find(
+            (i) => !existing.has(i),
+          );
+          if (issue) throw Error("Check the linked production plan. " + issue);
+        }
       } catch (e) {
         warn(
           e instanceof Error ? e.message : "Review the current plant settings.",
@@ -283,6 +314,8 @@ export function AssistantWorkspace({
             target: p.source,
             review,
             asset: p.previewAsset,
+            // Isolate the graph comparison from other pending or declined suggestions.
+            process: p.process && { ...p.process, site },
             material: p.previewMaterial,
             person: p.previewPerson,
             values: editorValues(site, p, options),
@@ -312,7 +345,9 @@ export function AssistantWorkspace({
           }}
         >
           <AssistantLocation.Provider value={report}>
-            {children}
+            <AssistantProcessLocation.Provider value={pointTo}>
+              {children}
+            </AssistantProcessLocation.Provider>
           </AssistantLocation.Provider>
         </PreviewContext.Provider>
       </ProposalEditorContext.Provider>

@@ -51679,6 +51679,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/TwinObjectChange"
+                },
+                {
+                  "$ref": "#/components/schemas/TwinProcessChange"
                 }
               ]
             },
@@ -51715,7 +51718,7 @@
         "additionalProperties": false,
         "properties": {
           "current": {
-            "maxLength": 1200,
+            "maxLength": 48000,
             "title": "Current",
             "type": "string"
           },
@@ -51734,7 +51737,8 @@
             "enum": [
               "number",
               "triangular",
-              "object"
+              "object",
+              "process"
             ],
             "title": "Kind",
             "type": "string"
@@ -51748,7 +51752,7 @@
           "pending": {
             "anyOf": [
               {
-                "maxLength": 1200,
+                "maxLength": 32000,
                 "type": "string"
               },
               {
@@ -51857,6 +51861,81 @@
           "value"
         ],
         "title": "TwinObjectField",
+        "type": "object"
+      },
+      "TwinProcessChange": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/TwinProcessOperation"
+            },
+            "maxItems": 60,
+            "minItems": 1,
+            "title": "Operations",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operations",
+          "id",
+          "reason",
+          "assumption"
+        ],
+        "title": "TwinProcessChange",
+        "type": "object"
+      },
+      "TwinProcessOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TwinObjectField"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "op": {
+            "enum": [
+              "group",
+              "block",
+              "edge",
+              "insert"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "ref": {
+            "maxLength": 5,
+            "minLength": 2,
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "ref",
+          "fields"
+        ],
+        "title": "TwinProcessOperation",
         "type": "object"
       },
       "TwinProject": {

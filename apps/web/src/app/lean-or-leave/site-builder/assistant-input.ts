@@ -32,8 +32,34 @@ function revise(original: ChatChange, values: InputPatch): ChatChange {
       ),
     };
   }
-  const fields = new Map(original.fields.map((f) => [f.key, f.value]));
-  for (const [key, value] of Object.entries(values)) {
+  if ("operations" in original) {
+    const operations = original.operations.map((op) => {
+      const prefix = op.ref + ".";
+      const entries = Object.entries(values).filter(([k]) =>
+        k.startsWith(prefix),
+      );
+      if (!entries.length) return op;
+      const fields = updateFields(
+        op.fields,
+        entries.map(([key, value]) => [key.slice(prefix.length), value]),
+      );
+      return { ...op, fields };
+    });
+    return { ...original, reason, operations };
+  }
+  return {
+    ...original,
+    reason,
+    fields: updateFields(original.fields, Object.entries(values)),
+  };
+}
+
+function updateFields(
+  source: { key: string; value: string }[],
+  entries: [string, string | undefined][],
+) {
+  const fields = new Map(source.map((f) => [f.key, f.value]));
+  for (const [key, value] of entries) {
     if (value === undefined) fields.delete(key);
     else {
       if (!value.trim())
@@ -41,11 +67,7 @@ function revise(original: ChatChange, values: InputPatch): ChatChange {
       fields.set(key, value);
     }
   }
-  return {
-    ...original,
-    reason,
-    fields: Array.from(fields, ([key, value]) => ({ key, value })),
-  };
+  return Array.from(fields, ([key, value]) => ({ key, value }));
 }
 
 // The draft remembers partially typed input independently of the last valid

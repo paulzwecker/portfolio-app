@@ -2,7 +2,9 @@ import type { components } from "@portfolio/contracts";
 export type ChatTarget = components["schemas"]["TwinChatTarget"];
 export type NumericChange = components["schemas"]["TwinChatChange"];
 export type ObjectChange = components["schemas"]["TwinObjectChange"];
-export type ChatChange = ObjectChange | NumericChange;
+export type GraphOperation = components["schemas"]["TwinProcessOperation"];
+export type ProcessChange = components["schemas"]["TwinProcessChange"];
+export type ChatChange = ObjectChange | NumericChange | ProcessChange;
 
 // Imported ids may contain separators used by target paths and lists.
 export function targetId(...parts: string[]) {

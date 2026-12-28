@@ -295,10 +295,34 @@ function Context({
       {rows.map((target) => (
         <div className="fta-target" key={target.id}>
           <strong>{target.label}</strong>
-          <span>
-            {target.current} {target.unit}
-          </span>
-          {target.pending && <b>Proposed {target.pending}</b>}
+          {target.kind === "process" ? (
+            <details>
+              <summary>Inspect shared process data</summary>
+              <pre
+                style={{
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                  maxHeight: "16rem",
+                  overflow: "auto",
+                }}
+              >
+                {JSON.stringify(JSON.parse(target.current), null, 2)}
+              </pre>
+              {target.pending && (
+                <details>
+                  <summary>Proposed changes</summary>
+                  <span>{target.pending}</span>
+                </details>
+              )}
+            </details>
+          ) : (
+            <>
+              <span>
+                {target.current} {target.unit}
+              </span>
+              {target.pending && <b>Proposed {target.pending}</b>}
+            </>
+          )}
           {target.impact && <small>{target.impact}</small>}
         </div>
       ))}

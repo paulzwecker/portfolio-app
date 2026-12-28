@@ -19982,7 +19982,7 @@ export interface components {
         /** TwinChatResponse */
         TwinChatResponse: {
             /** Changes */
-            changes: (components["schemas"]["TwinChatChange"] | components["schemas"]["TwinObjectChange"])[];
+            changes: (components["schemas"]["TwinChatChange"] | components["schemas"]["TwinObjectChange"] | components["schemas"]["TwinProcessChange"])[];
             /** Questions */
             questions: string[];
             /** Reply */
@@ -20000,7 +20000,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "number" | "triangular" | "object";
+            kind: "number" | "triangular" | "object" | "process";
             /** Label */
             label: string;
             /** Pending */
@@ -20035,6 +20035,29 @@ export interface components {
             key: string;
             /** Value */
             value: string;
+        };
+        /** TwinProcessChange */
+        TwinProcessChange: {
+            /** Assumption */
+            assumption: boolean;
+            /** Id */
+            id: string;
+            /** Operations */
+            operations: components["schemas"]["TwinProcessOperation"][];
+            /** Reason */
+            reason: string;
+        };
+        /** TwinProcessOperation */
+        TwinProcessOperation: {
+            /** Fields */
+            fields: components["schemas"]["TwinObjectField"][];
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "group" | "block" | "edge" | "insert";
+            /** Ref */
+            ref: string;
         };
         /** TwinProject */
         TwinProject: {

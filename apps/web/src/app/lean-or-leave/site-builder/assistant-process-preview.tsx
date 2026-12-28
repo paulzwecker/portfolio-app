@@ -1,0 +1,795 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FlaskConical,
+  GitBranch,
+  ListFilter,
+  RotateCcw,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { useProposalEditor } from "./assistant-edit";
+import { flowOwners } from "./model";
+import { workflowProduct } from "./werk-process";
+import { weekRoutes } from "./week-routes";
+import { defaultOwner } from "./department-staff";
+import { effectiveBlock } from "./process-v7-validation";
+import { outputs, reachedHold } from "./process-ports";
+import {
+  simulateProcess,
+  type ProcessBlock,
+  type ProcessEdge,
+  type ProcessGroup,
+  type ProcessGraph,
+} from "./process-v7";
+import { hierarchy, inlineGraph, projectGraph } from "./v7-editor-layout";
+import { V7Canvas, kinds } from "./v7-editor-canvas";
+import { conditions } from "./v7-editor-fields";
+import "./assistant-process-preview.css";
+
+type Form = NonNullable<ReturnType<typeof useProposalEditor>>;
+type Draft = NonNullable<Form["process"]>;
+type Item = {
+  ref: string;
+  tone: "add" | "edit";
+  title: string;
+  tile?: string;
+  block?: ProcessBlock;
+  group?: ProcessGroup;
+  edge?: ProcessEdge;
+};
+
+function itemsFor({ graph, operations, blocks, groups, edges }: Draft) {
+  const blockById = new Map(graph.blocks.map((b) => [b.id, b]));
+  const groupById = new Map(graph.groups.map((g) => [g.id, g]));
+  const items: Item[] = [];
+  for (const { ref, op } of operations) {
+    const tone = /^[A-Z]/.test(ref) ? "add" : "edit";
+    const tag = tone === "add" ? "New " : "Edit ";
+    if (op === "edge") {
+      const edge = edges.get(ref);
+      if (edge)
+        items.push({
+          ref,
+          tone,
+          edge,
+          title:
+            tag +
+            "connection · " +
+            blockById.get(edge.from)?.name +
+            " → " +
+            blockById.get(edge.to)?.name,
+        });
+    } else if (op === "group") {
+      const group = groupById.get(groups.get(ref)!);
+      if (group)
+        items.push({
+          ref,
+          tone,
+          group,
+          tile: "g:" + group.id,
+          title: tag + "group · " + group.name,
+        });
+    } else {
+      const block = blockById.get(blocks.get(ref)!);
+      if (block)
+        items.push({
+          ref,
+          tone,
+          block,
+          tile: "b:" + block.id,
+          title:
+            (op === "insert" ? "Insert " : tag) +
+            kinds[block.kind][0].toLowerCase() +
+            " · " +
+            block.name,
+        });
+    }
+  }
+  return items;
+}
+
+// Keep context visible around changed branches. Open every ancestor of an
+// affected endpoint without touching the user's saved positions or group state.
+function DraftDiagram({
+  draft,
+  items,
+  current,
+  pick,
+}: {
+  draft: Draft;
+  items: Item[];
+  current: Item;
+  pick: (item: Item) => void;
+}) {
+  const { graph } = draft;
+  const tree = hierarchy(graph);
+  const expanded = new Set<string>();
+  const tiles = new Map<string, Item["tone"]>();
+  const edges = new Map<ProcessEdge, Item["tone"]>();
+  const parents = new Map(graph.blocks.map((b) => [b.id, b.groupId]));
+  function expand(id?: string) {
+    for (const g of tree.path(id)) expanded.add(g.id);
+  }
+  for (const item of items) {
+    if (item.tile) tiles.set(item.tile, item.tone);
+    if (item.edge) {
+      edges.set(item.edge, item.tone);
+      expand(parents.get(item.edge.from));
+      expand(parents.get(item.edge.to));
+    }
+    expand(item.group?.id ?? item.block?.groupId);
+  }
+  const view = inlineGraph(graph, projectGraph(graph), expanded);
+  return (
+    <V7Canvas
+      graph={graph}
+      view={view}
+      fitKey={current.ref}
+      review={{ tiles, edges, tile: current.tile, edge: current.edge }}
+      select={(tile) => {
+        const target = items.find((i) => i.tile === tile.key);
+        if (target) pick(target);
+      }}
+      editEdge={(edge) => {
+        const target = items.find((i) => i.edge === edge);
+        if (target) pick(target);
+      }}
+    />
+  );
+}
+
+type Option = { id: string; label: string };
+function Fields({
+  draft,
+  form,
+  current,
+}: {
+  draft: Draft;
+  form: Form;
+  current: Item;
+}) {
+  const { graph, model, site } = draft;
+  const { block: b, group, edge, ref } = current;
+  const value = (key: string, fallback?: string | number) =>
+    form.values[ref + "." + key] ?? String(fallback ?? "");
+  const edit = (key: string, v: string, extra: Record<string, string> = {}) =>
+    form.edit({ [ref + "." + key]: v, ...extra });
+  const currentName =
+    ref.toLowerCase() === ref
+      ? b
+        ? model.graph.blocks.find((o) => o.id === b.id)?.name
+        : group
+          ? model.graph.groups.find((o) => o.id === group.id)?.name
+          : model.graph.edges[Number(ref.slice(1)) - 1]?.name
+      : undefined;
+  function text(
+    key: string,
+    label: string,
+    fallback?: string | number,
+    numeric = false,
+    optional = false,
+  ) {
+    const input = value(key, fallback);
+    return (
+      <label>
+        {label}
+        <input
+          aria-label={"Proposed " + label.toLowerCase()}
+          inputMode={numeric ? "numeric" : "text"}
+          maxLength={160}
+          value={optional && input === "none" ? "" : input}
+          onChange={(e) =>
+            edit(key, optional && !e.target.value ? "none" : e.target.value)
+          }
+        />
+      </label>
+    );
+  }
+  function select(
+    key: string,
+    label: string,
+    options: Option[],
+    fallback?: string,
+    empty?: string,
+    change?: (v: string) => void,
+  ) {
+    const input = value(key, fallback ?? "none");
+    return (
+      <label>
+        {label}
+        <select
+          aria-label={"Proposed " + label.toLowerCase()}
+          value={input}
+          onChange={(e) =>
+            change ? change(e.target.value) : edit(key, e.target.value)
+          }
+        >
+          {empty && <option value="none">{empty}</option>}
+          {!(empty && input === "none") &&
+            !options.some((o) => o.id === input) && (
+              <option disabled value={input}>
+                {input === "none" ? "Choose…" : input}
+              </option>
+            )}
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  const work = (o: ProcessEdge | ProcessBlock) => (
+    <div className="tp-pair">
+      {!("states" in o && o.states?.length) &&
+        text("minutes", "Minutes", o.minutes ?? 0, true)}
+      {text("people", "People", o.people ?? 0, true)}
+    </div>
+  );
+  const options = form.options.filter((o) => !o.id.startsWith("create:"));
+  const places = options.filter(
+    (o) => o.asset && o.asset.kind !== "road" && o.asset.kind !== "wall",
+  );
+  const materials = options.filter((o) => o.field === "material");
+  const machines = places.filter((o) => o.field === "equipment");
+  const assetRef = (id?: string) =>
+    id
+      ? (places.find((o) => o.asset?.id === id)?.id ??
+        graph.resources?.find((r) => r.id === id)?.name ??
+        id)
+      : undefined;
+  const linkedMaterial = materials.find(
+    (o) => o.materialId === b?.materialId,
+  )?.id;
+  const tree = hierarchy(graph);
+  const allGroups = graph.groups
+    .filter((g) =>
+      tree.path(g.id).every((a) => !a.shared && a.id !== group?.id),
+    )
+    .map((g) => ({
+      id: reference(draft.groups, g.id)!,
+      label: tree.label(g.id),
+    }));
+  const owners = flowOwners.map((id) => ({ id, label: id }));
+  const automatic =
+    b &&
+    (effectiveBlock(graph, { ...b, owner: undefined }).owner ??
+      defaultOwner(
+        b,
+        site.assets.find((a) => a.id === b.assetId),
+      ));
+  const control = b && ["decision", "join", "split"].includes(b.kind);
+  const decision =
+    b?.kind === "decision" && b.condition && b.condition !== "inventory";
+  const rule = b && value("condition", b.condition);
+  // Raw edits may temporarily be invalid. Keep the ports for the selected
+  // source available even when the canvas still shows the last valid graph.
+  const source = (id: string) =>
+    graph.blocks.find((block) => block.id === draft.blocks.get(id));
+  const from =
+    edge && source(value("from", reference(draft.blocks, edge.from)));
+  function chooseSource(id: string) {
+    const next = source(id);
+    const ports = next?.kind === "decision" ? outputs(graph, next) : [];
+    const available = ports.filter(
+      (p) =>
+        !graph.edges.some(
+          (e) => e !== edge && e.from === next?.id && e.when === p.id,
+        ),
+    );
+    const selected =
+      available.find((p) => p.id === value("when", edge?.when)) ??
+      available[0] ??
+      ports[0];
+    edit("from", id, { [ref + ".when"]: selected?.id ?? "none" });
+  }
+  const blocks = edge
+    ? graph.blocks.map((o) => ({
+        id: reference(draft.blocks, o.id)!,
+        label: o.name,
+      }))
+    : [];
+
+  return (
+    <fieldset
+      disabled={form.disabled}
+      onFocus={form.select}
+      aria-label="Edit proposed process"
+    >
+      {currentName &&
+        currentName !== value("name", b?.name ?? group?.name ?? edge?.name) && (
+          <p>Current name · {currentName}</p>
+        )}
+      {group && (
+        <>
+          {text("name", "Group name", group.name)}
+          {select(
+            "parent",
+            "Parent group",
+            allGroups,
+            reference(draft.groups, group.parentId),
+            "Top level",
+          )}
+        </>
+      )}
+      {edge && (
+        <>
+          {select(
+            "kind",
+            "Connection type",
+            [
+              { id: "control", label: "Workflow" },
+              { id: "material", label: "Material" },
+              { id: "information", label: "Information" },
+            ],
+            edge.kind ?? "control",
+          )}
+          {select(
+            "from",
+            "Source block",
+            blocks,
+            reference(draft.blocks, edge.from),
+            undefined,
+            chooseSource,
+          )}
+          {select(
+            "to",
+            "Target block",
+            blocks,
+            reference(draft.blocks, edge.to),
+          )}
+          {from?.kind === "decision" &&
+            select(
+              "when",
+              "Outcome",
+              outputs(graph, from).map((o) => ({ id: o.id, label: o.name })),
+              edge.when,
+            )}
+          {text("name", "Connection name", edge.name, false, true)}
+          {work(edge)}
+          {select("owner", "Owner", owners, edge.owner, "Automatic")}
+        </>
+      )}
+      {b && (
+        <>
+          {text("name", "Block name", b.name)}
+          {b.states?.length ? (
+            <p>Timing follows the sequence of states.</p>
+          ) : b.times?.length ? (
+            <p>Duration and staffing follow the crew matrix.</p>
+          ) : null}
+          {!control && !b.read && !b.times?.length && work(b)}
+          {b.maxMinutes !== undefined && (
+            <p>Minimum duration above · Maximum {b.maxMinutes} min</p>
+          )}
+          {b.durationDistribution && (
+            <p>
+              Nominal duration only. The Monte Carlo distribution stays in
+              place.
+            </p>
+          )}
+          {b.outcomes?.length && (
+            <p>
+              {b.outcomes
+                .map((o) => o.name + " " + o.probability + "%")
+                .join(" · ")}
+            </p>
+          )}
+          {decision &&
+            select(
+              "condition",
+              "Decision rule",
+              Object.entries(conditions)
+                .filter(([id]) => id !== "inventory")
+                .map(([id, label]) => ({ id, label })),
+              b.condition,
+              undefined,
+              (v) =>
+                edit("condition", v, {
+                  [ref + ".value"]:
+                    v === "crew"
+                      ? "1"
+                      : v === "product"
+                        ? (site.products[0]?.id ?? "none")
+                        : "none",
+                  ...(v !== "crew" && b.condition === "crew"
+                    ? { [ref + ".owner"]: "none", [ref + ".skill"]: "none" }
+                    : {}),
+                }),
+            )}
+          {rule === "product" &&
+            select(
+              "value",
+              "Product",
+              site.products.map((o) => ({ id: o.id, label: o.name })),
+              b.value,
+            )}
+          {rule === "signal" && text("value", "Expected signal", b.value)}
+          {rule === "crew" && text("value", "Minimum crew", b.value, true)}
+          {b.flowRole === "reorder" &&
+            text("value", "Reorder point", b.value ?? 0, true)}
+          {((!control && !b.read) || rule === "crew") && (
+            <>
+              {select(
+                "owner",
+                "Owner",
+                owners,
+                b.owner,
+                "Automatic · " + automatic,
+              )}
+              {(b.owner ?? automatic) === "Production" || b.skillId
+                ? select(
+                    "skill",
+                    "Qualification",
+                    machines,
+                    assetRef(b.skillId),
+                    "Automatic",
+                  )
+                : null}
+            </>
+          )}
+          {["wait", "message", "event"].includes(b.kind) &&
+            text("signal", "Signal", b.signal, false, true)}
+          {(b.kind === "transport" || b.kind === "message") && (
+            <>
+              {select(
+                "from",
+                b.kind === "transport" ? "Pickup" : "Sender",
+                places,
+                assetRef(b.from),
+                b.kind === "message" ? "No sender" : undefined,
+              )}
+              {select(
+                "to",
+                b.kind === "transport" ? "Destination" : "Recipient",
+                places,
+                assetRef(b.to),
+                b.kind === "message" ? "No recipient" : undefined,
+              )}
+            </>
+          )}
+          {b.flowRole === "inventory" &&
+            select("to", "Storage location", places, assetRef(b.to))}
+          {((b.kind === "activity" &&
+            !b.read &&
+            !b.outcomes &&
+            !b.measurement) ||
+            b.kind === "transport") &&
+            select(
+              "material",
+              "Material",
+              materials,
+              linkedMaterial,
+              b.flowRole === "inventory" ? undefined : "No specific material",
+            )}
+          {!control &&
+            !b.read &&
+            !b.states?.length &&
+            select(
+              "asset",
+              "Reserve resource",
+              places,
+              assetRef(b.assetId),
+              "No reservation",
+            )}
+          {select(
+            "group",
+            "Group",
+            allGroups,
+            reference(draft.groups, b.groupId),
+            "Top level",
+          )}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function reference(refs: Map<string, string>, id?: string) {
+  return id
+    ? [...refs].find(([, candidate]) => candidate === id)?.[0]
+    : undefined;
+}
+
+function DraftTest({
+  draft,
+  items,
+  close,
+}: {
+  draft: Draft;
+  items: Item[];
+  close: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const { site, model, graph } = draft;
+  const productId = useMemo(
+    () => workflowProduct(model, weekRoutes(site).routes),
+    [model, site],
+  );
+  const [seed, draw] = useState(1);
+  const [forcedOutcomes, force] = useState<Record<string, string>>({});
+  const tests = items.flatMap((i) => (i.block?.outcomes ? [i.block] : []));
+  const affected = new Set(
+    items.flatMap((i) =>
+      i.block ? [i.block.id] : i.edge ? [i.edge.from, i.edge.to] : [],
+    ),
+  );
+  // Include downstream recipes so the effect of a hold is visible at each machine.
+  const downstream = new Set(affected);
+  for (const id of downstream)
+    for (const e of graph.edges) if (e.from === id) downstream.add(e.to);
+  for (const b of graph.blocks)
+    if (b.states?.length && downstream.has(b.id)) affected.add(b.id);
+  function run(g: ProcessGraph, title: string) {
+    const result = simulateProcess(site, g, {
+      seed,
+      productId,
+      forcedOutcomes,
+    });
+    const names = new Map(g.blocks.map((b) => [b.id, b.name]));
+    const hold = reachedHold(g, result);
+    const status = hold
+      ? "Lot on hold · " + hold.name
+      : result.complete
+        ? "Complete"
+        : "Incomplete";
+    return { result, status, names, title };
+  }
+  const original = run(model.graph, "Original");
+  const proposed = run(graph, "Draft");
+  return (
+    <dialog
+      className="ve-dialog tp-trial"
+      aria-label="Draft process test"
+      ref={dialog}
+      onCancel={close}
+    >
+      <div className="ve-heading">
+        <strong>
+          <FlaskConical /> Draft process test
+        </strong>
+        <button type="button" aria-label="Close draft test" onClick={close}>
+          <X />
+        </button>
+      </div>
+      <p>
+        Isolated run · Early shift · Seed {seed}. Both runs use the current
+        plant and initial stock. Other pending edits are excluded. No changes
+        are saved.
+      </p>
+      {tests.map((t) => (
+        <label key={t.id}>
+          {t.name} · First result
+          <select
+            value={forcedOutcomes[t.id] ?? ""}
+            onChange={(e) => {
+              const next = { ...forcedOutcomes };
+              if (e.target.value) next[t.id] = e.target.value;
+              else delete next[t.id];
+              force(next);
+            }}
+          >
+            <option value="">Sample by probability</option>
+            {t.outcomes!.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <div className="tp-compare">
+        {[original, proposed].map(({ title, status, result }) => (
+          <section key={title}>
+            <strong>{title}</strong>
+            <span>{status}</span>
+            <b>{result.duration} min</b>
+            <span>{result.personMinutes} person-min</span>
+          </section>
+        ))}
+      </div>
+      {[original, proposed].map(({ title, names, result }) => {
+        const warnings = [
+          ...result.issues,
+          ...result.steps
+            .filter((s) => s.state === "blocked")
+            .map((s) => names.get(s.blockId) + " · " + s.reason),
+        ];
+        return warnings.length ? (
+          <div key={title} className="tp-issues">
+            <strong>{title}</strong>
+            {warnings.map((w, i) => (
+              <p key={i}>{w}</p>
+            ))}
+          </div>
+        ) : null;
+      })}
+      <div className="tp-result">
+        <strong>Affected steps and downstream production</strong>
+        {proposed.result.steps
+          .filter((s) => affected.has(s.blockId))
+          .sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity))
+          .map((s) => (
+            <div key={s.blockId}>
+              <span>{proposed.names.get(s.blockId)}</span>
+              <b>
+                {s.state === "done" &&
+                s.start !== undefined &&
+                s.end !== undefined
+                  ? s.start + "–" + s.end + " min"
+                  : s.state}
+              </b>
+            </div>
+          ))}
+      </div>
+      {graph.blocks.some((b) => b.outcomes || b.maxMinutes !== undefined) && (
+        <button
+          type="button"
+          className="ve-button"
+          onClick={() => draw(seed + 1)}
+        >
+          Next draw
+        </button>
+      )}
+    </dialog>
+  );
+}
+
+export function ProcessPreview({
+  id,
+  onViewOriginal,
+}: {
+  id: string;
+  onViewOriginal: () => void;
+}) {
+  const form = useProposalEditor(id);
+  const draft = form?.process;
+  const [selected, choose] = useState<string>();
+  const [diagram, toggle] = useState(false);
+  const [test, run] = useState(false);
+  const items = useMemo(() => (draft ? itemsFor(draft) : []), [draft]);
+  const current =
+    items.find((i) => i.ref === selected) ??
+    items.find((i) => i.block) ??
+    items[0];
+  if (!form || !draft || !current) return null;
+  const index = items.indexOf(current);
+  const issue =
+    form.error ??
+    form.review.conflict ??
+    (draft.model.routeId &&
+    !workflowProduct(draft.model, weekRoutes(draft.site).routes)
+      ? "Resolve the product route before testing this process."
+      : undefined);
+  function pick(item: Item) {
+    form?.select();
+    choose(item.ref);
+  }
+  function inspect(item: Item) {
+    pick(item);
+    toggle(false);
+  }
+  return (
+    <section
+      className="ve-board ve-editor tp-review"
+      data-diagram={diagram}
+      aria-label="Process proposal"
+    >
+      <header>
+        <button
+          type="button"
+          className="tp-title"
+          title={draft.model.name}
+          aria-label="Review process proposal"
+          onClick={form.reveal}
+        >
+          <Sparkles /> <strong>Draft</strong> <span>· {draft.model.name}</span>
+        </button>
+        {form.changed && (
+          <button
+            type="button"
+            className="tp-reset"
+            disabled={form.disabled}
+            aria-label="Reset process proposal"
+            title="Reset all edits in this proposal"
+            onClick={form.reset}
+          >
+            <RotateCcw /> <span>Reset</span>
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label="View original"
+          onClick={onViewOriginal}
+        >
+          Original
+        </button>
+        <button
+          type="button"
+          className="tp-trial-btn"
+          disabled={form.disabled || !!issue}
+          onClick={() => run(true)}
+        >
+          <FlaskConical /> Test draft
+        </button>
+      </header>
+      <div className="tp-body">
+        <nav aria-label="Process changes">
+          <button
+            type="button"
+            className="tp-view"
+            aria-label={diagram ? "Show fields" : "Show diagram"}
+            onClick={() => toggle(!diagram)}
+          >
+            {diagram ? (
+              <>
+                <ListFilter />
+                Fields
+              </>
+            ) : (
+              <>
+                <GitBranch />
+                Diagram
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label="Previous process change"
+            disabled={items.length === 1}
+            onClick={() =>
+              pick(items[(index + items.length - 1) % items.length])
+            }
+          >
+            <ChevronLeft />
+          </button>
+          <select
+            value={current.ref}
+            aria-label="Proposed process change"
+            onChange={(e) => pick(items.find((i) => i.ref === e.target.value)!)}
+          >
+            {items.map((item, i) => (
+              <option key={item.ref} value={item.ref}>
+                {i + 1}/{items.length} · {item.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label="Next process change"
+            disabled={items.length === 1}
+            onClick={() => pick(items[(index + 1) % items.length])}
+          >
+            <ChevronRight />
+          </button>
+        </nav>
+        <DraftDiagram
+          draft={draft}
+          items={items}
+          current={current}
+          pick={inspect}
+        />
+        <div
+          className="tp-inspector"
+          key={current.ref}
+          data-mark={current.tone}
+        >
+          {issue && <p role="alert">{issue}</p>}
+          <Fields draft={draft} form={form} current={current} />
+          <p>Accept applies the entire process proposal together.</p>
+        </div>
+      </div>
+      {test && !issue && (
+        <DraftTest draft={draft} items={items} close={() => run(false)} />
+      )}
+    </section>
+  );
+}

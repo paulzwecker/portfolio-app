@@ -52,6 +52,30 @@ export function basicBlock(kind: ProcessKind, name: string) {
   });
 }
 
+// A review may replay an edit many times before commit. Its IDs must remain
+// stable, including outcome IDs used by the decision downstream of the lab.
+export function testingBlock(
+  role: "sample" | "laboratory",
+  site: Site,
+  id?: string,
+  idFor?: (name: string) => string,
+): ProcessBlock {
+  if (role === "sample")
+    return {
+      id: id ?? "sample",
+      name: "Take sample",
+      kind: "activity",
+      inputRequired: true,
+      owner: "Lab",
+      people: 1,
+      minutes: 5,
+    };
+  return {
+    ...laboratory(id, idFor),
+    assetId: site.assets.find((a) => a.kind === "lab")?.id,
+  };
+}
+
 // This example uses the same editable outcomes, physical inputs and connections as
 // a blank canvas. It adds no product-specific cases to the simulator.
 function releaseExample(labId?: string): ProcessGraph {
@@ -432,26 +456,13 @@ export function componentCatalog(
           name: "Take sample",
           icon: "activity",
           detail: "Draw a sample from the lot",
-          part: () =>
-            single({
-              id: "sample",
-              name: "Take sample",
-              kind: "activity",
-              inputRequired: true,
-              owner: "Lab",
-              people: 1,
-              minutes: 5,
-            }),
+          part: () => single(testingBlock("sample", site)),
         },
         {
           name: "Laboratory test",
           icon: "activity",
           detail: "Sample in · editable results and probabilities",
-          part: () =>
-            single({
-              ...laboratory(),
-              assetId: site.assets.find((a) => a.kind === "lab")?.id,
-            }),
+          part: () => single(testingBlock("laboratory", site)),
         },
         {
           name: "Put into storage",

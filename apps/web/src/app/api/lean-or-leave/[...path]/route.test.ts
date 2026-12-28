@@ -784,4 +784,182 @@ describe("Factory Twin assistant", () => {
       (await call(endpoint, "POST", { ...turn, targets: many })).status,
     ).toBe(200);
   });
+
+  const graph = {
+    groups: [
+      ["g1", "Preparation", null, false],
+      ["g2", "Shared", null, true],
+    ],
+    blocks: [
+      ["b1", "Receipt", "activity", "g1", { owner: "Warehouse" }],
+      [
+        "b2",
+        "Mixer",
+        "activity",
+        "g1",
+        { asset: "equipment:M2", phases: true },
+      ],
+      ["b3", "Locked", "activity", "g2", { locked: true }],
+    ],
+    edges: [["e1", "b1", "b2", "material", null, {}]],
+    focus: "b1",
+  };
+  const flow = {
+    ...mixer,
+    kind: "process",
+    id: "process:Comet%3Av2",
+    unit: "",
+    current: JSON.stringify(graph),
+  };
+  const turn = {
+    ...data,
+    focus: flow.id,
+    targets: [
+      mixer,
+      flow,
+      ...["equipment:M2", "material:base", "create:equipment:1"].map((id) => ({
+        ...mixer,
+        id,
+        kind: "object",
+      })),
+    ],
+  };
+  const step = (op: string, ref: string, fields: Record<string, string>) => ({
+    op,
+    ref,
+    fields: Object.entries(fields).map(([key, value]) => ({ key, value })),
+  });
+  const group = step("group", "G1", { name: "Inspection", parent: "g1" });
+  const insert = step("insert", "B1", {
+    kind: "activity",
+    name: "Check",
+    edge: "e1",
+    group: "G1",
+    minutes: "5",
+    owner: "Lab",
+  });
+  const patch = step("block", "b1", { minutes: "8" });
+  const operations = [
+    insert,
+    group,
+    patch,
+    step("edge", "E1", { from: "B1", to: "B2", kind: "material" }),
+    step("block", "B2", {
+      name: "Prepare",
+      kind: "activity",
+      material: "material:base",
+      asset: "equipment:M2",
+    }),
+  ];
+  const process = {
+    id: flow.id,
+    reason: "Receiving correction",
+    assumption: false,
+    operations,
+  };
+  it("keeps a graph revision together and scoped to the focused workflow", async () => {
+    const reply = { ...response, changes: [process] };
+    upstream.mockResolvedValueOnce(Response.json(reply));
+    const input = {
+      ...turn,
+      targets: [
+        ...turn.targets.slice(2),
+        { ...flow, pending: JSON.stringify(operations) },
+      ],
+    };
+    const res = await call(endpoint, "POST", input);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(reply);
+    expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toEqual(input);
+    upstream.mockResolvedValueOnce(Response.json(reply));
+    expect(
+      (await call(endpoint, "POST", { ...turn, focus: mixer.id })).status,
+    ).toBe(502);
+  });
+
+  it("rejects malformed or oversized graph contexts before forwarding", async () => {
+    for (const override of [
+      { id: "process:" },
+      { id: "process:invalid:name" },
+      { current: "bad" },
+      { current: "x".repeat(48001) },
+      { current: JSON.stringify({ ...graph, focus: "b11" }) },
+      { current: JSON.stringify({ ...graph, site }) },
+      {
+        current: JSON.stringify({
+          ...graph,
+          edges: [
+            ["e1", "b1", "b2", "material", null, { mapSource: "Private" }],
+          ],
+        }),
+      },
+      {
+        current: JSON.stringify({
+          ...graph,
+          blocks: [...graph.blocks, graph.blocks[0]],
+        }),
+      },
+      { pending: "bad" },
+      { pending: "x".repeat(32001) },
+      { pending: JSON.stringify([step("block", "b60", { name: "Outside" })]) },
+    ]) {
+      expect(
+        (
+          await call(endpoint, "POST", {
+            ...turn,
+            focus: undefined,
+            targets: [{ ...flow, ...override }],
+          })
+        ).status,
+      ).toBe(422);
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("rejects a whole process revision for an unauthorized operation, duplicate, lock or invalid scoped link", async () => {
+    const invalid = [
+      [],
+      Array(61).fill(patch),
+      [patch, patch],
+      [step("delete", "b1", { name: "Never" })],
+      [step("block", "b1", { mapSource: "Private" })],
+      [step("block", "b1", { kind: "activity" })],
+      [step("block", "b1", { role: "sample" })],
+      [step("block", "B1", { name: "Missing type" })],
+      [step("block", "b11", { name: "Outside" })],
+      [step("block", "b3", { name: "Locked" })],
+      [step("block", "b1", { group: "g2" })],
+      [step("block", "b1", { minutes: "-4" })],
+      [step("block", "b1", { people: "2.5" })],
+      [step("block", "b1", { owner: "All" })],
+      [step("block", "b1", { condition: "script" })],
+      [step("block", "b1", { skill: "material:base" })],
+      [step("block", "b1", { skill: "equipment:other" })],
+      [step("block", "b1", { asset: "create:equipment:1" })],
+      [step("group", "G2", { name: "Cycle", parent: "G2" })],
+      [step("edge", "E1", { from: "b2", to: "B9" })],
+      [step("edge", "E1", { from: "b2", to: "e1" })],
+      [step("edge", "e1", { kind: "script" })],
+      [insert],
+      [group, insert, step("edge", "e1", { name: "Already used" })],
+      [group, insert, { ...insert, ref: "B2" }],
+      [{ ...patch, fields: [...patch.fields, ...patch.fields] }],
+      [{ ...patch, execute: "bad" }],
+    ];
+    for (const bad of [
+      ...invalid.map((operations) => ({ ...process, operations })),
+      { ...process, values: [] },
+      { ...process, id: mixer.id },
+      { ...process, id: "equipment:M2" },
+      { ...change, id: flow.id },
+      { ...patch, id: flow.id },
+    ]) {
+      upstream.mockResolvedValueOnce(
+        Response.json({ ...response, changes: [bad] }),
+      );
+      expect(
+        (await call(endpoint, "POST", { ...turn, focus: undefined })).status,
+      ).toBe(502);
+    }
+  });
 });

@@ -2,7 +2,13 @@ import {
   assistantReply,
   assistantRequest,
 } from "@/app/api/lean-or-leave/assistant-contract";
-import type { ChatChange, ChatTarget, ObjectChange } from "./assistant-types";
+import { localProcess } from "./assistant-process-examples";
+import type {
+  ChatChange,
+  ChatTarget,
+  ObjectChange,
+  GraphOperation,
+} from "./assistant-types";
 
 // Only for the disconnected reference plant. These editable examples generate
 // the same proposals as an owner chat without pretending to contact a model.
@@ -28,6 +34,16 @@ export const examples = [
     title: "Adjust a mixing cycle",
     detail: "M2 · H1 · 7 to 9 hours, usually 8",
     message: "Set the H1 cycle on M2 to 7 to 9 hours, usually 8.",
+  },
+  {
+    title: "Goods receipt to M2",
+    detail: "Inspect, release or quarantine, then supply M2",
+    message: "Add goods receipt to M2 with 10 minutes for receiving.",
+  },
+  {
+    title: "Insert a mixer check",
+    detail: "Verify lot identity before charging M2",
+    message: "Insert a 5 minute check before mixing on M2.",
   },
 ] as const;
 
@@ -100,7 +116,25 @@ export function previewReply(input: unknown) {
     );
     const amount = value?.[1].replace(",", ".");
     const unit = value?.[2]?.toLowerCase() ?? "";
-    if (target.kind === "object") {
+    if (target.kind === "process") {
+      if (!amount || !/^min(utes)?$/.test(unit))
+        return done(
+          "Use minutes to adjust the first proposed step, for example “15 min”.",
+        );
+      const operations: GraphOperation[] = JSON.parse(target.pending);
+      const first = operations
+        .find((o) => o.ref === "B1")
+        ?.fields.find((f) => f.key === "minutes");
+      if (!first || !Number.isInteger(Number(amount)))
+        throw Error("Enter whole minutes for the first step.");
+      first.value = amount;
+      changes.push({
+        id: focus,
+        operations,
+        assumption: operations.length > 1,
+        reason: "Adjusted the first step. Other proposed fields are unchanged.",
+      });
+    } else if (target.kind === "object") {
       const fields: Record<string, string> = JSON.parse(target.pending);
       if (shift && fields.shift) fields.shift = shifts[shift[1].toLowerCase()];
       else if (amount && fields.deliveryLeadDays && /^(tage|days)$/.test(unit))
@@ -155,6 +189,21 @@ export function previewReply(input: unknown) {
     );
   }
 
+  const receiptTime = text.match(
+    /^add goods receipt to M2 with (\d+) minutes? for receiving$/i,
+  );
+  const checkTime = text.match(
+    /^insert a (\d+) minute check before mixing on M2$/i,
+  );
+  const duration = (receiptTime ?? checkTime)?.[1];
+  if (duration) {
+    changes.push(localProcess(targets, duration, !!receiptTime));
+    return done(
+      receiptTime
+        ? "The new branch follows one scheduled lot. The 60 minute wait and lab settings are examples. Failed lots go into quarantine. Try Test draft and compare the pass and fail paths. Edit a step directly or use Discuss with “15 min” for receiving."
+        : "Check the lot before mixing. A qualified M2 operator is required. Edit the duration or try Discuss with “8 min”.",
+    );
+  }
   const mixer =
     text.match(
       /^add mixer (.+?) with (\d+(?:\.\d+)?) kg capacity and assign ([1-6]) (early|late|night) shift operators?$/i,

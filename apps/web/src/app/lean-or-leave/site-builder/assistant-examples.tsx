@@ -1,8 +1,15 @@
-import { Boxes, Factory, Timer, Warehouse } from "lucide-react";
+import {
+  Boxes,
+  Factory,
+  Timer,
+  Warehouse,
+  GitBranch,
+  ClipboardCheck,
+} from "lucide-react";
 import { examples } from "./assistant-local";
 import "./assistant-examples.css";
 
-const icons = [Factory, Boxes, Warehouse, Timer];
+const icons = [Factory, Boxes, Warehouse, Timer, GitBranch, ClipboardCheck];
 export function PreviewExamples({
   onChoose,
 }: {
@@ -13,7 +20,8 @@ export function PreviewExamples({
       <strong>What would you like to try?</strong>
       <p>Choose an example, edit its values and send it.</p>
       <div>
-        {examples.map(({ title, message, detail }, index) => {
+        {[4, 5, 0, 1, 2, 3].map((index) => {
+          const { title, message, detail } = examples[index];
           const Icon = icons[index];
           return (
             <button type="button" key={title} onClick={() => onChoose(message)}>

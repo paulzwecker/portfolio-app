@@ -29,6 +29,8 @@ type Props = {
   width: number;
   height: number;
   fitKey: string;
+  // A review can open on a single change. Fit still shows the whole diagram.
+  initialFocus?: Point & { width: number; height: number };
   label: string;
   children: (scale: number) => ReactNode;
 };
@@ -42,6 +44,7 @@ function Viewport({
   y = 0,
   width,
   height,
+  initialFocus,
   label,
   children,
 }: Omit<Props, "fitKey">) {
@@ -52,10 +55,12 @@ function Viewport({
   const pointers = useRef(new Map<number, Point>());
   const [panning, setPanning] = useState(false);
   const [view, setView] = useState({ width: 0, height: 0 });
-  const [manual, setManual] = useState<Camera | null>(null);
+  const [manual, setManual] = useState<Camera | null>();
   const hint = useId();
   const fit = fitDiagram({ x, y, width, height }, view);
-  const camera = manual ?? fit;
+  const defaultCamera =
+    manual === undefined && initialFocus ? fitDiagram(initialFocus, view) : fit;
+  const camera = manual ?? defaultCamera;
   const minZoom = Math.min(0.1, fit.scale, camera.scale);
   const origin = project({ x: 0, y: 0 }, camera, view);
   const center = { x: view.width / 2, y: view.height / 2 };
@@ -75,7 +80,7 @@ function Viewport({
   }
   function move(from: Point, to: Point, factor = 1) {
     setManual((current) =>
-      moveDiagram(current ?? fit, view, from, to, factor, minZoom),
+      moveDiagram(current ?? defaultCamera, view, from, to, factor, minZoom),
     );
   }
   function zoom(factor: number) {
@@ -85,7 +90,7 @@ function Viewport({
     move(center, { x: center.x + x, y: center.y + y });
   }
   function reset() {
-    setManual((current) => ({ ...(current ?? fit), scale: 1 }));
+    setManual((current) => ({ ...(current ?? defaultCamera), scale: 1 }));
   }
 
   const wheel = useEffectEvent((event: WheelEvent) => {
@@ -258,7 +263,7 @@ function Viewport({
           )
             return;
           free.current = null;
-          setManual((current) => current ?? fit);
+          setManual((current) => current ?? defaultCamera);
         }}
         onPointerDown={start}
         onPointerMove={drag}

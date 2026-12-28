@@ -281,11 +281,12 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
         assert {t["$ref"] for t in schema["properties"]["changes"]["items"]["anyOf"]} == {
             "#/$defs/TwinObjectChange",
             "#/$defs/TwinChatChange",
+            "#/$defs/TwinProcessChange",
         }
         assert {
             next(iter(schema["$defs"][key]["properties"]))
-            for key in ["TwinChatChange", "TwinObjectChange"]
-        } == {"id", "fields"}
+            for key in ["TwinChatChange", "TwinObjectChange", "TwinProcessChange"]
+        } == {"id", "fields", "operations"}
         revised = {
             **REPLY,
             "changes": [object_change(PERSON, shift="night", skills=MACHINE, assignment=MACHINE)],
@@ -354,3 +355,153 @@ def test_no_implicit_creation_wrong_references_or_private_fields(client: TestCli
             assert result.status_code == 502, change
             assert result.json() == {"detail": "Factory Twin chat failed"}
         assert send.call_count == len(malformed)
+
+
+def operation(op: str, ref: str, **fields: str) -> dict[str, Any]:
+    return {"op": op, "ref": ref, "fields": object_change("", **fields)["fields"]}
+
+
+GRAPH: dict[str, Any] = {
+    "groups": [["g1", "Preparation", None, False], ["g2", "Shared", None, True]],
+    "blocks": [
+        ["b1", "Goods receipt", "activity", "g1", {"owner": "Warehouse"}],
+        ["b2", "Mixer", "activity", "g1", {"asset": "equipment:M2", "phases": True}],
+        ["b3", "Linked", "activity", "g2", {"locked": True}],
+    ],
+    "edges": [["e1", "b1", "b2", "material", None, {}]],
+    "focus": "b2",
+}
+PROCESS = {
+    **CAPACITY,
+    "id": "process:Comet%3Av2",
+    "kind": "process",
+    "current": json.dumps(GRAPH),
+    "unit": "",
+}
+INSERT = operation(
+    "insert", "B1", edge="e1", group="G1", kind="activity", name="Inspect", owner="Lab", minutes="8"
+)
+NEW_GROUP = operation("group", "G1", name="Receiving", parent="g1")
+CURRENT_BLOCK = operation("block", "b1", minutes="10")
+OPS = [
+    INSERT,
+    NEW_GROUP,
+    CURRENT_BLOCK,
+    operation(
+        "block",
+        "B2",
+        kind="activity",
+        name="Prepare",
+        material="material:base",
+        asset="equipment:M2",
+    ),
+    operation("edge", "E1", **{"from": "B1", "to": "B2", "kind": "material"}),
+]
+PATCH = {"id": PROCESS["id"], "operations": OPS, "reason": "Receiving note", "assumption": False}
+
+
+def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: TestClient) -> None:
+    data = {**INPUT, "targets": [PROCESS, *OBJECTS, CYCLE]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        batch = {**REPLY, "changes": [PATCH, TIMES]}
+        read.return_value = completion(batch)
+        assert client.post(PATH, json=data, headers=session()).json() == batch
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "complete revised list" in prompt
+        assert "Never edit locked" in prompt
+        draft = {**PROCESS, "pending": json.dumps(OPS)}
+        revised = {**data, "focus": PROCESS["id"], "targets": [draft, *OBJECTS, CYCLE]}
+        assert client.post(PATH, json=revised, headers=session()).status_code == 502
+        reply = {
+            **REPLY,
+            "changes": [
+                {
+                    **PATCH,
+                    "operations": [*OPS[:2], operation("block", "b1", minutes="12"), *OPS[3:]],
+                }
+            ],
+        }
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=revised, headers=session()).json() == reply
+        content = json.loads(send.call_args.args[0].data)["messages"][1]["content"]
+        assert json.loads(content[0]["text"])["targets"][0] == draft
+
+
+def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        for invalid in [
+            {"id": "process:"},
+            {"id": "process:one:two"},
+            {"current": "bad"},
+            {"current": json.dumps({**GRAPH, "focus": "b90"})},
+            {"current": json.dumps({**GRAPH, "blocks": [*GRAPH["blocks"], GRAPH["blocks"][0]]})},
+            {"current": json.dumps({**GRAPH, "private": "secret"})},
+            {
+                "current": json.dumps(
+                    {
+                        **GRAPH,
+                        "edges": [["e1", "b1", "b2", "material", None, {"mapSource": "Private"}]],
+                    }
+                )
+            },
+            {"current": "x" * 48001},
+            {"pending": "bad"},
+            {"pending": "x" * 32001},
+            {"pending": json.dumps([CURRENT_BLOCK] * 61)},
+            {"pending": json.dumps([operation("block", "b90", name="Unknown")])},
+        ]:
+            result = client.post(
+                PATH, json={**INPUT, "targets": [{**PROCESS, **invalid}]}, headers=session()
+            )
+            assert result.status_code == 422 and result.content == b""
+        opener.assert_not_called()
+
+
+def test_process_contract_rejects_out_of_scope_or_malformed_operations(client: TestClient) -> None:
+    data = {**INPUT, "targets": [PROCESS, *OBJECTS, CYCLE]}
+    malformed = [
+        [],
+        [CURRENT_BLOCK] * 61,
+        [CURRENT_BLOCK, CURRENT_BLOCK],
+        [operation("delete", "b1", name="Never")],
+        [operation("block", "b1", mapSource="Private")],
+        [operation("block", "b1", role="sample")],
+        [operation("block", "b1", kind="message")],
+        [operation("block", "B2", name="Missing kind")],
+        [operation("block", "B0", name="Zero", kind="wait")],
+        [operation("block", "b4", name="Unknown")],
+        [operation("block", "b3", name="Locked")],
+        [operation("block", "b1", group="g2")],
+        [operation("block", "b1", people="2.5")],
+        [operation("block", "b1", minutes="-1")],
+        [operation("block", "b1", owner="All")],
+        [operation("block", "b1", skill="material:base")],
+        [operation("block", "b1", asset="equipment:other")],
+        [operation("block", "b1", asset=MACHINE)],
+        [operation("block", "b1", condition="script")],
+        [operation("edge", "E1", **{"from": "B9", "to": "b2"})],
+        [operation("edge", "E1", **{"from": "b1", "to": "e1"})],
+        [operation("edge", "e1", kind="script")],
+        [operation("group", "G2", name="Cycle", parent="G2")],
+        [INSERT],
+        [INSERT, NEW_GROUP, operation("edge", "e1", name="Already split")],
+        [INSERT, NEW_GROUP, {**INSERT, "ref": "B2"}],
+        [{**CURRENT_BLOCK, "fields": CURRENT_BLOCK["fields"] * 2}],
+        [{**CURRENT_BLOCK, "execute": "yes"}],
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for change in [
+            *[{**PATCH, "operations": ops} for ops in malformed],
+            {**PATCH, "id": CYCLE["id"]},
+            {**PATCH, "id": "equipment:M2"},
+            {**TIMES, "id": PROCESS["id"]},
+            object_change(PROCESS["id"], name="Not a form"),
+            {**PATCH, "values": []},
+        ]:
+            read.return_value = completion({**REPLY, "changes": [M4, change]})
+            result = client.post(PATH, json=data, headers=session())
+            assert result.status_code == 502, change
+            assert result.json() == {"detail": "Factory Twin chat failed"}

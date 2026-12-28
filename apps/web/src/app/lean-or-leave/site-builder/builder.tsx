@@ -534,7 +534,9 @@ function Editor({
     if (t === 5 || t === 6) simulate("week");
   }
   function visitSuggestion(field: ModelTarget, previewAsset?: Asset) {
-    if (field.field === "location") {
+    if (field.field === "process") {
+      openProcess(field.productId, undefined, { modelId: field.modelId });
+    } else if (field.field === "location") {
       show(0);
       pick();
       const asset =
@@ -1176,6 +1178,7 @@ function Editor({
         key={epoch}
         enabled={!visitor || !!owner || !!assistantPreview}
         preview={assistantPreview}
+        plan={study?.plan}
         site={site}
         context={context}
         assetId={tab === 3 && machineId ? machineId : equipment?.id}

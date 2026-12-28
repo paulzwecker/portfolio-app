@@ -1,4 +1,8 @@
 "use client";
+import { useProcessLocation } from "./assistant-preview";
+import { useProposalEditor } from "./assistant-edit";
+import { processId } from "./assistant-process";
+import { ProcessPreview } from "./assistant-process-preview";
 import { validLinks } from "./shared-process";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -993,6 +997,26 @@ export function Process({
     }
     dialog.current?.close();
   }
+  const processKey = model ? processId(model.id) : "";
+  const draft = useProposalEditor(processKey);
+  const [original, viewOriginal] = useState(false);
+  const onCanvas = !(overview || mapSource || plantFlow || stationKey);
+  const showingDraft =
+    onCanvas &&
+    !!draft?.process &&
+    draft.active?.id === processKey &&
+    !original;
+  useProcessLocation(
+    onCanvas ? model?.id : undefined,
+    showingDraft ? undefined : blockId,
+  );
+  if (showingDraft)
+    return (
+      <ProcessPreview
+        id={processKey}
+        onViewOriginal={() => viewOriginal(true)}
+      />
+    );
   const starter = panel === "new" && (
     <ProductStarterDialog
       site={site}
@@ -1097,6 +1121,21 @@ export function Process({
       }}
     >
       <div className="pb-tools">
+        {draft?.process && (
+          <button
+            type="button"
+            className="sbp-primary"
+            aria-label="View process draft"
+            onClick={() => {
+              draft.select();
+              openWorkflow();
+              viewOriginal(false);
+            }}
+          >
+            <GitBranch />
+            <span>View draft</span>
+          </button>
+        )}
         {hasOverview && (
           <button
             aria-label="Plant overview"

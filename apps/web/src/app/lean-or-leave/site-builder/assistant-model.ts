@@ -1,3 +1,4 @@
+import { processTargets, stageProcesses } from "./assistant-process";
 import { requiredKg } from "./machines";
 import {
   targetId,
@@ -45,10 +46,13 @@ export type ModelTarget = ChatTarget & {
     | "leadDays"
     | "equipment"
     | "location"
+    | "process"
     | "operator"
     | "material";
   create?: boolean;
   personId?: string;
+  modelId?: string;
+  processBlocks?: string[];
   configured: boolean;
   fingerprint: string;
   assetId?: string;
@@ -85,7 +89,10 @@ function usedBy(names: string[]) {
     : " No linked product.";
 }
 
-export function assistantTargets(site: Site): ModelTarget[] {
+export function assistantTargets(
+  site: Site,
+  processIds?: Set<string>,
+): ModelTarget[] {
   const rows: ModelTarget[] = [];
   function add(row: Omit<ModelTarget, "fingerprint">, evidence: unknown) {
     // Omit unsupported labels, never truncate a name to fit a different
@@ -265,7 +272,7 @@ export function assistantTargets(site: Site): ModelTarget[] {
       [material.materialType, [...products]],
     );
   }
-  return rows.concat(objectTargets(site));
+  return rows.concat(objectTargets(site), processTargets(site, processIds));
 }
 
 function editCycle(recipe: Recipe, change: NumericChange) {
@@ -315,7 +322,13 @@ function editCycle(recipe: Recipe, change: NumericChange) {
 // Resolve all targets against the current catalog. Each edit is immutable,
 // so rejecting one item leaves the entire batch and the caller untouched.
 export function applyAssistant(site: Site, changes: ChatChange[]): Site {
-  const targets = new Map(assistantTargets(site).map((t) => [t.id, t]));
+  return stageAssistant(site, changes).site;
+}
+
+export function stageAssistant(site: Site, changes: ChatChange[]) {
+  const targets = new Map(
+    assistantTargets(site, new Set()).map((t) => [t.id, t]),
+  );
   const objects = changes.filter((c) => "fields" in c);
   const fields = new Set<string>();
   for (const { id, fields: pairs } of objects) {
@@ -332,7 +345,7 @@ export function applyAssistant(site: Site, changes: ChatChange[]): Site {
   }
   let next = site;
   for (const change of changes) {
-    if ("fields" in change) continue;
+    if (!("values" in change)) continue;
     if (fields.has(change.id))
       throw Error(
         "The same field was proposed twice. Review one change at a time.",
@@ -415,5 +428,9 @@ export function applyAssistant(site: Site, changes: ChatChange[]): Site {
       }
     }
   }
-  return objects.length ? applyObjects(next, objects) : next;
+  return stageProcesses(
+    site,
+    objects.length ? applyObjects(next, objects) : next,
+    changes.filter((c) => "operations" in c),
+  );
 }

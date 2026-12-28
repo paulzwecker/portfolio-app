@@ -1,9 +1,16 @@
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
 import {
-  applyAssistant,
+  stageAssistant,
   assistantTargets,
   type ModelTarget,
 } from "./assistant-model";
+import {
+  graphReferences,
+  graphSize,
+  processId,
+  type ProcessDraft,
+  type ProcessFocus,
+} from "./assistant-process";
 import { objectResult } from "./assistant-objects";
 import type {
   AssistantMessage,
@@ -25,6 +32,7 @@ export type Proposal = {
   result: string;
   resultId: string;
   previewAsset?: Asset;
+  process?: ProcessDraft;
   previewPerson?: Person;
   previewMaterial?: Material;
   draft?: { original: ChatChange; input: InputPatch; error?: string };
@@ -38,6 +46,7 @@ function withUnit(target: ChatTarget) {
 
 const links = new Set(["machine", "hall", "material", "skills", "assignment"]);
 function linkedIds(change: ChatChange) {
+  if ("operations" in change) return graphReferences(change.operations);
   if ("values" in change) return [];
   return [
     ...new Set(
@@ -57,10 +66,11 @@ export function previewChanges(
   site: Site,
   catalogue: ModelTarget[],
   changes: ChatChange[],
-  applied = applyAssistant(site, changes),
+  batch = stageAssistant(site, changes),
 ) {
   if (!changes.length) return [];
-  const preview = assistantTargets(applied);
+  const applied = batch.site;
+  const preview = assistantTargets(applied, new Set(batch.processes.keys()));
   const proposals: Proposal[] = [];
   for (const change of changes) {
     const source = catalogue.find((t) => t.id === change.id);
@@ -69,7 +79,13 @@ export function previewChanges(
         ? objectResult(site, applied, change, catalogue, preview)
         : preview.find((t) => t.id === change.id);
     if (!source || !target) throw Error("The referenced field is unavailable.");
-    if (!source.create && source.current === target.current) continue;
+    const process = batch.processes.get(change.id);
+    if (
+      !source.create &&
+      source.current === target.current &&
+      (!process || source.fingerprint === target.fingerprint)
+    )
+      continue;
     const references = linkedIds(change).map((id) => {
       const row = catalogue.find((t) => t.id === id);
       if (!row)
@@ -89,7 +105,8 @@ export function previewChanges(
           : source,
       change,
       references,
-      result: target.current,
+      process,
+      result: process ? target.fingerprint : target.current,
       resultId: target.id,
       previewAsset: asset,
       previewMaterial:
@@ -105,8 +122,13 @@ export function previewChanges(
       review: {
         id: change.id,
         label: source.create ? target.label : source.label,
-        before: withUnit(source),
-        after: withUnit(target),
+        before: process ? graphSize(process.model.graph) : withUnit(source),
+        after: process
+          ? graphSize(process.graph) +
+            " · " +
+            process.operations.length +
+            (process.operations.length === 1 ? " edit" : " edits")
+          : withUnit(target),
         impact: source.create ? target.impact : source.impact,
         reason: change.reason,
         assumption: change.assumption,
@@ -246,7 +268,10 @@ function sameResult(a: Proposal, b?: Proposal) {
 export function acceptChanges(site: Site, selected: Proposal[]) {
   if (selected.some((p) => p.draft?.error))
     throw Error("Correct the highlighted entries before accepting.");
-  const catalogue = assistantTargets(site);
+  const catalogue = assistantTargets(
+    site,
+    new Set(selected.filter((p) => p.process).map((p) => p.source.id)),
+  );
   if (
     !selected.length ||
     reviewProposals(catalogue, selected).some((c) => c.conflict)
@@ -255,13 +280,13 @@ export function acceptChanges(site: Site, selected: Proposal[]) {
       "The plant changed. Review the affected suggestions before accepting.",
     );
   const changes = selected.map((p) => p.change);
-  const applied = applyAssistant(site, changes);
+  const applied = stageAssistant(site, changes);
   const check = previewChanges(site, catalogue, changes, applied);
   if (selected.some((p, i) => !sameResult(p, check[i])))
     throw Error(
       "The preview changed. Check the placement and review linked changes together.",
     );
-  return applied;
+  return applied.site;
 }
 
 // A creation slot is temporary. Once accepted, replace references with its
@@ -281,7 +306,12 @@ export function remainingProposals(
   );
   if (!ids.size) return rest;
   const next = accepted ?? unchanged;
-  const current = next && assistantTargets(next);
+  const current =
+    next &&
+    assistantTargets(
+      next,
+      new Set(rest.filter((p) => p.process).map((p) => p.source.id)),
+    );
   const invalid = (p: Proposal) => ({
     ...p,
     review: {
@@ -371,6 +401,7 @@ export function remainingProposals(
 }
 
 function pendingValue({ change, result }: Proposal) {
+  if ("operations" in change) return JSON.stringify(change.operations);
   if ("values" in change)
     return [
       result,
@@ -389,6 +420,7 @@ export function sharedTargets(
   catalogue: ModelTarget[],
   proposals: Proposal[],
   focusId?: string,
+  focus?: ProcessFocus,
 ): ChatTarget[] {
   const reviews = reviewProposals(catalogue, proposals);
   // Only these display fields are shared. Technical IDs refer to editable
@@ -396,19 +428,36 @@ export function sharedTargets(
   const priority = new Set(
     proposals.flatMap((p) => [p.source.id, ...p.references.map((t) => t.id)]),
   );
+  const activeProcess = focus
+    ? processId(focus.modelId)
+    : catalogue.find((t) => t.kind === "process")?.id;
   const rank = (t: ModelTarget) =>
     priority.has(t.id)
       ? 0
-      : focusId && t.assetId === focusId
+      : t.id === activeProcess || (focusId && t.assetId === focusId)
         ? 1
         : t.create
           ? 2
           : 3;
-  const subset = catalogue.toSorted((a, b) => rank(a) - rank(b)).slice(0, 320);
+  const subset = catalogue
+    .filter(
+      (t) =>
+        t.kind !== "process" || t.id === activeProcess || priority.has(t.id),
+    )
+    .toSorted((a, b) => rank(a) - rank(b))
+    .slice(0, 320);
   const encoder = new TextEncoder();
   let budget = 125000;
   return subset
-    .map(({ id, label, kind, current, unit, impact }) => {
+    .map(({ id, label, kind, current, unit, impact, processBlocks }) => {
+      if (focus?.blockId && id === activeProcess) {
+        const index = processBlocks?.indexOf(focus.blockId) ?? -1;
+        if (index >= 0 && current.length < 47965)
+          current = JSON.stringify({
+            ...JSON.parse(current),
+            focus: "b" + (index + 1),
+          });
+      }
       const p = proposals.findIndex((p) => p.change.id === id);
       return {
         id,

@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import { ArrowRight, Sparkles } from "lucide-react";
+import type { ProcessFocus } from "./assistant-process";
 import type { ReviewChange } from "./assistant-types";
 import type { ModelTarget } from "./assistant-model";
 import type { Asset } from "./model";
@@ -10,6 +11,17 @@ import "./assistant-preview.css";
 type Mark = { target: ModelTarget; review: ReviewChange; previewAsset?: Asset };
 // Only the mounted, visible editor reports its current path. React Activity
 // tears down layout effects when the user leaves that editor.
+export const AssistantProcessLocation = createContext<
+  ((focus?: ProcessFocus) => void) | undefined
+>(undefined);
+export function useProcessLocation(modelId?: string, blockId?: string) {
+  const report = useContext(AssistantProcessLocation);
+  useLayoutEffect(() => {
+    if (!modelId || !report) return;
+    report({ modelId, blockId });
+    return () => report(undefined);
+  }, [report, modelId, blockId]);
+}
 export const AssistantLocation = createContext<
   ((path: string) => void) | undefined
 >(undefined);

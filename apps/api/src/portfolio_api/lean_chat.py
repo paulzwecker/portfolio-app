@@ -1,9 +1,10 @@
 """One owner-reviewed Factory Twin conversation turn. No writes or executable actions."""
 
+import json
 import re
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, TypeAdapter, model_validator
 
 from portfolio_api.agent_router import Call, Task, TwinContext, complete
 from portfolio_api.lean_assist import TwinPayload, TwinRequest, paid_review
@@ -83,6 +84,221 @@ def _category(target_id: str) -> str:
     return category
 
 
+class TwinObjectField(TwinPayload):
+    key: str = Field(min_length=1, max_length=40)
+    value: str = Field(min_length=1, max_length=360)
+
+
+class TwinProcessOperation(TwinPayload):
+    op: Literal["group", "block", "edge", "insert"]
+    ref: str = Field(min_length=2, max_length=5)
+    fields: list[TwinObjectField] = Field(min_length=1, max_length=20)
+
+
+class TwinProcessChange(TwinPayload):
+    operations: list[TwinProcessOperation] = Field(min_length=1, max_length=60)
+    id: _Id
+    reason: _Detail
+    assumption: bool
+
+
+_PENDING = TypeAdapter(list[TwinProcessOperation])
+
+
+# Wire references are scoped to one supplied workflow. Lowercase references
+# come from the editor, uppercase ones live only in this proposed revision.
+_BLOCK_FIELDS = {
+    "name",
+    "kind",
+    "group",
+    "minutes",
+    "people",
+    "owner",
+    "asset",
+    "skill",
+    "material",
+    "from",
+    "to",
+    "signal",
+    "condition",
+    "value",
+    "role",
+}
+_OPERATIONS = {
+    "group": ("gG", {"name", "parent"}, {"name"}),
+    "block": ("bB", _BLOCK_FIELDS, {"kind", "name"}),
+    "insert": ("B", _BLOCK_FIELDS | {"edge"}, {"kind", "name", "edge"}),
+    "edge": (
+        "eE",
+        {"from", "to", "kind", "name", "when", "owner", "minutes", "people"},
+        {"from", "to"},
+    ),
+}
+_BLOCK_KINDS = {"activity", "transport", "message", "decision", "wait", "split", "join", "event"}
+_FLOW_KINDS = {"material", "information", "control"}
+_OWNERS = {
+    "Planning",
+    "Purchasing",
+    "Warehouse",
+    "Lab",
+    "Quality",
+    "Production",
+    "Maintenance",
+    "none",
+}
+_ROLES = {
+    "order",
+    "demand",
+    "inventory",
+    "available",
+    "open",
+    "purchase",
+    "await",
+    "receipt",
+    "quarantine",
+    "release",
+    "putaway",
+    "reserve",
+    "pick",
+    "issue",
+    "ready",
+    "reorder",
+    "arrived",
+    "released",
+    "laboratory",
+    "sample",
+}
+_RESOURCES = {
+    "material": {"material"},
+    "skill": {"equipment"},
+    "asset": {"equipment", "location"},
+    "from": {"equipment", "location"},
+    "to": {"equipment", "location"},
+}
+
+
+_DETAIL_KEYS = {
+    "blocks": (_BLOCK_FIELDS - {"name", "kind", "group"}) | {"ports", "locked", "phases"},
+    "edges": {"name", "owner", "minutes", "people", "locked"},
+}
+
+
+def _process_refs(current: str) -> dict[str, bool]:
+    """Collect handles and lock flags without sending or accepting a plant document."""
+    try:
+        data = json.loads(current)
+    except RecursionError:
+        raise ValueError("Invalid process context") from None
+    if not isinstance(data, dict) or data.keys() - {"groups", "blocks", "edges", "focus"}:
+        raise ValueError("Invalid process context")
+    refs: dict[str, bool] = {}
+    for key, prefix, size in (("groups", "g", 4), ("blocks", "b", 5), ("edges", "e", 6)):
+        rows = data.get(key)
+        if not isinstance(rows, list):
+            raise ValueError("Invalid process rows")
+        for row in rows:
+            if (
+                not isinstance(row, list)
+                or len(row) != size
+                or not isinstance(row[0], str)
+                or not re.fullmatch(prefix + r"[1-9][0-9]{0,3}", row[0])
+                or row[0] in refs
+                or (key != "groups" and not isinstance(row[-1], dict))
+            ):
+                raise ValueError("Invalid process reference")
+            if key != "groups" and row[-1].keys() - _DETAIL_KEYS[key]:
+                raise ValueError("Unexpected process metadata")
+            locked = row[-1] if key == "groups" else row[-1].get("locked", False)
+            if not isinstance(locked, bool):
+                raise ValueError("Invalid process lock")
+            refs[row[0]] = locked
+    if "focus" in data and (
+        not isinstance(data["focus"], str)
+        or not data["focus"].startswith("b")
+        or data["focus"] not in refs
+    ):
+        raise ValueError("Unknown process focus")
+    return refs
+
+
+def _check_operations(
+    operations: list[TwinProcessOperation], current: str, references: dict[str, str] | None = None
+) -> None:
+    if not 1 <= len(operations) <= 60:
+        raise ValueError("Invalid operation count")
+    existing = _process_refs(current)
+    proposed = {op.ref for op in operations}
+    if len(proposed) != len(operations):
+        raise ValueError("Duplicate process change")
+    slots = set(existing) | proposed
+    used = set(proposed)
+    for op in operations:
+        prefix, allowed, required = _OPERATIONS[op.op]
+        fields = {field.key: field.value.strip() for field in op.fields}
+        if (
+            not re.fullmatch(f"[{prefix}][1-9][0-9]{{0,3}}", op.ref)
+            or (op.ref[0].islower() and existing.get(op.ref, True))
+            or len(fields) != len(op.fields)
+            or not fields.keys() <= allowed
+            or not all(fields.values())
+            or (op.ref[0].isupper() and not fields.keys() >= required)
+        ):
+            raise ValueError("Invalid process operation")
+        if op.op == "insert":
+            edge = fields["edge"]
+            if not edge.startswith("e") or existing.get(edge, True) or edge in used:
+                raise ValueError("Use each editable edge only once")
+            used.add(edge)
+        if op.op == "block" and op.ref.startswith("b") and fields.keys() & {"kind", "role"}:
+            raise ValueError("Existing block types are fixed")
+        if (
+            (
+                "kind" in fields
+                and fields["kind"] not in (_FLOW_KINDS if op.op == "edge" else _BLOCK_KINDS)
+            )
+            or ("role" in fields and fields["role"] not in _ROLES)
+            or ("owner" in fields and fields["owner"] not in _OWNERS)
+            or (
+                "condition" in fields
+                and fields["condition"]
+                not in {
+                    "product",
+                    "warm",
+                    "crew",
+                    "signal",
+                    "suspect",
+                    "inventory",
+                    "none",
+                }
+            )
+        ):
+            raise ValueError("Invalid process field")
+        for key in ("minutes", "people"):
+            if key in fields and (
+                not re.fullmatch(r"[0-9]{1,7}", fields[key])
+                or int(fields[key]) > (30 if key == "people" else 1_000_000)
+            ):
+                raise ValueError("Invalid duration or crew")
+        group = fields.get("parent" if op.op == "group" else "group", "none")
+        if group != "none" and (
+            group not in slots or group[0] not in "gG" or group == op.ref or existing.get(group)
+        ):
+            raise ValueError("Invalid process group")
+        if op.op == "edge":
+            for key in ("from", "to"):
+                if key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
+                    raise ValueError("Invalid block reference")
+        else:
+            for key, categories in _RESOURCES.items():
+                ref = fields.get(key, "none")
+                if ref != "none" and (
+                    ref.startswith("create:")
+                    or (references is not None and references.get(ref) not in categories)
+                    or _category(ref) not in categories
+                ):
+                    raise ValueError("Invalid process resource")
+
+
 class TwinChatTurn(TwinPayload):
     role: Literal["user", "assistant"]
     text: str = Field(max_length=6000, repr=False)
@@ -91,16 +307,25 @@ class TwinChatTurn(TwinPayload):
 class TwinChatTarget(TwinPayload):
     id: _Id
     label: str = Field(min_length=1, max_length=240)
-    kind: Literal["number", "triangular", "object"]
-    current: str = Field(max_length=1200)
+    kind: Literal["number", "triangular", "object", "process"]
+    current: str = Field(max_length=48_000)
     unit: str = Field(max_length=40)
     impact: str = Field(max_length=600)
-    pending: str | None = Field(default=None, max_length=1200)
+    pending: str | None = Field(default=None, max_length=32_000)
 
     @model_validator(mode="after")
     def check_target(self) -> Self:
-        if self.kind == "object":
+        if self.kind == "process":
+            if not self.id.startswith("process:") or not self.id[8:].strip() or ":" in self.id[8:]:
+                raise ValueError("Invalid process target")
+            if self.pending is None:
+                _process_refs(self.current)
+            else:
+                _check_operations(_PENDING.validate_json(self.pending), self.current)
+        elif self.kind == "object":
             _category(self.id)
+            if len(self.current) > 1200 or len(self.pending or "") > 1200:
+                raise ValueError("Object context too large")
         elif len(self.current) > 300 or len(self.pending or "") > 300:
             raise ValueError("Scalar context too large")
         return self
@@ -132,13 +357,8 @@ class TwinChatChange(TwinPayload):
     assumption: bool
 
 
-class TwinObjectField(TwinPayload):
-    key: str = Field(min_length=1, max_length=40)
-    value: str = Field(min_length=1, max_length=360)
-
-
 class TwinObjectChange(TwinPayload):
-    # The first property must distinguish the two structured-output alternatives.
+    # The first property must distinguish the structured-output alternatives.
     fields: list[TwinObjectField] = Field(min_length=1, max_length=20)
     id: _Id
     reason: _Detail
@@ -181,7 +401,7 @@ class TwinObjectChange(TwinPayload):
 class TwinChatResponse(TwinPayload):
     reply: str = Field(min_length=1, max_length=6000)
     questions: list[_Detail] = Field(max_length=12)
-    changes: list[TwinChatChange | TwinObjectChange] = Field(max_length=30)
+    changes: list[TwinChatChange | TwinObjectChange | TwinProcessChange] = Field(max_length=30)
 
     def verify(self, request: TwinChatRequest) -> None:
         if not self.reply.strip() or any(not q.strip() for q in self.questions):
@@ -197,17 +417,26 @@ class TwinChatResponse(TwinPayload):
             if t.kind == "object"
             and (not t.id.startswith("create:") or t.id in proposed or (t.pending or "").strip())
         }
+        graphs = {t.id: t.current for t in request.targets if t.kind == "process"}
         for change in self.changes:
             kind = allowed.pop(change.id, None)
             if kind is None or not change.reason.strip():
                 raise ValueError("Missing or invalid target")
+            if isinstance(change, TwinProcessChange):
+                if (
+                    kind != "process"
+                    or len(_PENDING.dump_json(change.operations).decode()) > 32_000
+                ):
+                    raise ValueError("Unexpected or oversized process change")
+                _check_operations(change.operations, graphs[change.id], references)
+                continue
             if isinstance(change, TwinObjectChange):
                 if kind != "object":
                     raise ValueError("Expected numeric change")
                 change.verify_fields(references)
                 continue
-            if kind == "object":
-                raise ValueError("Expected object fields")
+            if kind not in {"number", "triangular"}:
+                raise ValueError("Expected a numeric target")
             values = change.values
             if kind == "number":
                 if len(values) != 1 or abs(values[0]) > 9_007_199_254_740_991:
@@ -291,6 +520,43 @@ skills on additions. assignment is a single qualified equipment ID. Use none to 
 clear skills or assignment. Keep department positions separate.
 For an isolated change to existing mixer capacity or lead days prefer the dedicated
 numeric target if present. Never propose the same property via both targets.
+
+For kind process send one change with operations (1 to 60), reason and assumption for
+that exact target id. All operations for a workflow are reviewed together. On revision
+return the complete revised list, preserving other pending operations and manual edits.
+The target's current JSON describes groups [ref,name,parent,locked], blocks
+[ref,name,kind,group,details] and edges [ref,from,to,kind,when,details]. Optional focus
+identifies the selected block. Use the supplied refs g1, b1, e1 etc. only in that graph.
+Never edit locked entries, change an existing block's kind or role, delete, alter a recipe
+or bypass shared definitions. Use one operation per ref with op, ref and fields (list of
+{key,value} string pairs). New local refs G1, B1, E1 etc. exist only in this proposal.
+They are case sensitive. Connect new steps to the intended path. Ask which one if unclear.
+- group: name (required on creation), optional parent group ref.
+- block: name and kind required for new blocks. Kinds activity, transport, wait, message,
+event, decision, split, join. Optional group, minutes (whole), people (0 to 30), owner
+(Planning, Purchasing, Warehouse, Lab, Quality, Production, Maintenance), asset, skill,
+material, from, to, signal, condition and value. Use catalog IDs of confirmed objects
+only, never create: slots. asset and transport endpoints from/to take equipment or location
+IDs, skill takes equipment for Production only and material takes a material ID. Do not
+replace the time of a phased block. Keep approvals and physical work separate. Binary
+decision conditions can test warm, suspect, crew (value is a count), signal (value is a
+signal name), or product (value requires the exact product ID). Use inventory only on
+inventory decision roles. Never guess a product ID or a condition threshold.
+- A new block may use a matching library role. For activities use demand, inventory,
+receipt, sample, laboratory, putaway, reserve, pick or issue. Other roles are messages
+purchase, quarantine, release, wait await, events order, arrived, released, ready and
+decisions available, open, reorder. Ask before relying on defaults, in particular on
+assumed laboratory outcomes. Use a material input for samples and tests and an information
+edge from the test to a decision. A new laboratory decision needs passed, failed and
+inconclusive paths. For a binary decision use yes and no. Never invent release policies.
+- edge: from and to block refs required for new edges. Optional name, kind (control,
+material or information), owner, minutes, people, when (exact decision output, see ports).
+Use none to explicitly clear optional group, parent, resource links, owner or when.
+- insert: splice ONE new block into an existing connection using a B ref, edge=e ref
+and ordinary new block fields. Never reuse that edge. For example, a requested 5-minute
+warehouse check on e2 could use {"op":"insert","ref":"B1","fields":[{"key":"edge",
+"value":"e2"},{"key":"kind","value":"activity"},{"key":"name","value":"Check lot"},
+{"key":"owner","value":"Warehouse"},{"key":"minutes","value":"5"}]}.
 
 For kind number send values [new value]. For kind triangular send [minimum, most likely,
 maximum] in ascending order, e.g. [420,480,540] for 7 to 9 hours, usually 8, in minutes.
