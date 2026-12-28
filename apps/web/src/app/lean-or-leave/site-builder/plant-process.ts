@@ -1,4 +1,3 @@
-import { shiftPresets } from "./comparison-inputs";
 import { routeForOrder } from "./commitment";
 import { runOrderId } from "./event-draws";
 import { linkIssue } from "./inventory-runtime";
@@ -11,14 +10,14 @@ import { plannedPurchases } from "./procurement-plan";
 import { rawPlanningSeries } from "./production-plan";
 import { routesAvailable, type Scenario } from "./project-model";
 import { bookingSteps } from "./week-bookings";
-import { planningRoutes, weekPlan } from "./week-defaults";
+import { emptyPlan, planningRoutes, siteWeek } from "./week-defaults";
 import { WEEK, MAX_BATCHES, orderProcesses } from "./week-model";
 
 export function currentScenario(site: Site, saved?: Scenario) {
-  const plan = saved?.plan ?? weekPlan(planningRoutes(site).routes);
+  const plan = saved?.plan ?? emptyPlan();
   return {
     plan,
-    options: saved?.options ?? shiftPresets(site)[0].options,
+    options: saved?.options ?? siteWeek(site),
     period: saved?.period ?? initialPeriod(plan),
   };
 }

@@ -10,15 +10,52 @@ import {
   ScanSearch,
 } from "lucide-react";
 import { examples } from "./assistant-local";
+import { sketchPrompt, sampleSketch } from "./assistant-sketch-example";
 import { exampleRequest } from "./lab-example";
 import "./assistant-examples.css";
 
 const icons = [Factory, Boxes, Warehouse, Timer, GitBranch, ClipboardCheck];
 export function PreviewExamples({
   onChoose,
+  emptyMap,
 }: {
+  emptyMap: boolean;
   onChoose: (message: string) => void;
 }) {
+  if (emptyMap)
+    return (
+      <section className="fta-try" aria-label="Try the assistant">
+        <strong>Start from a sample sketch</strong>
+        <p>Set the scale, review the outlines and move them on the map.</p>
+        <div>
+          <button
+            type="button"
+            className="fta-sketch"
+            onClick={() => onChoose(sketchPrompt)}
+          >
+            <svg viewBox="0 0 114 60" aria-hidden="true">
+              {sampleSketch.map((a) => (
+                <rect
+                  key={a.name}
+                  x={a.x}
+                  y={a.y}
+                  width={a.width}
+                  height={a.height}
+                  rx={1.5}
+                  fill="currentColor"
+                  fillOpacity={a.kind === "hall" ? 0.06 : 0.24}
+                  stroke="currentColor"
+                />
+              ))}
+            </svg>
+            <span>
+              <b>Sketch a mixing hall</b>
+              <small>M1, delivery, pickup, raw store and freezer</small>
+            </span>
+          </button>
+        </div>
+      </section>
+    );
   return (
     <section className="fta-try" aria-label="Try the assistant">
       <strong>What would you like to try?</strong>

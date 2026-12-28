@@ -12,7 +12,6 @@ type Footprint = { id: string; asset: Asset };
 const coordinates = ({ x, y }: Asset) => ({
   x: String(x),
   y: String(y),
-  hall: undefined,
 });
 
 // During a drag, only the temporary outline and coordinate readout move.
@@ -49,9 +48,12 @@ export function PlacementBar({
   if (!form || !current) return null;
   const a = current.asset;
   const v = form.values;
-  function numberField(key: "x" | "y" | "capacity", label: string) {
+  function numberField(
+    key: "x" | "y" | "width" | "height" | "capacity",
+    label: string,
+  ) {
     if (!form) return null;
-    const axis = key !== "capacity";
+    const axis = key === "x" || key === "y";
     const value = axis && moving ? moving.asset[key] : (v[key] ?? a[key]);
     return (
       <label>
@@ -68,9 +70,8 @@ export function PlacementBar({
                     x: v.x ?? String(a.x),
                     y: v.y ?? String(a.y),
                     [key]: next,
-                    hall: undefined,
                   }
-                : { capacity: next },
+                : { [key]: next },
             );
           }}
         />
@@ -133,6 +134,8 @@ export function PlacementBar({
           </label>
           {numberField("x", "X (m)")}
           {numberField("y", "Y (m)")}
+          {numberField("width", "Width (m)")}
+          {numberField("height", "Depth (m)")}
           {unit && numberField("capacity", unit === "slots" ? "slots" : unit)}
           {isPlace(a.kind) && (
             <>

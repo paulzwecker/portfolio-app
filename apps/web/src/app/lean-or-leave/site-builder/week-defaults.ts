@@ -32,6 +32,23 @@ export function standardWeek(): WeekOptions {
   };
 }
 
+// Missing commitments mean "generate future demand" for legacy studies.
+// In a new plant even the first approved route must leave the order book empty.
+export function emptyPlan(): WeekPlan {
+  return { campaign: 2, orders: [], commitments: [] };
+}
+
+export function siteWeek(site: Site): WeekOptions {
+  return site.weekProfile === "v7"
+    ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
+    : standardWeek();
+}
+
+export function exampleScenario(site: Site) {
+  const plan = weekPlan(planningRoutes(site).routes);
+  if (plan.orders.length) return { plan, options: siteWeek(site) };
+}
+
 // Product, mixer, line (0 = direct sale), batches, release and due in hours
 // from Monday 06:00. The same order book is used for every experiment.
 const campusOrders: [string, number, number, number, number, number][] = [
@@ -98,7 +115,7 @@ export function weekPlan(choices: ProductionRoute[]): WeekPlan {
         },
       ],
     };
-  if (!first) return { campaign: 2, orders: [] };
+  if (!first) return emptyPlan();
   const second =
     routes.find(
       (r) =>

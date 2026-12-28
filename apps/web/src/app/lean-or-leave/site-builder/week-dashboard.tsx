@@ -61,7 +61,7 @@ import { qty } from "./packaging";
 import { campusSite } from "./campus";
 import { withExampleSources } from "./intake-provenance";
 import { weekExample } from "./week-routes";
-import { planningRoutes, weekPlan } from "./week-defaults";
+import { emptyPlan, planningRoutes, weekPlan } from "./week-defaults";
 import { planningSeries } from "./production-plan";
 import { simulatePeriod, simulateWeek } from "./week-engine";
 import { LotStream } from "./dispatch-review";
@@ -237,8 +237,12 @@ export function WeekDashboard({
   );
   const preset = saved[source];
   const plan = useMemo(
-    () => preset?.plan ?? weekPlan(routes),
-    [preset?.plan, routes],
+    () =>
+      preset?.plan ??
+      (source === "example" || source === "reference"
+        ? weekPlan(routes)
+        : emptyPlan()),
+    [preset?.plan, routes, source],
   );
   const options = useMemo(
     () => preset?.options ?? presets(current)[0].options,
@@ -300,7 +304,7 @@ export function WeekDashboard({
       next.demand === period.demand
     )
       return;
-    if (source === "site" && plan.orders.length)
+    if (source === "site")
       onStudy?.({ plan, options, period: next, pinned: study?.pinned });
     save((prev) => ({
       ...prev,
@@ -550,7 +554,7 @@ export function WeekDashboard({
           explore(
             {
               site,
-              plan: { orders: [], campaign: 1 },
+              plan: { ...emptyPlan(), campaign: 1 },
               options: presets(site)[0].options,
             },
             modelId,
@@ -942,9 +946,9 @@ export function WeekDashboard({
                 <section className="ww-card ww-empty">
                   <h3>Check saved plan</h3>
                   <p>
-                    A route or machine is missing. Correct the model or generate
-                    a new plan for the available routes. This may remove some
-                    orders.{" "}
+                    A route or machine is missing. Repair the model to keep your
+                    plan. Loading example orders replaces all orders and resets
+                    the planning settings.{" "}
                     {visitor
                       ? "Check the plan before changing the routes."
                       : "Save your work first if needed."}
@@ -963,7 +967,7 @@ export function WeekDashboard({
                           set(weekPlan(routes), presets(site)[0].options)
                         }
                       >
-                        Use default plan
+                        Replace with example orders
                       </button>
                     )
                   )}
@@ -971,7 +975,9 @@ export function WeekDashboard({
               ) : !planning && tab === 10 ? null : routes.length ||
                 current.workflows?.length ||
                 plan.orders.length ||
-                planning ? (
+                (section === "orders" &&
+                  (current.inventory?.length ||
+                    activeLink?.kind === "orders")) ? (
                 <>
                   <ProductionPlanning
                     key={"plan-" + source + "-" + revision + "-" + scheduleKey}
@@ -1116,19 +1122,20 @@ export function WeekDashboard({
                   <TriangleAlert size={20} />
                   <h3>No complete production route</h3>
                   <p>
-                    A production route needs resin, top and bottom films, a tape
-                    line, a slitter and a material output for slit tapes.
+                    Set up a product and its route in Processes. For resin, link
+                    a mixer to a delivery. For prepreg, add both films, a tape
+                    line, a slitter and an output for slit tapes.
                   </p>
                   {issues.slice(0, 5).map((x) => (
                     <p key={x}>{x}</p>
                   ))}
+                  {source === "site" && (
+                    <button onClick={() => onProcess()}>Open processes</button>
+                  )}
                   {!visitor && (
                     <button onClick={() => choose("example")}>
                       Open example week
                     </button>
-                  )}
-                  {source === "site" && (
-                    <button onClick={() => onProcess()}>Open processes</button>
                   )}
                 </section>
               )}

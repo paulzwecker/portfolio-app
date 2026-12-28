@@ -3,7 +3,10 @@ import { auth } from "@clerk/nextjs/server";
 import { identity, workspaceRole } from "@/lib/identity";
 import { visitorBackend } from "@/lib/server-access";
 import { linkPreview } from "@/lib/app-metadata";
-import { FactoryTwin } from "@/app/lean-or-leave/site-builder/builder";
+import {
+  FactoryTwin,
+  PlantPreview,
+} from "@/app/lean-or-leave/site-builder/builder";
 
 export const metadata = {
   ...linkPreview(
@@ -22,13 +25,14 @@ export default async function PlantPage({
 }) {
   // An isolated, tab-only reference plant. This link never connects to
   // saved projects, publications or the paid inference endpoint.
-  if (
-    (await searchParams).view === "assistant-preview" &&
-    (process.env.VERCEL_ENV === "preview" || !process.env.VERCEL_ENV)
-  )
-    return <FactoryTwin owner={false} connected={false} preview />;
+  const { view } = await searchParams;
+  if (process.env.VERCEL_ENV === "preview" || !process.env.VERCEL_ENV) {
+    if (view === "plant-preview") return <PlantPreview />;
+    if (view === "assistant-preview")
+      return <FactoryTwin owner={false} connected={false} preview />;
+  }
   const config = identity();
-  const publicView = (await searchParams).view === "published";
+  const publicView = view === "published";
   if (!publicView && config.mode === "clerk" && !config.enrollmentOnly) {
     const session = await auth({ acceptsToken: "session_token" });
     if (session.userId && workspaceRole(config, session) === "owner") {

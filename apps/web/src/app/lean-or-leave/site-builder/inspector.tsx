@@ -4,7 +4,7 @@ import { batchRoutes } from "./batch-routes";
 import { linkedBlocks } from "./werk-process";
 import { Field, Group, display } from "./fields";
 import { isPlace } from "./places";
-import { PlaceEditor, LinkedPlaces } from "./place-editor";
+import { PlaceAssignment, PlaceEditor, LinkedPlaces } from "./place-editor";
 import {
   ArrowUpRight,
   Copy,
@@ -300,9 +300,6 @@ function AssetFields({
   const unit = units[a.kind];
   return (
     <>
-      {isPlace(a.kind) && (
-        <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
-      )}
       {machine && (
         <MachineLinks
           site={site}
@@ -313,7 +310,18 @@ function AssetFields({
           onBatch={onBatch}
         />
       )}
-      <Group icon={Ruler} label="Floor plan" expanded={!isPlace(a.kind)}>
+      {isPlace(a.kind) && (
+        <PlaceAssignment
+          site={site}
+          asset={a}
+          onChange={(place) => edit({ place })}
+        />
+      )}
+      <Group
+        icon={Ruler}
+        label="Floor plan"
+        expanded={!isPlace(a.kind) || !site.products.length}
+      >
         <div className="sbi-pair">
           {(
             [
@@ -334,6 +342,9 @@ function AssetFields({
             />
           ))}
         </div>
+        <button type="button" className="sbi-add" onClick={() => onFind(a)}>
+          <MapPinned size={15} aria-hidden /> Centre on map
+        </button>
         {unit && !machine && !isPlace(a.kind) && (
           <Field
             label="Capacity"
@@ -370,6 +381,9 @@ function AssetFields({
           </button>
         )}
       </Group>
+      {isPlace(a.kind) && (
+        <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
+      )}
       {machine && <LinkedPlaces site={site} asset={a} onFind={onFind} />}
       {(machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
         <Ports asset={a} save={(ports) => edit({ ports })} />

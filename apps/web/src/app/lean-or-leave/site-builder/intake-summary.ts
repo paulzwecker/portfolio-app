@@ -88,7 +88,9 @@ export function checkIntake(site: Site) {
     )
       issue(
         a.name,
-        "Check the equipment and material at the handoff point.",
+        !a.place?.machineId
+          ? "Select Assigned equipment at this handoff point."
+          : "Select Material at location for this handoff point.",
         0,
         a,
       );

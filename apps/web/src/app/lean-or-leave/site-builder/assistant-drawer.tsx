@@ -31,6 +31,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AssistantProps, ReviewChange } from "./assistant-types";
+import { sketchRequest } from "./assistant-floor-plan";
 import { PreviewExamples } from "./assistant-examples";
 import { prepareVsmImage } from "./vsm-assist";
 import "./assistant-drawer.css";
@@ -369,7 +370,7 @@ function Thread({
           (view === "Examples" ||
             (view === "Conversation" && !messages.length)) && (
             <div className="fta-examples">
-              <PreviewExamples onChoose={choose} />
+              <PreviewExamples emptyMap={chat.emptyMap} onChoose={choose} />
             </div>
           )}
         {view === "Conversation" && (
@@ -378,9 +379,9 @@ function Thread({
               <div className="fta-welcome">
                 <strong>What would you like to change?</strong>
                 <p>
-                  Include plant context to add equipment, link a material to a
-                  location or assign a qualified operator. Review every
-                  suggestion before applying it.
+                  {chat.emptyMap
+                    ? "Describe your layout or attach a sketch and choose Use as floor plan. You’ll need one known length. Include plant context to review the proposed objects on your map."
+                    : "Include plant context to add equipment, link a material to a location or assign a qualified operator. Review every suggestion before applying it."}
                 </p>
                 <button type="button" onClick={() => setView("Backlog")}>
                   Check a process <ArrowRight size={14} />
@@ -490,13 +491,14 @@ const expanded = 50;
 const maximum = 90;
 
 export function AssistantDrawer(chat: AssistantProps) {
-  const [open, show] = useState(!!chat.preview);
+  const [open, show] = useState(!!chat.preview && !chat.emptyMap);
   const [lastReveal, revealed] = useState(chat.reveal);
   const [height, resize] = useState(expanded);
   const [view, setView] = useState<View>("Conversation");
   const [draft, write] = useState("");
   const [include, share] = useState(!!chat.preview);
   const [image, attach] = useState<string>();
+  const [scale, setScale] = useState<{ reference: string; length: string }>();
   const [preparing, prepare] = useState(false);
   const [error, warn] = useState("");
   const panel = useRef<HTMLElement>(null);
@@ -522,11 +524,17 @@ export function AssistantDrawer(chat: AssistantProps) {
         : chat.error
           ? "Action needed"
           : "";
-  const message =
+  const prompt =
     (answer !== undefined && questions.length > 1
       ? "Answer to question " + (answer + 1) + "\n"
       : "") + draft.trim();
+  const floorPlan =
+    image && !target && !chat.discussingExperiment ? scale : undefined;
+  const message = floorPlan
+    ? (sketchRequest(floorPlan.reference, floorPlan.length, prompt) ?? "")
+    : prompt;
   const disabled =
+    (!!floorPlan && (!message || !include)) ||
     busy ||
     preparing ||
     message.length > 6000 ||
@@ -581,6 +589,7 @@ export function AssistantDrawer(chat: AssistantProps) {
   async function pick(file?: File) {
     if (chat.preview || !file || busy || preparing) return;
     attach(undefined);
+    setScale(undefined);
     warn("");
     prepare(true);
     try {
@@ -595,7 +604,8 @@ export function AssistantDrawer(chat: AssistantProps) {
     if (disabled) return;
     setView("Conversation");
     warn("");
-    if (await chat.onSend(message, image, include)) {
+    if (await chat.onSend(message, image, include, !!floorPlan)) {
+      setScale(undefined);
       write("");
       reply(undefined);
       attach(undefined);
@@ -963,7 +973,23 @@ export function AssistantDrawer(chat: AssistantProps) {
                       unoptimized
                       src={image}
                     />
-                    {chat.onMap && (
+                    {!target && !chat.discussingExperiment && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={!!floorPlan}
+                        onClick={() =>
+                          setScale(
+                            floorPlan
+                              ? undefined
+                              : { reference: "", length: "" },
+                          )
+                        }
+                      >
+                        Use as floor plan
+                      </button>
+                    )}
+                    {chat.onMap && !floorPlan && (
                       <button
                         type="button"
                         disabled={busy || message.length > 6000}
@@ -983,6 +1009,45 @@ export function AssistantDrawer(chat: AssistantProps) {
                       run={() => attach(undefined)}
                     />
                   </div>
+                )}
+                {floorPlan && (
+                  <fieldset
+                    className="fta-reference"
+                    disabled={busy}
+                    aria-label="Floor plan scale"
+                  >
+                    <label>
+                      Reference in sketch
+                      <input
+                        type="text"
+                        placeholder="Mixing hall north wall"
+                        maxLength={120}
+                        value={floorPlan.reference}
+                        onChange={(e) =>
+                          setScale({ ...floorPlan, reference: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Reference length (m)
+                      <input
+                        inputMode="decimal"
+                        placeholder="60"
+                        maxLength={12}
+                        value={floorPlan.length}
+                        onChange={(e) =>
+                          setScale({ ...floorPlan, length: e.target.value })
+                        }
+                      />
+                    </label>
+                    <small role="status">
+                      {!message
+                        ? "Identify one feature on the drawing and give its length in metres."
+                        : include
+                          ? "Check estimated dimensions and positions on the map before accepting."
+                          : "Include plant context to share the map and request editable placements."}
+                    </small>
+                  </fieldset>
                 )}
                 <div className="fta-input">
                   {!chat.preview && (
@@ -1017,7 +1082,9 @@ export function AssistantDrawer(chat: AssistantProps) {
                         ? "Try an example…"
                         : preparing
                           ? "Preparing image…"
-                          : "Ask about the plant…"
+                          : floorPlan
+                            ? "Add layout details (optional)…"
+                            : "Ask about the plant…"
                     }
                     ref={input}
                     value={draft}

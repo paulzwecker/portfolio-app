@@ -4,9 +4,11 @@
 
 ## Prioritäten für Factory Twin
 
-**28. Dezember 2026 · Nächster Test V21.1.** Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
+**28. Dezember 2026 · V21.1 im Review. Nächster Test V21.2.** Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
 **Zwei Wege für jede Aufgabe.** Zuerst muss die Aufgabe ohne KI-Dienst auffindbar, ausführbar und korrigierbar sein. Dann liefert der Assistent aus der Beschreibung oder Wertstromkarte einen prüfbaren Entwurf. Die Fachkraft ergänzt fehlende Daten, ändert einen Vorschlag von Hand und arbeitet bei einem Ausfall direkt weiter. Bei gleichen bestätigten Eingaben müssen beide Wege dieselben Verknüpfungen, Prüfhinweise und fachlichen Ergebnisse liefern. Nach jedem Meilenstein [Stand vergleichen und Reihenfolge begründen](MEILENSTEINE.md).
+
+**Abnahme bei jedem Zwischenschritt.** Den [Bedienweg](NORTHSTAR.md#ein-werk-für-model-plan-und-simulate) an allen betroffenen Komponenten prüfen. Am leeren, bearbeiteten und erneut geöffneten Stand müssen Hauptaktion, Rückmeldung, Korrektur und Speicherstatus verständlich sein. Auf schmalen und breiten Bildschirmen mit und ohne Assistenz prüfen. Hürden beheben und den Test wiederholen. Die Rückmeldung einer Fachkraft getrennt vom automatisierten Durchlauf festhalten.
 
 ### V21 · Karte, Anlagen und Materialien
 
@@ -16,7 +18,7 @@
 | **V21.2 · Stammdaten**              | Zwei Rohstoffe und das erzeugte Harz anlegen. Gebinde, Lagerbedingungen, Einheiten und Materialplätze zuordnen. Kapazität und Freigabe am Mischer pflegen.                                                                                      | Vorhandene Objekte wiedererkennen, widersprüchliche Einheiten und unbelegte Werte vor der Übernahme markieren.                                             |
 | **V21.3 · Rezept und Verwendungen** | Ein Mischrezept mit Ein- und Ausgang anlegen. Dasselbe Material in Lager und Stückliste finden. Gebindegröße einmal ändern, Platzbedarf prüfen, Änderung zurücknehmen und Stand erneut öffnen.                                                  | Aus dem Rezeptblatt eine Stückliste zur Prüfung anbieten. Eine fehlende Zuordnung im normalen Editor korrigieren und alle betroffenen Verwendungen zeigen. |
 
-Die [bestehende Werksaufnahme](ARCHITEKTUR.md#werksaufnahme-und-modellprüfung) und das [Projektarchiv](../../apps/web/src/app/lean-or-leave/site-builder/project-library.tsx) liefern bereits Teile des Einstiegs. Vor dem Ausbau prüfen wir, was sich in der Hauptansicht wiederverwenden lässt. Ein unvollständiges Werk bleibt speicherbar. Der Nutzer sieht, welche Angabe fehlt, und gelangt zum zuständigen Eingabefeld. Die Prüfung unterscheidet fehlende Stammdaten von später notwendigem Personal, Prozess und Plan.
+**Nächste Abnahme.** Das private Werk aus V21.1 erneut öffnen. Zwei Rohstoffe am Lager und am Anlieferplatz sowie das erzeugte Harz am Abholplatz von M1 zuordnen. In [Plant data](../../apps/web/src/app/lean-or-leave/site-builder/intake-panel.tsx) die fehlende Zuordnung vom Hinweis bis zum Feld verfolgen. Eine widersprüchliche Gebindeeinheit korrigieren und die gültige Kapazität des Mischers festlegen. Nach erneutem Öffnen müssen beide Bedienwege dieselben Verweise und offenen Punkte zeigen. Das Werk bleibt bis zum ersten Auftrag ohne Kundennachfrage.
 
 ### V22 · Menschen und Prozesse
 

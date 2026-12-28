@@ -11,6 +11,32 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 3. **Produktreife.** Die Bereiche unten fortführen. Für geänderte Bewertungen Vorwert, neuen Wert und Beleg nennen. Ungeprüfte Bereiche kennzeichnen. Automatisierte Tests, echte Bedienprobe, Abgleich mit Werksdaten und Veröffentlichung getrennt ausweisen.
 4. **Plausibilität.** Was würde im Werk anders ablaufen? Eine Gegenprobe dokumentieren. Unterscheiden, ob Daten fehlen, eine vorhandene Funktion schwer auffindbar ist, das Modell falsch verknüpft ist oder ein Baustein fehlt.
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
+6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
+
+## V21.1 · 28. Dezember 2026
+
+**Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Ein eigenes Werk lässt sich jetzt in Factory Twin leer starten, bearbeiten, speichern und aus „My plants“ erneut öffnen. Die erste Teilaufgabe des Northstars ist damit in der Anwendung nachvollziehbar. Der Aufbau eines produzierenden Harz- und Prepregwerks erfordert als Nächstes Materialstamm, Freigaben und Rezept.
+
+**[Praxistest](../../apps/web/e2e/plant-setup.spec.ts).** Ausgangspunkt waren zwei leere private Werke mit 160 × 100 m und derselben synthetischen, bemaßten Skizze. Wir haben einen Ausschnitt aufgebaut. Weitere Produktionslinien, Schichten und reale Kundendaten waren nicht Teil der Prüfung.
+
+| Bedienweg | Eingabe und Korrektur                                                                                                                                                                                                                          | Nach dem Wiederöffnen                                                                                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ohne KI   | Hallenwand auf der lokalen Bildunterlage mit zwei Punkten und 60 m skalieren. Gebäude, Rohstofflager, Tiefkühllager, M1, Anlieferung und Abholung einzeln setzen. Beide Übergabepunkte M1 zuweisen. Das Tiefkühllager bei X = 86 m platzieren. | Sechs Objekte, beide Zuordnungen, kein Auftrag. Kein Chat-Aufruf. Die Bildunterlage bleibt nur im Browser beim zugehörigen Werk.                                      |
+| Mit KI    | Dasselbe Bild im Chat mit der bekannten Hallenbreite und den Zuordnungen anfordern. Das Modell lieferte sechs Vorschläge. X des Tiefkühllagers vor der Übernahme von 85 auf 86 m ändern.                                                       | Dieselben Positionen, Abmessungen, Kapazitäten und Zuordnungen. Eigene Kennungen und gesonderte Herkunftshinweise. Keine Bilddaten im Werksdokument und kein Auftrag. |
+
+**Prüfumfang.** Browserdurchläufe auf Desktop und Smartphone mit Next.js, FastAPI und isoliertem PostgreSQL. Ein unabhängiges KI-Modell erhielt im lokalen Test die aus dem Editor erstellte Anfrage, Skizze und Antwortstruktur. Die Antwort durchlief die API-Prüfung mit Testanmeldung und wurde im Browser in die reguläre Vorschlagsprüfung eingespeist. In den wiederholbaren Browser-Tests ersetzen feste Antworten den Anbieter. Der produktive KI-Dienst, unbemaßte Handskizzen, die Bedienung durch eine externe Fachkraft und echte Werksdaten sind offen. Keine Veröffentlichung.
+
+**Bedienprobe und Gegenprobe.** Beim schnellen Verlassen während des Speicherns konnte die letzte Zuordnung fehlen. „My plants“ wartet jetzt auf die Bestätigung. Bei einem Revisionskonflikt bleibt das Werk zur Wiederherstellung offen. Eine kompaktere Ansicht hält die Skizze auf kurzen Displays beim Korrigieren sichtbar. Der manuelle Weg bleibt ohne Chat erreichbar. Ein importiertes Modell mit freigegebenen Routen startet ohne Nachfrage. Ein einzelner manueller Auftrag bleibt über 52 Wochen ein Auftrag. Die öffentliche Kopie und das zuerst angelegte Werk bleiben getrennt.
+
+**Veränderung gegenüber V20.11.** Die Werte bleiben subjektive Orientierung. Alle übrigen Bereiche behalten ihre [Ausgangswerte](#v2011--28-dezember-2026) und wurden hier nicht neu bewertet.
+
+| Bereich                          | Bisher | Jetzt | Beleg und offene Grenze                                                                                                |
+| -------------------------------- | -----: | ----: | ---------------------------------------------------------------------------------------------------------------------- |
+| Werksstruktur und Stammdaten     |   85 % |  88 % | Eigene, dauerhaft getrennte Werke ab leerer Karte. Eine vollständige Materialkette fehlt im Test.                      |
+| KI-gestützte Modellierung        |   55 % |  60 % | Ein Modell übersetzt eine bemaßte Skizze in sechs korrigierbare Objekte. Freie Skizzen eines Kunden stehen aus.        |
+| Visualisierung und Bedienbarkeit |   45 % |  50 % | Einstieg, Speicherrückmeldung und Korrektur in beiden Bildschirmgrößen geprüft. Nutzerprobe ohne Einweisung steht aus. |
+
+**Entscheidung.** V21.2 bleibt vorn. Wir prüfen, ob eine Fachkraft am selben Mischer zwei Rohstoffe und das erzeugte Harz bis zu den Materialplätzen verfolgen und falsche Einheiten korrigieren kann. Eine unklare Zuordnung fällt dadurch bereits vor einem Simulationslauf auf.
 
 ## V20.11 · 28. Dezember 2026
 

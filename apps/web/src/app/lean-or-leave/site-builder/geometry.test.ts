@@ -11,11 +11,20 @@ import {
   replaceAsset,
   fit,
   gridStep,
+  calibratedWidth,
 } from "./geometry";
 import { withoutAsset } from "./model";
 import { parseProject } from "./storage";
 
 describe("Plant map", () => {
+  it("uses a measured line to scale the full image in metres", () => {
+    const start = { x: 0.1, y: 0.3 };
+    expect(calibratedWidth(start, { x: 0.4, y: 0.7 }, 25)).toBe(50);
+    expect(calibratedWidth(start, { x: 0.1, y: 1.8 }, 150)).toBe(100);
+    expect(calibratedWidth(start, start, 20)).toBeUndefined();
+    expect(calibratedWidth(start, { x: 0.5, y: 0.3 }, 0)).toBeUndefined();
+    expect(calibratedWidth(start, { x: 0.5, y: 0.3 }, NaN)).toBeUndefined();
+  });
   it("centres the camera and keeps the selected location fixed throughout a zoom", () => {
     const size = { width: 800, height: 500 },
       view = { width: 390, height: 600 };

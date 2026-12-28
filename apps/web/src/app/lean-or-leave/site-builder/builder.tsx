@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { AssistantWorkspace } from "./assistant-workspace";
 import type { ModelTarget } from "./assistant-model";
 import { useThemeSync } from "@/components/app/theme-selector";
@@ -63,7 +64,12 @@ import { Palette } from "./palette";
 import { Team } from "./team";
 import { MaterialsEditor } from "./materials-editor";
 import { MachinesEditor } from "./machines-editor";
-import { planningRoutes, standardWeek, weekPlan } from "./week-defaults";
+import {
+  exampleScenario,
+  planningRoutes,
+  standardWeek,
+  weekPlan,
+} from "./week-defaults";
 import { refreshRouteDefaults } from "./process-board";
 import { planningEvents } from "./werk-process";
 import { WeekDashboard, type PlanLink } from "./week-dashboard";
@@ -71,6 +77,7 @@ import type { ActivePlan } from "./planning-session";
 import type { ProcessTrial } from "./process-analysis";
 import type { WorkflowFocus } from "./process-studio";
 import { Process } from "./process";
+import { PlantHome, plantsPath, previewPath } from "./plant-home";
 import { ProjectLibrary } from "./project-library";
 import { useCloud, readCloud, describe } from "./project-api";
 import {
@@ -83,6 +90,7 @@ import { Intake } from "./intake-panel";
 import { intakeSummary } from "./intake-summary";
 import { withExampleSources, pruneEvidence } from "./intake-provenance";
 type ModelChange = {
+  study?: Scenario;
   backlog?: ProjectDocument["backlog"];
   assistant?: boolean;
   site: Site;
@@ -90,6 +98,7 @@ type ModelChange = {
   epoch: number;
 };
 type Snapshot = {
+  study?: Scenario;
   backlog?: ProjectDocument["backlog"];
   past: ModelChange[];
   site: Site;
@@ -138,18 +147,19 @@ function subscribeSheet(refresh: () => void) {
 }
 const subscribe = () => () => {};
 const sample = () => withExampleSources(campusSite());
-function initial() {
+function initial(): ProjectDocument & { error: boolean } {
   try {
-    return {
-      ...(readLocalDraft() ?? { site: sample() }),
-      error: false,
-    };
+    const saved = readLocalDraft();
+    if (saved) return { ...saved, error: false };
+    const site = sample();
+    return { site, study: exampleScenario(site), error: false };
   } catch {
     return { site: sample(), error: true };
   }
 }
 
-export function Builder() {
+type WorkspaceProps = { privateHome?: boolean; publishing?: boolean };
+export function Builder(props: WorkspaceProps) {
   useThemeSync();
   const ready = useSyncExternalStore(
     subscribe,
@@ -157,7 +167,7 @@ export function Builder() {
     () => false,
   );
   if (!ready) return <div className="sb-loading">Loading projects…</div>;
-  return <Workspace />;
+  return <Workspace {...props} />;
 }
 
 type TwinSession = { initial: Twin; draft: ProjectDocument; key: number };
@@ -230,9 +240,32 @@ export function FactoryTwin({
     />
   );
 }
-function Workspace() {
+// This disconnected workspace never mounts the archive, its storage or the
+// owner chat. A plant file is the only way in or out of this tab.
+export function PlantPreview() {
+  useThemeSync();
+  const [doc, start] = useState<ProjectDocument>();
+  const [key, reset] = useState(0);
+  if (!doc) return <PlantHome preview={start} />;
+  return (
+    <Editor
+      key={key}
+      visitor
+      assistantPreview
+      previewPlant
+      owner={false}
+      twin={{ initial: { document: doc }, draft: doc, key }}
+      onReset={() => reset((k) => k + 1)}
+      onRestore={() => {}}
+    />
+  );
+}
+
+function Workspace({ privateHome, publishing }: WorkspaceProps) {
+  const router = useRouter();
+  const projectParam = privateHome ? "project" : "projekt";
   const [id] = useState(() =>
-    new URL(location.href).searchParams.get("projekt"),
+    new URL(location.href).searchParams.get(projectParam),
   );
   const [loaded, set] = useState<
     { project?: Project; key: number } | undefined
@@ -255,8 +288,12 @@ function Workspace() {
   }, [id, attempt]);
   function activate(project?: Project) {
     const url = new URL(location.href);
-    if (project) url.searchParams.set("projekt", project.id);
-    else url.searchParams.delete("projekt");
+    if (privateHome && !project) {
+      router.push("/lean-or-leave/site-builder");
+      return;
+    }
+    if (project) url.searchParams.set(projectParam, project.id);
+    else url.searchParams.delete(projectParam);
     window.history.replaceState(null, "", url);
     set((prev) => ({ project, key: (prev?.key ?? 0) + 1 }));
   }
@@ -274,20 +311,33 @@ function Workspace() {
             >
               Try again
             </button>
-            <button onClick={() => activate()}>Open local draft</button>
+            {privateHome ? (
+              <a href={plantsPath}>My plants</a>
+            ) : (
+              <button onClick={() => activate()}>Open local draft</button>
+            )}
           </>
         ) : (
           "Loading plant…"
         )}
       </div>
     );
+  if (privateHome && !loaded.project)
+    return <PlantHome publishing={publishing} onCreated={activate} />;
   return (
-    <Editor key={loaded.key} project={loaded.project} activate={activate} />
+    <Editor
+      key={loaded.key}
+      project={loaded.project}
+      activate={activate}
+      privateHome={privateHome}
+    />
   );
 }
 type EditorProps =
   | {
       visitor: true;
+      previewPlant?: boolean;
+      privateHome?: never;
       assistantPreview?: boolean;
       twin: TwinSession;
       owner: boolean;
@@ -298,6 +348,8 @@ type EditorProps =
     }
   | {
       visitor?: false;
+      privateHome?: boolean;
+      previewPlant?: never;
       assistantPreview?: never;
       twin?: never;
       owner?: never;
@@ -308,6 +360,8 @@ type EditorProps =
     };
 
 function Editor({
+  privateHome,
+  previewPlant,
   assistantPreview,
   visitor,
   twin,
@@ -319,24 +373,52 @@ function Editor({
 }: EditorProps) {
   const [first] = useState(() => {
     const draft = twin?.draft ?? project?.document;
-    return draft
-      ? { site: draft.site, backlog: draft.backlog, error: false }
-      : initial();
+    return draft ? { ...draft, error: false } : initial();
   });
-  const [study, saveStudy] = useState<Scenario | undefined>(
-    () => twin?.draft.study ?? project?.document.study,
-  );
+
   const [library, open] = useState<{ selected?: ProjectDocument }>();
-  const [{ past, site, future, epoch, backlog }, set] = useState<Snapshot>(
-    () => ({
+  const [{ past, site, future, epoch, backlog, study }, set] =
+    useState<Snapshot>(() => ({
       past: [],
       site: planningEvents(first.site),
       backlog: first.backlog,
+      study: first.study,
       epoch: 0,
       future: [],
-    }),
+    }));
+  const saveStudy = useCallback(
+    (value?: Scenario | ((old?: Scenario) => Scenario)) => {
+      set((s) => ({
+        ...s,
+        study: typeof value === "function" ? value(s.study) : value,
+      }));
+    },
+    [],
   );
   const cloud = useCloud(project, site, study, backlog);
+  const [leaving, returnHome] = useState(false);
+  // If the last field was just committed, let the queued revision finish
+  // before unloading. A failed write must leave the recovery options open.
+  const waitForSave = privateHome
+    ? (e: React.MouseEvent<HTMLAnchorElement>) => {
+        if (
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          e.altKey ||
+          !(cloud.busy || cloud.dirty)
+        )
+          return;
+        e.preventDefault();
+        if (cloud.error) open({});
+        else returnHome(true);
+      }
+    : undefined;
+  useEffect(() => {
+    if (!leaving || cloud.dirty || cloud.busy || cloud.error) return;
+    window.location.assign(plantsPath);
+  }, [leaving, cloud.dirty, cloud.busy, cloud.error]);
+  if (leaving && cloud.error) returnHome(false);
   const progress = useMemo(() => intakeSummary(site).percent, [site]);
   const [trial, setTrial] = useState<ProcessTrial>();
   const [workflow, focusFlow] = useState<WorkflowFocus | undefined>(() =>
@@ -416,7 +498,10 @@ function Editor({
   if (tab < 5 && modelTab !== tab) rememberModel(tab);
 
   const [selected, select] = useState<string | undefined>(() =>
-    !visitor && !sheet() && site.assets.some((a) => a.id === "M3")
+    !visitor &&
+    !privateHome &&
+    !sheet() &&
+    site.assets.some((a) => a.id === "M3")
       ? "M3"
       : undefined,
   );
@@ -488,7 +573,9 @@ function Editor({
   });
   const [mapSource, reviewMap] = useState<{ notes: string; image: string }>();
   const [showSite, setShowSite] = useState(false);
-  const [palette, toggle] = useState(() => !visitor && !narrow());
+  const [palette, toggle] = useState(
+    () => !visitor && !privateHome && !narrow(),
+  );
   const [tool, arm] = useState<Kind>();
   const [focus, locate] = useState<{ asset?: Asset; key: number }>({ key: 0 });
   const [stepAsset, jump] = useState<string>();
@@ -625,7 +712,12 @@ function Editor({
     go(0);
     locate((prev) => ({ key: prev.key + 1, asset: a }));
   }
-  function edit(next: Site, replace = false, assistant = false) {
+  function edit(
+    next: Site,
+    replace = false,
+    assistant = false,
+    nextStudy?: Scenario,
+  ) {
     if (next === site) return;
     next = replace ? planningEvents(next) : refreshRouteDefaults(site, next);
     set((s) => ({
@@ -637,9 +729,11 @@ function Editor({
           epoch: s.epoch,
           assistant,
           backlog: replace ? s.backlog : undefined,
+          study: replace ? s.study : undefined,
         },
       ],
       epoch: replace ? s.epoch + 1 : s.epoch,
+      study: replace ? nextStudy : s.study,
       backlog: replace ? undefined : s.backlog,
       site: project || twin ? codedSite(next) : pruneEvidence(next),
       future: [],
@@ -650,6 +744,8 @@ function Editor({
       s.past.length
         ? {
             site: s.past.at(-1)!.site,
+            study:
+              s.past.at(-1)!.epoch === s.epoch ? s.study : s.past.at(-1)!.study,
             backlog:
               s.past.at(-1)!.epoch === s.epoch
                 ? s.backlog
@@ -662,6 +758,7 @@ function Editor({
                 site: s.site,
                 epoch: s.epoch,
                 backlog: s.backlog,
+                study: s.study,
               },
               ...s.future,
             ],
@@ -674,6 +771,7 @@ function Editor({
       s.future.length
         ? {
             site: s.future[0].site,
+            study: s.future[0].epoch === s.epoch ? s.study : s.future[0].study,
             backlog:
               s.future[0].epoch === s.epoch ? s.backlog : s.future[0].backlog,
             epoch: s.future[0].epoch,
@@ -684,6 +782,7 @@ function Editor({
                 site: s.site,
                 epoch: s.epoch,
                 backlog: s.backlog,
+                study: s.study,
               },
             ],
             future: s.future.slice(1),
@@ -691,14 +790,14 @@ function Editor({
         : s,
     );
   }
-  function replace(next: Site, title: string) {
+  function replace(next: Site, title: string, example = false) {
     menu(false);
     ask({
       title,
       description:
         "This replaces your local draft. You can undo it or export a permanent copy first.",
       apply: () => {
-        edit(next, true);
+        edit(next, true, false, example ? exampleScenario(next) : undefined);
         requestPlan(undefined);
         setActivePlan(undefined);
         resetProcess((k) => k + 1);
@@ -706,7 +805,7 @@ function Editor({
         show(0);
         pick();
         locate((v) => ({ key: v.key + 1 }));
-        setShowSite(next.assets.length === 0);
+        if (!next.assets.length) toggle(false);
       },
     });
   }
@@ -921,12 +1020,23 @@ function Editor({
       <header className="sb-header">
         <div className="sb-identity">
           <a
+            onClick={waitForSave}
             href={
-              visitor
-                ? "/lean-lab/factory-twin"
-                : "/lean-lab/factory-twin/plant"
+              privateHome
+                ? plantsPath
+                : previewPlant
+                  ? previewPath
+                  : visitor
+                    ? "/lean-lab/factory-twin"
+                    : "/lean-lab/factory-twin/plant"
             }
-            aria-label={visitor ? "Back to Factory Twin" : "Back to the plant"}
+            aria-label={
+              privateHome || previewPlant
+                ? "Back to my plants"
+                : visitor
+                  ? "Back to Factory Twin"
+                  : "Back to the plant"
+            }
           >
             <ArrowLeft size={17} />
           </a>
@@ -935,8 +1045,12 @@ function Editor({
           </div>
           <div className="sb-name">
             <small>Factory Twin</small>
-            <h1 title={visitor ? site.name : undefined}>
-              {visitor ? site.name : "Project archive"}
+            <h1 title={visitor || privateHome ? site.name : undefined}>
+              {privateHome
+                ? cloud.info?.name
+                : visitor
+                  ? site.name
+                  : "Project archive"}
             </h1>
           </div>
           {visitor && !owner && (
@@ -982,7 +1096,7 @@ function Editor({
           ))}
         </nav>
         <div className="sb-actions">
-          {!visitor && (
+          {!visitor && !privateHome && (
             <span
               className="sb-save"
               title={
@@ -1071,7 +1185,31 @@ function Editor({
           )}
         </div>
       </header>
-      {visitor ? (
+      {privateHome || previewPlant ? (
+        <div className="ph-editor-bar">
+          <a
+            onClick={waitForSave}
+            href={privateHome ? plantsPath : previewPath}
+          >
+            <FolderOpen size={16} /> My plants
+          </a>
+          <span role="status">{privateHome ? cloud.status : "Tab only"}</span>
+          {leaving && (
+            <button onClick={() => returnHome(false)}>Stay here</button>
+          )}
+          {privateHome ? (
+            <button aria-pressed={tab === 7} onClick={() => show(7)}>
+              <ClipboardCheck size={16} />
+              Plant data
+            </button>
+          ) : (
+            <button onClick={download}>
+              <Download size={16} />
+              Export plant
+            </button>
+          )}
+        </div>
+      ) : visitor ? (
         owner ? (
           <TwinControls
             initial={twin.initial}
@@ -1175,7 +1313,9 @@ function Editor({
                   <FilePlus2 size={16} />
                   New plant
                 </button>
-                <button onClick={() => replace(sample(), "Restore example?")}>
+                <button
+                  onClick={() => replace(sample(), "Restore example?", true)}
+                >
                   <RotateCcw size={16} />
                   Reset plant
                 </button>
@@ -1315,6 +1455,16 @@ function Editor({
                 <Canvas
                   key={(project?.work_id ?? "local") + ":" + focus.key}
                   planKey={visitor ? null : (project?.work_id ?? "local")}
+                  showSite={showSite}
+                  onTool={
+                    !visitor || previewPlant
+                      ? (kind) => {
+                          pick();
+                          arm(kind);
+                          toggle(false);
+                        }
+                      : undefined
+                  }
                   focus={focus.asset}
                   onWeek={visitor ? () => show(5) : undefined}
                   site={site}

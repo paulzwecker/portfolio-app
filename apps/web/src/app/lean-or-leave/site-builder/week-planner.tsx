@@ -27,6 +27,7 @@ import {
 } from "./commitment";
 import { qty } from "./packaging";
 import { pruneBookings } from "./week-bookings";
+import { weekPlan } from "./week-defaults";
 import {
   MAX_BATCHES,
   WEEK,
@@ -462,7 +463,7 @@ export function WeekPlanner({
         ? plan.orders[0].id
         : undefined),
   );
-  const [adding, addDelivery] = useState(!plan.orders.length);
+  const [adding, addDelivery] = useState(!!initialModel && !plan.orders.length);
   const expanded = useRef<HTMLLIElement>(null);
   useEffect(() => {
     expanded.current?.scrollIntoView({ block: "nearest" });
@@ -558,6 +559,19 @@ export function WeekPlanner({
               Add order
             </button>
           )}
+          {!!routes.length &&
+            !orders.length &&
+            !adding &&
+            !plan.commitments?.length && (
+              <button
+                type="button"
+                className="wplan-add wplan-example"
+                disabled={!canAdd}
+                onClick={() => save(weekPlan(routes).orders)}
+              >
+                Add example orders for week 1
+              </button>
+            )}
           {!!site.workflows?.length && !adding && (
             <button
               type="button"
@@ -763,7 +777,7 @@ export function WeekPlanner({
                     save(orders.map((o) => (o.id === order.id ? next : o)));
                   }}
                   remove={
-                    orders.length > 1
+                    orders.length > 1 || plan.commitments?.length === 0
                       ? () => {
                           save(orders.filter((o) => o.id !== order.id));
                           open(undefined);

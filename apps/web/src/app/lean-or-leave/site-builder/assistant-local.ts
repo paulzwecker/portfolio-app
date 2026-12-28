@@ -1,3 +1,4 @@
+import { sketchExample } from "./assistant-sketch-example";
 import {
   assistantReply,
   assistantRequest,
@@ -70,6 +71,7 @@ function machine(targets: ChatTarget[], name: string) {
 export function previewReply(input: unknown) {
   const {
     message,
+    history,
     targets,
     focus,
     image,
@@ -77,6 +79,14 @@ export function previewReply(input: unknown) {
   } = assistantRequest(input);
   if (image) throw Error("Image analysis requires the connected assistant.");
   const text = message.trim().replace(/[.!]$/, "").trim();
+  if (
+    !focus &&
+    !previous &&
+    !targets.some((t) => /^(equipment|location):/.test(t.id) || t.pending)
+  ) {
+    const answer = sketchExample(text, history.at(-1)?.text);
+    if (answer) return assistantReply(answer, targets);
+  }
   if (
     !focus &&
     (previous ||

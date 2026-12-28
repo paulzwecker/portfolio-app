@@ -12,6 +12,8 @@
 
 **Vollständig ohne KI bedienbar.** Eine Fachkraft kann ihr Werk ohne Chat und ohne verfügbaren KI-Dienst einrichten, prüfen, ändern und wieder öffnen. Sie kann planen, simulieren und eine Abweichung bis zum Los erklären. Der Assistent kann aus ihren Beschreibungen, Bildern und Unterlagen Vorschläge für dieselben Formulare und Abläufe erzeugen. Er fragt bei fehlenden Angaben nach. Die Fachkraft prüft, korrigiert oder verwirft Vorschläge und kann jederzeit von Hand weiterarbeiten.
 
+**Bedienbarkeit als Abnahmekriterium für jeden Zwischenschritt.** Eine Fachkraft erkennt am aktuellen Objekt, was sie als Nächstes tun kann, welche Angabe fehlt und was sich durch eine Aktion ändert. Eine klare Hauptaktion, lesbare Einheiten und erreichbare Korrekturen gehören zur Funktion. Seltene Optionen dürfen den ersten Arbeitsschritt nicht verdecken. Wir prüfen die betroffenen Ansichten und wiederverwendeten Bedienelemente auf Desktop und Smartphone mit eingeklapptem und geöffnetem Assistenten. Ein nicht erreichbarer Arbeitsschritt, verdeckte Änderungen oder ein unklarer Speicherstand verhindern die Abnahme.
+
 **Ein gemeinsamer Modellstand.** Beide Wege verwenden dieselben Prüfungen, Berechnungen und Speicherfunktionen. Jede Regel hat einen verantwortlichen Pflegeort. Die aktuelle Planung und neue Versuche lesen die bestätigten Änderungen. Fixierte Pläne und archivierte Vergleiche behalten ihren gekennzeichneten Stand. Die [Roadmap](ROADMAP.md#prioritäten-für-factory-twin) beschreibt die Reihenfolge.
 
 ### Model · Eine Quelle je Regel

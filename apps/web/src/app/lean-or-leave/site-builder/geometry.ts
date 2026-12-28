@@ -21,6 +21,13 @@ export const world = (p: Point, c: Camera, v: Size) => ({
   x: (p.x - v.width / 2) / c.scale + c.x,
   y: (p.y - v.height / 2) / c.scale + c.y,
 });
+
+// Both axes of the floor-plan preview use the image width as one unit.
+export function calibratedWidth(start: Point, end: Point, metres: number) {
+  const span = Math.hypot(end.x - start.x, end.y - start.y);
+  const width = round(metres / span);
+  if (Number.isFinite(width) && width >= 0.1 && width <= 100000) return width;
+}
 export function zoomAt(c: Camera, view: Size, point: Point, factor: number) {
   const before = world(point, c, view);
   const next = { ...c, scale: clamp(c.scale * factor, 0.015, 60) };

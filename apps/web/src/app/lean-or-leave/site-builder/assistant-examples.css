@@ -86,3 +86,13 @@
     min-height: 44px;
   }
 }
+.fta .fta-examples .fta-try .fta-sketch {
+  grid-column: 1 / -1;
+  align-items: center;
+  white-space: normal;
+  text-align: start;
+}
+.fta-try .fta-sketch svg {
+  width: min(26%, 100px);
+  height: auto;
+}

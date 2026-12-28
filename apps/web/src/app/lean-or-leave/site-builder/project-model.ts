@@ -101,7 +101,7 @@ export function routesAvailable(
 ) {
   const routes = new Set(choices.map((r) => r.id));
   return (
-    validPlan(study.plan, routes) &&
+    validPlan(study.plan, routes, "draft") &&
     (!study.options.fasterAsset ||
       site.assets.some((a) => a.id === study.options.fasterAsset))
   );
@@ -110,6 +110,7 @@ export function compatible(site: Site, study: Scenario) {
   const choices = planningRoutes(site).routes;
   return (
     routesAvailable(site, study, choices) &&
+    study.plan.orders.length > 0 &&
     !processIssues(site, study.plan).length &&
     !planningIssue(site, study.plan, study.options, choices)
   );
@@ -122,7 +123,11 @@ export function normalizeDocument(data: unknown): ProjectDocument {
   const doc: ProjectDocument = backlog ? { site, backlog } : { site };
   const v = data.study;
   if (v == null) return doc;
-  if (!isRecord(v) || !validPlan(v.plan) || !validOptions(v.options))
+  if (
+    !isRecord(v) ||
+    !validPlan(v.plan, undefined, "draft") ||
+    !validOptions(v.options)
+  )
     throw new Error("Check the weekly plan.");
   const study: Scenario = { plan: v.plan, options: v.options };
   const { period, pinned } = v;

@@ -248,7 +248,11 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
   return !!routeId.trim() && (!available || available.has(routeId));
 }
 
-export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
+export function validPlan(
+  p: unknown,
+  available?: Set<string>,
+  mode: "study" | "draft" = "study",
+): p is WeekPlan {
   if (
     !shape(
       p,
@@ -270,7 +274,10 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
             integer(n, 1, 8),
         ))) ||
     !Array.isArray(p.orders) ||
-    !p.orders.length ||
+    // Only an editable project can keep an explicitly empty order book,
+    // e.g. after undoing the first order. Studies and pins require orders.
+    (!p.orders.length &&
+      (mode !== "draft" || p.frozen || !Array.isArray(p.commitments))) ||
     p.orders.length > MAX_BATCHES
   )
     return false;

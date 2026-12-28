@@ -2,6 +2,7 @@ import {
   useState,
   useRef,
   useEffect,
+  useMemo,
   useLayoutEffect,
   type PointerEvent,
 } from "react";
@@ -67,6 +68,8 @@ type Props = {
   onPick: (id?: string) => void;
   onChange: (s: Site) => void;
   onPlace: (kind: Kind, p: Point, grid: number) => void;
+  onTool?: (kind: Kind) => void;
+  showSite?: boolean;
   onAbort: () => void;
   onSite: () => void;
 };
@@ -154,6 +157,8 @@ export function Canvas({
   onPick,
   onChange,
   onPlace,
+  onTool,
+  showSite: inspectingSite,
   onAbort,
   onSite,
   palette,
@@ -161,11 +166,20 @@ export function Canvas({
 }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<Size>({ width: 0, height: 0 });
-  const [current, move] = useState<Camera | "site">();
-  const c =
-    current === "site"
-      ? fitPlant(site, view)
-      : (current ?? frame(view, site, focus, !!asset));
+  const [current, move] = useState<Camera | "site" | { placement: Camera }>();
+  const c = useMemo(() => {
+    if (!current) return frame(view, site, focus, !!asset);
+    if (current === "site") return fitPlant(site, view);
+    if ("scale" in current) return current;
+    // The mobile inspector covers the lower half of the map. Only offset
+    // the view while it is open so successive placements don't drift.
+    const { placement } = current;
+    if (!asset || window.innerWidth > 720) return placement;
+    return {
+      ...placement,
+      y: placement.y + (view.height * 0.265) / placement.scale,
+    };
+  }, [current, view, site, focus, asset]);
   const { scale } = c;
   const [ports, showPorts] = useState(true);
   const [snap, setSnap] = useState(true);
@@ -227,7 +241,7 @@ export function Canvas({
       const p = local(e);
       move((old) =>
         zoomAt(
-          typeof old === "object" ? old : c,
+          typeof old === "object" && "scale" in old ? old : c,
           view,
           p,
           Math.exp(-clamp(e.deltaY, -150, 150) * 0.002),
@@ -416,6 +430,21 @@ export function Canvas({
     move("site");
     onPick();
   }
+  function showPlan() {
+    resetTool();
+    setPanel("plan");
+  }
+  function placeAtCentre(kind: Kind) {
+    // A user who has panned off the plant can always return to its centre.
+    const placement =
+      c.x < 0 || c.x > site.width || c.y < 0 || c.y > site.height
+        ? fitPlant(site, view)
+        : c;
+    if (window.innerWidth <= 720) move({ placement });
+    else if (placement !== c) move("site");
+    onPlace(kind, { x: placement.x, y: placement.y }, grid);
+    resetTool();
+  }
   function resetTool() {
     onAbort();
     mark([]);
@@ -510,12 +539,10 @@ export function Canvas({
             aria-label="Local floor plan"
             aria-pressed={!!plan}
             disabled={localPlan.loading}
-            onClick={() => {
-              resetTool();
-              setPanel("plan");
-            }}
+            onClick={showPlan}
           >
             <ImagePlus size={17} />
+            <span>Floor plan</span>
           </button>
         )}
         <button
@@ -726,17 +753,6 @@ export function Canvas({
                       />
                     );
                   })}
-              {!all.length && !plan && !placement.items.length && (
-                <text
-                  x="50%"
-                  y="50%"
-                  fill="var(--muted)"
-                  textAnchor="middle"
-                  fontSize="13"
-                >
-                  Select an object and place it
-                </text>
-              )}
               {measuring && !tool && (
                 <g pointerEvents="none">
                   {pts.length === 2 && (
@@ -772,6 +788,39 @@ export function Canvas({
             </>
           )}
         </svg>
+        {!all.length &&
+          !placement.items.length &&
+          !plan &&
+          !palette &&
+          !inspectingSite &&
+          !tool &&
+          !hand &&
+          !measuring &&
+          !over &&
+          onTool &&
+          view.height >= 320 && (
+            <section className="sb-map-start" aria-label="Start your map">
+              <Warehouse size={24} aria-hidden />
+              <h2>Start your plant map</h2>
+              <p>
+                Set the site size or place your first building. You can adjust
+                it later.
+              </p>
+              <button onClick={() => onTool("hall")}>
+                <Plus size={16} aria-hidden /> Place a building
+              </button>
+              <div>
+                <button onClick={onSite}>
+                  <SlidersHorizontal size={15} aria-hidden /> Set dimensions
+                </button>
+                {planKey !== null && (
+                  <button disabled={localPlan.loading} onClick={showPlan}>
+                    <ImagePlus size={15} aria-hidden /> Use a floor plan
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
         <div className="sb-view">
           <button onClick={showSite} title="Fit entire plant">
             <MapPinned size={15} />
@@ -814,6 +863,7 @@ export function Canvas({
           )}
           {focusHall && halls.length <= 3 && (
             <button
+              aria-label={"Fit building · " + focusHall.name}
               onClick={() => {
                 move(fit(focusHall, view));
                 if (window.innerWidth <= 720) onPick();
@@ -826,6 +876,7 @@ export function Canvas({
           )}
         </div>
         {onWeek &&
+          site.products.length > 0 &&
           !asset &&
           !tool &&
           !measuring &&
@@ -840,7 +891,7 @@ export function Canvas({
             </div>
           )}
         {(tool || measuring || ghost || hand) && (
-          <div className="sb-guide" role="status">
+          <div className="sb-guide" role="status" data-placing={!!tool}>
             {ghost
               ? ghost.name +
                 " · " +
@@ -852,7 +903,7 @@ export function Canvas({
                 " / Y " +
                 metric(ghost.y)
               : tool
-                ? names[tool] + " · Place"
+                ? names[tool] + " · Tap the map"
                 : measuring
                   ? points.length === 2
                     ? "Distance " + metric(distance(points[0], points[1]))
@@ -860,6 +911,11 @@ export function Canvas({
                       ? "Select endpoint"
                       : "Select starting point"
                   : "Pan map"}
+            {!ghost && tool && (
+              <button className="sb-centre" onClick={() => placeAtCentre(tool)}>
+                Place at centre
+              </button>
+            )}
             {!ghost && (
               <button aria-label="Exit tool" onClick={resetTool}>
                 <X size={16} />

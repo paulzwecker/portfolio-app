@@ -1,3 +1,4 @@
+import { layoutTargets, sketchChanges } from "./assistant-floor-plan";
 import {
   diagnosticQuestion,
   analysisReply,
@@ -245,6 +246,7 @@ export function AssistantWorkspace({
     text: string,
     image: string | undefined,
     include: boolean,
+    floorPlan = false,
   ) {
     if (request.current || (!text.trim() && !image)) return false;
     if (
@@ -255,6 +257,12 @@ export function AssistantWorkspace({
       diagnosticQuestion(text)
     )
       return explain(text);
+    if (floorPlan && (!image || !include || discussing || review)) {
+      warn(
+        "Include plant context and finish any discussion before mapping the sketch.",
+      );
+      return false;
+    }
     const invalid = changes.find((c) => c.inputError);
     if (include && invalid) {
       warn("Check " + invalid.label + " before sharing the pending values.");
@@ -292,7 +300,7 @@ export function AssistantWorkspace({
         image,
         history: historyFor(messages, include),
         context: include ? context : section,
-        targets: include ? targets : [],
+        targets: floorPlan ? layoutTargets(targets) : include ? targets : [],
         focus: discussing,
         simulation: include ? review : undefined,
       };
@@ -300,7 +308,16 @@ export function AssistantWorkspace({
         ? (await import("./assistant-local")).previewReply(turn)
         : await chat(turn, controller.signal);
       if (controller.signal.aborted) return false;
-      const next = reviseProposals(site, catalogue, pending, answer.changes);
+      if (floorPlan && (answer.backlog?.length || answer.simulation))
+        throw Error(
+          "Request a layout separately from backlog items and experiments.",
+        );
+      const next = reviseProposals(
+        site,
+        catalogue,
+        pending,
+        image ? sketchChanges(answer.changes, floorPlan) : answer.changes,
+      );
       const incoming = next.filter((p) =>
         answer.changes.some((c) => c.id === p.change.id),
       );
@@ -346,7 +363,12 @@ export function AssistantWorkspace({
       );
       ask(answer.questions);
       if (incoming.length) {
-        const id = incoming[0].change.id;
+        // A sketch belongs on the map even if the first edit describes a machine.
+        const mapFocus = floorPlan
+          ? (incoming.find((p) => p.previewAsset?.kind === "hall") ??
+            incoming.find((p) => p.source.field === "location"))
+          : undefined;
+        const id = (mapFocus ?? incoming[0]).change.id;
         select(id);
         const latest = view.current;
         if (
@@ -506,6 +528,7 @@ export function AssistantWorkspace({
       </ProposalEditorContext.Provider>
       <AssistantDrawer
         board={reviewBoard.board}
+        emptyMap={!site.assets.length}
         experiment={experiment}
         onExperiment={onExperiment}
         discussingExperiment={review}

@@ -39,6 +39,7 @@ export type ReviewChange = {
 export type AssistantProps = {
   board: BacklogBoard;
   preview?: boolean;
+  emptyMap: boolean;
   context: string;
   onMap?: (notes: string, image: string) => void;
   reveal?: { id: string };
@@ -65,6 +66,7 @@ export type AssistantProps = {
     text: string,
     image: string | undefined,
     includeContext: boolean,
+    floorPlan?: boolean,
   ) => Promise<boolean>;
   onCancel: () => void;
   onClear: () => void;

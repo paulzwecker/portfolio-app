@@ -24,7 +24,10 @@ export function MapPanel({
       ref={panel}
       className="sb-map-panel"
       aria-label={title}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
     >
       <header>
         <h2>{title}</h2>

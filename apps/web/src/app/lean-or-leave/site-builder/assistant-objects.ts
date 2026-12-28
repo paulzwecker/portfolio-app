@@ -109,7 +109,15 @@ export function objectTargets(site: Site): ModelTarget[] {
         label: "New " + field + " · " + slot,
         current: "Not added",
         unit: "",
-        impact: addHint[field],
+        impact:
+          field === "location" && slot === 1
+            ? addHint[field] +
+              " Map bounds " +
+              site.width +
+              " × " +
+              site.height +
+              " m."
+            : addHint[field],
         fingerprint: id,
       });
     }

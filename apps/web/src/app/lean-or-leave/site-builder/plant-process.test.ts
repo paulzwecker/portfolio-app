@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plantSchedule, plantScope, currentScenario } from "./plant-process";
 import { refreshRouteDefaults } from "./process-board";
 import { isProcessGraph, validateProcess } from "./process-v7";
+import { exampleScenario } from "./week-defaults";
 import { weekRoutes } from "./week-routes";
 import { werkSite } from "./werk-v7";
 import { planningEvents } from "./werk-process";
@@ -17,7 +18,7 @@ describe("The plant view uses the editable plan", () => {
       recovery: "review",
       reviewMinutes: 5,
     };
-    const scenario = currentScenario(site);
+    const scenario = currentScenario(site, exampleScenario(site));
     const plan = structuredClone(scenario.plan);
     const data = plantSchedule(site, scenario);
     const first = data.orders.find((o) => o.id === "A01")!;
@@ -63,7 +64,7 @@ describe("The plant view uses the editable plan", () => {
   });
   it("allocates across products once and filters without freeing reservations", () => {
     const site = werkSite();
-    const scenario = currentScenario(site);
+    const scenario = currentScenario(site, exampleScenario(site));
     const before = structuredClone(site);
     const data = plantSchedule(site, scenario);
     const all = plantScope(data);
@@ -110,7 +111,9 @@ describe("The plant view uses the editable plan", () => {
     Object.assign(entry, { name: "Schedule order", groupId: "prep" });
     delete entry.owner;
     graph.edges = graph.edges.filter((e) => e.from !== "planned");
-    const file = JSON.parse(serializeStudy({ site, ...currentScenario(site) }));
+    const file = JSON.parse(
+      serializeStudy({ site, ...currentScenario(site, exampleScenario(site)) }),
+    );
     const previous = readStudy(JSON.stringify({ ...file, engine: 7 }));
     expect(previous.engine).toBe(7);
     const upgraded = planningEvents(site);
@@ -159,7 +162,7 @@ describe("The plant view uses the editable plan", () => {
         (b) => b.id === "mix",
       )!.states![0].minutes,
     ).toBe(original + 105);
-    const scenario = currentScenario(site);
+    const scenario = currentScenario(site, exampleScenario(site));
     const id = route.id;
     scenario.plan.orders = [{ ...scenario.plan.orders[0], routeId: id }];
     const removed = {

@@ -10,9 +10,9 @@ import { type Asset, type Site, type Kind, names, machineKinds } from "./model";
 import { icons } from "./symbols";
 
 const groups: [string, Kind[]][] = [
+  ["Buildings & roads", ["hall", "wall", "road", "lab"]],
   ["Production", machineKinds],
   ["Material locations", ["inbound", "outbound", "kanban"]],
-  ["Buildings & roads", ["hall", "wall", "road", "lab"]],
   ["Storage", ["freezer", "cold", "room", "rack", "buffer"]],
 ];
 
@@ -39,7 +39,7 @@ export function Palette({
     match(a.name + " " + names[a.kind] + " " + (a.place?.material ?? "")),
   );
   return (
-    <aside className="sb-palette">
+    <aside className="sb-palette" aria-label="Map objects">
       <div className="sb-tabs">
         <button
           aria-pressed={!objects}

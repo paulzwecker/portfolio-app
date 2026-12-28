@@ -36,34 +36,50 @@ function Findings({
     <section className="intake-card intake-findings">
       <h3>Model check</h3>
       <p>
-        This checks routes in the production week and staffing needs when all
-        machines run at once. Some links may be missing by design.
+        You can save an unfinished plant. Select a finding to continue in its
+        editor.
       </p>
-      {!findings.length && (
-        <p>No open issues. Next, compare the model with an actual shift.</p>
-      )}
-      {findings.map(({ label, message, tab, asset }, index) => (
-        <div key={index}>
-          <strong>{label}</strong>
-          <span>{message}</span>
-          <div className="intake-row">
-            {asset && tab !== 0 && (
-              <button
-                aria-label={asset.name + " · locate on map"}
-                onClick={() => onLocate(asset)}
-              >
-                <MapPin size={15} />
-              </button>
-            )}
-            <button
-              onClick={() =>
-                tab === 0 && asset ? onLocate(asset) : onOpen(tab)
-              }
-            >
-              {targets[tab]} <ArrowRight size={14} />
-            </button>
-          </div>
-        </div>
+      {[
+        {
+          title: "Map & master data",
+          rows: findings.filter((f) => f.tab !== 1 && f.tab !== 2),
+          empty: "No open map or master data checks.",
+        },
+        {
+          title: "Production readiness",
+          rows: findings.filter((f) => f.tab === 1 || f.tab === 2),
+          empty: "No open production checks. Compare with an actual shift.",
+        },
+      ].map(({ title, rows, empty }) => (
+        <section key={title}>
+          <h4>
+            {title} · {rows.length}
+          </h4>
+          {!rows.length && <p>{empty}</p>}
+          {rows.map(({ label, message, tab, asset }, index) => (
+            <div key={index}>
+              <strong>{label}</strong>
+              <span>{message}</span>
+              <div className="intake-row">
+                {asset && tab !== 0 && (
+                  <button
+                    aria-label={asset.name + " · locate on map"}
+                    onClick={() => onLocate(asset)}
+                  >
+                    <MapPin size={15} />
+                  </button>
+                )}
+                <button
+                  onClick={() =>
+                    tab === 0 && asset ? onLocate(asset) : onOpen(tab)
+                  }
+                >
+                  {targets[tab]} <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
       ))}
     </section>
   );

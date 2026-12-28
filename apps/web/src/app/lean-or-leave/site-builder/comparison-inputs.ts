@@ -17,16 +17,12 @@ import {
 } from "./flow-settings";
 import { comparisonOrders, type HorizonInput } from "./horizon";
 import { shiftName, type Shift, type Site } from "./model";
-import { standardWeek } from "./week-defaults";
+import { siteWeek } from "./week-defaults";
 import { orderProcesses, type WeekOptions, type WeekOrder } from "./week-model";
 
 // Site defaults apply once. A shift choice changes only the three calendars.
 export function shiftPresets(site: Site, active?: WeekOptions) {
-  const options =
-    active ??
-    (site.weekProfile === "v7"
-      ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
-      : standardWeek());
+  const options = active ?? siteWeek(site);
   const base = {
     ...options,
     production24: false,

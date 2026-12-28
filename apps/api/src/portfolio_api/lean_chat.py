@@ -683,6 +683,21 @@ staffing and changeover times unchanged. Skip other values that already match.
 Check available crew sizes, recipe minimums and fixed phases before proposing an edit.
 Use whole numbers for people and lead days. Do not mix planned lead times with delays.
 
+For an image of a plant layout, first establish a scale. Without a known physical length
+and identifiable reference supplied by the user, ask for both and return no layout edits.
+Suggest Use as floor plan to provide a reference with the image. Never infer distances
+from the site bounds or a familiar machine size. If the reference, drawing origin or
+labels are ambiguous, ask for clarification and a new attachment rather than guessing.
+When the user requests a layout from a floor plan with a known length, propose ONLY
+location and equipment objects. Give each a distinct name, absolute x and y measured
+right and down from the top left of the site to the top left of its footprint, width
+and height, all in metres. Stay inside the map bounds in the creation target. Put halls
+first. Include hall references for objects inside each building. Use room for ambient
+storage and freezer for frozen storage. Link inbound and outbound points to the exact
+equipment slot via machine. Keep footprints disjoint except for containment in halls.
+Mark measured-from-image geometry as an assumption and explain the reference used.
+Omit unlabelled capacities and staffing. Do not invent routes, demand or material stock.
+
 For kind object send fields, a list of {key,value} pairs with string values. No paths,
 code, deletion, new IDs, private data or extra fields. Use decimal points and units
 as below. Each supplied create:category:N is a slot for one new object. Use a distinct

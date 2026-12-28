@@ -96,6 +96,41 @@ export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
   );
 }
 
+export function PlaceAssignment({
+  asset,
+  site,
+  onChange,
+}: Pick<LocationProps, "site" | "asset"> & { onChange: (p: Place) => void }) {
+  const place = asset.place ?? defaultPlace(asset.kind);
+  const machines = site.assets.filter(isMachine);
+  return (
+    <div className="sbi-destinations">
+      <label className="sbi-field">
+        Assigned equipment
+        <select
+          value={place.machineId ?? ""}
+          disabled={!machines.length}
+          onChange={(e) =>
+            onChange({
+              ...place,
+              machineId: e.target.value || undefined,
+              replenishment: undefined,
+            })
+          }
+        >
+          <option value="">Unassigned</option>
+          {machines.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name} · {names[x.kind]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!machines.length && <p>Add equipment to connect this location.</p>}
+    </div>
+  );
+}
+
 export function PlaceEditor({
   asset: a,
   site,
@@ -139,25 +174,6 @@ export function PlaceEditor({
   return (
     <>
       <Group icon={Boxes} label="Material location" expanded>
-        <label className="sbi-field">
-          Assigned equipment
-          <select
-            value={p.machineId ?? ""}
-            onChange={(e) =>
-              set({
-                machineId: e.target.value || undefined,
-                replenishment: undefined,
-              })
-            }
-          >
-            <option value="">Unassigned</option>
-            {site.assets.filter(isMachine).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name} · {names[x.kind]}
-              </option>
-            ))}
-          </select>
-        </label>
         <label className="sbi-field">
           Material at location
           <select
