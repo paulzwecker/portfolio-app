@@ -27,7 +27,11 @@ import { GroupPanel } from "./map-panel";
 import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
 import "./map-tools.css";
 import { AssetSymbol } from "./symbols";
-import { ObjectPreviews, ProposedFootprints } from "./assistant-preview";
+import {
+  PlacementBar,
+  ProposedFootprints,
+  usePlacement,
+} from "./assistant-placement";
 import {
   clamp,
   contained,
@@ -74,6 +78,7 @@ type Drag = {
   pan: boolean;
   moved: boolean;
   pending?: Asset;
+  proposal?: string;
   tool?: Kind;
   measure: boolean;
 };
@@ -168,6 +173,7 @@ export function Canvas({
   const [measuring, setMeasure] = useState(false);
   const [points, mark] = useState<Point[]>([]);
   const [ghost, preview] = useState<Asset>();
+  const placement = usePlacement();
   const [panel, setPanel] = useState<"plan" | "group">();
   const localPlan = useMapPlan(planKey);
   const plan = localPlan.plan;
@@ -237,20 +243,28 @@ export function Canvas({
     touches.current.set(e.pointerId, at);
     const target = e.target as SVGElement;
     const selected = target.closest("[data-asset]")?.getAttribute("data-asset");
-    const a = site.assets.find((a) => a.id === selected);
+    const proposal =
+      e.button === 0
+        ? target.closest("[data-proposal]")?.getAttribute("data-proposal")
+        : undefined;
+    const draft = placement.items.find((item) => item.id === proposal);
+    const a = draft?.asset ?? site.assets.find((a) => a.id === selected);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (touches.current.size > 1) {
       drag.current = null;
       preview(undefined);
+      placement.show(undefined);
       anchor.current = c;
       return;
     }
     const pan = hand || e.button === 1;
+    if (draft) placement.show(draft);
     drag.current = {
       at,
       c,
       a,
       pan,
+      proposal: draft?.id,
       resize: target.hasAttribute("data-resize"),
       moved: false,
       tool,
@@ -284,9 +298,14 @@ export function Canvas({
     if (!d || (!d.moved && distance(d.at, at) < 4)) return;
     d.moved = true;
     const dx = (at.x - d.at.x) / d.c.scale,
-      dy = (at.y - d.at.y) / d.c.scale,
-      // Pointerdown precedes the field blur that commits any unfinished edit.
-      a = site.assets.find((item) => item.id === d.a?.id);
+      dy = (at.y - d.at.y) / d.c.scale;
+    if (d.proposal && d.a) {
+      d.pending = place(d.a, { x: d.a.x + dx, y: d.a.y + dy }, site, grid);
+      placement.show({ id: d.proposal, asset: d.pending });
+      return;
+    }
+    // Pointerdown precedes the field blur that commits any unfinished edit.
+    const a = site.assets.find((item) => item.id === d.a?.id);
     if (
       !a ||
       d.pan ||
@@ -325,6 +344,11 @@ export function Canvas({
     const d = drag.current;
     drag.current = null;
     preview(undefined);
+    if (d?.proposal) {
+      if (cancel) placement.show(undefined);
+      else placement.finish(d.proposal, d.pending);
+      return;
+    }
     if (!d || cancel) return;
     const p = world(local(e), d.c, view);
     if (d.moved) {
@@ -541,7 +565,14 @@ export function Canvas({
           <span>Points</span>
         </button>
       </div>
-      <ObjectPreviews field="location" />
+      <span id="sb-position-keys" hidden>
+        Drag to position or use the arrow keys. Hold Shift to move ten grid
+        steps. Changes apply to the proposal only.
+      </span>
+      <PlacementBar
+        placement={placement}
+        locate={(a) => move(frame(view, site, a, false))}
+      />
       <div
         ref={holder}
         className={"sb-surface" + (over ? " sb-over" : "")}
@@ -666,7 +697,14 @@ export function Canvas({
                   }
                 />
               ))}
-              <ProposedFootprints camera={c} view={view} />
+              <ProposedFootprints
+                placement={placement}
+                site={site}
+                enabled={!measuring && !tool && !hand}
+                grid={grid}
+                camera={c}
+                view={view}
+              />
               {activeGroup &&
                 all
                   .filter((a) => a.groupId === activeGroup)
@@ -688,7 +726,7 @@ export function Canvas({
                       />
                     );
                   })}
-              {!all.length && !plan && (
+              {!all.length && !plan && !placement.items.length && (
                 <text
                   x="50%"
                   y="50%"

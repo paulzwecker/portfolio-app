@@ -75,56 +75,8 @@
   padding: 3px;
   scrollbar-width: thin;
 }
-.sb .twin-objects .twin-proposal {
-  justify-content: flex-start;
-  align-items: center;
-  gap: 4px 7px;
-  padding: 9px 12px;
-  flex: 1 0 min(82%, 410px);
-  min-width: 0;
-  border-left: 3px solid var(--mark);
-  border-radius: 9px;
-  font-size: 13px;
-}
-.sb .twin-objects .twin-proposal b {
-  flex: auto;
-}
-.sb .twin-objects .twin-proposal strong {
-  flex-basis: 100%;
-  font-weight: 550;
-  color: var(--ink);
-}
-.sb .twin-objects .twin-proposal span {
-  flex-basis: 100%;
-}
-.sb .twin-objects .twin-proposal svg:not(:first-child) {
-  display: none;
-}
 .sb .sbma-content .twin-objects {
   margin: 0 auto 10px;
-}
-.sb .sb-stage .twin-objects {
-  max-width: none;
-  padding: 0 8px;
-  border-bottom: 1px solid var(--line);
-}
-.sb .sb-stage .twin-objects .twin-proposal {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  min-height: 28px;
-  padding: 5px 8px;
-  font-size: 12px;
-}
-.sb-stage .twin-proposal :is(span, strong, b) {
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-.sb .sb-stage .twin-proposal b {
-  flex: 0 0 auto;
-  max-width: 60%;
-}
-.sb-stage .twin-objects span {
-  display: none;
 }
 @media (max-width: 720px) and (max-height: 760px) {
   .sb:has(.fta) .sb-stage .sb-status {

@@ -1,0 +1,111 @@
+.sb .twin-value {
+  flex: 0 1 11rem;
+  width: min(100%, 11rem);
+  min-width: 0;
+  margin-block: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.sb .twin-value[data-cycle="true"] {
+  flex-basis: 27rem;
+  width: min(100%, 27rem);
+}
+.sb .twin-value-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+  gap: 6px;
+}
+.sb .twin-value label {
+  display: grid;
+  align-content: end;
+  gap: 3px;
+  min-width: 0;
+  color: var(--mark);
+  font-weight: 650;
+}
+.sb .twin-value label > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--mark) 64%, var(--paper));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--mark) 5%, var(--paper));
+}
+.sb .twin-value input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 0;
+  padding: 4px 7px;
+  color: var(--ink);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 550;
+}
+.sb .twin-value small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  padding-right: 7px;
+}
+.sb .twin-value label > span:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+.sb .twin-value input:focus-visible {
+  outline: none;
+}
+.sb .twin-value label > span:has([aria-invalid="true"]) {
+  border-color: var(--signal);
+  background: var(--alert);
+}
+.sb .twin-value-error {
+  color: var(--signal);
+  margin-top: 5px;
+  font-weight: 550;
+  white-space: normal;
+}
+.sb .twin-value button {
+  display: flex;
+  align-items: center;
+  color: var(--action);
+  border-radius: 6px;
+  min-height: 32px;
+  padding: 2px 4px;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: normal;
+}
+.sb .twin-value button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.sb .twin-value[data-compact="true"] {
+  width: 100%;
+  min-width: 40px;
+}
+.sb .twin-value[data-compact="true"] input {
+  padding-inline: 3px;
+  text-align: center;
+}
+.sb .twin-value[data-compact="true"] small {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sb .twin-value[data-compact="true"] button {
+  width: 100%;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .sb .twin-value input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+  .sb .twin-value button {
+    min-height: 40px;
+  }
+}

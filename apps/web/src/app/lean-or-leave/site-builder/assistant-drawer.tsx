@@ -134,7 +134,11 @@ function ReviewBar({
               <span className="fta-assumption">Assumption · </span>
             )
           )}
+          {selected.inputError && (
+            <span className="fta-alert">Check input · </span>
+          )}
           {selected.label}
+          {selected.edited && !selected.inputError && " · Edited"}
         </strong>
         <Difference change={selected} />
       </button>
@@ -143,12 +147,18 @@ function ReviewBar({
           type="button"
           className="fta-primary"
           onClick={() => chat.onAccept(selected.id)}
-          disabled={busy || !!selected.conflict || !!required}
+          disabled={
+            busy || !!selected.conflict || !!selected.inputError || !!required
+          }
         >
           <Check size={15} />
           Accept
         </button>
-        <button type="button" onClick={discuss} disabled={busy}>
+        <button
+          type="button"
+          onClick={discuss}
+          disabled={busy || !!selected.inputError}
+        >
           <MessageSquare size={14} />
           Discuss
         </button>
@@ -176,7 +186,7 @@ function ReviewBar({
           </span>
           <button
             type="button"
-            disabled={busy || changes.some((c) => c.conflict)}
+            disabled={busy || changes.some((c) => c.conflict || c.inputError)}
             onClick={() => chat.onAccept()}
           >
             Accept all
@@ -221,6 +231,7 @@ function ChangeList({
         >
           <span className="fta-label">
             <strong>{change.label}</strong>
+            {change.edited && <b>Edited by you</b>}
             <b data-kind={change.kind}>{action[change.kind]}</b>
             {change.assumption && <b className="fta-assumption">Assumption</b>}
           </span>
@@ -230,6 +241,9 @@ function ChangeList({
           )}
           <span>{change.reason}</span>
           {change.impact && <small>{change.impact}</small>}
+          {change.inputError && (
+            <strong className="fta-alert">{change.inputError}</strong>
+          )}
           {change.conflict && (
             <strong className="fta-alert">{change.conflict}</strong>
           )}

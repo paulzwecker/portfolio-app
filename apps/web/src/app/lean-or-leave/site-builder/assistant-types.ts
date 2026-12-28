@@ -27,6 +27,8 @@ export type ReviewChange = {
   assumption: boolean;
   kind: "add" | "edit" | "remove";
   conflict?: string;
+  inputError?: string;
+  edited?: boolean;
   dependsOn?: string[];
 };
 export type AssistantProps = {

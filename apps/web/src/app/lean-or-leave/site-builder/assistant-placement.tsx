@@ -1,0 +1,290 @@
+import { useContext, useState, type KeyboardEvent } from "react";
+import { LocateFixed, Move, RotateCcw } from "lucide-react";
+import { useProposalEditor } from "./assistant-edit";
+import { PreviewContext } from "./assistant-preview";
+import { place, project, type Camera, type Size } from "./geometry";
+import { names, units, type Asset, type Site } from "./model";
+import { isPlace } from "./places";
+import "./assistant-placement.css";
+
+type Editor = NonNullable<ReturnType<typeof useProposalEditor>>;
+type Footprint = { id: string; asset: Asset };
+const coordinates = ({ x, y }: Asset) => ({
+  x: String(x),
+  y: String(y),
+  hall: undefined,
+});
+
+// During a drag, only the temporary outline and coordinate readout move.
+// The ordinary asset drag state and the committed site never see it.
+export function usePlacement() {
+  const { marks, active } = useContext(PreviewContext);
+  const items = marks.flatMap(({ review, previewAsset }) =>
+    previewAsset && !review.conflict
+      ? [{ id: review.id, asset: previewAsset }]
+      : [],
+  );
+  const [moving, show] = useState<Footprint>();
+  const current =
+    items.find((item) => item.id === (moving?.id ?? active?.id)) ?? items[0];
+  const editor = useProposalEditor(current?.id ?? "");
+  function finish(id: string, asset?: Asset) {
+    show(undefined);
+    if (!editor || editor.disabled || editor.target.id !== id) return;
+    if (asset) editor.edit(coordinates(asset));
+    else editor.select();
+  }
+  return { items, current, moving, show, editor, finish };
+}
+type Placement = ReturnType<typeof usePlacement>;
+
+export function PlacementBar({
+  placement,
+  locate,
+}: {
+  placement: Placement;
+  locate: (a: Asset) => void;
+}) {
+  const { editor: form, moving, current, items } = placement;
+  if (!form || !current) return null;
+  const a = current.asset;
+  const v = form.values;
+  function numberField(key: "x" | "y" | "capacity", label: string) {
+    if (!form) return null;
+    const axis = key !== "capacity";
+    const value = axis && moving ? moving.asset[key] : (v[key] ?? a[key]);
+    return (
+      <label>
+        {label}
+        <input
+          aria-label={"Proposed " + label}
+          inputMode="decimal"
+          value={value}
+          onChange={(event) => {
+            const next = event.target.value;
+            form.edit(
+              axis
+                ? {
+                    x: v.x ?? String(a.x),
+                    y: v.y ?? String(a.y),
+                    [key]: next,
+                    hall: undefined,
+                  }
+                : { capacity: next },
+            );
+          }}
+        />
+      </label>
+    );
+  }
+  function link(key: "machine" | "material") {
+    if (!form) return null;
+    const field = key === "machine" ? "equipment" : "material";
+    return (
+      <label className="sb-proposed-link">
+        {field === "equipment" ? "Equipment" : "Material"}
+        <select
+          aria-label={"Proposed " + field + " link"}
+          value={v[key] ?? "none"}
+          onChange={(event) => form.edit({ [key]: event.target.value })}
+        >
+          <option value="none">Unassigned</option>
+          {form.options
+            .filter((t) => t.field === field)
+            .map((t) => (
+              <option value={t.id} key={t.id}>
+                {t.label}
+              </option>
+            ))}
+        </select>
+      </label>
+    );
+  }
+  const unit = units[a.kind];
+  return (
+    <section
+      className="sb-placement"
+      aria-label="Proposed locations"
+      data-mark={form.review.assumption ? "assumption" : form.review.kind}
+    >
+      <div className="sb-placement-row">
+        <button
+          type="button"
+          className="sb-placement-focus"
+          title="Centre proposal on map"
+          aria-label="Centre proposal on map"
+          onClick={() => {
+            form.select();
+            locate(a);
+          }}
+        >
+          <LocateFixed size={17} aria-hidden />
+          <span>Proposal</span>
+        </button>
+        <fieldset disabled={form.disabled} aria-label="Edit proposed placement">
+          <label className="sb-proposed-name">
+            {names[a.kind]}
+            <input
+              aria-label="Proposed name"
+              value={v.name ?? a.name}
+              maxLength={160}
+              onChange={(e) => form.edit({ name: e.target.value })}
+            />
+          </label>
+          {numberField("x", "X (m)")}
+          {numberField("y", "Y (m)")}
+          {unit && numberField("capacity", unit === "slots" ? "slots" : unit)}
+          {isPlace(a.kind) && (
+            <>
+              {link("machine")}
+              {link("material")}
+            </>
+          )}
+        </fieldset>
+        {form.changed && (
+          <button
+            type="button"
+            title="Reset placement proposal"
+            aria-label="Reset placement proposal"
+            disabled={form.disabled}
+            onClick={form.reset}
+          >
+            <RotateCcw size={15} aria-hidden />
+          </button>
+        )}
+        <span className="sb-position-hint">
+          <Move size={14} aria-hidden /> Drag{" "}
+          {items.length > 1 ? "an outline" : "the outline"}
+        </span>
+      </div>
+      {form.error && <div role="alert">{form.error}</div>}
+    </section>
+  );
+}
+
+type Props = {
+  camera: Camera;
+  view: Size;
+  site: Site;
+  grid: number;
+  enabled: boolean;
+  placement: Placement;
+};
+
+export function ProposedFootprints(props: Props) {
+  return props.placement.items.map((item) => (
+    <FootprintControl key={item.id} {...props} item={item} />
+  ));
+}
+
+function FootprintControl({
+  camera,
+  view,
+  grid,
+  site,
+  placement,
+  item,
+  enabled,
+}: Props & { item: Footprint }) {
+  const { id } = item;
+  const form = useProposalEditor(id);
+  if (!form) return null;
+  const moving = placement.moving?.id === id;
+  const asset = moving ? placement.moving!.asset : item.asset;
+  const { x, y } = project(asset, camera, view);
+  const w = asset.width * camera.scale,
+    h = asset.height * camera.scale;
+  const active = placement.current?.id === id;
+  const interactive = enabled && !form.disabled;
+  const title = "Proposed footprint · " + asset.name;
+  const previous =
+    !form.target.create && site.assets.find((a) => a.id === asset.id);
+  // A proposal over an existing object leaves its centre available for
+  // selecting the saved object. Use the outline or keyboard to move it.
+  const frameOnly =
+    asset.kind === "hall" ||
+    (previous && previous.x === asset.x && previous.y === asset.y);
+
+  return (
+    <g
+      transform={`translate(${x},${y})`}
+      className="sb-placement-outline"
+      data-mark={form.review.assumption ? "assumption" : form.review.kind}
+    >
+      <g role="img" aria-label={title} pointerEvents="none">
+        <title>{title}</title>
+        <rect
+          width={w}
+          height={h}
+          rx={2}
+          stroke="var(--mark)"
+          strokeWidth={active ? 3 : 2}
+          strokeDasharray="5 3"
+          fill="var(--mark)"
+          fillOpacity={active ? 0.18 : 0.1}
+        />
+        {(active || w > 46) && (
+          <text
+            x={w / 2}
+            y={-6}
+            textAnchor="middle"
+            stroke="var(--paper)"
+            strokeWidth={4}
+            paintOrder="stroke"
+            fill="var(--mark)"
+            fontSize="12"
+            fontWeight="700"
+          >
+            {asset.name}
+          </text>
+        )}
+      </g>
+      {interactive && (
+        <rect
+          role="button"
+          aria-label={"Position proposal · " + asset.name}
+          data-proposal={id}
+          width={w}
+          height={h}
+          rx={2}
+          aria-describedby="sb-position-keys"
+          tabIndex={0}
+          pointerEvents={frameOnly ? "stroke" : "all"}
+          fill="transparent"
+          stroke="transparent"
+          strokeWidth={10}
+          onKeyDown={(event) => nudge(event, form, asset, site, grid)}
+          onClick={(event) => {
+            if (event.detail === 0) form.select();
+          }}
+        >
+          <title>Drag to position or use arrow keys</title>
+        </rect>
+      )}
+    </g>
+  );
+}
+
+function nudge(
+  event: KeyboardEvent<SVGRectElement>,
+  form: Editor,
+  asset: Asset,
+  site: Site,
+  grid: number,
+) {
+  const { key } = event;
+  const x = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0;
+  const y = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : 0;
+  if (!x && !y && key !== " " && key !== "Enter") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!x && !y) return form.select();
+  const amount = grid * (event.shiftKey ? 10 : 1);
+  const next = place(
+    asset,
+    { x: asset.x + x * amount, y: asset.y + y * amount },
+    site,
+    grid,
+  );
+  form.edit(coordinates(next));
+}

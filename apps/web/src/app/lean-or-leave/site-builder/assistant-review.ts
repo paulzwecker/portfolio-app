@@ -11,7 +11,9 @@ import type {
   ChatTarget,
   ReviewChange,
 } from "./assistant-types";
-import type { Asset, Site } from "./model";
+import type { Asset, Site, Person, Material } from "./model";
+import { codedSite } from "./project-model";
+import type { InputPatch } from "./assistant-edit";
 
 export type Message = AssistantMessage & {
   shared: boolean;
@@ -23,6 +25,9 @@ export type Proposal = {
   result: string;
   resultId: string;
   previewAsset?: Asset;
+  previewPerson?: Person;
+  previewMaterial?: Material;
+  draft?: { original: ChatChange; input: InputPatch; error?: string };
   references: ModelTarget[];
   review: ReviewChange;
 };
@@ -87,6 +92,16 @@ export function previewChanges(
       result: target.current,
       resultId: target.id,
       previewAsset: asset,
+      previewMaterial:
+        target.field === "material"
+          ? applied.materials?.find((m) => m.id === target.materialId)
+          : undefined,
+      previewPerson:
+        target.field === "operator"
+          ? codedSite(applied).people.find(
+              (person) => person.id === target.personId,
+            )
+          : undefined,
       review: {
         id: change.id,
         label: source.create ? target.label : source.label,
@@ -141,24 +156,29 @@ export function reviewProposals(
   proposals: Proposal[],
 ) {
   const live = new Map(catalogue.map((t) => [t.id, t]));
-  const reviews = proposals.map(({ source, references, review }) => {
-    const changed = [source, ...references].find((t) => {
-      const current = live.get(t.id);
-      return (
-        !current ||
-        current.fingerprint !== t.fingerprint ||
-        current.current !== t.current
-      );
-    });
-    return !changed
-      ? review
-      : {
-          ...review,
-          conflict: live.has(changed.id)
-            ? "This field or its dependencies changed. Ask again using the latest plant."
-            : "This field is no longer available.",
-        };
-  });
+  const reviews = proposals.map(
+    ({ source, references, review: base, draft }) => {
+      const review = draft
+        ? { ...base, edited: true, inputError: draft.error }
+        : base;
+      const changed = [source, ...references].find((t) => {
+        const current = live.get(t.id);
+        return (
+          !current ||
+          current.fingerprint !== t.fingerprint ||
+          current.current !== t.current
+        );
+      });
+      return !changed
+        ? review
+        : {
+            ...review,
+            conflict: live.has(changed.id)
+              ? "This field or its dependencies changed. Ask again using the latest plant."
+              : "This field is no longer available.",
+          };
+    },
+  );
   // A dependent may refer to a proposed machine inside a proposed building.
   // Propagate invalidation through the whole chain before a slot can be reused.
   const blocked = new Set(reviews.filter((r) => r.conflict).map((r) => r.id));
@@ -199,7 +219,10 @@ export function reviseProposals(
     ...changes.map((c) => c.id),
   ]);
   const batch = [...existing.map((p) => p.change), ...changes];
-  const preview = previewChanges(site, catalogue, batch);
+  const preview = previewChanges(site, catalogue, batch).map((p) => ({
+    ...p,
+    draft: existing.find((o) => o.change.id === p.change.id)?.draft,
+  }));
   const combined = mergeProposals(blocked, changes, preview);
   const byId = new Map(combined.map((p) => [p.source.id, p]));
   return [...order].flatMap((id) => byId.get(id) ?? []);
@@ -221,6 +244,8 @@ function sameResult(a: Proposal, b?: Proposal) {
 // Re-evaluate the exact selection against the current site. Never restore
 // a copy captured at request time over the planner's later edits.
 export function acceptChanges(site: Site, selected: Proposal[]) {
+  if (selected.some((p) => p.draft?.error))
+    throw Error("Correct the highlighted entries before accepting.");
   const catalogue = assistantTargets(site);
   if (
     !selected.length ||
@@ -265,25 +290,57 @@ export function remainingProposals(
         "A linked proposal changed. Revise this suggestion or decline it.",
     },
   });
-  const mapped = rest.map((p) => {
-    if (!("fields" in p.change) || !p.references.some((t) => ids.has(t.id)))
-      return p;
-    if (!accepted || !current || p.review.conflict) return invalid(p);
-    const fields = p.change.fields.map((f) =>
-      links.has(f.key)
-        ? {
+  const rebind = (key: string, value: string) =>
+    links.has(key)
+      ? value
+          .split(",")
+          .map((part) => ids.get(part.trim()) ?? part.trim())
+          .join(",")
+      : value;
+  const rebindChange = (c: ChatChange): ChatChange =>
+    "fields" in c
+      ? {
+          ...c,
+          fields: c.fields.map((f) => ({
             ...f,
-            value: f.value
-              .split(",")
-              .map((part) => ids.get(part.trim()) ?? part.trim())
-              .join(","),
-          }
-        : f,
-    );
+            value: rebind(f.key, f.value),
+          })),
+        }
+      : c;
+  const mapped = rest.map((p) => {
+    if (!("fields" in p.change)) return p;
+    const linked = p.references.some((t) => ids.has(t.id));
+    if (linked && (!accepted || !current || p.review.conflict))
+      return invalid(p);
+    if (!accepted || !current) {
+      // Reset must never point at a slot whose owner was declined. A user
+      // who detached this draft can keep their independent, valid edit.
+      if (p.draft) {
+        const lost = linkedIds(p.draft.original).some((id) => ids.has(id));
+        if (lost)
+          return {
+            ...p,
+            draft: p.draft.error
+              ? { original: p.change, input: {}, error: p.draft.error }
+              : undefined,
+          };
+      }
+      return p;
+    }
+    const draft = p.draft && {
+      ...p.draft,
+      original: rebindChange(p.draft.original),
+      input: Object.fromEntries(
+        Object.entries(p.draft.input).map(([k, v]) => [
+          k,
+          v === undefined ? v : rebind(k, v),
+        ]),
+      ),
+    };
     const references = p.references.map(
       (t) => current.find((candidate) => candidate.id === ids.get(t.id)) ?? t,
     );
-    return { ...p, references, change: { ...p.change, fields } };
+    return { ...p, references, change: rebindChange(p.change), draft };
   });
   if (!current || !next) return mapped;
   const checks = reviewProposals(current, mapped);
@@ -301,7 +358,7 @@ export function remainingProposals(
       // new suggested position before a later explicit confirmation.
       const relocating = !accepted && p.source.create && p.previewAsset;
       return updated && (relocating || sameResult(p, updated))
-        ? updated
+        ? { ...updated, draft: p.draft }
         : invalid(p);
     });
   } catch {
@@ -361,7 +418,8 @@ export function sharedTargets(
         unit,
         impact,
         ...(p >= 0 &&
-          !reviews[p].conflict && {
+          !reviews[p].conflict &&
+          !reviews[p].inputError && {
             pending: pendingValue(proposals[p]),
           }),
       };

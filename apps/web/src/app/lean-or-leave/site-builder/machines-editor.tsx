@@ -622,7 +622,6 @@ export function MachinesEditor(props: Props) {
       target.create &&
       target.assetId === props.machineId,
   );
-  const preview = proposal?.previewAsset;
   const matches = machines.filter((m) =>
     (names[m.kind] + " " + m.name)
       .toLowerCase()
@@ -661,13 +660,14 @@ export function MachinesEditor(props: Props) {
             <label className="sbi-field">
               <select
                 aria-label="Select equipment"
-                value={preview ? "" : machine?.id}
+                value={proposal ? "" : machine?.id}
                 onChange={(e) => pick(e.currentTarget.value)}
                 disabled={creating}
               >
-                {preview && (
+                {proposal && (
                   <option value="" disabled>
-                    {preview.name} · Proposed
+                    {proposal.previewAsset?.name ?? proposal.review.label} ·
+                    Proposed
                   </option>
                 )}
                 {machines.map((m) => (
@@ -685,7 +685,7 @@ export function MachinesEditor(props: Props) {
             <EquipmentLink
               key={m.id}
               machine={m}
-              pressed={!creating && !preview && m === machine}
+              pressed={!creating && !proposal && m === machine}
               choose={() => pick(m.id)}
               pending={!!props.drafts.get(m.id)}
             />
@@ -695,7 +695,7 @@ export function MachinesEditor(props: Props) {
       </aside>
       <div
         className="sbma-content"
-        key={creating ? "new" : (preview?.id ?? machine?.id)}
+        key={creating ? "new" : (proposal?.review.id ?? machine?.id)}
       >
         <ObjectPreviews field="equipment" />
         {creating ? (
@@ -709,45 +709,7 @@ export function MachinesEditor(props: Props) {
               pick(asset.id);
             }}
           />
-        ) : preview && proposal ? (
-          <div className="sbma-grid">
-            <section
-              className="sbma-wide"
-              aria-label="Proposed equipment details"
-            >
-              <h2>
-                {names[preview.kind]} · {preview.name}
-              </h2>
-              <div className="sbma-fields">
-                <div>
-                  {preview.kind === "mixer"
-                    ? "Maximum batch size"
-                    : "Rated speed"}
-                  <p>
-                    <b>
-                      {preview.capacity} {units[preview.kind]}
-                    </b>
-                  </p>
-                </div>
-                <div>
-                  Crew size
-                  <p>
-                    <b>{preview.crew}</b>
-                  </p>
-                </div>
-                <div>
-                  Footprint
-                  <p>
-                    <b>
-                      {preview.width} × {preview.height} m
-                    </b>
-                  </p>
-                </div>
-              </div>
-              <p>{proposal.review.conflict ?? proposal.review.impact}</p>
-            </section>
-          </div>
-        ) : machine ? (
+        ) : proposal ? null : machine ? (
           <MachineDetails
             {...props}
             machine={machine}

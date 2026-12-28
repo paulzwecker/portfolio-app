@@ -198,6 +198,7 @@ Die [Live-Analyse](BEISPIELWERK.md#reichen-die-bisherigen-durchläufe) zeigt Tre
 ### V20.4 · Verknüpfte Werksobjekte
 
 - Anlagen und Orte auf der Werkskarte, Materialstämme und Produktionspersonal lassen sich gemeinsam anlegen und bearbeiten. Eine Sammelübernahme verwendet die normalen Editorfunktionen und lässt sich mit einem Schritt zurücknehmen.
+- Die markierten Formulare sind direkt bearbeitbar. Geänderte Namen, Schichten, Qualifikationen, Materialdaten und Rezeptzeiten bleiben mit der Übersicht und **Discuss** synchron. Die [Platzierung auf der Karte](../../apps/web/e2e/plant-assistant-placement.spec.ts) lässt sich vor der Bestätigung korrigieren.
 - Der [Praxistest](BEISPIELWERK.md#verknüpfte-änderungen-testen) verbindet M4 und seine Schichtbesetzung sowie ein Fassmaterial und die Materialanlieferung an M2. Die [Browserfälle](../../apps/web/e2e/plant-assistant-objects.spec.ts) trennen die lokale Bedienvorschau von der Eigentümersitzung mit kontrollierten Modellantworten.
 - **Nächste Schritte** · V20.5 ergänzt die Arbeit am Prozessgraphen. V20.6 soll Lücken und Widersprüche erkennen, V20.7 Versuche und Auswertung unterstützen. Das Veröffentlichen des Werks bleibt eine eigene Entscheidung.
 

@@ -3,7 +3,8 @@ import { ArrowRight, Sparkles } from "lucide-react";
 import type { ReviewChange } from "./assistant-types";
 import type { ModelTarget } from "./assistant-model";
 import type { Asset } from "./model";
-import { project, type Camera, type Size } from "./geometry";
+import { ObjectForm } from "./assistant-object-form";
+import { ValueForm } from "./assistant-value-form";
 import "./assistant-preview.css";
 
 type Mark = { target: ModelTarget; review: ReviewChange; previewAsset?: Asset };
@@ -61,81 +62,23 @@ export function useRowMarks(field: "operator" | "material") {
 export function ObjectPreviews({
   field,
 }: {
-  field: "operator" | "material" | "equipment" | "location";
+  field: "operator" | "material" | "equipment";
 }) {
   const { marks } = useContext(PreviewContext);
   const list = marks.filter(({ target }) => target.field === field);
   if (!list.length) return null;
   const labels = {
     equipment: "Proposed equipment",
-    location: "Proposed locations",
     material: "Proposed materials",
     operator: "Proposed production operators",
   };
   return (
     <div role="region" aria-label={labels[field]} className="twin-objects">
       {list.map(({ review }) => (
-        <FieldPreview key={review.id} id={review.id} />
+        <ObjectForm key={review.id} id={review.id} />
       ))}
     </div>
   );
-}
-
-// Draw a non-interactive outline only. Map hit testing, drag targets and
-// inspectors must keep referring to the user's committed assets.
-export function ProposedFootprints({
-  camera,
-  view,
-}: {
-  camera: Camera;
-  view: Size;
-}) {
-  const { marks, active } = useContext(PreviewContext);
-  return marks.map(({ review, previewAsset: asset }) => {
-    if (!asset || review.conflict) return null;
-    const { x, y } = project(asset, camera, view);
-    const w = asset.width * camera.scale,
-      h = asset.height * camera.scale;
-    const current = review.id === active?.id;
-    const title = "Proposed footprint · " + asset.name;
-    return (
-      <g
-        key={review.id}
-        data-mark={tone(review)}
-        role="img"
-        aria-label={title}
-        pointerEvents="none"
-        transform={`translate(${x},${y})`}
-      >
-        <title>{title}</title>
-        <rect
-          width={w}
-          height={h}
-          rx={2}
-          stroke="var(--mark)"
-          strokeWidth={current ? 3 : 2}
-          strokeDasharray="5 3"
-          fill="var(--mark)"
-          fillOpacity={current ? 0.18 : 0.1}
-        />
-        {(current || w > 46) && (
-          <text
-            x={w / 2}
-            y={-6}
-            textAnchor="middle"
-            stroke="var(--paper)"
-            strokeWidth={4}
-            paintOrder="stroke"
-            fill="var(--mark)"
-            fontSize="12"
-            fontWeight="700"
-          >
-            {asset.name}
-          </text>
-        )}
-      </g>
-    );
-  });
 }
 
 // Previews are rendered alongside committed controls. Keeping the input
@@ -165,42 +108,45 @@ export function FieldPreview({
     return () => cancelAnimationFrame(frame);
   }, [active, id]);
   return c ? (
-    <button
-      ref={ref}
-      type="button"
-      className="twin-proposal"
-      data-mark={tone(c)}
-      data-current={active?.id === id}
-      title={c.conflict ?? c.reason}
-      aria-label={
-        "Review change · " + c.label + " · " + c.before + " → " + c.after
-      }
-      onClick={(e) => {
-        e.stopPropagation();
-        reveal(c.id);
-      }}
-    >
-      <Sparkles size={13} aria-hidden />
-      {object && (
-        <b>
-          {c.kind === "add" ? "New" : "Change"} · {c.label}
-        </b>
-      )}
-      {c.conflict ? (
-        "Review conflict"
-      ) : (
-        <>
-          {(!object || c.kind !== "add") && (
-            <>
-              {!compact && <span>{c.before}</span>}
-              <ArrowRight size={13} aria-hidden />
-            </>
-          )}
-          <strong>{c.after}</strong>
-          {c.assumption && <em>Assumption</em>}
-        </>
-      )}
-    </button>
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className="twin-proposal"
+        data-mark={tone(c)}
+        data-current={active?.id === id}
+        title={c.conflict ?? c.reason}
+        aria-label={
+          "Review change · " + c.label + " · " + c.before + " → " + c.after
+        }
+        onClick={(e) => {
+          e.stopPropagation();
+          reveal(c.id);
+        }}
+      >
+        <Sparkles size={13} aria-hidden />
+        {object && (
+          <b>
+            {c.kind === "add" ? "New" : "Change"} · {c.label}
+          </b>
+        )}
+        {c.conflict ? (
+          "Review conflict"
+        ) : (
+          <>
+            {(!object || c.kind !== "add") && (
+              <>
+                {!compact && <span>{c.before}</span>}
+                <ArrowRight size={13} aria-hidden />
+              </>
+            )}
+            <strong>{c.after}</strong>
+            {c.assumption && <em>Assumption</em>}
+          </>
+        )}
+      </button>
+      {!object && <ValueForm id={id} compact={compact} />}
+    </>
   ) : null;
 }
 

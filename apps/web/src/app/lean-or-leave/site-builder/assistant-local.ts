@@ -178,7 +178,7 @@ export function previewReply(input: unknown) {
     return done(
       "Review " +
         name +
-        " and its production crew. The mixer needs a recipe and route approval before it can produce. Try Discuss on the mixer and enter “400 kg”.",
+        " and its production crew. The mixer needs a recipe and route approval before it can produce. Edit the batch size or each operator’s shift directly, or use Discuss to try “400 kg”.",
     );
   }
   const receipt = text.match(
@@ -215,7 +215,7 @@ export function previewReply(input: unknown) {
         name +
         " to " +
         station +
-        ". This leaves stock and recipes unchanged. Try Discuss on the material and enter “7 days”.",
+        ". This leaves stock and recipes unchanged. Edit the drum size or lead time in Materials, or use Discuss to try “7 days”.",
     );
   }
   const freezer =
@@ -230,7 +230,7 @@ export function previewReply(input: unknown) {
       "Automatic placement for an empty freezer with the requested number of slots.",
     );
     return done(
-      "Check the proposed position on the plant map. Try Discuss and enter “30 slots”.",
+      "Drag the outline to a free spot on the map. Edit the capacity directly or use Discuss to try “30 slots”.",
     );
   }
   const cycle = text.match(
@@ -256,7 +256,7 @@ export function previewReply(input: unknown) {
       assumption: false,
     });
     return done(
-      "The nominal time follows the most likely cycle. Cleaning is separate. Try Discuss and enter “8.5 h”.",
+      "The nominal time follows the most likely cycle. Cleaning is separate. Edit the three times in minutes or use Discuss to try “8.5 h”.",
     );
   }
   return done(

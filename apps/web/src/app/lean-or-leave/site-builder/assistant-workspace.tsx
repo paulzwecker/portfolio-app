@@ -6,6 +6,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  ProposalEditorContext,
+  editorOptions,
+  editorValues,
+  type InputPatch,
+} from "./assistant-edit";
+import { editProposal } from "./assistant-input";
 import { AssistantDrawer } from "./assistant-drawer";
 import { assistantTargets, type ModelTarget } from "./assistant-model";
 import { AssistantLocation, PreviewContext } from "./assistant-preview";
@@ -102,6 +109,22 @@ export function AssistantWorkspace({
   );
   const current = changes.find((c) => c.id === selected)?.id ?? changes[0]?.id;
 
+  const options = useMemo(
+    () =>
+      pending.length ? editorOptions(site, catalogue, pending, changes) : [],
+    [site, catalogue, pending, changes],
+  );
+  function focusForm(id: string) {
+    select(id);
+    locate((prev) => (prev?.id === id ? prev : { id }));
+    if (discussing && discussing !== id) discuss(undefined);
+  }
+  function reviseField(id: string, patch?: InputPatch) {
+    if (request.current) return;
+    warn(undefined);
+    focusForm(id);
+    stage((previous) => editProposal(site, catalogue, previous, id, patch));
+  }
   function navigate(id: string, proposals = pending) {
     select(id);
     const target = catalogue.find((t) => t.id === id);
@@ -124,6 +147,11 @@ export function AssistantWorkspace({
     include: boolean,
   ) {
     if (request.current || (!text.trim() && !image)) return false;
+    const invalid = changes.find((c) => c.inputError);
+    if (include && invalid) {
+      warn("Check " + invalid.label + " before sharing the pending values.");
+      return false;
+    }
     if (discussing && (!include || !targets.some((t) => t.id === discussing))) {
       warn(
         "Include the current plant context or leave the discussion to continue.",
@@ -245,20 +273,49 @@ export function AssistantWorkspace({
   if (!enabled) return children;
   return (
     <>
-      <PreviewContext.Provider
-        value={{
-          marks,
-          active,
-          reveal: (id) => {
-            select(id);
-            show({ id });
-          },
+      <ProposalEditorContext.Provider
+        value={(id) => {
+          const index = pending.findIndex((p) => p.source.id === id);
+          const p = pending[index];
+          if (!p) return;
+          const review = changes[index];
+          return {
+            target: p.source,
+            review,
+            asset: p.previewAsset,
+            material: p.previewMaterial,
+            person: p.previewPerson,
+            values: editorValues(site, p, options),
+            options,
+            changed: !!p.draft,
+            disabled: !!sending || !!review.conflict,
+            error: review.inputError,
+            active,
+            select: () => focusForm(id),
+            reveal: () => {
+              select(id);
+              show({ id });
+            },
+            edit: (fields) => reviseField(id, fields),
+            reset: () => reviseField(id),
+          };
         }}
       >
-        <AssistantLocation.Provider value={report}>
-          {children}
-        </AssistantLocation.Provider>
-      </PreviewContext.Provider>
+        <PreviewContext.Provider
+          value={{
+            marks,
+            active,
+            reveal: (id) => {
+              select(id);
+              show({ id });
+            },
+          }}
+        >
+          <AssistantLocation.Provider value={report}>
+            {children}
+          </AssistantLocation.Provider>
+        </PreviewContext.Provider>
+      </ProposalEditorContext.Provider>
       <AssistantDrawer
         preview={preview}
         context={context}
