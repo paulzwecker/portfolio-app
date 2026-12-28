@@ -57,6 +57,15 @@ H2 ist um 18:40 Uhr bereit. Zehn Minuten später nutzt die Planung die Lücke. D
 
 Weitere Varianten lassen sich unter „Plant workflows → Receiving“ einsehen und trennen. „Disconnect“ entfernt die Zuordnung samt offenen Testbestellungen. Der gezeichnete Strang bleibt zum Bearbeiten erhalten. Beim Test eines einzelnen Prozesses werden die hierfür benötigten Lieferungen gemeinsam geprüft. Die Werkswoche rechnet je Lieferlos mit dem gemeinsamen Personal und Labor.
 
+### Verknüpfte Änderungen testen
+
+In der Vercel-Vorschau unter `/lean-lab/factory-twin/plant?view=assistant-preview` öffnet sich eine Kopie des Beispielwerks. Die vier englischen Beispiele lassen sich vor dem Senden anpassen. Die lokale Vorschau erkennt die vorgegebenen Satzmuster. Sie ruft kein Sprachmodell auf und überträgt keine Werksdaten. Freie Fragen und Bildanalyse gehören zur verbundenen Eigentümeransicht. Ein Neuladen setzt die Kopie zurück.
+
+1. **Add a mixer and crew** wählen, bei Bedarf den Namen, die Kapazität oder die Besetzung ändern und absenden. Bei M4 unter **Discuss** etwa `400 kg` eingeben. Die beiden vorgeschlagenen Frühschichtkräfte bleiben dem Mischer zugeordnet.
+2. Unter **Changes** die Vorschläge prüfen. Zuerst M4 mit **Accept**, anschließend die Besetzung übernehmen. Alternativ alle mit **Accept all** bestätigen. **Undo assistant edit** nimmt jeweils die letzte Übernahme zurück. Die neue Anlage hat noch keine Produktfreigabe. Die vorhandenen Rezeptmengen und der Produktionsplan bleiben unabhängig von der neuen Kapazität.
+3. Über **Examples** zu **Connect a material delivery** wechseln. Der Vorschlag umfasst ein neues Rohmaterial in 50-kg-Fässern und einen Anlieferpunkt an M2. Der Umriss in der Karte zeigt den vorgeschlagenen Platz. Das Material mit **Decline** verwerfen. Der davon abhängige Punkt kann nun nicht mehr übernommen werden. Beide Vorschläge verwerfen und erneut anfordern, um den vollständigen Ablauf zu prüfen.
+4. Eine neue Anlieferstelle erhöht weder den Anfangsbestand noch den Materialverbrauch. Für einen realen Auftrag die Stückliste, die Bestandsregel und den Transport im Prozess prüfen. Bei **Place a freezer** die freie Fläche und bei **Adjust a mixing cycle** die Wirkung auf die Nennzeit prüfen.
+
 ### Mit dem Assistenten am Mischer arbeiten
 
 Im privaten Werk **Assistant** am unteren Bildschirmrand öffnen. **What goes to OpenAI?** zeigt die auswählbaren Eingaben. **Include plant context** für diese Sitzung aktivieren, um konkrete Änderungen vorzuschlagen. Eine geeignete erste Nachricht lautet

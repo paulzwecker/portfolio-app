@@ -20,6 +20,13 @@ export default async function PlantPage({
 }: {
   searchParams: Promise<{ view?: string }>;
 }) {
+  // An isolated, tab-only reference plant. This link never connects to
+  // saved projects, publications or the paid inference endpoint.
+  if (
+    (await searchParams).view === "assistant-preview" &&
+    (process.env.VERCEL_ENV === "preview" || !process.env.VERCEL_ENV)
+  )
+    return <FactoryTwin owner={false} connected={false} preview />;
   const config = identity();
   const publicView = (await searchParams).view === "published";
   if (!publicView && config.mode === "clerk" && !config.enrollmentOnly) {

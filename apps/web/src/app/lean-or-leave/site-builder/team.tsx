@@ -3,7 +3,7 @@ import {
   usePortfolioTable,
   type TableColumn,
 } from "@/components/features/portfolio/portfolio-table";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { Variable } from "./distribution-catalog";
 import {
   Check,
@@ -30,7 +30,13 @@ import {
   type Site,
 } from "./model";
 import { cycleQualification, qualification, staffing } from "./staffing";
-import { FieldPreview } from "./assistant-preview";
+import {
+  FieldPreview,
+  ObjectPreviews,
+  PreviewContext,
+  useRowMarks,
+} from "./assistant-preview";
+import { codedSite } from "./project-model";
 import { departmentTargetId } from "./assistant-model";
 import { departmentStaff, departments } from "./department-staff";
 import "./plant-table.css";
@@ -391,6 +397,18 @@ export function Team({
   onChange: (site: Site) => void;
 }) {
   const [shift, setShift] = useState<Shift>("Früh");
+  const { active, marks } = useContext(PreviewContext);
+  const [lastFocus, rememberFocus] = useState<typeof active>();
+  const operatorMarks = useRowMarks("operator");
+  const operatorCodes =
+    operatorMarks.size && !coded ? codedSite(site).people : undefined;
+  const focus = marks.find(
+    (m) => m.review.id === active?.id && m.target.field === "operator",
+  );
+  if (active && focus && active !== lastFocus) {
+    rememberFocus(active);
+    if (focus.target.shift) setShift(focus.target.shift);
+  }
   const [lastTarget, rememberTarget] = useState<Variable>();
   if (target?.shift && target !== lastTarget) {
     rememberTarget(target);
@@ -486,6 +504,7 @@ export function Team({
           <UserPlus size={17} /> <span>Add person</span>
         </button>
       </div>
+      <ObjectPreviews field="operator" />
       <ShiftSettings {...{ site, onChange, planCopy, planMode, shift }} />
       <DepartmentSettings site={site} onChange={onChange} />
       <div className="sbt-shifts" role="group" aria-label="Select shift">
@@ -615,16 +634,23 @@ export function Team({
           renderRow={(person, displayed) => (
             <tr key={person.id}>
               {displayed.map(({ id }) => {
-                if (id === "person")
+                if (id === "person") {
+                  const code =
+                    operatorCodes?.[site.people.indexOf(person)]?.id ??
+                    person.id;
+                  const mark = operatorMarks.get(code);
                   return (
                     <th scope="row" key={id}>
                       <button
                         type="button"
                         aria-label={`${person.name} · Edit profile and shift`}
+                        data-mark={mark?.tone}
+                        title={mark?.label}
                         onClick={() => setProfile(person)}
                       >
                         <span>
                           {person.name}
+                          {mark && person.name !== code && " · " + code}
                           <small>
                             {placement.get(person.id) ?? "Unassigned"}
                           </small>
@@ -633,6 +659,7 @@ export function Team({
                       </button>
                     </th>
                   );
+                }
                 return (
                   <td key={id}>
                     {id === "skills" ? (

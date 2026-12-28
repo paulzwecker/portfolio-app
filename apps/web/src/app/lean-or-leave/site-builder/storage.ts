@@ -217,7 +217,7 @@ function checkProduct(
   check(queue.length === steps.size, "Process loop");
 }
 
-function validate(site: Site) {
+export function validateProject(site: Site) {
   check(
     label(site?.name) &&
       inRange(site.width, 1, 10000) &&
@@ -328,6 +328,7 @@ function validate(site: Site) {
       "Assigned equipment",
     );
   }
+  check(validUncertainty(site), "Distributions and origins");
 }
 
 export function parseProject(json: string): Site {
@@ -337,8 +338,7 @@ export function parseProject(json: string): Site {
   } catch {
     throw new Error("The file does not contain valid JSON.");
   }
-  validate(site);
-  check(validUncertainty(site), "Distributions and origins");
+  validateProject(site);
   return site;
 }
 
@@ -348,7 +348,6 @@ export function readProject(): Site | null {
 }
 
 export function saveProject(site: Site) {
-  validate(site);
-  check(validUncertainty(site), "Distributions and origins");
+  validateProject(site);
   localStorage.setItem(key, JSON.stringify(site));
 }

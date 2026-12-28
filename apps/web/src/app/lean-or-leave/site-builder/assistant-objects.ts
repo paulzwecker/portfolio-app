@@ -1,0 +1,274 @@
+import type { ModelTarget } from "./assistant-model";
+import { targetId, type ObjectChange } from "./assistant-types";
+import { applyObjectEdits } from "./assistant-object-edits";
+import { contained } from "./geometry";
+import { materialUses } from "./materials";
+import {
+  containersPerSlot,
+  deliveryLeadDays,
+  materialType,
+  materialTypes,
+} from "./material-policy";
+import { isMachine, names, shiftName, units, type Site } from "./model";
+import { codedSite } from "./project-model";
+
+const editors = {
+  equipment: "Equipment",
+  location: "Location",
+  material: "Material",
+  operator: "Operator",
+};
+type Editor = keyof typeof editors;
+const addHint: Record<Editor, string> = {
+  equipment:
+    "Uses the Equipment defaults. No recipes, route approvals or operator qualifications are added automatically.",
+  location:
+    "Places the object on the plant map. Connections to equipment and materials require explicit links.",
+  material:
+    "Adds a material to the catalogue. Existing recipes and stock are unchanged.",
+  operator:
+    "Adds a production operator. Qualifications and assignment are separate from department staffing.",
+};
+
+// One local ID per slot, stable across review, retries and accepting unrelated
+// proposals. The assistant never assigns a persisted ID. Private people are
+// represented only through the same P codes as an exported plant.
+const slots = 6;
+function availableId(editor: Editor, slot: number, used: Set<string>) {
+  for (let n = slot; ; n += slots) {
+    const id =
+      editor === "operator"
+        ? "P" + String(n).padStart(3, "0")
+        : editor + "-" + n;
+    if (!used.has(id)) return id;
+  }
+}
+function reference(editor: Editor, id: string) {
+  if (editor === "material") return { materialId: id };
+  if (editor === "operator") return { personId: id };
+  return { assetId: id };
+}
+
+// An imported local team may still have non-code IDs. Detect a P code
+// being reassigned after a reorder without exposing that ID, even in a
+// serialized catalogue. This is a local change detector only.
+function rosterRevision(id: string) {
+  let n = 2166136261;
+  for (let i = 0; i < id.length; i++)
+    n = Math.imul(n ^ id.charCodeAt(i), 16777619);
+  return n;
+}
+
+export function objectTargets(site: Site): ModelTarget[] {
+  const targets: ModelTarget[] = [];
+  const { people } = codedSite(site);
+  const assets = new Map(site.assets.map((a) => [a.id, a]));
+  const assetIds = new Set(assets.keys());
+  const materialIds = new Set(site.materials?.map((m) => m.id));
+  // A deleted object can still be referenced by an unfinished process.
+  // Never reactivate those connections by reusing its identifier.
+  for (const { graph } of [
+    ...(site.workflows ?? []),
+    ...(site.processComponents ?? []),
+  ]) {
+    for (const block of graph.blocks) {
+      for (const key of [block.assetId, block.skillId, block.from, block.to])
+        if (key) assetIds.add(key);
+      if (block.materialId) materialIds.add(block.materialId);
+    }
+    for (const resource of graph.resources ?? []) assetIds.add(resource.id);
+    for (const group of graph.groups)
+      for (const binding of group.shared?.bindings ?? []) {
+        if (binding.materialId) materialIds.add(binding.materialId);
+        if (binding.to) assetIds.add(binding.to);
+      }
+  }
+  for (const policy of site.inventory ?? []) {
+    assetIds.add(policy.locationId);
+    materialIds.add(policy.materialId);
+  }
+  const personIds = new Set(people.map((p) => p.id));
+  const halls = site.assets.filter((a) => a.kind === "hall");
+
+  for (const field of Object.keys(editors) as Editor[]) {
+    const used =
+      field === "operator"
+        ? personIds
+        : field === "material"
+          ? materialIds
+          : assetIds;
+    for (let slot = 1; slot <= slots; slot++) {
+      const id = availableId(field, slot, used);
+      targets.push({
+        id: "create:" + field + ":" + slot,
+        ...reference(field, id),
+        field,
+        kind: "object",
+        configured: false,
+        create: true,
+        label: "New " + field + " · " + slot,
+        current: "Not added",
+        unit: "",
+        impact: addHint[field],
+        fingerprint: id,
+      });
+    }
+  }
+
+  function add(
+    field: Editor,
+    id: string,
+    name: string,
+    parts: (string | undefined | false)[],
+    impact: string,
+    dependencies: unknown,
+    shift?: ModelTarget["shift"],
+  ) {
+    const key = targetId(field, id);
+    const label = editors[field] + " · " + name;
+    const current = [name, ...parts].filter(Boolean).join(" · ");
+    // A clipped current value could hide an assignment or reference change.
+    if (key.length > 180 || label.length > 240 || current.length > 1200) return;
+    targets.push({
+      id: key,
+      ...reference(field, id),
+      ...(shift && { shift }),
+      field,
+      kind: "object",
+      configured: true,
+      label,
+      current,
+      unit: "",
+      impact: impact.length > 600 ? impact.slice(0, 596) + " …" : impact,
+      fingerprint: JSON.stringify([current, impact, dependencies]),
+    });
+  }
+
+  for (const a of site.assets) {
+    const p = a.place;
+    const hall = a.kind !== "hall" && halls.find((h) => contained(a, h));
+    const machine = isMachine(a);
+    const products = machine
+      ? site.products.filter((product) =>
+          product.steps.some((step) => step.machines.includes(a.id)),
+        )
+      : [];
+    const materialNames = p?.materialIds?.map(
+      (id) => site.materials?.find((m) => m.id === id)?.name,
+    );
+    add(
+      machine ? "equipment" : "location",
+      a.id,
+      a.name,
+      [
+        names[a.kind],
+        units[a.kind] && a.capacity + " " + units[a.kind],
+        machine && a.crew + (a.crew === 1 ? " person" : " people"),
+        a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
+        hall && "Building " + hall.name,
+        p &&
+          "Equipment " + (assets.get(p.machineId ?? "")?.name ?? "unassigned"),
+        p &&
+          "Material " +
+            (materialNames?.join(", ") || p.material || "unspecified"),
+        p && p.occupied + " occupied, " + p.incoming + " incoming",
+        p?.reorderAt !== undefined && "Reorder at " + p.reorderAt,
+      ],
+      machine
+        ? products.length
+          ? "Used by " +
+            products.map((p) => p.name).join(", ") +
+            ". Existing recipe quantities stay fixed."
+          : "No approved product route. Add recipes and approvals in Equipment."
+        : p?.replenishment
+          ? "Active replenishment. Review its links in Plant map."
+          : "Plant map · " + site.width + " × " + site.height + " m.",
+      [
+        a.kind,
+        hall && hall.id,
+        p?.machineId,
+        p?.materialId,
+        p?.materialIds,
+        p?.replenishment,
+        products.map((p) => p.id),
+        a.recipes?.map((r) =>
+          r.inputs.map((i) => [i.materialId, i.amount, i.unit]),
+        ),
+      ],
+    );
+  }
+  for (const m of site.materials ?? []) {
+    const lead = deliveryLeadDays(site, m);
+    const uses = materialUses(site, m.id);
+    add(
+      "material",
+      m.id,
+      m.name,
+      [
+        materialTypes[materialType(site, m)],
+        m.quantity + " " + m.unit + " per " + m.container,
+        containersPerSlot(m) + " per slot",
+        m.storage && "Storage " + m.storage,
+        lead !== undefined && "Lead time " + lead + " days",
+        "Thaw " + m.thaw + " h",
+        "Preheat " + m.warm + " h",
+        m.outtime !== undefined && "Outtime " + m.outtime + " h",
+        m.minRest !== undefined &&
+          "Minimum remainder " +
+            m.minRest +
+            " " +
+            (m.spoolLengthM ? "m" : m.unit),
+      ],
+      uses.length
+        ? uses.length +
+            " linked uses. Renaming updates references. Packaging does not rescale recipes."
+        : "No linked uses.",
+      [m.materialType, uses.length],
+    );
+  }
+  for (const [i, p] of people.entries()) {
+    add(
+      "operator",
+      p.id,
+      p.id,
+      [
+        shiftName[p.shift],
+        "Qualified " +
+          (p.skills.map((id) => assets.get(id)?.name).join(", ") || "none"),
+        "Assigned " + (assets.get(p.assignment ?? "")?.name ?? "none"),
+      ],
+      "Production only. Assignment reserves one qualified operator on this shift.",
+      [rosterRevision(site.people[i].id), p.skills, p.assignment],
+      p.shift,
+    );
+  }
+  return targets;
+}
+
+export function applyObjects(site: Site, changes: ObjectChange[]): Site {
+  if (!changes.length) return site;
+  return applyObjectEdits(site, changes, objectTargets(site));
+}
+
+// A create slot remains available for a later conversation turn. Review the
+// actual new entity rather than comparing that slot with another blank one.
+export function objectResult(
+  site: Site,
+  applied: Site,
+  change: ObjectChange,
+  catalogue: ModelTarget[] = objectTargets(site),
+  preview: ModelTarget[] = objectTargets(applied),
+): ModelTarget {
+  const source = catalogue.find((t) => t.id === change.id);
+  if (!source) throw Error("The selected object is no longer available.");
+  const key = targetId(
+    source.field,
+    (source.assetId ?? source.materialId ?? source.personId)!,
+  );
+  const result = preview.find((t) => t.id === key);
+  if (!result)
+    throw Error(
+      "The proposed object could not be displayed in full. Review the fields and try again.",
+    );
+  return result;
+}

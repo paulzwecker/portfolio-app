@@ -4,13 +4,14 @@ import {
   assistantTargets,
   type ModelTarget,
 } from "./assistant-model";
+import { objectResult } from "./assistant-objects";
 import type {
   AssistantMessage,
   ChatChange,
   ChatTarget,
   ReviewChange,
 } from "./assistant-types";
-import type { Site } from "./model";
+import type { Asset, Site } from "./model";
 
 export type Message = AssistantMessage & {
   shared: boolean;
@@ -20,6 +21,9 @@ export type Proposal = {
   source: ModelTarget;
   change: ChatChange;
   result: string;
+  resultId: string;
+  previewAsset?: Asset;
+  references: ModelTarget[];
   review: ReviewChange;
 };
 
@@ -27,39 +31,88 @@ function withUnit(target: ChatTarget) {
   return [target.current, target.unit].filter(Boolean).join(" ");
 }
 
+const links = new Set(["machine", "hall", "material", "skills", "assignment"]);
+function linkedIds(change: ChatChange) {
+  if ("values" in change) return [];
+  return [
+    ...new Set(
+      change.fields
+        .filter((f) => links.has(f.key))
+        .flatMap((f) =>
+          f.value
+            .split(",")
+            .map((x) => x.trim())
+            .filter((x) => x !== "none"),
+        ),
+    ),
+  ];
+}
+
 export function previewChanges(
   site: Site,
   catalogue: ModelTarget[],
   changes: ChatChange[],
+  applied = applyAssistant(site, changes),
 ) {
   if (!changes.length) return [];
-  const preview = assistantTargets(applyAssistant(site, changes));
+  const preview = assistantTargets(applied);
   const proposals: Proposal[] = [];
   for (const change of changes) {
     const source = catalogue.find((t) => t.id === change.id);
-    const target = preview.find((t) => t.id === change.id);
+    const target =
+      "fields" in change
+        ? objectResult(site, applied, change, catalogue, preview)
+        : preview.find((t) => t.id === change.id);
     if (!source || !target) throw Error("The referenced field is unavailable.");
-    if (source.current === target.current) continue;
+    if (!source.create && source.current === target.current) continue;
+    const references = linkedIds(change).map((id) => {
+      const row = catalogue.find((t) => t.id === id);
+      if (!row)
+        throw Error(
+          "A linked object is missing. Review it in the current plant.",
+        );
+      return row;
+    });
+    const asset =
+      target.assetId && target.kind === "object"
+        ? applied.assets.find((a) => a.id === target.assetId)
+        : undefined;
     proposals.push({
-      source,
+      source:
+        source.create && target.shift
+          ? { ...source, shift: target.shift }
+          : source,
       change,
+      references,
       result: target.current,
+      resultId: target.id,
+      previewAsset: asset,
       review: {
         id: change.id,
-        label: source.label,
+        label: source.create ? target.label : source.label,
         before: withUnit(source),
         after: withUnit(target),
-        impact: source.impact,
+        impact: source.create ? target.impact : source.impact,
         reason: change.reason,
         assumption: change.assumption,
         kind:
-          change.values.length === 0
+          "values" in change && change.values.length === 0
             ? "remove"
-            : source.configured
-              ? "edit"
-              : "add",
+            : source.create || !source.configured
+              ? "add"
+              : "edit",
       },
     });
+  }
+  for (const p of proposals) {
+    const needs = p.references
+      .filter((t) => t.create)
+      .map((t) => {
+        const match = proposals.find((x) => x.change.id === t.id);
+        if (!match) throw Error("Review all linked new objects together.");
+        return match.review.label;
+      });
+    if (needs.length) p.review.dependsOn = needs;
   }
   return proposals;
 }
@@ -87,46 +140,185 @@ export function reviewProposals(
   catalogue: ModelTarget[],
   proposals: Proposal[],
 ) {
-  return proposals.map(({ source, review }) => {
-    const current = catalogue.find((t) => t.id === source.id);
-    return current &&
-      current.fingerprint === source.fingerprint &&
-      current.current === source.current
+  const live = new Map(catalogue.map((t) => [t.id, t]));
+  const reviews = proposals.map(({ source, references, review }) => {
+    const changed = [source, ...references].find((t) => {
+      const current = live.get(t.id);
+      return (
+        !current ||
+        current.fingerprint !== t.fingerprint ||
+        current.current !== t.current
+      );
+    });
+    return !changed
       ? review
       : {
           ...review,
-          conflict: current
+          conflict: live.has(changed.id)
             ? "This field or its dependencies changed. Ask again using the latest plant."
             : "This field is no longer available.",
         };
   });
+  // A dependent may refer to a proposed machine inside a proposed building.
+  // Propagate invalidation through the whole chain before a slot can be reused.
+  const blocked = new Set(reviews.filter((r) => r.conflict).map((r) => r.id));
+  for (let more = true; more;) {
+    more = false;
+    proposals.forEach((p, i) => {
+      if (
+        !reviews[i].conflict &&
+        p.references.some((ref) => ref.create && blocked.has(ref.id))
+      ) {
+        blocked.add(p.source.id);
+        reviews[i] = {
+          ...reviews[i],
+          conflict: "Resolve the conflict in the linked proposal first.",
+        };
+        more = true;
+      }
+    });
+  }
+  return reviews;
 }
 
-// Re-evaluate the exact selection against the current site, including the
-// consequences of accepting just part of a suggestion. Never restore a copy
-// captured at request time over the planner's later edits.
+// A revision can refer to an object from a previous turn. Rebuild that
+// combined preview in one transaction without reviving stale suggestions.
+export function reviseProposals(
+  site: Site,
+  catalogue: ModelTarget[],
+  previous: Proposal[],
+  changes: ChatChange[],
+) {
+  if (!changes.length) return previous;
+  const keep = mergeProposals(previous, changes, []);
+  const reviews = reviewProposals(catalogue, keep);
+  const blocked = keep.filter((_, i) => reviews[i].conflict);
+  const existing = keep.filter((_, i) => !reviews[i].conflict);
+  const order = new Set([
+    ...previous.map((p) => p.change.id),
+    ...changes.map((c) => c.id),
+  ]);
+  const batch = [...existing.map((p) => p.change), ...changes];
+  const preview = previewChanges(site, catalogue, batch);
+  const combined = mergeProposals(blocked, changes, preview);
+  const byId = new Map(combined.map((p) => [p.source.id, p]));
+  return [...order].flatMap((id) => byId.get(id) ?? []);
+}
+
+function sameResult(a: Proposal, b?: Proposal) {
+  if (!b || a.resultId !== b.resultId || a.result !== b.result) return false;
+  const box = a.previewAsset;
+  return (
+    !box ||
+    (!!b.previewAsset &&
+      box.x === b.previewAsset.x &&
+      box.y === b.previewAsset.y &&
+      box.width === b.previewAsset.width &&
+      box.height === b.previewAsset.height)
+  );
+}
+
+// Re-evaluate the exact selection against the current site. Never restore
+// a copy captured at request time over the planner's later edits.
 export function acceptChanges(site: Site, selected: Proposal[]) {
+  const catalogue = assistantTargets(site);
   if (
     !selected.length ||
-    reviewProposals(assistantTargets(site), selected).some((c) => c.conflict)
+    reviewProposals(catalogue, selected).some((c) => c.conflict)
   )
     throw Error(
       "The plant changed. Review the affected suggestions before accepting.",
     );
-  const next = applyAssistant(
-    site,
-    selected.map((p) => p.change),
-  );
-  const after = assistantTargets(next);
-  if (
-    selected.some(
-      (p) => after.find((t) => t.id === p.change.id)?.current !== p.result,
-    )
-  )
+  const changes = selected.map((p) => p.change);
+  const applied = applyAssistant(site, changes);
+  const check = previewChanges(site, catalogue, changes, applied);
+  if (selected.some((p, i) => !sameResult(p, check[i])))
     throw Error(
-      "The changes depend on one another. Review and accept them together.",
+      "The preview changed. Check the placement and review linked changes together.",
     );
-  return next;
+  return applied;
+}
+
+// A creation slot is temporary. Once accepted, replace references with its
+// canonical id. Never silently attach a dependent to a later reuse of a slot.
+export function remainingProposals(
+  previous: Proposal[],
+  decided: Proposal[],
+  next?: Site,
+): Proposal[] {
+  const rest = previous.filter((p) => !decided.includes(p));
+  if (!rest.length) return rest;
+  const ids = new Map(
+    decided
+      .filter((p) => p.source.create)
+      .map((p) => [p.change.id, p.resultId]),
+  );
+  if (!ids.size) return rest;
+  const current = next && assistantTargets(next);
+  const invalid = (p: Proposal) => ({
+    ...p,
+    review: {
+      ...p.review,
+      conflict:
+        "A linked proposal changed. Revise this suggestion or decline it.",
+    },
+  });
+  const mapped = rest.map((p) => {
+    if (!("fields" in p.change) || !p.references.some((t) => ids.has(t.id)))
+      return p;
+    if (!current || p.review.conflict) return invalid(p);
+    const fields = p.change.fields.map((f) =>
+      links.has(f.key)
+        ? {
+            ...f,
+            value: f.value
+              .split(",")
+              .map((part) => ids.get(part.trim()) ?? part.trim())
+              .join(","),
+          }
+        : f,
+    );
+    const references = p.references.map(
+      (t) => current.find((candidate) => candidate.id === ids.get(t.id)) ?? t,
+    );
+    return { ...p, references, change: { ...p.change, fields } };
+  });
+  if (!current || !next) return mapped;
+  const checks = reviewProposals(current, mapped);
+  const valid = mapped.filter((_, i) => !checks[i].conflict);
+  try {
+    const revised = previewChanges(
+      next,
+      current,
+      valid.map((p) => p.change),
+    );
+    return mapped.map((p) => {
+      if (!valid.includes(p)) return p;
+      const updated = revised.find((v) => v.source.id === p.source.id);
+      return updated && sameResult(p, updated) ? updated : invalid(p);
+    });
+  } catch {
+    return mapped.map((p) =>
+      p.references.some((t) => [...ids.values()].includes(t.id))
+        ? invalid(p)
+        : p,
+    );
+  }
+}
+
+function pendingValue({ change, result }: Proposal) {
+  if ("values" in change)
+    return [
+      result,
+      change.assumption ? "Assumption" : "Proposal",
+      change.reason,
+    ]
+      .join(" · ")
+      .slice(0, 300);
+  const fields = JSON.stringify(
+    Object.fromEntries(change.fields.map((f) => [f.key, f.value])),
+  );
+  return fields.length <= 1200 ? fields : result;
 }
 
 export function sharedTargets(
@@ -137,13 +329,18 @@ export function sharedTargets(
   const reviews = reviewProposals(catalogue, proposals);
   // Only these display fields are shared. Technical IDs refer to editable
   // inputs, never to named employees, orders or private project documents.
+  const priority = new Set(
+    proposals.flatMap((p) => [p.source.id, ...p.references.map((t) => t.id)]),
+  );
   const rank = (t: ModelTarget) =>
-    proposals.some((p) => p.change.id === t.id)
+    priority.has(t.id)
       ? 0
       : focusId && t.assetId === focusId
         ? 1
-        : 2;
-  const subset = catalogue.toSorted((a, b) => rank(a) - rank(b)).slice(0, 160);
+        : t.create
+          ? 2
+          : 3;
+  const subset = catalogue.toSorted((a, b) => rank(a) - rank(b)).slice(0, 320);
   const encoder = new TextEncoder();
   let budget = 125000;
   return subset
@@ -158,13 +355,7 @@ export function sharedTargets(
         impact,
         ...(p >= 0 &&
           !reviews[p].conflict && {
-            pending: [
-              proposals[p].result,
-              proposals[p].change.assumption ? "Assumption" : "Proposal",
-              proposals[p].change.reason,
-            ]
-              .join(" · ")
-              .slice(0, 300),
+            pending: pendingValue(proposals[p]),
           }),
       };
     })

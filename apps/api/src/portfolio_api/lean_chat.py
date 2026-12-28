@@ -1,5 +1,6 @@
 """One owner-reviewed Factory Twin conversation turn. No writes or executable actions."""
 
+import re
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
@@ -12,6 +13,76 @@ _Id = Annotated[str, Field(min_length=1, max_length=180)]
 _Detail = Annotated[str, Field(min_length=1, max_length=600)]
 
 
+# The provider may propose data for a named editor, never a property path,
+# an executable patch or an identifier for the persisted object.
+_LAYOUT = {"name", "kind", "width", "height", "x", "y", "hall", "capacity"}
+_FIELDS = {
+    "equipment": _LAYOUT | {"crew"},
+    "location": _LAYOUT | {"machine", "material", "occupied", "incoming", "reorderAt"},
+    "operator": {"shift", "skills", "assignment"},
+    "material": {
+        "name",
+        "materialType",
+        "container",
+        "quantity",
+        "unit",
+        "storage",
+        "containersPerSlot",
+        "deliveryLeadDays",
+        "minRest",
+        "thaw",
+        "warm",
+        "outtime",
+    },
+}
+_REQUIRED = {
+    "equipment": {"name", "kind"},
+    "location": {"name", "kind"},
+    "operator": {"shift"},
+    "material": {"name", "container", "quantity", "unit"},
+}
+_KINDS = {
+    "equipment": {"mixer", "film", "tape", "slitter", "rewinder"},
+    "location": {
+        "hall",
+        "wall",
+        "road",
+        "freezer",
+        "cold",
+        "rack",
+        "buffer",
+        "lab",
+        "inbound",
+        "outbound",
+        "kanban",
+        "room",
+    },
+}
+_LINKS = {
+    "material": "material",
+    "hall": "location",
+    "machine": "equipment",
+    "skills": "equipment",
+    "assignment": "equipment",
+}
+
+
+def _category(target_id: str) -> str:
+    category, _, suffix = target_id.partition(":")
+    if category == "create":
+        category, _, slot = suffix.partition(":")
+        if category not in _FIELDS or slot not in {"1", "2", "3", "4", "5", "6"}:
+            raise ValueError("Invalid creation slot")
+    elif (
+        category not in _FIELDS
+        or not suffix.strip()
+        or ":" in suffix
+        or (category == "operator" and not re.fullmatch(r"P[0-9]{3,8}", suffix))
+    ):
+        raise ValueError("Invalid editor target")
+    return category
+
+
 class TwinChatTurn(TwinPayload):
     role: Literal["user", "assistant"]
     text: str = Field(max_length=6000, repr=False)
@@ -20,18 +91,26 @@ class TwinChatTurn(TwinPayload):
 class TwinChatTarget(TwinPayload):
     id: _Id
     label: str = Field(min_length=1, max_length=240)
-    kind: Literal["number", "triangular"]
-    current: str = Field(max_length=300)
+    kind: Literal["number", "triangular", "object"]
+    current: str = Field(max_length=1200)
     unit: str = Field(max_length=40)
     impact: str = Field(max_length=600)
-    pending: str | None = Field(default=None, max_length=300)
+    pending: str | None = Field(default=None, max_length=1200)
+
+    @model_validator(mode="after")
+    def check_target(self) -> Self:
+        if self.kind == "object":
+            _category(self.id)
+        elif len(self.current) > 300 or len(self.pending or "") > 300:
+            raise ValueError("Scalar context too large")
+        return self
 
 
 class TwinChatRequest(TwinRequest):
     message: str = Field(max_length=6000, repr=False)
     context: str = Field(max_length=240, repr=False)
     history: list[TwinChatTurn] = Field(max_length=12, repr=False)
-    targets: list[TwinChatTarget] = Field(max_length=160, repr=False)
+    targets: list[TwinChatTarget] = Field(max_length=320, repr=False)
     focus: _Id | None = None
 
     @model_validator(mode="after")
@@ -53,20 +132,82 @@ class TwinChatChange(TwinPayload):
     assumption: bool
 
 
+class TwinObjectField(TwinPayload):
+    key: str = Field(min_length=1, max_length=40)
+    value: str = Field(min_length=1, max_length=360)
+
+
+class TwinObjectChange(TwinPayload):
+    # The first property must distinguish the two structured-output alternatives.
+    fields: list[TwinObjectField] = Field(min_length=1, max_length=20)
+    id: _Id
+    reason: _Detail
+    assumption: bool
+
+    def verify_fields(self, references: dict[str, str]) -> None:
+        category = _category(self.id)
+        fields = {field.key: field.value.strip() for field in self.fields}
+        if (
+            not fields.keys() <= _FIELDS[category]
+            or len(fields) != len(self.fields)
+            or not all(fields.values())
+        ):
+            raise ValueError("Invalid editor fields")
+        if self.id.startswith("create:"):
+            if not fields.keys() >= _REQUIRED[category]:
+                raise ValueError("Incomplete new object")
+        elif "kind" in fields:
+            raise ValueError("Cannot change an existing type")
+        if (
+            ("kind" in fields and fields["kind"] not in _KINDS[category])
+            or ("shift" in fields and fields["shift"] not in {"early", "late", "night"})
+            or (
+                "materialType" in fields
+                and fields["materialType"] not in {"raw", "wip", "finished", "consumable"}
+            )
+        ):
+            raise ValueError("Unknown type or shift")
+        for key, expected in _LINKS.items():
+            value = fields.get(key)
+            if value is None or (value == "none" and key != "hall"):
+                continue
+            ids = [part.strip() for part in value.split(",")] if key == "skills" else [value]
+            if len(set(ids)) != len(ids) or any(
+                ref == self.id or references.get(ref) != expected for ref in ids
+            ):
+                raise ValueError("Invalid object link")
+
+
 class TwinChatResponse(TwinPayload):
     reply: str = Field(min_length=1, max_length=6000)
     questions: list[_Detail] = Field(max_length=12)
-    changes: list[TwinChatChange] = Field(max_length=30)
+    changes: list[TwinChatChange | TwinObjectChange] = Field(max_length=30)
 
     def verify(self, request: TwinChatRequest) -> None:
         if not self.reply.strip() or any(not q.strip() for q in self.questions):
             raise ValueError("Empty response")
         # Pop once to reject duplicate, invented and out-of-scope targets.
         allowed = {t.id: t.kind for t in request.targets if request.focus in (None, t.id)}
+        # References can point at an earlier pending proposal, any other object
+        # in this answer or a real object, regardless of render order and focus.
+        proposed = {change.id for change in self.changes}
+        references = {
+            t.id: _category(t.id)
+            for t in request.targets
+            if t.kind == "object"
+            and (not t.id.startswith("create:") or t.id in proposed or (t.pending or "").strip())
+        }
         for change in self.changes:
             kind = allowed.pop(change.id, None)
             if kind is None or not change.reason.strip():
                 raise ValueError("Missing or invalid target")
+            if isinstance(change, TwinObjectChange):
+                if kind != "object":
+                    raise ValueError("Expected numeric change")
+                change.verify_fields(references)
+                continue
+            if kind == "object":
+                raise ValueError("Expected object fields")
             values = change.values
             if kind == "number":
                 if len(values) != 1 or abs(values[0]) > 9_007_199_254_740_991:
@@ -117,6 +258,39 @@ even if the count currently follows the machine crew and matches it. Leave produ
 staffing and changeover times unchanged. Skip other values that already match.
 Check available crew sizes, recipe minimums and fixed phases before proposing an edit.
 Use whole numbers for people and lead days. Do not mix planned lead times with delays.
+
+For kind object send fields, a list of {key,value} pairs with string values. No paths,
+code, deletion, new IDs, private data or extra fields. Use decimal points and units
+as below. Each supplied create:category:N is a slot for one new object. Use a distinct
+free slot for each new object, never overwrite a pending proposal unless revising it.
+Updates use existing target IDs. Never change kind on update. For a revision, include
+all intended fields for the same target, including still relevant pending fields.
+Reference exact supplied IDs (including slots used this turn or pending) across related
+objects. E.g. to qualify for a new mixer, skills can reference create:equipment:1 if
+that is the slot used. Never reference unused slots. Ask for missing required facts.
+Use only these fields for each category:
+- equipment requires name and kind (mixer, film, tape, slitter, rewinder) on creation.
+Optional crew and capacity (kg for mixers, m/min otherwise). No automatic recipe,
+qualification or production routing.
+- location requires name and kind (hall, wall, road, freezer, cold, rack, buffer, lab,
+inbound, outbound, kanban, room) on creation. Optional capacity in slots or test stations
+where applicable. For inbound, outbound or kanban only, machine and material link to an
+equipment or material ID respectively (none clears a link). occupied and incoming count
+slots. Only kanban allows reorderAt.
+- equipment and locations allow width, height, x and y in metres. For placement in a
+building, hall references a location ID of kind hall. Omit coordinates for automatic
+placement. Note when defaults will apply without inventing their values or coordinates.
+- material requires name, container, quantity and unit on creation. Optional materialType
+(raw, wip, finished, consumable), storage, containersPerSlot, deliveryLeadDays (purchased
+only), minRest (minimum remainder in the material unit or metres for spools), thaw,
+warm and outtime (hours).
+- operator is a production worker with an automatically assigned anonymous code. Never
+include people's names in your output. Creation requires shift (early, late, night).
+skills replaces the complete list with comma-separated equipment IDs. Preserve prior
+skills on additions. assignment is a single qualified equipment ID. Use none to explicitly
+clear skills or assignment. Keep department positions separate.
+For an isolated change to existing mixer capacity or lead days prefer the dedicated
+numeric target if present. Never propose the same property via both targets.
 
 For kind number send values [new value]. For kind triangular send [minimum, most likely,
 maximum] in ascending order, e.g. [420,480,540] for 7 to 9 hours, usually 8, in minutes.

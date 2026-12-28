@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ClipboardCheck,
@@ -8,7 +8,12 @@ import {
   Repeat2,
   Search,
 } from "lucide-react";
-import { FieldPreview, useAssetMark } from "./assistant-preview";
+import {
+  FieldPreview,
+  ObjectPreviews,
+  PreviewContext,
+  useAssetMark,
+} from "./assistant-preview";
 import { targetId } from "./assistant-model";
 import { ChangeoverEditor } from "./changeover-editor";
 import { createAsset } from "./example";
@@ -610,6 +615,14 @@ export function MachinesEditor(props: Props) {
     !!props.initialCell || !!props.initialCleaning,
   );
   const machine = machines.find((m) => m.id === id) ?? machines[0];
+  const { marks } = useContext(PreviewContext);
+  const proposal = marks.find(
+    ({ target }) =>
+      target.field === "equipment" &&
+      target.create &&
+      target.assetId === props.machineId,
+  );
+  const preview = proposal?.previewAsset;
   const matches = machines.filter((m) =>
     (names[m.kind] + " " + m.name)
       .toLowerCase()
@@ -648,10 +661,15 @@ export function MachinesEditor(props: Props) {
             <label className="sbi-field">
               <select
                 aria-label="Select equipment"
-                value={machine?.id}
+                value={preview ? "" : machine?.id}
                 onChange={(e) => pick(e.currentTarget.value)}
                 disabled={creating}
               >
+                {preview && (
+                  <option value="" disabled>
+                    {preview.name} · Proposed
+                  </option>
+                )}
                 {machines.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} ·{" "}
@@ -667,7 +685,7 @@ export function MachinesEditor(props: Props) {
             <EquipmentLink
               key={m.id}
               machine={m}
-              pressed={!creating && m === machine}
+              pressed={!creating && !preview && m === machine}
               choose={() => pick(m.id)}
               pending={!!props.drafts.get(m.id)}
             />
@@ -675,7 +693,11 @@ export function MachinesEditor(props: Props) {
           {!matches.length && query && <p>No matching equipment.</p>}
         </div>
       </aside>
-      <div className="sbma-content" key={creating ? "new" : machine?.id}>
+      <div
+        className="sbma-content"
+        key={creating ? "new" : (preview?.id ?? machine?.id)}
+      >
+        <ObjectPreviews field="equipment" />
         {creating ? (
           <NewMachine
             site={site}
@@ -687,6 +709,44 @@ export function MachinesEditor(props: Props) {
               pick(asset.id);
             }}
           />
+        ) : preview && proposal ? (
+          <div className="sbma-grid">
+            <section
+              className="sbma-wide"
+              aria-label="Proposed equipment details"
+            >
+              <h2>
+                {names[preview.kind]} · {preview.name}
+              </h2>
+              <div className="sbma-fields">
+                <div>
+                  {preview.kind === "mixer"
+                    ? "Maximum batch size"
+                    : "Rated speed"}
+                  <p>
+                    <b>
+                      {preview.capacity} {units[preview.kind]}
+                    </b>
+                  </p>
+                </div>
+                <div>
+                  Crew size
+                  <p>
+                    <b>{preview.crew}</b>
+                  </p>
+                </div>
+                <div>
+                  Footprint
+                  <p>
+                    <b>
+                      {preview.width} × {preview.height} m
+                    </b>
+                  </p>
+                </div>
+              </div>
+              <p>{proposal.review.conflict ?? proposal.review.impact}</p>
+            </section>
+          </div>
         ) : machine ? (
           <MachineDetails
             {...props}

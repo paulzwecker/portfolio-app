@@ -12,6 +12,7 @@ import {
   testTriggers,
 } from "./material-policy";
 import type { Material, Site } from "./model";
+import { useRowMarks } from "./assistant-preview";
 import { inspectionFrequency } from "./sample-plan";
 import "./plant-table.css";
 
@@ -171,6 +172,7 @@ export function MaterialTable({
   edit: (m: Material) => void;
 }) {
   const rows = (site.materials ?? []).map((m) => describe(site, m));
+  const marks = useRowMarks("material");
   return (
     <div className="sbt-table sbm-table">
       <PortfolioTable
@@ -199,6 +201,7 @@ export function MaterialTable({
         dense
         renderRow={(row, displayed, compact) => {
           const { m } = row;
+          const mark = marks.get(m.id);
           return (
             <tr key={m.id} onClick={() => edit(m)}>
               {displayed.map((c) =>
@@ -210,6 +213,8 @@ export function MaterialTable({
                     <button
                       type="button"
                       className="sbm-open"
+                      data-mark={mark?.tone}
+                      title={mark?.label}
                       aria-label={m.name + " · Edit"}
                       onClick={(e) => {
                         e.stopPropagation();

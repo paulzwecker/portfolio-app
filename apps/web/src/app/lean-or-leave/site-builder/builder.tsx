@@ -160,11 +160,13 @@ export function Builder() {
 
 type TwinSession = { initial: Twin; draft: ProjectDocument; key: number };
 export function FactoryTwin({
+  preview = false,
   owner,
   connected,
 }: {
   owner: boolean;
   connected: boolean;
+  preview?: boolean;
 }) {
   useThemeSync();
   const [session, start] = useState<TwinSession>();
@@ -210,6 +212,7 @@ export function FactoryTwin({
     <Editor
       key={session.key}
       visitor
+      assistantPreview={preview && !connected && !owner}
       twin={session}
       owner={owner}
       onReset={() =>
@@ -283,6 +286,7 @@ function Workspace() {
 type EditorProps =
   | {
       visitor: true;
+      assistantPreview?: boolean;
       twin: TwinSession;
       owner: boolean;
       onReset: () => void;
@@ -292,6 +296,7 @@ type EditorProps =
     }
   | {
       visitor?: false;
+      assistantPreview?: never;
       twin?: never;
       owner?: never;
       onReset?: never;
@@ -301,6 +306,7 @@ type EditorProps =
     };
 
 function Editor({
+  assistantPreview,
   visitor,
   twin,
   owner,
@@ -527,8 +533,18 @@ function Editor({
     if (narrow()) toggle(false);
     if (t === 5 || t === 6) simulate("week");
   }
-  function visitSuggestion(field: ModelTarget) {
-    if (field.assetId) {
+  function visitSuggestion(field: ModelTarget, previewAsset?: Asset) {
+    if (field.field === "location") {
+      show(0);
+      pick();
+      const asset =
+        previewAsset ?? site.assets.find((a) => a.id === field.assetId);
+      if (asset) locate((prev) => ({ key: prev.key + 1, asset }));
+    } else if (field.field === "operator") show(2);
+    else if (field.field === "equipment" && field.create) {
+      chooseMachine(field.assetId);
+      show(3);
+    } else if (field.assetId) {
       show(3);
       chooseMachine(field.assetId);
       focusEquipment((prev) => ({
@@ -847,9 +863,10 @@ function Editor({
     tab === 0
       ? asset
       : tab === 3
-        ? (site.assets.find((a) => a.id === machineId) ??
-          site.assets.find((a) => isMachine(a) && a.changeovers?.length) ??
-          site.assets.find(isMachine))
+        ? machineId
+          ? site.assets.find((a) => a.id === machineId)
+          : (site.assets.find((a) => isMachine(a) && a.changeovers?.length) ??
+            site.assets.find(isMachine))
         : undefined;
   const activity =
     analysis && activePlan?.snapshot
@@ -889,7 +906,9 @@ function Editor({
               className="sb-guest"
               title="Guest changes are discarded on reload"
             >
-              <strong>Guest</strong>
+              <strong>
+                {assistantPreview ? "Assistant preview" : "Guest"}
+              </strong>
               <span>Changes stay in this tab</span>
             </div>
           )}
@@ -1155,10 +1174,11 @@ function Editor({
       )}
       <AssistantWorkspace
         key={epoch}
-        enabled={!visitor || !!owner}
+        enabled={!visitor || !!owner || !!assistantPreview}
+        preview={assistantPreview}
         site={site}
         context={context}
-        assetId={equipment?.id}
+        assetId={tab === 3 && machineId ? machineId : equipment?.id}
         section={section}
         onCommit={(next) => edit(next, false, true)}
         onNavigate={visitSuggestion}

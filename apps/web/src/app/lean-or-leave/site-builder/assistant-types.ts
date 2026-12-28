@@ -1,6 +1,17 @@
 import type { components } from "@portfolio/contracts";
 export type ChatTarget = components["schemas"]["TwinChatTarget"];
-export type ChatChange = components["schemas"]["TwinChatChange"];
+export type NumericChange = components["schemas"]["TwinChatChange"];
+export type ObjectChange = components["schemas"]["TwinObjectChange"];
+export type ChatChange = ObjectChange | NumericChange;
+
+// Imported ids may contain separators used by target paths and lists.
+export function targetId(...parts: string[]) {
+  return parts
+    .map((part) =>
+      part.replaceAll("%", "%25").replaceAll(":", "%3A").replaceAll(",", "%2C"),
+    )
+    .join(":");
+}
 export type AssistantMessage = {
   role: "user" | "assistant";
   text: string;
@@ -16,8 +27,10 @@ export type ReviewChange = {
   assumption: boolean;
   kind: "add" | "edit" | "remove";
   conflict?: string;
+  dependsOn?: string[];
 };
 export type AssistantProps = {
+  preview?: boolean;
   context: string;
   onMap?: (notes: string, image: string) => void;
   reveal?: { id: string };

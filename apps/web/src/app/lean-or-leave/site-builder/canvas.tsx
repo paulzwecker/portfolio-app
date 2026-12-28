@@ -27,6 +27,7 @@ import { GroupPanel } from "./map-panel";
 import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
 import "./map-tools.css";
 import { AssetSymbol } from "./symbols";
+import { ObjectPreviews, ProposedFootprints } from "./assistant-preview";
 import {
   clamp,
   contained,
@@ -87,11 +88,31 @@ const far = (site: Site) => ({
   width: site.width,
   height: site.height,
 });
-function frame(view: Size, site: Site, focus?: Asset) {
+// The ordinary fit reserves space for floating toolbars. On short screens
+// the open conversation can leave less height than that fixed allowance.
+function fitPlant(site: Site, view: Size) {
+  const allowance = view.width < 630 ? 108 : 32;
+  return fit(far(site), {
+    ...view,
+    height: view.height + clamp(360 - view.height, 0, 137 - allowance),
+  });
+}
+function frame(view: Size, site: Site, focus?: Asset, inspect = true) {
   const prod = site.assets.find((a) => a.id === "prod" && a.kind === "hall");
   if (focus) {
     const c = fit(focus, view);
     if (!view.width || !view.height) return c;
+    // A proposed location has no inspector. Keep its outline centred in
+    // the space left by the conversation, including on compact screens.
+    if (!inspect)
+      return {
+        ...c,
+        scale: Math.min(
+          24,
+          (view.width * 0.5) / focus.width,
+          (view.height * 0.38) / focus.height,
+        ),
+      };
     const mobile = window.innerWidth <= 720;
     const scale = Math.min(
       c.scale,
@@ -116,7 +137,7 @@ function frame(view: Size, site: Site, focus?: Asset) {
       scale,
     };
   }
-  return fit(prod ?? far(site), view);
+  return prod ? fit(prod, view) : fitPlant(site, view);
 }
 export function Canvas({
   planKey = "local",
@@ -138,8 +159,8 @@ export function Canvas({
   const [current, move] = useState<Camera | "site">();
   const c =
     current === "site"
-      ? fit(far(site), view)
-      : (current ?? frame(view, site, focus));
+      ? fitPlant(site, view)
+      : (current ?? frame(view, site, focus, !!asset));
   const { scale } = c;
   const [ports, showPorts] = useState(true);
   const [snap, setSnap] = useState(true);
@@ -520,6 +541,7 @@ export function Canvas({
           <span>Points</span>
         </button>
       </div>
+      <ObjectPreviews field="location" />
       <div
         ref={holder}
         className={"sb-surface" + (over ? " sb-over" : "")}
@@ -644,6 +666,7 @@ export function Canvas({
                   }
                 />
               ))}
+              <ProposedFootprints camera={c} view={view} />
               {activeGroup &&
                 all
                   .filter((a) => a.groupId === activeGroup)
@@ -819,7 +842,7 @@ export function Canvas({
             <Minus size={17} />
           </button>
           <button title="Fit plant" onClick={showSite}>
-            {Math.round((100 * c.scale) / fit(far(site), view).scale)} %
+            {Math.round((100 * c.scale) / fitPlant(site, view).scale)} %
           </button>
           <button
             title="Zoom in"

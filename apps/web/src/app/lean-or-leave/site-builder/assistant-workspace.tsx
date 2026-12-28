@@ -13,18 +13,19 @@ import {
   acceptChanges,
   chat,
   historyFor,
-  mergeProposals,
-  previewChanges,
+  reviseProposals,
+  remainingProposals,
   reviewProposals,
   sharedTargets,
   type Message,
   type Proposal,
 } from "./assistant-review";
 import type { AssistantProps } from "./assistant-types";
-import type { Site } from "./model";
+import type { Site, Asset } from "./model";
 
 type Props = {
   enabled: boolean;
+  preview?: boolean;
   children: ReactNode;
   site: Site;
   section: string;
@@ -32,13 +33,14 @@ type Props = {
   assetId?: string;
   canUndo: boolean;
   onUndo: () => void;
-  onNavigate: (target: ModelTarget) => void;
+  onNavigate: (target: ModelTarget, previewAsset?: Asset) => void;
   onCommit: (next: Site) => void;
   onMap?: AssistantProps["onMap"];
 };
 
 export function AssistantWorkspace({
   enabled,
+  preview,
   children,
   site,
   section,
@@ -51,7 +53,7 @@ export function AssistantWorkspace({
   onMap,
 }: Props) {
   const [location, report] = useState("");
-  const context = [area, location].filter(Boolean).join(" / ").slice(0, 240);
+
   const [messages, record] = useState<Message[]>([]);
   const [sending, send] = useState<Message>();
   const [questions, ask] = useState<string[]>([]);
@@ -63,6 +65,15 @@ export function AssistantWorkspace({
   const [follow, setFollow] = useState(true);
   const [error, warn] = useState<string>();
   const request = useRef<AbortController | null>(null);
+  const shown = pending.find((p) => p.source.id === active?.id);
+  const staging =
+    section === "Equipment" &&
+    shown?.source.assetId === assetId &&
+    shown?.source.create &&
+    shown.source.field === "equipment";
+  const context = staging
+    ? shown.review.label + " (proposed)"
+    : [area, location].filter(Boolean).join(" / ").slice(0, 240);
   const view = useRef({ site, context, follow });
   useLayoutEffect(() => {
     view.current = { site, context, follow };
@@ -82,17 +93,24 @@ export function AssistantWorkspace({
   );
   const marks = useMemo(
     () =>
-      pending.map(({ source }, i) => ({ target: source, review: changes[i] })),
+      pending.map(({ source, previewAsset }, i) => ({
+        target: source,
+        review: changes[i],
+        previewAsset,
+      })),
     [changes, pending],
   );
   const current = changes.find((c) => c.id === selected)?.id ?? changes[0]?.id;
 
-  function navigate(id: string) {
+  function navigate(id: string, proposals = pending) {
     select(id);
     const target = catalogue.find((t) => t.id === id);
     if (target) {
       locate({ id });
-      onNavigate(target);
+      onNavigate(
+        target,
+        proposals.find((p) => p.source.id === id)?.previewAsset,
+      );
     }
   }
   function cancel() {
@@ -123,20 +141,22 @@ export function AssistantWorkspace({
     };
     send(message);
     try {
-      const answer = await chat(
-        {
-          message: text.trim(),
-          image,
-          history: historyFor(messages, include),
-          context: include ? context : section,
-          targets: include ? targets : [],
-          focus: discussing,
-        },
-        controller.signal,
-      );
+      const turn = {
+        message: text.trim(),
+        image,
+        history: historyFor(messages, include),
+        context: include ? context : section,
+        targets: include ? targets : [],
+        focus: discussing,
+      };
+      const answer = preview
+        ? (await import("./assistant-local")).previewReply(turn)
+        : await chat(turn, controller.signal);
       if (controller.signal.aborted) return false;
-      const incoming = previewChanges(site, catalogue, answer.changes);
-      const next = mergeProposals(pending, answer.changes, incoming);
+      const next = reviseProposals(site, catalogue, pending, answer.changes);
+      const incoming = next.filter((p) =>
+        answer.changes.some((c) => c.id === p.change.id),
+      );
       stage(next);
       const reply =
         answer.reply +
@@ -171,7 +191,7 @@ export function AssistantWorkspace({
             ".sb-workspace input, .sb-workspace textarea, .sb-workspace select, .sb-workspace [contenteditable=true]",
           )
         )
-          navigate(id);
+          navigate(id, next);
       }
       if (answer.changes.length) discuss(undefined);
       return true;
@@ -196,9 +216,10 @@ export function AssistantWorkspace({
     const batch = pending.filter((p) => !id || p.change.id === id);
     if (!batch.length) return;
     warn(undefined);
+    let accepted: Site | undefined;
     if (accept) {
       try {
-        onCommit(acceptChanges(site, batch));
+        accepted = acceptChanges(site, batch);
       } catch (e) {
         warn(
           e instanceof Error ? e.message : "Review the current plant settings.",
@@ -206,13 +227,14 @@ export function AssistantWorkspace({
         return;
       }
     }
-    const rest = pending.filter((p) => !batch.includes(p));
+    const rest = remainingProposals(pending, batch, accepted);
+    if (accepted) onCommit(accepted);
     stage(rest);
     if (!id || id === discussing) discuss(undefined);
     if (!id || id === current) {
       const next =
         rest[Math.min(rest.length - 1, pending.indexOf(batch[0]))]?.change.id;
-      if (next && follow) navigate(next);
+      if (next && follow) navigate(next, rest);
       else {
         select(next);
         locate(undefined);
@@ -238,6 +260,7 @@ export function AssistantWorkspace({
         </AssistantLocation.Provider>
       </PreviewContext.Provider>
       <AssistantDrawer
+        preview={preview}
         context={context}
         targets={targets}
         messages={sending ? [...messages, sending] : messages}

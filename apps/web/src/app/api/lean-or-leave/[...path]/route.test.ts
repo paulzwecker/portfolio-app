@@ -652,4 +652,136 @@ describe("Factory Twin assistant", () => {
       (await call(endpoint, "POST", { ...unfocused, targets: [] })).status,
     ).toBe(200);
   });
+
+  it("reviews linked equipment, operator, supply and map suggestions as one bounded batch", async () => {
+    const machine = "create:equipment:1",
+      operator = "create:operator:1",
+      place = "create:location:1",
+      material = "create:material:1";
+    const objects = [
+      machine,
+      operator,
+      place,
+      material,
+      "equipment:M2",
+      "operator:P007",
+      "location:A",
+    ].map((id) => ({ ...mixer, id, kind: "object", label: id }));
+    const turn = {
+      ...data,
+      focus: undefined,
+      targets: [mixer, cycle, ...objects],
+    };
+    const action = (id: string, fields: Record<string, string>) => ({
+      id,
+      fields: Object.entries(fields).map(([key, value]) => ({ key, value })),
+      reason: "Map detail",
+      assumption: false,
+    });
+    const asset = action(machine, {
+      name: "M4",
+      kind: "mixer",
+      hall: "location:A",
+      capacity: "300",
+    });
+    const worker = action(operator, {
+      shift: "early",
+      skills: "equipment:M2," + machine,
+      assignment: machine,
+    });
+    const supply = action(material, {
+      name: "Base",
+      container: "Box",
+      quantity: "80",
+      unit: "kg",
+    });
+    const bin = action(place, {
+      name: "Bin",
+      kind: "kanban",
+      material,
+      machine,
+    });
+    const batch = {
+      ...response,
+      changes: [worker, bin, supply, asset, change],
+    };
+    upstream.mockResolvedValueOnce(Response.json(batch));
+    const reviewed = await call(endpoint, "POST", turn);
+    expect(reviewed.status).toBe(200);
+    expect(await reviewed.json()).toEqual(batch);
+
+    const amend = {
+      ...turn,
+      focus: operator,
+      targets: [
+        { ...objects[0], pending: JSON.stringify(asset) },
+        ...objects.slice(1),
+      ],
+    };
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...response, changes: [worker] }),
+    );
+    expect((await call(endpoint, "POST", amend)).status).toBe(200);
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...response, changes: [worker, asset] }),
+    );
+    expect((await call(endpoint, "POST", amend)).status).toBe(502);
+    for (const bad of [
+      worker, // References a creation slot that was never filled.
+      action("operator:P007", { skills: "equipment:M4" }),
+      action("operator:P007", { skills: "location:A" }),
+      action("operator:P007", { skills: "equipment:M2,equipment:M2" }),
+      action("operator:P007", { name: "personal" }),
+      action("operator:P007", { shift: "weekend" }),
+      action("equipment:M2", { kind: "film" }),
+      action("equipment:M2", { constructor: "unexpected" }),
+      action(machine, { kind: "mixer", name: " " }),
+      action(machine, { name: "Missing type" }),
+      action(machine, { kind: "kanban", name: "Wrong type" }),
+      action(machine, { kind: "mixer", name: "x".repeat(361) }),
+      action(mixer.id, { name: "Numeric target" }),
+      { ...asset, values: [] },
+      { ...asset, fields: [...asset.fields, ...asset.fields] },
+      {
+        ...asset,
+        fields: [...asset.fields, { key: "crew", value: "1", execute: true }],
+      },
+      { ...change, id: material },
+    ]) {
+      upstream.mockResolvedValueOnce(
+        Response.json({ ...response, changes: [change, bad] }),
+      );
+      expect((await call(endpoint, "POST", turn)).status).toBe(502);
+    }
+  });
+
+  it("requires anonymous operator ids, legitimate categories and bounded creation slots", async () => {
+    for (const id of [
+      "operator:Name",
+      "equipment:",
+      "create:location:7",
+      "create:equipment:0",
+      "create:person:1",
+      "create:material:1:other",
+    ]) {
+      const turn = {
+        ...data,
+        focus: undefined,
+        targets: [{ ...mixer, id, kind: "object" }],
+      };
+      expect((await call(endpoint, "POST", turn)).status).toBe(422);
+    }
+    const many = Array.from({ length: 320 }, (_, i) => ({
+      ...mixer,
+      id: "operator:P" + String(i).padStart(3, "0"),
+      kind: "object",
+    }));
+    const turn = { ...data, focus: undefined, targets: [...many, mixer] };
+    expect((await call(endpoint, "POST", turn)).status).toBe(422);
+    expect(upstream).not.toHaveBeenCalled();
+    upstream.mockResolvedValueOnce(Response.json({ ...response, changes: [] }));
+    expect(
+      (await call(endpoint, "POST", { ...turn, targets: many })).status,
+    ).toBe(200);
+  });
 });

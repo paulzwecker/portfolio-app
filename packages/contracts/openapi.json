@@ -51654,7 +51654,7 @@
             "items": {
               "$ref": "#/components/schemas/TwinChatTarget"
             },
-            "maxItems": 160,
+            "maxItems": 320,
             "title": "Targets",
             "type": "array"
           }
@@ -51673,7 +51673,14 @@
         "properties": {
           "changes": {
             "items": {
-              "$ref": "#/components/schemas/TwinChatChange"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TwinChatChange"
+                },
+                {
+                  "$ref": "#/components/schemas/TwinObjectChange"
+                }
+              ]
             },
             "maxItems": 30,
             "title": "Changes",
@@ -51708,7 +51715,7 @@
         "additionalProperties": false,
         "properties": {
           "current": {
-            "maxLength": 300,
+            "maxLength": 1200,
             "title": "Current",
             "type": "string"
           },
@@ -51726,7 +51733,8 @@
           "kind": {
             "enum": [
               "number",
-              "triangular"
+              "triangular",
+              "object"
             ],
             "title": "Kind",
             "type": "string"
@@ -51740,7 +51748,7 @@
           "pending": {
             "anyOf": [
               {
-                "maxLength": 300,
+                "maxLength": 1200,
                 "type": "string"
               },
               {
@@ -51788,6 +51796,67 @@
           "text"
         ],
         "title": "TwinChatTurn",
+        "type": "object"
+      },
+      "TwinObjectChange": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TwinObjectField"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "id",
+          "reason",
+          "assumption"
+        ],
+        "title": "TwinObjectChange",
+        "type": "object"
+      },
+      "TwinObjectField": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 360,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "TwinObjectField",
         "type": "object"
       },
       "TwinProject": {

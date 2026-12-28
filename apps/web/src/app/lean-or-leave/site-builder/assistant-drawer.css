@@ -208,6 +208,7 @@
 }
 .fta-bar {
   flex: none;
+  flex-wrap: wrap;
   padding: 6px max(var(--fta-inset), (100% - 1260px)/2);
   background: var(--fta-glass);
   border-bottom: 1px solid var(--line);
@@ -220,7 +221,8 @@
   gap: 1px;
 }
 .fta-bar .fta-current {
-  flex: auto;
+  flex: 1;
+  min-width: 0;
   justify-content: start;
   flex-wrap: wrap;
   text-align: left;
@@ -228,8 +230,24 @@
 }
 .fta-current .fta-diff {
   font-weight: 400;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.fta-bar .fta-requires {
+  color: var(--action);
+  flex: 0 0 100%;
+  min-width: 0;
+  min-height: 23px;
+  grid-column: 1/-1;
+  justify-content: start;
+  padding: 2px 6px;
+  background: var(--soft);
+}
+.fta-requires span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.fta-requires svg {
+  flex: none;
 }
 .fta-current .fta-diff :is(b, span) {
   min-width: 0;
@@ -278,6 +296,30 @@
   letter-spacing: -0.45px;
   color: var(--ink);
 }
+.fta-examples button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  white-space: normal;
+  text-align: left;
+}
+.fta-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fta-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 16px;
+  color: var(--ink);
+}
 .fta-message {
   width: fit-content;
   max-width: min(95%, 760px);
@@ -304,11 +346,22 @@
   border-radius: 15px 15px 4px;
 }
 .fta-links,
-.fta-label,
-.fta-bulk {
+.fta-label {
   flex-wrap: wrap;
 }
+.fta-bulk {
+  flex-basis: 100%;
+  min-width: 0;
+  grid-column: 1/-1;
+}
+.fta-bulk button {
+  flex: none;
+  min-height: 26px;
+}
 .fta-bulk span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-inline-end: auto;
 }
 .fta .fta-change,
@@ -328,7 +381,7 @@
 .fta .fta-change,
 .fta-target {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(auto, 45%);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
   gap: 4px 10px;
 }
 .fta .fta-change > :not(.fta-label, .fta-diff),
@@ -344,6 +397,23 @@
   justify-self: start;
   gap: 8px;
   color: var(--muted);
+}
+.fta .fta-change .fta-diff {
+  min-width: 0;
+  align-items: start;
+}
+.fta-change .fta-diff > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.fta .fta-change[data-wide="true"] .fta-diff {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  width: 100%;
+}
+.fta .fta-change[data-wide="true"] .fta-diff[data-kind="add"] {
+  grid-template-columns: auto auto minmax(0, 1fr);
 }
 .fta [data-kind="add"] {
   color: var(--positive-signal);
@@ -531,6 +601,14 @@
   .fta .fta-change,
   .fta-target {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .fta .fta-change[data-wide="true"] .fta-diff[data-kind] {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .fta-change[data-wide="true"] .fta-diff > svg {
+    transform: rotate(90deg);
   }
   .fta-input textarea {
     font-size: 16px;

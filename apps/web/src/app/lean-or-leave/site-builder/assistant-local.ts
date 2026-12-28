@@ -1,0 +1,265 @@
+import {
+  assistantReply,
+  assistantRequest,
+} from "@/app/api/lean-or-leave/assistant-contract";
+import type { ChatChange, ChatTarget, ObjectChange } from "./assistant-types";
+
+// Only for the disconnected reference plant. These editable examples generate
+// the same proposals as an owner chat without pretending to contact a model.
+export const examples = [
+  {
+    title: "Add a mixer and crew",
+    detail: "M4 · 350 kg · 2 early shift operators",
+    message:
+      "Add mixer M4 with 350 kg capacity and assign 2 early shift operators.",
+  },
+  {
+    title: "Connect a material delivery",
+    detail: "50 kg drums · 5 days · delivery point at M2",
+    message:
+      "Add raw material R42 in 50 kg drums with 5 days lead time and a delivery point with 4 slots at M2.",
+  },
+  {
+    title: "Place a freezer",
+    detail: "Cold store B · 24 slots on the plant map",
+    message: "Add freezer Cold store B with 24 slots.",
+  },
+  {
+    title: "Adjust a mixing cycle",
+    detail: "M2 · H1 · 7 to 9 hours, usually 8",
+    message: "Set the H1 cycle on M2 to 7 to 9 hours, usually 8.",
+  },
+] as const;
+
+const shifts: Record<string, string> = {
+  early: "early",
+  late: "late",
+  night: "night",
+  früh: "early",
+  spät: "late",
+  nacht: "night",
+};
+function machine(targets: ChatTarget[], name: string) {
+  const match = targets.filter(
+    (t) =>
+      t.id.startsWith("equipment:") &&
+      t.label.toLowerCase() === "equipment · " + name.trim().toLowerCase(),
+  );
+  if (match.length !== 1)
+    throw Error("Choose one existing machine by its exact name.");
+  return match[0];
+}
+
+export function previewReply(input: unknown) {
+  const { message, targets, focus, image } = assistantRequest(input);
+  if (image) throw Error("Image analysis requires the connected assistant.");
+  const text = message.trim().replace(/[.!]$/, "").trim();
+  const changes: ChatChange[] = [];
+  const done = (reply: string, questions: string[] = []) =>
+    assistantReply({ reply, changes, questions }, targets, focus);
+  const slot = (type: string) => {
+    const target = targets.find(
+      (t) =>
+        t.id.startsWith("create:" + type + ":") &&
+        !t.pending &&
+        !changes.some((c) => c.id === t.id),
+    );
+    if (!target)
+      throw Error(
+        "Review your pending suggestions before adding another object.",
+      );
+    return target.id;
+  };
+  function add(id: string, properties: Record<string, string>, reason: string) {
+    const change: ObjectChange = {
+      id,
+      fields: Object.entries(properties).map(([key, value]) => ({
+        key,
+        value,
+      })),
+      reason,
+      assumption: false,
+    };
+    changes.push(change);
+    return id;
+  }
+  if (focus) {
+    const target = targets.find((t) => t.id === focus);
+    if (!target?.pending)
+      throw Error("Return to Examples to prepare a new change.");
+    if (/^(why|warum|weshalb|wieso)\b/i.test(text))
+      return done(
+        target.impact +
+          " The current value stays in place until you accept this suggestion.",
+      );
+    const value = text.match(
+      /^(?:(?:use|instead|make it|change to|bitte|lieber|stattdessen|nimm|ändere auf)\s+)*(\d+(?:[.,]\d+)?)\s*(kg|min|minutes|slots?|plätze|stellplätze|tage|days|stunden|h|hours)?(?:\s+(?:instead|bitte))?$/i,
+    );
+    const shift = text.match(
+      /^(early|late|night|früh|spät|nacht)(?:\s*shift|schicht)?$/i,
+    );
+    const amount = value?.[1].replace(",", ".");
+    const unit = value?.[2]?.toLowerCase() ?? "";
+    if (target.kind === "object") {
+      const fields: Record<string, string> = JSON.parse(target.pending);
+      if (shift && fields.shift) fields.shift = shifts[shift[1].toLowerCase()];
+      else if (amount && fields.deliveryLeadDays && /^(tage|days)$/.test(unit))
+        fields.deliveryLeadDays = amount;
+      else if (amount && fields.quantity && (!unit || unit === "kg"))
+        fields.quantity = amount;
+      else if (
+        amount &&
+        fields.capacity &&
+        (!unit ||
+          (fields.kind === "mixer"
+            ? unit === "kg"
+            : /^(slots?|plätze|stellplätze)$/.test(unit)))
+      )
+        fields.capacity = amount;
+      else
+        return done("Use a single replacement value in this local preview.", [
+          fields.shift
+            ? "Early, late or night?"
+            : fields.quantity
+              ? "How many kg per drum, or how many days of lead time?"
+              : fields.kind === "mixer"
+                ? "What capacity in kg?"
+                : "How many slots?",
+        ]);
+      add(focus, fields, "Corrected in the review discussion.");
+    } else if (
+      target.kind === "triangular" &&
+      amount &&
+      /^(h|hours|stunden|min|minutes)$/.test(unit)
+    ) {
+      const range = target.pending.match(
+        /(\d+(?:\.\d+)?) \/ [\d.]+ \/ (\d+(?:\.\d+)?)/,
+      );
+      if (!range) throw Error("Select the mixing example again.");
+      changes.push({
+        id: focus,
+        values: [
+          +range[1],
+          Number(amount) * (/^(min|minutes)$/.test(unit) ? 1 : 60),
+          +range[2],
+        ],
+        assumption: false,
+        reason: "Revised most likely time. The range is unchanged.",
+      });
+    } else
+      return done("In this preview you can adjust the most likely duration.", [
+        "What time should I use, e.g. 8.5 h?",
+      ]);
+    return done(
+      "Review the corrected value and its linked objects. Your plant is unchanged.",
+    );
+  }
+
+  const mixer =
+    text.match(
+      /^add mixer (.+?) with (\d+(?:\.\d+)?) kg capacity and assign ([1-6]) (early|late|night) shift operators?$/i,
+    ) ??
+    text.match(
+      /^(?:erstelle|ergänze) mischer (.+?) mit (\d+) kg und ([1-6]) (früh|spät|nacht)schicht(?:mitarbeiter)?$/i,
+    );
+  if (mixer) {
+    const [, name, capacity, crew, shift] = mixer;
+    const eq = add(
+      slot("equipment"),
+      { kind: "mixer", name, capacity, crew },
+      "New mixer with automatic placement. Production routes still need approval.",
+    );
+    for (let i = 0; i < Number(crew); i++)
+      add(
+        slot("operator"),
+        { shift: shifts[shift.toLowerCase()], skills: eq, assignment: eq },
+        "Qualify and assign one new production operator to " + name + ".",
+      );
+    return done(
+      "Review " +
+        name +
+        " and its production crew. The mixer needs a recipe and route approval before it can produce. Try Discuss on the mixer and enter “400 kg”.",
+    );
+  }
+  const receipt = text.match(
+    /^add raw material (.+?) in (\d+(?:\.\d+)?) kg drums with (\d+) days? lead time and a delivery point with (\d+) slots? at (.+)$/i,
+  );
+  if (receipt) {
+    const [, name, quantity, deliveryLeadDays, capacity, station] = receipt;
+    const equipment = machine(targets, station);
+    const material = add(
+      slot("material"),
+      {
+        name,
+        quantity,
+        deliveryLeadDays,
+        unit: "kg",
+        container: "Drum",
+        materialType: "raw",
+      },
+      "Drum size and planned delivery time from your request.",
+    );
+    add(
+      slot("location"),
+      {
+        name: name + " · " + station,
+        kind: "inbound",
+        capacity,
+        machine: equipment.id,
+        material,
+      },
+      "An empty delivery point linked to the material and machine.",
+    );
+    return done(
+      "The delivery point links " +
+        name +
+        " to " +
+        station +
+        ". This leaves stock and recipes unchanged. Try Discuss on the material and enter “7 days”.",
+    );
+  }
+  const freezer =
+    text.match(/^add freezer (.+?) with (\d+) slots?$/i) ??
+    text.match(
+      /^erstelle (?:freezer|kühllager) (.+?) mit (\d+) (?:stell)?plätzen$/i,
+    );
+  if (freezer) {
+    add(
+      slot("location"),
+      { kind: "freezer", name: freezer[1], capacity: freezer[2] },
+      "Automatic placement for an empty freezer with the requested number of slots.",
+    );
+    return done(
+      "Check the proposed position on the plant map. Try Discuss and enter “30 slots”.",
+    );
+  }
+  const cycle = text.match(
+    /^set the (H\d+) cycle on (.+?) to ([\d.]+) to ([\d.]+) hours?, usually ([\d.]+)$/i,
+  );
+  if (cycle) {
+    const [, resin, name, low, high, mode] = cycle;
+    const id = machine(targets, name).id.slice("equipment:".length);
+    const matches = targets.filter(
+      (t) =>
+        t.id.startsWith("cycle:" + id + ":") &&
+        t.label
+          .toLowerCase()
+          .includes(" · resin " + resin.toLowerCase() + " · "),
+    );
+    if (matches.length !== 1)
+      throw Error("Choose an existing mixer and resin recipe.");
+    changes.push({
+      id: matches[0].id,
+      values: [+low * 60, +mode * 60, +high * 60],
+      reason:
+        "Minimum, most likely and maximum in minutes, excluding cleaning.",
+      assumption: false,
+    });
+    return done(
+      "The nominal time follows the most likely cycle. Cleaning is separate. Try Discuss and enter “8.5 h”.",
+    );
+  }
+  return done(
+    "This local preview recognizes the editable examples. Open Examples and adjust the names and numbers. Free-form chat and image analysis require the connected owner workspace.",
+  );
+}

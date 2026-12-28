@@ -1,4 +1,12 @@
-import type { ChatChange, ChatTarget } from "./assistant-types";
+import { requiredKg } from "./machines";
+import {
+  targetId,
+  type ChatChange,
+  type ChatTarget,
+  type NumericChange,
+} from "./assistant-types";
+export { targetId } from "./assistant-types";
+import { applyObjects, objectTargets } from "./assistant-objects";
 import { canSetResinCleaningCrew, resinCleaningCrews } from "./changeovers";
 import {
   departmentStaff,
@@ -19,7 +27,6 @@ import { saveMaterial } from "./materials";
 import {
   recipeUses,
   shiftName,
-  type Asset,
   type Recipe,
   type Shift,
   type Site,
@@ -30,7 +37,18 @@ import { mixerCycle, withMixerCycle } from "./recipe-scaling";
 // Only these fields can be proposed. Never expose a JSON pointer or let the
 // provider construct an Asset. The fingerprint and editor keys stay local.
 export type ModelTarget = ChatTarget & {
-  field: "capacity" | "cycle" | "resinCleaningCrew" | "department" | "leadDays";
+  field:
+    | "capacity"
+    | "cycle"
+    | "resinCleaningCrew"
+    | "department"
+    | "leadDays"
+    | "equipment"
+    | "location"
+    | "operator"
+    | "material";
+  create?: boolean;
+  personId?: string;
   configured: boolean;
   fingerprint: string;
   assetId?: string;
@@ -43,13 +61,6 @@ export type ModelTarget = ChatTarget & {
 
 export const departmentTargetId = (department: Department, shift: Shift) =>
   "department:" + department + ":" + shiftName[shift].toLowerCase();
-
-// IDs from imports may contain colons or percent signs.
-export function targetId(...parts: string[]) {
-  return parts
-    .map((part) => part.replaceAll("%", "%25").replaceAll(":", "%3A"))
-    .join(":");
-}
 
 function cycles(minutes: number, d?: Distribution) {
   if (!d) return "Fixed · " + minutes;
@@ -72,21 +83,6 @@ function usedBy(names: string[]) {
   return unique.length
     ? " Used by " + unique.join(", ") + "."
     : " No linked product.";
-}
-
-function requiredKg(a: Asset) {
-  return (a.recipes ?? []).reduce(
-    (max, r) =>
-      Math.max(
-        max,
-        r.inputs.reduce(
-          (sum, i) =>
-            sum + (i.unit.trim().toLowerCase() === "kg" ? i.amount : 0),
-          0,
-        ),
-      ),
-    0,
-  );
 }
 
 export function assistantTargets(site: Site): ModelTarget[] {
@@ -269,10 +265,10 @@ export function assistantTargets(site: Site): ModelTarget[] {
       [material.materialType, [...products]],
     );
   }
-  return rows;
+  return rows.concat(objectTargets(site));
 }
 
-function editCycle(recipe: Recipe, change: ChatChange) {
+function editCycle(recipe: Recipe, change: NumericChange) {
   const params = change.values;
   if (!params.length) {
     if (!recipe.uncertainty?.cycle) return recipe;
@@ -320,10 +316,29 @@ function editCycle(recipe: Recipe, change: ChatChange) {
 // so rejecting one item leaves the entire batch and the caller untouched.
 export function applyAssistant(site: Site, changes: ChatChange[]): Site {
   const targets = new Map(assistantTargets(site).map((t) => [t.id, t]));
+  const objects = changes.filter((c) => "fields" in c);
+  const fields = new Set<string>();
+  for (const { id, fields: pairs } of objects) {
+    const target = targets.get(id);
+    if (!target || target.kind !== "object")
+      throw Error("Object is no longer available.");
+    if (!target.create)
+      for (const { key } of pairs) {
+        if (key === "capacity" && target.assetId)
+          fields.add(targetId("capacity", target.assetId));
+        if (key === "deliveryLeadDays" && target.materialId)
+          fields.add(targetId("leadDays", target.materialId));
+      }
+  }
   let next = site;
   for (const change of changes) {
+    if ("fields" in change) continue;
+    if (fields.has(change.id))
+      throw Error(
+        "The same field was proposed twice. Review one change at a time.",
+      );
     const target = targets.get(change.id);
-    if (!target)
+    if (!target || target.kind === "object")
       throw Error("Unknown or duplicate change. Refresh the proposal.");
     targets.delete(change.id);
     if (
@@ -400,5 +415,5 @@ export function applyAssistant(site: Site, changes: ChatChange[]): Site {
       }
     }
   }
-  return next;
+  return objects.length ? applyObjects(next, objects) : next;
 }

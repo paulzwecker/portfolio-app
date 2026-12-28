@@ -12,9 +12,9 @@ import {
 import { acceptsMaterial } from "./places";
 import { uid, type Material, type Site, type Step } from "./model";
 
-export function blankMaterial(): Material {
+export function blankMaterial(id = uid()): Material {
   return {
-    id: uid(),
+    id,
     name: "",
     container: "",
     quantity: 1,

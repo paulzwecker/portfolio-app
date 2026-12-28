@@ -232,3 +232,125 @@ def test_standard_tier_only_with_validated_context(settings: Settings) -> None:
         with pytest.raises(ValueError):
             complete(settings, "", {}, Call(Task.TWIN_CHAT))
         opener.assert_not_called()
+
+
+def object_change(target: str, **fields: str) -> dict[str, Any]:
+    return {
+        "id": target,
+        "fields": [{"key": k, "value": v} for k, v in fields.items()],
+        "assumption": False,
+        "reason": "Private map",
+    }
+
+
+MACHINE = "create:equipment:1"
+HALL = "create:location:1"
+RAW = "create:material:1"
+POINT = "create:location:2"
+PERSON = "create:operator:1"
+IDS = [MACHINE, HALL, RAW, POINT, PERSON, "equipment:M2", "operator:P001", "material:base"]
+OBJECTS = [
+    {**CAPACITY, "id": key, "kind": "object", "label": key, "current": "Draft"} for key in IDS
+]
+M4 = object_change(MACHINE, name="M4", kind="mixer", capacity="450", hall=HALL)
+STAFF = object_change(PERSON, shift="late", skills=f"equipment:M2,{MACHINE}", assignment=MACHINE)
+
+
+def test_connected_proposals_in_any_order_and_one_focused_correction(client: TestClient) -> None:
+    data = {**INPUT, "targets": [CYCLE, *OBJECTS]}
+    response = {
+        **REPLY,
+        "changes": [
+            STAFF,
+            M4,
+            object_change(POINT, name="Bin", kind="kanban", machine=MACHINE, material=RAW),
+            object_change(RAW, name="Base", container="Drum", quantity="90", unit="kg"),
+            object_change(HALL, name="Hall 4", kind="hall"),
+            object_change("operator:P001", assignment="none"),
+            object_change("material:base", deliveryLeadDays="3"),
+            TIMES,
+        ],
+    }
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(response)
+        assert client.post(PATH, json=data, headers=session()).json() == response
+        payload = json.loads(send.call_args.args[0].data)
+        schema = payload["response_format"]["json_schema"]["schema"]
+        assert {t["$ref"] for t in schema["properties"]["changes"]["items"]["anyOf"]} == {
+            "#/$defs/TwinObjectChange",
+            "#/$defs/TwinChatChange",
+        }
+        assert {
+            next(iter(schema["$defs"][key]["properties"]))
+            for key in ["TwinChatChange", "TwinObjectChange"]
+        } == {"id", "fields"}
+        revised = {
+            **REPLY,
+            "changes": [object_change(PERSON, shift="night", skills=MACHINE, assignment=MACHINE)],
+        }
+        targets = [{**OBJECTS[0], "pending": json.dumps(M4)}, *OBJECTS[1:]]
+        read.return_value = completion(revised)
+        request = {**data, "focus": PERSON, "targets": targets}
+        assert client.post(PATH, json=request, headers=session()).json() == revised
+        read.return_value = completion({**REPLY, "changes": [STAFF, M4]})
+        assert client.post(PATH, json=request, headers=session()).status_code == 502
+
+
+def test_reject_invalid_targets_before_inference(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        for invalid in [
+            "person:P001",
+            "operator:Full name",
+            "equipment:",
+            "create:equipment:7",
+            "create:location",
+            "create:material:1:extra",
+            "create:project:1",
+        ]:
+            target = {**OBJECTS[0], "id": invalid}
+            assert (
+                client.post(
+                    PATH, json={**INPUT, "targets": [target]}, headers=session()
+                ).status_code
+                == 422
+            )
+        opener.assert_not_called()
+
+
+def test_no_implicit_creation_wrong_references_or_private_fields(client: TestClient) -> None:
+    malformed = [
+        object_change(PERSON, shift="early", assignment=MACHINE),  # unused slot
+        object_change(PERSON, shift="early", skills="equipment:M9"),  # outside catalogue
+        object_change(PERSON, shift="early", skills="material:base"),
+        object_change(PERSON, shift="early", skills="equipment:M2,equipment:M2"),
+        object_change(PERSON, shift="early", name="private"),
+        object_change(PERSON, shift="early", **{"__proto__": "bad"}),
+        object_change(PERSON, shift=" "),
+        object_change(PERSON, shift="permanent"),
+        object_change(MACHINE, kind="mixer"),
+        object_change(MACHINE, kind="mixer", name="A" * 361),
+        object_change("equipment:M2", kind="film"),
+        object_change("equipment:M2", assignment="none"),
+        object_change(HALL, kind="freezer", name="F", hall=HALL),
+        object_change("material:base", materialType="illegal"),
+        object_change(CAPACITY["id"], capacity="300"),
+        {**CHANGE, "id": RAW},
+        {**M4, "values": []},
+        {**STAFF, "fields": STAFF["fields"] * 2},
+        {**STAFF, "fields": []},
+        {**STAFF, "fields": [{"key": "shift", "value": "night", "write": True}]},
+        {**STAFF, "id": "create:operator:5"},
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for change in malformed:
+            read.return_value = completion({**REPLY, "changes": [TIMES, change]})
+            result = client.post(
+                PATH, json={**INPUT, "targets": [CAPACITY, CYCLE, *OBJECTS]}, headers=session()
+            )
+            assert result.status_code == 502, change
+            assert result.json() == {"detail": "Factory Twin chat failed"}
+        assert send.call_count == len(malformed)
