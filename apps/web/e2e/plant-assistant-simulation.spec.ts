@@ -9,7 +9,7 @@ const example = async (p: Page, name: RegExp) => {
   await click(p, "Send message");
 };
 
-test("a real paired Lab run requires staffing coverage and explicit approval", async ({
+test("the preview starts a paired Lab comparison directly from the suggested form", async ({
   page,
 }) => {
   test.setTimeout(120000);
@@ -22,25 +22,17 @@ test("a real paired Lab run requires staffing coverage and explicit approval", a
   const w = panel(page);
   await expect(w).toBeVisible();
   const start = w.getByRole("button", { name: "Run Monte Carlo" });
-  await expect(start).toBeDisabled();
-  await expect(w).toContainText("No linked task");
-  await click(page, "Try linked Lab example");
   await expect(start).toBeEnabled();
-  await w.getByLabel("€ per extra staffed shift post per week").fill("450");
-  await w.getByLabel("Trials per setting").fill("2");
-  await click(page, "Discuss experiment");
-  await page.getByLabel("Message assistant").fill("3 trials");
-  await click(page, "Send message");
-  await click(page, "Use suggestion");
+  await expect(w).toContainText("Example only");
   await expect(w.getByLabel("Trials per setting")).toHaveValue("3");
-  await expect(
-    w.getByLabel("€ per extra staffed shift post per week"),
-  ).toHaveValue("450");
+  await w.getByLabel("€ per extra staffed shift post per week").fill("1500");
   await expect(w.getByLabel("Experiment overview")).toHaveCount(0);
   await start.click();
   const report = w.getByRole("region", { name: "Experiment overview" });
   await expect(report).toBeVisible({ timeout: 80000 });
-  await expect(report).toContainText("€900.00");
+  await expect(report).toContainText("Lab example");
+  await expect(report).toContainText("€1,500.00");
+  await expect(report).toContainText("€3,000.00");
   await expect(report).toContainText("3 matched trials");
   await expect(report.getByRole("row")).toHaveCount(4);
   await expect(report).not.toContainText("Unavailable");
@@ -48,6 +40,34 @@ test("a real paired Lab run requires staffing coverage and explicit approval", a
   await click(page, "Experiments");
   await expect(report).toBeVisible();
   expect(api).toEqual([]);
+});
+
+test("switching to the current plan blocks an unlinked Lab and the remedy preserves manual edits", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  await example(page, /Compare Lab shifts/);
+  const w = panel(page);
+  await click(page, "Review experiment");
+  await click(page, "Return to current plant");
+  const start = w.getByRole("button", { name: "Run Monte Carlo" });
+  await expect(start).toBeDisabled();
+  await expect(w).toContainText("No linked task");
+  await w.getByLabel("€ per extra staffed shift post per week").fill("1500");
+  await w.getByLabel("Trials per setting").fill("2");
+  await click(page, "Use sample inspections");
+  await expect(start).toBeEnabled();
+  await expect(w.getByLabel("Trials per setting")).toHaveValue("2");
+  await click(page, "Discuss experiment");
+  await page.getByLabel("Message assistant").fill("5 trials");
+  await click(page, "Send message");
+  await click(page, "Use suggestion");
+  await expect(w.getByLabel("Trials per setting")).toHaveValue("5");
+  await expect(
+    w.getByLabel("€ per extra staffed shift post per week"),
+  ).toHaveValue("1500");
+  await expect(start).toBeEnabled();
+  await expect(w.getByLabel("Experiment overview")).toHaveCount(0);
 });
 
 test("M2 receiving is blocked before attaching the group to an actual order", async ({
@@ -64,6 +84,8 @@ test("M2 receiving is blocked before attaching the group to an actual order", as
   await click(page, "Prepare experiment");
   const start = w.getByRole("button", { name: "Run Monte Carlo" });
   await expect(start).toBeDisabled();
+  await click(page, "Review blocked checks");
+  await expect(w.locator(".sr-readiness summary")).toBeFocused();
   await w
     .getByRole("combobox", { name: "Production order", exact: true })
     .selectOption({ index: 1 });

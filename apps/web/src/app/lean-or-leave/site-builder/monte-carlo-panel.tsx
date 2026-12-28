@@ -206,6 +206,12 @@ function Assumptions({
   );
 }
 
+type RunReadiness = {
+  blocked?: string;
+  example?: boolean;
+  action?: { label: string; onClick: () => void };
+};
+
 type Execution = { workers: number; setWorkers: (n: number) => void };
 
 function Setup({
@@ -219,10 +225,12 @@ function Setup({
   back,
   openSource,
   blocked,
+  action,
+  example,
 }: MonteRequest &
-  Execution & {
+  Execution &
+  RunReadiness & {
     update: (patch: Partial<MonteForm>) => void;
-    blocked?: string;
     start: () => void;
     back?: () => void;
     openSource?: (v: Variable) => void;
@@ -312,14 +320,24 @@ function Setup({
       )}
       {issue ? (
         <p role="alert">{issue}</p>
-      ) : !varying ? (
+      ) : !varying && !blocked ? (
         <p role="status">
           No active uncertainty on these orders. The trials will repeat the same
           conditions.
         </p>
       ) : null}
+      {blocked && <p role="status">{blocked}</p>}
+      {example && (
+        <p>
+          Lab example · Both sides include sample inspections in a trial copy.
+        </p>
+      )}
       <div className="mc-buttons">
-        {blocked && <p role="status">{blocked}</p>}
+        {blocked && action && (
+          <button className="mc-primary" onClick={action.onClick}>
+            {action.label}
+          </button>
+        )}
         <button
           className="mc-primary"
           disabled={!!issue || !!blocked}
@@ -684,7 +702,7 @@ export function MonteCarlo({
   keep: (value: ExperimentView) => void;
   openSource?: (v: Variable) => void;
   load?: (req: MonteRequest) => void;
-  readiness?: { blocked?: string };
+  readiness?: RunReadiness;
   onRunning?: (active: boolean) => void;
 }) {
   const saved = view.series;
@@ -895,6 +913,8 @@ export function MonteCarlo({
             </p>
           )}
           <Setup
+            action={readiness?.action}
+            example={readiness?.example}
             blocked={blocked}
             {...request}
             openSource={openSource}

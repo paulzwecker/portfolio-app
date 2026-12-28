@@ -1,22 +1,37 @@
 import type { Workflow } from "./werk-process";
 import type { WeekStudy } from "./week-study";
 
-// Opt-in teaching case. Both sides of the comparison receive the same
-// inspection, so the variant changes only the Lab roster.
-export function labExample(study: WeekStudy): WeekStudy {
-  const { site, plan, options } = study;
-  const lab = site.assets.find((a) => a.kind === "lab");
+const id = "example-lot-release";
+export const exampleRequest =
+  "Compare Lab shifts and costs with sample inspections over 1 week with 3 trials.";
+
+export function requestsInspections(message: string) {
+  return /\bwith sample inspections\b/i.test(message);
+}
+
+// Never replace real receiving links or an inventory service with a teaching case.
+export function exampleLab({ site, plan }: Pick<WeekStudy, "site" | "plan">) {
   const workflows = site.workflows ?? [];
-  const id = "example-lot-release";
   if (
-    !lab ||
     site.inventory?.length ||
     workflows.length >= 64 ||
     workflows.some((w) => w.id === id) ||
     !plan.orders.length ||
     plan.orders.some((o) => o.process || o.additionalProcesses)
   )
-    throw Error("Open a fresh example plant to try the Lab comparison.");
+    return;
+  return site.assets.find((a) => a.kind === "lab");
+}
+
+// Both sides receive the same inspection, so only the Lab roster varies.
+export function labExample(study: WeekStudy): WeekStudy {
+  const { site, plan, options } = study;
+  const workflows = site.workflows ?? [];
+  const lab = exampleLab(study);
+  if (!lab)
+    throw Error(
+      "Return to the current plant to use your own receiving checks.",
+    );
   const inspection: Workflow = {
     id,
     name: "Example · Incoming lot inspection",

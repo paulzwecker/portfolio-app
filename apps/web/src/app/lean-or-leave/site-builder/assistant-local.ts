@@ -2,6 +2,7 @@ import {
   assistantReply,
   assistantRequest,
 } from "@/app/api/lean-or-leave/assistant-contract";
+import { requestsInspections } from "./lab-example";
 import { localProcess } from "./assistant-process-examples";
 import type {
   ChatChange,
@@ -117,7 +118,9 @@ export function previewReply(input: unknown) {
         reply:
           simulation.mode === "check"
             ? "Open the readiness checks to inspect the links to the current plan."
-            : "Review the checks and edit the experiment in Simulate. Run it when ready. Discuss accepts “5 trials” or “2 weeks”.",
+            : !previous && lab && requestsInspections(text)
+              ? "In a fresh preview, both sides include sample inspections in a trial copy. Existing order checks and inventory take precedence. Review the shifts, enter a weekly cost if you know it, then choose Run Monte Carlo."
+              : "Review the checks and edit the experiment in Simulate. Run it when ready. Discuss accepts “5 trials” or “2 weeks”.",
         changes: [],
         questions: [],
         simulation,

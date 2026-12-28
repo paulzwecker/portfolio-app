@@ -23,7 +23,7 @@ import {
   needsLab,
   capacityIssue,
 } from "./simulation-draft";
-import { labExample } from "./lab-example";
+import { exampleLab, labExample, requestsInspections } from "./lab-example";
 import type { SimulationRequest } from "./assistant-types";
 import { processChoices, processId } from "./assistant-process";
 import { MonteCarlo, type ExperimentView } from "./monte-carlo-panel";
@@ -104,7 +104,12 @@ type Session = {
   example: boolean;
   view: ExperimentView;
 };
-function init(period: Period, p?: SimulationRequest, prior?: Session): Session {
+function init(
+  period: Period,
+  p?: SimulationRequest,
+  prior?: Session,
+  preview?: WeekStudy,
+): Session {
   return {
     proposal: p,
     mode: p?.mode ?? "check",
@@ -114,7 +119,17 @@ function init(period: Period, p?: SimulationRequest, prior?: Session): Session {
     includeCost: p?.includeCost ?? false,
     rate: prior?.rate ?? "",
     demand: prior?.demand ?? period.demand,
-    example: !!(prior?.example && p?.scope === "lab" && !p.targetId),
+    example: !!(
+      preview &&
+      p?.scope === "lab" &&
+      !p.targetId &&
+      (prior
+        ? prior.example
+        : p.mode === "experiment" &&
+          p.lever === "labStaff" &&
+          requestsInspections(p.question) &&
+          exampleLab(preview))
+    ),
     view: { draft: simulationForm(p, prior?.view.draft) },
   };
 }
@@ -134,7 +149,8 @@ export function SimulationWorkspace(props: Props) {
     set((prev) => (prev ? { ...prev, ...patch } : prev));
     announce("");
   }
-  const current = session ?? init(period, incoming);
+  const preview = live && chat?.preview ? props : undefined;
+  const current = session ?? init(period, incoming, undefined, preview);
   const {
     view,
     proposal,
@@ -230,10 +246,20 @@ export function SimulationWorkspace(props: Props) {
     !!same.period.repeat === horizon.repeat &&
     same.period.backlog === horizon.backlog;
   const locked = running || !!results;
+  const canTryExample = !!(
+    preview &&
+    !example &&
+    subject === "lab" &&
+    report?.blocked &&
+    exampleLab(preview)
+  );
   const block = !validWeeks
     ? "Choose a horizon from 1 to 52 weeks."
     : report?.blocked
-      ? "Resolve the blocked checks above before starting."
+      ? report.checks
+          .filter((row) => row.level === "blocked")
+          .map((row) => row.detail)
+          .join(" ")
       : study
         ? capacityIssue(form, study)
         : "Check the selected plant.";
@@ -291,7 +317,14 @@ export function SimulationWorkspace(props: Props) {
           <button
             disabled={running}
             onClick={() => {
-              set(init(period, incoming, chat?.revision ? session : undefined));
+              set(
+                init(
+                  period,
+                  incoming,
+                  chat?.revision ? session : undefined,
+                  preview,
+                ),
+              );
               mark(incoming);
               announce("");
             }}
@@ -439,20 +472,16 @@ export function SimulationWorkspace(props: Props) {
                   Prepare experiment <ArrowRight size={14} />
                 </button>
               )}
-              {live &&
-                chat?.preview &&
-                (example ||
-                  (subject === "lab" &&
-                    (report?.blocked || source?.error))) && (
-                  <button
-                    className="sr-primary"
-                    onClick={() => change({ example: !example, targetId: "" })}
-                  >
-                    {example
-                      ? "Return to current plant"
-                      : "Try linked Lab example"}
-                  </button>
-                )}
+              {(example || canTryExample) && (
+                <button
+                  className={example ? undefined : "sr-primary"}
+                  onClick={() => change({ example: !example, targetId: "" })}
+                >
+                  {example
+                    ? "Return to current plant"
+                    : "Try linked Lab example"}
+                </button>
+              )}
               {live && chat && (
                 <button disabled={chat.busy} onClick={discuss}>
                   <MessageSquare size={14} /> Discuss experiment
@@ -529,6 +558,7 @@ export function SimulationWorkspace(props: Props) {
         <>
           {results && view.series && !running && (
             <SimulationReport
+              example={example}
               series={view.series}
               rate={rate}
               includeCost={includeCost}
@@ -539,7 +569,34 @@ export function SimulationWorkspace(props: Props) {
             period={horizon}
             view={view}
             keep={(v) => change({ view: v })}
-            readiness={{ blocked: block }}
+            readiness={{
+              blocked: block,
+              example,
+              action:
+                validWeeks && report?.blocked
+                  ? canTryExample
+                    ? {
+                        label: "Use sample inspections",
+                        onClick: () => change({ example: true, targetId: "" }),
+                      }
+                    : {
+                        label: "Review blocked checks",
+                        onClick: () => {
+                          const details =
+                            host.current?.querySelector<HTMLDetailsElement>(
+                              ".sr-readiness",
+                            );
+                          if (details) {
+                            details.open = true;
+                            details
+                              .querySelector("summary")
+                              ?.focus({ preventScroll: true });
+                            details.scrollIntoView({ block: "center" });
+                          }
+                        },
+                      }
+                  : undefined,
+            }}
             onRunning={run}
           />
         </>

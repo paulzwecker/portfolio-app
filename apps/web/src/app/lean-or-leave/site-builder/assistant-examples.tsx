@@ -10,6 +10,7 @@ import {
   ScanSearch,
 } from "lucide-react";
 import { examples } from "./assistant-local";
+import { exampleRequest } from "./lab-example";
 import "./assistant-examples.css";
 
 const icons = [Factory, Boxes, Warehouse, Timer, GitBranch, ClipboardCheck];
@@ -51,16 +52,11 @@ export function PreviewExamples({
             <small>M2 · Goods receipt and weekly demand</small>
           </span>
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            onChoose("Compare Lab shifts and costs over 1 week with 3 trials.")
-          }
-        >
+        <button type="button" onClick={() => onChoose(exampleRequest)}>
           <FlaskConical size={19} aria-hidden />
           <span>
             <b>Compare Lab shifts</b>
-            <small>Early, late and both · paired trials</small>
+            <small>Trial copy with sample inspections</small>
           </span>
         </button>
         {[4, 5, 0, 1, 2, 3].map((index) => {

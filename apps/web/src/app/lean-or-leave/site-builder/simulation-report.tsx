@@ -43,10 +43,12 @@ function paired(rows: TrialPair[], key: MetricKey) {
 
 export function SimulationReport({
   series,
+  example,
   rate,
   includeCost,
 }: {
   series: Series;
+  example: boolean;
   rate: string;
   includeCost: boolean;
 }) {
@@ -77,7 +79,7 @@ export function SimulationReport({
   );
   return (
     <section className="sr-summary" aria-label="Experiment overview">
-      <h3>Baseline → variant</h3>
+      <h3>{example && "Lab example · "}Baseline → variant</h3>
       <p>
         Mean over {output.rows[0].length.toLocaleString("en-GB")} matched trials
         per setting · {period.weeks} wk · Seed {form.seed}. Only complete pairs
