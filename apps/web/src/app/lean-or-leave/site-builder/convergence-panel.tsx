@@ -1,7 +1,13 @@
 import { useMemo, useState } from "react";
 import { Activity, CheckCircle2 } from "lucide-react";
 import { settingLabel } from "./experiment-design";
-import { metrics, type MetricKey } from "./monte-carlo-stats";
+import {
+  distributionPrecision,
+  earliestCheck,
+  trackedOutcomes,
+  type Stability,
+} from "./distribution-convergence";
+import { metrics, parseTarget, type MetricKey } from "./monte-carlo-stats";
 import { trialLimit, type MonteForm, type MonteOutput } from "./monte-carlo";
 import {
   meetsPrecision,
@@ -65,48 +71,83 @@ export function PrecisionSetup({
     update({ monitor: { ...m, ...part } });
   const goal = form.goals.length;
   const { unit, lower } = metrics[m.metric];
+  const distribution = m.mode === "distribution";
+  const keys = trackedOutcomes(form);
+  const tolerance = parseTarget("otif", m.precision);
+  const valid =
+    settings > 0 &&
+    tolerance !== undefined &&
+    tolerance >= 0.01 &&
+    tolerance <= 25;
+  const minimum = valid
+    ? earliestCheck(settings * keys.length, tolerance)
+    : undefined;
   return (
     <section className="cv-setup" aria-label="Precision and parallelism">
       <strong>Live convergence</strong>
       <p>
-        {goal
-          ? "Monitor the hit rate for every objective" +
-            (goal > 1 ? " and for all targets together" : "") +
-            ", across every setting."
-          : "Choose the event to track. Adding objectives above will track those instead."}
+        {distribution
+          ? "Check whether the range and frequency of outcomes settle as more trials finish. Delivery targets are evaluated separately."
+          : goal
+            ? "Monitor the hit rate for every objective" +
+              (goal > 1 ? " and for all targets together" : "") +
+              ", across every setting."
+            : "Choose the event to track. Adding objectives above will track those instead."}
       </p>
       <div className="cv-fields">
-        {!goal && (
-          <>
-            <label>
-              Track during run
-              <select
-                value={m.metric}
-                onChange={(e) => {
-                  const metric = e.target.value as MetricKey;
-                  patch({
-                    metric,
-                    target: metrics[metric].unit === "%" ? "90" : "",
-                  });
-                }}
-              >
-                {options}
-              </select>
-            </label>
-            <label>
-              {lower ? "At most" : "At least"} · {unit}
-              <input
-                aria-label="Convergence threshold"
-                inputMode="decimal"
-                maxLength={28}
-                value={m.target}
-                onChange={(e) => patch({ target: e.target.value })}
-              />
-            </label>
-          </>
+        <label>
+          Check for
+          <select
+            aria-label="Convergence method"
+            value={m.mode ?? "rate"}
+            onChange={(e) => {
+              const mode =
+                e.target.value === "distribution" ? "distribution" : "rate";
+              patch({
+                mode,
+                target:
+                  parseTarget(m.metric, m.target) === undefined ? "" : m.target,
+                precision:
+                  mode === "distribution" ? distributionPrecision : "2",
+                early: false,
+              });
+            }}
+          >
+            <option value="distribution">Stable distributions</option>
+            <option value="rate">Target hit rates</option>
+          </select>
+        </label>
+        {(distribution || !goal) && (
+          <label>
+            Track during run
+            <select
+              value={m.metric}
+              onChange={(e) => {
+                const metric = e.target.value as MetricKey;
+                patch({
+                  metric,
+                  target: metrics[metric].unit === "%" ? "90" : "",
+                });
+              }}
+            >
+              {options}
+            </select>
+          </label>
+        )}
+        {!distribution && !goal && (
+          <label>
+            {lower ? "At most" : "At least"} · {unit}
+            <input
+              aria-label="Convergence threshold"
+              inputMode="decimal"
+              maxLength={28}
+              value={m.target}
+              onChange={(e) => patch({ target: e.target.value })}
+            />
+          </label>
         )}
         <label>
-          Precision · ± pp
+          {distribution ? "Share accuracy" : "Precision"} · ± pp
           <input
             aria-label="Precision in percentage points"
             inputMode="decimal"
@@ -117,19 +158,39 @@ export function PrecisionSetup({
         </label>
         <WorkerChoice {...{ workers, setWorkers }} />
       </div>
+      {distribution && (
+        <p>
+          {keys.map((k) => metrics[k].label).join(" • ")}. Each setting tracks
+          the baseline, variant and paired change.
+          {valid &&
+            (minimum !== undefined && minimum <= trialLimit(settings)
+              ? " First possible sign of stability at " +
+                f(minimum) +
+                " trials per setting."
+              : " This accuracy needs more trials than this browser allows.")}
+        </p>
+      )}
       <label className="mc-check">
         <input
           type="checkbox"
           checked={m.early}
           onChange={(e) => patch({ early: e.target.checked })}
         />{" "}
-        Stop early when every hit rate reaches this precision
+        {distribution
+          ? "Stop early when every distribution is stable"
+          : "Stop early when every hit rate reaches this precision"}
       </label>
       <p>
-        Each 95% band must stay within the chosen percentage points of its
-        estimate at a checkpoint. At least {MIN_READINGS} complete trials per
-        setting. The trial count is the upper limit. Precision can be reached
-        even if a target is missed.
+        {distribution ? (
+          "At any cutoff, the estimated share below it must be accurate to within the chosen percentage points with 95% confidence. This checks the whole distribution. Two successive checks must also show little change."
+        ) : (
+          <>
+            Each 95% band must stay within the chosen percentage points of its
+            estimate at a checkpoint. At least {MIN_READINGS} complete trials
+            per setting. The trial count is the upper limit. Precision can be
+            reached even if a target is missed.
+          </>
+        )}
       </p>
       <small>
         Up to {f(trialLimit(settings))} trials per setting here. Computation
@@ -145,11 +206,13 @@ function TracePlot({
   unit,
   size,
   required,
+  shading = "95% band",
 }: {
   points: Point[];
   unit: string;
   size: number;
   required?: number;
+  shading?: string;
 }) {
   const [focus, setFocus] = useState<number>();
   const current = points[focus ?? -1] ?? points.at(-1);
@@ -255,7 +318,10 @@ function TracePlot({
       <figcaption>
         Trial {f(current.n)} · <b>{format(current.value)}</b>
         {current.low !== undefined && (
-          <> · 95% band {interval(current.low, current.high, unit)}</>
+          <>
+            {" "}
+            · {shading} {interval(current.low, current.high, unit)}
+          </>
         )}
         {required !== undefined && <span>Required ≥ {percent(required)}</span>}
       </figcaption>
@@ -271,21 +337,32 @@ function assessment(r: Reading, required?: number) {
   return "Still undecided";
 }
 
-export function Convergence({
-  snapshot: s,
-  output,
-  form,
-  selected,
-  select,
-  live,
-}: {
+type ConvergenceProps = {
   snapshot: Snapshot;
   output: MonteOutput;
   form: MonteForm;
   selected: number;
   select: (index: number) => void;
   live: boolean;
-}) {
+};
+
+export function Convergence(props: ConvergenceProps) {
+  const stability = props.snapshot.distribution;
+  return stability ? (
+    <DistributionAnalysis {...props} stability={stability} />
+  ) : (
+    <RateAnalysis {...props} />
+  );
+}
+
+function RateAnalysis({
+  snapshot: s,
+  output,
+  form,
+  selected,
+  select,
+  live,
+}: ConvergenceProps) {
   const [watch, choose] = useState(s.watches.length - 1);
   const [kind, show] = useState<Trace["kind"]>("rate");
   const [metric, measure] = useState<MetricKey>(s.watches[0].metric!);
@@ -530,6 +607,266 @@ export function Convergence({
           Only complete trials in seed order are shown. Sample projections
           assume the current share persists. They cannot rule out unmodelled
           failures or guarantee that rare events have been sampled.
+        </p>
+      </details>
+    </section>
+  );
+}
+
+const sides = {
+  baseline: "Baseline",
+  variant: "Variant",
+  change: "Paired change",
+};
+type Side = keyof typeof sides;
+
+function DistributionAnalysis({
+  snapshot: s,
+  output,
+  form,
+  selected,
+  select,
+  live,
+  stability: { checks, latest, keys, next },
+}: ConvergenceProps & { stability: Stability }) {
+  const [watch, choose] = useState(0);
+  const [side, inspect] = useState<Side>("change");
+  const metric = metrics[keys[watch]];
+  const label = (index: number) => settingLabel(output.gaps[index], form);
+  const row = latest.rows[selected][watch];
+  const unit = (name: Side) =>
+    name === "change" && metric.unit === "%" ? "pp" : metric.unit;
+  const points: Point[] = [];
+  for (const cp of checks) {
+    const value = cp.rows[selected][watch][side];
+    if (value.median !== undefined)
+      points.push({
+        n: cp.n,
+        count: cp.rows[selected][watch].count,
+        value: value.median,
+        low: value.p10,
+        high: value.p90,
+      });
+  }
+  const enough = s.ready === s.comparisons;
+  const projection = s.projected;
+  const limit = trialLimit(output.gaps.length);
+  const title = s.missing
+    ? "Missing readings"
+    : enough
+      ? "Stable at last check"
+      : live
+        ? "Collecting samples"
+        : "More samples needed";
+  const tip = s.missing
+    ? "Missing values prevent automatic stopping. Check which outcomes the model recorded."
+    : enough
+      ? "All monitored distributions met both checks. A stable distribution may still miss a business target."
+      : !projection || projection > limit
+        ? "The next possible stability check exceeds the trial limit. Review your accuracy setting."
+        : "At least " +
+          f(projection - s.size) +
+          " more trials per setting needed. The earliest possible stopping point is " +
+          f(projection) +
+          ".";
+  const accuracy = latest.radius;
+  const active = latest.n;
+  return (
+    <section
+      className="cv-panel"
+      aria-label={live ? "Live convergence" : "Convergence analysis"}
+    >
+      <header>
+        <strong>
+          <Activity size={18} />
+          {live ? "Live convergence" : "Convergence analysis"} · Distributions
+        </strong>
+        <span role="status" data-ready={enough}>
+          {enough && <CheckCircle2 size={15} />}
+          {title}
+        </span>
+      </header>
+      <div className="cv-note">
+        <b>
+          {s.ready} / {s.comparisons} outcome checks stable
+        </b>{" "}
+        · {tip}
+        <small>
+          {accuracy === undefined
+            ? "First check at 50 trials. Values below are preliminary."
+            : "Last check at " + f(active) + " trials per setting."}
+          {s.size !== active &&
+            " " +
+              f(s.size - active) +
+              " newer trials are in the results but await the next check."}
+          {accuracy !== undefined && next && " Next check at " + f(next) + "."}
+        </small>
+      </div>
+      <div className="cv-fields">
+        {output.gaps.length > 1 && (
+          <label>
+            Setting
+            <select
+              aria-label="Setting"
+              value={selected}
+              onChange={(e) => select(Number(e.target.value))}
+            >
+              {output.gaps.map((_, i) => (
+                <option key={i} value={i}>
+                  {label(i)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Tracked outcome
+          <select
+            value={watch}
+            onChange={(e) => choose(Number(e.target.value))}
+          >
+            {keys.map((key, i) => (
+              <option key={key} value={i}>
+                {metrics[key].label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="cv-overview">
+        <div>
+          <small>Complete pairs</small>
+          <b>
+            {f(row.count)} / {f(active)}
+          </b>
+          <small>Same seeds on both sides</small>
+        </div>
+        <div>
+          <small>95% share accuracy</small>
+          <b>
+            {accuracy === undefined || row.count !== active
+              ? "—"
+              : "±" + f(accuracy) + " pp"}
+          </b>
+          <small>Requested ±{f(s.tolerance)} pp</small>
+        </div>
+        <div>
+          <small>Largest shift in share</small>
+          <b>{row.shift === undefined ? "—" : f(row.shift) + " pp"}</b>
+          <small>{Math.min(2, row.steady)} of 2 steady checks</small>
+        </div>
+      </div>
+      <table
+        className="cv-ranges"
+        aria-label="Distributions at the latest check"
+      >
+        <thead>
+          <tr>
+            <th>Outcome</th>
+            <th>Mean</th>
+            <th>Median</th>
+            <th>Middle 80%</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(Object.keys(sides) as Side[]).map((name) => {
+            const { mean, median, p10, p90 } = row[name];
+            return (
+              <tr key={name}>
+                <th scope="row">
+                  {sides[name]} · {unit(name)}
+                </th>
+                <td>{mean === undefined ? "—" : f(mean)}</td>
+                <td>{median === undefined ? "—" : f(median)}</td>
+                <td>
+                  {p10 === undefined || p90 === undefined
+                    ? "—"
+                    : f(p10) + " – " + f(p90)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p>
+        The middle 80% describes individual trials. Paired change subtracts the
+        baseline within each trial before ranking.
+      </p>
+      {points.length >= 2 && (
+        <details>
+          <summary>Median and spread over time</summary>
+          <div className="cv-fields">
+            <label>
+              Distribution
+              <select
+                value={side}
+                onChange={(e) => inspect(e.target.value as Side)}
+              >
+                {Object.entries(sides).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <TracePlot
+            points={points}
+            size={active}
+            unit={unit(side)}
+            shading="Middle 80%"
+          />
+        </details>
+      )}
+      {s.comparisons > 1 && (
+        <details className="cv-comparison">
+          <summary>Check all outcomes and settings</summary>
+          {latest.rows.map((readings, i) =>
+            readings.map((value, k) => (
+              <button
+                key={i + "-" + k}
+                aria-pressed={i === selected && k === watch}
+                onClick={() => {
+                  select(i);
+                  choose(k);
+                }}
+              >
+                <b>{label(i)}</b>
+                <span>{metrics[keys[k]].label}</span>
+                <span>
+                  {value.count < active
+                    ? "Missing readings"
+                    : value.ready
+                      ? "Stable"
+                      : "More samples needed"}
+                  {value.shift !== undefined &&
+                    " · " + f(value.shift) + " pp shift"}
+                </span>
+              </button>
+            )),
+          )}
+        </details>
+      )}
+      <details className="cv-guide-text">
+        <summary>How to read this analysis</summary>
+        <p>
+          For each possible cutoff we estimate the share of trials at or below
+          it. A shift of 2 percentage points could mean 30% became 32%. We
+          compare these shares with the previous checkpoint and take the largest
+          shift across the baseline, variant and paired change.
+        </p>
+        <p>
+          Stability requires two successive shifts within {f(s.tolerance)}{" "}
+          percentage points and a simultaneous 95% bound within that margin at
+          the latest checkpoint. The Dvoretzky–Kiefer–Wolfowitz bound covers
+          every cutoff and accounts for all tracked distributions, settings and
+          scheduled looks. Seed pairs must be independent draws from unchanged
+          assumptions. No normal distribution is assumed.
+        </p>
+        <p>
+          The bound applies to shares. It cannot certify the mean, the size of
+          rare losses or the validity of the plant model. Business targets and
+          changes to report thresholds do not control this check.
         </p>
       </details>
     </section>

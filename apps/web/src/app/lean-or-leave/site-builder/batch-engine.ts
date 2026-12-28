@@ -140,6 +140,17 @@ function scheduleLab(
       "test",
     );
     let available = Math.max(delivered, planned);
+    const work = s.labWork;
+    const labTeam = work ? "Lab staff · " + work.people : "";
+    if (work?.preparation)
+      available = add(
+        "lab",
+        available,
+        work.preparation,
+        "Prepare sample for measurement",
+        labTeam,
+        "test",
+      );
     if (opt.labWait)
       available = add(
         "lab",
@@ -154,9 +165,12 @@ function scheduleLab(
       available,
       s.measurement,
       "Measurement",
-      label,
+      work ? label + " · " + (work.attended ? labTeam : "Automatic") : label,
       "test",
     );
+    const reviewed = work?.review
+      ? add("lab", measured, work.review, "Review test result", labTeam, "test")
+      : measured;
     const reply =
       opt.verdict === "reject"
         ? "On hold"
@@ -165,7 +179,7 @@ function scheduleLab(
           : "Release";
     time = add(
       "lab",
-      measured,
+      reviewed,
       s.feedback,
       reply,
       "Result sent to " +

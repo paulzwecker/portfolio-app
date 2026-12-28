@@ -18,6 +18,7 @@ import { weeklyOrderId } from "./week-model";
 // The MC worker supplies a distinct site snapshot per run. Runtime state never
 // enters the model, planning calendar, project history or exported study.
 type DrawOptions = {
+  multiweek?: boolean;
   redraw?: { key?: string; seed: number };
   record?: (key: string, event: string, value: number) => void;
 };
@@ -49,6 +50,15 @@ function eventSeed(run: DrawOptions & { seed: number }, key: string) {
 export function runOrderId(site: Site, index: number, id: string) {
   const scheduled = weeklyOrderId(index, id);
   return runs.get(site)?.orderIds?.get(scheduled) ?? scheduled;
+}
+
+// Week one has no prefix in a single-week calendar. Canonicalize only
+// physical work IDs, never a named delivery, roster index or material ID.
+export function physicalDrawId(site: Site, id: string) {
+  if (!runs.get(site)?.multiweek) return id;
+  if (id.startsWith("W1-")) return id.slice(3);
+  // Separate later weeks from user-supplied IDs starting with "W2-" etc.
+  return /^W[0-9]+-/.test(id) ? "\u0000" + id : id;
 }
 
 // Use physical event identities rather than a stream cursor. Checking a setup
@@ -126,7 +136,11 @@ export function inspectionMinutes(
   event: string,
   nominal: number,
 ) {
-  const draw = eventDraw(site, inspectionKey(materialId, field), event);
+  const draw = eventDraw(
+    site,
+    inspectionKey(materialId, field),
+    physicalDrawId(site, event),
+  );
   return draw === undefined ? nominal : Math.max(1, Math.round(draw));
 }
 
@@ -141,7 +155,11 @@ export function sampleAt(
   const sample = { ...plan };
   const material = sampleMaterial(site, step);
   const draw = (field: string) =>
-    eventDraw(site, sampleKey(productId, step.id, field), event);
+    eventDraw(
+      site,
+      sampleKey(productId, step.id, field),
+      physicalDrawId(site, event),
+    );
   for (const field of [
     "sampling",
     "transport",

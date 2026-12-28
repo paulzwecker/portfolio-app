@@ -311,11 +311,9 @@ export class ReworkSchedule {
         Math.max(sample?.transport ?? 0, sample?.notification ?? 0) +
         (sample?.scheduling ?? 0);
       cal.at(cal.now + transit, () =>
-        cal.service(
+        cal.inspect(
           lot,
-          "lab",
           lab,
-          Math.min(cal.options.labSlots, lab.capacity),
           sample?.measurement ??
             (material.inspection
               ? inspectionMinutes(
@@ -328,6 +326,8 @@ export class ReworkSchedule {
               : cal.options.labMinutes),
           "Inspect rework · " + material.name,
           () => cal.at(cal.now + (sample?.feedback ?? 0), store),
+          sample?.labWork,
+          step.kind === "slitter" ? "slit" : "tape",
         ),
       );
     };

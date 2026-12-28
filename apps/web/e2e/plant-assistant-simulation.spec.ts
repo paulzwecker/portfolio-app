@@ -178,3 +178,99 @@ test("owner can discuss a reviewed simulation without sharing private study data
   expect(JSON.stringify(requests[1])).not.toContain("Do not share this note");
   expect(requests).toHaveLength(2);
 });
+
+test("Lab evidence explains a queue shift, verifies a delayed order and tests a new campaign locally", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const calls: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/lean-or-leave/")) calls.push(r.url());
+  });
+  await page.goto(preview);
+  await example(page, /Compare Lab shifts/);
+  const w = panel(page);
+  await expect(w.getByLabel("Convergence method")).toHaveValue("distribution");
+  await click(page, "Run Monte Carlo");
+  const area = w.getByRole("region", { name: "Experiment analysis" });
+  await expect(area).toBeVisible({ timeout: 80000 });
+  await area.getByLabel("Analysis setting").selectOption("2");
+  await expect(area).toContainText("A23-1 moved ahead of A22-1");
+  await expect(area).toContainText("The larger Lab queue shifted");
+  await click(page, "Analyze with assistant");
+  const chat = page.getByRole("log", { name: "Assistant conversation" });
+  await expect(chat).toContainText("Assistant · Local analysis");
+  await expect(chat).toContainText("A22-1");
+  await page
+    .getByLabel("Message assistant")
+    .fill("Wohin hat sich der Engpass verschoben?");
+  await click(page, "Send message");
+  await expect(chat.getByText("Assistant · Local analysis")).toHaveCount(2);
+  await click(page, "Inspect evidence · Run 2");
+  await expect(area).toContainText("Verified replay · Run 2 · Seed 43", {
+    timeout: 30000,
+  });
+  await area.getByText(/Order changes · 25/).click();
+  const lots = area.getByRole("table", { name: "Batch changes" });
+  await area.getByLabel("Filter orders and batches").fill("A22-1");
+  await expect(lots).toContainText("5,339 → 7,503");
+  await click(page, "Close replay");
+  await area.getByText("Test the campaign rule on M3", { exact: true }).click();
+  await click(page, "Run campaign check");
+  await expect(
+    area.getByRole("table", { name: "Campaign comparison" }),
+  ).toContainText("M3 · 2 batches", { timeout: 60000 });
+  await expect(area).toContainText("3 pairs per rule");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await area.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThan(3);
+  await click(page, "Edit settings");
+  await expect(area).toHaveCount(0);
+  expect(calls).toEqual([]);
+});
+
+test("extended Lab experiment applies a receiving rule to new demand and keeps explicit measurement protocols", async ({
+  page,
+}) => {
+  test.setTimeout(150000);
+  await page.goto(preview);
+  await example(page, /Compare Lab shifts/);
+  const w = panel(page);
+  await w.getByLabel("Weeks", { exact: true }).fill("4");
+  await w
+    .getByRole("combobox", { name: "Demand", exact: true })
+    .selectOption("pool");
+  await w.getByLabel("Warm-up weeks").selectOption("1");
+  const check = w.getByLabel("Receiving check on new pool orders");
+  await expect(check).toHaveValue("A01");
+  await check.selectOption("");
+  await expect(w).toContainText("New pool orders skip this check");
+  await check.selectOption("A01");
+  await w.getByText(/Lab work in this experiment/).click();
+  await w.getByLabel("Split incoming inspections").check();
+  await w.getByLabel("Include Lab staff on production samples").check();
+  await expect(w.getByLabel("Lab measurement staffing").first()).toHaveValue(
+    "automatic",
+  );
+  await w.getByLabel("Trials per setting").fill("2");
+  await expect(
+    w.getByRole("button", { name: "Run Monte Carlo" }),
+  ).toBeEnabled();
+  await click(page, "Run Monte Carlo");
+  const report = w.getByRole("region", { name: "Experiment overview" });
+  await expect(report).toContainText("4 wk including 1 warm-up", {
+    timeout: 100000,
+  });
+  await expect(report).toContainText("Waiting for Lab stations");
+  await expect(report).toContainText("164 → 5");
+  await expect(report).toContainText("16,855 → 16,689.5");
+  await expect(report).toContainText("No applicable shift rate supplied");
+  await expect(report.getByText("Unavailable", { exact: true })).toHaveCount(3);
+  await expect(w).toContainText("More samples needed");
+  await click(page, "Edit settings");
+  await expect(check).toHaveValue("A01");
+  await expect(
+    w.getByLabel("Include Lab staff on production samples"),
+  ).toBeChecked();
+});

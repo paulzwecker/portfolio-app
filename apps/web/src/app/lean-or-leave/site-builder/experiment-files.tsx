@@ -65,7 +65,15 @@ export function ExperimentFiles({
         <b>
           {input.variant.site.name} · {period.weeks}{" "}
           {period.weeks === 1 ? "week" : "weeks"} ·{" "}
-          {period.repeat ? "Repeat" : period.backlog ? "Backlog" : "Carry over"}
+          {period.continuous
+            ? "Continuous repeat"
+            : period.repeat
+              ? "Repeat"
+              : period.backlog
+                ? "Backlog"
+                : "Carry over"}
+          {period.poolCheck && " · Pool check from " + period.poolCheck}
+          {!!period.warmupWeeks && " · " + period.warmupWeeks + " wk warm-up"}
           {" · Engine v" + STUDY_ENGINE}
         </b>
         <input

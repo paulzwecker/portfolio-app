@@ -1,4 +1,5 @@
 import { tapeOutput } from "./week-isolation";
+import { poolRule } from "./pool-inspections";
 import { repeatedPlan } from "./repeated-plan";
 import {
   customerSeries,
@@ -242,6 +243,25 @@ export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
     campaign: variant.plan.campaign,
     campaigns: variant.plan.campaigns,
   };
+  if (horizon.poolCheck) {
+    const source = poolRule(baseline, horizon.poolCheck);
+    const target = poolRule(
+      { site: variant.site, plan: first },
+      horizon.poolCheck,
+    );
+    if (
+      JSON.stringify(source.binding) !== JSON.stringify(target.binding) ||
+      demand
+        .slice(1)
+        .some((p) =>
+          p.orders.some(
+            (o) =>
+              source.routes.has(o.routeId) !== target.routes.has(o.routeId),
+          ),
+        )
+    )
+      throw Error("Select the same eligible receiving check on both sides.");
+  }
   const proposed = demand.map((plan, i) =>
     i === 0
       ? first

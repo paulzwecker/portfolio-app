@@ -1,3 +1,4 @@
+import { distributionPrecision } from "./distribution-convergence";
 import type { SimulationRequest } from "./assistant-types";
 import { fixedRanges } from "./experiment-file";
 import {
@@ -18,7 +19,14 @@ export function simulationForm(
   prior?: MonteForm,
 ): MonteForm {
   const form = prior ?? initialForm(request?.weeks ?? 1);
-  if (!prior) form.inputs = { ...form.inputs, ...fixedRanges };
+  if (!prior) {
+    form.inputs = { ...form.inputs, ...fixedRanges };
+    form.monitor = {
+      ...form.monitor,
+      mode: "distribution",
+      precision: distributionPrecision,
+    };
+  }
   if (!request) return form;
   const { lever, metric } = request;
   return {
@@ -80,6 +88,8 @@ export function discussionDraft(
   };
 }
 
+// This check requires a staffed task. An automated Lab station can have a
+// queue without ever needing a person.
 export function needsLab(form: MonteForm) {
   return (
     [form, ...form.extra].some((a) => a.lever === "labStaff") ||

@@ -1,6 +1,11 @@
 import { fitsMixerSlot } from "./nominal-mixer";
 import { MaintenanceRuntime } from "./maintenance-runtime";
-import { eventDraw, runningRecipe, shiftAttendance } from "./event-draws";
+import {
+  physicalDrawId,
+  eventDraw,
+  runningRecipe,
+  shiftAttendance,
+} from "./event-draws";
 import { KanbanRuntime } from "./kanban-runtime";
 import {
   ShiftCalendar,
@@ -10,7 +15,7 @@ import { effectiveShiftPolicy, type ShiftPolicy } from "./shift-policy";
 import type { PhaseAttendance } from "./model";
 import { WeekLogistics, type Load, type Transport } from "./week-logistics";
 import { defaultDefectMinutes } from "./flow-settings";
-import type { WeekProcesses } from "./week-process-runtime";
+import { WeekProcesses } from "./week-process-runtime";
 import { shiftName } from "./model";
 import { SupportRuntime } from "./support-runtime";
 import { recordRest } from "./material-balance";
@@ -19,6 +24,7 @@ import {
   isProductionPhase,
   isRoutineCleaning,
   type Asset,
+  type LabWork,
   type Site,
   type Recipe,
   type Shift,
@@ -28,6 +34,7 @@ import { canStaff, staffing } from "./staffing";
 import { stopped, stoppedAt } from "./week-isolation";
 import {
   WEEK,
+  type ProcessStage,
   type WeekResult,
   type WeekEvent,
   type WeekOptions,
@@ -494,6 +501,38 @@ export class WeekCalendar {
       this.now + work > this.nextStop(this.now)
     );
   }
+  inspect(
+    lot: WeekLot,
+    lab: Asset,
+    duration: number,
+    label: string,
+    done: Call,
+    work: LabWork | undefined,
+    stage: ProcessStage,
+    itemId?: string,
+  ) {
+    if (work) {
+      // Most studies already share a dispatcher with receiving or planning.
+      this.processes ??= new WeekProcesses(this.site, this, new Map());
+      this.processes.inspect(lot, lab, work, minutes(duration), label, done, {
+        stage,
+        itemId,
+      });
+    } else {
+      this.service(
+        lot,
+        "lab",
+        lab,
+        Math.min(this.options.labSlots, lab.capacity),
+        duration,
+        label,
+        done,
+        undefined,
+        itemId,
+      );
+    }
+  }
+
   // Reservations are made only when a request is actually ready.
   // A job that crosses the scheduled stop resumes at the next staffed minute.
   service(
@@ -778,7 +817,7 @@ export class WeekCalendar {
       );
       // Draw once on dispatch. A handover resumes the remaining work with
       // the same speed and planned defect cuts.
-      const operation = task.itemId ?? lot.id;
+      const operation = physicalDrawId(this.site, task.itemId ?? lot.id);
       const recipe = runningRecipe(this.site, id, task.recipe, operation);
       const running = recipe === task.recipe ? task : { ...task, recipe };
       const stops =

@@ -83,6 +83,26 @@ def _department_staff(value: Any) -> Fields:
     return result
 
 
+def _lab_work(value: Any) -> Fields:
+    # Production samples may book the shared Lab team. Never publish named
+    # assignees, notes or observations alongside these four protocol settings.
+    keys = ("people", "preparation", "attended", "review")
+    if (
+        not isinstance(value, dict)
+        or set(value) != set(keys)
+        or type(value["people"]) is not int
+        or not 1 <= value["people"] <= 30
+        or type(value["attended"]) is not bool
+        or any(
+            type(value[k]) is not int or not 0 <= value[k] <= 1_000_000
+            for k in ("preparation", "review")
+        )
+        or not (value["attended"] or value["preparation"] or value["review"])
+    ):
+        raise ValueError("Invalid Lab work settings")
+    return {key: value[key] for key in keys}
+
+
 def _owner(value: Any) -> str:
     name = _text(value)
     if name not in (*_DEPARTMENTS, "Production"):
@@ -672,6 +692,7 @@ def public_twin(document: Fields) -> Fields:
                         "labId people sampling transport notification feedbackChannel channel "
                         "scheduling measurement feedback",
                         recipients=role,
+                        labWork=_lab_work,
                     ),
                 )
             ),

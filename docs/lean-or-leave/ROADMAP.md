@@ -215,7 +215,13 @@ Die [Live-Analyse](BEISPIELWERK.md#reichen-die-bisherigen-durchläufe) zeigt Tre
 
 - **V20.7** · Unter **Simulate → Experiments** prüft die [Simulation readiness](../../apps/web/src/app/lean-or-leave/site-builder/simulation-readiness.ts) die Anbindung an die aktuelle Nachfrage. Ein passender Auftrag kann nach Bestätigung eine Eingangsprüfung erhalten. Für körperlichen Bestand und Einkauf ist weiter eine Bestandsregel nötig. Offene Punkte lassen sich im privaten Backlog sammeln.
 - **V20.8** · Der Chat kann einen Versuch mit einer Entscheidung und mehreren Werten vorbereiten. Im gemeinsamen Formular lassen sich weitere Entscheidungen kombinieren und Annahmen anpassen. Mit **Run Monte Carlo** startet der Nutzer den Vergleich im Browser. [Laborbesetzung vergleichen](BEISPIELWERK.md#laborbesetzung-vergleichen) zeigt die zusätzliche Fachkraft je Schicht, die Wartezeit und die optionalen Mehrkosten. Die Demonstration ergänzt die Eingangsprüfung nur in einer Versuchskopie.
-- **Nächster Schritt** · Bei der Auswertung Aussagen an konkrete Messwerte und wiedergegebene Ereignisse binden. Fehlende Beobachtungen, Annahmen und mögliche Zielkonflikte mit ausweisen. Die freie Versuchsplanung mit realen Modellantworten und der Abgleich mit dem Werk stehen noch aus.
+
+### V20.9 und V20.10 · Versuche erklären und vergleichen
+
+- **V20.9** · Die [Auswertung](ARCHITEKTUR.md#auswertung-gepaarter-läufe) trennt Wartezeiten auf Personen und Prüfplätze. Ein Betrieb kann die Veränderungen bei Durchsatz, Terminüberschreitung und Auftragsfolge an einem konkreten Los nachverfolgen. Der Assistent erklärt die gewählte Variante lokal. Die Gegenprobe ändert nach Bestätigung dieselbe Kampagnenregel auf beiden Seiten.
+- **V20.10** · [Engine 12](ARCHITEKTUR.md#labor-und-messfenster-ab-engine-12) erlaubt getrennte Arbeitsschritte für Laborpersonal und Prüfgerät. Mehrwochenversuche machen die Prüfregel für neue Aufträge, den letzten Auftragseingang und die Anlaufphase sichtbar. Die [Stabilitätsprüfung](ARCHITEKTUR.md#stabilität-der-verteilung) beobachtet den Verlauf der Ergebnisse einschließlich der gepaarten Differenzen.
+- **Praxischeck** · [Laborbesetzung vergleichen](BEISPIELWERK.md#laborbesetzung-vergleichen) und [automatisierte Gegenprobe](../../apps/web/src/app/lean-or-leave/site-builder/trial-diagnostics.test.ts). Der Startwert 43 liefert für A22-1 ein früheres Laborergebnis und einen späteren Mischstart. Die [Mehrwochenprüfung](../../apps/web/src/app/lean-or-leave/site-builder/horizon-integrity.test.ts) verfolgt neue Aufträge, Messfenster, Versuchsexport und Wiederholung.
+- **Offen** · Modellannahmen und Reihenfolgen mit realen Schichtprotokollen abgleichen. Eine freigegebene Werkskalkulation ist Voraussetzung für die [Projektbewertung](NORTHSTAR.md#projekte-wirtschaftlich-bewerten).
 
 ### Nächster Praxisabgleich
 

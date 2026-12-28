@@ -295,3 +295,33 @@
     white-space: normal;
   }
 }
+.sr-fields small {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.sr-protocol {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.sr-protocol summary {
+  color: var(--action);
+  font-weight: 650;
+  cursor: pointer;
+}
+.sr-protocol fieldset {
+  margin: 12px 0 0;
+  padding: 10px 14px 14px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sr-protocol fieldset > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-weight: 600;
+}
+.sr-protocol input {
+  accent-color: var(--action);
+}

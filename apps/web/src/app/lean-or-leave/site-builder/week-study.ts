@@ -31,7 +31,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 11;
+export const STUDY_ENGINE = 12;
 const format = {
   kind: "lean-or-leave-week",
   schema: 7,
@@ -473,6 +473,7 @@ export function readStudy(text: string): StudyArchive {
           data.engine === 8 ||
           data.engine === 9 ||
           data.engine === 10 ||
+          data.engine === 11 ||
           data.engine === STUDY_ENGINE))
     )
   )
@@ -523,6 +524,15 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   } catch {
     throw new Error("The plant model in this production week file is invalid.");
   }
+  if (
+    engine < 12 &&
+    site.products.some((p) =>
+      p.steps.some((step) => step.sample?.labWork !== undefined),
+    )
+  )
+    throw new Error(
+      "Lab work on production samples requires a newer production week file.",
+    );
   if (
     engine < 11 &&
     site.assets.some(

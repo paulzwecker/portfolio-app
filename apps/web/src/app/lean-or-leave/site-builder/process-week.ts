@@ -92,6 +92,12 @@ export function trialTimings(site: Site, model: Workflow, plan: WeekPlan) {
       );
       if (time !== undefined) next[field] = time;
     }
+    if (source.labWork)
+      next.labWork = {
+        ...source.labWork,
+        preparation: read(prefix + "Prepare", 1) ?? source.labWork.preparation,
+        review: read(prefix + "Review", 1) ?? source.labWork.review,
+      };
     if (validSamplePlan(next, site)) trial.samples.set(step.id, next);
   }
   sample("resinQc", route.upper.mixStep);

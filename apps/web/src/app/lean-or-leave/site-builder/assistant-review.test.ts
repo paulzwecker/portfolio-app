@@ -48,6 +48,23 @@ describe("Factory Twin change review", () => {
       { role: "user" as const, text: "Hello", shared: false },
     ];
     const history = historyFor(messages, true);
+    for (const share of [true, false]) {
+      expect(
+        historyFor(
+          [
+            ...messages,
+            { role: "user", text: "Why A22?", shared: false, local: true },
+            {
+              role: "assistant",
+              text: "Private run",
+              shared: false,
+              local: true,
+            },
+          ],
+          share,
+        ),
+      ).toEqual(historyFor(messages, share));
+    }
     expect(history[0]).toEqual({ role: "user", text: "M2" });
     expect(history[1].text).toContain("What unit?");
     expect(historyFor(messages, false)).toEqual([

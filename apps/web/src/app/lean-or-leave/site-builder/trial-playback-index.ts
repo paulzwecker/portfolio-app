@@ -43,14 +43,17 @@ export function eventsInWeek(events: WeekEvent[], week: number, weeks: number) {
   );
 }
 
-export function playbackIndex({
-  plans,
-  run,
-  orderIds,
-  usesOrderIds,
-}: Pick<ReplaySide, "plans" | "orderIds" | "usesOrderIds"> & {
-  run: Pick<ReplaySide["run"], "lots" | "events">;
-}) {
+export function playbackIndex(
+  {
+    plans,
+    run,
+    orderIds,
+    usesOrderIds,
+  }: Pick<ReplaySide, "plans" | "orderIds" | "usesOrderIds"> & {
+    run: Pick<ReplaySide["run"], "lots" | "events">;
+  },
+  compact = false,
+) {
   const weeks = plans.map((_, i) => ({
     number: i + 1,
     missed: 0,
@@ -93,6 +96,7 @@ export function playbackIndex({
         };
         byKey.set(key, row);
         byId.set(lot.id, row);
+        if (compact) continue;
         const visible = new Set([weeks[i]]);
         if (due) visible.add(due);
         for (const e of row.events) {

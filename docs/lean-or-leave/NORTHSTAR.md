@@ -36,6 +36,14 @@ Das Lager disponiert Fahrzeuge und qualifizierte Personen gemeinsam für Warenan
 
 Ein gemeinsames **Dashboard** führt die geplante Anlagenbelegung, simulierte Produktion, CO/C, Wartezeiten, Bestände, Gutmenge und Liefertreue zusammen. Von einer Terminabweichung führt der Weg zum Auftrag, zum Los und zum auslösenden Ereignis. Werkskarte, Prozessdiagramm und Dashboard lesen dieselben Ereignisse des gewählten Laufs. Aufgeklappte Gruppen legen einzelne Schritte und Signale frei. Die Darstellung der Ergebnisse im Wertstrom erproben wir mit den Nutzern.
 
+Eine Verbesserung vor Ort kann Wartezeit verschieben. Der Assistent soll erklären, welche Aufträge früher fertig werden, welche länger warten und wo sich ihre Reihenfolge ändert. Eine überprüfbare Erklärung nennt die Messwerte, zeigt den Ablauf derselben Charge auf beiden Seiten und schlägt eine gezielte Gegenprobe vor. Die Stabilität der Ergebnisverteilung und das Erreichen einer betrieblichen Vorgabe beantworten zwei unterschiedliche Fragen.
+
+## Projekte wirtschaftlich bewerten
+
+Langfristig soll die Werksleitung entscheiden können, ob sich eine zusätzliche Schicht, ein Prüfgerät oder ein Umbau gegenüber dem heutigen Betrieb lohnt. Jedes Projekt verwendet dieselbe Nachfrage, einen benannten Vergleichsplan, einen Betrachtungszeitraum und nachvollziehbare Annahmen mit Quelle, Gültigkeit und Unsicherheit. Das Werk liefert Investition, laufende Mehrkosten, Anlaufkurve, Restwert und Kapitalkosten. Lieferbare und absetzbare Gutmenge, Deckungsbeitrag, Ausschuss, Vertragsfolgen und gebundenes Kapital bestimmen die zusätzlichen Zahlungsströme. Eine eingesparte Warteminute allein erzeugt keinen Erlös.
+
+Die Auswertung soll Kapitalwert, Amortisationszeit und Verlustrisiko über gepaarte Szenarien zeigen. Dabei muss erkennbar sein, welche Annahme eine Entscheidung kippt. Fehlende Preise, Absatzgrenzen oder Zahlungszeitpunkte lassen die betreffende Aussage offen. Der aktuelle Laborversuch zeigt ausschließlich die Zusatzkosten aus einem eingegebenen Schichtsatz. Die weitergehende Projektbewertung bleibt ein Entwicklungsziel.
+
 ## Wie wir den digitalen Zwilling aufbauen
 
 **Reale Struktur nachbauen → validieren → belastbare Aussagen gewinnen.** Wir beginnen mit einer Entscheidung, einer Produktfamilie und einem überschaubaren Abschnitt des Werks. Für die erste Vorführung verwenden wir verfremdete Daten. Jeder Modellstand soll zeigen, was bereits belegt ist und was wir noch an einer Schicht prüfen müssen.

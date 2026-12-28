@@ -11,6 +11,8 @@ import { inventorySources } from "./inventory-runtime";
 import { validPlanner, type Site } from "./model";
 import { effectiveBlock } from "./process-v7-validation";
 import type { ProcessGraph } from "./process-v7";
+import { staffedSample } from "./sample-plan";
+import type { PlanningHorizon } from "./production-plan";
 import { projectHorizon } from "./horizon";
 import { runOrderId } from "./event-draws";
 import { scheduleRules } from "./planning-rules";
@@ -48,17 +50,20 @@ export type Readiness = {
 // the calendar. Merely having a process in the component library is insufficient.
 function weeklyLinks(study: WeekStudy, plans: WeekPlan[]) {
   const { site, plan, options } = study;
-  // Later weeks either repeat these same checks or release new orders
-  // from the pool without per-order checks. Only the ledger spans all weeks.
+  // Compile the actual book, including checks applied to eligible pool orders.
   const current =
     plans.length === 1
       ? plan
       : {
           ...plan,
-          orders: plan.orders.map((o) => ({
-            ...o,
-            id: runOrderId(site, 0, o.id),
-          })),
+          orders: plans.flatMap((p, i) =>
+            p.orders.map((o) => ({
+              ...o,
+              id: runOrderId(site, i, o.id),
+              due: o.due + i * WEEK,
+              release: o.release + i * WEEK,
+            })),
+          ),
         };
   const { models, issues } = compileProcesses(site, current);
   const links: ScheduledProcess[] = [];
@@ -140,6 +145,7 @@ export function assessReadiness(
   study: WeekStudy,
   scope: Scope,
   target?: string,
+  period?: PlanningHorizon,
 ): Readiness {
   const { site, plan, options } = study;
   const checks: ReadinessCheck[] = [];
@@ -211,26 +217,39 @@ export function assessReadiness(
     check("blocked", "Plan", problem);
     return summary();
   }
-  const { weeks = 1, demand = "carry" } = study.period ?? {};
-  const plans =
-    weeks === 1
-      ? [plan]
-      : projectHorizon(
-          { baseline: study, variant: study },
-          {
-            weeks,
-            backlog: demand === "pool",
-            repeat: demand === "repeat",
-          },
-        ).plans;
+  const demand = study.period?.demand ?? "carry";
+  const horizon: PlanningHorizon = period ?? {
+    weeks: study.period?.weeks ?? 1,
+    backlog: demand === "pool",
+    repeat: demand === "repeat",
+  };
+  const { weeks, warmupWeeks = 0 } = horizon;
+  let plans: WeekPlan[];
+  try {
+    plans = projectHorizon({ baseline: study, variant: study }, horizon).plans;
+  } catch (error) {
+    check(
+      "blocked",
+      "Demand",
+      error instanceof Error ? error.message : "Check the selected horizon.",
+    );
+    return summary();
+  }
   const byRoute = new Map(routes.map((r) => [r.id, r]));
   const scheduled = new Set<string>();
   let total = 0,
+    batches = 0,
+    measuredOrders = 0,
     due = 0;
+  const productionStaff = new Set<WeekPlan["orders"][number]>();
   for (const [i, p] of plans.entries()) {
     for (const order of p.orders) {
       total++;
-      if (order.due <= (weeks - i) * WEEK) due++;
+      batches += order.batches;
+      if (order.due + i * WEEK > warmupWeeks * WEEK) {
+        measuredOrders++;
+        if (order.due <= (weeks - i) * WEEK) due++;
+      }
       if (order.process?.stage === "delivery") continue;
       const route = byRoute.get(order.routeId);
       if (!route || !routeForOrder(route, order)) {
@@ -242,7 +261,29 @@ export function assessReadiness(
         return summary();
       }
       scheduled.add(route.id);
+      if (scope === "lab" && !target) {
+        const replaces = new Set(orderProcesses(order).map((b) => b.stage));
+        if (
+          (!replaces.has("resin") &&
+            staffedSample(site, route.upper.mixStep)) ||
+          (!isSale(route) &&
+            ((!replaces.has("film") &&
+              (staffedSample(site, route.upper.filmStep) ||
+                staffedSample(site, route.lower.filmStep))) ||
+              (!replaces.has("tape") && staffedSample(site, route.tapeStep)) ||
+              (!replaces.has("slit") && staffedSample(site, route.slitStep))))
+        )
+          productionStaff.add(order);
+      }
     }
+  }
+  if (!measuredOrders && warmupWeeks) {
+    check(
+      "blocked",
+      "Demand",
+      "No orders due after warm-up. Shorten it or extend demand.",
+    );
+    return summary();
   }
   const { links, issues } = weeklyLinks(study, plans);
   if (issues.length) {
@@ -281,6 +322,7 @@ export function assessReadiness(
     due ? "ok" : "warning",
     "Demand",
     `${total} orders in this horizon · ${due} due. ` +
+      (warmupWeeks ? `${measuredOrders} promises after warm-up. ` : "") +
       (due
         ? "Compare OTIF against the same orders."
         : "OTIF for due orders needs a longer horizon."),
@@ -346,7 +388,8 @@ export function assessReadiness(
         "Which receiving group and release output should supply this order?",
       );
     const work = active.map(({ graph }) => labWork(site, graph));
-    const staffed = work.some((w) => w.tasks.length || w.transfers.length);
+    const linkedWork = work.some((w) => w.tasks.length || w.transfers.length);
+    const staffed = linkedWork || !!productionStaff.size;
     const relevant =
       scope === "lab"
         ? active.filter(
@@ -358,19 +401,28 @@ export function assessReadiness(
     const direct = new Set(
       relevant.filter((p) => p.order).map((p) => key(p.binding)),
     );
-    if (direct.size) {
-      const covered = plans.reduce(
-        (sum, p) =>
-          sum +
-          p.orders.filter((o) =>
-            orderProcesses(o).some((b) => direct.has(key(b))),
-          ).length,
-        0,
-      );
+    if (direct.size || productionStaff.size) {
+      let covered = 0,
+        coveredBatches = 0,
+        measuredChecks = 0;
+      for (const [i, p] of plans.entries())
+        for (const o of p.orders)
+          if (
+            productionStaff.has(o) ||
+            orderProcesses(o).some((b) => direct.has(key(b)))
+          ) {
+            covered++;
+            coveredBatches += o.batches;
+            if (o.due + i * WEEK > warmupWeeks * WEEK) measuredChecks++;
+          }
       check(
         covered === total ? "ok" : "warning",
         "Order coverage",
-        `${covered} of ${total} orders carry this type of check directly. Inventory services are counted separately.`,
+        `${covered} of ${total} orders · ${coveredBatches} of ${batches} batches on linked orders. ` +
+          (warmupWeeks
+            ? `${measuredChecks} of ${measuredOrders} orders due after warm-up. `
+            : "") +
+          "Inventory services are counted separately.",
       );
     }
     if (scope === "lab") {
@@ -381,6 +433,10 @@ export function assessReadiness(
         staffed
           ? "Workflows using Lab staff · " +
               workflows.size +
+              (productionStaff.size
+                ? " · Orders with staffed production samples · " +
+                  productionStaff.size
+                : "") +
               ". Branches may skip work. Check observed waits after running."
           : "No linked task requests Lab staff. A test station or recipe measurement alone cannot respond to a staffing change.",
       );
@@ -399,7 +455,7 @@ export function assessReadiness(
       );
     }
     const sample = gaps.find((g) => g.rule.startsWith("sample:"));
-    if (sample || staffed) {
+    if (sample || linkedWork) {
       const transport =
         work.some((w) => w.tasks.length) &&
         active.every(({ graph }, i) =>

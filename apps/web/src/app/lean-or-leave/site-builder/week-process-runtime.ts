@@ -1,9 +1,10 @@
-import type { ProcessOptions } from "./process-v7";
+import { inspectionSteps } from "./lab-protocol";
+import type { ProcessOptions, ProcessGraph } from "./process-v7";
 import { MAX_PROCESS_SEED } from "./week-model";
-import { eventDraw, processWithChoices } from "./event-draws";
+import { physicalDrawId, eventDraw, processWithChoices } from "./event-draws";
 import { processKey } from "./distribution-keys";
 import { canDistributeDuration } from "./process-duration";
-import { isMachine, type Asset, type Site } from "./model";
+import { isMachine, type Asset, type LabWork, type Site } from "./model";
 import type { ProcessBlock, ProcessResource } from "./process-v7";
 import { reachedHold } from "./process-ports";
 import { processResources } from "./process-v7-resources";
@@ -36,7 +37,7 @@ type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
   lot: WeekLot;
   engine: Run;
-  run: WeekProcessRun | { stage?: undefined; itemId?: undefined };
+  run: Partial<Pick<WeekProcessRun, "stage" | "itemId">>;
   start: number;
   release: string;
   visits: Map<string, number>;
@@ -173,11 +174,10 @@ export class WeekProcesses {
     review: boolean,
     done: (ok: boolean) => void,
   ) {
-    const start = this.cal.now;
     const lot = processJob(id, "Production planning");
     const release = "publish";
-    const engine = createScheduledProcess(
-      this.site,
+    this.schedule(
+      lot,
       {
         groups: [],
         blocks: [
@@ -206,6 +206,50 @@ export class WeekProcesses {
           { from: "plan", to: release, kind: "information" },
         ],
       },
+      release,
+      done,
+    );
+  }
+
+  inspect(
+    lot: WeekLot,
+    lab: Asset,
+    work: LabWork,
+    minutes: number,
+    label: string,
+    done: () => void,
+    run: Job["run"],
+  ) {
+    const { blocks, edges, release } = inspectionSteps(
+      lab.id,
+      work,
+      minutes,
+      label,
+    );
+    this.schedule(
+      lot,
+      { groups: [], blocks, edges },
+      release,
+      (approved) => {
+        if (approved) done();
+        else lot.reason = "Lab inspection incomplete";
+      },
+      run,
+    );
+  }
+
+  // Built-in operations use the same dispatcher as linked processes, but
+  // have no model binding and must not replace the lot's receiving record.
+  private schedule(
+    lot: WeekLot,
+    graph: ProcessGraph,
+    release: string,
+    done: Job["done"],
+    run: Job["run"] = {},
+  ) {
+    const engine = createScheduledProcess(
+      this.site,
+      graph,
       {},
       {
         ...this.pool,
@@ -220,8 +264,8 @@ export class WeekProcesses {
       lot,
       engine,
       release,
-      start,
-      run: {},
+      start: this.cal.now,
+      run,
       visits: new Map(),
       done,
     };
@@ -284,7 +328,7 @@ export class WeekProcesses {
         const event = JSON.stringify([
           stage,
           deliveryId,
-          deliveryId ? undefined : (itemId ?? lot.id),
+          deliveryId ? undefined : physicalDrawId(this.site, itemId ?? lot.id),
           attempt,
         ]);
         const minutes = eventDraw(

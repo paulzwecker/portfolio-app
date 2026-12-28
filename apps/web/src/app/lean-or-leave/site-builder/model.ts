@@ -38,7 +38,15 @@ export type Changeover = {
   setup: number;
   cleaning: number;
 };
+export type LabWork = {
+  people: number;
+  preparation: number;
+  attended: boolean;
+  review: number;
+};
 export type SamplePlan = {
+  // Without a protocol the sample uses a bench only, as in older plants.
+  labWork?: LabWork;
   uncertainty?: Uncertainty;
   labId?: string;
   people: number;

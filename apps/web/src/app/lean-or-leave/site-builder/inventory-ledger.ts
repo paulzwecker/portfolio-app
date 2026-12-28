@@ -1,4 +1,4 @@
-import { eventDraw } from "./event-draws";
+import { physicalDrawId, eventDraw } from "./event-draws";
 import { maxReceiptDelayHours } from "./flow-settings";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
 import type { Asset, Material, Site } from "./model";
@@ -239,7 +239,10 @@ function allocate(
           containers * material.quantity,
           arrival,
           operations[0],
-          JSON.stringify([material.id, operations]),
+          JSON.stringify([
+            material.id,
+            operations.map((id) => physicalDrawId(site, id)).sort(),
+          ]),
         );
       }
       const shares: InventoryReservation[] = [];

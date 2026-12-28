@@ -1,3 +1,5 @@
+import { validLabWork } from "./lab-protocol";
+import type { WeekStudy } from "./week-study";
 import { setDistribution } from "./distribution-keys";
 import {
   initialResinSystem,
@@ -6,6 +8,7 @@ import {
 } from "./materials-resin";
 import type {
   Inspection,
+  LabWork,
   SamplePlan,
   SampleWorkflow,
   Site,
@@ -34,7 +37,9 @@ export function sampleMinutes(plan: SamplePlan) {
     plan.sampling +
     Math.max(plan.transport, plan.notification) +
     plan.scheduling +
+    (plan.labWork?.preparation ?? 0) +
     plan.measurement +
+    (plan.labWork?.review ?? 0) +
     plan.feedback
   );
 }
@@ -56,6 +61,7 @@ export function validSamplePlan(
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const plan = value as SamplePlan;
   return (
+    (plan.labWork === undefined || validLabWork(plan.labWork)) &&
     (plan.labId === undefined ||
       site.assets.some((a) => a.kind === "lab" && a.id === plan.labId)) &&
     (plan.feedbackChannel === undefined ||
@@ -180,6 +186,33 @@ export function resolvedSample(site: Site, step: Step): SamplePlan | undefined {
 export function activeProductionSample(site: Site, step: Step) {
   if (sampleMaterial(site, step)?.inspection?.trigger === "receipt") return;
   return resolvedSample(site, step);
+}
+
+export function staffedSample(site: Site, step: Step) {
+  return !!activeProductionSample(site, step)?.labWork;
+}
+
+// An experiment can opt into a protocol for existing bench-only tests.
+// Keep material-owned values inherited and never replace explicit protocols.
+export function withLabWork(study: WeekStudy, work: LabWork): WeekStudy {
+  if (!validLabWork(work)) throw Error("Invalid Lab work settings.");
+  const { site } = study;
+  return {
+    ...study,
+    site: {
+      ...site,
+      products: site.products.map((product) => ({
+        ...product,
+        steps: product.steps.map((step) =>
+          step.sample &&
+          !step.sample.labWork &&
+          activeProductionSample(site, step)
+            ? { ...step, sample: { ...step.sample, labWork: { ...work } } }
+            : step,
+        ),
+      })),
+    },
+  };
 }
 
 export function validStoredSample(site: Site, step: Step): boolean {

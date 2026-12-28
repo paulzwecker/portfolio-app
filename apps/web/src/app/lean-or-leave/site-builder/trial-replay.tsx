@@ -6,6 +6,7 @@ import type { TrialPair } from "./monte-carlo-engine";
 import type { Series } from "./monte-carlo-panel";
 import { amount } from "./monte-carlo-results";
 import { metrics, type MetricKey } from "./monte-carlo-stats";
+import { OrderImpact } from "./order-impact";
 import { TrialDraws } from "./trial-draws-panel";
 import { TrialPlayback } from "./trial-playback";
 import type { ReplayTask, ReplayReply } from "./trial-replay.worker";
@@ -20,7 +21,7 @@ export function reveal(target: InvestigationTarget) {
   panel.scrollIntoView({ block: "start" });
 }
 
-function ReconstructedTrial({
+export function ReconstructedTrial({
   task,
   close,
 }: {
@@ -88,6 +89,7 @@ function ReconstructedTrial({
             All recorded measures match. The production plan and experiment stay
             unchanged.
           </p>
+          <OrderImpact replay={replay} focus={pair.evidence?.example?.lot} />
           <TrialDraws {...{ request, replay, pair }} />
           <details className="tr-compare">
             <summary>Compare all measures</summary>

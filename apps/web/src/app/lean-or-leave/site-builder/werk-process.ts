@@ -5,6 +5,7 @@ import type {
   ProcessEdge,
   ProcessState,
 } from "./process-v7";
+import { inspectionSteps } from "./lab-protocol";
 import { activeProductionSample } from "./sample-plan";
 import { supportSettings } from "./support";
 import type { WeekRoute } from "./week-model";
@@ -321,11 +322,26 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
       assetId: local("lab-team"),
       minutes: p.scheduling,
     });
-    add(group, key + "Test", label + " · Measure", "activity", {
-      owner: "Lab",
-      assetId: target,
-      minutes: p.measurement,
-    });
+    const protocol = inspectionSteps(
+      target,
+      p.labWork,
+      p.measurement,
+      "Measure",
+    );
+    const id = (name: string) =>
+      key +
+      (name === "inspect"
+        ? "Test"
+        : name === "lab-prep"
+          ? "Prepare"
+          : "Review");
+    for (const block of protocol.blocks)
+      blocks.push({
+        ...block,
+        groupId: group,
+        id: id(block.id),
+        name: label + " · " + block.name,
+      });
     add(group, key + "Report", label + " · Report result", "message", {
       owner: "Lab",
       minutes: p.feedback,
@@ -336,8 +352,10 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     connect(key + "Sample", key + "Notice", "information");
     connect(key + "Notice", key + "Schedule", "information");
     connect(key + "Move", key + "Schedule", "material");
-    connect(key + "Schedule", key + "Test");
-    connect(key + "Test", key + "Report", "information");
+    connect(key + "Schedule", id(protocol.start));
+    for (const edge of protocol.edges)
+      connect(id(edge.from), id(edge.to), edge.kind);
+    connect(id(protocol.release), key + "Report", "information");
     return key + "Report";
   }
   const rqc = qc("charge", "resinQc", "mix", b.mixStep, m, b.material.id);

@@ -393,7 +393,13 @@ function Thread({
             <div role="log" aria-label="Assistant conversation">
               {messages.map((message, i) => (
                 <div key={i} className="fta-message" data-from={message.role}>
-                  <b>{message.role === "user" ? "You" : "Assistant"}</b>
+                  <b>
+                    {message.role === "user"
+                      ? "You"
+                      : message.local
+                        ? "Assistant · Local analysis"
+                        : "Assistant"}
+                  </b>
                   <p>
                     {message.hasImage && message.text !== "Image attached" && (
                       <span>

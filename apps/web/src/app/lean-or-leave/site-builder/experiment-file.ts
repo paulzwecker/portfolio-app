@@ -11,6 +11,7 @@ import {
   MAX_STUDY_BYTES,
   STUDY_ENGINE,
 } from "./week-study";
+import { poolRule } from "./pool-inspections";
 import type { HorizonInput } from "./horizon";
 
 export const experimentSize = 2 * MAX_STUDY_BYTES + 1_000_000;
@@ -103,9 +104,11 @@ export function openExperiment(data: string): MonteRequest {
     (doc.engine !== 8 &&
       doc.engine !== 9 &&
       doc.engine !== 10 &&
+      doc.engine !== 11 &&
       doc.engine !== STUDY_ENGINE)
   )
     throw Error("Choose a supported Factory Twin experiment.");
+  const extended = doc.engine >= 12;
   const p = doc.period,
     f =
       doc.schema === 1 && object(doc.form) && !("monitor" in doc.form)
@@ -119,13 +122,34 @@ export function openExperiment(data: string): MonteRequest {
     typeof p.backlog !== "boolean" ||
     (p.repeat !== undefined && typeof p.repeat !== "boolean") ||
     (p.repeat && p.backlog) ||
-    Object.keys(p).some((k) => !["weeks", "backlog", "repeat"].includes(k))
+    (p.warmupWeeks !== undefined &&
+      (!Number.isInteger(p.warmupWeeks) ||
+        Number(p.warmupWeeks) < 0 ||
+        Number(p.warmupWeeks) >= Number(p.weeks) ||
+        (p.warmupWeeks && !p.backlog && !p.repeat))) ||
+    (p.continuous !== undefined &&
+      (typeof p.continuous !== "boolean" || !p.repeat)) ||
+    (p.poolCheck !== undefined &&
+      (typeof p.poolCheck !== "string" ||
+        !p.poolCheck ||
+        !p.backlog ||
+        p.weeks === 1)) ||
+    Object.keys(p).some(
+      (k) =>
+        ![
+          "weeks",
+          "backlog",
+          "repeat",
+          ...(extended ? ["continuous", "warmupWeeks", "poolCheck"] : []),
+        ].includes(k),
+    )
   )
     throw Error("Check the saved experiment period.");
   if (
     !object(f) ||
     !exact(f, Object.keys(initialForm(1))) ||
-    !exact(f.monitor, Object.keys(initialForm(1).monitor)) ||
+    (!exact(f.monitor, Object.keys(initialForm(1).monitor)) &&
+      !exact(f.monitor, [...Object.keys(initialForm(1).monitor), "mode"])) ||
     !exact(f.inputs, Object.keys(initialForm(1).inputs)) ||
     !Array.isArray(f.extra) ||
     !f.extra.every((a) => exact(a, ["lever", "unit", "values"])) ||
@@ -145,6 +169,7 @@ export function openExperiment(data: string): MonteRequest {
     return parseStudy(JSON.stringify(raw));
   };
   const input = { baseline: read(doc.baseline), variant: read(doc.variant) };
+  if (typeof p.poolCheck === "string") poolRule(input.baseline, p.poolCheck);
   const form = f as MonteForm;
   const rows = experimentRows(input);
   if (
@@ -161,6 +186,9 @@ export function openExperiment(data: string): MonteRequest {
       weeks: Number(p.weeks),
       backlog: p.backlog,
       ...(typeof p.repeat === "boolean" && { repeat: p.repeat }),
+      ...(typeof p.continuous === "boolean" && { continuous: p.continuous }),
+      ...(typeof p.warmupWeeks === "number" && { warmupWeeks: p.warmupWeeks }),
+      ...(typeof p.poolCheck === "string" && { poolCheck: p.poolCheck }),
     },
     form,
   };

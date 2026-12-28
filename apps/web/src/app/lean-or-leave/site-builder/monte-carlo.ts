@@ -126,6 +126,7 @@ const columns: (keyof TrialMetrics)[] = [
   "releaseHours",
   "staffWaitMinutes",
   "labWaitMinutes",
+  "labStationMinutes",
   "blocked",
   "open",
   "orders",
@@ -176,7 +177,15 @@ export function trialCsvParts(
       lines.push(
         [
           period.weeks,
-          period.repeat ? "repeat" : period.backlog ? "pool" : "carry",
+          (period.continuous
+            ? "continuous"
+            : period.repeat
+              ? "repeat"
+              : period.backlog
+                ? "pool"
+                : "carry") +
+            (period.poolCheck ? "|receiving" : "") +
+            (period.warmupWeeks ? "|warmup=" + period.warmupWeeks : ""),
           output.gaps[i]?.key ?? "current",
           "hours" in (output.gaps[i] ?? {})
             ? (output.gaps[i] as { hours: number }).hours

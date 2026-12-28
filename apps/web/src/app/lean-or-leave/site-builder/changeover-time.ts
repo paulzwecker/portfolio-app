@@ -7,7 +7,7 @@ import {
   type Activity,
 } from "./changeovers";
 import { cellKey } from "./distribution-keys";
-import { eventDraw } from "./event-draws";
+import { physicalDrawId, eventDraw } from "./event-draws";
 import type { Asset, Material, Recipe, Site } from "./model";
 
 export type LastRun = {
@@ -82,7 +82,11 @@ export function changeTime(
       if (!site) return value * count;
       const key = cellKey(machine.id, activity, a, b, people);
       const draw = (i: number) =>
-        eventDraw(site, key, JSON.stringify([itemId ?? lot.id, i]));
+        eventDraw(
+          site,
+          key,
+          JSON.stringify([physicalDrawId(site, itemId ?? lot.id), i]),
+        );
       let total = draw(0);
       if (total === undefined) return value * count;
       // Protect the worker from unbounded paper demand in imported recipes.

@@ -88,6 +88,12 @@ describe("Experiment proposal on the current plan", () => {
     expect(
       needsLab({
         ...form,
+        monitor: { ...form.monitor, metric: "labStationMinutes" },
+      }),
+    ).toBe(false);
+    expect(
+      needsLab({
+        ...form,
         goals: [{ metric: "labWaitMinutes", target: "90", required: "80" }],
       }),
     ).toBe(true);

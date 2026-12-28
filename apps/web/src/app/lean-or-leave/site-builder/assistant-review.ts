@@ -491,6 +491,7 @@ export function historyFor(messages: Message[], includeContext: boolean) {
     : messages.findLastIndex((m) => m.shared) + 1;
   const history = messages
     .slice(Math.max(first, messages.length - 12))
+    .filter((message) => !message.local)
     .map(({ role, text, questions }) => ({
       role,
       text: [text, ...(questions ?? [])].join("\n").slice(0, 6000),

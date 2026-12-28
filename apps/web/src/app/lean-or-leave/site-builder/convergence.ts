@@ -1,3 +1,7 @@
+import {
+  distributionTracker,
+  type Stability,
+} from "./distribution-convergence";
 import type { TrialPair } from "./monte-carlo-engine";
 import type { MonteForm } from "./monte-carlo";
 import {
@@ -13,6 +17,7 @@ import {
 } from "./convergence-math";
 
 export type Monitor = {
+  mode?: "rate" | "distribution";
   metric: MetricKey;
   target: string;
   precision: string;
@@ -28,12 +33,15 @@ export const MIN_READINGS = 30;
 export function validateMonitor(m: Monitor, hasGoals: boolean) {
   if (
     !m ||
+    (m.mode !== undefined && m.mode !== "distribution" && m.mode !== "rate") ||
     typeof m.early !== "boolean" ||
     typeof m.metric !== "string" ||
     !Object.hasOwn(metrics, m.metric) ||
     typeof m.target !== "string" ||
     m.target.length > 28 ||
-    (!hasGoals && parseTarget(m.metric, m.target) === undefined)
+    (!hasGoals &&
+      !(m.mode === "distribution" && m.target === "") &&
+      parseTarget(m.metric, m.target) === undefined)
   )
     throw Error("Set a valid threshold for live convergence.");
   const tolerance =
@@ -84,6 +92,7 @@ export type Reading = ReturnType<typeof reading>;
 // An emitted snapshot shares these immutable points with the next update.
 type Checkpoint = { n: number; counts: Uint32Array };
 export type Snapshot = {
+  distribution?: Stability;
   history: readonly Checkpoint[];
   size: number;
   tolerance: number;
@@ -127,6 +136,8 @@ function observe(values: TrialPair["b"], tests: Watch[], counters: Counts[]) {
 // One counter per planned probability, including the intersection. No
 // assumption of independence between objectives or decision settings.
 export function createTracker(form: MonteForm, settings: number) {
+  if (form.monitor.mode === "distribution")
+    return distributionTracker(form, settings);
   const tests = watches(form);
   const tolerance = parseTarget("otif", form.monitor.precision)!;
   const comparisons = tests.length * settings;

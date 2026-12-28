@@ -17,6 +17,7 @@ export function targetId(...parts: string[]) {
     .join(":");
 }
 export type AssistantMessage = {
+  local?: boolean;
   role: "user" | "assistant";
   text: string;
   hasImage?: boolean;

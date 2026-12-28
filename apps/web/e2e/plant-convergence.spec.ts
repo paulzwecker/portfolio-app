@@ -110,3 +110,32 @@ test("auto-stop at the first qualifying checkpoint for an always met target", as
   await panel.getByLabel("Target", { exact: true }).fill("100");
   await expect(final).toContainText("30 of 30 hits");
 });
+
+test("inspect distribution stability for a short run without a target", async ({
+  page,
+}) => {
+  const panel = await open(page);
+  await panel.getByLabel("Convergence method").selectOption("distribution");
+  await expect(panel.getByLabel("Convergence threshold")).toHaveCount(0);
+  await expect(panel.getByLabel("Precision in percentage points")).toHaveValue(
+    "8",
+  );
+  await panel.getByLabel("Trials per setting").fill("3");
+  await button(page, "Run Monte Carlo").click();
+  const report = panel.getByRole("region", { name: "Convergence analysis" });
+  await expect(report).toContainText("More samples needed", { timeout: 45000 });
+  await expect(report).toContainText("3 / 3");
+  await expect(report).toContainText("First check at 50 trials");
+  await expect(
+    report
+      .getByRole("table", { name: "Distributions at the latest check" })
+      .getByRole("row"),
+  ).toHaveCount(4);
+  await expect(
+    report.getByRole("rowheader", { name: "Paired change · pp" }),
+  ).toBeVisible();
+  await button(page, "Edit settings").click();
+  await expect(panel.getByLabel("Convergence method")).toHaveValue(
+    "distribution",
+  );
+});

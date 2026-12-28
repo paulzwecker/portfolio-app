@@ -722,6 +722,13 @@ export function simulatePeriod(
     // A material test releases all eligible rolls of this lot on this machine,
     // including rolls produced while the first result is still outstanding.
     const amounts = new Map<string, number>();
+    function inspectionStage(item?: WeekItem) {
+      return !item
+        ? "resin"
+        : item.kind === "upper" || item.kind === "lower"
+          ? "film"
+          : item.kind;
+    }
     function qc(
       asset: Asset,
       step: Step,
@@ -735,11 +742,7 @@ export function simulatePeriod(
         if (item) item.release = now();
         done();
       };
-      const stage = !item
-        ? "resin"
-        : item.kind === "upper" || item.kind === "lower"
-          ? "film"
-          : item.kind;
+      const stage = inspectionStage(item);
       if (stages?.has(stage)) return gate(stage, finish, item, ordinal);
       const sample = activeProductionSample(site, step);
       if (!sample && site.recipeVersion === 6) return finish();
@@ -864,18 +867,14 @@ export function simulatePeriod(
                 sample.scheduling
             : 0,
           () => {
-            calendar.service(
+            calendar.inspect(
               lot,
-              "lab",
               lab,
-              Math.min(options.labSlots, lab.capacity),
               sample?.measurement ?? options.labMinutes,
               "Test · " + asset.name,
-              () =>
-                after(sample?.feedback ?? 0, () => {
-                  done();
-                }),
-              undefined,
+              () => after(sample?.feedback ?? 0, done),
+              sample?.labWork,
+              inspectionStage(item),
               item?.id,
             );
           },

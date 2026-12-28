@@ -6,8 +6,10 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
+import { DiagnosticPanel } from "./diagnostic-panel";
 import { needsLab, capacityIssue } from "./simulation-draft";
 import { assessReadiness } from "./simulation-readiness";
+import { sameHorizon } from "./production-plan";
 import { comparisonOrders, type HorizonRequest } from "./horizon";
 import {
   defaultMonteCarloInputs,
@@ -69,9 +71,7 @@ function sameModel({ input, period }: HorizonRequest, other: HorizonRequest) {
     a.site === b.site &&
     a.plan === b.plan &&
     a.options === b.options &&
-    period.weeks === other.period.weeks &&
-    period.backlog === other.period.backlog &&
-    !!period.repeat === !!other.period.repeat
+    sameHorizon(period, other.period)
   );
 }
 
@@ -547,7 +547,10 @@ function Extend({
             className="mc-light"
             onClick={() => setValue(String(estimate))}
           >
-            Use estimate · +{estimate.toLocaleString("en-US")}
+            {series.snapshot.distribution
+              ? "Use earliest check"
+              : "Use estimate"}{" "}
+            · +{estimate.toLocaleString("en-US")}
           </button>
         )}
         <button
@@ -645,7 +648,9 @@ function Report({
       </p>
       <p className="cv-finish">
         {series.reason === "precision"
-          ? "Precision checkpoint reached"
+          ? form.monitor.mode === "distribution"
+            ? "Distribution stability reached"
+            : "Precision checkpoint reached"
           : series.reason === "manual"
             ? "Finished early by request"
             : "Run complete"}{" "}
@@ -654,6 +659,11 @@ function Report({
         {series.planned !== series.snapshot.size &&
           " · Original limit " + series.planned}
       </p>
+      <DiagnosticPanel
+        series={series}
+        onSelect={select}
+        key={selected + "-" + series.snapshot.size}
+      />
       <Convergence
         {...{ form, output, selected, select }}
         snapshot={series.snapshot}
@@ -663,6 +673,12 @@ function Report({
         key={series.snapshot.size}
         {...{ series, workers, setWorkers, extend }}
       />
+      {form.monitor.mode === "distribution" && !form.goals.length && (
+        <p>
+          The editable target below starts at the median of the baseline when
+          available. It lets you explore hit rates without changing convergence.
+        </p>
+      )}
       <MonteCarloResults
         rows={output.rows[selected]}
         identical={output.identical[selected]}
@@ -749,6 +765,8 @@ export function MonteCarlo({
           },
         },
         "lab",
+        undefined,
+        period,
       );
       return (
         check.checks.find((c) => c.level === "blocked")?.detail ??
@@ -807,7 +825,14 @@ export function MonteCarlo({
               metric:
                 prior?.metric ?? form.goals[0]?.metric ?? form.monitor.metric,
               target:
-                prior?.target ?? form.goals[0]?.target ?? form.monitor.target,
+                prior?.target ??
+                form.goals[0]?.target ??
+                (form.monitor.mode === "distribution"
+                  ? startingTarget(
+                      result.output.rows[selectedRef.current],
+                      form.monitor.metric,
+                    )
+                  : form.monitor.target),
             },
             pending: prior ? view.pending : undefined,
           });

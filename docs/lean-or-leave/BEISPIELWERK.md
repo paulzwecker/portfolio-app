@@ -86,10 +86,29 @@ Im verbundenen Werk zuerst das gewünschte Produkt unter **Processes** öffnen u
 ### Laborbesetzung vergleichen
 
 1. Im frischen Beispiel **Compare Lab shifts** senden. Der Beispielsatz fordert die Eingangsprüfung ausdrücklich an. Mit **Review experiment** öffnet sich die startklare Versuchskopie. Bestehende Auftragsprüfungen und Bestandsregeln haben Vorrang. Beim eigenen Werk prüft die App immer den aktuellen Plan.
-2. Über **Return to current plant** kann man die Kopie verlassen. Ohne verknüpfte Arbeit für die Abteilung Lab bleibt **Run Monte Carlo** gesperrt. Die Vorschau bietet dann auch am Startknopf **Use sample inspections** an. Nur für diesen Versuch erhalten die bisherigen Aufträge eine Eingangsprüfung je Charge. Der Probentransport beansprucht das Lager. Die Laborzeit folgt einer angenommenen Dreiecksverteilung mit 150, 180 und 210 Minuten. Beim Auftragsvorrat haben neue Aufträge diese Prüfung nicht automatisch.
+2. Über **Return to current plant** kann man die Kopie verlassen. Ohne verknüpfte Arbeit für die Abteilung Lab bleibt **Run Monte Carlo** gesperrt. Die Vorschau bietet dann auch am Startknopf **Use sample inspections** an. Nur für diesen Versuch erhalten die bisherigen Aufträge eine Eingangsprüfung je Charge. Der Probentransport beansprucht das Lager. Die Laborzeit folgt einer angenommenen Dreiecksverteilung mit 150, 180 und 210 Minuten. Im Laborbeispiel ist die Prüfung auch für geeignete Neuaufträge im Auftragsvorrat vorausgewählt. Bei einem eigenen Werk wählt die Planerin die Regel ausdrücklich aus.
 3. Bei Bedarf die wöchentlichen Mehrkosten je zusätzlich besetzter Schichtposition eintragen. Im Beispiel kosten bei 450 Euro pro Woche und Position zwei zusätzliche Schichtpositionen für eine Woche zusammen 900 Euro. Der Satz dient nur zur Illustration und bleibt lokal. Ohne Eingabe ist die Kostenaussage offen.
 4. **Discuss experiment** öffnen und zum Beispiel `5 trials` senden. Mit **Use suggestion** die überarbeitete Einstellung übernehmen oder **Keep current** wählen. Den Startwert, die Zahl der Versuche, den Zeithorizont und die Vergleichswerte direkt im Formular prüfen.
 5. Mit **Run Monte Carlo** starten. Im ersten Durchlauf wenige Wiederholungen verwenden, danach bei Bedarf erweitern. Die Tabelle vergleicht Baseline und Varianten bei gleicher Nachfrage und gepaarten Ziehungen. Weniger Wartezeit garantiert weder mehr freigegebene Fläche noch bessere Liefertreue. Eine Handvoll Durchläufe eignet sich zum Prüfen der Bedienung.
+
+6. Im einwöchigen Beispiel mit Startwert 42 und drei Durchläufen die Variante **+1 Lab · Early + Late** unter **Analysis setting** wählen. Über **Analyze with assistant** die lokale Erklärung anfordern. Im Chat etwa „Wohin hat sich der Engpass verschoben?“ fragen. Für die aktuell gewählte Variante sind auch Nachfragen zur Reihenfolge, Verspätung und Stabilität möglich. Die Antworten nutzen die aufgezeichneten Ergebnisse im geöffneten Tab.
+7. **Inspect evidence · Run 2** mit Startwert 43 öffnen. In **Order changes** nach **A22-1** filtern. Die Laborarbeit endet nach 3.415 statt 3.582 Minuten. A23-1 zieht vorbei. M3 startet A22-1 nach 7.503 statt 5.339 Minuten. In beiden Plänen endet die Woche mit 31 gemischten Chargen und 60 % OTIF. Die freigegebene Gesamtfläche sinkt von 55.000 auf 52.000 m². Eine einzelne Charge und die Summe aller Lieferungen können unterschiedliche Effekte zeigen.
+8. Die Wiederholung schließen und **Test the campaign rule on M3** öffnen. Zwei Chargen auswählen und mit **Run campaign check** für beide Besetzungen neu rechnen. Bei Startwert 43 erreichen beide 55.000 m². Eine Kampagnenregel kann den Unterschied beeinflussen. Vor einer Entscheidung weitere Stichproben und unabhängige Startwerte prüfen.
+9. Unter **Edit settings** für den längeren Test acht Wochen, **Order pool** und zwei **Warm-up weeks** wählen. Die Abdeckung bei **Simulation readiness** prüfen. Mit **Repeat schedule** lässt sich alternativ bis zum Stichtag wöchentlich Nachfrage erzeugen. Bei späteren Lieferzusagen zusätzlich OTIF der fälligen Aufträge ansehen. Unter **Lab work in this experiment** die Eingangskontrolle auf 15 Minuten Vorbereitung, automatische Messung und 15 Minuten Freigabe umstellen. Die Prüfung dauert vor Wartezeiten weiterhin 150 bis 210 Minuten. Personal für Produktionsproben lässt sich separat aktivieren. Diese Werte sind Annahmen.
+10. Für die Stabilitätsprüfung den Versuch mit **Distribution** und ±8 Prozentpunkten laufen lassen. Bei allen drei Schichtvarianten und den vier Standardkennzahlen ist frühestens nach 1.000 Durchläufen je Variante eine Bestätigung möglich. Die Kopfzeile benennt den letzten Prüfpunkt. Die Genauigkeit bezieht sich auf kumulierte Anteile. Auch ein stabiler Verlauf kann eine Verfehlung des Lieferziels zeigen.
+
+#### Referenz für den einwöchigen Laborversuch
+
+Engine 12, 25 Aufträge, voll betreute Eingangsprüfung, drei Prüfplätze, unveränderte Produktionsproben, Startwerte 42 bis 1.041. Der Test vergleicht die Ausgangsbesetzung mit einer zusätzlichen Person in Früh- und Spätschicht. Für beide Kampagnengrenzen gibt es jeweils 1.000 Paare mit identischen Startwerten. Die Werte sind Mittelwerte pro Woche.
+
+| Laborbesetzung | Grenze auf M3 | Warten auf Personal | Warten auf Prüfplätze | Freigegebene Fläche | OTIF |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bisher | 4 Chargen | 7.075,01 min | 886,15 min | 54.893 m² | 59,22 % |
+| Verstärkt | 4 Chargen | 0 min | 6.800,80 min | 53.279,5 m² | 58,92 % |
+| Bisher | 2 Chargen | 7.075,01 min | 886,15 min | 54.893 m² | 59,22 % |
+| Verstärkt | 2 Chargen | 0 min | 6.800,80 min | 55.017,5 m² | 58,92 % |
+
+Mit der bisherigen Regel ist A23-1 vor A22-1 in 666 von 1.000 Läufen das markierte Beispiel. In 838 Läufen sinkt die freigegebene Fläche. Die kürzere Kampagne verbessert das Mittel bei verstärkter Besetzung um 1.738 m². Gegenüber der Ausgangsbesetzung liegen dann 197 Läufe höher und 243 niedriger. 560 bleiben gleich. Die 124,5 m² mittlerer Mehrmenge allein rechtfertigen daher keine Empfehlung. Das ist ein Befund über die gewählten Modellannahmen und die untersuchten Startwerte.
 
 ### Vom Befund zum Backlog
 

@@ -61,7 +61,7 @@ export function SimulationReport({
     new Set<MetricKey>([
       "otif",
       "area",
-      ...(lab ? ["labWaitMinutes" as const] : []),
+      ...(lab ? ["labWaitMinutes" as const, "labStationMinutes" as const] : []),
       form.monitor.metric,
       ...form.goals.map((g) => g.metric),
     ]),
@@ -82,8 +82,11 @@ export function SimulationReport({
       <h3>{example && "Lab example · "}Baseline → variant</h3>
       <p>
         Mean over {output.rows[0].length.toLocaleString("en-GB")} matched trials
-        per setting · {period.weeks} wk · Seed {form.seed}. Only complete pairs
-        contribute to each metric.
+        per setting · {period.weeks} wk
+        {period.warmupWeeks
+          ? " including " + period.warmupWeeks + " warm-up"
+          : ""}{" "}
+        · Seed {form.seed}. Only complete pairs contribute to each metric.
       </p>
       {lab && results.some((r, i) => r.observed < output.rows[i].length) && (
         <p role="alert">

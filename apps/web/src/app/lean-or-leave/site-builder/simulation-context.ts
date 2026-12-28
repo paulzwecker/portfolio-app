@@ -1,3 +1,4 @@
+import type { Diagnosis } from "./diagnostic-report";
 import { createContext } from "react";
 import type { SimulationRequest } from "./assistant-types";
 import type { BacklogEntry } from "./assistant-backlog";
@@ -5,6 +6,8 @@ import type { BacklogEntry } from "./assistant-backlog";
 // Bridge a proposal, never a worker or a writable plan, between the drawer
 // and Simulate. Ordinary experiments also work without a chat session.
 export const SimulationContext = createContext<{
+  register: (report: Diagnosis | undefined) => void;
+  explain: () => void;
   preview: boolean;
   busy: boolean;
   proposal?: SimulationRequest;

@@ -1,3 +1,8 @@
+import {
+  diagnosticQuestion,
+  analysisReply,
+  type Diagnosis,
+} from "./diagnostic-report";
 import { SimulationContext } from "./simulation-context";
 import type { SimulationRequest } from "./assistant-types";
 import { useBacklog } from "./use-backlog";
@@ -83,6 +88,7 @@ export function AssistantWorkspace({
   const [location, report] = useState("");
   const [processFocus, pointTo] = useState<ProcessFocus>();
 
+  const [analysis, register] = useState<Diagnosis>();
   const [messages, record] = useState<Message[]>([]);
   const [sending, send] = useState<Message>();
   const [questions, ask] = useState<string[]>([]);
@@ -217,12 +223,38 @@ export function AssistantWorkspace({
     request.current = null;
     send(undefined);
   }
+  function explain(
+    text = "Analyze the selected experiment and suggest the next test.",
+  ) {
+    if (!analysis || request.current) return false;
+    const turn: Message[] = [
+      { role: "user", text, shared: false, local: true },
+      {
+        role: "assistant",
+        text: analysisReply(analysis, text),
+        shared: false,
+        local: true,
+      },
+    ];
+    record((prev) => [...prev, ...turn].slice(-100));
+    warn(undefined);
+    show({ id: "experiment" });
+    return true;
+  }
   async function submit(
     text: string,
     image: string | undefined,
     include: boolean,
   ) {
     if (request.current || (!text.trim() && !image)) return false;
+    if (
+      analysis &&
+      !image &&
+      !review &&
+      !discussing &&
+      diagnosticQuestion(text)
+    )
+      return explain(text);
     const invalid = changes.find((c) => c.inputError);
     if (include && invalid) {
       warn("Check " + invalid.label + " before sharing the pending values.");
@@ -440,6 +472,13 @@ export function AssistantWorkspace({
             <AssistantProcessLocation.Provider value={pointTo}>
               <SimulationContext.Provider
                 value={{
+                  register,
+                  explain: () => {
+                    if (explain()) {
+                      amend(undefined);
+                      discuss(undefined);
+                    }
+                  },
                   preview: !!preview,
                   busy: !!sending,
                   pending: pending.length,

@@ -1,9 +1,11 @@
+import type { LabWork } from "./model";
+import { exampleInspectionSteps } from "./lab-protocol";
 import type { Workflow } from "./werk-process";
 import type { WeekStudy } from "./week-study";
 
 const id = "example-lot-release";
 export const exampleRequest =
-  "Compare Lab shifts and costs with sample inspections over 1 week with 3 trials.";
+  "Compare Lab shifts and costs with sample inspections.";
 
 export function requestsInspections(message: string) {
   return /\bwith sample inspections\b/i.test(message);
@@ -24,7 +26,7 @@ export function exampleLab({ site, plan }: Pick<WeekStudy, "site" | "plan">) {
 }
 
 // Both sides receive the same inspection, so only the Lab roster varies.
-export function labExample(study: WeekStudy): WeekStudy {
+export function labExample(study: WeekStudy, work?: LabWork): WeekStudy {
   const { site, plan, options } = study;
   const workflows = site.workflows ?? [];
   const lab = exampleLab(study);
@@ -32,6 +34,10 @@ export function labExample(study: WeekStudy): WeekStudy {
     throw Error(
       "Return to the current plant to use your own receiving checks.",
     );
+  const { blocks, edges, start, release } = exampleInspectionSteps(
+    lab.id,
+    work,
+  );
   const inspection: Workflow = {
     id,
     name: "Example · Incoming lot inspection",
@@ -46,32 +52,19 @@ export function labExample(study: WeekStudy): WeekStudy {
           people: 1,
           owner: "Warehouse",
         },
-        {
-          id: "inspect",
-          name: "Inspect incoming sample",
-          kind: "activity",
-          owner: "Lab",
-          inputRequired: true,
-          assetId: lab.id,
-          minutes: 180,
-          people: 1,
-          durationDistribution: {
-            kind: "triangular",
-            params: [150, 180, 210],
-            origin: "assumption",
-          },
-        },
+        ...blocks,
       ],
       edges: [
         {
           from: "sample",
-          to: "inspect",
+          to: start,
           kind: "material",
           name: "Deliver sample",
           owner: "Warehouse",
           minutes: 10,
           people: 1,
         },
+        ...edges,
       ],
     },
   };
@@ -83,7 +76,7 @@ export function labExample(study: WeekStudy): WeekStudy {
       ...plan,
       orders: plan.orders.map((o) => ({
         ...o,
-        process: { stage: "receiving", modelId: id, releaseId: "inspect" },
+        process: { stage: "receiving", modelId: id, releaseId: release },
       })),
     },
   };

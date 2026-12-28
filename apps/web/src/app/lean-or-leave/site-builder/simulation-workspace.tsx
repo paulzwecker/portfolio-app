@@ -11,6 +11,16 @@ import {
 } from "lucide-react";
 import { SimulationContext } from "./simulation-context";
 import { SimulationBinding } from "./simulation-binding";
+import { sameHorizon } from "./production-plan";
+import {
+  HorizonOptions,
+  horizonSettings,
+  type HorizonSettings,
+} from "./horizon-options";
+import { automaticInspection, exampleLabWork } from "./lab-protocol";
+import { LabWorkEditor } from "./lab-work-editor";
+import { withLabWork } from "./sample-plan";
+import type { LabWork } from "./model";
 import { SimulationReport } from "./simulation-report";
 import {
   assessReadiness,
@@ -101,6 +111,9 @@ type Session = {
   includeCost: boolean;
   rate: string;
   demand: Period["demand"];
+  settings?: HorizonSettings;
+  incoming?: LabWork;
+  production?: LabWork;
   example: boolean;
   view: ExperimentView;
 };
@@ -119,6 +132,9 @@ function init(
     includeCost: p?.includeCost ?? false,
     rate: prior?.rate ?? "",
     demand: prior?.demand ?? period.demand,
+    settings: prior?.settings,
+    incoming: prior?.incoming,
+    production: prior?.production,
     example: !!(
       preview &&
       p?.scope === "lab" &&
@@ -165,23 +181,39 @@ export function SimulationWorkspace(props: Props) {
   const weeks = Number(current.weeks);
   const validWeeks = Number.isInteger(weeks) && weeks >= 1 && weeks <= 52;
   const horizon = useMemo(
-    () => ({
-      weeks: validWeeks ? weeks : 1,
-      backlog: demand === "pool",
-      repeat: demand === "repeat",
-    }),
-    [validWeeks, weeks, demand],
+    () =>
+      horizonSettings(
+        validWeeks ? weeks : 1,
+        demand,
+        current.settings,
+        example ? plan.orders[0]?.id : undefined,
+      ),
+    [validWeeks, weeks, demand, current.settings, example, plan.orders],
   );
   const engaged = active || !!session;
   const source = useMemo(() => {
     if (!engaged) return;
     const study = { site, plan, options };
     try {
-      return { study: example ? labExample(study) : study };
+      const trial = example ? labExample(study, current.incoming) : study;
+      return {
+        study:
+          example && current.production
+            ? withLabWork(trial, current.production)
+            : trial,
+      };
     } catch (e) {
       return { error: (e as Error).message };
     }
-  }, [engaged, site, plan, options, example]);
+  }, [
+    engaged,
+    site,
+    plan,
+    options,
+    example,
+    current.incoming,
+    current.production,
+  ]);
   const study = source?.study;
   const choices = useMemo(
     () => (study ? processChoices(study.site) : []),
@@ -202,6 +234,7 @@ export function SimulationWorkspace(props: Props) {
         { ...study, period: { weeks: horizon.weeks, week: 1, demand } },
         subject,
         targetId || undefined,
+        horizon,
       );
     } catch {
       return {
@@ -242,9 +275,8 @@ export function SimulationWorkspace(props: Props) {
     same.input.baseline.site === study?.site &&
     same.input.baseline.plan === study?.plan &&
     same.input.baseline.options === study?.options &&
-    same.period.weeks === weeks &&
-    !!same.period.repeat === horizon.repeat &&
-    same.period.backlog === horizon.backlog;
+    validWeeks &&
+    sameHorizon(same.period, horizon);
   const locked = running || !!results;
   const canTryExample = !!(
     preview &&
@@ -381,7 +413,11 @@ export function SimulationWorkspace(props: Props) {
               value={subject}
               disabled={lab && mode === "experiment"}
               onChange={(e) =>
-                change({ scope: e.target.value as Scope, example: false })
+                change({
+                  scope: e.target.value as Scope,
+                  example: false,
+                  settings: undefined,
+                })
               }
             >
               {Object.entries(scopes).map(([v, n]) => (
@@ -426,7 +462,10 @@ export function SimulationWorkspace(props: Props) {
               <select
                 value={demand}
                 onChange={(e) =>
-                  change({ demand: e.target.value as Period["demand"] })
+                  change({
+                    demand: e.target.value as Period["demand"],
+                    settings: undefined,
+                  })
                 }
               >
                 <option value="carry">Current orders only</option>
@@ -434,6 +473,14 @@ export function SimulationWorkspace(props: Props) {
                 <option value="pool">Order pool</option>
               </select>
             </label>
+          )}
+          {study && (
+            <HorizonOptions
+              study={study}
+              horizon={horizon}
+              settings={current.settings}
+              onChange={(settings) => change({ settings })}
+            />
           )}
         </fieldset>
         <p>
@@ -443,13 +490,80 @@ export function SimulationWorkspace(props: Props) {
         {source?.error && <p role="alert">{source.error}</p>}
         {report && <ReadinessList report={report} />}
         {example && (
-          <p className="sr-notice">
-            Example only · Both sides add a receiving check per batch on current
-            orders. New orders in the pool have no such check. Warehouse takes a
-            sample (5 min) and delivers it (10 min). One Lab person uses one of{" "}
-            {study?.options.labSlots} stations for an assumed 150–210 min, most
-            likely 180. The plant stays unchanged.
-          </p>
+          <>
+            <p className="sr-notice">
+              Example only · Both sides add a receiving check per batch on
+              current orders.{" "}
+              {horizon.weeks > 1 &&
+                horizon.backlog &&
+                (horizon.poolCheck
+                  ? "Eligible new pool orders also receive a check. "
+                  : "New pool orders skip this check. ")}
+              Warehouse takes a sample (5 min) and delivers it (10 min).{" "}
+              {current.incoming
+                ? "The Lab splits the test into preparation, measurement and review."
+                : "One Lab person stays at the station throughout the test."}{" "}
+              {study?.options.labSlots} stations · assumed 150–210 min per test,
+              most likely 180. The plant stays unchanged.
+            </p>
+            <details className="sr-protocol">
+              <summary>
+                Lab work in this experiment ·{" "}
+                {current.incoming
+                  ? "Custom receiving test"
+                  : "Fully attended receiving test"}
+                {current.production && " · Lab team on production samples"}
+              </summary>
+              <fieldset disabled={locked}>
+                <legend>Same rules on both sides</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!current.incoming}
+                    onChange={(e) =>
+                      change({
+                        incoming: e.target.checked
+                          ? automaticInspection
+                          : undefined,
+                      })
+                    }
+                  />{" "}
+                  Split incoming inspections into three steps
+                </label>
+                {current.incoming && (
+                  <LabWorkEditor
+                    incoming
+                    value={current.incoming}
+                    onChange={(incoming) => change({ incoming })}
+                  />
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!current.production}
+                    onChange={(e) =>
+                      change({
+                        production: e.target.checked
+                          ? exampleLabWork
+                          : undefined,
+                      })
+                    }
+                  />{" "}
+                  Include Lab staff on production samples
+                </label>
+                <p>
+                  Apply to active production tests without their own staffing
+                  rules. Keep existing step settings.
+                </p>
+                {current.production && (
+                  <LabWorkEditor
+                    value={current.production}
+                    onChange={(production) => change({ production })}
+                  />
+                )}
+              </fieldset>
+            </details>
+          </>
         )}
         {!locked && (
           <>
@@ -475,7 +589,13 @@ export function SimulationWorkspace(props: Props) {
               {(example || canTryExample) && (
                 <button
                   className={example ? undefined : "sr-primary"}
-                  onClick={() => change({ example: !example, targetId: "" })}
+                  onClick={() =>
+                    change({
+                      example: !example,
+                      targetId: "",
+                      settings: undefined,
+                    })
+                  }
                 >
                   {example
                     ? "Return to current plant"
@@ -577,7 +697,12 @@ export function SimulationWorkspace(props: Props) {
                   ? canTryExample
                     ? {
                         label: "Use sample inspections",
-                        onClick: () => change({ example: true, targetId: "" }),
+                        onClick: () =>
+                          change({
+                            example: true,
+                            targetId: "",
+                            settings: undefined,
+                          }),
                       }
                     : {
                         label: "Review blocked checks",
