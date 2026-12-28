@@ -101,12 +101,12 @@ Im verbundenen Werk zuerst das gewünschte Produkt unter **Processes** öffnen u
 
 Engine 12, 25 Aufträge, voll betreute Eingangsprüfung, drei Prüfplätze, unveränderte Produktionsproben, Startwerte 42 bis 1.041. Der Test vergleicht die Ausgangsbesetzung mit einer zusätzlichen Person in Früh- und Spätschicht. Für beide Kampagnengrenzen gibt es jeweils 1.000 Paare mit identischen Startwerten. Die Werte sind Mittelwerte pro Woche.
 
-| Laborbesetzung | Grenze auf M3 | Warten auf Personal | Warten auf Prüfplätze | Freigegebene Fläche | OTIF |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Bisher | 4 Chargen | 7.075,01 min | 886,15 min | 54.893 m² | 59,22 % |
-| Verstärkt | 4 Chargen | 0 min | 6.800,80 min | 53.279,5 m² | 58,92 % |
-| Bisher | 2 Chargen | 7.075,01 min | 886,15 min | 54.893 m² | 59,22 % |
-| Verstärkt | 2 Chargen | 0 min | 6.800,80 min | 55.017,5 m² | 58,92 % |
+| Laborbesetzung | Grenze auf M3 | Warten auf Personal | Warten auf Prüfplätze | Freigegebene Fläche |    OTIF |
+| -------------- | ------------: | ------------------: | --------------------: | ------------------: | ------: |
+| Bisher         |     4 Chargen |        7.075,01 min |            886,15 min |           54.893 m² | 59,22 % |
+| Verstärkt      |     4 Chargen |               0 min |          6.800,80 min |         53.279,5 m² | 58,92 % |
+| Bisher         |     2 Chargen |        7.075,01 min |            886,15 min |           54.893 m² | 59,22 % |
+| Verstärkt      |     2 Chargen |               0 min |          6.800,80 min |         55.017,5 m² | 58,92 % |
 
 Mit der bisherigen Regel ist A23-1 vor A22-1 in 666 von 1.000 Läufen das markierte Beispiel. In 838 Läufen sinkt die freigegebene Fläche. Die kürzere Kampagne verbessert das Mittel bei verstärkter Besetzung um 1.738 m². Gegenüber der Ausgangsbesetzung liegen dann 197 Läufe höher und 243 niedriger. 560 bleiben gleich. Die 124,5 m² mittlerer Mehrmenge allein rechtfertigen daher keine Empfehlung. Das ist ein Befund über die gewählten Modellannahmen und die untersuchten Startwerte.
 
