@@ -1,4 +1,4 @@
-import { useMemo, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Download,
@@ -6,6 +6,8 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
+import { needsLab, capacityIssue } from "./simulation-draft";
+import { assessReadiness } from "./simulation-readiness";
 import { comparisonOrders, type HorizonRequest } from "./horizon";
 import {
   defaultMonteCarloInputs,
@@ -216,9 +218,11 @@ function Setup({
   start,
   back,
   openSource,
+  blocked,
 }: MonteRequest &
   Execution & {
     update: (patch: Partial<MonteForm>) => void;
+    blocked?: string;
     start: () => void;
     back?: () => void;
     openSource?: (v: Variable) => void;
@@ -315,7 +319,12 @@ function Setup({
         </p>
       ) : null}
       <div className="mc-buttons">
-        <button className="mc-primary" disabled={!!issue} onClick={start}>
+        {blocked && <p role="status">{blocked}</p>}
+        <button
+          className="mc-primary"
+          disabled={!!issue || !!blocked}
+          onClick={start}
+        >
           Run Monte Carlo <ArrowRight size={16} />
         </button>
         {back && (
@@ -668,11 +677,15 @@ export function MonteCarlo({
   keep,
   openSource,
   load,
+  readiness,
+  onRunning,
 }: HorizonRequest & {
   view: ExperimentView;
   keep: (value: ExperimentView) => void;
   openSource?: (v: Variable) => void;
-  load: (req: MonteRequest) => void;
+  load?: (req: MonteRequest) => void;
+  readiness?: { blocked?: string };
+  onRunning?: (active: boolean) => void;
 }) {
   const saved = view.series;
   const initial = useMemo(
@@ -686,10 +699,47 @@ export function MonteCarlo({
       : undefined) ??
     saved?.request.form ??
     initial;
-  const form =
-    hasRanges(raw) && !hasRanges(initial)
-      ? { ...raw, inputs: { ...raw.inputs, ...fixedRanges } }
-      : raw;
+  const form = useMemo(
+    () =>
+      hasRanges(raw) && !hasRanges(initial)
+        ? { ...raw, inputs: { ...raw.inputs, ...fixedRanges } }
+        : raw,
+    [raw, initial],
+  );
+  // A file or a manual comparison can use the same staffing decision. A
+  // baseline with no staffed Lab work cannot establish a personnel effect.
+  const requiresLab = needsLab(form);
+  const blocked = useMemo(() => {
+    if (readiness || !requiresLab) return readiness?.blocked;
+    try {
+      const plan = {
+        ...input.variant.plan,
+        orders: comparisonOrders(input).orders,
+      };
+      const check = assessReadiness(
+        {
+          ...input.variant,
+          plan,
+          period: {
+            weeks: period.weeks,
+            week: 1,
+            demand: period.repeat
+              ? "repeat"
+              : period.backlog
+                ? "pool"
+                : "carry",
+          },
+        },
+        "lab",
+      );
+      return (
+        check.checks.find((c) => c.level === "blocked")?.detail ??
+        capacityIssue(form, input.variant)
+      );
+    } catch {
+      return "Check the linked Lab work under Simulate → Experiments.";
+    }
+  }, [readiness, requiresLab, input, period, form]);
   const editing = !!view.draft;
   const [error, warn] = useState("");
   const [workers, setWorkers] = useState(0);
@@ -705,13 +755,18 @@ export function MonteCarlo({
   const previous =
     saved && sameModel(saved.request, request) ? saved : undefined;
   const running = job && sameModel(job.request, request) ? job : undefined;
-  function stop() {
+  const stop = useCallback(() => {
+    if (worker.current) onRunning?.(false);
     worker.current?.cancel();
     worker.current = null;
     progress(undefined);
-  }
-  useLayoutEffect(() => stop, [input, period]);
+  }, [onRunning]);
+  useLayoutEffect(() => stop, [input, period, stop]);
   function start(additional = 0) {
+    if (blocked) {
+      warn(blocked);
+      return;
+    }
     stop();
     warn("");
     const prior = additional ? previous : undefined;
@@ -721,6 +776,7 @@ export function MonteCarlo({
       warn(message);
     }
     try {
+      onRunning?.(true);
       worker.current = launchSeries(prior ?? request, additional, workers, {
         fail,
         update: progress,
@@ -740,6 +796,7 @@ export function MonteCarlo({
         },
       });
     } catch (e) {
+      onRunning?.(false);
       fail(e instanceof Error ? e.message : "Check the experiment settings.");
     }
   }
@@ -838,6 +895,7 @@ export function MonteCarlo({
             </p>
           )}
           <Setup
+            blocked={blocked}
             {...request}
             openSource={openSource}
             update={(patch) => {

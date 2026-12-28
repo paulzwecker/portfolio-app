@@ -6,6 +6,8 @@ import {
   GitBranch,
   ClipboardCheck,
   ListChecks,
+  FlaskConical,
+  ScanSearch,
 } from "lucide-react";
 import { examples } from "./assistant-local";
 import "./assistant-examples.css";
@@ -33,6 +35,32 @@ export function PreviewExamples({
           <span>
             <b>Record a missing component</b>
             <small>Supplier escalation · add to the backlog</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onChoose(
+              "Check whether goods receipt at M2 can affect the weekly plan.",
+            )
+          }
+        >
+          <ScanSearch size={19} aria-hidden />
+          <span>
+            <b>Check simulation readiness</b>
+            <small>M2 · Goods receipt and weekly demand</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onChoose("Compare Lab shifts and costs over 1 week with 3 trials.")
+          }
+        >
+          <FlaskConical size={19} aria-hidden />
+          <span>
+            <b>Compare Lab shifts</b>
+            <small>Early, late and both · paired trials</small>
           </span>
         </button>
         {[4, 5, 0, 1, 2, 3].map((index) => {

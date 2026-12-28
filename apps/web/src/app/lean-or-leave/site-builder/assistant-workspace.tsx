@@ -1,3 +1,5 @@
+import { SimulationContext } from "./simulation-context";
+import type { SimulationRequest } from "./assistant-types";
 import { useBacklog } from "./use-backlog";
 import type { BacklogEntry } from "./assistant-backlog";
 import {
@@ -42,6 +44,7 @@ import type { Site, Asset } from "./model";
 type Props = {
   enabled: boolean;
   backlog?: BacklogEntry[];
+  onExperiment: () => void;
   onBacklog: (items: BacklogEntry[]) => void;
   onProcess: (modelId: string, productId?: string, blockId?: string) => void;
   preview?: boolean;
@@ -62,6 +65,7 @@ export function AssistantWorkspace({
   enabled,
   backlog,
   onBacklog,
+  onExperiment,
   onProcess,
   preview,
   children,
@@ -86,6 +90,9 @@ export function AssistantWorkspace({
   const [selected, select] = useState<string>();
   const [active, locate] = useState<{ id: string }>();
   const [reveal, show] = useState<{ id: string }>();
+  const [revision, revising] = useState(false);
+  const [experiment, propose] = useState<SimulationRequest>();
+  const [review, amend] = useState<SimulationRequest>();
   const [discussing, discuss] = useState<string>();
   const [follow, setFollow] = useState(true);
   const [error, warn] = useState<string>();
@@ -115,12 +122,25 @@ export function AssistantWorkspace({
       ].flatMap((id) => (id ? [processId(id)] : [])),
     ),
   ]);
+  const focused = useMemo(
+    () =>
+      review?.targetId
+        ? site.workflows?.find((w) => processId(w.id) === review.targetId)
+        : undefined,
+    [review, site],
+  );
   const catalogue = useMemo(
     () =>
       enabled
-        ? assistantTargets(site, new Set<string>(JSON.parse(processKeys)))
+        ? assistantTargets(
+            site,
+            new Set<string>([
+              ...JSON.parse(processKeys),
+              ...(review?.targetId ? [review.targetId] : []),
+            ]),
+          )
         : [],
-    [enabled, site, processKeys],
+    [enabled, site, processKeys, review],
   );
   const reviewBoard = useBacklog({
     enabled,
@@ -145,8 +165,14 @@ export function AssistantWorkspace({
     [catalogue, pending],
   );
   const targets = useMemo(
-    () => sharedTargets(catalogue, pending, assetId, processFocus),
-    [catalogue, pending, assetId, processFocus],
+    () =>
+      sharedTargets(
+        catalogue,
+        pending,
+        assetId,
+        focused ? { modelId: focused.id } : processFocus,
+      ),
+    [catalogue, pending, assetId, processFocus, focused],
   );
   const marks = useMemo(
     () =>
@@ -202,6 +228,16 @@ export function AssistantWorkspace({
       warn("Check " + invalid.label + " before sharing the pending values.");
       return false;
     }
+    if (
+      review &&
+      (!include ||
+        (review.targetId && !targets.some((t) => t.id === review.targetId)))
+    ) {
+      warn(
+        "Include the process in plant context or leave the experiment discussion.",
+      );
+      return false;
+    }
     if (discussing && (!include || !targets.some((t) => t.id === discussing))) {
       warn(
         "Include the current plant context or leave the discussion to continue.",
@@ -226,6 +262,7 @@ export function AssistantWorkspace({
         context: include ? context : section,
         targets: include ? targets : [],
         focus: discussing,
+        simulation: include ? review : undefined,
       };
       const answer = preview
         ? (await import("./assistant-local")).previewReply(turn)
@@ -236,6 +273,22 @@ export function AssistantWorkspace({
         answer.changes.some((c) => c.id === p.change.id),
       );
       stage(next);
+      if (answer.simulation) {
+        revising(!!review);
+        propose(answer.simulation);
+        amend(undefined);
+        discuss(undefined);
+        if (
+          view.current.follow &&
+          view.current.site === site &&
+          view.current.context === context &&
+          !document.querySelector(".sb dialog[open], .sb .sbma-form") &&
+          !document.activeElement?.closest(
+            ".sb-workspace input, .sb-workspace textarea, .sb-workspace select, .sb-workspace [contenteditable=true]",
+          )
+        )
+          onExperiment();
+      }
       const findings = answer.backlog?.length
         ? reviewBoard.fromChat(answer.backlog, turn.targets)
         : undefined;
@@ -275,7 +328,10 @@ export function AssistantWorkspace({
         )
           navigate(id, next);
       }
-      if (answer.changes.length) discuss(undefined);
+      if (answer.changes.length) {
+        discuss(undefined);
+        amend(undefined);
+      }
       return true;
     } catch (e) {
       if (!controller.signal.aborted)
@@ -382,13 +438,38 @@ export function AssistantWorkspace({
         >
           <AssistantLocation.Provider value={report}>
             <AssistantProcessLocation.Provider value={pointTo}>
-              {children}
+              <SimulationContext.Provider
+                value={{
+                  preview: !!preview,
+                  busy: !!sending,
+                  pending: pending.length,
+                  proposal: experiment,
+                  revision,
+                  clear: () => {
+                    propose(undefined);
+                    amend(undefined);
+                  },
+                  add: reviewBoard.addFindings,
+                  showBacklog: () => show({ id: "backlog" }),
+                  discuss: (draft) => {
+                    amend(draft);
+                    discuss(undefined);
+                    warn(undefined);
+                    show({ id: "experiment" });
+                  },
+                }}
+              >
+                {children}
+              </SimulationContext.Provider>
             </AssistantProcessLocation.Provider>
           </AssistantLocation.Provider>
         </PreviewContext.Provider>
       </ProposalEditorContext.Provider>
       <AssistantDrawer
         board={reviewBoard.board}
+        experiment={experiment}
+        onExperiment={onExperiment}
+        discussingExperiment={review}
         preview={preview}
         context={context}
         targets={targets}
@@ -412,6 +493,7 @@ export function AssistantWorkspace({
         onAccept={(id) => decide(true, id)}
         onDecline={(id) => decide(false, id)}
         onDiscuss={(id) => {
+          amend(undefined);
           select(id);
           discuss(id);
           warn(undefined);
@@ -421,6 +503,7 @@ export function AssistantWorkspace({
         onClear={() => {
           if (!pending.length && !request.current) {
             record([]);
+            amend(undefined);
             ask([]);
             warn(undefined);
             discuss(undefined);

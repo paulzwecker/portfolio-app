@@ -1,3 +1,4 @@
+import { SimulationWorkspace } from "./simulation-workspace";
 import { OperatingLog } from "./operating-log";
 import { PlannerLog } from "./planner-log";
 import { ShiftSummary } from "./shift-review";
@@ -101,7 +102,7 @@ import {
 } from "./project-model";
 export type PlanLink = { key: number } & (
   | { kind: "orders"; materialId?: string; orderId?: string }
-  | { kind: "fleet" | "schedule" | "capacity" | "simulate" }
+  | { kind: "fleet" | "schedule" | "capacity" | "simulate" | "experiment" }
 );
 type Props = {
   planning?: boolean;
@@ -220,12 +221,13 @@ export function WeekDashboard({
     targetLink(planLink);
     linkOrder(planLink.kind === "orders" ? planLink.orderId : undefined);
     returnTo(undefined);
-    if (planLink.kind !== "fleet") {
+    if (planLink.kind !== "fleet" && planLink.kind !== "experiment") {
       if (source === "schedule") setCopy(undefined);
       if (source === "v7") setPreview(undefined);
       choose("site");
     }
-    if (planLink.kind === "simulate") go(6);
+    if (planLink.kind === "experiment") go(10);
+    else if (planLink.kind === "simulate") go(6);
     else setPlanTab(planLink.kind === "fleet" ? "schedule" : planLink.kind);
   }
   const [focusKey, retarget] = useState(0);
@@ -627,21 +629,23 @@ export function WeekDashboard({
               <header className="ft-session">
                 <div>
                   <h2>
-                    {source === "schedule"
-                      ? copy?.demo === "staggered"
-                        ? "Example schedule"
-                        : copy?.demo
-                          ? "M2 → F2"
-                          : "Plan copy"
-                      : source === "v7"
-                        ? "Experiment copy"
-                        : planning
-                          ? "Production plan"
-                          : comparison
-                            ? "Compare scenarios"
-                            : multi
-                              ? "Campaign results"
-                              : "Production week"}
+                    {!planning && tab === 10
+                      ? "Simulation experiments"
+                      : source === "schedule"
+                        ? copy?.demo === "staggered"
+                          ? "Example schedule"
+                          : copy?.demo
+                            ? "M2 → F2"
+                            : "Plan copy"
+                        : source === "v7"
+                          ? "Experiment copy"
+                          : planning
+                            ? "Production plan"
+                            : comparison
+                              ? "Compare scenarios"
+                              : multi
+                                ? "Campaign results"
+                                : "Production week"}
                   </h2>
                   <span>
                     {temporary ? "Temporary copy · " : ""}
@@ -807,7 +811,9 @@ export function WeekDashboard({
                 ) : (
                   <>
                     <button
-                      aria-pressed={!replay && tab !== 4 && tab !== 2}
+                      aria-pressed={
+                        !replay && tab !== 4 && tab !== 2 && tab !== 10
+                      }
                       onClick={backToResults}
                     >
                       <ChartNoAxesCombined size={16} />
@@ -830,6 +836,13 @@ export function WeekDashboard({
                     >
                       <GitFork size={16} />
                       Compare
+                    </button>
+                    <button
+                      aria-pressed={tab === 10}
+                      onClick={() => navigate(10)}
+                    >
+                      <FlaskConical size={16} />
+                      Experiments
                     </button>
                   </>
                 )}
@@ -911,6 +924,20 @@ export function WeekDashboard({
                   {error}
                 </p>
               )}
+              <SimulationWorkspace
+                key={source}
+                active={!planning && tab === 10 && mode === "week" && !stale}
+                live={source === "site"}
+                period={period}
+                site={current}
+                plan={plan}
+                options={options}
+                orders={() => show("orders")}
+                apply={(next, id) => {
+                  set(next, options, "receiving check on " + id);
+                  update((n) => n + 1);
+                }}
+              />
               {stale ? (
                 <section className="ww-card ww-empty">
                   <h3>Check saved plan</h3>
@@ -941,7 +968,7 @@ export function WeekDashboard({
                     )
                   )}
                 </section>
-              ) : routes.length ||
+              ) : !planning && tab === 10 ? null : routes.length ||
                 current.workflows?.length ||
                 plan.orders.length ||
                 planning ? (

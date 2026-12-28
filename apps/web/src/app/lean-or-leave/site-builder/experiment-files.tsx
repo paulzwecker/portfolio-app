@@ -13,7 +13,7 @@ export function ExperimentFiles({
   load,
 }: {
   request: MonteRequest;
-  load: (snapshot: MonteRequest) => void;
+  load?: (snapshot: MonteRequest) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
@@ -52,7 +52,7 @@ export function ExperimentFiles({
       if (file.size > experimentSize)
         throw Error("Choose an experiment up to 5 MB.");
       const snapshot = openExperiment(await file.text());
-      load(snapshot);
+      load?.(snapshot);
     } catch (e) {
       warn((e as Error).message);
     } finally {
@@ -80,14 +80,16 @@ export function ExperimentFiles({
             if (file) void open(file);
           }}
         />
-        <button
-          className="mc-light"
-          disabled={busy}
-          onClick={() => picker.current?.click()}
-        >
-          <FolderOpen size={15} />
-          Open experiment
-        </button>
+        {load && (
+          <button
+            className="mc-light"
+            disabled={busy}
+            onClick={() => picker.current?.click()}
+          >
+            <FolderOpen size={15} />
+            Open experiment
+          </button>
+        )}
         <button className="mc-light" disabled={busy} onClick={save}>
           <Download size={15} />
           Save experiment

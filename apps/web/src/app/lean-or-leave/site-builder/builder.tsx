@@ -577,7 +577,7 @@ function Editor({
     });
   }
   function openLivePlan(
-    kind: "orders" | "schedule" | "capacity" | "simulate",
+    kind: "orders" | "schedule" | "capacity" | "simulate" | "experiment",
     orderId?: string,
     materialId?: string,
   ) {
@@ -588,9 +588,9 @@ function Editor({
         orderId,
         materialId,
       }));
-      show(kind === "simulate" ? 5 : 6);
+      show(kind === "simulate" || kind === "experiment" ? 5 : 6);
     };
-    if (temporary) confirmDiscard(open);
+    if (temporary && kind !== "experiment") confirmDiscard(open);
     else open();
   }
   function openProcess(
@@ -1222,6 +1222,7 @@ function Editor({
               : s,
           )
         }
+        onExperiment={() => openLivePlan("experiment")}
         plan={study?.plan}
         site={site}
         context={context}

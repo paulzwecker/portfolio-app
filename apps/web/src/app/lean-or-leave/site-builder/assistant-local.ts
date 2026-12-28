@@ -67,9 +67,66 @@ function machine(targets: ChatTarget[], name: string) {
 }
 
 export function previewReply(input: unknown) {
-  const { message, targets, focus, image } = assistantRequest(input);
+  const {
+    message,
+    targets,
+    focus,
+    image,
+    simulation: previous,
+  } = assistantRequest(input);
   if (image) throw Error("Image analysis requires the connected assistant.");
   const text = message.trim().replace(/[.!]$/, "").trim();
+  if (
+    !focus &&
+    (previous ||
+      /^(check|compare|prüfe|vergleiche)\b.*(lab\b|labor|wareneingang|goods receipt|vehicles|fahrzeuge)/i.test(
+        text,
+      ))
+  ) {
+    const lab = /\blab\b|labor/i.test(text);
+    const receipt = /wareneingang|goods receipt/i.test(text);
+    const trials = text.match(/(\d+)\s*(?:trials?|samples?|durchläufe)/i)?.[1];
+    const weeks = text.match(/(\d+)\s*(?:weeks?|wochen?)/i)?.[1];
+    const process = targets.find((t) => t.kind === "process");
+    if (!previous && receipt && !process)
+      throw Error("Open the M2 process to check its weekly link.");
+    if (previous && !trials && !weeks)
+      throw Error("For this local discussion try “5 trials” or “2 weeks”.");
+    const check = /^(check|prüfe)/i.test(text);
+    const simulation = {
+      ...(previous ?? {
+        mode: check ? "check" : "experiment",
+        scope: lab ? "lab" : receipt ? "receipt" : "production",
+        targetId: receipt ? process!.id : "",
+        question: text.slice(0, 300),
+        rationale: receipt
+          ? "Check whether the receiving path can delay a weekly order."
+          : lab
+            ? "Compare the Lab roster with one more person on early, late and both shifts. Use the same orders and draws."
+            : "Compare fleet sizes using the same orders and random draws.",
+        lever: check ? "current" : lab ? "labStaff" : "vehicles",
+        values: check ? [] : [1, 2, 3],
+        metric: "otif",
+        includeCost: lab && !check,
+      }),
+      trials: Number(trials ?? previous?.trials ?? 3),
+      weeks: Number(weeks ?? previous?.weeks ?? 1),
+    };
+    return assistantReply(
+      {
+        reply:
+          simulation.mode === "check"
+            ? "Open the readiness checks to inspect the links to the current plan."
+            : "Review the checks and edit the experiment in Simulate. Run it when ready. Discuss accepts “5 trials” or “2 weeks”.",
+        changes: [],
+        questions: [],
+        simulation,
+      },
+      targets,
+      undefined,
+      !!previous,
+    );
+  }
   const changes: ChatChange[] = [];
   const done = (reply: string, questions: string[] = []) =>
     assistantReply({ reply, changes, questions }, targets, focus);

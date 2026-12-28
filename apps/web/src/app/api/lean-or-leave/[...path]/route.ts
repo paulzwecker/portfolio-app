@@ -346,7 +346,7 @@ async function handle(request: Request, { params }: Context) {
     const raw = await json(res, drafting ? 420000 : limit + 2048);
     const value =
       body && "targets" in body
-        ? assistantReply(raw, body.targets, body.focus)
+        ? assistantReply(raw, body.targets, body.focus, !!body.simulation)
         : checked(p, method, raw);
     if (
       method === "PUT" &&

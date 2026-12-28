@@ -490,9 +490,151 @@ function target(item: unknown): item is Target {
   );
 }
 
+function cell(v: unknown, max: number, empty = false): v is string {
+  return (
+    typeof v === "string" &&
+    Array.from(v).length <= max &&
+    (empty || !!v.trim()) &&
+    !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(v)
+  );
+}
+
+type Simulation = components["schemas"]["TwinSimulationRequest"];
+// Bound the wire format independently of the plant and simulation code. The
+// editor applies its own readiness and resource checks to the current study.
+const hourBounds = [0, 52 * 7 * 24 - 1] as const;
+const bounds: Record<
+  Exclude<Simulation["lever"], "current">,
+  readonly [number, number]
+> = {
+  labStaff: [1, 7],
+  vehicles: [1, 200],
+  campaign: [1, 8],
+  labSlots: [1, 200],
+  crewBonus: [0, 30],
+  freezerSlots: [1, 1_000_000],
+  film: hourBounds,
+  tape: hourBounds,
+  slit: hourBounds,
+  cadence: hourBounds,
+};
+
+function simulationDraft(
+  input: unknown,
+  targets: readonly Target[],
+  focus?: string | null,
+): Simulation | undefined {
+  if (input == null) return;
+  if (
+    focus != null ||
+    !only(
+      input,
+      "mode",
+      "scope",
+      "targetId",
+      "lever",
+      "values",
+      "weeks",
+      "trials",
+      "metric",
+      "includeCost",
+      "question",
+      "rationale",
+    )
+  )
+    throw Error();
+  const {
+    mode,
+    scope,
+    targetId,
+    lever,
+    values,
+    weeks,
+    trials,
+    metric,
+    includeCost,
+    question,
+    rationale,
+  } = input;
+  if (
+    (mode !== "check" && mode !== "experiment") ||
+    (scope !== "lab" &&
+      scope !== "receipt" &&
+      scope !== "planning" &&
+      scope !== "production") ||
+    !cell(targetId, 180, true) ||
+    (targetId &&
+      !targets.some((t) => t.kind === "process" && t.id === targetId)) ||
+    typeof lever !== "string" ||
+    (lever !== "current" && !Object.hasOwn(bounds, lever)) ||
+    !Array.isArray(values) ||
+    values.length > 6 ||
+    new Set(values).size !== values.length ||
+    typeof weeks !== "number" ||
+    !Number.isInteger(weeks) ||
+    weeks < 1 ||
+    weeks > 52 ||
+    typeof trials !== "number" ||
+    !Number.isInteger(trials) ||
+    trials < 2 ||
+    trials > 100_000 ||
+    trials * values.length > 200_000 ||
+    typeof metric !== "string" ||
+    ![
+      "otif",
+      "dueRate",
+      "area",
+      "staffWaitMinutes",
+      "labWaitMinutes",
+      "freezerPeak",
+      "releaseHours",
+      "blocked",
+    ].includes(metric) ||
+    ((lever === "labStaff" || metric === "labWaitMinutes") &&
+      scope !== "lab") ||
+    typeof includeCost !== "boolean" ||
+    !cell(question, 300) ||
+    !cell(rationale, 300)
+  )
+    throw Error();
+  if (lever === "current") {
+    if (values.length) throw Error();
+  } else {
+    const [min, max] = bounds[lever as keyof typeof bounds];
+    if (
+      mode === "check" ||
+      !values.length ||
+      !values.every((v) => Number.isInteger(v) && v >= min && v <= max)
+    )
+      throw Error();
+  }
+  return {
+    mode,
+    scope,
+    targetId,
+    lever: lever as Simulation["lever"],
+    values,
+    weeks,
+    trials,
+    metric: metric as Simulation["metric"],
+    includeCost,
+    question: question.trim(),
+    rationale: rationale.trim(),
+  };
+}
+
 export function assistantRequest(input: unknown): Input {
   if (
-    !only(input, "message", "image", "history", "targets", "context", "focus")
+    !only(
+      input,
+      "message",
+      "image",
+      "history",
+      "targets",
+      "context",
+      "focus",
+      "simulation",
+    )
   )
     throw Error();
   const { message, image, history, targets, context, focus } = input;
@@ -520,7 +662,15 @@ export function assistantRequest(input: unknown): Input {
     (focus != null && (!text(focus, 180) || !ids.has(focus)))
   )
     throw Error();
-  const metadata = { message, history, targets, context, focus };
+  const simulation = simulationDraft(input.simulation, targets, focus);
+  const metadata = {
+    message,
+    history,
+    targets,
+    context,
+    focus,
+    ...(simulation && { simulation }),
+  };
   if (new TextEncoder().encode(JSON.stringify(metadata)).length > 200000)
     throw Error();
   return { ...metadata, image };
@@ -544,11 +694,6 @@ export function isBacklogItem(input: unknown): input is BacklogItem {
     return false;
   const { component, purpose, priority, rationale, kind, targetId, question } =
     input;
-  const cell = (v: unknown, max: number, empty = false): v is string =>
-    typeof v === "string" &&
-    Array.from(v).length <= max &&
-    (empty || !!v.trim()) &&
-    !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(v);
   return (
     cell(component, 100) &&
     cell(purpose, 300) &&
@@ -566,9 +711,12 @@ export function assistantReply(
   input: unknown,
   targets: readonly Target[],
   focus?: string | null,
+  discussingSimulation = false,
 ): Output {
-  if (!only(input, "reply", "questions", "changes", "backlog")) throw Error();
+  if (!only(input, "reply", "questions", "changes", "backlog", "simulation"))
+    throw Error();
   const { reply, questions, changes, backlog = [] } = input;
+  const simulation = simulationDraft(input.simulation, targets, focus);
   if (
     !text(reply, 6000) ||
     !Array.isArray(questions) ||
@@ -576,6 +724,7 @@ export function assistantReply(
     !questions.every((q) => text(q, 600)) ||
     !Array.isArray(changes) ||
     changes.length > 30 ||
+    (changes.length > 0 && (simulation || discussingSimulation)) ||
     !Array.isArray(backlog) ||
     backlog.length > 8 ||
     !backlog.every(isBacklogItem) ||
@@ -663,6 +812,7 @@ export function assistantReply(
     reply,
     questions,
     changes,
+    ...(simulation && { simulation }),
     ...(backlog.length && {
       backlog: backlog.map((item) => ({
         ...item,

@@ -467,6 +467,128 @@ OPS = [
 PATCH = {"id": PROCESS["id"], "operations": OPS, "reason": "Receiving note", "assumption": False}
 
 
+EXPERIMENT = {
+    "mode": "experiment",
+    "scope": "lab",
+    "targetId": PROCESS["id"],
+    "lever": "labStaff",
+    "values": [1, 2, 3],
+    "weeks": 8,
+    "trials": 10000,
+    "metric": "labWaitMinutes",
+    "includeCost": True,
+    "question": "Can another person reduce the wait for Lab staff?",
+    "rationale": "Private trial. Compare early, late and both shifts.",
+}
+
+
+def test_readiness_and_manual_simulation_discussion_are_only_proposals(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, "uvicorn.error")
+    data = {**INPUT, "targets": [PROCESS], "message": "Compare staffing."}
+    reply = {"reply": "Review this proposal.", "changes": [], "questions": []}
+    suggested = {**reply, "simulation": EXPERIMENT}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(suggested)
+        assert client.post(PATH, json=data, headers=session()).json() == suggested
+        body = json.loads(send.call_args.args[0].data)
+        schema = body["response_format"]["json_schema"]["schema"]
+        assert "simulation" in schema["required"]
+        assert {"type": "null"} in schema["properties"]["simulation"]["anyOf"]
+        assert set(schema["$defs"]["TwinSimulationRequest"]["required"]) == set(EXPERIMENT)
+        assert "simulation" not in json.loads(body["messages"][1]["content"][0]["text"])
+        assert "never substitute another lever" in body["messages"][0]["content"]
+        assert "tools" not in body
+
+        # Send only settings explicitly under discussion, preserving camelCase.
+        edited = {**EXPERIMENT, "weeks": 5, "values": [1, 4, 7]}
+        revised = {**reply, "simulation": {**edited, "trials": 70}}
+        read.return_value = completion(revised)
+        discussion = {**data, "simulation": edited, "message": "Use 70 trials."}
+        assert client.post(PATH, json=discussion, headers=session()).json() == revised
+        metadata = json.loads(send.call_args.args[0].data)["messages"][1]["content"][0]["text"]
+        assert json.loads(metadata)["simulation"] == edited
+        assert "Private trial" not in caplog.text
+
+        unbound = {**EXPERIMENT, "mode": "check", "lever": "current", "values": [], "targetId": ""}
+        read.return_value = completion({**reply, "simulation": unbound})
+        result = client.post(PATH, json={**data, "targets": []}, headers=session())
+        assert result.json()["simulation"] == unbound
+        read.return_value = completion({**reply, "simulation": None})
+        assert client.post(PATH, json=discussion, headers=session()).json() == reply
+
+
+def test_invalid_simulation_data_rejected_before_inference_and_on_reply(client: TestClient) -> None:
+    data = {**INPUT, "targets": [PROCESS, CAPACITY]}
+    reply = {"reply": "Check the form.", "changes": [], "questions": []}
+    invalid: list[dict[str, object]] = [
+        {"mode": "run"},
+        {"mode": "check"},
+        {"scope": "planning", "metric": "otif"},
+        {"scope": "production", "lever": "vehicles"},
+        {"targetId": CAPACITY["id"]},
+        {"targetId": "process:missing"},
+        {"targetId": MACHINE},
+        {"lever": "current"},
+        {"lever": "private"},
+        {"lever": "vehicles", "values": [201]},
+        {"lever": "labSlots", "values": [0]},
+        {"lever": "campaign", "values": [9]},
+        {"lever": "crewBonus", "values": [31]},
+        {"lever": "freezerSlots", "values": [1_000_001]},
+        {"lever": "cadence", "values": [8736]},
+        {"values": []},
+        {"values": [1, 1]},
+        {"values": [1, 2, 3, 4, 5, 6, 7]},
+        {"values": [8]},
+        {"values": [0]},
+        {"values": [1.5]},
+        {"values": [True]},
+        {"weeks": 53},
+        {"weeks": 0},
+        {"trials": 1},
+        {"trials": 100001, "values": [1]},
+        {"trials": 66667},  # Three settings would require 200001 pairs.
+        {"trials": "3"},
+        {"metric": "cost"},
+        {"includeCost": 1},
+        {"question": " "},
+        {"rationale": "x" * 301},
+        {"rationale": "hidden\u202e"},
+        {"rate": 12},
+        {"execute": True},
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        for override in invalid:
+            trial = {**EXPERIMENT, **override}
+            result = client.post(PATH, json={**data, "simulation": trial}, headers=session())
+            assert result.status_code == 422 and result.content == b"", override
+        opener.assert_not_called()
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for override in invalid:
+            read.return_value = completion({**reply, "simulation": {**EXPERIMENT, **override}})
+            result = client.post(PATH, json=data, headers=session())
+            assert result.status_code == 502 and "Private trial" not in result.text, override
+
+
+def test_discussions_cannot_mix_plant_edits_with_simulations(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        data = {**INPUT, "targets": [PROCESS, CAPACITY]}
+        propose = {**REPLY, "changes": [], "simulation": EXPERIMENT}
+        edit = {**REPLY, "changes": [CHANGE]}
+        for request, answer in [
+            (data, {**edit, "simulation": EXPERIMENT}),
+            ({**data, "simulation": EXPERIMENT}, edit),
+            ({**data, "focus": CAPACITY["id"]}, propose),
+        ]:
+            read.return_value = completion(answer)
+            assert client.post(PATH, json=request, headers=session()).status_code == 502
+
+
 def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: TestClient) -> None:
     data = {**INPUT, "targets": [PROCESS, *OBJECTS, CYCLE]}
     with patch("portfolio_api.agent_router.build_opener") as opener:

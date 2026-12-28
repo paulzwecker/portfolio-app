@@ -2,6 +2,7 @@ import type { HorizonRequest } from "./horizon";
 import {
   axesFor,
   decisions,
+  labCoverageLabel,
   validateGoals,
   type Axis,
   type Goal,
@@ -124,6 +125,7 @@ const columns: (keyof TrialMetrics)[] = [
   "staffHours",
   "releaseHours",
   "staffWaitMinutes",
+  "labWaitMinutes",
   "blocked",
   "open",
   "orders",
@@ -158,7 +160,16 @@ export function trialCsvParts(
   output.rows.forEach((rows, i) => {
     const label = output.gaps[i]
       ? decisions(output.gaps[i]!)
-          .map((d) => d.key + "=" + ("hours" in d ? d.hours + "h" : d.value))
+          .map(
+            (d) =>
+              d.key +
+              "=" +
+              ("hours" in d
+                ? d.hours + "h"
+                : d.key === "labStaff"
+                  ? labCoverageLabel(d.value)
+                  : d.value),
+          )
           .join("|")
       : "current";
     rows.forEach(({ a, b, seed, draw }, j) => {

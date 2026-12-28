@@ -4,6 +4,11 @@ import {
   emptySite,
 } from "@/app/lean-or-leave/site-builder/example";
 import { baselineV7Study } from "@/app/lean-or-leave/site-builder/baseline-v7";
+import {
+  capacity,
+  gapLabels,
+} from "@/app/lean-or-leave/site-builder/experiment-design";
+import { ruleLimits } from "@/app/lean-or-leave/site-builder/planning-rules";
 import { GET, POST, PUT, DELETE } from "./route";
 
 const auth = vi.hoisted(() => vi.fn());
@@ -916,6 +921,170 @@ describe("Factory Twin assistant", () => {
       })),
     ],
   };
+  const proposal = {
+    mode: "experiment",
+    scope: "lab",
+    targetId: flow.id,
+    lever: "labStaff",
+    values: [1, 2, 3],
+    weeks: 8,
+    trials: 10_000,
+    metric: "labWaitMinutes",
+    includeCost: true,
+    question: "Can we reduce the wait for Lab staff?",
+    rationale: "Compare early, late and both shifts.",
+  };
+  const trialTurn = { ...turn, focus: undefined };
+  const suggestion = {
+    reply: "Review these settings.",
+    changes: [],
+    questions: [],
+    simulation: proposal,
+  };
+
+  it("proposes readiness or a paired experiment and forwards only the edited draft on discussion", async () => {
+    upstream.mockResolvedValueOnce(Response.json(suggestion));
+    const res = await call(endpoint, "POST", trialTurn);
+    expect(await res.json()).toEqual(suggestion);
+    expect(
+      JSON.parse(String(upstream.mock.calls[0][1]?.body)),
+    ).not.toHaveProperty("simulation");
+    const edited = { ...proposal, values: [1, 4, 7], weeks: 5 };
+    const revise = {
+      ...trialTurn,
+      simulation: edited,
+      message: "Use 70 trials.",
+    };
+    const revision = { ...suggestion, simulation: { ...edited, trials: 70 } };
+    upstream.mockResolvedValueOnce(Response.json(revision));
+    expect(await (await call(endpoint, "POST", revise)).json()).toEqual(
+      revision,
+    );
+    expect(JSON.parse(String(upstream.mock.calls[1][1]?.body))).toEqual(revise);
+
+    const check = {
+      ...suggestion,
+      simulation: {
+        ...proposal,
+        mode: "check",
+        lever: "current",
+        values: [],
+        targetId: "",
+      },
+    };
+    upstream.mockResolvedValueOnce(Response.json(check));
+    expect(
+      await (
+        await call(endpoint, "POST", { ...trialTurn, targets: [] })
+      ).json(),
+    ).toEqual(check);
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...suggestion, simulation: null }),
+    );
+    expect(
+      await (await call(endpoint, "POST", revise)).json(),
+    ).not.toHaveProperty("simulation");
+  });
+
+  it("matches the existing experiment editor at each decision boundary", async () => {
+    const options = [
+      ...Object.entries(capacity),
+      ...Object.keys(gapLabels).map(
+        (lever) => [lever, { min: 0, max: ruleLimits.hours }] as const,
+      ),
+    ];
+    for (const [lever, { min, max }] of options) {
+      const simulation = {
+        ...proposal,
+        lever,
+        values: [min, max],
+        trials: 100_000,
+      };
+      const full = { ...suggestion, simulation };
+      upstream.mockResolvedValueOnce(Response.json(full));
+      expect(await (await call(endpoint, "POST", trialTurn)).json()).toEqual(
+        full,
+      );
+      for (const value of [min - 1, max + 1]) {
+        expect(
+          (
+            await call(endpoint, "POST", {
+              ...trialTurn,
+              simulation: { ...simulation, values: [value] },
+            })
+          ).status,
+        ).toBe(422);
+      }
+    }
+  });
+
+  it("rejects invented targets, unsupported actions and out-of-budget settings in requests and replies", async () => {
+    const bad = [
+      { mode: "run" },
+      { mode: "check" },
+      { scope: "receipt", metric: "otif" },
+      { scope: "production", lever: "vehicles" },
+      { targetId: "process:unknown" },
+      { targetId: mixer.id },
+      { targetId: "create:equipment:1" },
+      { lever: "current" },
+      { lever: "__proto__" },
+      { values: [] },
+      { values: [1, 1] },
+      { values: [1, 2, 3, 4, 5, 6, 7] },
+      { values: [1.5] },
+      { values: [true] },
+      { values: [0] },
+      { values: [8] },
+      { weeks: 0 },
+      { weeks: 53 },
+      { trials: 1 },
+      { trials: "70" },
+      { trials: 66_667 },
+      { trials: 100_001, values: [1] },
+      { metric: "cost" },
+      { includeCost: 1 },
+      { question: " " },
+      { rationale: "x".repeat(301) },
+      { rationale: "hidden\u202e" },
+      { rate: 12 },
+      { execute: true },
+    ];
+    for (const patch of bad) {
+      const simulation = { ...proposal, ...patch };
+      expect(
+        (await call(endpoint, "POST", { ...trialTurn, simulation })).status,
+      ).toBe(422);
+    }
+    expect(
+      (await call(endpoint, "POST", { ...turn, simulation: proposal })).status,
+    ).toBe(422);
+    expect(upstream).not.toHaveBeenCalled();
+    for (const patch of bad) {
+      upstream.mockResolvedValueOnce(
+        Response.json({ ...suggestion, simulation: { ...proposal, ...patch } }),
+      );
+      expect((await call(endpoint, "POST", trialTurn)).status).toBe(502);
+    }
+  });
+
+  it("keeps simulations separate from model changes and focused discussions", async () => {
+    const edits = {
+      ...response,
+      changes: [{ ...change, id: mixer.id, values: [300] }],
+    };
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...edits, simulation: proposal }),
+    );
+    expect((await call(endpoint, "POST", trialTurn)).status).toBe(502);
+    upstream.mockResolvedValueOnce(Response.json(edits));
+    expect(
+      (await call(endpoint, "POST", { ...trialTurn, simulation: proposal }))
+        .status,
+    ).toBe(502);
+    upstream.mockResolvedValueOnce(Response.json(suggestion));
+    expect((await call(endpoint, "POST", turn)).status).toBe(502);
+  });
   const step = (op: string, ref: string, fields: Record<string, string>) => ({
     op,
     ref,

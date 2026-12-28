@@ -1,7 +1,9 @@
+import { departmentStaff } from "./department-staff";
 import { bindDraws } from "./event-draws";
 import { createDrawLog, type DrawLog } from "./trial-draws";
 import {
   decisions,
+  labCoverage,
   experimentRows,
   resolveDraws,
   type Choices,
@@ -74,6 +76,19 @@ export function applySetting(study: WeekStudy, setting?: Setting) {
   if (!setting) return study;
   return decisions(setting).reduce<WeekStudy>((s, d) => {
     if ("hours" in d) return withGap(s, d);
+    if (d.key === "labStaff") {
+      const current = departmentStaff(s.site);
+      const Lab = { ...current.Lab };
+      for (const shift of labCoverage(d.value)) {
+        if (Lab[shift] >= 99)
+          throw Error("Extra Lab staff would exceed 99 people on a shift.");
+        Lab[shift]++;
+      }
+      return {
+        ...s,
+        site: { ...s.site, departmentStaff: { ...current, Lab } },
+      };
+    }
     if (d.key === "campaign")
       return { ...s, plan: { ...s.plan, campaign: d.value } };
     return { ...s, options: { ...s.options, [d.key]: d.value } };
@@ -132,10 +147,17 @@ function trialMetrics(
   } = summarizeHorizon(study, run, plans.length);
   // Match shiftLog's named assignments. Equipment and anonymous logistics
   // reservations have no assigned crew and add no person-minutes.
-  const staffMinutes = run.events.reduce(
-    (sum, e) => sum + (e.end - e.start) * (e.crew?.length ?? 0),
-    0,
-  );
+  let staffMinutes = 0;
+  let labWaitMinutes: number | undefined;
+  for (const e of run.events) {
+    staffMinutes += (e.end - e.start) * (e.crew?.length ?? 0);
+    // A linked process must actually use or request the Lab team. A default
+    // sample, a closed lab or a busy test bench is not a personnel queue.
+    if (!e.processStage || e.processOwner !== "Lab") continue;
+    if (e.kind === "staff")
+      labWaitMinutes = (labWaitMinutes ?? 0) + (e.end - e.start);
+    else if (e.crew?.length && e.kind !== "closed") labWaitMinutes ??= 0;
+  }
   let released = 0,
     releaseMinutes = 0;
   for (const lot of run.lots) {
@@ -158,6 +180,7 @@ function trialMetrics(
     blocked,
     setupHours,
     staffWaitMinutes,
+    labWaitMinutes,
     staffHours: staffMinutes / 60,
     releaseHours: released ? releaseMinutes / released / 60 : undefined,
     freezerPeak: freezerPeak(study, run),

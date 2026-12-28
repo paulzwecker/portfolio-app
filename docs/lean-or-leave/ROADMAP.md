@@ -210,7 +210,12 @@ Die [Live-Analyse](BEISPIELWERK.md#reichen-die-bisherigen-durchläufe) zeigt Tre
 
 - **[Backlog](../../apps/web/src/app/lean-or-leave/site-builder/assistant-backlog-panel.tsx)** hält pro privatem Werksentwurf fest, welcher Baustein oder Nachweis fehlt, wozu er dient und welche Priorität er aus welchem Grund bekommt. Die Tabelle lässt sich bearbeiten, mit dem Assistenten besprechen, filtern und als CSV exportieren. Der Assistent kann Einträge aus einem Gespräch anlegen.
 - **[Check process](../../apps/web/src/app/lean-or-leave/site-builder/assistant-checks.ts)** prüft lokal den bestätigten Produktablauf, seine Materialversorgung, Prüfschritte, Meldewege und Personalvoraussetzungen. [Beim Wareneingang für M2](BEISPIELWERK.md#vom-befund-zum-backlog) bleiben nach Übernahme sechs offene Punkte. Nur einer davon ist ein Kandidat für einen neuen wiederverwendbaren Baustein.
-- **Nächste Schritte** · V20.7 soll Versuche und Auswertung unterstützen. Das Veröffentlichen des Werks bleibt eine eigene Entscheidung.
+
+### V20.7 und V20.8 · Simulationen vorbereiten und ausführen
+
+- **V20.7** · Unter **Simulate → Experiments** prüft die [Simulation readiness](../../apps/web/src/app/lean-or-leave/site-builder/simulation-readiness.ts) die Anbindung an die aktuelle Nachfrage. Ein passender Auftrag kann nach Bestätigung eine Eingangsprüfung erhalten. Für körperlichen Bestand und Einkauf ist weiter eine Bestandsregel nötig. Offene Punkte lassen sich im privaten Backlog sammeln.
+- **V20.8** · Der Chat kann einen Versuch mit einer Entscheidung und mehreren Werten vorbereiten. Im gemeinsamen Formular lassen sich weitere Entscheidungen kombinieren und Annahmen anpassen. Mit **Run Monte Carlo** startet der Nutzer den Vergleich im Browser. [Laborbesetzung vergleichen](BEISPIELWERK.md#laborbesetzung-vergleichen) zeigt die zusätzliche Fachkraft je Schicht, die Wartezeit und die optionalen Mehrkosten. Die Demonstration ergänzt die Eingangsprüfung nur in einer Versuchskopie.
+- **Nächster Schritt** · Bei der Auswertung Aussagen an konkrete Messwerte und wiedergegebene Ereignisse binden. Fehlende Beobachtungen, Annahmen und mögliche Zielkonflikte mit ausweisen. Die freie Versuchsplanung mit realen Modellantworten und der Abgleich mit dem Werk stehen noch aus.
 
 ### Nächster Praxisabgleich
 

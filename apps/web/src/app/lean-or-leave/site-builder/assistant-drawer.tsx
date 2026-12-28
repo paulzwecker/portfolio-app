@@ -416,8 +416,19 @@ function Thread({
             ) : (
               <div
                 className="fta-links"
-                data-backlog={!!chat.board.rows.length && !changes.length}
+                data-backlog={
+                  !!chat.experiment ||
+                  (!!chat.board.rows.length && !changes.length)
+                }
               >
+                {chat.experiment && (
+                  <button type="button" onClick={chat.onExperiment}>
+                    {chat.experiment.mode === "check"
+                      ? "Review readiness"
+                      : "Review experiment"}{" "}
+                    <ArrowRight size={14} />
+                  </button>
+                )}
                 {!!chat.board.rows.length && (
                   <button type="button" onClick={() => setView("Backlog")}>
                     Review backlog <ArrowRight size={14} />
@@ -514,7 +525,7 @@ export function AssistantDrawer(chat: AssistantProps) {
     preparing ||
     message.length > 6000 ||
     (!draft.trim() && !image) ||
-    (!!target && !include);
+    ((!!target || !!chat.discussingExperiment) && !include);
   useLayoutEffect(() => {
     const element =
       panel.current!.querySelector<HTMLElement>(".fta-pane") ?? panel.current!;
@@ -534,7 +545,13 @@ export function AssistantDrawer(chat: AssistantProps) {
     revealed(chat.reveal);
     if (chat.reveal) {
       show(true);
-      setView("Changes");
+      setView(
+        chat.reveal.id === "experiment"
+          ? "Conversation"
+          : chat.reveal.id === "backlog"
+            ? "Backlog"
+            : "Changes",
+      );
       if (height > expanded) resize(expanded);
     }
   }
@@ -794,7 +811,8 @@ export function AssistantDrawer(chat: AssistantProps) {
                 const item = board.rows.find((r) => r.id === id);
                 if (!item || busy) return;
                 board.locate(id);
-                if (chat.discussing) chat.onDiscuss();
+                if (chat.discussing || chat.discussingExperiment)
+                  chat.onDiscuss();
                 const request =
                   board.prompt(id) ??
                   [
@@ -832,14 +850,21 @@ export function AssistantDrawer(chat: AssistantProps) {
               />
             )}
             <Thread
-              chat={review}
+              chat={{
+                ...review,
+                onExperiment: () => {
+                  review.onExperiment();
+                  collapse();
+                },
+              }}
               view={view}
               setView={setView}
               include={include}
               ask={ask}
               choose={(message) => {
                 if (busy) return;
-                if (chat.discussing) chat.onDiscuss();
+                if (chat.discussing || chat.discussingExperiment)
+                  chat.onDiscuss();
                 reply(undefined);
                 write(message);
                 setView("Conversation");
@@ -874,6 +899,25 @@ export function AssistantDrawer(chat: AssistantProps) {
                       icon={X}
                       disabled={busy}
                       run={() => reply(undefined)}
+                    />
+                  </div>
+                )}
+                {chat.discussingExperiment && (
+                  <div className="fta-chip">
+                    <MessageSquare size={14} />
+                    <span title={JSON.stringify(chat.discussingExperiment)}>
+                      {include
+                        ? "Share experiment settings"
+                        : "Include plant context to discuss"}{" "}
+                      · {chat.discussingExperiment.weeks} wk ·{" "}
+                      {chat.discussingExperiment.trials} trials ·{" "}
+                      {chat.discussingExperiment.lever}
+                    </span>
+                    <Tool
+                      title="Cancel discussion"
+                      icon={X}
+                      disabled={busy}
+                      run={() => chat.onDiscuss()}
                     />
                   </div>
                 )}

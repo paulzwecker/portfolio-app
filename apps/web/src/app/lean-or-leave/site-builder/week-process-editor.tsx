@@ -50,7 +50,11 @@ type Props = {
   routes: ProductionRoute[];
   current?: ProcessBinding;
   choices?: ProcessStage[];
-  initialModel?: { id: string; seed: number };
+  initialModel?: {
+    id: string;
+    seed?: number;
+    receiving?: Pick<ProcessBinding, "groupId" | "releaseId">;
+  };
   trial?: ProcessResult;
   apply: (binding: ProcessBinding) => void;
   cancel: () => void;
@@ -65,6 +69,25 @@ function addBinding(checks: ProcessBinding[], binding: ProcessBinding) {
     [...checks, binding].sort(
       (a, b) => processStages.indexOf(a.stage) - processStages.indexOf(b.stage),
     ),
+  );
+}
+
+export function addOrderCheck(
+  plan: WeekPlan,
+  order: WeekOrder,
+  binding: ProcessBinding,
+) {
+  const checks = orderProcesses(order);
+  if (
+    plan.frozen ||
+    !plan.orders.includes(order) ||
+    checks.some((b) => b.stage === binding.stage)
+  )
+    return plan;
+  const updated = { ...order, ...addBinding(checks, binding) };
+  return setOrders(
+    plan,
+    plan.orders.map((o) => (o === order ? updated : o)),
   );
 }
 
@@ -150,16 +173,9 @@ export function ApplyToOrder({
               cancel,
               trial,
             }}
-            apply={(binding) => {
-              const updated = { ...order, ...addBinding(checks, binding) };
-              target.apply(
-                setOrders(
-                  plan,
-                  plan.orders.map((o) => (o === order ? updated : o)),
-                ),
-                order.id,
-              );
-            }}
+            apply={(binding) =>
+              target.apply(addOrderCheck(plan, order, binding), order.id)
+            }
           />
         ) : (
           <p>
@@ -303,6 +319,7 @@ export function WeekProcessEditor({
         modelId: initialModel?.id ?? "",
         stage: choices[0] ?? "delivery",
         releaseId: "",
+        ...initialModel?.receiving,
         seed: initialModel?.seed ?? nextSeed(plan.orders, routes),
       },
   );
@@ -373,6 +390,7 @@ export function WeekProcessEditor({
             Process stage
             <select
               aria-label="Process stage"
+              disabled={!!initialModel?.receiving}
               value={binding.stage}
               onChange={(e) =>
                 change({
@@ -423,6 +441,7 @@ export function WeekProcessEditor({
             <label>
               Process scope
               <select
+                disabled={!!initialModel?.receiving}
                 value={binding.groupId ?? ""}
                 onChange={(e) =>
                   change({
@@ -556,7 +575,11 @@ export function WeekProcessEditor({
           }
           onClick={() => apply(binding)}
         >
-          {isNew ? "Schedule delivery" : "Apply process"}
+          {isNew
+            ? "Schedule delivery"
+            : initialModel?.receiving
+              ? "Apply to order"
+              : "Apply process"}
         </button>
         <button type="button" className="wplan-link" onClick={cancel}>
           Cancel

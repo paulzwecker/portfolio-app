@@ -1,3 +1,4 @@
+import { shiftName } from "./model";
 import { comparisonOrders, type HorizonInput } from "./horizon";
 import { distributionCatalog, type Variable } from "./distribution-catalog";
 import { validDistribution, type Distribution } from "./distribution";
@@ -52,6 +53,13 @@ export const capacity = {
     max: 8,
     values: "1, 2, 4",
   },
+  labStaff: {
+    label: "Extra Lab staff by shift",
+    unit: "shift combinations",
+    min: 1,
+    max: 7,
+    values: "1, 2, 3",
+  },
   labSlots: {
     label: "Test stations per lab",
     unit: "stations",
@@ -60,6 +68,23 @@ export const capacity = {
     values: "1, 2, 3",
   },
 };
+// Stable experiment encoding for the seven nonempty subsets of shifts.
+// One extra staffed position for each chosen shift, regardless of bench count.
+const shiftOrder = ["Früh", "Spät", "Nacht"] as const;
+export function labCoverage(mask: number) {
+  if (!Number.isInteger(mask) || mask < 1 || mask > capacity.labStaff.max)
+    throw Error("Choose at least one Lab shift.");
+  return shiftOrder.filter((_, i) => mask & (1 << i));
+}
+export function labCoverageLabel(mask: number) {
+  return labCoverage(mask)
+    .map((shift) => shiftName[shift])
+    .join(" + ");
+}
+export function labShiftCount(mask: number) {
+  return labCoverage(mask).length;
+}
+
 type OptionKey = keyof typeof capacity;
 type Decision = GapTest | { key: OptionKey; value: number };
 export type Setting = Decision & { and?: Decision[] };
@@ -106,6 +131,8 @@ export function axesFor(axis: Axis, extra: Axis[]) {
     )
       throw Error("Choose different decisions.");
     seen.add(key);
+    if (key === "labStaff" && !a.values.trim())
+      throw Error("Choose at least one Lab shift combination.");
     const parts = a.values.split(",");
     if (parts.length > 6) throw Error("Test up to six values per decision.");
     const bounds = isOption(key)
@@ -170,6 +197,8 @@ export function settingLabel(
             return n + (n === 1 ? " freezer slot" : " freezer slots");
           case "campaign":
             return n + (n === 1 ? " batch" : " batches") + " / campaign";
+          case "labStaff":
+            return "+1 Lab · " + labCoverageLabel(n);
           case "labSlots":
             return n + (n === 1 ? " station" : " stations") + " / lab";
         }

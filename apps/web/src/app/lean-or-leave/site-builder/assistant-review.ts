@@ -518,6 +518,7 @@ export async function chat(
     message: string;
     image?: string;
     history: ReturnType<typeof historyFor>;
+    simulation?: import("./assistant-types").SimulationRequest;
     context: string;
     targets: ChatTarget[];
     focus?: string;
@@ -545,7 +546,12 @@ export async function chat(
         "The assistant could not complete this request. Try a more focused question.",
     );
   try {
-    return assistantReply(await res.json(), request.targets, request.focus);
+    return assistantReply(
+      await res.json(),
+      request.targets,
+      request.focus,
+      !!request.simulation,
+    );
   } catch {
     throw Error(
       "The response could not be verified. Your plant and suggestions are unchanged.",

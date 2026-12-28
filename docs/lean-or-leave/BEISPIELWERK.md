@@ -76,6 +76,21 @@ In der Vercel-Vorschau unter `/lean-lab/factory-twin/plant?view=assistant-previe
 
 Im verbundenen Werk zuerst das gewünschte Produkt unter **Processes** öffnen und den freigegebenen Kontext prüfen. Eine mögliche Nachricht lautet „Füge direkt vor Make resin eine fünfminütige Identitätsprüfung für eine am Mischer qualifizierte Produktionskraft ein.“ Das Ergebnis anhand der vorgeschlagenen Verbindung und der Personalzuordnung kontrollieren.
 
+### Wirkt der Wareneingang auf die Werkswoche?
+
+1. In der Assistentenvorschau **Goods receipt to M2** senden und den Vorschlag mit **Accept** übernehmen. Unter **Examples** jetzt **Check simulation readiness** senden. Alternativ unter **Simulate → Experiments** die Frage **Goods receipt** und den Boreal-Prozess an M2 wählen.
+2. **Simulation readiness** meldet den fehlenden Bezug zum Auftrag. Über **Add findings to backlog** lassen sich offene Fragen festhalten. Der Vergleich bleibt blockiert, obwohl der Einzelversuch den Mischstart nach Freigabe um 145 Minuten verschiebt.
+3. Unter **Link a receiving check** einen passenden Boreal-Auftrag wählen, Prüfgruppe und Freigabe ansehen und erst dann **Apply to order** anklicken. Das ist eine eigene Änderung in Plan. Nur der ausgewählte Auftrag erhält die Prüfung. Sie legt weder ein Einkaufslos an noch reserviert sie vorhandenes Material. Die erneute Prüfung zeigt den Umfang der Zuordnung.
+4. Über **Prepare experiment** die Entscheidungen und den Versuchszeitraum wählen. Ohne zusätzliche Entscheidung zeigt die Standardeinstellung die Streuung des bestehenden Modells. Die Planänderung kann separat über die Planhistorie zurückgenommen werden.
+
+### Laborbesetzung vergleichen
+
+1. Im frischen Beispiel **Compare Lab shifts** senden. Die Prüfung unterscheidet Prüfplätze von Personal. Ohne verknüpfte Arbeit für die Abteilung Lab bleibt **Run Monte Carlo** gesperrt.
+2. Für einen isolierten Probelauf in der Vorschau **Try linked Lab example** wählen. Nur für diesen Versuch erhalten die bisherigen Aufträge eine Eingangsprüfung je Charge. Der Probentransport beansprucht das Lager. Die Laborzeit folgt einer angenommenen Dreiecksverteilung mit 150, 180 und 210 Minuten. Beim Auftragsvorrat haben neue Aufträge diese Prüfung nicht automatisch.
+3. Bei Bedarf die wöchentlichen Mehrkosten je zusätzlich besetzter Schichtposition eintragen. Im Beispiel kosten bei 450 Euro pro Woche und Position zwei zusätzliche Schichtpositionen für eine Woche zusammen 900 Euro. Der Satz dient nur zur Illustration und bleibt lokal. Ohne Eingabe ist die Kostenaussage offen.
+4. **Discuss experiment** öffnen und zum Beispiel `5 trials` senden. Mit **Use suggestion** die überarbeitete Einstellung übernehmen oder **Keep current** wählen. Den Startwert, die Zahl der Versuche, den Zeithorizont und die Vergleichswerte direkt im Formular prüfen.
+5. Mit **Run Monte Carlo** starten. Im ersten Durchlauf wenige Wiederholungen verwenden, danach bei Bedarf erweitern. Die Tabelle vergleicht Baseline und Varianten bei gleicher Nachfrage und gepaarten Ziehungen. Weniger Wartezeit garantiert weder mehr freigegebene Fläche noch bessere Liefertreue. Eine Handvoll Durchläufe eignet sich zum Prüfen der Bedienung.
+
 ### Vom Befund zum Backlog
 
 In der [Vorschau](#verknüpfte-änderungen-testen) **Backlog** öffnen, **Boreal · H2-A Carbon · M2 · F2 · T2 · S2** auswählen und **Check process** anklicken. Die Prüfung läuft lokal. Unter **Goods receipt · Base resin B** zeigt die Tabelle, welches Material ohne modellierten Wareneingang bereitgestellt wird. Bereits freigegebener Anfangsbestand kann eine plausible Erklärung sein.

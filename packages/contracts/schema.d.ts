@@ -20042,6 +20042,7 @@ export interface components {
             image?: string | null;
             /** Message */
             message: string;
+            simulation?: components["schemas"]["TwinSimulationRequest"] | null;
             /** Targets */
             targets: components["schemas"]["TwinChatTarget"][];
         };
@@ -20055,6 +20056,7 @@ export interface components {
             questions: string[];
             /** Reply */
             reply: string;
+            simulation?: components["schemas"]["TwinSimulationRequest"] | null;
         };
         /** TwinChatTarget */
         TwinChatTarget: {
@@ -20178,6 +20180,46 @@ export interface components {
             name: string;
             /** Revision */
             revision: number;
+        };
+        /**
+         * TwinSimulationRequest
+         * @description A proposal for the local editor. It grants no access to the plan or simulator.
+         */
+        TwinSimulationRequest: {
+            /** Includecost */
+            includeCost: boolean;
+            /**
+             * Lever
+             * @enum {string}
+             */
+            lever: "current" | "labStaff" | "vehicles" | "campaign" | "labSlots" | "crewBonus" | "freezerSlots" | "film" | "tape" | "slit" | "cadence";
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "otif" | "dueRate" | "area" | "staffWaitMinutes" | "labWaitMinutes" | "freezerPeak" | "releaseHours" | "blocked";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "check" | "experiment";
+            /** Question */
+            question: string;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "lab" | "receipt" | "planning" | "production";
+            /** Targetid */
+            targetId: string;
+            /** Trials */
+            trials: number;
+            /** Values */
+            values: number[];
+            /** Weeks */
+            weeks: number;
         };
         /** TwinSummary */
         TwinSummary: {

@@ -1,5 +1,6 @@
 import type { BacklogBoard } from "./assistant-backlog";
 import type { components } from "@portfolio/contracts";
+export type SimulationRequest = components["schemas"]["TwinSimulationRequest"];
 export type ChatTarget = components["schemas"]["TwinChatTarget"];
 export type NumericChange = components["schemas"]["TwinChatChange"];
 export type ObjectChange = components["schemas"]["TwinObjectChange"];
@@ -40,6 +41,9 @@ export type AssistantProps = {
   context: string;
   onMap?: (notes: string, image: string) => void;
   reveal?: { id: string };
+  experiment?: SimulationRequest;
+  discussingExperiment?: SimulationRequest;
+  onExperiment: () => void;
   targets: ChatTarget[];
   messages: AssistantMessage[];
   questions: string[];

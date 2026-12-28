@@ -54,6 +54,28 @@
   align-self: center;
   margin-top: 20px;
 }
+.ex-lab {
+  flex: 3 1 420px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.ex-lab legend {
+  padding: 0;
+  font-weight: 600;
+}
+.ex-lab > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+.mc-setup .mc-main .ex-lab label.mc-check {
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+}
 .ex-vars {
   margin-block: 20px 10px;
   background: var(--paper);

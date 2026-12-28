@@ -156,6 +156,7 @@ export function useBacklog({
   };
   return {
     board,
+    addFindings: (items: BacklogEntry[]) => add(items),
     fromChat: (
       suggestions: components["schemas"]["TwinBacklogItem"][],
       targets: ChatTarget[],

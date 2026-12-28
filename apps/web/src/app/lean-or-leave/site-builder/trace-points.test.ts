@@ -21,6 +21,7 @@ function pair(otif?: number, freezerPeak?: number): TrialPair {
     setupHours: 0,
     staffHours: 0,
     staffWaitMinutes: 0,
+    labWaitMinutes: undefined,
     open: 0,
     blocked: 0,
     orders: 0,

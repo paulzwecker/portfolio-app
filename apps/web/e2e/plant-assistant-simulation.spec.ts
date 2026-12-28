@@ -1,0 +1,158 @@
+import { expect, test, type Page } from "@playwright/test";
+const preview = "/lean-lab/factory-twin/plant?view=assistant-preview";
+const click = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).click();
+const panel = (page: Page) =>
+  page.getByRole("region", { name: "Simulation experiments" });
+const example = async (p: Page, name: RegExp) => {
+  await p.getByRole("button", { name }).click();
+  await click(p, "Send message");
+};
+
+test("a real paired Lab run requires staffing coverage and explicit approval", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const api: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/lean-or-leave/")) api.push(r.url());
+  });
+  await page.goto(preview);
+  await example(page, /Compare Lab shifts/);
+  const w = panel(page);
+  await expect(w).toBeVisible();
+  const start = w.getByRole("button", { name: "Run Monte Carlo" });
+  await expect(start).toBeDisabled();
+  await expect(w).toContainText("No linked task");
+  await click(page, "Try linked Lab example");
+  await expect(start).toBeEnabled();
+  await w.getByLabel("€ per extra staffed shift post per week").fill("450");
+  await w.getByLabel("Trials per setting").fill("2");
+  await click(page, "Discuss experiment");
+  await page.getByLabel("Message assistant").fill("3 trials");
+  await click(page, "Send message");
+  await click(page, "Use suggestion");
+  await expect(w.getByLabel("Trials per setting")).toHaveValue("3");
+  await expect(
+    w.getByLabel("€ per extra staffed shift post per week"),
+  ).toHaveValue("450");
+  await expect(w.getByLabel("Experiment overview")).toHaveCount(0);
+  await start.click();
+  const report = w.getByRole("region", { name: "Experiment overview" });
+  await expect(report).toBeVisible({ timeout: 80000 });
+  await expect(report).toContainText("€900.00");
+  await expect(report).toContainText("3 matched trials");
+  await expect(report.getByRole("row")).toHaveCount(4);
+  await expect(report).not.toContainText("Unavailable");
+  await click(page, "Results");
+  await click(page, "Experiments");
+  await expect(report).toBeVisible();
+  expect(api).toEqual([]);
+});
+
+test("M2 receiving is blocked before attaching the group to an actual order", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.goto(preview);
+  await example(page, /Goods receipt to M2/);
+  await click(page, "Accept");
+  await click(page, "Examples");
+  await example(page, /Check simulation readiness/);
+  const w = panel(page);
+  await expect(w).toContainText("No receiving path");
+  await click(page, "Prepare experiment");
+  const start = w.getByRole("button", { name: "Run Monte Carlo" });
+  await expect(start).toBeDisabled();
+  await w
+    .getByRole("combobox", { name: "Production order", exact: true })
+    .selectOption({ index: 1 });
+  await click(page, "Apply to order");
+  await expect(start).toBeEnabled();
+  await w
+    .locator("summary")
+    .filter({ hasText: "Simulation readiness" })
+    .click();
+  await expect(w).toContainText("does not reserve stock");
+  await click(page, "Undo receiving check on A03");
+  await expect(start).toBeDisabled();
+});
+
+test("readiness and backlog work without sending a chat message", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  await click(page, "Collapse assistant");
+  await click(page, "Simulate");
+  await click(page, "Experiments");
+  const w = panel(page);
+  await w
+    .getByRole("combobox", { name: "Question", exact: true })
+    .selectOption("lab");
+  await expect(w).toContainText("No linked task");
+  await w.getByRole("button", { name: /Add findings to backlog/ }).click();
+  await click(page, "Open backlog");
+  await expect(
+    page.getByRole("rowheader").filter({ hasText: "Weekly Lab staffing" }),
+  ).toHaveCount(1);
+});
+
+test("owner can discuss a reviewed simulation without sharing private study data", async ({
+  page,
+}) => {
+  const requests: Record<string, unknown>[] = [];
+  const proposal = {
+    mode: "experiment",
+    scope: "production",
+    question: "Compare vehicles",
+    rationale: "Capacity",
+    lever: "vehicles",
+    values: [1, 2],
+    weeks: 2,
+    trials: 5,
+    metric: "area",
+    includeCost: false,
+    targetId: "",
+  };
+  await page.route("**/api/lean-or-leave/assistant/chat", async (route) => {
+    const req = route.request().postDataJSON();
+    requests.push(req);
+    await route.fulfill({
+      json: {
+        reply: "Review the trial budget.",
+        questions: [],
+        changes: [],
+        simulation: { ...proposal, trials: req.simulation ? 8 : 5 },
+      },
+    });
+  });
+  await page.goto("/lean-or-leave/site-builder#processes");
+  await click(page, "Open assistant");
+  await page.getByLabel("Message assistant").fill("Compare vehicles");
+  await click(page, "Send message");
+  const w = panel(page);
+  await expect(w.getByLabel("Trials per setting")).toHaveValue("5");
+  await w.getByLabel("Trials per setting").fill("6");
+  await w
+    .getByLabel("Description", { exact: true })
+    .fill("Do not share this note");
+  await click(page, "Discuss experiment");
+  await page.getByLabel("Message assistant").fill("Increase to 8 trials");
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("Include plant context").check();
+  await click(page, "Send message");
+  await click(page, "Use suggestion");
+  await expect(w.getByLabel("Trials per setting")).toHaveValue("8");
+  await expect(w.getByLabel("Description", { exact: true })).toHaveValue(
+    "Do not share this note",
+  );
+  expect(requests[0].simulation).toBeUndefined();
+  expect(requests[1].simulation).toMatchObject({
+    trials: 6,
+    lever: "vehicles",
+  });
+  expect(JSON.stringify(requests[1])).not.toContain("Do not share this note");
+  expect(requests).toHaveLength(2);
+});

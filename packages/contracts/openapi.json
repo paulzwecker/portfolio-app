@@ -51836,6 +51836,16 @@
             "title": "Message",
             "type": "string"
           },
+          "simulation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinSimulationRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "targets": {
             "items": {
               "$ref": "#/components/schemas/TwinChatTarget"
@@ -51898,6 +51908,16 @@
             "minLength": 1,
             "title": "Reply",
             "type": "string"
+          },
+          "simulation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinSimulationRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -52276,6 +52296,117 @@
           "document"
         ],
         "title": "TwinSave",
+        "type": "object"
+      },
+      "TwinSimulationRequest": {
+        "additionalProperties": false,
+        "description": "A proposal for the local editor. It grants no access to the plan or simulator.",
+        "properties": {
+          "includeCost": {
+            "title": "Includecost",
+            "type": "boolean"
+          },
+          "lever": {
+            "enum": [
+              "current",
+              "labStaff",
+              "vehicles",
+              "campaign",
+              "labSlots",
+              "crewBonus",
+              "freezerSlots",
+              "film",
+              "tape",
+              "slit",
+              "cadence"
+            ],
+            "title": "Lever",
+            "type": "string"
+          },
+          "metric": {
+            "enum": [
+              "otif",
+              "dueRate",
+              "area",
+              "staffWaitMinutes",
+              "labWaitMinutes",
+              "freezerPeak",
+              "releaseHours",
+              "blocked"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "check",
+              "experiment"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "lab",
+              "receipt",
+              "planning",
+              "production"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "targetId": {
+            "maxLength": 180,
+            "title": "Targetid",
+            "type": "string"
+          },
+          "trials": {
+            "maximum": 100000.0,
+            "minimum": 2.0,
+            "title": "Trials",
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 6,
+            "title": "Values",
+            "type": "array"
+          },
+          "weeks": {
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "scope",
+          "targetId",
+          "lever",
+          "values",
+          "weeks",
+          "trials",
+          "metric",
+          "includeCost",
+          "question",
+          "rationale"
+        ],
+        "title": "TwinSimulationRequest",
         "type": "object"
       },
       "TwinSummary": {
