@@ -61,9 +61,15 @@ test("rank uncertainty, replay the original largest change and keep the paired s
   await replay.getByText("Sampled inputs", { exact: true }).click();
   await expect(replay).toContainText("Run-wide assumptions");
   await replay.getByText("Compare all measures").click();
+  const measures = replay.getByRole("table", { name: "Replayed measures" });
+  await expect(measures.getByRole("row")).toHaveCount(14);
+  // No linked Lab task in this plan. Missing observations must stay distinct from zero.
   await expect(
-    replay.getByRole("table", { name: "Replayed measures" }).getByRole("row"),
-  ).toHaveCount(13);
+    measures
+      .getByRole("row")
+      .filter({ hasText: "Waiting for Lab staff" })
+      .getByRole("cell"),
+  ).toHaveText(["—", "—", "—"]);
   const playback = replay.getByRole("region", { name: "Trial playback" });
   const lot = playback.getByLabel("Replay lot");
   await expect(lot).toBeEnabled();
