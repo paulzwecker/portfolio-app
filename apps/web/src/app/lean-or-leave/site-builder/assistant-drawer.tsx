@@ -1,0 +1,859 @@
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import Image from "next/image";
+import {
+  ArrowRight,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Crosshair,
+  ImagePlus,
+  LoaderCircle,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  PanelBottom,
+  PanelBottomOpen,
+  Sparkles,
+  Square,
+  Trash2,
+  Undo2,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import type { AssistantProps, ReviewChange } from "./assistant-types";
+import { prepareVsmImage } from "./vsm-assist";
+import "./assistant-drawer.css";
+
+type View = "Conversation" | "Changes" | "Questions" | "Context";
+const views = ["Conversation", "Changes", "Questions"] as const;
+const action = { add: "New", edit: "Changed", remove: "Remove" };
+
+function Tool({
+  title,
+  icon: Icon,
+  run,
+  disabled,
+  pressed,
+}: {
+  title: string;
+  icon: LucideIcon;
+  run: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="fta-tool"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      aria-pressed={pressed}
+      onClick={run}
+    >
+      <Icon aria-hidden size={16} />
+    </button>
+  );
+}
+
+function Difference({ change }: { change: ReviewChange }) {
+  return (
+    <span className="fta-diff" data-kind={change.kind}>
+      <span>{change.before}</span>
+      <ArrowRight size={14} aria-label="to" />
+      <b>{change.after}</b>
+    </span>
+  );
+}
+
+function ReviewBar({
+  chat,
+  selected,
+  discuss,
+  inspect,
+}: {
+  chat: AssistantProps;
+  selected: ReviewChange;
+  discuss: () => void;
+  inspect: () => void;
+}) {
+  const { changes, busy, onSelect } = chat;
+  const index = changes.indexOf(selected);
+  const step = (direction: number) =>
+    onSelect(changes[(index + direction + changes.length) % changes.length].id);
+  return (
+    <div className="fta-bar" role="group" aria-label="Review suggestions">
+      <div className="fta-steps">
+        <Tool
+          title="Previous change"
+          icon={ChevronLeft}
+          disabled={changes.length === 1}
+          run={() => step(-1)}
+        />
+        <span aria-live="polite">
+          {index + 1} of {changes.length}
+        </span>
+        <Tool
+          title="Next change"
+          icon={ChevronRight}
+          disabled={changes.length === 1}
+          run={() => step(1)}
+        />
+      </div>
+      <button
+        type="button"
+        className="fta-current"
+        onClick={inspect}
+        title={"Review " + selected.label}
+      >
+        <strong>
+          {selected.conflict ? (
+            <span className="fta-alert">Conflict · </span>
+          ) : (
+            selected.assumption && (
+              <span className="fta-assumption">Assumption · </span>
+            )
+          )}
+          {selected.label}
+        </strong>
+        <Difference change={selected} />
+      </button>
+      <div className="fta-decide">
+        <button
+          type="button"
+          className="fta-primary"
+          onClick={() => chat.onAccept(selected.id)}
+          disabled={busy || !!selected.conflict}
+        >
+          <Check size={15} />
+          Accept
+        </button>
+        <button type="button" onClick={discuss} disabled={busy}>
+          <MessageSquare size={14} />
+          Discuss
+        </button>
+        <button
+          type="button"
+          onClick={() => chat.onDecline(selected.id)}
+          disabled={busy}
+        >
+          <X size={15} />
+          Decline
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ChangeList({
+  chat,
+  selected,
+}: {
+  chat: AssistantProps;
+  selected?: ReviewChange;
+}) {
+  const active = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest" });
+  }, [selected?.id]);
+  if (!chat.changes.length)
+    return <p className="fta-note">No suggestions awaiting review.</p>;
+  return (
+    <>
+      <div className="fta-bulk">
+        <span>Preview only · Select a change to find it in the editor.</span>
+        {chat.changes.length > 1 && (
+          <>
+            <button
+              type="button"
+              disabled={chat.busy || chat.changes.some((c) => c.conflict)}
+              onClick={() => chat.onAccept()}
+            >
+              Accept all
+            </button>
+            <button
+              type="button"
+              disabled={chat.busy}
+              onClick={() => chat.onDecline()}
+            >
+              Decline all
+            </button>
+          </>
+        )}
+      </div>
+      {chat.changes.map((change) => (
+        <button
+          type="button"
+          key={change.id}
+          className="fta-change"
+          aria-pressed={change === selected}
+          ref={change === selected ? active : undefined}
+          onClick={() => chat.onSelect(change.id)}
+        >
+          <span className="fta-label">
+            <strong>{change.label}</strong>
+            <b data-kind={change.kind}>{action[change.kind]}</b>
+            {change.assumption && <b className="fta-assumption">Assumption</b>}
+          </span>
+          <Difference change={change} />
+          <span>{change.reason}</span>
+          {change.impact && <small>{change.impact}</small>}
+          {change.conflict && (
+            <strong className="fta-alert">{change.conflict}</strong>
+          )}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function Context({
+  chat,
+  include,
+}: {
+  chat: AssistantProps;
+  include: boolean;
+}) {
+  return (
+    <>
+      <p>
+        OpenAI receives your message, any attached image, recent conversation
+        and the current editor.{" "}
+        {include
+          ? "It also receives the following plant fields and pending values."
+          : "Turn on plant context to include fields and request edits. The list below stays local until then."}
+      </p>
+      <p className="fta-note">
+        Remove private information from text and images before sending. Previous
+        images are not sent again.
+      </p>
+      {chat.targets.map((target) => (
+        <div className="fta-target" key={target.id}>
+          <strong>{target.label}</strong>
+          <span>
+            {target.current} {target.unit}
+          </span>
+          {target.pending && <b>Proposed {target.pending}</b>}
+          {target.impact && <small>{target.impact}</small>}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Thread({
+  chat,
+  ask,
+  view,
+  setView,
+  include,
+}: {
+  chat: AssistantProps;
+  ask: (index: number) => void;
+  view: View;
+  setView: (view: View) => void;
+  include: boolean;
+}) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const { messages, questions, changes, busy } = chat;
+  const latest = messages.at(-1);
+  useLayoutEffect(() => {
+    const s = scroll.current;
+    if (s && view === "Conversation") s.scrollTop = latest ? s.scrollHeight : 0;
+  }, [view, latest, busy, questions.length, changes.length]);
+  return (
+    <div
+      className="fta-scroll"
+      ref={scroll}
+      role="region"
+      aria-label={view + " details"}
+      tabIndex={0}
+    >
+      <div className="fta-body" key={view}>
+        {view === "Conversation" && (
+          <>
+            {!messages.length && !busy && (
+              <div className="fta-welcome">
+                <strong>What would you like to change?</strong>
+                <p>
+                  Discuss a process or include plant context to review proposed
+                  edits before applying them.
+                </p>
+                <button type="button" onClick={() => setView("Context")}>
+                  Inspect editable fields <ArrowRight size={14} />
+                </button>
+              </div>
+            )}
+            <div role="log" aria-label="Assistant conversation">
+              {messages.map((message, i) => (
+                <div key={i} className="fta-message" data-from={message.role}>
+                  <b>{message.role === "user" ? "You" : "Assistant"}</b>
+                  <p>
+                    {message.hasImage && message.text !== "Image attached" && (
+                      <span>
+                        <ImagePlus size={14} />
+                        Image attached
+                      </span>
+                    )}
+                    {message.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {busy ? (
+              <span className="fta-working" role="status">
+                <LoaderCircle size={16} /> Waiting for the assistant…
+              </span>
+            ) : (
+              <div className="fta-links">
+                {!!changes.length && (
+                  <button type="button" onClick={() => setView("Changes")}>
+                    Review changes <ArrowRight size={14} />
+                  </button>
+                )}
+                {!!questions.length && (
+                  <button type="button" onClick={() => setView("Questions")}>
+                    Answer questions <ArrowRight size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        {view === "Changes" && (
+          <ChangeList
+            chat={chat}
+            selected={changes.find((c) => c.id === chat.selected) ?? changes[0]}
+          />
+        )}
+        {view === "Questions" &&
+          (questions.length ? (
+            questions.map((question, i) => (
+              <button
+                type="button"
+                className="fta-question"
+                key={i}
+                disabled={busy}
+                onClick={() => ask(i)}
+              >
+                <span>{question}</span>
+                <span>
+                  Reply <ArrowRight size={14} />
+                </span>
+              </button>
+            ))
+          ) : (
+            <p className="fta-note">No open questions.</p>
+          ))}
+        {view === "Context" && <Context chat={chat} include={include} />}
+      </div>
+    </div>
+  );
+}
+
+const compact = 25;
+const expanded = 50;
+const maximum = 90;
+
+export function AssistantDrawer(chat: AssistantProps) {
+  const [open, show] = useState(false);
+  const [lastReveal, revealed] = useState(chat.reveal);
+  const [height, resize] = useState(expanded);
+  const [view, setView] = useState<View>("Conversation");
+  const [draft, write] = useState("");
+  const [include, share] = useState(false);
+  const [image, attach] = useState<string>();
+  const [preparing, prepare] = useState(false);
+  const [error, warn] = useState("");
+  const panel = useRef<HTMLElement>(null);
+  const drag = useRef<{ y: number; height: number }>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const launch = useRef<HTMLButtonElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
+  const panelId = useId();
+  const { changes, questions, busy } = chat;
+  const [answer, reply] = useState<number>();
+  const selected = changes.find((c) => c.id === chat.selected) ?? changes[0];
+  const target = changes.find((c) => c.id === chat.discussing);
+  const status = busy
+    ? "Working…"
+    : changes.length
+      ? changes.length +
+        (changes.length === 1 ? " change" : " changes") +
+        " to review"
+      : questions.length
+        ? questions.length +
+          (questions.length === 1 ? " question" : " questions")
+        : chat.error
+          ? "Action needed"
+          : "";
+  const message =
+    (answer !== undefined && questions.length > 1
+      ? "Answer to question " + (answer + 1) + "\n"
+      : "") + draft.trim();
+  const disabled =
+    busy ||
+    preparing ||
+    message.length > 6000 ||
+    (!draft.trim() && !image) ||
+    (!!target && !include);
+  useLayoutEffect(() => {
+    const element =
+      panel.current!.querySelector<HTMLElement>(".fta-pane") ?? panel.current!;
+    const builder = element.closest<HTMLElement>(".sb");
+    const observer = new ResizeObserver(() =>
+      builder?.style.setProperty(
+        "--assistant-height",
+        element.offsetHeight + "px",
+      ),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
+
+  // An editor highlight can reopen the drawer directly on the selected change.
+  if (chat.reveal !== lastReveal) {
+    revealed(chat.reveal);
+    if (chat.reveal) {
+      show(true);
+      setView("Changes");
+      if (height > expanded) resize(expanded);
+    }
+  }
+  function navigate(id: string) {
+    if (height > expanded) resize(expanded);
+    chat.onSelect(id);
+  }
+  const review = { ...chat, onSelect: navigate };
+  function collapse() {
+    show(false);
+    requestAnimationFrame(() => launch.current?.focus({ preventScroll: true }));
+  }
+  function focus() {
+    setView("Conversation");
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+  function ask(index: number) {
+    reply(index);
+    focus();
+  }
+  async function pick(file?: File) {
+    if (!file || busy || preparing) return;
+    attach(undefined);
+    warn("");
+    prepare(true);
+    try {
+      attach(await prepareVsmImage(file));
+    } catch (e) {
+      warn(e instanceof Error ? e.message : "Could not read the image.");
+    } finally {
+      prepare(false);
+    }
+  }
+  async function send() {
+    if (disabled) return;
+    setView("Conversation");
+    warn("");
+    if (await chat.onSend(message, image, include)) {
+      write("");
+      reply(undefined);
+      attach(undefined);
+    }
+  }
+  if (!open)
+    return (
+      <aside
+        className="fta-launch"
+        ref={panel}
+        aria-label="Factory Twin assistant"
+      >
+        <button
+          type="button"
+          aria-expanded="false"
+          aria-label="Open assistant"
+          aria-describedby={status ? panelId : undefined}
+          ref={launch}
+          onClick={() => {
+            show(true);
+            // Do not open the on-screen keyboard over a review on touch devices.
+            if (
+              !busy &&
+              view === "Conversation" &&
+              !window.matchMedia("(pointer: coarse)").matches
+            )
+              focus();
+            else
+              requestAnimationFrame(() =>
+                panel.current
+                  ?.querySelector<HTMLButtonElement>(
+                    '.fta-tabs [aria-pressed="true"], .fta-info [aria-pressed="true"]',
+                  )
+                  ?.focus({ preventScroll: true }),
+              );
+          }}
+        >
+          <Sparkles size={16} /> Assistant
+          {status && (
+            <span id={panelId} aria-live="polite">
+              {status}
+            </span>
+          )}
+          <ChevronUp size={16} />
+        </button>
+      </aside>
+    );
+
+  return (
+    <aside
+      className="fta"
+      data-view={view}
+      data-busy={busy}
+      aria-label="Factory Twin assistant"
+      ref={panel}
+      style={{ "--fta-height": height + "dvh" } as CSSProperties}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) collapse();
+      }}
+    >
+      <div className="fta-pane" id={panelId}>
+        <div
+          role="separator"
+          aria-controls={panelId}
+          aria-label="Resize assistant"
+          className="fta-grab"
+          aria-orientation="horizontal"
+          aria-valuemin={compact}
+          aria-valuemax={maximum}
+          aria-valuenow={height}
+          tabIndex={0}
+          title="Drag or press ↑ and ↓ to resize"
+          onKeyDown={(e) => {
+            const next = {
+              ArrowUp: height + 5,
+              ArrowDown: height - 5,
+              Home: compact,
+              End: maximum,
+            }[e.key];
+            if (next !== undefined) {
+              e.preventDefault();
+              resize(Math.min(maximum, Math.max(compact, next)));
+            }
+          }}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || !e.isPrimary) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = {
+              y: e.clientY,
+              height: e.currentTarget.parentElement!.offsetHeight,
+            };
+          }}
+          onPointerMove={(e) => {
+            const from = drag.current;
+            if (!from || !e.currentTarget.hasPointerCapture(e.pointerId))
+              return;
+            const size = Math.round(
+              ((from.height + from.y - e.clientY) / window.innerHeight) * 100,
+            );
+            resize(Math.min(maximum, Math.max(compact, size)));
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}
+        />
+        <div className="fta-head">
+          <div className="fta-title" title={chat.context}>
+            <Sparkles size={17} />
+            <b>Assistant</b>
+            <span>{chat.context}</span>
+          </div>
+          <div
+            role="group"
+            aria-label="Assistant sections"
+            className="fta-tabs"
+          >
+            {views.map((v) => {
+              const count =
+                v === "Changes"
+                  ? changes.length
+                  : v === "Questions"
+                    ? questions.length
+                    : 0;
+              return (
+                <button
+                  type="button"
+                  key={v}
+                  aria-pressed={view === v}
+                  aria-label={v}
+                  onClick={() => setView(v)}
+                >
+                  {v}
+                  {count > 0 && <span>{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="fta-tools">
+            <button
+              type="button"
+              aria-label="Follow assistant"
+              title="Follow suggestions in the editor"
+              aria-pressed={chat.follow}
+              onClick={() => chat.onFollow(!chat.follow)}
+            >
+              <Crosshair size={16} />
+              <span>Follow</span>
+            </button>
+            {chat.canUndo && (
+              <Tool
+                title="Undo assistant edit"
+                disabled={busy}
+                icon={Undo2}
+                run={chat.onUndo}
+              />
+            )}
+            {!!chat.messages.length && (
+              <Tool
+                title="Clear chat"
+                icon={Trash2}
+                disabled={busy || preparing || !!changes.length}
+                run={() => {
+                  chat.onClear();
+                  reply(undefined);
+                  write("");
+                  attach(undefined);
+                  share(false);
+                  warn("");
+                  setView("Conversation");
+                }}
+              />
+            )}
+            {height <= compact ? (
+              <Tool
+                title="Expand assistant"
+                icon={PanelBottomOpen}
+                run={() => resize(expanded)}
+              />
+            ) : (
+              <Tool
+                title="Compact assistant"
+                icon={PanelBottom}
+                run={() => resize(compact)}
+              />
+            )}
+            {height >= maximum ? (
+              <Tool
+                title="Restore assistant"
+                icon={Minimize2}
+                run={() => resize(expanded)}
+              />
+            ) : (
+              <Tool
+                title="Maximize assistant"
+                icon={Maximize2}
+                run={() => resize(maximum)}
+              />
+            )}
+            <Tool
+              title="Collapse assistant"
+              icon={ChevronDown}
+              run={collapse}
+            />
+          </div>
+        </div>
+        {selected && (
+          <ReviewBar
+            chat={review}
+            selected={selected}
+            inspect={() => {
+              setView("Changes");
+              navigate(selected.id);
+            }}
+            discuss={() => {
+              reply(undefined);
+              chat.onDiscuss(selected.id);
+              focus();
+            }}
+          />
+        )}
+        <Thread
+          chat={review}
+          view={view}
+          setView={setView}
+          include={include}
+          ask={ask}
+        />
+        <form
+          className="fta-compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          {message.length > 6000 && (
+            <p role="alert" className="fta-alert">
+              Shorten the message to 6,000 characters.
+            </p>
+          )}
+          {(error || chat.error) && (
+            <p className="fta-alert" role="alert">
+              {error || chat.error}
+            </p>
+          )}
+          <div className="fta-editor">
+            {answer !== undefined && questions[answer] && (
+              <div className="fta-chip">
+                <span>
+                  Question {answer + 1} · {questions[answer]}
+                </span>
+                <Tool
+                  title="Cancel reply"
+                  icon={X}
+                  disabled={busy}
+                  run={() => reply(undefined)}
+                />
+              </div>
+            )}
+            {target && (
+              <div className="fta-chip">
+                <MessageSquare size={14} />
+                <span>
+                  {include ? "Discuss" : "Include plant context to discuss"} ·{" "}
+                  {target.label}
+                </span>
+                <Tool
+                  title="Cancel discussion"
+                  icon={X}
+                  disabled={busy}
+                  run={() => chat.onDiscuss()}
+                />
+              </div>
+            )}
+            {image && (
+              <div className="fta-chip">
+                <Image
+                  alt="Attachment preview"
+                  width={58}
+                  height={42}
+                  unoptimized
+                  src={image}
+                />
+                {chat.onMap && (
+                  <button
+                    type="button"
+                    disabled={busy || message.length > 6000}
+                    onClick={() => {
+                      chat.onMap?.(draft, image);
+                      attach(undefined);
+                      show(false);
+                    }}
+                  >
+                    Review as VSM <ArrowRight size={14} />
+                  </button>
+                )}
+                <Tool
+                  title="Remove image"
+                  icon={X}
+                  disabled={busy}
+                  run={() => attach(undefined)}
+                />
+              </div>
+            )}
+            <div className="fta-input">
+              <input
+                ref={chooser}
+                hidden
+                type="file"
+                aria-label="Assistant image"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={busy || preparing}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  void pick(file);
+                }}
+              />
+              <Tool
+                title={image ? "Replace image" : "Attach image"}
+                icon={ImagePlus}
+                disabled={busy || preparing}
+                run={() => chooser.current?.click()}
+              />
+              <textarea
+                rows={1}
+                aria-label="Message assistant"
+                title="Enter sends. Shift + Enter starts a new line."
+                placeholder={
+                  preparing ? "Preparing image…" : "Ask about the plant…"
+                }
+                ref={input}
+                value={draft}
+                maxLength={6000}
+                readOnly={busy}
+                onPaste={(e) => {
+                  if (e.clipboardData.files.length) {
+                    e.preventDefault();
+                    void pick(e.clipboardData.files[0]);
+                  }
+                }}
+                onChange={(e) => write(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+              {busy ? (
+                <Tool title="Stop request" icon={Square} run={chat.onCancel} />
+              ) : (
+                <button
+                  type="submit"
+                  className="fta-primary"
+                  disabled={disabled}
+                  aria-label="Send message"
+                  title="Send message"
+                >
+                  <ArrowUp size={18} />
+                </button>
+              )}
+            </div>
+            <div className="fta-info">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={include}
+                  disabled={busy}
+                  onChange={(e) => share(e.target.checked)}
+                />
+                Include plant context
+              </label>
+              <button
+                type="button"
+                aria-pressed={view === "Context"}
+                onClick={() =>
+                  setView(view === "Context" ? "Conversation" : "Context")
+                }
+              >
+                {view === "Context" ? "Back to chat" : "What goes to OpenAI?"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </aside>
+  );
+}

@@ -1,4 +1,5 @@
-import { eventLabels, type Activity } from "./changeovers";
+import { mixerCycle } from "./recipe-scaling";
+import { eventLabels, matrixCrew, type Activity } from "./changeovers";
 import {
   outcomeDistribution,
   validDistribution,
@@ -8,6 +9,7 @@ import {
 import {
   cellField,
   cellKey,
+  cycleKey,
   inspectionKey,
   outcomeKey,
   partKey,
@@ -191,7 +193,7 @@ function visit(site: Site, result?: Variable[]): boolean {
           source: "Equipment · " + asset.name + " · Matrix",
           rate: "Per change",
           nominal,
-          ...(people !== asset.crew
+          ...(people !== matrixCrew(asset, activity, from, to)
             ? { inactive: "Different scheduled crew" }
             : included
               ? { inactive: "Included in recipe" }
@@ -242,6 +244,20 @@ function visit(site: Site, result?: Variable[]): boolean {
       if (!result && recipe.uncertainty === undefined) continue;
       const model = owner(recipe);
       const { productId, stepId, speedMPerMinute } = recipe;
+      const cycle = asset.kind === "mixer" && mixerCycle(recipe);
+      if (cycle)
+        model.add("cycle", {
+          ...minutes,
+          assetId,
+          productId,
+          stepId,
+          id: cycleKey(assetId, productId, stepId),
+          label: "Mixing cycle excluding cleaning · " + recipe.name,
+          source: "Equipment · " + asset.name + " · Recipes",
+          group: "Production",
+          nominal: cycle.minutes,
+          rate: "Per batch",
+        });
       if (speedMPerMinute !== undefined)
         model.add("speed", {
           assetId,

@@ -2015,6 +2015,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lean-or-leave/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discuss Twin */
+        post: operations["discuss_twin_v1_lean_or_leave_assistant_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/lean-or-leave/demo": {
         parameters: {
             query?: never;
@@ -19565,7 +19582,7 @@ export interface components {
          * Task
          * @enum {string}
          */
-        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge" | "plant_photo" | "vsm_draft";
+        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge" | "plant_photo" | "vsm_draft" | "twin_chat";
         /** TemporalAlignedValueRead */
         TemporalAlignedValueRead: {
             /** Analyst Count */
@@ -19935,6 +19952,71 @@ export interface components {
             source_superseded: boolean;
             /** Version Sha256 */
             version_sha256: string;
+        };
+        /** TwinChatChange */
+        TwinChatChange: {
+            /** Assumption */
+            assumption: boolean;
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Values */
+            values: number[];
+        };
+        /** TwinChatRequest */
+        TwinChatRequest: {
+            /** Context */
+            context: string;
+            /** Focus */
+            focus?: string | null;
+            /** History */
+            history: components["schemas"]["TwinChatTurn"][];
+            /** Image */
+            image?: string | null;
+            /** Message */
+            message: string;
+            /** Targets */
+            targets: components["schemas"]["TwinChatTarget"][];
+        };
+        /** TwinChatResponse */
+        TwinChatResponse: {
+            /** Changes */
+            changes: components["schemas"]["TwinChatChange"][];
+            /** Questions */
+            questions: string[];
+            /** Reply */
+            reply: string;
+        };
+        /** TwinChatTarget */
+        TwinChatTarget: {
+            /** Current */
+            current: string;
+            /** Id */
+            id: string;
+            /** Impact */
+            impact: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "number" | "triangular";
+            /** Label */
+            label: string;
+            /** Pending */
+            pending?: string | null;
+            /** Unit */
+            unit: string;
+        };
+        /** TwinChatTurn */
+        TwinChatTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
         };
         /** TwinProject */
         TwinProject: {
@@ -24904,6 +24986,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvestmentThesisPublicationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discuss_twin_v1_lean_or_leave_assistant_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinChatResponse"];
                 };
             };
             /** @description Validation Error */

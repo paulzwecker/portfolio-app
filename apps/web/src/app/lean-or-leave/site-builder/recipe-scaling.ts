@@ -1,5 +1,6 @@
 import {
   isProductionPhase,
+  isRoutineCleaning,
   bindRecipe,
   recipeUses,
   type Asset,
@@ -33,6 +34,31 @@ export function timedRecipe(recipe: Recipe): Recipe {
   };
 }
 
+// Match the equipment definition of a batch cycle: dispense, produce and
+// fill. The recipe's separate routine cleaning stays on the calendar.
+// Only a single, identifiable production phase may absorb a change in time.
+export function mixerCycle(recipe: Recipe) {
+  const phase = recipe.phases.filter(isProductionPhase);
+  if (phase.length !== 1) return;
+  const fixed = recipe.phases.reduce(
+    (sum, p) => sum + (p === phase[0] || isRoutineCleaning(p) ? 0 : p.minutes),
+    0,
+  );
+  return { minutes: fixed + phase[0].minutes, fixed };
+}
+
+export function withMixerCycle(recipe: Recipe, minutes: number): Recipe {
+  const cycle = mixerCycle(recipe);
+  if (!cycle || !Number.isFinite(minutes) || minutes < cycle.fixed + 1)
+    throw Error("Allow at least one production minute after the fixed phases.");
+  return {
+    ...recipe,
+    phases: recipe.phases.map((p) =>
+      isProductionPhase(p) ? { ...p, minutes: minutes - cycle.fixed } : p,
+    ),
+  };
+}
+
 // Take an independent snapshot on qualification. Later changes on either
 // machine must leave the other machine's validated settings untouched.
 export function scaledRecipe(
@@ -51,6 +77,8 @@ export function scaledRecipe(
     target.name;
 
   if (target.kind === "mixer") {
+    if (copy.uncertainty?.cycle && source.id !== target.id)
+      copy.uncertainty = setDistribution(copy.uncertainty, "cycle");
     // Preserve mass fractions only for an unambiguous kg-based formulation.
     if (!copy.inputs.every((i) => i.unit.trim().toLowerCase() === "kg"))
       return copy;

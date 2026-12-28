@@ -684,6 +684,8 @@ function Routes({
 }
 
 type ProcessProps = {
+  mapSource?: { notes: string; image: string };
+  onMapClose?: () => void;
   allowAI?: boolean;
   study?: Scenario;
   onPlan: (area: PlanArea, orderId?: string) => void;
@@ -706,6 +708,8 @@ type Action =
   "Edit product" | "Remove product" | "New operation" | "Remove operation";
 
 export function Process({
+  mapSource,
+  onMapClose,
   allowAI,
   study,
   onPlan,
@@ -896,6 +900,7 @@ export function Process({
     if (!result || !group)
       return "This group exceeds the limits of the selected process.";
     changeGraph(result.graph, site, destination, target);
+    onMapClose?.();
     selectProduct(target.id, destination.id);
     filterBy(target.id);
     setGroup(group.id);
@@ -1017,7 +1022,7 @@ export function Process({
         </div>
       </div>
     );
-  if (overview && hasOverview)
+  if ((overview || mapSource) && hasOverview)
     return (
       <>
         <PlantProcessView
@@ -1061,15 +1066,19 @@ export function Process({
           snapshot={!!fleet.snapshot}
         />
         {starter}
-        {panel === "vsm" && (
+        {(panel === "vsm" || mapSource) && (
           <VsmDialog
+            initialSource={mapSource}
             allowAI={allowAI}
             site={site}
             routes={routes}
             initialProduct={filter}
             initialModel={filter ? model.id : undefined}
             onAdd={addReviewedGroup}
-            onClose={() => setPanel(undefined)}
+            onClose={() => {
+              setPanel(undefined);
+              onMapClose?.();
+            }}
           />
         )}
       </>

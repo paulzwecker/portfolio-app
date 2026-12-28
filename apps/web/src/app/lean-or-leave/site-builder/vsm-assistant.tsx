@@ -14,9 +14,13 @@ type Proposal = {
 const noteLimit = 8000;
 const separator = "\n\nConfirmed answers and corrections\n";
 
-export function useVsmAssistant(site: Site, onReview: () => void) {
-  const [notes, write] = useState("");
-  const [image, preview] = useState<string>();
+export function useVsmAssistant(
+  site: Site,
+  onReview: () => void,
+  initial?: Pick<Source, "notes" | "image">,
+) {
+  const [notes, write] = useState(initial?.notes ?? "");
+  const [image, preview] = useState(initial?.image);
   const [include, share] = useState(false);
   const [answer, respond] = useState("");
   const [proposal, update] = useState<Proposal>();

@@ -268,7 +268,7 @@ function allocate(
   function slot(t: Task, at: number) {
     const setup = t.setup?.(previous, at);
     const minutes = t.duration + (setup?.setup ?? 0);
-    const slices = windows?.reserve(at, minutes);
+    const slices = windows?.reserve(at, minutes, setup);
     return {
       start: at,
       setup,
@@ -343,6 +343,11 @@ function allocate(
     }
     const { setup, end } = reservation!;
     if (setup) {
+      if (windows && setup.resinCleaning && !task.slices)
+        conflicts.add(
+          task.assetId +
+            " · No shift can cover the resin-change cleaning crew.",
+        );
       if (mixer) for (const issue of setup.issues) conflicts.add(issue);
       previous = { ...setup.next, ended: end };
     }

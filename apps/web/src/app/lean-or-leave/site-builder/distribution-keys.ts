@@ -37,6 +37,9 @@ export const outcomeKey = (
 
 export const staffKey = (shift: Shift) => JSON.stringify(["staff", shift]);
 
+export const cycleKey = (assetId: string, productId: string, stepId: string) =>
+  JSON.stringify(["cycle", assetId, productId, stepId]);
+
 export const speedKey = (assetId: string, productId: string, stepId: string) =>
   JSON.stringify(["speed", assetId, productId, stepId]);
 

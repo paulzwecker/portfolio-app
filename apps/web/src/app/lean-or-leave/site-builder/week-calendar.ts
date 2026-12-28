@@ -17,6 +17,7 @@ import { recordRest } from "./material-balance";
 import {
   isMachine,
   isProductionPhase,
+  isRoutineCleaning,
   type Asset,
   type Site,
   type Recipe,
@@ -68,6 +69,7 @@ type Active = Task &
       attendance?: PhaseAttendance;
     }[];
     setup: number;
+    resinCleaning?: ReturnType<typeof changeTime>["resinCleaning"];
     transition: string;
     started: boolean;
     processing: boolean;
@@ -152,9 +154,7 @@ function staffedSegments(
         policy.autonomousMixing &&
         task.machine.kind === "mixer" &&
         isProductionPhase(phase);
-      const cleaning = /^(cleaning|reinigen|reinigung)$/i.test(
-        phase.name.trim(),
-      );
+      const cleaning = isRoutineCleaning(phase);
       const attendance =
         phase.attendance ??
         (automatic
@@ -792,6 +792,10 @@ export class WeekCalendar {
               ...this.options,
               slitterStops: Math.min(30, Math.round(stops)),
             };
+      // Consecutive jobs may keep the same asset IDs but require different
+      // crews from their first minute, e.g. a change with zero setup time.
+      if (machine.changeEvents?.resinCleaningCrew !== undefined)
+        this.lastStaff = undefined;
       this.active.set(id, {
         ...running,
         work: this.shifts
@@ -803,6 +807,29 @@ export class WeekCalendar {
         transition: "",
       });
     }
+  }
+  // The changeover ends with deep cleaning. Only that interval selects
+  // a different staffing row. A shift boundary resumes the same interval.
+  private changeSegment(t: Active) {
+    const { setup, resinCleaning } = t.started
+      ? t
+      : changeTime(
+          t,
+          this.previous.get(t.machine.id),
+          this.now,
+          this.rolls,
+          this.site,
+        );
+    const cleaning =
+      resinCleaning && setup > 0 && setup <= resinCleaning.minutes;
+    return {
+      minutes:
+        cleaning || !resinCleaning || !setup
+          ? setup
+          : setup - resinCleaning.minutes,
+      people: cleaning ? resinCleaning.people : t.machine.crew,
+      cleaning,
+    };
   }
   private shiftAssignments(calendar: ShiftCalendar, shift: Shift) {
     const paused = new Map<string, "staff" | "closed" | "outage">();
@@ -847,10 +874,7 @@ export class WeekCalendar {
         paused.set(id, "closed");
         return;
       }
-      const setup = t.started
-        ? t.setup
-        : changeTime(t, this.previous.get(id), this.now, this.rolls, this.site)
-            .setup;
+      const { minutes: setup, people } = this.changeSegment(t);
       const phase = t.work[0];
       if (!setup && phase.attendance === "automatic") {
         t.crew = undefined;
@@ -867,7 +891,7 @@ export class WeekCalendar {
         : phase.attendance === "continuous"
           ? phase.left
           : 0;
-      const crew = reserve(t, t.machine, t.machine.crew, t.lot.id, continuous);
+      const crew = reserve(t, t.machine, people, t.lot.id, continuous);
       if (crew) assigned.set(id, crew);
       else paused.set(id, "staff");
     };
@@ -944,7 +968,11 @@ export class WeekCalendar {
         paused.set(id, "closed");
         continue;
       }
-      if (!extend(t.machine, t.machine.crew)) {
+      const count =
+        t.machine.changeEvents?.resinCleaningCrew !== undefined
+          ? this.changeSegment(t).people
+          : t.machine.crew;
+      if (!extend(t.machine, count)) {
         paused.set(id, "staff");
       }
     }
@@ -995,6 +1023,7 @@ export class WeekCalendar {
           }
         }
         t.setup = change.setup;
+        t.resinCleaning = change.resinCleaning;
         t.transition = change.transition;
         for (const issue of change.issues)
           if (!this.result.issues.includes(issue))
@@ -1010,7 +1039,10 @@ export class WeekCalendar {
         this.kanban.consume(t.machine, t.recipe, t.lot, t.itemId);
         t.begin();
       }
-      until = Math.min(until, this.now + (t.setup || t.work[0].left));
+      until = Math.min(
+        until,
+        this.now + (t.setup ? this.changeSegment(t).minutes : t.work[0].left),
+      );
     }
     for (const e of this.timers) until = Math.min(until, e.at);
     for (const job of sampling.keys())
@@ -1068,7 +1100,9 @@ export class WeekCalendar {
         id,
         change ? "setup" : "work",
         change
-          ? t.transition
+          ? this.changeSegment(t).cleaning
+            ? "Deep cleaning · " + t.transition
+            : t.transition
           : stopIndex
             ? "Defect cut " + stopIndex
             : t.work[0].phase
@@ -1088,6 +1122,16 @@ export class WeekCalendar {
       if (change) {
         t.setup -= until - this.now;
         if (!t.setup) t.held = false;
+        if (
+          t.resinCleaning &&
+          (!t.setup || t.setup === t.resinCleaning.minutes)
+        ) {
+          // A changed headcount is a planned team change, even in a shift
+          // that forbids spontaneous relief during production.
+          this.lastStaff = undefined;
+          t.held = false;
+          t.workedAt = undefined;
+        }
         this.result.setup += until - this.now;
       } else {
         if (stopIndex === undefined && until > this.now)

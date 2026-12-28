@@ -13,6 +13,11 @@ import {
   makeDemo,
   parseDemo,
 } from "@/app/lean-or-leave/site-builder/project-demo";
+import {
+  assistantRequest,
+  assistantReply,
+  validInlineImage,
+} from "../assistant-contract";
 
 export const maxDuration = 180;
 
@@ -45,6 +50,8 @@ async function json(
 }
 function allowed(method: string, p: string[]) {
   const [root, id, verb, revision] = p;
+  if (root === "assistant")
+    return method === "POST" && p.length === 2 && id === "chat";
   if (root === "vsm")
     return method === "POST" && p.length === 2 && id === "draft";
   if (root === "factory-twin")
@@ -68,6 +75,7 @@ function allowed(method: string, p: string[]) {
   );
 }
 function payload(method: string, p: string[], input: unknown) {
+  if (p[0] === "assistant") return assistantRequest(input);
   if (!isRecord(input)) throw Error();
   if (p[0] === "vsm") {
     const { notes, image, context, previous } = input;
@@ -98,10 +106,7 @@ function payload(method: string, p: string[], input: unknown) {
           context[k].length <= 60 &&
           context[k].every(label),
       ) ||
-      (image !== undefined &&
-        (typeof image !== "string" ||
-          image.length > 2800000 ||
-          !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(image))) ||
+      (image !== undefined && !validInlineImage(image)) ||
       (previous !== undefined &&
         (typeof previous !== "string" || previous.length > 100000))
     )
@@ -234,7 +239,7 @@ async function handle(request: Request, { params }: Context) {
   const isPublic = demo || (p[0] === "factory-twin" && p[1] === "public");
   const access = isPublic ? undefined : await workspaceAccess(request);
   if (access instanceof Response) return access;
-  const drafting = p[0] === "vsm";
+  const drafting = p[0] === "vsm" || p[0] === "assistant";
   // A shared preview password never authorizes a paid inference request.
   if (drafting && !access?.authorization) return fail(403);
   if (method !== "GET") {
@@ -338,11 +343,11 @@ async function handle(request: Request, { params }: Context) {
     if (!res.ok) return reject(res);
     if (method === "DELETE" && res.status === 204)
       return new Response(null, { status: 204, headers });
-    const value = checked(
-      p,
-      method,
-      await json(res, drafting ? 420000 : limit + 2048),
-    );
+    const raw = await json(res, drafting ? 420000 : limit + 2048);
+    const value =
+      body && "targets" in body
+        ? assistantReply(raw, body.targets, body.focus)
+        : checked(p, method, raw);
     if (
       method === "PUT" &&
       (!body ||

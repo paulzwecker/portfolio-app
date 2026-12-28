@@ -8,6 +8,8 @@ import {
   Repeat2,
   Search,
 } from "lucide-react";
+import { FieldPreview, useAssetMark } from "./assistant-preview";
+import { targetId } from "./assistant-model";
 import { ChangeoverEditor } from "./changeover-editor";
 import { createAsset } from "./example";
 import { contained, replaceAsset } from "./geometry";
@@ -49,6 +51,7 @@ type Props = {
   onLocate: (id: string) => void;
   machineId?: string;
   initialRecipe?: string;
+  initialCleaning?: boolean;
   initialCell?: Variable["cell"];
   onBackToProcess?: () => void;
   onSelect: (id: string) => void;
@@ -353,6 +356,7 @@ function MachineDetails({
   onBackToProcess,
   initialRecipe,
   initialCell,
+  initialCleaning,
   matrix,
   showMatrix,
 }: Props & {
@@ -403,20 +407,23 @@ function MachineDetails({
               .map((a) => a.name)}
             saveText={(name) => edit({ name })}
           />
-          <Field
-            label={
-              mixer
-                ? site.recipeVersion === 6
-                  ? "Maximum batch size"
-                  : "Usable quantity per batch"
-                : "Rated speed"
-            }
-            value={machine.capacity}
-            min={0.01}
-            max={1000000}
-            unit={units[machine.kind]}
-            save={(capacity) => edit({ capacity })}
-          />
+          <div className="twin-field">
+            <Field
+              label={
+                mixer
+                  ? site.recipeVersion === 6
+                    ? "Maximum batch size"
+                    : "Usable quantity per batch"
+                  : "Rated speed"
+              }
+              value={machine.capacity}
+              min={0.01}
+              max={1000000}
+              unit={units[machine.kind]}
+              save={(capacity) => edit({ capacity })}
+            />
+            <FieldPreview id={targetId("capacity", machine.id)} />
+          </div>
           <Field
             label="Crew size"
             min={1}
@@ -555,6 +562,7 @@ function MachineDetails({
         >
           <ChangeoverEditor
             initialCell={initialCell}
+            initialCleaning={initialCleaning}
             site={site}
             asset={machine}
             onChange={edit}
@@ -565,13 +573,42 @@ function MachineDetails({
   );
 }
 
+function EquipmentLink({
+  machine: m,
+  pressed,
+  pending,
+  choose,
+}: {
+  machine: Machine;
+  pressed: boolean;
+  pending: boolean;
+  choose: () => void;
+}) {
+  const Icon = icons[m.kind];
+  const mark = useAssetMark(m.id);
+  return (
+    <button
+      aria-label={m.name}
+      aria-pressed={pressed}
+      onClick={choose}
+      title={mark?.label}
+      data-mark={mark?.tone}
+    >
+      <Icon size={18} />
+      <strong>{m.name}</strong>
+      <span>{pending ? "Recipe draft" : names[m.kind]}</span>
+    </button>
+  );
+}
 export function MachinesEditor(props: Props) {
   const { site, onChange } = props;
   const machines = site.assets.filter(isMachine);
   const id = props.machineId ?? machines.find((m) => m.changeovers?.length)?.id;
   const [query, filter] = useState("");
   const [creating, create] = useState(false);
-  const [matrix, showMatrix] = useState(!!props.initialCell);
+  const [matrix, showMatrix] = useState(
+    !!props.initialCell || !!props.initialCleaning,
+  );
   const machine = machines.find((m) => m.id === id) ?? machines[0];
   const matches = machines.filter((m) =>
     (names[m.kind] + " " + m.name)
@@ -626,23 +663,15 @@ export function MachinesEditor(props: Props) {
           </>
         )}
         <div className="sbma-list">
-          {matches.map((m) => {
-            const Icon = icons[m.kind];
-            return (
-              <button
-                key={m.id}
-                aria-label={m.name}
-                aria-pressed={!creating && m === machine}
-                onClick={() => pick(m.id)}
-              >
-                <Icon size={18} />
-                <strong>{m.name}</strong>
-                <span>
-                  {props.drafts.get(m.id) ? "Recipe draft" : names[m.kind]}
-                </span>
-              </button>
-            );
-          })}
+          {matches.map((m) => (
+            <EquipmentLink
+              key={m.id}
+              machine={m}
+              pressed={!creating && m === machine}
+              choose={() => pick(m.id)}
+              pending={!!props.drafts.get(m.id)}
+            />
+          ))}
           {!matches.length && query && <p>No matching equipment.</p>}
         </div>
       </aside>

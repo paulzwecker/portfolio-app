@@ -1,31 +1,20 @@
 """One private, stateless transcription into a review-only Factory Twin VSM v1 draft."""
 
-import base64
 import json
-from http.client import HTTPException as HTTPClientError
-from threading import BoundedSemaphore
 from typing import Annotated, Literal, Self
 
-from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
-from portfolio_api.agent_router import Call, Task, VsmContext, complete
+from portfolio_api.agent_router import Call, Task, TwinContext, complete
+from portfolio_api.lean_assist import TwinPayload, TwinRequest, paid_review
 from portfolio_api.settings import Settings
 
-# This app has a single owner. Refuse overlapping paid work in the same API worker.
-_slot = BoundedSemaphore(1)
 _Label = Annotated[str, Field(min_length=1, max_length=120)]
 _Names = Annotated[list[_Label], Field(max_length=60)]
 _FORMAT = "factory-twin-vsm/1"
 
 
-class _Private(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid", strict=True, hide_input_in_errors=True, allow_inf_nan=False
-    )
-
-
-class VsmCatalog(_Private):
+class VsmCatalog(TwinPayload):
     product: _Label | None = None
     locations: _Names
     labs: _Names
@@ -34,28 +23,10 @@ class VsmCatalog(_Private):
     processes: _Names
 
 
-class VsmRequest(_Private):
+class VsmRequest(TwinRequest):
     notes: str = Field(max_length=8000, repr=False)
     context: VsmCatalog = Field(repr=False)
-    image: str | None = Field(default=None, max_length=2_800_000, repr=False)
     previous: str | None = Field(default=None, max_length=100_000, repr=False)
-
-    @field_validator("image")
-    @classmethod
-    def inline_map(cls, value: str | None) -> str | None:
-        if value is not None:
-            prefix, _, content = value.partition(",")
-            if prefix not in ("data:image/jpeg;base64", "data:image/png;base64"):
-                raise ValueError("Expected inline JPEG or PNG")
-            data = base64.b64decode(content, validate=True)
-            if prefix == "data:image/jpeg;base64":
-                if not data.startswith(b"\xff\xd8\xff") or not data.endswith(b"\xff\xd9"):
-                    raise ValueError("Invalid JPEG markers")
-            elif not data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") or not data.endswith(
-                b"\x00\x00\x00\x00IEND\xaeB`\x82"
-            ):
-                raise ValueError("Invalid PNG markers")
-        return value
 
     @model_validator(mode="after")
     def check_source(self) -> Self:
@@ -69,7 +40,7 @@ class VsmRequest(_Private):
         return self
 
 
-class VsmResponse(_Private):
+class VsmResponse(TwinPayload):
     # The browser resolves mappings, validates the graph and asks for explicit approval.
     draft: dict[str, object]
 
@@ -85,7 +56,7 @@ _Owner = Literal[
 _Minutes = Annotated[int, Field(ge=0, le=1_000_000)]
 
 
-class _Evidence(_Private):
+class _Evidence(TwinPayload):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     @model_validator(mode="before")
@@ -213,31 +184,14 @@ control for sequencing and branching. Never attach outgoing links to release or 
 
 
 def draft_vsm(value: VsmRequest, settings: Settings) -> VsmResponse:
-    if not settings.research_configured:
-        raise HTTPException(503, "Process drafting is unavailable")
-    if not _slot.acquire(blocking=False):
-        raise HTTPException(429, "A process draft is already running")
-    try:
+    with paid_review(settings, "Process drafting"):
         metadata = value.model_dump(mode="json", exclude={"image", "previous"}, exclude_none=True)
         if value.previous is not None:
             metadata["previous"] = json.loads(value.previous)
-        context = VsmContext(metadata, value.image, _Draft)
+        context = TwinContext(metadata, value.image, _Draft)
         reply = complete(settings, _INSTRUCTIONS, context, Call(Task.VSM_DRAFT))
         candidate = _Draft.model_validate_json(reply)
         draft = {"format": _FORMAT, **candidate.model_dump(by_alias=True, exclude_none=True)}
         if len(json.dumps(draft)) > 100_000:
             raise ValueError("VSM too large")
         return VsmResponse(draft=draft)
-    except (
-        OSError,
-        HTTPClientError,
-        ValueError,
-        KeyError,
-        TypeError,
-        IndexError,
-        AttributeError,
-        RecursionError,
-    ):
-        raise HTTPException(502, "Process drafting failed") from None
-    finally:
-        _slot.release()

@@ -418,3 +418,9 @@ export function setProducts(site: Site, products: Product[]): Site {
 export function isProductionPhase(phase: { name: string }) {
   return phase.name === "Production" || phase.name === "Produktion";
 }
+
+// Older recipes identify routine cleaning by name. It follows the mixing
+// cycle and is independent of any additional resin-change cleaning.
+export function isRoutineCleaning(phase: { name: string }) {
+  return /^(cleaning|reinigen|reinigung)$/i.test(phase.name.trim());
+}

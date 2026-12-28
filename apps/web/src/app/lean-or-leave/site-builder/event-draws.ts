@@ -3,13 +3,14 @@ import { percentile } from "./process-results";
 import type { ProcessGraph } from "./process-v7";
 import {
   inspectionKey,
+  cycleKey,
   outcomeKey,
   sampleKey,
   speedKey,
   staffKey,
 } from "./distribution-keys";
 import type { Person, Recipe, SamplePlan, Shift, Site, Step } from "./model";
-import { timedRecipe } from "./recipe-scaling";
+import { mixerCycle, timedRecipe, withMixerCycle } from "./recipe-scaling";
 import { sampleLimits, sampleMaterial } from "./sample-plan";
 import { shiftMinutes } from "./shift-policy";
 import { weeklyOrderId } from "./week-model";
@@ -95,7 +96,19 @@ export function runningRecipe(
   recipe: Recipe,
   operation: string,
 ) {
-  if (!recipe.speedMPerMinute || !runs.has(site)) return recipe;
+  if (!runs.has(site)) return recipe;
+  if (!recipe.speedMPerMinute) {
+    const draw = eventDraw(
+      site,
+      cycleKey(assetId, recipe.productId, recipe.stepId),
+      operation,
+    );
+    if (draw === undefined) return recipe;
+    const cycle = mixerCycle(recipe);
+    return cycle
+      ? withMixerCycle(recipe, Math.max(cycle.fixed + 1, Math.round(draw)))
+      : recipe;
+  }
   const speed = eventDraw(
     site,
     speedKey(assetId, recipe.productId, recipe.stepId),

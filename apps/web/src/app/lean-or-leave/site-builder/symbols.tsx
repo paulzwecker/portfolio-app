@@ -1,3 +1,4 @@
+import { useAssetMark } from "./assistant-preview";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -154,6 +155,7 @@ export function AssetSymbol({
   overviewKind,
   onChoose,
 }: SymbolProps) {
+  const mark = useAssetMark(a.id);
   const { x, y } = project(a, c, view),
     w = a.width * c.scale,
     h = a.height * c.scale;
@@ -198,6 +200,7 @@ export function AssetSymbol({
     <g
       transform={"translate(" + x + " " + y + ")"}
       data-asset={a.id}
+      data-mark={mark?.tone}
       aria-label={title}
       aria-pressed={active}
       role="button"
@@ -441,6 +444,18 @@ export function AssetSymbol({
             </g>
           );
         })}
+      {mark && (
+        <rect
+          width={w}
+          height={h}
+          rx={4}
+          fill="none"
+          stroke="var(--mark)"
+          strokeWidth={3}
+          strokeDasharray="6 2"
+          pointerEvents="none"
+        />
+      )}
       {handle && (
         <g stroke="var(--orange)" fill="white">
           <rect

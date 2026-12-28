@@ -100,7 +100,10 @@ export function openExperiment(data: string): MonteRequest {
     ]) ||
     doc.kind !== kind ||
     (doc.schema !== 1 && doc.schema !== schema) ||
-    (doc.engine !== 8 && doc.engine !== 9 && doc.engine !== STUDY_ENGINE)
+    (doc.engine !== 8 &&
+      doc.engine !== 9 &&
+      doc.engine !== 10 &&
+      doc.engine !== STUDY_ENGINE)
   )
     throw Error("Choose a supported Factory Twin experiment.");
   const p = doc.period,
@@ -143,7 +146,15 @@ export function openExperiment(data: string): MonteRequest {
   };
   const input = { baseline: read(doc.baseline), variant: read(doc.variant) };
   const form = f as MonteForm;
-  checkExperiment(form, experimentRows(input));
+  const rows = experimentRows(input);
+  if (
+    doc.engine < 11 &&
+    rows.some(
+      (row) => row.field === "cycle" && Object.hasOwn(form.choices, row.id),
+    )
+  )
+    throw Error("Mixing cycle overrides require a newer experiment file.");
+  checkExperiment(form, rows);
   return {
     input,
     period: {

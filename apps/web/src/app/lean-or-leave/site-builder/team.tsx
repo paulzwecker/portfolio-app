@@ -30,6 +30,8 @@ import {
   type Site,
 } from "./model";
 import { cycleQualification, qualification, staffing } from "./staffing";
+import { FieldPreview } from "./assistant-preview";
+import { departmentTargetId } from "./assistant-model";
 import { departmentStaff, departments } from "./department-staff";
 import "./plant-table.css";
 import { ShiftSettings } from "./shift-settings";
@@ -350,6 +352,10 @@ function DepartmentSettings({
                           },
                         });
                       }}
+                    />
+                    <FieldPreview
+                      compact
+                      id={departmentTargetId(owner, shift)}
                     />
                   </td>
                 );

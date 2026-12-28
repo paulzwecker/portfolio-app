@@ -57,6 +57,18 @@ H2 ist um 18:40 Uhr bereit. Zehn Minuten später nutzt die Planung die Lücke. D
 
 Weitere Varianten lassen sich unter „Plant workflows → Receiving“ einsehen und trennen. „Disconnect“ entfernt die Zuordnung samt offenen Testbestellungen. Der gezeichnete Strang bleibt zum Bearbeiten erhalten. Beim Test eines einzelnen Prozesses werden die hierfür benötigten Lieferungen gemeinsam geprüft. Die Werkswoche rechnet je Lieferlos mit dem gemeinsamen Personal und Labor.
 
+### Mit dem Assistenten am Mischer arbeiten
+
+Im privaten Werk **Assistant** am unteren Bildschirmrand öffnen. **What goes to OpenAI?** zeigt die auswählbaren Eingaben. **Include plant context** für diese Sitzung aktivieren, um konkrete Änderungen vorzuschlagen. Eine geeignete erste Nachricht lautet
+
+> Prüfe an M2 die maximale Chargenmasse von 300 kg. Für Harz H1 dauert der Mischzyklus einschließlich Dosieren und Abfüllen 7 bis 9 Stunden, meistens 8. Die Reinigung bei einem Wechsel des Harzsystems soll fest zwei Produktionsmitarbeiter erfordern. Welche Produkte sind betroffen?
+
+1. Im unveränderten Beispielwerk beträgt die Obergrenze bereits 300 kg. Die H1-Rezeptmenge bleibt 250 kg. Im Vorschlag für H1 müssen die vier gemeinsam verwendenden Comet-Produkte erkennbar sein. Unter **Changes** die Zeit in Minuten prüfen. Die feste Besetzung von zwei Personen ist eine eigene Regel, auch wenn am Mischer ohnehin zwei arbeiten.
+2. **Follow assistant** führt zum ersten geänderten Feld. Mit den Pfeilen durch die Änderungen gehen oder eine Karte auswählen. **Discuss** am H1-Vorschlag öffnen und nachfragen, warum die Reinigung zusätzlich anfällt. Für eine Korrektur „Ändere nur den wahrscheinlichsten Wert auf 490 Minuten“ eingeben. Die vorgeschlagene Reinigungsbesetzung bleibt stehen.
+3. **Decline** entfernt einen Vorschlag. **Accept** übernimmt einen Wert, **Accept all** die ganze sichtbare Auswahl. **Undo assistant edit** nimmt die letzte Übernahme zurück. Beim manuellen Ändern eines vorgeschlagenen Werts vor der Übernahme den Konflikthinweis kontrollieren.
+4. Zum Gegencheck die ursprüngliche Verteilung 420/480/540 übernehmen. Das H1-Rezept auf M2 hat jetzt [480 Minuten Nennzeit und weitere 25 Minuten Reinigung](ARCHITEKTUR.md#mischzyklen-und-schichtbelegung-ab-engine-11). In Simulate für einen neuen Versuch den Mischzyklus als Eingabe wählen. Ein bereits gestarteter Vergleich verwendet seinen eingefrorenen Modellstand.
+5. Als zweiten Test das Bild einer Wertstromkarte anhängen. **Review as VSM** öffnet die Vorschau des [Kartenimports](#mit-der-ki-einen-ablauf-entwerfen). Erst **Generate draft** übergibt die Karte an den VSM-Dienst. Ein normales Absenden im Chat dient der Besprechung und Vorschlägen für vorhandene Felder.
+
 ### Mit der KI einen Ablauf entwerfen
 
 1. Im eigenen Werk **Model → Processes → Review VSM → Draft with AI** öffnen. Als ersten Versuch die folgenden fiktiven Prozessnotizen eintragen.

@@ -184,7 +184,7 @@ _assets = _list(
         ),
         changeovers=_list(_object("from to people setup cleaning")),
         changeEvents=_object(
-            "afterIdleMinutes",
+            "afterIdleMinutes resinCleaningCrew",
             times=_list(_object("from to people activity minutes")),
             mode=_object("film paper fibre"),
         ),
@@ -690,6 +690,12 @@ def public_twin(document: Fields) -> Fields:
         shiftPolicy=_shift_policy,
         planner=_planner,
     )(document["site"])
+    for asset in site.get("assets", []):
+        events = asset.get("changeEvents", {})
+        if "resinCleaningCrew" in events:
+            crew = events["resinCleaningCrew"]
+            if asset.get("kind") != "mixer" or type(crew) is not int or not 1 <= crew <= 30:
+                raise ValueError("Invalid resin cleaning crew")
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
     asset_ids = {a["id"] for a in site.get("assets", []) if "id" in a}

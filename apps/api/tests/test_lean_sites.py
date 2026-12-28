@@ -417,6 +417,27 @@ def test_shift_policy_and_attendance_are_projected_without_private_data() -> Non
             public_twin({"site": {**site, "shiftPolicy": {**policy, **invalid}}})
 
 
+def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
+    def publish(kind: str, crew: object) -> dict[str, Any]:
+        asset = {
+            "id": "M2",
+            "kind": kind,
+            "changeEvents": {"resinCleaningCrew": crew, "reason": "Private"},
+            "recipes": [{"phases": [], "uncertainty": {"cycle": {"note": "Private"}}}],
+        }
+        return public_twin({"site": {**SITE, "assets": [asset]}})
+
+    projected = publish("mixer", 2)
+    assert projected["site"]["assets"][0]["changeEvents"] == {"resinCleaningCrew": 2}
+    assert projected["site"]["assets"][0]["recipes"] == [{"phases": []}]
+    assert public_twin(projected) == projected
+    for invalid in [True, 0, 31, 1.5, "2", {"name": "Private"}]:
+        with pytest.raises(ValueError):
+            publish("mixer", invalid)
+    with pytest.raises(ValueError):
+        publish("film", 2)
+
+
 def test_twin_projection_is_recursive_and_preserves_simulation_inputs() -> None:
     private = {"provenance": {"source": "Secret"}, "notes": "Secret", "futureField": "Secret"}
     endpoint = {"role": "Secret"}

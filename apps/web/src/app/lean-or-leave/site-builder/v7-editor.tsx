@@ -1,4 +1,5 @@
 "use client";
+import { useAssistantLocation } from "./assistant-preview";
 import { processCoverage } from "./process-coverage";
 import { useRef, useState } from "react";
 import {
@@ -185,6 +186,18 @@ export function V7Editor({
     (b) => b.id === picked && view.visible.get(b.id) === "b:" + b.id,
   );
 
+  useAssistantLocation(
+    plant?.flow
+      ? plantWorkflows[plant.flow].name
+      : [
+          product?.name,
+          caption,
+          ...tree.path(parent).map((g) => g.name),
+          block?.name,
+        ]
+          .filter(Boolean)
+          .join(" / "),
+  );
   const definitions = site.processComponents ?? [];
   const activeDef = definitions.find((c) => c.id === editingShared?.id);
   const owningGroup = linkedRoot(model, block?.groupId ?? parent);

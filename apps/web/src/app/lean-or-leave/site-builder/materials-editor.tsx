@@ -1,3 +1,4 @@
+import { MaterialPreviews } from "./assistant-preview";
 import { usePortfolioTable } from "@/components/features/portfolio/portfolio-table";
 import { MaterialTable, defaultMaterialColumns } from "./material-table";
 import {
@@ -789,6 +790,7 @@ export function MaterialsEditor({
       >
         View delivery plan in Orders{saved && " · " + saved.name} →
       </button>
+      <MaterialPreviews />
       <MaterialTable site={site} controls={controls} edit={select} />
       <p className="sbm-help">
         Select a material to edit its packaging, storage or test plan. For real

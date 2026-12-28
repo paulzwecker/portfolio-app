@@ -50149,7 +50149,8 @@
           "execution",
           "execution_challenge",
           "plant_photo",
-          "vsm_draft"
+          "vsm_draft",
+          "twin_chat"
         ],
         "title": "Task",
         "type": "string"
@@ -51564,6 +51565,229 @@
           "quantity_effect"
         ],
         "title": "TransactionRead",
+        "type": "object"
+      },
+      "TwinChatChange": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "values",
+          "reason",
+          "assumption"
+        ],
+        "title": "TwinChatChange",
+        "type": "object"
+      },
+      "TwinChatRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "maxLength": 240,
+            "title": "Context",
+            "type": "string"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "maxLength": 180,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/TwinChatTurn"
+            },
+            "maxItems": 12,
+            "title": "History",
+            "type": "array"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "maxLength": 2800000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "message": {
+            "maxLength": 6000,
+            "title": "Message",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TwinChatTarget"
+            },
+            "maxItems": 160,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "context",
+          "history",
+          "targets"
+        ],
+        "title": "TwinChatRequest",
+        "type": "object"
+      },
+      "TwinChatResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/TwinChatChange"
+            },
+            "maxItems": 30,
+            "title": "Changes",
+            "type": "array"
+          },
+          "questions": {
+            "items": {
+              "maxLength": 600,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Questions",
+            "type": "array"
+          },
+          "reply": {
+            "maxLength": 6000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply",
+          "questions",
+          "changes"
+        ],
+        "title": "TwinChatResponse",
+        "type": "object"
+      },
+      "TwinChatTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "maxLength": 300,
+            "title": "Current",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "maxLength": 600,
+            "title": "Impact",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "number",
+              "triangular"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
+          },
+          "unit": {
+            "maxLength": 40,
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "current",
+          "unit",
+          "impact"
+        ],
+        "title": "TwinChatTarget",
+        "type": "object"
+      },
+      "TwinChatTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 6000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "TwinChatTurn",
         "type": "object"
       },
       "TwinProject": {
@@ -61761,6 +61985,47 @@
         "summary": "Post Investment Thesis Revision",
         "tags": [
           "Portfolio research"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/assistant/chat": {
+      "post": {
+        "operationId": "discuss_twin_v1_lean_or_leave_assistant_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discuss Twin",
+        "tags": [
+          "Lean or Leave"
         ]
       }
     },

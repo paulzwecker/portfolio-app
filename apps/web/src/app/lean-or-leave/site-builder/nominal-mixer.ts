@@ -29,16 +29,20 @@ export function nominalDuration(
   );
 }
 
-function workWindows(staffed: boolean[]) {
-  const next = (at: number) => {
+function workWindows(staffed: boolean[], deep?: boolean[]) {
+  const next = (at: number, duty = staffed) => {
     if (!Number.isSafeInteger(at) || at < 0) return at;
     let shift = Math.floor(at / shiftMinutes);
-    while (!staffed[shift % staffed.length]) {
+    while (!duty[shift % duty.length]) {
       at = ++shift * shiftMinutes;
     }
     return at;
   };
-  function reserve(start: number, minutes: number) {
+  function reserve(
+    start: number,
+    minutes: number,
+    change?: ReturnType<typeof changeTime>,
+  ) {
     const slots: { start: number; end: number }[] = [];
     if (
       !Number.isSafeInteger(start) ||
@@ -47,16 +51,27 @@ function workWindows(staffed: boolean[]) {
       minutes > 52 * WEEK
     )
       return;
-    while (minutes > 0) {
-      const at = next(start);
-      const used = Math.min(minutes, shiftMinutes - (at % shiftMinutes));
-      const end = at + used;
-      const previous = slots.at(-1);
-      if (previous?.end === at) previous.end = end;
-      else slots.push({ start: at, end });
-      minutes -= used;
-      start = end;
+    let at = start;
+    function book(duration: number, duty: boolean[]) {
+      while (duration > 0) {
+        at = next(at, duty);
+        const used = Math.min(duration, shiftMinutes - (at % shiftMinutes));
+        const end = at + used;
+        const previous = slots.at(-1);
+        if (previous?.end === at) previous.end = end;
+        else slots.push({ start: at, end });
+        at = end;
+        duration -= used;
+      }
     }
+    if (deep && change?.resinCleaning) {
+      if (!deep.some(Boolean)) return;
+      // The setup and batch still require the regular machine team.
+      book(change.setup - change.resinCleaning.minutes, staffed);
+      book(change.resinCleaning.minutes, deep);
+      minutes -= change.setup;
+    }
+    book(minutes, staffed);
     return slots;
   }
   return { next, reserve };
@@ -79,13 +94,12 @@ export function mixerWindows(
   options: WeekOptions,
   conflicts: Set<string>,
 ) {
-  const staffed = shifts.map(
+  const available = shifts.map(
     (shift) =>
       site.people.filter((p) => p.shift === shift && canStaff(p, machine.id))
-        .length +
-        options.crewBonus >=
-      machine.crew,
+        .length + options.crewBonus,
   );
+  const staffed = available.map((n) => n >= machine.crew);
   if (!staffed.some(Boolean)) {
     conflicts.add(
       machine.name +
@@ -93,8 +107,13 @@ export function mixerWindows(
     );
     return;
   }
-  if (staffed.every(Boolean)) return;
-  return workWindows(staffed);
+  const count = machine.changeEvents?.resinCleaningCrew;
+  const deep =
+    count !== undefined && count !== machine.crew
+      ? available.map((n) => n >= count)
+      : undefined;
+  if (staffed.every(Boolean) && (!deep || deep.every(Boolean))) return;
+  return workWindows(staffed, deep);
 }
 
 // Re-evaluate the *new* preceding recipe and projected crew windows. Using
@@ -123,7 +142,7 @@ export function fitsMixerSlot(
   const minutes =
     nominalDuration(job.recipe, job.machine.id, options) + setup.setup;
   const end = windows
-    ? windows.reserve(start, minutes)?.at(-1)?.end
+    ? windows.reserve(start, minutes, setup)?.at(-1)?.end
     : start + minutes;
   return end !== undefined && end <= until;
 }

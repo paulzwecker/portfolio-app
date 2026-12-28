@@ -1,4 +1,7 @@
 import { Copy, RotateCcw } from "lucide-react";
+import { FieldPreview } from "./assistant-preview";
+import { targetId } from "./assistant-model";
+import { mixerCycle } from "./recipe-scaling";
 import { BomEditor } from "./bom-editor";
 import { withBom } from "./bom";
 import { RecipeMaterial } from "./recipe-material";
@@ -214,11 +217,12 @@ export function RecipeEditor({
     );
   };
   const length = webLength(template);
+  const cycle = asset.kind === "mixer" ? mixerCycle(template) : undefined;
   const update = ({ inputs, phases }: Step) => {
     const next = { ...template, inputs, phases };
     if (!webLength(next) || phases.filter(isProductionPhase).length !== 1) {
       delete next.speedMPerMinute;
-      delete next.uncertainty;
+      if (asset.kind !== "mixer" || !mixerCycle(next)) delete next.uncertainty;
     }
     save(timedRecipe(next));
   };
@@ -454,6 +458,31 @@ export function RecipeEditor({
                 )}
               </div>
             )}
+          {cycle && (
+            <div className="twin-cycle">
+              <strong>Mixing cycle · {qty(cycle.minutes)} min</strong>
+              <SourceDistribution
+                label={"Mixing cycle · " + recipe.name}
+                field="cycle"
+                nominal={cycle.minutes}
+                rate="Per batch"
+                settings={recipe.uncertainty}
+                save={(uncertainty) => save({ ...template, uncertainty })}
+              />
+              <p>
+                Includes dispensing and filling. Cleaning is separate. Only
+                production varies. The other phases take {qty(cycle.fixed)} min.
+              </p>
+              <FieldPreview
+                id={targetId(
+                  "cycle",
+                  asset.id,
+                  recipe.productId,
+                  recipe.stepId,
+                )}
+              />
+            </div>
+          )}
           <strong>Phases</strong>
           <div className="sbp-process sbr-fields">
             <Phases

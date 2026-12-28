@@ -27,6 +27,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.types import Message
 
 from portfolio_api.database_write_target import DatabaseWriteTargetError
+from portfolio_api.lean_chat import TwinChatRequest, TwinChatResponse, chat_about_twin
 from portfolio_api.lean_public_twin import public_twin
 from portfolio_api.lean_schema import projects, versions
 from portfolio_api.lean_vsm import VsmRequest, VsmResponse, draft_vsm
@@ -655,10 +656,19 @@ def read_public_twin(request: Request) -> LeanDocument:
             raise HTTPException(503, "Published copy unavailable") from None
 
 
-@router.post("/vsm/draft")
-def propose_process(request: Request, value: VsmRequest) -> VsmResponse:
+def _review_settings(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     if not settings.clerk_enabled:
         raise HTTPException(503, "Workspace authentication unavailable")
     _owner(request)
-    return draft_vsm(value, settings)
+    return settings
+
+
+@router.post("/vsm/draft")
+def propose_process(request: Request, value: VsmRequest) -> VsmResponse:
+    return draft_vsm(value, _review_settings(request))
+
+
+@router.post("/assistant/chat")
+def discuss_twin(request: Request, value: TwinChatRequest) -> TwinChatResponse:
+    return chat_about_twin(value, _review_settings(request))

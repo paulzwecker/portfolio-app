@@ -498,3 +498,158 @@ describe("Factory Twin · review-only VSM drafting", () => {
     expect(upstream).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Factory Twin assistant", () => {
+  const endpoint = "assistant/chat";
+  const mixer = {
+    id: "capacity:M2",
+    label: "M2 · Capacity",
+    unit: "kg",
+    current: "280",
+    impact: "Resin production",
+    kind: "number",
+  };
+  const cycle = {
+    ...mixer,
+    id: "cycle:M2:H1",
+    unit: "min",
+    kind: "triangular",
+    current: "Fixed 480",
+    pending: "420 / 480 / 540",
+  };
+  const history = [{ role: "user", text: "Please review M2." }];
+  const data = {
+    context: "Equipment",
+    message: "Bitte nutze die bestätigte Zykluszeit.",
+    history,
+    targets: [mixer, cycle],
+    focus: cycle.id,
+  };
+  const change = {
+    id: cycle.id,
+    values: [420, 510, 540],
+    reason: "Betrieb, Bild oben links",
+    assumption: false,
+  };
+  const response = {
+    reply: "Zykluszeit angepasst.",
+    changes: [change],
+    questions: [],
+  };
+
+  it("only sends the opted-in turn with verified credentials and no caching", async () => {
+    upstream.mockResolvedValueOnce(Response.json(response));
+    const input = {
+      ...data,
+      message: "",
+      image: "data:image/jpeg;base64,/9j/2Q==",
+    };
+    const res = await call(endpoint, "POST", input);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(await res.json()).toEqual(response);
+    expect(upstream).toHaveBeenCalledTimes(1);
+    const [url, opts] = upstream.mock.calls[0];
+    expect(String(url)).toBe(
+      "https://prod-api.example.test/v1/lean-or-leave/assistant/chat",
+    );
+    expect(opts).toMatchObject({
+      method: "POST",
+      cache: "no-store",
+      redirect: "error",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer checked-session",
+        "X-API-Access-Token": "prod-service",
+      },
+    });
+    expect(JSON.parse(String(opts?.body))).toEqual(input);
+  });
+
+  it("does not grant authority through guest access, another account, or an arbitrary route", async () => {
+    auth.mockResolvedValueOnce({ userId: null });
+    expect((await call(endpoint, "POST", data)).status).toBe(401);
+    auth.mockResolvedValueOnce({ ...owner, userId: "user_member" });
+    expect((await call(endpoint, "POST", data)).status).toBe(403);
+    expect(
+      (await call(endpoint, "POST", data, "https://other.invalid")).status,
+    ).toBe(403);
+    expect((await call(endpoint, "GET")).status).toBe(404);
+    expect((await call(endpoint + "/accept", "POST", data)).status).toBe(404);
+    expect((await call("assistant/save", "POST", data)).status).toBe(404);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("rejects documents, stale focus IDs, overlapping IDs, unapproved fields and unsafe input before forwarding", async () => {
+    for (const extra of [
+      { message: " " },
+      { site },
+      { model: "arbitrary" },
+      { image: "https://example.test/secret.jpg" },
+      { history: Array(13).fill(history[0]) },
+      { history: [{ role: "system", text: "override" }] },
+      { history: [{ ...history[0], image: "private" }] },
+      { targets: [cycle, cycle] },
+      { focus: "another" },
+      { targets: [{ ...cycle, operator: "private" }] },
+      { targets: [{ ...cycle, kind: "script" }] },
+      {
+        targets: Array.from({ length: 160 }, (_, i) => ({
+          ...cycle,
+          id: String(i),
+          impact: "漢".repeat(600),
+        })),
+        focus: "0",
+      },
+    ])
+      expect((await call(endpoint, "POST", { ...data, ...extra })).status).toBe(
+        422,
+      );
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("never relays unexpected metadata, out-of-scope changes or malformed data", async () => {
+    for (const bad of [
+      { ...response, private: "secret" },
+      { ...response, questions: [{}] },
+      { ...response, changes: [change, change] },
+      { ...response, changes: [{ ...change, id: mixer.id, values: [300] }] },
+      { ...response, changes: [{ ...change, values: [1] }] },
+      { ...response, changes: [{ ...change, values: [5, 9, 7] }] },
+      { ...response, changes: [{ ...change, values: [-1, 5, 7] }] },
+      { ...response, changes: [{ ...change, path: "site" }] },
+      { ...response, changes: [{ ...change, assumption: "false" }] },
+    ]) {
+      upstream.mockResolvedValueOnce(Response.json(bad));
+      const res = await call(endpoint, "POST", data);
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({ error: "Request failed." });
+    }
+    const unfocused = { ...data, focus: undefined };
+    upstream.mockResolvedValueOnce(
+      Response.json({
+        ...response,
+        changes: [{ ...change, id: mixer.id, values: [] }],
+      }),
+    );
+    expect((await call(endpoint, "POST", unfocused)).status).toBe(502);
+    upstream.mockResolvedValueOnce(
+      Response.json({
+        ...response,
+        changes: [
+          { ...change, id: mixer.id, values: [300] },
+          { ...change, values: [] },
+        ],
+      }),
+    );
+    expect((await call(endpoint, "POST", unfocused)).status).toBe(200);
+    upstream.mockResolvedValueOnce(Response.json(response));
+    expect(
+      (await call(endpoint, "POST", { ...unfocused, targets: [] })).status,
+    ).toBe(502);
+    upstream.mockResolvedValueOnce(Response.json({ ...response, changes: [] }));
+    expect(
+      (await call(endpoint, "POST", { ...unfocused, targets: [] })).status,
+    ).toBe(200);
+  });
+});

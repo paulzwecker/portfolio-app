@@ -1,6 +1,9 @@
+import { FieldPreview } from "./assistant-preview";
+import { targetId } from "./assistant-model";
 import { useState } from "react";
 import { Copy, Plus } from "lucide-react";
 import {
+  resinCleaningCrews,
   axes,
   readCell,
   rollEvents,
@@ -15,6 +18,7 @@ import { SourceDistribution } from "./source-distribution";
 import type { Variable } from "./distribution-catalog";
 
 export type MatrixProps = {
+  initialCleaning?: boolean;
   initialCell?: Variable["cell"];
   asset: Asset;
   site: Site;
@@ -113,9 +117,15 @@ export function MatrixEditor({
   site,
   onChange,
   initialCell,
+  initialCleaning,
 }: MatrixProps) {
-  const [view, chooseView] = useState<View>(initialCell?.activity ?? "setup");
-  const [crew, chooseCrew] = useState(initialCell?.people);
+  const [view, chooseView] = useState<View>(
+    initialCell?.activity ?? (initialCleaning ? "deep" : "setup"),
+  );
+  const [crew, chooseCrew] = useState(
+    initialCell?.people ??
+      (initialCleaning ? asset.changeEvents?.resinCleaningCrew : undefined),
+  );
   const [added, add] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const people = crew ?? asset.crew;
@@ -203,6 +213,9 @@ export function MatrixEditor({
       ),
     );
   const idle = settings.afterIdleMinutes;
+  const cleaning = settings.resinCleaningCrew;
+  const crews = asset.kind === "mixer" ? resinCleaningCrews(asset) : [];
+  const missing = cleaning !== undefined && !crews.includes(cleaning);
   return (
     <div className="sbx-matrix">
       <div className="sbi-pair">
@@ -244,11 +257,50 @@ export function MatrixEditor({
               <option key={i + 1} value={i + 1}>
                 {i + 1}
                 {i + 1 === asset.crew ? " · planned" : ""}
+                {cleaning && cleaning !== asset.crew && cleaning === i + 1
+                  ? " · resin cleaning"
+                  : ""}
               </option>
             ))}
           </select>
         </label>
       </div>
+      {asset.kind === "mixer" && (
+        <div>
+          <label className="sbi-field">
+            Crew for cleaning between resin systems
+            <select
+              aria-label="Resin change cleaning crew"
+              value={cleaning ?? ""}
+              onChange={(e) => {
+                const value = Number(e.currentTarget.value) || undefined;
+                onChange({
+                  changeEvents: { ...settings, resinCleaningCrew: value },
+                });
+                chooseCrew(value);
+                chooseView("deep");
+              }}
+            >
+              <option value="">Follow machine crew · {asset.crew}</option>
+              {missing && (
+                <option disabled value={cleaning}>
+                  {cleaning} · Missing times
+                </option>
+              )}
+              {crews.map((n) => (
+                <option key={n} value={n}>
+                  {n} · Dedicated crew size
+                </option>
+              ))}
+            </select>
+          </label>
+          <FieldPreview id={targetId("resinCleaningCrew", asset.id)} />
+          <p>
+            Choose a crew size with cleaning times for every resin change. Setup
+            and same-resin cleaning follow the machine crew.
+          </p>
+        </div>
+      )}
       <p>
         {view === "film" && asset.kind === "tape"
           ? "When replacing the top and bottom film pair before the next tape order."
@@ -365,10 +417,15 @@ export function MatrixEditor({
           {!event && "These minutes are in addition to the recipe phases."}
         </p>
       )}
-      {people !== asset.crew && (
+      {(people !== asset.crew ||
+        (cleaning !== undefined && cleaning !== asset.crew)) && (
         <p>
           The production week uses the scheduled crew for this machine (
-          {asset.crew}). Here you edit times for {people}.
+          {asset.crew}).{" "}
+          {cleaning !== undefined && cleaning !== asset.crew && (
+            <>Cleaning after a resin change uses {cleaning} people. </>
+          )}
+          Here you edit times for {people}.
         </p>
       )}
       {canCopy && (
