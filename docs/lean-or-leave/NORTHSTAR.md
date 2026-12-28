@@ -2,13 +2,17 @@
 
 **Eine Produktionsplanerin baut ihr Werk einmal auf, plant die Belegung jeder Anlage und erprobt Änderungen am selben Modell.** Sie kann erklären, welche Aufträge das Werk termingerecht liefert, wie sich die freigegebene Gutmenge pro Jahr verändert und wo der nächste Engpass entsteht. Sie sieht die Unsicherheit der Schätzung und kann die Wirkung bis zur betroffenen Rolle, einer fehlenden Meldung und den zugrunde liegenden Annahmen verfolgen.
 
-[Roadmap und nächste Rückmeldung](ROADMAP.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md)
+[Roadmap und nächste Rückmeldung](ROADMAP.md) · [Wo stehen wir heute?](MEILENSTEINE.md) · [Das Werk](BEISPIELWERK.md) · [Architektur](ARCHITEKTUR.md)
 
 **Lean Lab** umfasst das eigenständige Lernspiel Lean or Leave und die englische Anwendung Factory Twin. Die [gemeinsame Einstiegsseite](../../apps/web/src/app/lean-lab/page.tsx) führt in beide Anwendungen. Im digitalen Zwilling können Gäste den freigegebenen Stand gefahrlos verändern. Nur der Eigentümer entscheidet, welche Modellversion der nächste Besucher sieht.
 
 ## Ein Werk für Model, Plan und Simulate
 
-**Zielbild für Factory Twin.** Die drei Aufgabenbereiche greifen auf dieselben Anlagen, Personen, Lose und Prozessregeln zu. Eine Regel wird dort gepflegt, wo die zuständige Person sie für alle Verwendungen prüfen und ändern kann. Die [Roadmap](ROADMAP.md#vom-prozess-zum-werksplan) beschreibt den Weg vom heutigen Stand zu diesem Ziel.
+**Erster Einsatz im Harz- und Prepregwerk.** Wir richten die Entwicklung an einer Produktfamilie dieses Werks aus. Wir verwenden dieselben Bausteine für gleiche Aufgaben, etwa die Reservierung eines Lagerplatzes. Fachregeln wie die zulässige Zeit einer Harzcharge außerhalb der Kühlung bleiben am betroffenen Material und Prozess nachvollziehbar.
+
+**Vollständig ohne KI bedienbar.** Eine Fachkraft kann ihr Werk ohne Chat und ohne verfügbaren KI-Dienst einrichten, prüfen, ändern und wieder öffnen. Sie kann planen, simulieren und eine Abweichung bis zum Los erklären. Der Assistent kann aus ihren Beschreibungen, Bildern und Unterlagen Vorschläge für dieselben Formulare und Abläufe erzeugen. Er fragt bei fehlenden Angaben nach. Die Fachkraft prüft, korrigiert oder verwirft Vorschläge und kann jederzeit von Hand weiterarbeiten.
+
+**Ein gemeinsamer Modellstand.** Beide Wege verwenden dieselben Prüfungen, Berechnungen und Speicherfunktionen. Jede Regel hat einen verantwortlichen Pflegeort. Die aktuelle Planung und neue Versuche lesen die bestätigten Änderungen. Fixierte Pläne und archivierte Vergleiche behalten ihren gekennzeichneten Stand. Die [Roadmap](ROADMAP.md#prioritäten-für-factory-twin) beschreibt die Reihenfolge.
 
 ### Model · Eine Quelle je Regel
 
@@ -153,9 +157,11 @@ flowchart TD
 
 **Leitkennzahl** ist die freigegebene Gutfläche verkaufsfähiger Slit Tapes in m² je Vergleichszeitraum, aufgeschlüsselt nach Produkt. Jedes freigegebene Teilstück zählt einmal. Eine nachgearbeitete Rolle zählt erst nach endgültiger Freigabe. Gemeinsame Grenzen sind Termintreue, bezahlte Stunden, Ausschuss, Bestände in Arbeit und abgelaufene Outlife. Mehr Maschinenlaufzeit allein belegt keinen Nutzen.
 
-**Produkttest** ist eine vollständig selbst durchgeführte Entscheidung. Wir protokollieren je Rückmeldung, welche Aufgabe ohne Hilfe gelang, wo Unterstützung nötig war und ob die Erklärung der Ursache fachlich überzeugt hat.
+**Produkttest** ist eine vollständig selbst durchgeführte Entscheidung. Nach jedem erreichten Meilenstein vergleichen wir im Bericht [Wo stehen wir heute?](MEILENSTEINE.md) den manuellen und den KI-gestützten Weg. Wir zeigen die Änderung zum Vorbericht, die größte verbleibende Lücke und die Konsequenz für die Roadmap. Eine ausstehende fachliche Abnahme bleibt sichtbar.
 
-## Entwicklungsstand am 24. Dezember 2026
+## Frühere Entwicklungsstände
+
+### Entwicklungsstand am 24. Dezember 2026
 
 **V14 in der PR.** Die [Prozessfläche](ARCHITEKTUR.md#vom-produkt-zum-einzelversuch) unterstützt verknüpfte Gruppen und das Aufklappen einzelner Ebenen. Der [Wareneingang](BEISPIELWERK.md#einen-wareneingang-für-zwei-produkte-ändern) ist das erste durchgängige Beispiel für zwei Produkte. Der [Zeitvergleich](ARCHITEKTUR.md#vom-einzelversuch-zum-kalender) übernimmt ausgewählte Daueränderungen in die Werkswoche. Eigene Verzweigungen und Signale bleiben im Einzelversuch. Die Auftragsübersicht zeigt Zeitfenster und simulierte Loslaufzeiten. Solltermine pro Anlage und das gemeinsame Dashboard sind geplant.
 
@@ -180,4 +186,4 @@ flowchart TD
 
 Das Prepreg-Werk ist das erste Beispiel. Kampagne, Sandbox und Challenge bleiben als Spiel nutzbar. Neue Anlagentypen folgen konkreten Anwendungsfällen. Die Anbindung von MES oder ERP, automatische Optimierung und ein laufend synchronisierter digitaler Zwilling sind spätere Entscheidungen. Bis zum fachlichen Abgleich sind Ergebnisse Modellversuche.
 
-Nach jedem abgenommenen Abschnitt aktualisieren wir hier nur die betroffenen Nachweise und Lücken. Die [Roadmap](ROADMAP.md) enthält den nächsten Test und die eingegangene Rückmeldung.
+Die [Roadmap](ROADMAP.md) enthält den aktuellen Test und die eingegangene Rückmeldung.
