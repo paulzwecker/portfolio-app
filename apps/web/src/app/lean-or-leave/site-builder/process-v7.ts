@@ -114,6 +114,12 @@ export type ProcessOptions = {
   facts?: ProcessFacts | ((block: ProcessBlock) => ProcessFacts);
   seed?: number;
   forcedOutcomes?: Record<string, string>;
+  observeDraw?: (
+    block: ProcessBlock,
+    attempt: number,
+    kind: "outcome" | "minutes",
+    value: number,
+  ) => void;
   productId?: string;
   shift?: Shift;
   crewLimit?: number;

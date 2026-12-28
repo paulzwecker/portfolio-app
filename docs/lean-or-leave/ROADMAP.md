@@ -223,6 +223,12 @@ Die [Live-Analyse](BEISPIELWERK.md#reichen-die-bisherigen-durchläufe) zeigt Tre
 - **Praxischeck** · [Laborbesetzung vergleichen](BEISPIELWERK.md#laborbesetzung-vergleichen) und [automatisierte Gegenprobe](../../apps/web/src/app/lean-or-leave/site-builder/trial-diagnostics.test.ts). Der Startwert 43 liefert für A22-1 ein früheres Laborergebnis und einen späteren Mischstart. Die [Mehrwochenprüfung](../../apps/web/src/app/lean-or-leave/site-builder/horizon-integrity.test.ts) verfolgt neue Aufträge, Messfenster, Versuchsexport und Wiederholung.
 - **Offen** · Modellannahmen und Reihenfolgen mit realen Schichtprotokollen abgleichen. Eine freigegebene Werkskalkulation ist Voraussetzung für die [Projektbewertung](NORTHSTAR.md#projekte-wirtschaftlich-bewerten).
 
+### V20.11 · Automatisch bis zur Konvergenz
+
+Für neue Versuche genügen die [Genauigkeitskriterien](ARCHITEKTUR.md#automatisch-bis-zur-konvergenz). Während des Laufs sieht man, ob alle Varianten dieselben Startwerte durchlaufen haben, welche Eingangsverteilungen noch Lücken zeigen und welche Ergebnisse stabil sind. Die [Laborübung](BEISPIELWERK.md#laborbesetzung-vergleichen) verbindet die automatische Messung mit Personalzeiten für Eingangs- und Produktionsproben.
+
+Die [Eingangstests](../../apps/web/src/app/lean-or-leave/site-builder/input-coverage.test.ts) prüfen unter anderem Ergebniszweige und gemeinsam ausgeführte Messungen. Der [Browsertest](../../apps/web/e2e/plant-convergence.spec.ts) vergleicht die exportierten Paare vor und nach einer Pause. Offen bleibt der Vergleich der angenommenen Verteilungen und ihrer Abhängigkeiten mit Schichtprotokollen.
+
 ### Nächster Praxisabgleich
 
 Bei einer freigegebenen Wertstromkarte für den [Wareneingang](BEISPIELWERK.md#mit-der-ki-einen-ablauf-entwerfen) prüfen, welche Schritte, Übergaben und Verzweigungen der erste Vorschlag richtig erfasst. Fehlende Angaben, falsche Zuordnungen und ungestützte Annahmen getrennt erfassen. Anschließend die Zuordnung zu bestehenden gemeinsamen Gruppen und deren Verwendungen untersuchen.

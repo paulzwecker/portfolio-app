@@ -310,7 +310,7 @@ export function SimulationWorkspace(props: Props) {
           : draft,
       );
       announce(
-        "Confirm what to share in the drawer. The question, decision values, horizon, sample limit, primary metric and cost flag can be sent. Rates, orders and results stay local.",
+        "Confirm what to share in the drawer. The question, decision values, horizon, trial count for fixed mode, primary metric and cost flag can be sent. Rates, orders and results stay local.",
       );
     } catch (e) {
       announce((e as Error).message);
@@ -337,8 +337,13 @@ export function SimulationWorkspace(props: Props) {
               {chat?.revision ? "Revised suggestion" : "New suggestion"}
             </strong>
             <p>
-              {incoming.question} · {incoming.weeks} wk · {incoming.trials}{" "}
-              trials.{" "}
+              {incoming.question} · {incoming.weeks} wk ·{" "}
+              {chat?.revision &&
+              session?.view.draft &&
+              !session.view.draft.monitor.automatic
+                ? incoming.trials + " trials"
+                : "Until convergence"}
+              .{" "}
               {session?.view.series
                 ? "Using this replaces the previous results."
                 : !chat?.revision

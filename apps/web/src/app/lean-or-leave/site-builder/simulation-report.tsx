@@ -3,7 +3,8 @@ import { settingLabel } from "./experiment-design";
 import { metrics, type MetricKey } from "./monte-carlo-stats";
 import { weeklyCost, needsLab } from "./simulation-draft";
 import type { TrialPair } from "./monte-carlo-engine";
-import type { Series } from "./monte-carlo-panel";
+import { finishLabel, type Series } from "./monte-carlo-panel";
+import { canResume } from "./monte-carlo-run";
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
 const euros = new Intl.NumberFormat("en-IE", {
@@ -55,6 +56,7 @@ export function SimulationReport({
   const {
     request: { form, period },
     output,
+    snapshot,
   } = series;
   const lab = needsLab(form);
   const keys = Array.from(
@@ -80,6 +82,20 @@ export function SimulationReport({
   return (
     <section className="sr-summary" aria-label="Experiment overview">
       <h3>{example && "Lab example · "}Baseline → variant</h3>
+      {form.monitor.automatic && (
+        <p role="status">
+          <strong>{finishLabel(series)}</strong>
+          {snapshot.coverage &&
+            snapshot.coverage.total > 0 &&
+            " · " +
+              snapshot.coverage.ready +
+              "/" +
+              snapshot.coverage.total +
+              " input distributions covered"}
+          {" · "}
+          {snapshot.ready}/{snapshot.comparisons} outcome checks stable
+        </p>
+      )}
       <p>
         Mean over {output.rows[0].length.toLocaleString("en-GB")} matched trials
         per setting · {period.weeks} wk
@@ -88,6 +104,21 @@ export function SimulationReport({
           : ""}{" "}
         · Seed {form.seed}. Only complete pairs contribute to each metric.
       </p>
+      {canResume(series) && (
+        <div className="sr-actions">
+          <button
+            onClick={(event) => {
+              const button = event.currentTarget
+                .closest(".sr-workspace")
+                ?.querySelector<HTMLButtonElement>("[data-resume-run]");
+              button?.focus({ preventScroll: true });
+              button?.scrollIntoView({ block: "center" });
+            }}
+          >
+            Go to resume controls
+          </button>
+        </div>
+      )}
       {lab && results.some((r, i) => r.observed < output.rows[i].length) && (
         <p role="alert">
           Some paired runs did not reach a staffed Lab step on both sides. A

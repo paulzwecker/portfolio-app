@@ -40,7 +40,7 @@
 }
 .mc-panel .cv-setup .cv-fields label:first-child,
 .mc-panel .cv-panel .cv-fields label:last-child {
-  flex-grow: 1.55;
+  flex: 1.55 1 218px;
 }
 .mc-panel .cv-fields :is(input, select) {
   border-radius: 8px;
@@ -91,18 +91,32 @@
   display: block;
   width: 100%;
 }
+.cv-checks,
 .cv-overview {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   padding: 12px 0 16px;
 }
+.cv-checks {
+  margin-block: 12px;
+  padding: 12px;
+  background: var(--canvas);
+  border-radius: 10px;
+}
+.cv-checks > small {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.cv-checks > div,
 .cv-overview > div {
   display: grid;
   min-width: 0;
   gap: 3px;
   align-content: start;
 }
+.cv-checks b,
 .cv-overview b {
   font-size: clamp(17px, 2.4cqi, 24px);
   letter-spacing: -0.025em;
@@ -226,6 +240,7 @@
 .cv-panel details {
   border-top: 1px solid var(--line);
 }
+.cv-setup summary,
 .cv-panel summary,
 .cv-scatter summary {
   padding: 10px 0;
@@ -320,6 +335,15 @@
   color: var(--muted);
 }
 @container cv (max-width: 470px) {
+  .cv-checks {
+    grid-template-columns: 1fr;
+  }
+  .cv-checks > div {
+    grid-template-columns: 1fr auto;
+  }
+  .cv-checks small:last-child {
+    grid-column: 1 / -1;
+  }
   .cv-ranges {
     table-layout: fixed;
     font-size: 12px;

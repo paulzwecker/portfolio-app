@@ -24,18 +24,41 @@ test("the preview starts a paired Lab comparison directly from the suggested for
   const start = w.getByRole("button", { name: "Run Monte Carlo" });
   await expect(start).toBeEnabled();
   await expect(w).toContainText("Example only");
-  await expect(w.getByLabel("Trials per setting")).toHaveValue("3");
+  await expect(w.getByLabel("Run mode")).toHaveValue("automatic");
+  await expect(w.getByLabel("Trials per setting")).toHaveCount(0);
+  const tolerance = w.getByLabel("Input tolerance in percentage points");
+  await expect(tolerance).toHaveValue("5");
+  await tolerance.fill("26");
+  await expect(start).toBeDisabled();
+  await w.getByLabel("Run mode").selectOption("fixed");
+  await expect(start).toBeEnabled();
+  await w.getByLabel("Trials per setting").fill("");
+  await expect(start).toBeDisabled();
+  await w.getByLabel("Run mode").selectOption("automatic");
+  await expect(tolerance).toHaveValue("5");
+  await expect(start).toBeEnabled();
   await w.getByLabel("€ per extra staffed shift post per week").fill("1500");
   await expect(w.getByLabel("Experiment overview")).toHaveCount(0);
   await start.click();
+  await expect(
+    w.getByRole("group", { name: "Convergence criteria" }),
+  ).toContainText("Matched settings");
+  const pause = w.getByRole("button", { name: "Pause & keep results" });
+  await expect(pause).toBeEnabled({ timeout: 80000 });
+  await pause.click();
   const report = w.getByRole("region", { name: "Experiment overview" });
   await expect(report).toBeVisible({ timeout: 80000 });
   await expect(report).toContainText("Lab example");
   await expect(report).toContainText("€1,500.00");
   await expect(report).toContainText("€3,000.00");
-  await expect(report).toContainText("3 matched trials");
+  await expect(report).toContainText("Paused by request · Not converged");
+  await expect(report).toContainText("matched trials");
   await expect(report.getByRole("row")).toHaveCount(4);
   await expect(report).not.toContainText("Unavailable");
+  await click(page, "Go to resume controls");
+  await expect(
+    w.getByRole("button", { name: "Resume until convergence" }),
+  ).toBeFocused();
   await click(page, "Results");
   await click(page, "Experiments");
   await expect(report).toBeVisible();
@@ -54,6 +77,7 @@ test("switching to the current plan blocks an unlinked Lab and the remedy preser
   await expect(start).toBeDisabled();
   await expect(w).toContainText("No linked task");
   await w.getByLabel("€ per extra staffed shift post per week").fill("1500");
+  await w.getByLabel("Run mode").selectOption("fixed");
   await w.getByLabel("Trials per setting").fill("2");
   await click(page, "Use sample inspections");
   await expect(start).toBeEnabled();
@@ -153,6 +177,8 @@ test("owner can discuss a reviewed simulation without sharing private study data
   await page.getByLabel("Message assistant").fill("Compare vehicles");
   await click(page, "Send message");
   const w = panel(page);
+  await expect(w.getByLabel("Run mode")).toHaveValue("automatic");
+  await w.getByLabel("Run mode").selectOption("fixed");
   await expect(w.getByLabel("Trials per setting")).toHaveValue("5");
   await w.getByLabel("Trials per setting").fill("6");
   await w
@@ -190,6 +216,8 @@ test("Lab evidence explains a queue shift, verifies a delayed order and tests a 
   await page.goto(preview);
   await example(page, /Compare Lab shifts/);
   const w = panel(page);
+  await w.getByLabel("Run mode").selectOption("fixed");
+  await w.getByLabel("Trials per setting").fill("3");
   await expect(w.getByLabel("Convergence method")).toHaveValue("distribution");
   await click(page, "Run Monte Carlo");
   const area = w.getByRole("region", { name: "Experiment analysis" });
@@ -253,6 +281,8 @@ test("extended Lab experiment applies a receiving rule to new demand and keeps e
   await expect(w.getByLabel("Lab measurement staffing").first()).toHaveValue(
     "automatic",
   );
+  await expect(w.getByLabel("Run mode")).toHaveValue("automatic");
+  await w.getByLabel("Run mode").selectOption("fixed");
   await w.getByLabel("Trials per setting").fill("2");
   await expect(
     w.getByRole("button", { name: "Run Monte Carlo" }),

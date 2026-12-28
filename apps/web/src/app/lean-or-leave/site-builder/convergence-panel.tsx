@@ -8,11 +8,18 @@ import {
   type Stability,
 } from "./distribution-convergence";
 import { metrics, parseTarget, type MetricKey } from "./monte-carlo-stats";
-import { trialLimit, type MonteForm, type MonteOutput } from "./monte-carlo";
+import {
+  automaticLimit,
+  initialForm,
+  trialLimit,
+  type MonteForm,
+  type MonteOutput,
+} from "./monte-carlo";
 import {
   meetsPrecision,
   MIN_READINGS,
   tracePoints,
+  validTolerance,
   type Point,
   type Reading,
   type Snapshot,
@@ -59,64 +66,117 @@ export function PrecisionSetup({
   form,
   update,
   settings,
+  weeks,
   workers,
   setWorkers,
 }: Parallel & {
   form: MonteForm;
   update: (patch: Partial<MonteForm>) => void;
   settings: number;
+  weeks: number;
 }) {
   const m = form.monitor;
   const patch = (part: Partial<typeof m>) =>
     update({ monitor: { ...m, ...part } });
   const goal = form.goals.length;
   const { unit, lower } = metrics[m.metric];
+  const target = parseTarget(m.metric, m.target) === undefined ? "" : m.target;
+  const automatic = !!m.automatic;
   const distribution = m.mode === "distribution";
   const keys = trackedOutcomes(form);
   const tolerance = parseTarget("otif", m.precision);
   const valid =
-    settings > 0 &&
-    tolerance !== undefined &&
-    tolerance >= 0.01 &&
-    tolerance <= 25;
+    settings > 0 && tolerance !== undefined && validTolerance(m.precision);
   const minimum = valid
     ? earliestCheck(settings * keys.length, tolerance)
     : undefined;
+  function changeRunMode(automatic: boolean) {
+    // Keep valid edits when switching back. An invalid hidden field must
+    // never prevent the user from starting the other kind of run.
+    const validCount =
+      /^\d+$/.test(form.trials) &&
+      Number(form.trials) >= 2 &&
+      Number(form.trials) <= trialLimit(settings);
+    update({
+      trials: validCount ? form.trials : initialForm(weeks).trials,
+      monitor: {
+        ...m,
+        automatic,
+        early: automatic,
+        inputPrecision: validTolerance(m.inputPrecision)
+          ? m.inputPrecision
+          : "5",
+        ...(automatic && {
+          mode: "distribution",
+          target,
+          precision: distribution ? m.precision : distributionPrecision,
+        }),
+      },
+    });
+  }
   return (
     <section className="cv-setup" aria-label="Precision and parallelism">
       <strong>Live convergence</strong>
-      <p>
-        {distribution
-          ? "Check whether the range and frequency of outcomes settle as more trials finish. Delivery targets are evaluated separately."
-          : goal
-            ? "Monitor the hit rate for every objective" +
-              (goal > 1 ? " and for all targets together" : "") +
-              ", across every setting."
-            : "Choose the event to track. Adding objectives above will track those instead."}
-      </p>
       <div className="cv-fields">
         <label>
-          Check for
+          Run mode
           <select
-            aria-label="Convergence method"
-            value={m.mode ?? "rate"}
-            onChange={(e) => {
-              const mode =
-                e.target.value === "distribution" ? "distribution" : "rate";
-              patch({
-                mode,
-                target:
-                  parseTarget(m.metric, m.target) === undefined ? "" : m.target,
-                precision:
-                  mode === "distribution" ? distributionPrecision : "2",
-                early: false,
-              });
-            }}
+            value={automatic ? "automatic" : "fixed"}
+            onChange={(e) => changeRunMode(e.target.value === "automatic")}
           >
-            <option value="distribution">Stable distributions</option>
-            <option value="rate">Target hit rates</option>
+            <option value="automatic">Until convergence</option>
+            <option value="fixed">Fixed trial count</option>
           </select>
         </label>
+        {!automatic && (
+          <label>
+            Trials per setting
+            <input
+              type="number"
+              min={2}
+              max={trialLimit(settings)}
+              value={form.trials}
+              onChange={(e) => update({ trials: e.target.value })}
+            />
+          </label>
+        )}
+        <WorkerChoice {...{ workers, setWorkers }} />
+      </div>
+      <p>
+        {automatic
+          ? "Each trial tests every decision combination with matched draws. We stop when each active input is well sampled and every tracked outcome has settled."
+          : distribution
+            ? "Check whether the range and frequency of outcomes settle as more trials finish. Delivery targets are evaluated separately."
+            : goal
+              ? "Monitor the hit rate for every objective" +
+                (goal > 1 ? " and for all targets together" : "") +
+                ", across every setting."
+              : "Choose the event to track. Adding objectives above will track those instead."}
+      </p>
+      <div className="cv-fields">
+        {!automatic && (
+          <label>
+            Check for
+            <select
+              aria-label="Convergence method"
+              value={m.mode ?? "rate"}
+              onChange={(e) => {
+                const mode =
+                  e.target.value === "distribution" ? "distribution" : "rate";
+                patch({
+                  mode,
+                  target,
+                  precision:
+                    mode === "distribution" ? distributionPrecision : "2",
+                  early: false,
+                });
+              }}
+            >
+              <option value="distribution">Stable distributions</option>
+              <option value="rate">Target hit rates</option>
+            </select>
+          </label>
+        )}
         {(distribution || !goal) && (
           <label>
             Track during run
@@ -134,6 +194,18 @@ export function PrecisionSetup({
             </select>
           </label>
         )}
+        {automatic && (
+          <label>
+            Input tolerance · ± pp
+            <input
+              aria-label="Input tolerance in percentage points"
+              inputMode="decimal"
+              maxLength={12}
+              value={m.inputPrecision ?? "5"}
+              onChange={(e) => patch({ inputPrecision: e.target.value })}
+            />
+          </label>
+        )}
         {!distribution && !goal && (
           <label>
             {lower ? "At most" : "At least"} · {unit}
@@ -147,16 +219,24 @@ export function PrecisionSetup({
           </label>
         )}
         <label>
-          {distribution ? "Share accuracy" : "Precision"} · ± pp
+          {automatic
+            ? "Outcome precision"
+            : distribution
+              ? "Share accuracy"
+              : "Precision"}{" "}
+          · ± pp
           <input
-            aria-label="Precision in percentage points"
+            aria-label={
+              automatic
+                ? "Outcome precision in percentage points"
+                : "Precision in percentage points"
+            }
             inputMode="decimal"
             maxLength={12}
             value={m.precision}
             onChange={(e) => patch({ precision: e.target.value })}
           />
         </label>
-        <WorkerChoice {...{ workers, setWorkers }} />
       </div>
       {distribution && (
         <p>
@@ -170,33 +250,61 @@ export function PrecisionSetup({
               : " This accuracy needs more trials than this browser allows.")}
         </p>
       )}
-      <label className="mc-check">
-        <input
-          type="checkbox"
-          checked={m.early}
-          onChange={(e) => patch({ early: e.target.checked })}
-        />{" "}
-        {distribution
-          ? "Stop early when every distribution is stable"
-          : "Stop early when every hit rate reaches this precision"}
-      </label>
-      <p>
-        {distribution ? (
-          "At any cutoff, the estimated share below it must be accurate to within the chosen percentage points with 95% confidence. This checks the whole distribution. Two successive checks must also show little change."
-        ) : (
-          <>
-            Each 95% band must stay within the chosen percentage points of its
-            estimate at a checkpoint. At least {MIN_READINGS} complete trials
-            per setting. The trial count is the upper limit. Precision can be
-            reached even if a target is missed.
-          </>
-        )}
-      </p>
-      <small>
-        Up to {f(trialLimit(settings))} trials per setting here. Computation
-        stays in this tab. Auto uses one worker for short runs and reserves a
-        core when possible.
-      </small>
+      {!automatic && (
+        <label className="mc-check">
+          <input
+            type="checkbox"
+            checked={m.early}
+            onChange={(e) => patch({ early: e.target.checked })}
+          />{" "}
+          {distribution
+            ? "Stop early when every distribution is stable"
+            : "Stop early when every hit rate reaches this precision"}
+        </label>
+      )}
+      {automatic ? (
+        <details className="cv-guide-text">
+          <summary>How the stopping rules work</summary>
+          <p>
+            Each varying input needs at least 30 draws per setting. We split it
+            into up to ten ranges, each equally likely for continuous inputs.
+            For many discrete values we group rare tails. Every range must
+            occur. With a tolerance of 5 percentage points (pp), a 10% range
+            must appear in 5% to 15% of draws. Rare combinations of inputs can
+            still be missed.
+          </p>
+          <p>
+            For each outcome and every cutoff, we check the share of trials at
+            or below it. Two successive changes and the 95% margin of error must
+            fit within the chosen precision. Smaller margins usually take more
+            trials. Business targets do not affect this check.
+          </p>
+        </details>
+      ) : (
+        <p>
+          {distribution ? (
+            "At any cutoff, the estimated share below it must be accurate to within the chosen percentage points with 95% confidence. This checks the whole distribution. Two successive checks must also show little change."
+          ) : (
+            <>
+              Each 95% band must stay within the chosen percentage points of its
+              estimate at a checkpoint. At least {MIN_READINGS} complete trials
+              per setting. The trial count is the upper limit. Precision can be
+              reached even if a target is missed.
+            </>
+          )}
+        </p>
+      )}
+      {settings > 0 && (
+        <small>
+          {automatic
+            ? "Keep this tab open. You can pause and resume here. The browser safety limit is " +
+              f(automaticLimit(settings)) +
+              " trials per setting. Reaching it alone does not establish convergence."
+            : "Up to " +
+              f(trialLimit(settings)) +
+              " trials per setting here. Computation stays in this tab. Auto uses one worker for short runs and reserves a core when possible."}
+        </small>
+      )}
     </section>
   );
 }
@@ -620,6 +728,122 @@ const sides = {
 };
 type Side = keyof typeof sides;
 
+function SamplingChecks({
+  snapshot: s,
+  settings,
+}: {
+  snapshot: Snapshot;
+  settings: number;
+}) {
+  const c = s.coverage;
+  const worst = c?.worst;
+  return (
+    <div className="cv-checks" role="group" aria-label="Convergence criteria">
+      <div>
+        <small>Matched settings</small>
+        <b>
+          {s.size ? settings : 0} / {settings}
+        </b>
+        <small>{f(s.size)} complete trials per setting</small>
+      </div>
+      <div>
+        <small>Input distributions covered</small>
+        <b>
+          {!c || !s.size
+            ? "Checking…"
+            : c.total
+              ? f(c.ready) + " / " + f(c.total)
+              : c.complete
+                ? "None active"
+                : "Unavailable"}
+        </b>
+        <small>
+          {c?.truncated
+            ? "Coverage records incomplete"
+            : c?.missing
+              ? f(c.missing) + " with no draws yet"
+              : c &&
+                c.total > 0 &&
+                "30+ draws and every range within ±" + f(c.tolerance) + " pp"}
+        </small>
+      </div>
+      <div>
+        <small>Stable outcome checks</small>
+        <b>
+          {s.ready} / {s.comparisons}
+        </b>
+        <small>Two changes and 95% margin within ±{f(s.tolerance)} pp</small>
+      </div>
+      {c && worst && (
+        <small>
+          {c.complete ? "Largest input deviation" : "Check input"} ·{" "}
+          {worst.label} · {worst.side} · {f(worst.count)} draws ·{" "}
+          {worst.occupied} of {worst.bins} ranges sampled
+          {worst.count > 0
+            ? " · " + f(worst.error) + " pp deviation"
+            : " · Check that this input applies to orders in the chosen period. If it is outside the study, set it to Fixed before restarting."}
+        </small>
+      )}
+    </div>
+  );
+}
+
+function distributionStatus(
+  s: Snapshot,
+  automatic: boolean,
+  live: boolean,
+  limit: number,
+) {
+  const outcomesReady = s.ready === s.comparisons;
+  const enough = automatic ? !!s.autoReady : outcomesReady;
+  if (s.missing || s.coverage?.truncated)
+    return {
+      enough: false,
+      title: "Missing readings",
+      tip: s.missing
+        ? "A tracked outcome is missing. Check which outcomes the model recorded."
+        : "Input coverage records are incomplete. Review the selected inputs and settings.",
+    };
+  if (enough)
+    return {
+      enough,
+      title: automatic ? "Converged" : "Stable at last check",
+      tip: automatic
+        ? "All settings met the sampling and stability criteria. This does not guarantee a business target will be met."
+        : "All monitored distributions met both checks. A stable distribution may still miss a business target.",
+    };
+  const title = live
+    ? "Collecting samples"
+    : automatic
+      ? "Not converged"
+      : "More samples needed";
+  const projection = s.projected;
+  if (!projection || projection > limit)
+    return {
+      enough,
+      title,
+      tip: "No further stability check fits within the trial limit. Review your settings.",
+    };
+  if (outcomesReady)
+    return {
+      enough,
+      title,
+      tip: s.coverage?.complete
+        ? "Input coverage and outcome stability must both pass at the same checkpoint."
+        : "The monitored outcomes have settled. Input coverage still needs to pass.",
+    };
+  return {
+    enough,
+    title,
+    tip:
+      "At least " +
+      f(projection - s.size) +
+      " more trials per setting needed. The earliest possible stopping point is " +
+      f(projection) +
+      ".",
+  };
+}
+
 function DistributionAnalysis({
   snapshot: s,
   output,
@@ -648,27 +872,11 @@ function DistributionAnalysis({
         high: value.p90,
       });
   }
-  const enough = s.ready === s.comparisons;
-  const projection = s.projected;
-  const limit = trialLimit(output.gaps.length);
-  const title = s.missing
-    ? "Missing readings"
-    : enough
-      ? "Stable at last check"
-      : live
-        ? "Collecting samples"
-        : "More samples needed";
-  const tip = s.missing
-    ? "Missing values prevent automatic stopping. Check which outcomes the model recorded."
-    : enough
-      ? "All monitored distributions met both checks. A stable distribution may still miss a business target."
-      : !projection || projection > limit
-        ? "The next possible stability check exceeds the trial limit. Review your accuracy setting."
-        : "At least " +
-          f(projection - s.size) +
-          " more trials per setting needed. The earliest possible stopping point is " +
-          f(projection) +
-          ".";
+  const automatic = !!form.monitor.automatic;
+  const limit = automatic
+    ? automaticLimit(output.gaps.length)
+    : trialLimit(output.gaps.length);
+  const { enough, title, tip } = distributionStatus(s, automatic, live, limit);
   const accuracy = latest.radius;
   const active = latest.n;
   return (
@@ -686,11 +894,19 @@ function DistributionAnalysis({
           {title}
         </span>
       </header>
+      {automatic && (
+        <SamplingChecks snapshot={s} settings={output.gaps.length} />
+      )}
       <div className="cv-note">
-        <b>
-          {s.ready} / {s.comparisons} outcome checks stable
-        </b>{" "}
-        · {tip}
+        {!automatic && (
+          <>
+            <b>
+              {s.ready} / {s.comparisons} outcome checks stable
+            </b>{" "}
+            ·{" "}
+          </>
+        )}
+        {tip}
         <small>
           {accuracy === undefined
             ? "First check at 50 trials. Values below are preliminary."
@@ -699,7 +915,15 @@ function DistributionAnalysis({
             " " +
               f(s.size - active) +
               " newer trials are in the results but await the next check."}
-          {accuracy !== undefined && next && " Next check at " + f(next) + "."}
+          {accuracy !== undefined &&
+            next &&
+            next <= limit &&
+            (!automatic ||
+              (!enough &&
+                !s.missing &&
+                !s.coverage?.truncated &&
+                s.size < limit)) &&
+            " Next check at " + f(next) + "."}
         </small>
       </div>
       <div className="cv-fields">
@@ -849,6 +1073,14 @@ function DistributionAnalysis({
       )}
       <details className="cv-guide-text">
         <summary>How to read this analysis</summary>
+        {automatic && (
+          <p>
+            Every setting uses the same seeds. Input coverage compares sampled
+            frequencies with each input’s own probabilities. This check covers
+            individual inputs and cannot rule out unseen combinations or rare
+            events.
+          </p>
+        )}
         <p>
           For each possible cutoff we estimate the share of trials at or below
           it. A shift of 2 percentage points could mean 30% became 32%. We

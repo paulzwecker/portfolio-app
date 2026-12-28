@@ -1,5 +1,6 @@
 import { experimentRows, resolveDraws, type Row } from "./experiment-design";
 import {
+  automaticForm,
   initialForm,
   parseForm,
   type MonteForm,
@@ -33,7 +34,7 @@ export const detailed = (rows: Row[], form: MonteForm) =>
         (r.reference?.value && !r.reference.inactive)),
   );
 export function createExperiment(input: HorizonInput, weeks: number) {
-  const form = initialForm(weeks);
+  const form = automaticForm(weeks);
   if (detailed(experimentRows(input), form))
     form.inputs = { ...form.inputs, ...fixedRanges };
   return form;
@@ -68,11 +69,11 @@ export function saveExperiment({ period, form, input }: MonteRequest) {
 function object(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === "object" && !Array.isArray(x);
 }
-function exact(x: unknown, keys: string[]) {
+function exact(x: unknown, keys: string[], optional: string[] = []) {
   return (
     object(x) &&
-    Object.keys(x).length === keys.length &&
-    keys.every((k) => Object.hasOwn(x, k))
+    keys.every((k) => Object.hasOwn(x, k)) &&
+    Object.keys(x).every((k) => keys.includes(k) || optional.includes(k))
   );
 }
 
@@ -148,8 +149,11 @@ export function openExperiment(data: string): MonteRequest {
   if (
     !object(f) ||
     !exact(f, Object.keys(initialForm(1))) ||
-    (!exact(f.monitor, Object.keys(initialForm(1).monitor)) &&
-      !exact(f.monitor, [...Object.keys(initialForm(1).monitor), "mode"])) ||
+    !exact(f.monitor, Object.keys(initialForm(1).monitor), [
+      "mode",
+      "automatic",
+      "inputPrecision",
+    ]) ||
     !exact(f.inputs, Object.keys(initialForm(1).inputs)) ||
     !Array.isArray(f.extra) ||
     !f.extra.every((a) => exact(a, ["lever", "unit", "values"])) ||

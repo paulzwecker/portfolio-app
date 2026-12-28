@@ -1,3 +1,6 @@
+import { coveragePlan, type Coverage } from "./input-coverage";
+import type { HorizonInput } from "./horizon";
+import { trialSeed } from "./monte-carlo-inputs";
 import type { Snapshot } from "./convergence";
 import type { MonteForm } from "./monte-carlo";
 import type { TrialPair } from "./monte-carlo-engine";
@@ -11,6 +14,10 @@ const checkpoints = [
 ];
 
 export const distributionPrecision = "8";
+
+// Do not simulate any more rows after the last reachable decision point.
+export const lastCheckpoint = (limit: number) =>
+  checkpoints.findLast((n) => n <= limit) ?? 0;
 
 export function trackedOutcomes(form: MonteForm) {
   const keys = new Set([
@@ -121,7 +128,19 @@ export type Stability = {
 
 // Keep references to the output's pairs. Sort a single numeric column per
 // side only at geometric checkpoints, and retain just its compact summary.
-export function distributionTracker(form: MonteForm, settings: number) {
+export function distributionTracker(
+  form: MonteForm,
+  settings: number,
+  input?: HorizonInput,
+  prior?: Coverage,
+) {
+  const auto = form.monitor.automatic;
+  const plan = auto && input ? coveragePlan(input, form) : undefined;
+  if (auto && plan?.settings !== settings)
+    throw Error(
+      "Check the input plans and all decision settings before starting.",
+    );
+  const coverage = plan?.aggregate(prior);
   const keys = trackedOutcomes(form);
   const tolerance = parseTarget("otif", form.monitor.precision)!;
   const comparisons = keys.length * settings;
@@ -147,7 +166,21 @@ export function distributionTracker(form: MonteForm, settings: number) {
     return { n: size, radius, rows };
   }
   function ingest(batch: TrialPair[][], allowStop: boolean) {
+    if (
+      auto &&
+      (batch.length !== settings ||
+        batch.some((row) => row.length !== batch[0].length))
+    )
+      throw Error("A decision setting is missing trials.");
     for (let i = 0; i < batch[0].length; i++) {
+      if (coverage) {
+        const seed = trialSeed(Number(form.seed), size);
+        if (batch.some((row) => row[i].seed !== seed))
+          throw Error("A trial seed is missing or out of order.");
+        // The old rows restore outcome history. Their input counters are
+        // already in the compact snapshot supplied when resuming.
+        if (!prior || allowStop) coverage.ingest(batch[0][i]);
+      }
       for (let j = 0; j < settings; j++) {
         const pair = batch[j][i];
         pairs[j].push(pair);
@@ -163,9 +196,13 @@ export function distributionTracker(form: MonteForm, settings: number) {
       if (size !== checkpoints[checks.length]) continue;
       const point = checkpoint(true);
       checks.push(point);
+      const covered = coverage?.snapshot();
+      if (allowStop && auto && (missing || covered?.truncated))
+        return { take: i + 1, stop: true };
       if (
         allowStop &&
         form.monitor.early &&
+        (!covered || covered.complete) &&
         !missing &&
         point.rows.every((row) => row.every((r) => r.ready))
       )
@@ -194,7 +231,15 @@ export function distributionTracker(form: MonteForm, settings: number) {
         }
       }),
     );
+    const inputs = coverage?.snapshot();
+    const autoReady =
+      !!inputs &&
+      inputs.complete &&
+      !missing &&
+      latest.n === size &&
+      ready === comparisons;
     return {
+      ...(inputs && { coverage: inputs, autoReady }),
       size,
       comparisons,
       tolerance,
@@ -203,7 +248,7 @@ export function distributionTracker(form: MonteForm, settings: number) {
       ready: missing ? 0 : ready,
       projected: missing
         ? undefined
-        : ready === comparisons
+        : autoReady || (!auto && ready === comparisons)
           ? size
           : earliestCheck(comparisons, tolerance, from),
       distribution: {

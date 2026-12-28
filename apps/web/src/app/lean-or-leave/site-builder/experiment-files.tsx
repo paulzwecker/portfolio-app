@@ -104,8 +104,9 @@ export function ExperimentFiles({
         </button>
       </div>
       <small>
-        Private JSON · Includes both plans, model text, source notes and
-        settings. Crew names are replaced by codes.
+        Private JSON · Includes both plans, model text, source notes and all
+        settings including stopping criteria. Crew names are replaced by codes.
+        Results stay in this tab.
       </small>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}

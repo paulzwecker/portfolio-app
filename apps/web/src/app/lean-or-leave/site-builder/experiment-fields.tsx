@@ -18,7 +18,7 @@ import {
   type Row,
 } from "./experiment-design";
 import { fixedRanges, hasRanges } from "./experiment-file";
-import { MAX_TRIALS, type MonteForm } from "./monte-carlo";
+import type { MonteForm } from "./monte-carlo";
 
 type Edit = { form: MonteForm; update: (patch: Partial<MonteForm>) => void };
 const keys = Object.keys({ ...gapLabels, ...capacity }) as Exclude<
@@ -156,7 +156,7 @@ export function Decisions({ form, update }: Edit) {
                 </>
               )
             )}
-            {i > 0 ? (
+            {i > 0 && (
               <button
                 className="mc-light"
                 aria-label={"Remove decision " + (i + 1)}
@@ -166,17 +166,6 @@ export function Decisions({ form, update }: Edit) {
               >
                 <Trash2 size={16} />
               </button>
-            ) : (
-              <label>
-                Trials per setting
-                <input
-                  type="number"
-                  min={2}
-                  max={MAX_TRIALS}
-                  value={form.trials}
-                  onChange={(e) => update({ trials: e.target.value })}
-                />
-              </label>
             )}
           </div>
         );

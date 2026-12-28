@@ -37,6 +37,22 @@ const create = (id: string, data: Record<string, string>): ObjectChange => ({
   assumption: false,
 });
 describe("Isolated interactive preview", () => {
+  it("explains automatic stopping and keeps fixed counts explicitly optional", () => {
+    const turn = { history: [], targets: [], context: "Simulate" };
+    const initial = previewReply({
+      ...turn,
+      message: "Compare Lab shifts with sample inspections over 8 weeks",
+    });
+    expect(initial.reply).toContain("until convergence");
+    expect(initial.simulation?.weeks).toBe(8);
+    const revised = previewReply({
+      ...turn,
+      simulation: initial.simulation,
+      message: "20 trials",
+    });
+    expect(revised.reply).toContain("only in fixed mode");
+    expect(revised.simulation).toMatchObject({ weeks: 8, trials: 20 });
+  });
   it.each(examples)(
     "proposes $title with the production validators",
     ({ message }) => {

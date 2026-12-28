@@ -1,3 +1,4 @@
+import { coveragePlan } from "./input-coverage";
 import { prepareTrialSet, type TrialPair } from "./monte-carlo-engine";
 import { trialSeed } from "./monte-carlo-inputs";
 import { parseForm, type MonteRequest } from "./monte-carlo";
@@ -9,7 +10,10 @@ const send = (message: PoolReply) => self.postMessage(message);
 function prepare({ input, period, form }: MonteRequest) {
   const { first, gaps } = parseForm(form);
   const simulate = prepareTrialSet(input, period, gaps, form.choices);
-  return { first, gaps, inputs: form.inputs, simulate };
+  const coverage = form.monitor.automatic
+    ? coveragePlan(input, form)
+    : undefined;
+  return { first, gaps, inputs: form.inputs, simulate, coverage };
 }
 let plan: ReturnType<typeof prepare> | undefined;
 self.onmessage = ({ data }: MessageEvent<PoolTask>) => {
@@ -26,14 +30,21 @@ self.onmessage = ({ data }: MessageEvent<PoolTask>) => {
     for (let i = 0; i < count; i++) {
       const seed = trialSeed(first, start + i);
       trial = "Trial " + (start + i + 1) + " · Seed " + seed + " · ";
-      const pairs = simulate(inputs, seed, (done) => {
-        const completedPairs = i * gaps.length + done;
-        const now = performance.now();
-        if (completedPairs < count * gaps.length && now - lastUpdate >= 120) {
-          send({ completedPairs });
-          lastUpdate = now;
-        }
-      });
+      const sample = plan.coverage?.collect();
+      const pairs = simulate(
+        inputs,
+        seed,
+        (done) => {
+          const completedPairs = i * gaps.length + done;
+          const now = performance.now();
+          if (completedPairs < count * gaps.length && now - lastUpdate >= 120) {
+            send({ completedPairs });
+            lastUpdate = now;
+          }
+        },
+        sample?.record,
+      );
+      sample?.finish(pairs);
       pairs.forEach((pair, j) => rows[j].push(pair));
     }
     send({ rows, elapsed: performance.now() - started });

@@ -1,4 +1,3 @@
-import { distributionPrecision } from "./distribution-convergence";
 import type { SimulationRequest } from "./assistant-types";
 import { fixedRanges } from "./experiment-file";
 import {
@@ -8,7 +7,12 @@ import {
   type Setting,
 } from "./experiment-design";
 import { departmentStaff } from "./department-staff";
-import { initialForm, parseForm, type MonteForm } from "./monte-carlo";
+import {
+  automaticForm,
+  initialForm,
+  parseForm,
+  type MonteForm,
+} from "./monte-carlo";
 import { metrics } from "./monte-carlo-stats";
 import type { WeekStudy } from "./week-study";
 
@@ -18,15 +22,8 @@ export function simulationForm(
   request?: SimulationRequest,
   prior?: MonteForm,
 ): MonteForm {
-  const form = prior ?? initialForm(request?.weeks ?? 1);
-  if (!prior) {
-    form.inputs = { ...form.inputs, ...fixedRanges };
-    form.monitor = {
-      ...form.monitor,
-      mode: "distribution",
-      precision: distributionPrecision,
-    };
-  }
+  const form = prior ?? automaticForm(request?.weeks ?? 1);
+  if (!prior) form.inputs = { ...form.inputs, ...fixedRanges };
   if (!request) return form;
   const { lever, metric } = request;
   return {
@@ -76,12 +73,20 @@ export function discussionDraft(
     throw Error(
       "Discuss supports one decision at a time. Keep additional decisions in the manual builder.",
     );
+  // The wire contract requires a fixed count. A larger grid may have
+  // invalidated this inactive value while convergence controlled the run.
+  const fixed = Number(form.trials);
   return {
-    ...base,
+    scope: base.scope,
+    targetId: base.targetId,
+    weeks: base.weeks,
+    includeCost: base.includeCost,
     mode: "experiment",
     question: form.name.trim(),
-    rationale: "Compare the confirmed plant with the selected settings.",
-    trials: count,
+    rationale: form.monitor.automatic
+      ? "Run until convergence. The trials field applies only if the user switches to a fixed count."
+      : "Compare the confirmed plant with the selected settings.",
+    trials: fixed <= count ? fixed : Number(initialForm(base.weeks).trials),
     lever: form.lever,
     values,
     metric: metric as SimulationRequest["metric"],

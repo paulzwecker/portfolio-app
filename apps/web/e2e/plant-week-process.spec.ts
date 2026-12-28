@@ -294,6 +294,7 @@ test("edit named lab probabilities at the source, then stress just the alternati
   await click("Apply override");
   await expect(panel).toContainText("Failed 100%");
   await expect(panel).toContainText("Inspection register");
+  await panel.getByLabel("Run mode").selectOption("fixed");
   await panel.getByLabel("Trials per setting").fill("2");
   await click("Run Monte Carlo");
   await expect(panel).toContainText("2 matched pairs", { timeout: 45000 });

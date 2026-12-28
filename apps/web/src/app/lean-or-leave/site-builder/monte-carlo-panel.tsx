@@ -49,7 +49,12 @@ import {
   hasRanges,
 } from "./experiment-file";
 import { ExperimentFiles } from "./experiment-files";
-import { launchSeries, type RunResult, type LiveRun } from "./monte-carlo-run";
+import {
+  canResume,
+  launchSeries,
+  type RunResult,
+  type LiveRun,
+} from "./monte-carlo-run";
 import { PrecisionSetup, Convergence, WorkerChoice } from "./convergence-panel";
 import { Tradeoffs } from "./monte-carlo-tradeoffs";
 import { TrialAnalysis } from "./sensitivity-panel";
@@ -310,14 +315,17 @@ function Setup({
       <PrecisionSetup
         {...{ workers, setWorkers, form, update }}
         settings={combinations}
+        weeks={period.weeks}
       />
-      {combinations * Number(form.trials) >= 10000 && !issue && (
-        <p>
-          Large experiments can take hours. Keep this view open. Start with a
-          short series to measure speed, then add trials without repeating
-          completed seeds.
-        </p>
-      )}
+      {!form.monitor.automatic &&
+        combinations * Number(form.trials) >= 10000 &&
+        !issue && (
+          <p>
+            Large experiments can take hours. Keep this view open. Start with a
+            short series to measure speed, then add trials without repeating
+            completed seeds.
+          </p>
+        )}
       {issue ? (
         <p role="alert">{issue}</p>
       ) : !varying && !blocked ? (
@@ -354,8 +362,11 @@ function Setup({
           {period.weeks > 12 ? "Long horizons can take several minutes. " : ""}
           {combinations > 0 && (
             <>
-              {combinations} {combinations === 1 ? "setting" : "settings"} ×{" "}
-              {form.trials} trials ·{" "}
+              {combinations} {combinations === 1 ? "setting" : "settings"}
+              {form.monitor.automatic
+                ? " · Until convergence"
+                : " × " + form.trials + " trials"}{" "}
+              ·{" "}
             </>
           )}
           Matched draws. The saved plan stays unchanged.
@@ -521,6 +532,28 @@ function Extend({
   const [value, setValue] = useState(String(Math.min(room, Math.max(30, n))));
   const valid =
     /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= room;
+  if (series.request.form.monitor.automatic) {
+    if (!canResume(series)) return null;
+    return (
+      <section className="cv-extend" aria-label="Continue this experiment">
+        <strong>Paused before convergence</strong>
+        <div className="cv-fields">
+          <WorkerChoice {...{ workers, setWorkers }} />
+          <button
+            className="mc-primary"
+            data-resume-run
+            onClick={() => extend(0)}
+          >
+            Resume until convergence <ArrowRight size={15} />
+          </button>
+        </div>
+        <small>
+          Keep {n.toLocaleString("en-US")} matched trials per setting. Continue
+          with the next seeds and the same criteria.
+        </small>
+      </section>
+    );
+  }
   if (!room)
     return (
       <p>
@@ -580,6 +613,28 @@ function Extend({
   );
 }
 
+export function finishLabel(series: Series) {
+  const { monitor } = series.request.form;
+  switch (series.reason) {
+    case "precision":
+      if (monitor.automatic) return "Convergence reached";
+      return monitor.mode === "distribution"
+        ? "Distribution stability reached"
+        : "Precision checkpoint reached";
+    case "safety":
+      return "Browser safety limit reached · Not converged. Review the input coverage and accuracy settings.";
+    case "missing":
+      return "Stopped with missing readings · Not converged. Check the model and tracked outcomes.";
+    case "manual":
+      if (!monitor.automatic) return "Finished early by request";
+      return canResume(series)
+        ? "Paused by request · Not converged"
+        : "Stopped · Not converged. Missing readings prevent resuming this run.";
+    case "limit":
+      return "Run complete";
+  }
+}
+
 function Report({
   workers,
   setWorkers,
@@ -614,7 +669,8 @@ function Report({
     <>
       <div className="mc-buttons">
         <b>
-          {form.name} · {form.trials} trials per setting · Seed {form.seed}
+          {form.name} · {series.snapshot.size} trials per setting · Seed{" "}
+          {form.seed}
         </b>
         <button className="mc-light" onClick={() => reveal(analysis)}>
           View sensitivity
@@ -647,16 +703,11 @@ function Report({
         · Built-in process draws {inputs.processDraws ? "on" : "off"}
       </p>
       <p className="cv-finish">
-        {series.reason === "precision"
-          ? form.monitor.mode === "distribution"
-            ? "Distribution stability reached"
-            : "Precision checkpoint reached"
-          : series.reason === "manual"
-            ? "Finished early by request"
-            : "Run complete"}{" "}
-        · {series.added} trials per setting in {duration(series.elapsed)} ·{" "}
-        {series.workers} {series.workers === 1 ? "worker" : "workers"}
-        {series.planned !== series.snapshot.size &&
+        {finishLabel(series)} · {series.added} trials per setting in{" "}
+        {duration(series.elapsed)} · {series.workers}{" "}
+        {series.workers === 1 ? "worker" : "workers"}
+        {!form.monitor.automatic &&
+          series.planned !== series.snapshot.size &&
           " · Original limit " + series.planned}
       </p>
       <DiagnosticPanel
@@ -798,14 +849,15 @@ export function MonteCarlo({
     progress(undefined);
   }, [onRunning]);
   useLayoutEffect(() => stop, [input, period, stop]);
-  function start(additional = 0) {
+  function start(additional?: number) {
     if (blocked) {
       warn(blocked);
       return;
     }
     stop();
     warn("");
-    const prior = additional ? previous : undefined;
+    // A paused automatic run resumes with no additional fixed trial budget.
+    const prior = additional === undefined ? undefined : previous;
     select(prior?.selected ?? 0);
     function fail(message: string) {
       stop();
@@ -813,37 +865,43 @@ export function MonteCarlo({
     }
     try {
       onRunning?.(true);
-      worker.current = launchSeries(prior ?? request, additional, workers, {
-        fail,
-        update: progress,
-        finish: (result) => {
-          stop();
-          keep({
-            series: {
-              ...result,
-              selected: selectedRef.current,
-              metric:
-                prior?.metric ?? form.goals[0]?.metric ?? form.monitor.metric,
-              target:
-                prior?.target ??
-                form.goals[0]?.target ??
-                (form.monitor.mode === "distribution"
-                  ? startingTarget(
-                      result.output.rows[selectedRef.current],
-                      form.monitor.metric,
-                    )
-                  : form.monitor.target),
-            },
-            pending: prior ? view.pending : undefined,
-          });
+      worker.current = launchSeries(
+        prior ?? request,
+        additional ?? 0,
+        workers,
+        {
+          fail,
+          update: progress,
+          finish: (result) => {
+            stop();
+            keep({
+              series: {
+                ...result,
+                selected: selectedRef.current,
+                metric:
+                  prior?.metric ?? form.goals[0]?.metric ?? form.monitor.metric,
+                target:
+                  prior?.target ??
+                  form.goals[0]?.target ??
+                  (form.monitor.mode === "distribution"
+                    ? startingTarget(
+                        result.output.rows[selectedRef.current],
+                        form.monitor.metric,
+                      )
+                    : form.monitor.target),
+              },
+              pending: prior ? view.pending : undefined,
+            });
+          },
         },
-      });
+      );
     } catch (e) {
       onRunning?.(false);
       fail(e instanceof Error ? e.message : "Check the experiment settings.");
     }
   }
   const settings = running?.output.gaps.length ?? 1;
+  const automatic = running?.request.form.monitor.automatic;
   return (
     <section className="mc-panel" aria-label="Monte Carlo">
       {!running && <ExperimentFiles request={request} load={load} />}
@@ -852,30 +910,35 @@ export function MonteCarlo({
         <>
           <div className="mc-running">
             <div role="status">
-              {form.name} · Trial {running.trial} of {running.planned} · Seed{" "}
-              {running.seed}
+              {form.name} · Trial {running.trial}
+              {automatic ? " · Until convergence" : " of " + running.planned} ·
+              Seed {running.seed}
               {settings > 1 &&
                 " · Setting " + running.setting + " of " + settings}
-              {" · " +
-                Math.floor(
-                  (100 * running.completedPairs) / (running.planned * settings),
-                ) +
-                "%"}
-              {running.remaining !== undefined
+              {!automatic &&
+                " · " +
+                  Math.floor(
+                    (100 * running.completedPairs) /
+                      (running.planned * settings),
+                  ) +
+                  "%"}
+              {!automatic && running.remaining !== undefined
                 ? " · About " + duration(running.remaining) + " left"
                 : ""}
             </div>
-            <progress
-              aria-label="Completed trials"
-              value={running.completedPairs / settings}
-              max={running.planned}
-            />
+            {!automatic && (
+              <progress
+                aria-label="Completed trials"
+                value={running.completedPairs / settings}
+                max={running.planned}
+              />
+            )}
             <button
               className="mc-primary"
               disabled={running.snapshot.size < 2 || !running.added}
               onClick={() => worker.current?.keep()}
             >
-              Finish &amp; keep results
+              {automatic ? "Pause & keep results" : "Finish & keep results"}
             </button>
             <button
               className="mc-light"
@@ -897,8 +960,13 @@ export function MonteCarlo({
                     maximumFractionDigits: 2,
                   }) + " trials/s per setting"
                 : "Preparing plans"}{" "}
-              · Only complete trials in seed order enter the analysis. Keep this
-              view open. Leaving it or pressing Stop discards the current run.
+              · Only complete trials in seed order enter the analysis.{" "}
+              {automatic &&
+                "Browser safety limit " +
+                  running.planned.toLocaleString("en-US") +
+                  " trials per setting. "}
+              Keep this view open. Leaving it or pressing Stop discards the
+              current run.
             </small>
           </div>
           <Convergence

@@ -75,7 +75,7 @@
 .mc-fields label {
   flex: 1 1 194px;
 }
-.mc-main label:last-child {
+.mc-main label:last-child:not(:first-child) {
   flex: 0 1 148px;
 }
 .mc-setup :is(input:not([type="checkbox"]), select) {

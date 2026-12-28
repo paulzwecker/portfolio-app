@@ -23,6 +23,8 @@ test("keep live results from two workers and extend the same seeds in serial", a
 }) => {
   test.setTimeout(150000);
   const panel = await open(page);
+  await panel.getByLabel("Run mode").selectOption("fixed");
+  await panel.getByLabel("Convergence method").selectOption("rate");
   await panel.getByLabel("What to test").selectOption("crewBonus");
   await panel.getByLabel("Values to test").fill("1");
   await panel.getByLabel("Trials per setting").fill("50000");
@@ -94,6 +96,8 @@ test("auto-stop at the first qualifying checkpoint for an always met target", as
 }) => {
   test.setTimeout(150000);
   const panel = await open(page);
+  await panel.getByLabel("Run mode").selectOption("fixed");
+  await panel.getByLabel("Convergence method").selectOption("rate");
   await panel.getByLabel("Trials per setting").fill("1000");
   await panel.getByLabel("Convergence threshold").fill("0");
   await panel.getByLabel("Precision in percentage points").fill("25");
@@ -115,6 +119,7 @@ test("inspect distribution stability for a short run without a target", async ({
   page,
 }) => {
   const panel = await open(page);
+  await panel.getByLabel("Run mode").selectOption("fixed");
   await panel.getByLabel("Convergence method").selectOption("distribution");
   await expect(panel.getByLabel("Convergence threshold")).toHaveCount(0);
   await expect(panel.getByLabel("Precision in percentage points")).toHaveValue(
@@ -138,4 +143,64 @@ test("inspect distribution stability for a short run without a target", async ({
   await expect(panel.getByLabel("Convergence method")).toHaveValue(
     "distribution",
   );
+});
+
+test("sample until convergence, pause and resume without a trial target", async ({
+  page,
+}) => {
+  test.setTimeout(300000);
+  const panel = await open(page);
+  // Use the three run-wide distributions, without waiting for rare process
+  // branches. The assistant preview separately covers the live Lab inputs.
+  await panel.getByText("Uncertainty & seed").click();
+  await panel
+    .getByLabel("Resample built-in process ranges and outcomes")
+    .uncheck();
+  await expect(panel.getByLabel("Run mode")).toHaveValue("automatic");
+  await expect(panel.getByLabel("Trials per setting")).toHaveCount(0);
+  await expect(panel.getByLabel("Convergence threshold")).toHaveCount(0);
+  const tolerance = panel.getByLabel("Precision in percentage points");
+  await expect(tolerance).toHaveValue("8");
+  await tolerance.fill("0.01");
+  await expect(button(page, "Run Monte Carlo")).toBeDisabled();
+  await tolerance.fill("25");
+  await panel.getByLabel("Input tolerance in percentage points").fill("20");
+  await panel.getByLabel("Run mode").selectOption("fixed");
+  await panel.getByLabel("Run mode").selectOption("automatic");
+  await expect(
+    panel.getByLabel("Input tolerance in percentage points"),
+  ).toHaveValue("20");
+  await expect(tolerance).toHaveValue("25");
+  await panel.getByLabel("Parallel workers").selectOption("2");
+  await button(page, "Run Monte Carlo").click();
+  const checks = panel.getByRole("group", { name: "Convergence criteria" });
+  await expect(checks).toContainText("Input distributions covered");
+  await expect(panel.getByRole("progressbar")).toHaveCount(0);
+  await expect(panel.locator(".mc-running")).not.toContainText(" left");
+  const pause = button(page, "Pause & keep results");
+  await expect(pause).toBeEnabled({ timeout: 45000 });
+  await pause.click();
+  await expect(panel).toContainText("Paused before convergence");
+  await expect(panel.getByLabel("Additional trials per setting")).toHaveCount(
+    0,
+  );
+  const first = await csv(page);
+  await button(page, "Resume until convergence").click();
+  await expect(panel).toContainText("Convergence reached", { timeout: 220000 });
+  await expect(checks).toContainText("Stable outcome checks");
+  await expect(checks).toContainText("3 / 3");
+  await expect(button(page, "Resume until convergence")).toHaveCount(0);
+  await expect(panel).not.toContainText("Original limit");
+  const final = await csv(page);
+  expect(final.startsWith(first)).toBe(true);
+  expect(final.trimEnd().split("\n").length - 1).toBeGreaterThanOrEqual(200);
+  expect(
+    await checks.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThan(3);
+  await button(page, "Edit settings").click();
+  await expect(panel.getByLabel("Run mode")).toHaveValue("automatic");
+  await expect(tolerance).toHaveValue("25");
+  await expect(
+    panel.getByLabel("Input tolerance in percentage points"),
+  ).toHaveValue("20");
 });

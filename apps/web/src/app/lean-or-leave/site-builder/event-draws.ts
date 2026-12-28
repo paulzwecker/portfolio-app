@@ -1,10 +1,11 @@
 import { drawDistribution, type Distribution } from "./distribution";
 import { percentile } from "./process-results";
-import type { ProcessGraph } from "./process-v7";
+import type { ProcessGraph, ProcessOptions } from "./process-v7";
 import {
   inspectionKey,
   cycleKey,
   outcomeKey,
+  processKey,
   sampleKey,
   speedKey,
   staffKey,
@@ -39,6 +40,31 @@ export function bindDraws(
   options?: DrawOptions,
 ) {
   runs.set(site, { seed, values, orderIds, ...options });
+}
+
+// The process runtime uses its own seeds. Observe those draws without
+// changing the event sampler, order identities or any planned duration.
+const processLogs = new WeakMap<Site, NonNullable<DrawOptions["record"]>>();
+export function bindProcessLog(
+  site: Site,
+  record: NonNullable<DrawOptions["record"]>,
+) {
+  processLogs.set(site, record);
+}
+export function processObserver(
+  site: Site,
+  modelId: string,
+  seed: number,
+): ProcessOptions["observeDraw"] {
+  const log = processLogs.get(site);
+  if (!log) return;
+  return (block, attempt, kind, value) => {
+    const key =
+      kind === "minutes"
+        ? processKey(modelId, block.id)
+        : outcomeKey(modelId, block.id, block.outcomes!);
+    log(key, seed + "/" + attempt, value);
+  };
 }
 
 function eventSeed(run: DrawOptions & { seed: number }, key: string) {

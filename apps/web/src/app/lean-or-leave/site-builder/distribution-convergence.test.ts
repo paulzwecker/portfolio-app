@@ -13,6 +13,8 @@ import { labExample } from "./lab-example";
 import { simulationForm } from "./simulation-draft";
 
 const form = simulationForm();
+form.monitor.automatic = false;
+form.monitor.early = false;
 const early = {
   ...form,
   monitor: { ...form.monitor, early: true, precision: "18" },

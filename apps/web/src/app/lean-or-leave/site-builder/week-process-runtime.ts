@@ -1,7 +1,12 @@
 import { inspectionSteps } from "./lab-protocol";
 import type { ProcessOptions, ProcessGraph } from "./process-v7";
 import { MAX_PROCESS_SEED } from "./week-model";
-import { physicalDrawId, eventDraw, processWithChoices } from "./event-draws";
+import {
+  physicalDrawId,
+  eventDraw,
+  processObserver,
+  processWithChoices,
+} from "./event-draws";
 import { processKey } from "./distribution-keys";
 import { canDistributeDuration } from "./process-duration";
 import { isMachine, type Asset, type LabWork, type Site } from "./model";
@@ -161,7 +166,11 @@ export class WeekProcesses {
       result: simulateProcess(
         this.site,
         processWithChoices(this.site, binding.modelId, graph),
-        { productId, seed },
+        {
+          productId,
+          seed,
+          observeDraw: processObserver(this.site, binding.modelId, seed),
+        },
       ),
     });
   }
@@ -303,6 +312,7 @@ export class WeekProcesses {
       {
         productId,
         seed,
+        observeDraw: processObserver(this.site, modelId, seed),
         facts:
           facts ??
           (model.order && !binding.deliveryId

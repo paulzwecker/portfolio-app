@@ -272,20 +272,49 @@ export function diagnose(series: Series) {
         : "Replay a paired run and compare order releases and deadlines before changing capacity.";
   const monitoring = series.snapshot;
   const checkpoint = monitoring.distribution?.latest;
-  const caveat = monitoring.missing
-    ? "Some monitored pairs lack measurements. Check process links before drawing conclusions. "
-    : checkpoint
-      ? monitoring.ready === monitoring.comparisons
-        ? "Distributions met the stability rule at " +
-          fmt(checkpoint.n) +
-          " runs. This does not establish a meaningful benefit. "
-        : "Exploratory result. Distribution stability is pending." +
-          (monitoring.projected
-            ? " The next possible confirmation is at " +
-              fmt(monitoring.projected) +
-              " trials per setting. "
-            : " ")
-      : "This experiment monitors target hit rates only. Distribution stability has not been tested. ";
+  const coverage = monitoring.coverage;
+  const caveat =
+    coverage && !monitoring.missing && !monitoring.autoReady
+      ? "Exploratory result. Automatic convergence is still pending. " +
+        coverage.ready +
+        " of " +
+        coverage.total +
+        " input distributions covered across plans, " +
+        monitoring.ready +
+        " of " +
+        monitoring.comparisons +
+        " outcome checks stable. " +
+        (coverage.truncated
+          ? "Input records were incomplete. "
+          : !coverage.complete && coverage.worst
+            ? "Review " +
+              coverage.worst.label +
+              " · " +
+              coverage.worst.side +
+              ". "
+            : "")
+      : monitoring.missing
+        ? "Some monitored pairs lack measurements. Check process links before drawing conclusions. "
+        : checkpoint
+          ? monitoring.ready === monitoring.comparisons
+            ? "Distributions met the stability rule at " +
+              fmt(checkpoint.n) +
+              " runs. " +
+              (monitoring.autoReady && coverage
+                ? "All settings have matched trials. " +
+                  coverage.ready +
+                  " of " +
+                  coverage.total +
+                  " input distributions passed the coverage check. "
+                : "") +
+              "This does not establish a meaningful benefit. "
+            : "Exploratory result. Distribution stability is pending." +
+              (monitoring.projected
+                ? " The next possible confirmation is at " +
+                  fmt(monitoring.projected) +
+                  " trials per setting. "
+                : " ")
+          : "This experiment monitors target hit rates only. Distribution stability has not been tested. ";
   const summary = [
     context,
     [headline + ".", takeaway, delivery].filter(Boolean).join(" "),
@@ -372,7 +401,7 @@ export function campaignRequest(
       ...axis,
       extra,
       trials: String(output.rows[selected].length),
-      monitor: { ...form.monitor, early: false },
+      monitor: { ...form.monitor, automatic: false, early: false },
     },
   };
 }

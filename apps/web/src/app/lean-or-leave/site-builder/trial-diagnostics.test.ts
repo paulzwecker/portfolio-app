@@ -32,6 +32,8 @@ function runLab() {
     rationale: "Extra person",
     mode: "experiment",
   });
+  // Reproduce a short fixed three-seed diagnostic fixture.
+  form.monitor = { ...form.monitor, automatic: false, early: false };
   const { gaps, first } = parseForm(form);
   const run = prepareTrialSet(input, period, gaps, form.choices);
   const rows = [[0, 1, 2].map((i) => run(form.inputs, first + i)[0])];

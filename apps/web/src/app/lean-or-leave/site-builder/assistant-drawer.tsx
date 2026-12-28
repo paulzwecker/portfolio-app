@@ -911,13 +911,25 @@ export function AssistantDrawer(chat: AssistantProps) {
                 {chat.discussingExperiment && (
                   <div className="fta-chip">
                     <MessageSquare size={14} />
-                    <span title={JSON.stringify(chat.discussingExperiment)}>
+                    <span
+                      title={[
+                        chat.discussingExperiment.question,
+                        chat.discussingExperiment.rationale,
+                        chat.discussingExperiment.values.join(", "),
+                        chat.discussingExperiment.targetId,
+                        chat.discussingExperiment.includeCost
+                          ? "Include cost comparison"
+                          : "No cost comparison",
+                      ]
+                        .filter(Boolean)
+                        .join("\n")}
+                    >
                       {include
                         ? "Share experiment settings"
                         : "Include plant context to discuss"}{" "}
                       · {chat.discussingExperiment.weeks} wk ·{" "}
-                      {chat.discussingExperiment.trials} trials ·{" "}
-                      {chat.discussingExperiment.lever}
+                      {chat.discussingExperiment.lever} ·{" "}
+                      {chat.discussingExperiment.metric}
                     </span>
                     <Tool
                       title="Cancel discussion"

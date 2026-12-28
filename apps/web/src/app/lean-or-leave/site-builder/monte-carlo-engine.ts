@@ -4,7 +4,7 @@ import {
   type PairEvidence,
 } from "./trial-diagnostics";
 import { departmentStaff } from "./department-staff";
-import { bindDraws, runOrderId } from "./event-draws";
+import { bindDraws, bindProcessLog, runOrderId } from "./event-draws";
 import { createDrawLog, type DrawLog } from "./trial-draws";
 import {
   decisions,
@@ -59,6 +59,8 @@ export type ReplaySide = {
 };
 export type Replay = { a: ReplaySide; b: ReplaySide };
 export type TrialPair = {
+  // Worker-only counters on the first pair of each seed, consumed on arrival.
+  coverage?: Uint32Array;
   evidence?: PairEvidence;
   seed: number;
   draw: ReturnType<typeof sampleDraw>;
@@ -317,7 +319,9 @@ function preparePlan(
     inputs: MonteCarloInputs,
     seed: number,
     change?: Resample,
-    log?: ReturnType<typeof createDrawLog>,
+    log?: Pick<ReturnType<typeof createDrawLog>, "record"> & {
+      process?: boolean;
+    },
   ) => {
     const sampled = sampleStudy(
       { ...study, plan: nominal[0] },
@@ -332,8 +336,10 @@ function preparePlan(
           i === 0 ? sampled.plan : sampleProcesses(plan, processSeed, offsets),
         )
       : nominal;
+    if (enabled || log?.process) sampled.site = { ...sampled.site };
+    if (log?.process && inputs.processDraws)
+      bindProcessLog(sampled.site, log.record);
     if (enabled) {
-      sampled.site = { ...sampled.site };
       bindDraws(sampled.site, seed, values, orderIds, {
         redraw: change?.source === "event" ? change : undefined,
         record: log?.record,
@@ -430,14 +436,23 @@ export function prepareTrialSet(
     inputs: MonteCarloInputs,
     seed: number,
     onSettingComplete?: (completed: number) => void,
+    observe?: (side: number, key: string, event: string, value: number) => void,
   ): TrialPair[] => {
     check(inputs);
     const draw = sampleDraw(seed, inputs);
-    const base = simulateBaseline(inputs, seed);
+    const log = (side: number) =>
+      observe
+        ? {
+            process: true,
+            record: (key: string, event: string, value: number) =>
+              observe(side, key, event, value),
+          }
+        : undefined;
+    const base = simulateBaseline(inputs, seed, undefined, log(-1));
     const a = base.metrics;
     const before = alternatives.some(Boolean) ? observeTrial(base) : undefined;
     return alternatives.map((simulate, index) => {
-      const result = simulate?.(inputs, seed);
+      const result = simulate?.(inputs, seed, undefined, log(index));
       const b = result?.metrics ?? a;
       const evidence =
         before && result

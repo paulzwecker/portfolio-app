@@ -92,7 +92,7 @@ export function previewReply(input: unknown) {
     if (!previous && receipt && !process)
       throw Error("Open the M2 process to check its weekly link.");
     if (previous && !trials && !weeks)
-      throw Error("For this local discussion try “5 trials” or “2 weeks”.");
+      throw Error("Try “8 weeks”. Edit the stopping criteria in Simulate.");
     const check = /^(check|prüfe)/i.test(text);
     const simulation = {
       ...(previous ?? {
@@ -113,18 +113,25 @@ export function previewReply(input: unknown) {
       trials: Number(trials ?? previous?.trials ?? 3),
       weeks: Number(weeks ?? previous?.weeks ?? 1),
     };
+    let reply: string;
+    if (simulation.mode === "check") {
+      reply =
+        "Open the readiness checks to inspect the links to the current plan.";
+    } else if (previous) {
+      reply = trials
+        ? "Review the suggestion in Simulate. The trial count applies only in fixed mode."
+        : "Review the revised horizon in Simulate. Your stopping criteria stay in place.";
+    } else {
+      const inspections =
+        lab && requestsInspections(text)
+          ? "In a fresh preview, both sides include sample inspections in a trial copy. Existing order checks and inventory take precedence. Review the shifts and enter a weekly cost if you know it. "
+          : "";
+      reply =
+        inspections +
+        "Check the input and outcome tolerances in Simulate, then choose Run Monte Carlo. By default, every setting runs until convergence or the browser limit.";
+    }
     return assistantReply(
-      {
-        reply:
-          simulation.mode === "check"
-            ? "Open the readiness checks to inspect the links to the current plan."
-            : !previous && lab && requestsInspections(text)
-              ? "In a fresh preview, both sides include sample inspections in a trial copy. Existing order checks and inventory take precedence. Review the shifts, enter a weekly cost if you know it, then choose Run Monte Carlo."
-              : "Review the checks and edit the experiment in Simulate. Run it when ready. Discuss accepts “5 trials” or “2 weeks”.",
-        changes: [],
-        questions: [],
-        simulation,
-      },
+      { reply, changes: [], questions: [], simulation },
       targets,
       undefined,
       !!previous,

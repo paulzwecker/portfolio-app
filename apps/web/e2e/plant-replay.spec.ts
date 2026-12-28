@@ -12,7 +12,9 @@ async function setup(page: Page, example = false) {
   }
   for (const name of ["Simulate", "Compare", "Monte Carlo"])
     await button(page, name).click();
-  return page.getByRole("region", { name: "Monte Carlo", exact: true });
+  const panel = page.getByRole("region", { name: "Monte Carlo", exact: true });
+  await panel.getByLabel("Run mode").selectOption("fixed");
+  return panel;
 }
 async function csv(page: Page) {
   const download = page.waitForEvent("download");
