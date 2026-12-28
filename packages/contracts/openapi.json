@@ -26640,6 +26640,114 @@
         "title": "LeanAsset",
         "type": "object"
       },
+      "LeanBacklogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "blockId": {
+            "maxLength": 180,
+            "title": "Blockid",
+            "type": "string"
+          },
+          "component": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Component",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "component",
+              "model",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "rule": {
+            "maxLength": 150,
+            "title": "Rule",
+            "type": "string"
+          },
+          "scope": {
+            "maxLength": 240,
+            "title": "Scope",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "check",
+              "assistant",
+              "manual"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "targetId": {
+            "maxLength": 180,
+            "title": "Targetid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component",
+          "purpose",
+          "priority",
+          "rationale",
+          "kind",
+          "targetId",
+          "question",
+          "id",
+          "source",
+          "status",
+          "scope",
+          "blockId",
+          "rule"
+        ],
+        "title": "LeanBacklogEntry",
+        "type": "object"
+      },
       "LeanBaseline": {
         "additionalProperties": false,
         "properties": {
@@ -26850,6 +26958,21 @@
       "LeanDocument": {
         "additionalProperties": false,
         "properties": {
+          "backlog": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeanBacklogEntry"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backlog"
+          },
           "site": {
             "additionalProperties": true,
             "title": "Site",
@@ -51567,6 +51690,69 @@
         "title": "TransactionRead",
         "type": "object"
       },
+      "TwinBacklogItem": {
+        "additionalProperties": false,
+        "properties": {
+          "component": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Component",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "component",
+              "model",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "targetId": {
+            "maxLength": 180,
+            "title": "Targetid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component",
+          "purpose",
+          "priority",
+          "rationale",
+          "kind",
+          "targetId",
+          "question"
+        ],
+        "title": "TwinBacklogItem",
+        "type": "object"
+      },
       "TwinChatChange": {
         "additionalProperties": false,
         "properties": {
@@ -51671,6 +51857,14 @@
       "TwinChatResponse": {
         "additionalProperties": false,
         "properties": {
+          "backlog": {
+            "items": {
+              "$ref": "#/components/schemas/TwinBacklogItem"
+            },
+            "maxItems": 8,
+            "title": "Backlog",
+            "type": "array"
+          },
           "changes": {
             "items": {
               "anyOf": [

@@ -1,3 +1,4 @@
+import type { BacklogBoard } from "./assistant-backlog";
 import type { components } from "@portfolio/contracts";
 export type ChatTarget = components["schemas"]["TwinChatTarget"];
 export type NumericChange = components["schemas"]["TwinChatChange"];
@@ -34,6 +35,7 @@ export type ReviewChange = {
   dependsOn?: string[];
 };
 export type AssistantProps = {
+  board: BacklogBoard;
   preview?: boolean;
   context: string;
   onMap?: (notes: string, image: string) => void;

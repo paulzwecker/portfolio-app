@@ -1,3 +1,5 @@
+import { useBacklog } from "./use-backlog";
+import type { BacklogEntry } from "./assistant-backlog";
 import {
   useEffect,
   useLayoutEffect,
@@ -39,6 +41,9 @@ import type { Site, Asset } from "./model";
 
 type Props = {
   enabled: boolean;
+  backlog?: BacklogEntry[];
+  onBacklog: (items: BacklogEntry[]) => void;
+  onProcess: (modelId: string, productId?: string, blockId?: string) => void;
   preview?: boolean;
   children: ReactNode;
   site: Site;
@@ -55,6 +60,9 @@ type Props = {
 
 export function AssistantWorkspace({
   enabled,
+  backlog,
+  onBacklog,
+  onProcess,
   preview,
   children,
   site,
@@ -114,6 +122,24 @@ export function AssistantWorkspace({
         : [],
     [enabled, site, processKeys],
   );
+  const reviewBoard = useBacklog({
+    enabled,
+    site,
+    preview,
+    busy: !!sending,
+    items: backlog,
+    save: onBacklog,
+    catalogue,
+    focus: processFocus?.modelId,
+    visit: (target) => {
+      locate(undefined);
+      onNavigate(target);
+    },
+    visitProcess: (...args) => {
+      locate(undefined);
+      onProcess(...args);
+    },
+  });
   const changes = useMemo(
     () => reviewProposals(catalogue, pending),
     [catalogue, pending],
@@ -210,8 +236,12 @@ export function AssistantWorkspace({
         answer.changes.some((c) => c.id === p.change.id),
       );
       stage(next);
+      const findings = answer.backlog?.length
+        ? reviewBoard.fromChat(answer.backlog, turn.targets)
+        : undefined;
       const reply =
         answer.reply +
+        (findings ? "\n\nBacklog · " + findings : "") +
         (answer.changes.length > incoming.length
           ? "\n\nValues already in the current plant have been left unchanged."
           : "");
@@ -287,7 +317,13 @@ export function AssistantWorkspace({
       }
     }
     const rest = remainingProposals(pending, batch, accepted, site);
-    if (accepted) onCommit(accepted);
+    if (accepted) {
+      reviewBoard.afterCommit(
+        accepted,
+        batch.filter((p) => p.process).map((p) => p.source.id),
+      );
+      onCommit(accepted);
+    }
     stage(rest);
     if (!id || id === discussing) discuss(undefined);
     if (!id || id === current) {
@@ -352,6 +388,7 @@ export function AssistantWorkspace({
         </PreviewContext.Provider>
       </ProposalEditorContext.Provider>
       <AssistantDrawer
+        board={reviewBoard.board}
         preview={preview}
         context={context}
         targets={targets}

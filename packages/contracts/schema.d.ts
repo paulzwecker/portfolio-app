@@ -11907,6 +11907,47 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** LeanBacklogEntry */
+        LeanBacklogEntry: {
+            /** Blockid */
+            blockId: string;
+            /** Component */
+            component: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "component" | "model" | "evidence";
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "high" | "medium" | "low";
+            /** Purpose */
+            purpose: string;
+            /** Question */
+            question: string;
+            /** Rationale */
+            rationale: string;
+            /** Rule */
+            rule: string;
+            /** Scope */
+            scope: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "check" | "assistant" | "manual";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "resolved" | "dismissed";
+            /** Targetid */
+            targetId: string;
+        };
         /** LeanBaseline */
         LeanBaseline: {
             /** Options */
@@ -11967,6 +12008,8 @@ export interface components {
         };
         /** LeanDocument */
         LeanDocument: {
+            /** Backlog */
+            backlog?: components["schemas"]["LeanBacklogEntry"][] | null;
             /** Site */
             site: {
                 [key: string]: unknown;
@@ -19953,6 +19996,29 @@ export interface components {
             /** Version Sha256 */
             version_sha256: string;
         };
+        /** TwinBacklogItem */
+        TwinBacklogItem: {
+            /** Component */
+            component: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "component" | "model" | "evidence";
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "high" | "medium" | "low";
+            /** Purpose */
+            purpose: string;
+            /** Question */
+            question: string;
+            /** Rationale */
+            rationale: string;
+            /** Targetid */
+            targetId: string;
+        };
         /** TwinChatChange */
         TwinChatChange: {
             /** Assumption */
@@ -19981,6 +20047,8 @@ export interface components {
         };
         /** TwinChatResponse */
         TwinChatResponse: {
+            /** Backlog */
+            backlog?: components["schemas"]["TwinBacklogItem"][];
             /** Changes */
             changes: (components["schemas"]["TwinChatChange"] | components["schemas"]["TwinObjectChange"] | components["schemas"]["TwinProcessChange"])[];
             /** Questions */

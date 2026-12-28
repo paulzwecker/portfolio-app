@@ -59,7 +59,7 @@ Weitere Varianten lassen sich unter „Plant workflows → Receiving“ einsehen
 
 ### Verknüpfte Änderungen testen
 
-In der Vercel-Vorschau unter `/lean-lab/factory-twin/plant?view=assistant-preview` öffnet sich eine Kopie des Beispielwerks. Die sechs englischen Beispiele lassen sich vor dem Senden anpassen. Die lokale Vorschau erkennt die vorgegebenen Satzmuster. Sie ruft kein Sprachmodell auf und überträgt keine Werksdaten. Freie Fragen und Bildanalyse gehören zur verbundenen Eigentümeransicht. Ein Neuladen setzt die Kopie zurück.
+In der Vercel-Vorschau unter `/lean-lab/factory-twin/plant?view=assistant-preview` öffnet sich eine Kopie des Beispielwerks. Die sieben englischen Beispiele lassen sich vor dem Senden anpassen. Die lokale Vorschau erkennt die vorgegebenen Satzmuster. Sie ruft kein Sprachmodell auf und überträgt keine Werksdaten. Freie Fragen und Bildanalyse gehören zur verbundenen Eigentümeransicht. Ein Neuladen setzt die Kopie zurück.
 
 1. **Add a mixer and crew** wählen, bei Bedarf den Namen, die Kapazität oder die Besetzung ändern und absenden. In **Maximum batch size** direkt `375` eintragen. Das Leeren des Felds sperrt die Übernahme, **Reset** bringt die 350 kg zurück. M4 umbenennen und über den Pfeil zu P073 wechseln. **Shift** auf **Late** setzen. P074 bleibt in der Frühschicht. Beide zeigen den neuen Anlagennamen. Zurück am Mischer über **Discuss** etwa `400 kg` eingeben. Die Schichtänderung bleibt erhalten.
 2. Unter **Changes** die Vorschläge prüfen. Zuerst M4 mit **Accept**, anschließend die Besetzung übernehmen. Alternativ alle mit **Accept all** bestätigen. **Undo assistant edit** nimmt jeweils die letzte Übernahme zurück. Die neue Anlage hat noch keine Produktfreigabe. Die vorhandenen Rezeptmengen und der Produktionsplan bleiben unabhängig von der neuen Kapazität.
@@ -75,6 +75,25 @@ In der Vercel-Vorschau unter `/lean-lab/factory-twin/plant?view=assistant-previe
 5. Als Gegenprobe nach dem Neuladen **Insert a mixer check** senden. **Verify lot identity** beansprucht vor dem Mischstart eine für M2 qualifizierte Produktionskraft. Der Ablauf dauert bei gleicher Ziehung fünf Minuten länger. Mit **Decline** bleibt das Original erhalten.
 
 Im verbundenen Werk zuerst das gewünschte Produkt unter **Processes** öffnen und den freigegebenen Kontext prüfen. Eine mögliche Nachricht lautet „Füge direkt vor Make resin eine fünfminütige Identitätsprüfung für eine am Mischer qualifizierte Produktionskraft ein.“ Das Ergebnis anhand der vorgeschlagenen Verbindung und der Personalzuordnung kontrollieren.
+
+### Vom Befund zum Backlog
+
+In der [Vorschau](#verknüpfte-änderungen-testen) **Backlog** öffnen, **Boreal · H2-A Carbon · M2 · F2 · T2 · S2** auswählen und **Check process** anklicken. Die Prüfung läuft lokal. Unter **Goods receipt · Base resin B** zeigt die Tabelle, welches Material ohne modellierten Wareneingang bereitgestellt wird. Bereits freigegebener Anfangsbestand kann eine plausible Erklärung sein.
+
+1. Den Eintrag öffnen und **Discuss** wählen. Im Beispiel steht die passende Nachricht schon im Eingabefeld. Vor dem Senden kann man die Annahmezeit ändern.
+2. Den Prozessentwurf prüfen. Ohne **Accept** bleibt der ursprüngliche Hinweis offen. **Decline** lässt den bestätigten Ablauf unverändert. **Accept** prüft den gerade übernommenen Prozess erneut.
+3. Unter **Backlog** sind nun sechs Einträge offen. **Resolved** enthält den ursprünglichen Hinweis. Mit **Undo assistant edit** wird er wieder aktiv. **Check process** wiederholen, um die Prüfung ohne doppelte Einträge nachzuvollziehen.
+
+| Offener Punkt                              | Einordnung               | Priorität | Was ist zu klären?                                                                                               |
+| ------------------------------------------ | ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| Stock and purchase coverage                | Modelllücke              | Hoch      | Wie decken vorhandene und bestellte Mengen den Bedarf vor einer weiteren Bestellung?                             |
+| Quarantine notice to Planning              | Modelllücke              | Mittel    | Wer informiert die Planung wann über die Sperre?                                                                 |
+| Replacement lot after quarantine           | Mögliche neue Komponente | Mittel    | Bleibt der Auftrag gesperrt oder soll eine wiederverwendbare Regel ein Ersatzlos auswählen und freigeben lassen? |
+| Sample transport to the lab                | Modelllücke              | Mittel    | Erfolgt die Probenahme direkt im Labor oder fehlen Weg und Transportpersonal?                                    |
+| Delivery delay evidence                    | Nachweis                 | Mittel    | Was war der zugesagte Termin und wie häufig war die Lieferung tatsächlich verspätet?                             |
+| Outcome probabilities · Check incoming lot | Nachweis                 | Niedrig   | Welche Messdaten oder fachlichen Einschätzungen belegen die Laborwahrscheinlichkeiten?                           |
+
+Über **Missing component** lässt sich der mögliche Entwicklungsbedarf getrennt betrachten. **Edit** ändert zum Beispiel die Priorität und ihre Begründung. **Show in model** führt zum verknüpften Werkselement. Für ein rein aus dem Gespräch erfasstes Anliegen unter **Examples** den Satz **Record a missing component** senden. Das Beispiel schlägt eine Meldung an den Einkauf nach wiederholten Lieferverzögerungen vor. **Export backlog CSV** enthält auch erledigte und verworfene Einträge. Die Datei kann interne Prozessinformationen enthalten.
 
 ### Mit dem Assistenten am Mischer arbeiten
 

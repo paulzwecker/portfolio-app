@@ -47,6 +47,15 @@ site.people.push({
   skills: ["private-id"],
 });
 const project = { ...info, document: { site } };
+const backlogItem = {
+  component: "Sample transport",
+  purpose: "Bring a sample to the lab.",
+  priority: "medium",
+  rationale: "Private note about release delay",
+  kind: "model",
+  targetId: "capacity:M2",
+  question: "Who carries the sample?",
+};
 const demo = {
   people: 1,
   products: 0,
@@ -362,6 +371,42 @@ describe("Factory Twin", () => {
     expect(draft.period).toEqual(study.period);
     expect(draft.pinned.site.name).toBe("Private reference");
   });
+  it("retains the component backlog in private drafts only, including when there is no study", async () => {
+    const entry = {
+      ...backlogItem,
+      source: "assistant",
+      status: "open",
+      scope: "M2",
+      id: "private-note",
+      rule: "",
+      blockId: "",
+    };
+    const document = { site, backlog: [entry] };
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...info, published_revision: 1 }),
+    );
+    const saved = await call(twin, "PUT", { document, revision: 1 });
+    expect(saved.status).toBe(200);
+    expect(
+      JSON.parse(String(upstream.mock.calls[0][1]?.body)).document.backlog,
+    ).toEqual([entry]);
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...info, published_revision: 1, document }),
+    );
+    expect((await (await call(twin)).json()).document.backlog).toEqual([entry]);
+    upstream.mockResolvedValueOnce(Response.json(document));
+    const visitor = await call(live);
+    expect(visitor.status).toBe(200);
+    expect(await visitor.text()).not.toMatch(
+      /backlog|private-note|Private note/,
+    );
+    const duplicate = await call(twin, "PUT", {
+      document: { site, backlog: [entry, entry] },
+      revision: 1,
+    });
+    expect(duplicate.status).toBe(422);
+    expect(upstream).toHaveBeenCalledTimes(3);
+  });
   it("saves the initial draft separately and publishes only a checked revision", async () => {
     upstream.mockResolvedValueOnce(
       Response.json({ ...info, revision: 1, published_revision: null }),
@@ -566,6 +611,53 @@ describe("Factory Twin assistant", () => {
     expect(JSON.parse(String(opts?.body))).toEqual(input);
   });
 
+  it("allows grounded notes without changing any target and accepts unbound notes without plant context", async () => {
+    const bound = { ...response, backlog: [backlogItem] };
+    upstream.mockResolvedValueOnce(Response.json(bound));
+    expect(await (await call(endpoint, "POST", data)).json()).toEqual(bound);
+    const unbound = {
+      ...response,
+      changes: [],
+      backlog: [{ ...backlogItem, targetId: "", kind: "component" }],
+    };
+    upstream.mockResolvedValueOnce(Response.json(unbound));
+    expect(
+      await (
+        await call(endpoint, "POST", { ...data, targets: [], focus: undefined })
+      ).json(),
+    ).toEqual(unbound);
+  });
+  it("refuses invented backlog links, private metadata, invalid text or statuses on the whole turn", async () => {
+    const create = {
+      ...mixer,
+      id: "create:equipment:1",
+      kind: "object",
+      current: "",
+    };
+    const input = { ...data, targets: [mixer, cycle, create] };
+    for (const backlog of [
+      null,
+      Array(9).fill(backlogItem),
+      [{ ...backlogItem, targetId: "capacity:M1" }],
+      [{ ...backlogItem, targetId: create.id }],
+      [{ ...backlogItem, targetId: " capacity:M2" }],
+      [{ ...backlogItem, status: "resolved" }],
+      [{ ...backlogItem, kind: "operator" }],
+      [{ ...backlogItem, priority: "urgent" }],
+      [{ ...backlogItem, rationale: " " }],
+      [{ ...backlogItem, component: "x".repeat(101) }],
+      [{ ...backlogItem, purpose: "x".repeat(301) }],
+      [{ ...backlogItem, question: "x".repeat(241) }],
+      [{ ...backlogItem, rationale: "x".repeat(241) }],
+      [{ ...backlogItem, component: "Material\u202e" }],
+      [{ ...backlogItem, purpose: "Line\nbreak" }],
+    ]) {
+      upstream.mockResolvedValueOnce(Response.json({ ...response, backlog }));
+      const reply = await call(endpoint, "POST", input);
+      expect(reply.status).toBe(502);
+      expect(await reply.json()).toEqual({ error: "Request failed." });
+    }
+  });
   it("does not grant authority through guest access, another account, or an arbitrary route", async () => {
     auth.mockResolvedValueOnce({ userId: null });
     expect((await call(endpoint, "POST", data)).status).toBe(401);

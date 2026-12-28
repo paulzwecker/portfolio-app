@@ -1,3 +1,4 @@
+import { readBacklog, type BacklogEntry } from "./backlog-records";
 import type { Period } from "./planning-session";
 import type { WeekStudy } from "./week-study";
 import type { Site } from "./model";
@@ -19,7 +20,11 @@ export type Scenario = {
   period?: Period;
   pinned?: WeekStudy;
 };
-export type ProjectDocument = { site: Site; study?: Scenario };
+export type ProjectDocument = {
+  site: Site;
+  study?: Scenario;
+  backlog?: BacklogEntry[];
+};
 export type ProjectKind = "work" | "draft" | "variant";
 export type ProjectInfo = {
   id: string;
@@ -113,8 +118,10 @@ export function normalizeDocument(data: unknown): ProjectDocument {
   if (!isRecord(data) || !isRecord(data.site))
     throw new Error("Plant data is missing.");
   const site = codedSite(parseProject(JSON.stringify(data.site)));
+  const backlog = readBacklog(data.backlog);
+  const doc: ProjectDocument = backlog ? { site, backlog } : { site };
   const v = data.study;
-  if (v == null) return { site };
+  if (v == null) return doc;
   if (!isRecord(v) || !validPlan(v.plan) || !validOptions(v.options))
     throw new Error("Check the weekly plan.");
   const study: Scenario = { plan: v.plan, options: v.options };
@@ -137,7 +144,7 @@ export function normalizeDocument(data: unknown): ProjectDocument {
       options: pinned.options,
     };
   }
-  return { site, study };
+  return { ...doc, study };
 }
 export function asProject(data: unknown): Project {
   if (!isInfo(data) || !("document" in data))
@@ -185,6 +192,8 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
     b.processComponents ?? [],
   );
   compare("Process model", a.workflows ?? [], b.workflows ?? []);
+  if (!same(before.backlog, after.backlog))
+    lines.push("Private component backlog changed");
   if (!same(before.study, after.study))
     lines.push("Weekly plan or trial settings changed");
   return lines;

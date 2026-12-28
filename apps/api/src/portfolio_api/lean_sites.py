@@ -19,6 +19,7 @@ from pydantic import (
     Field,
     StringConstraints,
     ValidationError,
+    field_validator,
     model_validator,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -27,7 +28,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.types import Message
 
 from portfolio_api.database_write_target import DatabaseWriteTargetError
-from portfolio_api.lean_chat import TwinChatRequest, TwinChatResponse, chat_about_twin
+from portfolio_api.lean_chat import (
+    TwinBacklogItem,
+    TwinChatRequest,
+    TwinChatResponse,
+    chat_about_twin,
+    check_backlog_text,
+)
 from portfolio_api.lean_public_twin import public_twin
 from portfolio_api.lean_schema import projects, versions
 from portfolio_api.lean_vsm import VsmRequest, VsmResponse, draft_vsm
@@ -128,8 +135,34 @@ class LeanStudy(_Model):
     pinned: LeanBaseline | None = None
 
 
+class LeanBacklogEntry(TwinBacklogItem):
+    # Preserve the wire spelling of references in snapshots and SQL JSONB.
+    model_config = ConfigDict(serialize_by_alias=True)
+    id: str = Field(min_length=1, max_length=500)
+    source: Literal["check", "assistant", "manual"]
+    status: Literal["open", "resolved", "dismissed"]
+    scope: str = Field(max_length=240)
+    block_id: str = Field(alias="blockId", max_length=180)
+    rule: str = Field(max_length=150)
+
+    @field_validator("id", "block_id", "scope", "rule")
+    @classmethod
+    def check_reference(cls, value: str) -> str:
+        if value != value.strip():
+            raise ValueError("Invalid backlog reference")
+        return check_backlog_text(value)
+
+
 class LeanDocument(_Plant):
     study: LeanStudy | None = None
+    backlog: list[LeanBacklogEntry] | None = Field(default=None, max_length=200, repr=False)
+
+    @field_validator("backlog")
+    @classmethod
+    def unique_entries(cls, rows: list[LeanBacklogEntry] | None) -> list[LeanBacklogEntry] | None:
+        if rows and len({row.id for row in rows}) != len(rows):
+            raise ValueError("Duplicate backlog entry")
+        return rows
 
 
 class LeanCreate(_Model):
@@ -594,7 +627,7 @@ def _project_twin(raw: Any) -> LeanDocument:
     # Validate anonymous operator IDs before projection, including on reads of
     # stored snapshots. Never send new private extension fields to a visitor.
     document = LeanDocument.model_validate(raw)
-    projected = public_twin(document.model_dump(exclude_unset=True))
+    projected = public_twin(document.model_dump(exclude_unset=True, exclude={"backlog"}))
     return LeanDocument.model_validate(projected)
 
 

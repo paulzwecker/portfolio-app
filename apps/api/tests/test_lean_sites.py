@@ -44,6 +44,21 @@ SITE = {
     "materials": [],
 }
 DOCUMENT = {"site": SITE, "study": {"plan": {"campaign": 2}, "options": {"packaging": "recipe"}}}
+BACKLOG = {
+    "component": "Private transport note",
+    "kind": "model",
+    "purpose": "Bring a sample to the lab.",
+    "priority": "medium",
+    "rationale": "Delay before release is unknown.",
+    "targetId": "process:previous",
+    "question": "Who walks the sample to the lab?",
+    "id": "sample-transport",
+    "source": "assistant",
+    "status": "open",
+    "scope": "Incoming lot",
+    "blockId": "sample",
+    "rule": "",
+}
 WORK = {"name": "My work", "kind": "work", "document": DOCUMENT}
 ASSET = {"kind": "mixer", "x": 5, "y": 10, "width": 10, "height": 5}
 DEMO: dict[str, Any] = {
@@ -503,7 +518,7 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     legacy = owner.post(PATH, json=WORK).json()
     planner = {"sequence": "due", "minutes": 15, "recovery": "review", "reviewMinutes": 5}
     initial_site = {**SITE, "name": "First layout", "planner": planner}
-    initial_doc = {"site": {**initial_site, "notes": "Private marker"}}
+    initial_doc = {"site": {**initial_site, "notes": "Private marker"}, "backlog": [BACKLOG]}
     create = {"revision": 0, "document": initial_doc, "name": "Ignored", "label": "Ignored"}
 
     def save_first(_: int) -> int:
@@ -545,7 +560,7 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
         "period": {"weeks": 6, "week": 4, "demand": "repeat"},
         "pinned": {"site": {**SITE, "name": "Private baseline"}, "plan": {}, "options": {}},
     }
-    private = {"site": SITE, "study": study}
+    private = {"site": SITE, "study": study, "backlog": [{**BACKLOG, "status": "resolved"}]}
     save = {"revision": 1, "document": private, "name": "Private project title"}
     updated = owner.put(TWIN_PATH, json=save).json()
     assert updated["revision"] == 2 and updated["published_revision"] == 1
@@ -730,6 +745,30 @@ def test_public_twin_preserves_decision_parameters_and_excludes_private_extensio
     graph["edges"][0]["owner"] = "private name"
     with pytest.raises(ValueError, match="process owner"):
         public_twin(doc)
+
+
+def test_private_backlog_round_trip_limits_duplicates_and_public_projection() -> None:
+    rows = [{**BACKLOG, "id": str(i)} for i in range(200)]
+    raw = {**DOCUMENT, "backlog": rows}
+    assert LeanDocument.model_validate(raw).model_dump(exclude_unset=True) == raw
+    assert public_twin(raw) == DOCUMENT
+    assert "Private transport note" not in repr(LeanDocument.model_validate(raw))
+    for bad in [
+        [*rows, BACKLOG],
+        [BACKLOG, {**BACKLOG, "status": "dismissed"}],
+        [{**BACKLOG, "id": "  "}],
+        [{**BACKLOG, "id": "x" * 501}],
+        [{**BACKLOG, "scope": "x" * 241}],
+        [{**BACKLOG, "blockId": "x" * 181}],
+        [{**BACKLOG, "rule": "x" * 151}],
+        [{**BACKLOG, "rule": "\u202e"}],
+        [{**BACKLOG, "source": "write"}],
+        [{**BACKLOG, "status": "accepted"}],
+        [{**BACKLOG, "person": "secret"}],
+        [{k: v for k, v in BACKLOG.items() if k != "rule"}],
+    ]:
+        with pytest.raises(ValueError):
+            LeanDocument.model_validate({**DOCUMENT, "backlog": bad})
 
 
 def test_private_period_and_baseline_survive_storage_but_never_publication() -> None:

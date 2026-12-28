@@ -121,8 +121,12 @@ export function useCloud(
   initial: Project | undefined,
   site: Site,
   study?: Scenario,
+  backlog?: ProjectDocument["backlog"],
 ) {
-  const document = useMemo(() => ({ site, study }), [site, study]);
+  const document = useMemo(
+    () => ({ site, study, backlog }),
+    [site, study, backlog],
+  );
   const [synced, setSynced] = useState(document);
   const [info, setInfo] = useState<ProjectInfo | undefined>(initial);
   const [busy, writing] = useState(false);

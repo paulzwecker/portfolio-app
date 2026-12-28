@@ -56,7 +56,7 @@ import {
 import { createAsset, emptySite } from "./example";
 import { campusSite } from "./campus";
 import { freeCopyPosition, place } from "./geometry";
-import { readProject, saveProject, parseProject } from "./storage";
+import { readLocalDraft, saveProject, parseProject } from "./storage";
 import { Canvas } from "./canvas";
 import { Inspector } from "./inspector";
 import { Palette } from "./palette";
@@ -83,12 +83,14 @@ import { Intake } from "./intake-panel";
 import { intakeSummary } from "./intake-summary";
 import { withExampleSources, pruneEvidence } from "./intake-provenance";
 type ModelChange = {
+  backlog?: ProjectDocument["backlog"];
   assistant?: boolean;
   site: Site;
   area: number;
   epoch: number;
 };
 type Snapshot = {
+  backlog?: ProjectDocument["backlog"];
   past: ModelChange[];
   site: Site;
   future: ModelChange[];
@@ -139,7 +141,7 @@ const sample = () => withExampleSources(campusSite());
 function initial() {
   try {
     return {
-      site: readProject() ?? sample(),
+      ...(readLocalDraft() ?? { site: sample() }),
       error: false,
     };
   } catch {
@@ -317,19 +319,24 @@ function Editor({
 }: EditorProps) {
   const [first] = useState(() => {
     const draft = twin?.draft ?? project?.document;
-    return draft ? { site: draft.site, error: false } : initial();
+    return draft
+      ? { site: draft.site, backlog: draft.backlog, error: false }
+      : initial();
   });
   const [study, saveStudy] = useState<Scenario | undefined>(
     () => twin?.draft.study ?? project?.document.study,
   );
   const [library, open] = useState<{ selected?: ProjectDocument }>();
-  const [{ past, site, future, epoch }, set] = useState<Snapshot>(() => ({
-    past: [],
-    site: planningEvents(first.site),
-    epoch: 0,
-    future: [],
-  }));
-  const cloud = useCloud(project, site, study);
+  const [{ past, site, future, epoch, backlog }, set] = useState<Snapshot>(
+    () => ({
+      past: [],
+      site: planningEvents(first.site),
+      backlog: first.backlog,
+      epoch: 0,
+      future: [],
+    }),
+  );
+  const cloud = useCloud(project, site, study, backlog);
   const progress = useMemo(() => intakeSummary(site).percent, [site]);
   const [trial, setTrial] = useState<ProcessTrial>();
   const [workflow, focusFlow] = useState<WorkflowFocus | undefined>(() =>
@@ -624,9 +631,16 @@ function Editor({
     set((s) => ({
       past: [
         ...s.past.slice(-49),
-        { site: s.site, area: tab, epoch: s.epoch, assistant },
+        {
+          site: s.site,
+          area: tab,
+          epoch: s.epoch,
+          assistant,
+          backlog: replace ? s.backlog : undefined,
+        },
       ],
       epoch: replace ? s.epoch + 1 : s.epoch,
+      backlog: replace ? undefined : s.backlog,
       site: project || twin ? codedSite(next) : pruneEvidence(next),
       future: [],
     }));
@@ -636,10 +650,19 @@ function Editor({
       s.past.length
         ? {
             site: s.past.at(-1)!.site,
+            backlog:
+              s.past.at(-1)!.epoch === s.epoch
+                ? s.backlog
+                : s.past.at(-1)!.backlog,
             epoch: s.past.at(-1)!.epoch,
             past: s.past.slice(0, -1),
             future: [
-              { ...s.past.at(-1)!, site: s.site, epoch: s.epoch },
+              {
+                ...s.past.at(-1)!,
+                site: s.site,
+                epoch: s.epoch,
+                backlog: s.backlog,
+              },
               ...s.future,
             ],
           }
@@ -651,8 +674,18 @@ function Editor({
       s.future.length
         ? {
             site: s.future[0].site,
+            backlog:
+              s.future[0].epoch === s.epoch ? s.backlog : s.future[0].backlog,
             epoch: s.future[0].epoch,
-            past: [...s.past, { ...s.future[0], site: s.site, epoch: s.epoch }],
+            past: [
+              ...s.past,
+              {
+                ...s.future[0],
+                site: s.site,
+                epoch: s.epoch,
+                backlog: s.backlog,
+              },
+            ],
             future: s.future.slice(1),
           }
         : s,
@@ -786,17 +819,20 @@ function Editor({
       visitor ||
       project ||
       first.error ||
-      (site === first.site && !past.length && !future.length)
+      (site === first.site &&
+        backlog === first.backlog &&
+        !past.length &&
+        !future.length)
     )
       return;
     let message = "";
     try {
-      saveProject(site);
+      saveProject(site, backlog);
     } catch {
       message = "Changes could not be saved. Export a copy.";
     }
     if (message !== warning) queueMicrotask(() => warn(message));
-  }, [site, first, past, future, warning, project, visitor]);
+  }, [site, first, past, future, warning, project, visitor, backlog]);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => notify(""), 4500);
@@ -1178,6 +1214,14 @@ function Editor({
         key={epoch}
         enabled={!visitor || !!owner || !!assistantPreview}
         preview={assistantPreview}
+        backlog={backlog}
+        onBacklog={(items) =>
+          set((s) =>
+            s.epoch === epoch
+              ? { ...s, backlog: items.length ? items : undefined }
+              : s,
+          )
+        }
         plan={study?.plan}
         site={site}
         context={context}
@@ -1185,6 +1229,9 @@ function Editor({
         section={section}
         onCommit={(next) => edit(next, false, true)}
         onNavigate={visitSuggestion}
+        onProcess={(modelId, productId, blockId) =>
+          openProcess(productId, undefined, { modelId, blockId })
+        }
         onMap={
           site.recipeVersion === 6 && site.products.length
             ? (notes, image) => {

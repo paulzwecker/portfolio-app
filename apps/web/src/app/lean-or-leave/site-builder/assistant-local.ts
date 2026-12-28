@@ -189,6 +189,43 @@ export function previewReply(input: unknown) {
     );
   }
 
+  const escalation = text.match(
+    /^add supplier escalation after ([1-9]\d?) late deliveries to the backlog$/i,
+  );
+  if (escalation) {
+    const target = targets.find((t) => t.kind === "process");
+    return assistantReply(
+      {
+        reply:
+          "A reusable supplier escalation rule could help here. Review the priority and decision window in Backlog. No process has changed.",
+        changes: [],
+        questions: [],
+        backlog: [
+          {
+            targetId: target?.id ?? "",
+            kind: "component",
+            component: "Supplier escalation for repeated delays",
+            priority: "medium",
+            purpose:
+              "Notify Purchasing after " +
+              escalation[1] +
+              " late deliveries from the same supplier.",
+            rationale:
+              "Repeated delays can affect several orders. The escalation window and business impact still need confirmation.",
+            question:
+              "Over what time window should late deliveries count, and who can approve a substitute supplier?",
+          },
+        ],
+      },
+      targets,
+      focus,
+    );
+  }
+  if (text.startsWith("Review backlog item “")) {
+    return done(
+      "Use the backlog question to confirm how the plant works. Edit the item to capture the answer or change its priority. Open Examples to try a process change. Free-form discussion needs the connected assistant.",
+    );
+  }
   const receiptTime = text.match(
     /^add goods receipt to M2 with (\d+) minutes? for receiving$/i,
   );

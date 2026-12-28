@@ -526,20 +526,62 @@ export function assistantRequest(input: unknown): Input {
   return { ...metadata, image };
 }
 
+type BacklogItem = components["schemas"]["TwinBacklogItem"];
+
+export function isBacklogItem(input: unknown): input is BacklogItem {
+  if (
+    !only(
+      input,
+      "component",
+      "purpose",
+      "priority",
+      "rationale",
+      "kind",
+      "targetId",
+      "question",
+    )
+  )
+    return false;
+  const { component, purpose, priority, rationale, kind, targetId, question } =
+    input;
+  const cell = (v: unknown, max: number, empty = false): v is string =>
+    typeof v === "string" &&
+    Array.from(v).length <= max &&
+    (empty || !!v.trim()) &&
+    !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(v);
+  return (
+    cell(component, 100) &&
+    cell(purpose, 300) &&
+    cell(rationale, 240) &&
+    cell(question, 240) &&
+    (priority === "high" || priority === "medium" || priority === "low") &&
+    (kind === "component" || kind === "model" || kind === "evidence") &&
+    cell(targetId, 180, true) &&
+    targetId === targetId.trim() &&
+    !targetId.startsWith("create:")
+  );
+}
+
 export function assistantReply(
   input: unknown,
   targets: readonly Target[],
   focus?: string | null,
 ): Output {
-  if (!only(input, "reply", "questions", "changes")) throw Error();
-  const { reply, questions, changes } = input;
+  if (!only(input, "reply", "questions", "changes", "backlog")) throw Error();
+  const { reply, questions, changes, backlog = [] } = input;
   if (
     !text(reply, 6000) ||
     !Array.isArray(questions) ||
     questions.length > 12 ||
     !questions.every((q) => text(q, 600)) ||
     !Array.isArray(changes) ||
-    changes.length > 30
+    changes.length > 30 ||
+    !Array.isArray(backlog) ||
+    backlog.length > 8 ||
+    !backlog.every(isBacklogItem) ||
+    backlog.some(
+      (item) => item.targetId && !targets.some((t) => t.id === item.targetId),
+    )
   )
     throw Error();
   const allowed = new Map(
@@ -617,5 +659,18 @@ export function assistantReply(
     )
       throw Error();
   }
-  return { reply, questions, changes };
+  return {
+    reply,
+    questions,
+    changes,
+    ...(backlog.length && {
+      backlog: backlog.map((item) => ({
+        ...item,
+        component: item.component.trim(),
+        purpose: item.purpose.trim(),
+        rationale: item.rationale.trim(),
+        question: item.question.trim(),
+      })),
+    }),
+  };
 }

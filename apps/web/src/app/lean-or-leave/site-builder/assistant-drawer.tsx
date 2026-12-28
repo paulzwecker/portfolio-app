@@ -1,3 +1,4 @@
+import { BacklogPanel } from "./assistant-backlog-panel";
 import {
   useId,
   useLayoutEffect,
@@ -34,8 +35,9 @@ import { PreviewExamples } from "./assistant-examples";
 import { prepareVsmImage } from "./vsm-assist";
 import "./assistant-drawer.css";
 
-type View = "Conversation" | "Changes" | "Questions" | "Context" | "Examples";
-const views = ["Conversation", "Changes", "Questions"] as const;
+type View =
+  "Conversation" | "Changes" | "Questions" | "Backlog" | "Context" | "Examples";
+const views = ["Conversation", "Changes", "Questions", "Backlog"] as const;
 const action = { add: "New", edit: "Changed", remove: "Remove" };
 
 function Tool({
@@ -380,6 +382,9 @@ function Thread({
                   location or assign a qualified operator. Review every
                   suggestion before applying it.
                 </p>
+                <button type="button" onClick={() => setView("Backlog")}>
+                  Check a process <ArrowRight size={14} />
+                </button>
                 <button type="button" onClick={() => setView("Context")}>
                   Inspect editable fields <ArrowRight size={14} />
                 </button>
@@ -409,7 +414,15 @@ function Thread({
                   : "Waiting for the assistant…"}
               </span>
             ) : (
-              <div className="fta-links">
+              <div
+                className="fta-links"
+                data-backlog={!!chat.board.rows.length && !changes.length}
+              >
+                {!!chat.board.rows.length && (
+                  <button type="button" onClick={() => setView("Backlog")}>
+                    Review backlog <ArrowRight size={14} />
+                  </button>
+                )}
                 {!!changes.length && (
                   <button type="button" onClick={() => setView("Changes")}>
                     Review changes <ArrowRight size={14} />
@@ -475,7 +488,8 @@ export function AssistantDrawer(chat: AssistantProps) {
   const launch = useRef<HTMLButtonElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const panelId = useId();
-  const { changes, questions, busy } = chat;
+  const { changes, questions, busy, board } = chat;
+  const backlogCount = board.rows.filter((r) => r.status === "open").length;
   const [answer, reply] = useState<number>();
   const selected = changes.find((c) => c.id === chat.selected) ?? changes[0];
   const target = changes.find((c) => c.id === chat.discussing);
@@ -683,7 +697,9 @@ export function AssistantDrawer(chat: AssistantProps) {
                   ? changes.length
                   : v === "Questions"
                     ? questions.length
-                    : 0;
+                    : v === "Backlog"
+                      ? backlogCount
+                      : 0;
               return (
                 <button
                   type="button"
@@ -766,226 +782,269 @@ export function AssistantDrawer(chat: AssistantProps) {
             />
           </div>
         </div>
-        {selected && (
-          <ReviewBar
-            chat={review}
-            selected={selected}
-            reviewing={view === "Changes"}
-            inspect={() => {
-              setView("Changes");
-              navigate(selected.id);
-            }}
-            discuss={() => {
-              reply(undefined);
-              chat.onDiscuss(selected.id);
-              focus();
+        {view === "Backlog" ? (
+          <BacklogPanel
+            board={{
+              ...board,
+              locate: (id) => {
+                board.locate(id);
+                if (height > expanded) resize(expanded);
+              },
+              discuss: (id) => {
+                const item = board.rows.find((r) => r.id === id);
+                if (!item || busy) return;
+                board.locate(id);
+                if (chat.discussing) chat.onDiscuss();
+                const request =
+                  board.prompt(id) ??
+                  [
+                    "Review backlog item “" +
+                      item.component +
+                      "”" +
+                      (item.scope ? " in " + item.scope : "") +
+                      ".",
+                    item.purpose,
+                    item.question,
+                  ].join(" ");
+                write((d) => (d.trim() ? d + "\n" + request : request));
+                reply(undefined);
+                if (height > expanded) resize(expanded);
+                focus();
+              },
             }}
           />
-        )}
-        <Thread
-          chat={review}
-          view={view}
-          setView={setView}
-          include={include}
-          ask={ask}
-          choose={(message) => {
-            if (busy) return;
-            if (chat.discussing) chat.onDiscuss();
-            reply(undefined);
-            write(message);
-            setView("Conversation");
-            if (!window.matchMedia("(pointer: coarse)").matches) focus();
-          }}
-        />
-        <form
-          className="fta-compose"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          {message.length > 6000 && (
-            <p role="alert" className="fta-alert">
-              Shorten the message to 6,000 characters.
-            </p>
-          )}
-          {(error || chat.error) && (
-            <p className="fta-alert" role="alert">
-              {error || chat.error}
-            </p>
-          )}
-          <div className="fta-editor">
-            {answer !== undefined && questions[answer] && (
-              <div className="fta-chip">
-                <span>
-                  Question {answer + 1} · {questions[answer]}
-                </span>
-                <Tool
-                  title="Cancel reply"
-                  icon={X}
-                  disabled={busy}
-                  run={() => reply(undefined)}
-                />
-              </div>
-            )}
-            {target && (
-              <div className="fta-chip">
-                <MessageSquare size={14} />
-                <span>
-                  {include ? "Discuss" : "Include plant context to discuss"} ·{" "}
-                  {target.label}
-                </span>
-                <Tool
-                  title="Cancel discussion"
-                  icon={X}
-                  disabled={busy}
-                  run={() => chat.onDiscuss()}
-                />
-              </div>
-            )}
-            {!chat.preview && image && (
-              <div className="fta-chip">
-                <Image
-                  alt="Attachment preview"
-                  width={58}
-                  height={42}
-                  unoptimized
-                  src={image}
-                />
-                {chat.onMap && (
-                  <button
-                    type="button"
-                    disabled={busy || message.length > 6000}
-                    onClick={() => {
-                      chat.onMap?.(draft, image);
-                      attach(undefined);
-                      show(false);
-                    }}
-                  >
-                    Review as VSM <ArrowRight size={14} />
-                  </button>
-                )}
-                <Tool
-                  title="Remove image"
-                  icon={X}
-                  disabled={busy}
-                  run={() => attach(undefined)}
-                />
-              </div>
-            )}
-            <div className="fta-input">
-              {!chat.preview && (
-                <>
-                  <input
-                    ref={chooser}
-                    hidden
-                    type="file"
-                    aria-label="Assistant image"
-                    accept="image/png,image/jpeg,image/webp"
-                    disabled={busy || preparing}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      void pick(file);
-                    }}
-                  />
-                  <Tool
-                    title={image ? "Replace image" : "Attach image"}
-                    icon={ImagePlus}
-                    disabled={busy || preparing}
-                    run={() => chooser.current?.click()}
-                  />
-                </>
-              )}
-              <textarea
-                rows={1}
-                aria-label="Message assistant"
-                title="Enter sends. Shift + Enter starts a new line."
-                placeholder={
-                  chat.preview
-                    ? "Try an example…"
-                    : preparing
-                      ? "Preparing image…"
-                      : "Ask about the plant…"
-                }
-                ref={input}
-                value={draft}
-                maxLength={6000}
-                readOnly={busy}
-                onPaste={(e) => {
-                  if (e.clipboardData.files.length) {
-                    e.preventDefault();
-                    void pick(e.clipboardData.files[0]);
-                  }
+        ) : (
+          <>
+            {selected && (
+              <ReviewBar
+                chat={review}
+                selected={selected}
+                reviewing={view === "Changes"}
+                inspect={() => {
+                  setView("Changes");
+                  navigate(selected.id);
                 }}
-                onChange={(e) => write(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault();
-                    void send();
-                  }
+                discuss={() => {
+                  reply(undefined);
+                  chat.onDiscuss(selected.id);
+                  focus();
                 }}
               />
-              {busy ? (
-                <Tool title="Stop request" icon={Square} run={chat.onCancel} />
-              ) : (
-                <button
-                  type="submit"
-                  className="fta-primary"
-                  disabled={disabled}
-                  aria-label="Send message"
-                  title="Send message"
-                >
-                  <ArrowUp size={18} />
-                </button>
+            )}
+            <Thread
+              chat={review}
+              view={view}
+              setView={setView}
+              include={include}
+              ask={ask}
+              choose={(message) => {
+                if (busy) return;
+                if (chat.discussing) chat.onDiscuss();
+                reply(undefined);
+                write(message);
+                setView("Conversation");
+                if (!window.matchMedia("(pointer: coarse)").matches) focus();
+              }}
+            />
+            <form
+              className="fta-compose"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              {message.length > 6000 && (
+                <p role="alert" className="fta-alert">
+                  Shorten the message to 6,000 characters.
+                </p>
               )}
-            </div>
-            <div className="fta-info">
-              {chat.preview ? (
-                <>
-                  <span>Local preview · No AI calls</span>
-                  <button
-                    type="button"
-                    aria-pressed={view === "Examples"}
-                    disabled={busy}
-                    onClick={() =>
-                      setView(view === "Examples" ? "Conversation" : "Examples")
-                    }
-                  >
-                    {view === "Examples" ? "Back to chat" : "Examples"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={include}
+              {(error || chat.error) && (
+                <p className="fta-alert" role="alert">
+                  {error || chat.error}
+                </p>
+              )}
+              <div className="fta-editor">
+                {answer !== undefined && questions[answer] && (
+                  <div className="fta-chip">
+                    <span>
+                      Question {answer + 1} · {questions[answer]}
+                    </span>
+                    <Tool
+                      title="Cancel reply"
+                      icon={X}
                       disabled={busy}
-                      onChange={(e) => share(e.target.checked)}
+                      run={() => reply(undefined)}
                     />
-                    Include plant context
-                  </label>
-                  <button
-                    type="button"
-                    aria-pressed={view === "Context"}
-                    onClick={() =>
-                      setView(view === "Context" ? "Conversation" : "Context")
+                  </div>
+                )}
+                {target && (
+                  <div className="fta-chip">
+                    <MessageSquare size={14} />
+                    <span>
+                      {include ? "Discuss" : "Include plant context to discuss"}{" "}
+                      · {target.label}
+                    </span>
+                    <Tool
+                      title="Cancel discussion"
+                      icon={X}
+                      disabled={busy}
+                      run={() => chat.onDiscuss()}
+                    />
+                  </div>
+                )}
+                {!chat.preview && image && (
+                  <div className="fta-chip">
+                    <Image
+                      alt="Attachment preview"
+                      width={58}
+                      height={42}
+                      unoptimized
+                      src={image}
+                    />
+                    {chat.onMap && (
+                      <button
+                        type="button"
+                        disabled={busy || message.length > 6000}
+                        onClick={() => {
+                          chat.onMap?.(draft, image);
+                          attach(undefined);
+                          show(false);
+                        }}
+                      >
+                        Review as VSM <ArrowRight size={14} />
+                      </button>
+                    )}
+                    <Tool
+                      title="Remove image"
+                      icon={X}
+                      disabled={busy}
+                      run={() => attach(undefined)}
+                    />
+                  </div>
+                )}
+                <div className="fta-input">
+                  {!chat.preview && (
+                    <>
+                      <input
+                        ref={chooser}
+                        hidden
+                        type="file"
+                        aria-label="Assistant image"
+                        accept="image/png,image/jpeg,image/webp"
+                        disabled={busy || preparing}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          void pick(file);
+                        }}
+                      />
+                      <Tool
+                        title={image ? "Replace image" : "Attach image"}
+                        icon={ImagePlus}
+                        disabled={busy || preparing}
+                        run={() => chooser.current?.click()}
+                      />
+                    </>
+                  )}
+                  <textarea
+                    rows={1}
+                    aria-label="Message assistant"
+                    title="Enter sends. Shift + Enter starts a new line."
+                    placeholder={
+                      chat.preview
+                        ? "Try an example…"
+                        : preparing
+                          ? "Preparing image…"
+                          : "Ask about the plant…"
                     }
-                  >
-                    {view === "Context"
-                      ? "Back to chat"
-                      : "What goes to OpenAI?"}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </form>
+                    ref={input}
+                    value={draft}
+                    maxLength={6000}
+                    readOnly={busy}
+                    onPaste={(e) => {
+                      if (e.clipboardData.files.length) {
+                        e.preventDefault();
+                        void pick(e.clipboardData.files[0]);
+                      }
+                    }}
+                    onChange={(e) => write(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing
+                      ) {
+                        e.preventDefault();
+                        void send();
+                      }
+                    }}
+                  />
+                  {busy ? (
+                    <Tool
+                      title="Stop request"
+                      icon={Square}
+                      run={chat.onCancel}
+                    />
+                  ) : (
+                    <button
+                      type="submit"
+                      className="fta-primary"
+                      disabled={disabled}
+                      aria-label="Send message"
+                      title="Send message"
+                    >
+                      <ArrowUp size={18} />
+                    </button>
+                  )}
+                </div>
+                <div className="fta-info">
+                  {chat.preview ? (
+                    <>
+                      <span>Local preview · No AI calls</span>
+                      <button
+                        type="button"
+                        aria-pressed={view === "Examples"}
+                        disabled={busy}
+                        onClick={() =>
+                          setView(
+                            view === "Examples" ? "Conversation" : "Examples",
+                          )
+                        }
+                      >
+                        {view === "Examples" ? "Back to chat" : "Examples"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={include}
+                          disabled={busy}
+                          onChange={(e) => share(e.target.checked)}
+                        />
+                        Include plant context
+                      </label>
+                      <button
+                        type="button"
+                        aria-pressed={view === "Context"}
+                        onClick={() =>
+                          setView(
+                            view === "Context" ? "Conversation" : "Context",
+                          )
+                        }
+                      >
+                        {view === "Context"
+                          ? "Back to chat"
+                          : "What goes to OpenAI?"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </form>
+          </>
+        )}
       </div>
     </aside>
   );

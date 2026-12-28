@@ -29,7 +29,10 @@ export function TwinControls({
   const [versions, list] = useState<Version[]>([]);
   const [panel, show] = useState<"publish" | "history">();
   const dialog = useRef<HTMLDialogElement>(null);
-  const dirty = saved.site !== current.site || saved.study !== current.study;
+  const dirty =
+    saved.site !== current.site ||
+    saved.study !== current.study ||
+    saved.backlog !== current.backlog;
   const revision = record?.revision ?? 0;
   const live = record?.published_revision;
   const localOnly = temporary || recipeOpen;

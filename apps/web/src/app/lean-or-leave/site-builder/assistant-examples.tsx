@@ -5,6 +5,7 @@ import {
   Warehouse,
   GitBranch,
   ClipboardCheck,
+  ListChecks,
 } from "lucide-react";
 import { examples } from "./assistant-local";
 import "./assistant-examples.css";
@@ -20,6 +21,20 @@ export function PreviewExamples({
       <strong>What would you like to try?</strong>
       <p>Choose an example, edit its values and send it.</p>
       <div>
+        <button
+          type="button"
+          onClick={() =>
+            onChoose(
+              "Add supplier escalation after 3 late deliveries to the backlog.",
+            )
+          }
+        >
+          <ListChecks size={19} aria-hidden />
+          <span>
+            <b>Record a missing component</b>
+            <small>Supplier escalation · add to the backlog</small>
+          </span>
+        </button>
         {[4, 5, 0, 1, 2, 3].map((index) => {
           const { title, message, detail } = examples[index];
           const Icon = icons[index];

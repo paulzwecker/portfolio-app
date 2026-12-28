@@ -1,3 +1,4 @@
+import type { ProcessGraph } from "./process-v7";
 import type {
   ChatTarget,
   GraphOperation,
@@ -152,4 +153,20 @@ export function localProcess(
       edge("B10", find("Mixer and material ready")[0]),
     ],
   };
+}
+
+// Offer the disconnected example only for the material actually staged for M2.
+// A connected discussion always opens with the user's editable question.
+export function previewCheckPrompt(graph: ProcessGraph, rule: string) {
+  if (graph.blocks.some((b) => b.flowRole === "receipt")) return;
+  if (
+    graph.blocks.some(
+      (b) =>
+        b.kind === "transport" &&
+        b.to === "M2" &&
+        b.materialId &&
+        rule === "receipt:" + b.materialId,
+    )
+  )
+    return "Add goods receipt to M2 with 10 minutes for receiving.";
 }

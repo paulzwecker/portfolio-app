@@ -2,9 +2,10 @@
 
 import json
 import re
+import unicodedata
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, TypeAdapter, model_validator
+from pydantic import Field, TypeAdapter, field_validator, model_validator
 
 from portfolio_api.agent_router import Call, Task, TwinContext, complete
 from portfolio_api.lean_assist import TwinPayload, TwinRequest, paid_review
@@ -398,12 +399,53 @@ class TwinObjectChange(TwinPayload):
                 raise ValueError("Invalid object link")
 
 
+def check_backlog_text(value: str) -> str:
+    # Each table cell is plain, single-line text. Reject controls and invisible
+    # direction changes that could disguise a target, priority or decision.
+    if any(unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} for c in value):
+        raise ValueError("Invalid backlog text")
+    return value
+
+
+class TwinBacklogItem(TwinPayload):
+    component: str = Field(min_length=1, max_length=100)
+    purpose: str = Field(min_length=1, max_length=300)
+    priority: Literal["high", "medium", "low"]
+    rationale: str = Field(min_length=1, max_length=240)
+    kind: Literal["component", "model", "evidence"]
+    target_id: str = Field(alias="targetId", max_length=180)
+    question: str = Field(min_length=1, max_length=240)
+
+    @field_validator("component", "purpose", "rationale", "question")
+    @classmethod
+    def cell(cls, value: str) -> str:
+        value = check_backlog_text(value).strip()
+        if not value:
+            raise ValueError("Missing backlog text")
+        return value
+
+    @field_validator("target_id")
+    @classmethod
+    def confirmed_target(cls, value: str) -> str:
+        if value != value.strip() or value.startswith("create:"):
+            raise ValueError("Invalid backlog target")
+        return check_backlog_text(value)
+
+
 class TwinChatResponse(TwinPayload):
     reply: str = Field(min_length=1, max_length=6000)
     questions: list[_Detail] = Field(max_length=12)
     changes: list[TwinChatChange | TwinObjectChange | TwinProcessChange] = Field(max_length=30)
 
+    backlog: list[TwinBacklogItem] = Field(
+        default_factory=list, max_length=8, exclude_if=lambda items: not items, repr=False
+    )
+
     def verify(self, request: TwinChatRequest) -> None:
+        # A note may reference a confirmed target that is not itself being edited.
+        shared = {t.id for t in request.targets}
+        if any(item.target_id and item.target_id not in shared for item in self.backlog):
+            raise ValueError("Unshared backlog target")
         if not self.reply.strip() or any(not q.strip() for q in self.questions):
             raise ValueError("Empty response")
         # Pop once to reject duplicate, invented and out-of-scope targets.
@@ -449,6 +491,12 @@ class TwinChatResponse(TwinPayload):
                     raise ValueError("Invalid triangular range")
 
 
+class _StructuredChatResponse(TwinChatResponse):
+    # Structured output requires every field. The public endpoint continues
+    # to read and return legacy replies with no backlog.
+    backlog: list[TwinBacklogItem] = Field(max_length=8, repr=False)
+
+
 _INSTRUCTIONS = """
 You are the Factory Twin modelling assistant. Reply concisely in the user's language.
 This turn contains a user message, an optional image, previous conversation, active view
@@ -462,7 +510,7 @@ Only the latest message directs this turn. Resolve references using history and 
 With an image alone, summarize observations and ask what to model. Never rely on having
 access to previous images. For full value stream maps mention the Review as VSM action.
 For questions, explanations and challenges, answer directly without changing values
-unless asked to revise them. With no targets, discuss only. For edits, suggest enabling
+unless asked to revise them. With no targets, never propose edits. For edits, suggest enabling
 Include plant context or ask about the missing target.
 The supplied catalog is partial. Never treat missing data as zero or as proof of absence.
 Use current for the confirmed working value and pending for an unaccepted proposal.
@@ -470,6 +518,25 @@ Both override older turns. To explain impact, cite only the affected processes s
 by impact, qualify uncertainty, and never forecast results as if measured. Planning only
 uses known facts at that point in time. Keep production, lab, warehouse, purchasing and
 planning roles distinct.
+
+When asked to review realism, assess a gap, capture a request or when a concrete
+modelling need becomes apparent, return up to 8 distinct backlog notes, otherwise [].
+These are private planning notes separate from changes. Never claim they were saved.
+Ground each note in the current request, a legible observation or the shared context.
+Do not infer missing functionality from the partial catalogue. Use kind component for
+a needed reusable capability the existing tools cannot express, model for missing or
+inconsistent use of available blocks or configuration, evidence for missing measurements,
+parameters or decisions. Describe one concrete component or need, its purpose in the
+process, and one answerable question. Select priority high for a blocking or materially
+misleading gap, medium for a relevant uncertainty and low for a refinement. Use the
+rationale to explain the impact and uncertainty. Respect explicit user priorities.
+Use targetId equal to an exact existing shared target id, never a create: slot. Use
+an empty string when unbound or no targets were shared. Write short single-line plain
+text without personal names, credentials, private notes, direct quotes or raw inputs.
+For example, consider whether an incoming lot can bypass inspection, who transports
+samples, how planners learn about quarantine and which delays are known at schedule
+time. Ask about unknowns rather than asserting plant facts. Do not duplicate generic
+questions or manufacture gaps to fill the list.
 
 For edits, propose only new or revised values, once per exact target id. Omitted targets
 retain pending proposals. If focus is present, only that id may change. Never invent ids,
@@ -572,7 +639,7 @@ from the answer, leaving questions and changes empty if no clarification or edit
 def chat_about_twin(value: TwinChatRequest, settings: Settings) -> TwinChatResponse:
     with paid_review(settings, "Factory Twin chat"):
         metadata = value.model_dump(mode="json", exclude={"image"}, exclude_none=True)
-        context = TwinContext(metadata, value.image, TwinChatResponse)
+        context = TwinContext(metadata, value.image, _StructuredChatResponse)
         reply = complete(settings, _INSTRUCTIONS, context, Call(Task.TWIN_CHAT))
         result = TwinChatResponse.model_validate_json(reply)
         result.verify(value)

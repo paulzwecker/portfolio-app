@@ -223,6 +223,73 @@ def test_only_supplied_targets_no_retries_or_partial_changes(client: TestClient)
         assert send.call_count == len(bad) + 3
 
 
+BACKLOG_ITEM = {
+    "component": "Delivery notification",
+    "kind": "model",
+    "purpose": "Warn planning when a batch is held for inspection.",
+    "priority": "high",
+    "rationale": "Private marker. Dispatch may assume the material is ready.",
+    "targetId": CAPACITY["id"],
+    "question": "Who tells planning if a lot fails?",
+}
+
+
+def test_backlog_is_typed_separate_from_changes_and_optional_without_context(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, "uvicorn.error")
+    reply = {**REPLY, "changes": [TIMES], "backlog": [BACKLOG_ITEM]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(reply)
+        result = client.post(PATH, json={**INPUT, "focus": CYCLE["id"]}, headers=session())
+        assert result.status_code == 200 and result.json() == reply
+        schema = json.loads(send.call_args.args[0].data)["response_format"]["json_schema"]["schema"]
+        assert "backlog" in schema["required"]
+        assert set(schema["$defs"]["TwinBacklogItem"]["required"]) == set(BACKLOG_ITEM)
+        assert "Private marker" not in caplog.text
+
+        note = {**BACKLOG_ITEM, "targetId": "", "kind": "component"}
+        no_context = {"message": "We need an alert.", "history": [], "context": "", "targets": []}
+        unbound = {**REPLY, "changes": [], "backlog": [note]}
+        read.return_value = completion(unbound)
+        assert client.post(PATH, json=no_context, headers=session()).json() == unbound
+        legacy = {**REPLY, "changes": []}
+        read.return_value = completion({**legacy, "backlog": []})
+        assert client.post(PATH, json=no_context, headers=session()).json() == legacy
+
+
+def test_bad_backlog_rejects_the_whole_answer_and_never_relays_private_data(
+    client: TestClient,
+) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        invalid: list[tuple[dict[str, object], object]] = [
+            ({"targets": []}, [BACKLOG_ITEM]),
+            ({"targets": OBJECTS}, [{**BACKLOG_ITEM, "targetId": MACHINE}]),
+            ({}, [{**BACKLOG_ITEM, "targetId": "capacity:Unknown"}]),
+            ({}, [{**BACKLOG_ITEM, "targetId": " capacity:M2"}]),
+            ({}, [{**BACKLOG_ITEM, "priority": "P0"}]),
+            ({}, [{**BACKLOG_ITEM, "kind": "edit"}]),
+            ({}, [{**BACKLOG_ITEM, "component": "x" * 101}]),
+            ({}, [{**BACKLOG_ITEM, "purpose": "x" * 301}]),
+            ({}, [{**BACKLOG_ITEM, "rationale": "x" * 241}]),
+            ({}, [{**BACKLOG_ITEM, "question": "x" * 241}]),
+            ({}, [{**BACKLOG_ITEM, "rationale": " "}]),
+            ({}, [{**BACKLOG_ITEM, "component": "Receipt\u202e"}]),
+            ({}, [{**BACKLOG_ITEM, "purpose": "do\nsomething"}]),
+            ({}, [{**BACKLOG_ITEM, "status": "resolved"}]),
+            ({}, [BACKLOG_ITEM] * 9),
+            ({}, None),
+        ]
+        for changes, rows in invalid:
+            read.return_value = completion({**REPLY, "changes": [], "backlog": rows})
+            result = client.post(PATH, json={**INPUT, **changes}, headers=session())
+            assert result.status_code == 502 and "Private marker" not in result.text
+
+
 def test_standard_tier_only_with_validated_context(settings: Settings) -> None:
     with patch("portfolio_api.agent_router.build_opener") as opener:
         context = TwinContext({}, IMAGE, TwinChatResponse)

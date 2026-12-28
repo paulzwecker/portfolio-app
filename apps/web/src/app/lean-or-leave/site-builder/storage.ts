@@ -1,3 +1,4 @@
+import { readBacklog, type BacklogEntry } from "./backlog-records";
 import { validInventory } from "./inventory-policy";
 import { validDepartmentStaff } from "./department-staff";
 import { validUncertainty } from "./distribution-catalog";
@@ -342,12 +343,37 @@ export function parseProject(json: string): Site {
   return site;
 }
 
-export function readProject(): Site | null {
+// Keep the archive's single local write atomic. Older drafts are plain sites.
+// A site file import/export deliberately excludes the private review table.
+export function readLocalDraft(): {
+  site: Site;
+  backlog?: BacklogEntry[];
+} | null {
   const json = localStorage.getItem(key);
-  return json === null ? null : parseProject(json);
+  if (json === null) return null;
+  let data;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw Error("The file does not contain valid JSON.");
+  }
+  if (data?.format === "private-plant-draft/1") {
+    validateProject(data.site);
+    return { site: data.site, backlog: readBacklog(data.backlog) };
+  }
+  validateProject(data);
+  return { site: data };
 }
-
-export function saveProject(site: Site) {
+export function readProject(): Site | null {
+  return readLocalDraft()?.site ?? null;
+}
+export function saveProject(site: Site, backlog?: BacklogEntry[]) {
   validateProject(site);
-  localStorage.setItem(key, JSON.stringify(site));
+  const items = readBacklog(backlog);
+  localStorage.setItem(
+    key,
+    JSON.stringify(
+      items ? { format: "private-plant-draft/1", site, backlog: items } : site,
+    ),
+  );
 }

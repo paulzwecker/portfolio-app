@@ -28,10 +28,14 @@ export const processId = (id: string) => targetId("process", id);
 
 // Projection IDs have the same meaning as in the Processes editor. Opening
 // or describing one never creates a saved variant.
-function models(site: Site, wanted?: Set<string>) {
+// Keep the backlog selector lightweight. Projection graphs are materialized
+// only when a specific product is checked or opened for review.
+export function processChoices(site: Site, wanted?: Set<string>) {
   const saved = site.workflows ?? [];
   const relevant = (id: string) => !wanted || wanted.has(processId(id));
-  const result = saved.filter((w) => relevant(w.id));
+  const result = saved
+    .filter((w) => relevant(w.id))
+    .map((w) => ({ id: w.id, name: w.name, load: (): Workflow => w }));
   const products = site.products.filter((p) =>
     relevant(projectionId(site, p.id)),
   );
@@ -40,11 +44,18 @@ function models(site: Site, wanted?: Set<string>) {
     const owners = new Set(saved.map((w) => workflowProduct(w, routes)));
     for (const product of products)
       if (!owners.has(product.id)) {
-        const model = projectedProcess(site, product, routes);
-        result.push(model);
+        result.push({
+          id: projectionId(site, product.id),
+          name: product.name,
+          load: () => projectedProcess(site, product, routes),
+        });
       }
   }
   return result;
+}
+
+export function processModels(site: Site, wanted?: Set<string>) {
+  return processChoices(site, wanted).map((p) => p.load());
 }
 
 // Only share explicitly selected modelling fields. In particular VSM sources,
@@ -130,7 +141,7 @@ export function processTargets(
   wanted?: Set<string>,
 ): ModelTarget[] {
   if (wanted?.size === 0) return [];
-  return models(site, wanted).flatMap((model) => {
+  return processModels(site, wanted).flatMap((model) => {
     const id = processId(model.id),
       label = "Process · " + model.name;
     if (id.length > 180 || label.length > 240) return [];
@@ -190,8 +201,8 @@ export function stageProcesses(
     // routing defaults must not shift a block reference onto another operation.
     next = refreshRouteDefaults(site, next);
     const ids = new Set(changes.map((c) => c.id));
-    const selected = models(next, ids);
-    const before = models(site, ids);
+    const selected = processModels(next, ids);
+    const before = processModels(site, ids);
     for (const change of changes) {
       const model = selected.find((m) => processId(m.id) === change.id);
       const original = before.find((m) => processId(m.id) === change.id);

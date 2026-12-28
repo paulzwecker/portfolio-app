@@ -613,7 +613,7 @@
   .fta-input textarea {
     font-size: 16px;
   }
-  .fta-links,
+  .fta-links:not([data-backlog="true"]),
   .fta[data-view="Changes"][data-busy="false"]
     .fta-compose:not(:has(.fta-alert)),
   .fta[data-view="Changes"][data-busy="false"] .fta-editor {
@@ -638,5 +638,26 @@
   }
   .fta-tools {
     gap: 0;
+  }
+}
+.fta[data-view="Backlog"] .fta-pane {
+  height: var(--fta-size);
+}
+@media (max-width: 430px) {
+  .fta-tabs button {
+    font-size: 11px;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+  .fta-tabs span {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 350px) {
+  .fta-tabs button {
+    font-size: 10px;
+  }
+  .fta-tabs span {
+    font-size: 10px;
   }
 }
