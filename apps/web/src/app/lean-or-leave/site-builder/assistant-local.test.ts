@@ -9,6 +9,7 @@ import {
   sharedTargets,
   type Proposal,
 } from "./assistant-review";
+import { emptySite } from "./example";
 import { baselineV7Study } from "./baseline-v7";
 import type { Site } from "./model";
 import type { ObjectChange } from "./assistant-types";
@@ -99,6 +100,55 @@ describe("Isolated interactive preview", () => {
     ]);
     expect(() => acceptChanges(site, replacement)).toThrow();
     expect(replacement.filter((p) => !p.review.conflict)).toHaveLength(1);
+  });
+  it("propagates a rejected building through a mixer to its crew without blocking an independent proposal", () => {
+    const site = emptySite();
+    const catalogue = assistantTargets(site);
+    const hall = "create:location:1";
+    const machine = "create:equipment:1";
+    const first = reviseProposals(
+      site,
+      catalogue,
+      [],
+      [
+        create(hall, {
+          kind: "hall",
+          name: "North",
+          width: "70",
+          height: "55",
+        }),
+        create(machine, { kind: "mixer", name: "M4", hall }),
+        create("create:operator:1", { skills: machine, shift: "early" }),
+      ],
+    );
+    const left = remainingProposals(first, [first[0]], undefined, site);
+    const updated = reviseProposals(site, catalogue, left, [
+      create("create:location:2", { name: "Cold store", kind: "freezer" }),
+    ]);
+    expect(
+      reviewProposals(catalogue, updated).map((p) => !!p.conflict),
+    ).toEqual([true, true, false]);
+    expect(acceptChanges(site, [updated[2]]).assets[0].name).toBe("Cold store");
+  });
+  it("refreshes automatic placement when a previously proposed footprint is declined", () => {
+    const site = emptySite();
+    const first = reviseProposals(
+      site,
+      assistantTargets(site),
+      [],
+      [
+        create("create:equipment:1", { kind: "mixer", name: "M4" }),
+        create("create:equipment:2", { kind: "mixer", name: "M5" }),
+      ],
+    );
+    const left = remainingProposals(first, [first[0]], undefined, site);
+    const result = acceptChanges(site, left);
+    expect(result.assets).toHaveLength(1);
+    expect(result.assets[0]).toMatchObject({
+      name: "M5",
+      x: left[0].previewAsset!.x,
+      y: left[0].previewAsset!.y,
+    });
   });
   it("does not allow two edits to the same effective field", () => {
     const { site } = baselineV7Study();

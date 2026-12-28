@@ -244,7 +244,8 @@ export function acceptChanges(site: Site, selected: Proposal[]) {
 export function remainingProposals(
   previous: Proposal[],
   decided: Proposal[],
-  next?: Site,
+  accepted?: Site,
+  unchanged?: Site,
 ): Proposal[] {
   const rest = previous.filter((p) => !decided.includes(p));
   if (!rest.length) return rest;
@@ -254,6 +255,7 @@ export function remainingProposals(
       .map((p) => [p.change.id, p.resultId]),
   );
   if (!ids.size) return rest;
+  const next = accepted ?? unchanged;
   const current = next && assistantTargets(next);
   const invalid = (p: Proposal) => ({
     ...p,
@@ -266,7 +268,7 @@ export function remainingProposals(
   const mapped = rest.map((p) => {
     if (!("fields" in p.change) || !p.references.some((t) => ids.has(t.id)))
       return p;
-    if (!current || p.review.conflict) return invalid(p);
+    if (!accepted || !current || p.review.conflict) return invalid(p);
     const fields = p.change.fields.map((f) =>
       links.has(f.key)
         ? {
@@ -295,7 +297,12 @@ export function remainingProposals(
     return mapped.map((p) => {
       if (!valid.includes(p)) return p;
       const updated = revised.find((v) => v.source.id === p.source.id);
-      return updated && sameResult(p, updated) ? updated : invalid(p);
+      // Declining an independent footprint frees its space. Show the
+      // new suggested position before a later explicit confirmation.
+      const relocating = !accepted && p.source.create && p.previewAsset;
+      return updated && (relocating || sameResult(p, updated))
+        ? updated
+        : invalid(p);
     });
   } catch {
     return mapped.map((p) =>

@@ -22,7 +22,7 @@ test("isolated preview links a new mixer with its crew, revises it and accepts i
   await choose(page, /Add a mixer and crew/);
   await expect(bar(page)).toContainText("350 kg");
   await expect(
-    page.getByRole("region", { name: "Proposed equipment" }),
+    page.getByRole("region", { name: "Proposed equipment", exact: true }),
   ).toContainText("M4");
   await click(page, "Next change");
   await expect(

@@ -227,7 +227,7 @@ export function AssistantWorkspace({
         return;
       }
     }
-    const rest = remainingProposals(pending, batch, accepted);
+    const rest = remainingProposals(pending, batch, accepted, site);
     if (accepted) onCommit(accepted);
     stage(rest);
     if (!id || id === discussing) discuss(undefined);
