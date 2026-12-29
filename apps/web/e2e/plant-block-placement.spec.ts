@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 
 test("the placement outline matches the saved footprint and the first mixer explains Equipment once", async ({
   page,
@@ -38,18 +38,23 @@ test("the placement outline matches the saved footprint and the first mixer expl
     await page.mouse.move(x, y);
     await expect(preview).toBeVisible();
   }
-  // The properties panel changes the view after dropping. Compare metres,
-  // not viewport pixels, to the outline on the 10 m wide mixer.
-  const point = await preview.evaluate((rect) => {
-    const plant = document.querySelector(".sb-drawing > rect")!;
-    const scale = Number(rect.getAttribute("width")) / 10;
-    return ["x", "y"].map((key) =>
-      Math.round(
-        (Number(rect.getAttribute(key)) - Number(plant.getAttribute(key))) /
-          scale,
-      ),
-    );
-  });
+  // The inspector changes the viewport. Express the preview and the
+  // committed rectangle relative to the plant bounds at each zoom.
+  const footprint = (rect: Locator) =>
+    rect.evaluate((node) => {
+      const plant = node
+        .closest("svg")!
+        .querySelector(":scope > rect")!
+        .getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      return [
+        (box.x - plant.x) / plant.width,
+        (box.y - plant.y) / plant.height,
+        box.width / plant.width,
+        box.height / plant.height,
+      ];
+    });
+  const expected = await footprint(preview);
   if (isMobile) await button("Place at centre").tap();
   else await page.mouse.up();
   await expect(preview).toHaveCount(0);
@@ -57,10 +62,14 @@ test("the placement outline matches the saved footprint and the first mixer expl
   await expect(tip).toContainText("M1");
   const edit = button("Edit in Equipment");
   await expect(edit).toHaveCSS("animation-name", "sb-equipment-pulse");
-  for (const [i, axis] of ["X", "Y"].entries())
-    await expect(
-      page.getByLabel("Position " + axis, { exact: true }),
-    ).toHaveValue(String(point[i]));
+  const body = map.locator(
+    "[data-asset] > g:first-of-type > rect:last-of-type",
+  );
+  await expect
+    .poll(() => footprint(body))
+    .toEqual(expected.map((value) => expect.closeTo(value, 5)));
+  await expect(page.getByLabel(/^Position [XY]$/)).toHaveCount(0);
+  await expect(button("Centre on map")).toHaveCount(0);
 
   await button("Close properties").click();
   await page.emulateMedia({ reducedMotion: "reduce" });

@@ -1,24 +1,35 @@
 import { useState } from "react";
 import { Check, Search, X } from "lucide-react";
-import { isMachine, names, type Asset, type Site, type Place } from "./model";
 import {
-  compatibleRack,
+  isMachine,
+  names,
+  type Asset,
+  type Site,
+  type Place,
+  type UseScope,
+} from "./model";
+import {
+  scopeAllowed,
   equipmentMaterials,
-  eligibleSlots,
-  kanbanRack,
+  eligibleUseSlots,
   parentOf,
   reservedFor,
 } from "./storage-layout";
+
+import { usageAt, capacityAt, sameScope } from "./storage-uses";
+import { StorageHelp } from "./storage-help";
 
 export function RackReservations({
   site,
   asset: a,
   place,
+  scope = {},
   set,
 }: {
   site: Site;
   asset: Asset;
   place: Place;
+  scope?: UseScope;
   set: (patch: Partial<Place>) => void;
 }) {
   const [query, search] = useState("");
@@ -27,13 +38,18 @@ export function RackReservations({
   const machines = site.assets.filter(isMachine);
   const selected =
     place.materialIds ?? (place.materialId ? [place.materialId] : []);
-  const assigned = place.machineId
-    ? equipmentMaterials(site, place.machineId)
-    : undefined;
+  const use = usageAt(a, scope);
+  const kanban = use.role === "kanban";
+  const machineFilter = use.role === "random" || kanban;
+  const assigned =
+    machineFilter && place.machineId
+      ? equipmentMaterials(site, place.machineId)
+      : undefined;
   const room = parentOf(site, a);
   const choices = items.filter(
     (m) =>
-      (!assigned || assigned.has(m.id)) && (!room || reservedFor(room, m.id)),
+      (!assigned || (kanban && !assigned.size) || assigned.has(m.id)) &&
+      (!room || reservedFor(room, m.id)),
   );
   const matches = choices.filter((m) =>
     m.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -47,46 +63,49 @@ export function RackReservations({
       replenishment: undefined,
     });
     search("");
+    show(false);
   }
   return (
     <div className="srk-reservations">
-      <label className="sbi-field">
-        Assigned equipment
-        <select
-          aria-label="Rack equipment"
-          data-intake-field="machine"
-          value={place.machineId ?? ""}
-          onChange={(e) =>
-            set({
-              machineId: e.target.value || undefined,
-              replenishment: undefined,
-            })
-          }
-        >
-          <option value="">All equipment</option>
-          {machines.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name} · {names[m.kind]}
+      {(a.kind === "rack" || use.role !== "random") && (
+        <label className="sbi-field">
+          Assigned equipment
+          <select
+            aria-label="Assigned equipment"
+            data-intake-field="machine"
+            value={place.machineId ?? ""}
+            onChange={(e) =>
+              set({
+                machineId: e.target.value || undefined,
+                replenishment: undefined,
+              })
+            }
+          >
+            <option value="">
+              {use.role === "random" ? "All equipment" : "Select equipment"}
             </option>
-          ))}
-        </select>
-      </label>
-      {assigned && (
-        <p>
-          Only materials from this machine’s recipes, operations and handoff
-          points are available.
-        </p>
+            {machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} · {names[m.kind]}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
-      {assigned && !assigned.size && (
-        <p role="alert">Link a material to the equipment first.</p>
-      )}
-      <label className="sbi-field">
-        Reserved materials
+      <div className="sbi-field">
+        <StorageHelp label={kanban ? "Kanban material" : "Reserved materials"}>
+          {kanban
+            ? "Select one material. Set up a recipe or material flow for automatic replenishment."
+            : use.role === "random"
+              ? "Leave empty to accept compatible materials. An equipment reservation limits storage to its linked materials."
+              : "Leave empty to allow all materials handled by the selected equipment."}{" "}
+          Changing these assignments turns off active replenishment.
+        </StorageHelp>
         <span className="sbi-control">
           <Search size={16} />
           <input
             type="search"
-            aria-label="Search materials for rack"
+            aria-label="Search materials"
             data-intake-field="material"
             value={query}
             placeholder="Search materials"
@@ -104,8 +123,8 @@ export function RackReservations({
             }}
           />
         </span>
-      </label>
-      {!!selected.length ? (
+      </div>
+      {!!selected.length && (
         <div className="srk-tags">
           {selected.map((id) => {
             const m = items.find((x) => x.id === id);
@@ -123,12 +142,6 @@ export function RackReservations({
             );
           })}
         </div>
-      ) : (
-        <p>
-          {kanbanRack(a)
-            ? "Choose one material to replenish."
-            : "No material reservation. All compatible materials can use these slots."}
-        </p>
       )}
       {open && (
         <div className="srk-results">
@@ -142,7 +155,7 @@ export function RackReservations({
                 reserve(
                   selected.includes(m.id)
                     ? selected.filter((id) => id !== m.id)
-                    : kanbanRack(a)
+                    : kanban
                       ? [m.id]
                       : [...selected, m.id],
                 )
@@ -164,25 +177,24 @@ export function RackReservations({
       </button>
       {selected.map((id) => {
         const m = items.find((x) => x.id === id);
-        if (!m) return null;
-        if (!compatibleRack(site, a, id))
+        if (!m || !sameScope(use, scope)) return null;
+        if (!scopeAllowed(site, a, scope, m))
           return (
             <p role="alert" key={id}>
               {m.name} is outside this room or equipment assignment. Remove the
               reservation or change the assignment.
             </p>
           );
-        const slots = eligibleSlots(site, a, m);
-        return slots === a.capacity ? null : (
+        if (a.kind !== "rack") return null;
+        const slots = eligibleUseSlots(site, a, scope, m);
+        const capacity = capacityAt(a, scope);
+        return slots === capacity ? null : (
           <p key={id} role={slots === 0 ? "alert" : undefined}>
-            {m.name} · {slots} of {a.capacity} slots allow its material
+            {m.name} · {slots} of {capacity} slots allow its material
             properties.
           </p>
         );
       })}
-      {place.replenishment && (
-        <p>Changing a reservation or machine switches off replenishment.</p>
-      )}
     </div>
   );
 }

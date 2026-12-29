@@ -1,9 +1,12 @@
 import {
-  kanbanRack,
-  availableSlots,
-  compatibleRack,
-  racksIn,
-} from "./storage-layout";
+  asLocation,
+  handoffs,
+  sourceAsset,
+  sourceId,
+  usageAt,
+  usesWithCapacity,
+} from "./storage-uses";
+import { supplySlots, eligibleSlots, racksIn } from "./storage-layout";
 import {
   isMachine,
   type Asset,
@@ -37,12 +40,13 @@ export function defaultPlace(kind: Kind): Place {
 export function kanbanRoute(site: Site, bin: Asset) {
   const material = bin.place?.materialId;
   const m = site.materials?.find((m) => m.id === material);
+  const destination = sourceId(bin.id);
   const permitted = (a: Asset) => {
-    if (kanbanRack(a) || a.id === bin.id) return false;
+    if (a.id === destination) return false;
     if (!isStore(a.kind) || !material)
       return !a.place?.materialId || !isStore(a.kind);
-    if (m && availableSlots(site, a, m) <= 0) return false;
-    if (a.kind === "rack") return compatibleRack(site, a, material);
+    if (m && supplySlots(site, a, m) <= 0) return false;
+    if (a.kind === "rack") return true;
     const racks = racksIn(site, a);
     return (
       (!a.place?.materialId || acceptsMaterial(a.place, material)) &&
@@ -65,16 +69,21 @@ export function kanbanRoute(site: Site, bin: Asset) {
       )
         continue;
       const from = flow.from.assetId;
-      if (from === bin.id) continue;
+      if (from === destination) continue;
       const source = site.assets.find((a) => a.id === from);
       if (!source || !permitted(source)) continue;
       if (source.kind === "room") {
         const to = flow.to.assetId;
-        if (site.assets.some((a) => a.id === to && a.kind === "inbound"))
+        if (
+          handoffs(site).some(
+            (a) => sourceId(a.id) === to && a.kind === "inbound",
+          )
+        )
           store ??= source;
       }
       if (flow.materialId !== material) continue;
-      if (flow.to.assetId === bin.id) return { source, minutes: flow.minutes };
+      if (flow.to.assetId === destination)
+        return { source, minutes: flow.minutes };
       if (source.kind === "room" || source.kind === "rack") supplier ??= source;
     }
   }
@@ -101,7 +110,7 @@ function validReplenishment(a: Asset, site: Site) {
   if (r === undefined) return true;
   return (
     !!r &&
-    (a.kind === "kanban" || kanbanRack(a)) &&
+    a.kind === "kanban" &&
     Number.isFinite(r.unitsPerSlot) &&
     r.unitsPerSlot > 0 &&
     r.unitsPerSlot <= 1_000_000_000 &&
@@ -109,19 +118,109 @@ function validReplenishment(a: Asset, site: Site) {
     r.leadMinutes > 0 &&
     site.assets.some((m) => m.id === p?.machineId && productionMachine(m)) &&
     !!site.materials?.some((m) => m.id === p?.materialId) &&
-    !site.assets.some(
-      (b) =>
-        b.id !== a.id &&
-        b.place?.replenishment &&
-        b.place.machineId === p?.machineId &&
-        b.place.materialId === p?.materialId,
-    )
+    (!a.capacity ||
+      !handoffs(site).some(
+        (b) =>
+          b.id !== a.id &&
+          b.place?.replenishment &&
+          b.place.machineId === p?.machineId &&
+          b.place.materialId === p?.materialId,
+      ))
   );
 }
 
 // A shared staging area has one capacity across its approved materials.
 export function acceptsMaterial(place: Place | undefined, id: string) {
   return place?.materialId === id || !!place?.materialIds?.includes(id);
+}
+
+// A reservation narrows an equipment handoff. Unreserved rack and floor
+// points serve all inputs/outputs of that machine; legacy links stay explicit.
+export function handoffAccepts(site: Site, point: Asset, materialId: string) {
+  if (point.place?.materialId) return acceptsMaterial(point.place, materialId);
+  if (!point.place?.machineId || point.kind === "kanban") return false;
+  const source = sourceAsset(site, point);
+  return source.kind === "rack" || source.kind === "buffer";
+}
+
+export function matchingHandoff(
+  site: Site,
+  points: Asset[],
+  machineId: string,
+  material: Material,
+) {
+  let selected: Asset | undefined;
+  let priority = 0;
+  for (const point of points) {
+    if (
+      point.place?.machineId !== machineId ||
+      !handoffAccepts(site, point, material.id)
+    )
+      continue;
+    const capacity = point.storage
+      ? eligibleSlots(site, point, material)
+      : point.capacity;
+    if (!capacity) continue;
+    const score =
+      1 +
+      Number(!!point.place.materialId) +
+      (capacity > point.place.occupied ? 2 : 0);
+    if (score <= priority) continue;
+    selected = capacity === point.capacity ? point : { ...point, capacity };
+    priority = score;
+  }
+  return selected;
+}
+
+// A process block stores a physical endpoint. Prefer an equipment-specific
+// handoff or a material reservation, then fall back to ordinary storage.
+// Never select a different machine's pickup for an unload.
+export function transferLocation(
+  site: Site,
+  a: Asset,
+  other?: string,
+  materialId?: string,
+  destination = true,
+) {
+  if ((a.kind !== "rack" && a.kind !== "buffer") || !a.storage)
+    return materialId &&
+      a.place?.materialId &&
+      !acceptsMaterial(a.place, materialId)
+      ? undefined
+      : a;
+  const material = materialId
+    ? site.materials?.find((m) => m.id === materialId)
+    : undefined;
+  const machine =
+    other && site.assets.find((x) => x.id === other && isMachine(x));
+  let best: Asset | undefined;
+  let priority = 0;
+  for (const { use, capacity } of usesWithCapacity(a)) {
+    const { role, place } = use;
+    const exact = !!other && place.machineId === other;
+    const machineSide = destination
+      ? role === "outbound"
+      : role === "inbound" || role === "kanban";
+    if (machine && machineSide && place.machineId && !exact) continue;
+    if (materialId && place.materialId && !acceptsMaterial(place, materialId))
+      continue;
+    const score =
+      1 +
+      (exact ? 8 : 0) +
+      (place.materialId && materialId ? 4 : 0) +
+      (role === "random" ? 0 : 1) +
+      (exact && machineSide ? 2 : 0);
+    if (score <= priority) continue;
+    const location = asLocation(a, use, capacity);
+    const eligible = material
+      ? eligibleSlots(site, location, material)
+      : capacity;
+    if (eligible <= 0) continue;
+    priority = score;
+    best =
+      eligible === capacity ? location : { ...location, capacity: eligible };
+  }
+  return best;
 }
 
 // A material can be created before its mixer exists, and vice versa.
@@ -133,8 +232,13 @@ export function materialUnitIssue(site: Site, material: Material) {
       machine.kind === "mixer" &&
       (site.assets.some(
         (a) =>
-          a.place?.machineId === machine.id &&
-          acceptsMaterial(a.place, material.id),
+          (a.place?.machineId === machine.id &&
+            acceptsMaterial(a.place, material.id)) ||
+          a.storage?.uses?.some(
+            (u) =>
+              u.place.machineId === machine.id &&
+              acceptsMaterial(u.place, material.id),
+          ),
       ) ||
         machine.recipes?.some((recipe) =>
           recipe.inputs.some((input) => input.materialId === material.id),
@@ -155,10 +259,35 @@ export function materialUnitIssue(site: Site, material: Material) {
 function count(n: number, max = 1_000_000) {
   return Number.isInteger(n) && n >= 0 && n <= max;
 }
+// Keep the physical stock and each assigned location independent. Shadowed
+// uses remain editable, but cannot carry stock or reserve another slot.
 export function validPlace(a: Asset, site: Site) {
+  if (a.kind !== "rack" && a.kind !== "buffer") return validLocation(a, site);
+  const root = usageAt(a);
+  if (!a.place && root.role !== "random") return false;
+  if (a.kind === "buffer" && root.role === "kanban") return false;
+  const counts = usesWithCapacity(a);
+  const capacities = new Map(
+    counts.map(({ use, capacity }) => [use, capacity]),
+  );
+  const rootCapacity =
+    counts.find(({ use }) => !use.bay && !use.level)?.capacity ?? 0;
+  if (!validLocation(asLocation(a, root, rootCapacity), site)) return false;
+  const uses = a.storage?.uses;
+  return (
+    uses === undefined ||
+    (Array.isArray(uses) &&
+      uses.every(
+        (u) =>
+          !!u?.place &&
+          validLocation(asLocation(a, u, capacities.get(u) ?? 0), site),
+      ))
+  );
+}
+
+function validLocation(a: Asset, site: Site) {
   const p = a.place;
-  if (p === undefined)
-    return !kanbanRack(a) && a.kind !== "inbound" && a.kind !== "outbound";
+  if (p === undefined) return a.kind !== "inbound" && a.kind !== "outbound";
   return (
     (isPlace(a.kind) ||
       a.kind === "rack" ||
@@ -168,7 +297,6 @@ export function validPlace(a: Asset, site: Site) {
     typeof p.material === "string" &&
     (p.materialIds === undefined ||
       (a.kind !== "kanban" &&
-        !kanbanRack(a) &&
         Array.isArray(p.materialIds) &&
         !!p.materialId &&
         p.materialIds[0] === p.materialId &&
@@ -178,8 +306,9 @@ export function validPlace(a: Asset, site: Site) {
         ))) &&
     count(p.occupied, a.capacity) &&
     count(p.incoming) &&
-    (a.kind === "kanban" || kanbanRack(a)
-      ? p.reorderAt !== undefined && count(p.reorderAt, a.capacity - 1)
+    (a.kind === "kanban"
+      ? p.reorderAt !== undefined &&
+        count(p.reorderAt, a.capacity ? a.capacity - 1 : 1_000_000)
       : p.reorderAt === undefined) &&
     (p.machineId === undefined ||
       site.assets.some((m) => m.id === p.machineId && isMachine(m)))

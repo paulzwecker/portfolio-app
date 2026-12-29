@@ -119,6 +119,10 @@ describe("Factory Twin assistant master data", () => {
       warm: 2,
       outtime: 30,
     });
+    expect(receipt).toMatchObject({
+      kind: "buffer",
+      storage: { mode: "inbound" },
+    });
     expect(receipt.place).toMatchObject({
       materialId: m.id,
       material: m.name,
@@ -306,6 +310,45 @@ describe("Factory Twin assistant master data", () => {
     expect(next.products).toBe(site.products);
     expect(next.people).toBe(site.people);
     expect(next.assets.slice(-5).every((a) => !a.recipes?.length)).toBe(true);
+  });
+
+  it("turns new Kanban references into a rack and preserves the reviewed slot count and reorder point", () => {
+    const next = applyObjects(emptySite(), [
+      mixer,
+      resin,
+      edit(location, {
+        kind: "kanban",
+        name: "R4",
+        machine,
+        material,
+        capacity: "12",
+        reorderAt: "3",
+      }),
+    ]);
+    const rack = next.assets.find((a) => a.name === "R4")!;
+    expect(rack).toMatchObject({
+      kind: "rack",
+      capacity: 12,
+      storage: { mode: "kanban", layout: { bays: 2, levels: 2, slots: 3 } },
+      place: {
+        machineId: next.assets.find((a) => a.name === "M4")!.id,
+        materialId: next.materials![0].id,
+        reorderAt: 3,
+      },
+    });
+    expect(parseProject(JSON.stringify(next))).toEqual(next);
+  });
+
+  it("keeps an existing handoff on its old identifier and type when editing its capacity", () => {
+    const site = emptySite();
+    const legacy = createAsset("inbound", [], "old-handoff");
+    site.assets.push(legacy);
+    const next = applyObjects(site, [
+      edit(targetId("location", legacy.id), { capacity: "8" }),
+    ]);
+    expect(next.assets).toMatchObject([
+      { kind: "inbound", id: legacy.id, capacity: 8, place: legacy.place },
+    ]);
   });
 
   it("assigns racks to equipment without inventing compatible materials", () => {

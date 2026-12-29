@@ -1,9 +1,10 @@
+import { asLocation, usesWithCapacity, sourceAsset } from "./storage-uses";
 import { physicalDrawId, eventDraw } from "./event-draws";
 import { maxReceiptDelayHours } from "./flow-settings";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
 import type { Asset, Material, Site } from "./model";
 import { kanbanRackIssue, openingLimit } from "./inventory-policy";
-import { availableSlots, isRoom, kanbanRack, racksIn } from "./storage-layout";
+import { availableSlots, isRoom, racksIn } from "./storage-layout";
 import type { WeekOptions } from "./week-model";
 
 const DAY = 1440;
@@ -34,7 +35,24 @@ export type Requirement = {
   uses: { operation: string; amount: number }[];
 };
 
-function atLocation(site: Site, asset: Asset, material: Material) {
+function atLocation(
+  site: Site,
+  asset: Asset,
+  material: Material,
+  supplyOnly = false,
+) {
+  if (asset.kind === "rack" || asset.kind === "buffer") {
+    let total = 0;
+    for (const { use, capacity } of usesWithCapacity(asset)) {
+      if (supplyOnly && use.role !== "random") continue;
+      total += quantityAt(site, asLocation(asset, use, capacity), material);
+    }
+    return total;
+  }
+  return quantityAt(site, asset, material);
+}
+
+function quantityAt(site: Site, asset: Asset, material: Material) {
   const place = asset.place;
   // Occupied is a slot count. Mixed locations have no allocation by material.
   if (
@@ -46,7 +64,7 @@ function atLocation(site: Site, asset: Asset, material: Material) {
   )
     return 0;
   const occupied =
-    isRoom(asset) || asset.kind === "rack"
+    isRoom(asset) || sourceAsset(site, asset).storage || asset.kind === "rack"
       ? Math.min(place.occupied, availableSlots(site, asset, material))
       : place.occupied;
   return (
@@ -66,7 +84,6 @@ export function openingQuantity(
   if (target) {
     const asset = site.assets.find((a) => a.id === target);
     if (policy?.locationId === target) {
-      if (asset && kanbanRack(asset)) return 0;
       if (policy.opening !== undefined)
         return Math.min(policy.opening, openingLimit(site, asset, material));
     }
@@ -77,12 +94,11 @@ export function openingQuantity(
       const racks = racksIn(site, asset);
       if (racks.length)
         return racks.reduce(
-          (sum, rack) =>
-            sum + (kanbanRack(rack) ? 0 : atLocation(site, rack, material)),
+          (sum, rack) => sum + atLocation(site, rack, material, true),
           0,
         );
     }
-    return atLocation(site, asset, material);
+    return atLocation(site, asset, material, policy?.locationId === target);
   }
   return site.assets.reduce((sum, a) => sum + atLocation(site, a, material), 0);
 }

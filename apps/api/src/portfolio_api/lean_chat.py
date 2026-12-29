@@ -474,6 +474,8 @@ class TwinObjectChange(TwinPayload):
             )
         ):
             raise ValueError("Unknown type or shift")
+        if fields.get("kind") in {"room", "cold", "freezer"} and "material" in fields:
+            raise ValueError("Set room conditions and assign materials on racks or handoffs")
         for key, expected in _LINKS.items():
             value = fields.get(key)
             if value is None or (value == "none" and key != "hall"):
@@ -721,17 +723,25 @@ Optional crew and capacity (kg for mixers, m/min otherwise). No automatic recipe
 qualification or production routing.
 - location requires name and kind (hall, wall, road, freezer, cold, rack, buffer, lab,
 inbound, outbound, kanban, room) on creation. Optional capacity in slots or test stations
-where applicable. Inbound, outbound, rack and kanban take a machine (one equipment ID).
-An assigned rack accepts only materials linked to that machine. Use Room in Blocks,
-or Add room in the building and Add rack in the room. Refer the user to Rack layout
-for bays, levels, slots and rack type, and Storage conditions for room use, temperature,
-allowed properties and overrides. Do not propose these as object fields. A room with
-racks derives its capacity from them. Change occupied slots on the individual racks.
-For inbound, outbound, room, rack, buffer, cold or freezer, material takes the complete
-comma-separated list of material IDs, primary first. Preserve existing links unless
-explicitly replacing them. Kanban takes a single material. Use none to explicitly clear
-a link. occupied and incoming count slots. Only kanban and an existing Kanban rack
-allow reorderAt. A Kanban rack takes a single material.
+where applicable. For new handoffs, inbound creates a Delivery buffer, outbound a
+Pickup buffer and kanban a Kanban rack. These are usage options in Plant map.
+Use buffer for ordinary floor storage. Inbound, outbound, rack and kanban accept
+machine (one equipment ID). A rack reserved for equipment must use its materials.
+Set room temperature and allowed properties in Storage conditions. Never assign
+materials directly to rooms (including cold and freezer). A room containing racks
+derives its capacity from their slots. Rack layout sets bays, levels and slots.
+For scoped usage or conditions, guide the user to Usage & conditions on a rack.
+Select the rack, bay, level or slot on the left. On the right choose Storage,
+Delivery, Pickup or Kanban, assign equipment and search for materials. A buffer
+has Usage with Storage, Delivery or Pickup. Do not propose layout, role changes
+or individual slot assignments as object fields or replace an existing rack
+to configure one slot.
+For delivery and pickup, equipment determines the materials. Use optional
+reservations to narrow this list. For rack and buffer reservations, material
+takes the complete list of material IDs separated by commas, primary first.
+Preserve existing links unless
+explicitly replacing them. Use none to clear a link. occupied and incoming count
+slots. Only Kanban allows reorderAt and requires a single material per assignment.
 - equipment and locations allow width, height, x and y in metres. For placement in a
 building, hall references a location ID of kind hall. Omit coordinates for automatic
 placement. Note when defaults will apply without inventing their values or coordinates.

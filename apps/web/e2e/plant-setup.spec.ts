@@ -117,9 +117,15 @@ async function manual(page: Page) {
     room: "Room",
     freezer: "Room",
     mixer: "Mixer",
-    inbound: "Delivery point",
-    outbound: "Pickup point",
+    inbound: "Buffer",
+    outbound: "Buffer",
   };
+  const expand = (name: string) =>
+    page
+      .locator(".sbi-group")
+      .locator("summary")
+      .filter({ hasText: name })
+      .click();
   for (const a of sampleSketch) {
     const blocks = page.getByRole("complementary", { name: "Map objects" });
     if (!(await blocks.isVisible())) await click(page, "Open Blocks");
@@ -128,20 +134,41 @@ async function manual(page: Page) {
       .click();
     await click(page, "Place at centre");
     if (a.kind !== "mixer") await field(page, "Label", a.name);
-    if (a.kind === "freezer")
+    const handoff = a.kind === "inbound" || a.kind === "outbound";
+    if (a.kind === "room" || a.kind === "freezer" || handoff)
+      await expand("Floor plan");
+    await field(page, "Width", String(a.width));
+    await field(page, "Depth", String(a.height));
+    if (a.kind === "freezer") {
+      await expand("Storage conditions");
       await page
         .getByRole("combobox", { name: "Room use", exact: true })
         .selectOption("freezer");
-    if (a.kind === "freezer") await field(page, "Capacity", "18");
-    await field(page, "Width", String(a.width));
-    await field(page, "Depth", String(a.height));
-    await field(page, "Position X", String(a.kind === "freezer" ? 86 : a.x));
-    await field(page, "Position Y", String(a.y));
-    if (a.kind === "inbound" || a.kind === "outbound")
+      await field(page, "Capacity", "18");
+    }
+    if (handoff) {
+      await expand("Usage");
       await page
-        .getByLabel("Assigned equipment")
+        .getByRole("combobox", { name: "Usage", exact: true })
+        .selectOption(a.kind);
+      await page
+        .getByLabel("Assigned equipment", { exact: true })
         .selectOption({ label: "M1 · Mixer" });
+    }
     await click(page, "Close properties");
+
+    // Enter the surveyed coordinates in master data so the reference
+    // drawing can be reproduced exactly at every screen size.
+    await click(page, "Plant data");
+    await click(page, "Master data " + a.name + " · Edit");
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel("X (m)", { exact: true })
+      .fill(String(a.kind === "freezer" ? 86 : a.x));
+    await dialog.getByLabel("Y (m)", { exact: true }).fill(String(a.y));
+    await click(page, "Apply");
+    await expect(dialog).toHaveCount(0);
+    await click(page, "Open Plant map");
   }
 }
 
@@ -179,13 +206,14 @@ function layout(project: Project) {
   const { site } = project.document;
   expect(!!project.document.study).toBe(false);
   expect(JSON.stringify(project)).not.toContain("data:image");
-  const byKind = (kind: string) => site.assets.find((x) => x.kind === kind);
+  const mixer = site.assets.find((x) => x.kind === "mixer")!;
   expect(site.assets.length).toBe(6);
   const findings = checkIntake(site)
     .findings.map((f) => [f.label, f.message, f.tab])
     .sort();
   const objects = sampleSketch.map((a) => {
-    const row = byKind(a.kind)!;
+    const row = site.assets.find((x) => x.name === a.name)!;
+    const handoff = a.kind === "inbound" || a.kind === "outbound";
     expect({
       kind: row.kind,
       name: row.name,
@@ -193,9 +221,15 @@ function layout(project: Project) {
       y: row.y,
       width: row.width,
       height: row.height,
-    }).toEqual({ ...a, x: a.kind === "freezer" ? 86 : a.x });
-    if (a.kind === "inbound" || a.kind === "outbound")
-      expect(row.place?.machineId).toBe(byKind("mixer")!.id);
+    }).toEqual({
+      ...a,
+      kind: handoff ? "buffer" : a.kind,
+      x: a.kind === "freezer" ? 86 : a.x,
+    });
+    if (handoff) {
+      expect(row.storage?.mode).toBe(a.kind);
+      expect(row.place?.machineId).toBe(mixer.id);
+    }
     return {
       ...row,
       id: undefined,
@@ -277,6 +311,9 @@ test("local preview asks for scale and imports the scaled layout without private
   await click(page, "Accept all");
   await page.getByRole("button", { name: /Try sample materials/ }).click();
   await click(page, "Send message");
+  await expect(
+    page.getByRole("group", { name: "Review suggestions" }),
+  ).toContainText("of 5");
   await click(page, "Review changes");
   await click(page, "Accept all");
   await expect(

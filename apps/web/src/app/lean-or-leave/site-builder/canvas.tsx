@@ -12,6 +12,7 @@ import {
   Magnet,
   Group,
   ImagePlus,
+  Info,
   MapPinned,
   Warehouse,
   Play,
@@ -30,6 +31,8 @@ import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
 import "./map-tools.css";
 import { AssetSymbol } from "./symbols";
 import { isRoom } from "./storage-layout";
+import { storageMarker } from "./storage-map";
+import { StorageMapKey } from "./storage-map-key";
 import { BlockPreview, draggedBlock } from "./block-placement";
 import {
   PlacementBar,
@@ -204,7 +207,7 @@ export function Canvas({
   const [points, mark] = useState<Point[]>([]);
   const [ghost, preview] = useState<Asset>();
   const placement = usePlacement();
-  const [panel, setPanel] = useState<"plan" | "group">();
+  const [panel, setPanel] = useState<"plan" | "group" | "key">();
   const localPlan = useMapPlan(planKey);
   const plan = localPlan.plan;
   const activeGroup = (ghost ?? asset)?.groupId;
@@ -216,7 +219,20 @@ export function Canvas({
   const touches = useRef(new Map<number, Point>());
   const anchor = useRef<Camera | null>(null);
   const original = ghost && site.assets.find((a) => a.id === ghost.id);
-  const map = ghost && original ? replaceAsset(site, original, ghost) : site;
+  const map = useMemo(
+    () => (ghost && original ? replaceAsset(site, original, ghost) : site),
+    [site, original, ghost],
+  );
+  const storage = useMemo(
+    () =>
+      new Map(
+        map.assets.flatMap((a) => {
+          const marker = storageMarker(map, a);
+          return marker ? [[a.id, marker] as const] : [];
+        }),
+      ),
+    [map],
+  );
   // A building acts as a zoom target when the tools inside would be too
   // small to hit. Keep the whole campus at one level of detail on a phone.
   const tinyHalls = map.assets.filter(
@@ -489,6 +505,7 @@ export function Canvas({
       <span id="sb-building-hint" hidden>
         Zoom in to see contents
       </span>
+      {panel === "key" && <StorageMapKey onClose={() => setPanel(undefined)} />}
       {panel === "group" && (
         <GroupPanel
           site={site}
@@ -736,6 +753,7 @@ export function Canvas({
                   view={view}
                   active={a.id === (ghost?.id ?? asset?.id)}
                   ports={ports}
+                  storage={storage.get(a.id)}
                   underlay={!!plan?.opacity}
                   compact={tinyHalls.includes(a)}
                   overviewKind={
@@ -926,6 +944,17 @@ export function Canvas({
             >
               <Warehouse size={15} />
               Building
+            </button>
+          )}
+          {storage.size > 0 && (
+            <button
+              type="button"
+              className="sb-storage-map-info"
+              aria-label="Map key"
+              title="Map key"
+              onClick={() => setPanel("key")}
+            >
+              <Info size={16} /> <span>Map key</span>
             </button>
           )}
         </div>

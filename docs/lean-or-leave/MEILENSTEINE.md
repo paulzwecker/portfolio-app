@@ -13,6 +13,18 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.2.2 · 29. Dezember 2026
+
+**Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Unter „Storage“ stehen Room, Rack und Buffer. Ein Klick auf das Regal und „Usage & conditions“ öffnet die Vorderansicht. Über L1 lässt sich die unterste Ebene über alle Felder auswählen. Rechts stehen die Einstellungen für die markierte Fläche. Am Smartphone folgen sie unter der Auswahl. „Front view“ führt zum Raster zurück. Die Angaben zu Maßen, Aufbau und Bedingungen sind zunächst eingeklappt. Hinweise stehen am jeweiligen Info-Symbol.
+
+**Praxistest.** Im [Lagerbeispiel](../../apps/web/e2e/plant-storage.spec.ts) liefern die unteren Ebenen von R2 und R3 an verschiedene Mischer. In R4 liegen auf zwei benachbarten Plätzen Basisharz und Härter für dieselbe Anlage. Ein Bodenplatz mit 13 Stellplätzen dient zur Abholung. Nach dem Wiederöffnen sind alle vier Zuordnungen und der Bodenplatz separat auswählbar. „Inherit usage“ hebt die eigene Nutzung eines Platzes auf. Die andere Kanban-Zuordnung bleibt bestehen. Eine eigene Temperatur lässt sich unabhängig davon zurücksetzen.
+
+**Mit Assistenz.** Die [Vergleichsaufgabe](../../apps/web/e2e/plant-setup.spec.ts) prüft anhand einer Skizze, ob der manuelle Aufbau und die übernommenen Vorschläge für Anlieferung und Abholung dieselben Bodenplätze mit M1 verknüpfen. Die Fachkraft legt die Feinaufteilung eines Regals in der Vorderansicht selbst fest. Der Assistent erklärt diesen Schritt und zeigt fehlende Anlagen oder Materialien am betroffenen Ort. Die Antworten der Vergleichsaufgabe sind vorgegeben.
+
+**Gegenprobe.** Eine reservierte Ebene mit vier Plätzen kann nach zwei einzelnen Ausnahmen nur noch zwei Plätze für ihre eigene Nutzung bereitstellen. Auch der Nachschub darf die zwei anderen Plätze nicht mitzählen. Die Karte zeigt die physische Kapazität. Reale Auslastung und Wartezeiten hängen von Aufträgen und Planung ab. Eine blaue oder gelbe Kontur zeigt den eingestellten Temperaturwert. Gefahrensymbole beschreiben die erlaubten Eigenschaften und sagen nichts über den aktuellen Bestand aus.
+
+**Prüfumfang und Entscheidung.** Lokale Browserproben in Chromium auf Desktop und emuliertem Smartphone mit isolierter PostgreSQL-Datenbank sowie Tests der Materialflüsse und des Nachschubs. Der Abgleich mit realen Lagerbewegungen und eine Nutzerprobe fehlen. Die Bewertungen aus V21.1 bleiben bestehen. [V21.3](ROADMAP.md#v21--karte-anlagen-und-materialien) soll zeigen, ob ein Mischrezept bei anderer Gebindegröße die richtige Zahl an Abholplätzen beansprucht.
+
 ## V21.2.1 · 29. Dezember 2026
 
 **Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Nach der Rückmeldung zu V21.2 bleibt auf der Karte ein Vorschlag zum Weiterbauen sichtbar. Die ausgewählte Anlage und der aktuelle Reiter bestimmen die Hilfe in Equipment. „Setup gaps“ führt aus dem Assistenten zur fehlenden Angabe. Noch nicht angenommene Vorschläge schließen keine Lücken. „Objects“ zeigt dieselben Kategorien wie „Blocks“. Die Schalter am Rand der Leisten zeigen, welche Seite sich öffnet oder schließt.

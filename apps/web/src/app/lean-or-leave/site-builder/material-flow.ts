@@ -125,7 +125,10 @@ function storeFor(
   const mapped = site.assets.find(
     (a) =>
       isStore(a.kind) &&
-      acceptsMaterial(a.place, material.id) &&
+      (acceptsMaterial(a.place, material.id) ||
+        a.storage?.uses?.some(
+          (u) => u.role === "random" && acceptsMaterial(u.place, material.id),
+        )) &&
       stockLocation(a, material.id, site),
   );
   return (

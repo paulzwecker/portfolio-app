@@ -1,9 +1,10 @@
+import { isRoom, layoutFor } from "./storage-layout";
 import {
-  isRoom,
-  layoutFor,
-  kanbanRack,
-  roomTemperature,
-} from "./storage-layout";
+  storageFlags,
+  temperatureColor,
+  type StorageMarker,
+} from "./storage-map";
+import { StorageFlags } from "./storage-map-key";
 import { useAssetMark } from "./assistant-preview";
 import {
   ArrowDownToLine,
@@ -145,6 +146,7 @@ type SymbolProps = {
   view: Size;
   active: boolean;
   ports: boolean;
+  storage?: StorageMarker;
   underlay?: boolean;
   compact: boolean;
   overviewKind?: Kind;
@@ -156,6 +158,7 @@ export function AssetSymbol({
   view,
   active,
   ports,
+  storage,
   underlay,
   compact,
   overviewKind,
@@ -171,22 +174,34 @@ export function AssetSymbol({
     wall = a.kind === "wall";
   const [bg, ink, outline] = marker(a, active);
   const Icon = icons[overviewKind ?? a.kind] ?? Boxes;
-  const show = w > 29 && h > 36;
   const nestedRoom = isRoom(a) && a.storage?.floorSlots !== undefined;
-  const slots =
-    a.place && !nestedRoom ? a.place.occupied + "/" + a.capacity : "";
-  const bayCount = a.kind === "rack" ? layoutFor(a).bays : 0;
-  const roomLabel =
-    a.name + " · " + roomTemperature(a) + " °C · " + a.capacity + " slots";
+  const rack = a.kind === "rack" && !!a.storage;
+  const flags = storageFlags(storage, w, h, active || ports);
+  const contentWidth = w - (flags?.right ?? 0);
+  const show = contentWidth > 29 && h > 36;
+  const slots = a.place && !storage ? a.place.occupied + "/" + a.capacity : "";
+  const bayCount = rack ? layoutFor(a).bays : 0;
+  const temperature = storage?.temperature;
+  const roomName =
+    temperature === undefined ? a.name : a.name + " · " + temperature + " °C";
+  const roomLabel = roomName + " · " + a.capacity + " slots";
+  const radius = nestedRoom
+    ? 4
+    : rack
+      ? Math.min(3, h / 5)
+      : Math.min(6, w / 8, h / 8);
+  const edgeWidth = Math.min(w, h) < 14 ? 1.4 : 2.5;
   const label =
-    a.place && h >= 20 && w > (a.name.length + slots.length + 2) * 7
+    slots && h >= 20 && w > (a.name.length + slots.length + 2) * 7
       ? a.name + " · " + slots
-      : show && machine && w > 112
-        ? names[a.kind] + " " + a.name
-        : a.name;
+      : rack && h >= 24 && contentWidth > roomName.length * 8 + 14
+        ? roomName
+        : show && machine && w > 112
+          ? names[a.kind] + " " + a.name
+          : a.name;
   const font = Math.min(
     13,
-    Math.max(9, w / Math.max(3, label.length * 0.65)),
+    Math.max(9, contentWidth / Math.max(3, label.length * 0.65)),
     Math.max(8, h * 0.55),
   );
   const compactName = a.name.split(" · ").at(-1) ?? a.name;
@@ -205,12 +220,13 @@ export function AssetSymbol({
   const sw = active ? 2 : 1.15;
   const handle = active && w > 8 && h > 8;
   const visible = w >= 13 && h >= 11;
-  const showName = visible && w > font * 0.52 * label.length;
+  const showName = visible && contentWidth > font * 0.52 * label.length;
   const margin = hall ? 1 : 3;
   return (
     <g
       transform={"translate(" + x + " " + y + ")"}
       data-asset={a.id}
+      data-temperature={temperature}
       data-mark={mark?.tone}
       aria-label={title}
       aria-pressed={active}
@@ -234,8 +250,8 @@ export function AssetSymbol({
           " × " +
           a.height +
           " m" +
-          (nestedRoom
-            ? " · " + a.capacity + " slots"
+          (storage
+            ? " · " + storage.description
             : a.place
               ? " · " +
                 (a.place.material || "Material unspecified") +
@@ -244,6 +260,7 @@ export function AssetSymbol({
                 " occupied"
               : "")}
       </title>
+      {storage && <desc>{storage.description}</desc>}
       {hall ? (
         <g>
           <rect
@@ -355,13 +372,13 @@ export function AssetSymbol({
           <rect
             width={w}
             height={h}
-            rx={4}
+            rx={radius}
             fill={bg}
             fillOpacity={active ? 0.22 : 0.12}
             stroke={outline}
             strokeWidth={sw}
           />
-          {w > 32 && h > 22 && (
+          {contentWidth > 32 && h > 22 && (
             <text
               x={7}
               y={h - 7}
@@ -369,21 +386,23 @@ export function AssetSymbol({
               fontWeight="650"
               fontSize={12}
             >
-              {w > roomLabel.length * 7 + 14
+              {contentWidth > roomLabel.length * 7 + 14
                 ? roomLabel
-                : a.name.slice(0, Math.floor((w - 14) / 7))}
+                : contentWidth > roomName.length * 7 + 14
+                  ? roomName
+                  : a.name.slice(0, Math.floor((contentWidth - 14) / 7))}
             </text>
           )}
         </g>
-      ) : a.kind === "rack" && a.storage ? (
+      ) : rack ? (
         <g>
           <rect
             width={w}
             height={h}
-            fill={active ? bg : kanbanRack(a) ? "#ccf3e7" : "#dfebfe"}
-            stroke={active ? outline : kanbanRack(a) ? "#348271" : "#738eb2"}
+            fill={active ? bg : "#e6eef7"}
+            stroke={active ? outline : "#738eb2"}
             strokeWidth={sw}
-            rx={Math.min(3, h / 5)}
+            rx={radius}
           />
           {w / bayCount >= 9 &&
             h > 9 &&
@@ -402,17 +421,16 @@ export function AssetSymbol({
             ))}
           {showName && (
             <text
-              x={w / 2}
+              x={contentWidth / 2}
               y={h / 2 + font / 3}
               fontSize={font}
               fontWeight="700"
               fill={active ? ink : "#20354c"}
               textAnchor="middle"
-              stroke={active ? bg : kanbanRack(a) ? "#ccf3e7" : "#dfebfe"}
+              stroke={active ? bg : "#e6eef7"}
               strokeWidth={3}
               paintOrder="stroke"
             >
-              {kanbanRack(a) && w > label.length * 8 + 54 ? "Kanban · " : ""}
               {label}
             </text>
           )}
@@ -460,7 +478,7 @@ export function AssetSymbol({
             fill={bg}
             stroke={outline}
             strokeWidth={sw}
-            rx={Math.min(6, w / 8, h / 8)}
+            rx={radius}
           />
           {show && machine && (
             <svg x="3" y={3} width={w - 6} height={h - 22}>
@@ -469,16 +487,16 @@ export function AssetSymbol({
           )}
           {show && !machine && (
             <Icon
-              x={w / 2 - Math.min(w - 8, h - 24, 24) / 2}
-              y={(h - 15) / 2 - Math.min(w - 8, h - 24, 24) / 2}
-              width={Math.min(w - 8, h - 24, 24)}
-              height={Math.min(w - 8, h - 24, 24)}
+              x={contentWidth / 2 - Math.min(contentWidth - 8, h - 24, 24) / 2}
+              y={(h - 15) / 2 - Math.min(contentWidth - 8, h - 24, 24) / 2}
+              width={Math.min(contentWidth - 8, h - 24, 24)}
+              height={Math.min(contentWidth - 8, h - 24, 24)}
               strokeWidth={1.75}
             />
           )}
           {showName && (
             <text
-              x={w / 2}
+              x={contentWidth / 2}
               y={show ? h - 6 : h / 2 + font / 3}
               fontSize={font}
               fontWeight="700"
@@ -489,6 +507,29 @@ export function AssetSymbol({
             </text>
           )}
         </g>
+      )}
+      {temperature !== undefined && (
+        <g pointerEvents="none" fill="none">
+          <rect
+            width={w}
+            height={h}
+            rx={radius}
+            stroke="var(--ink)"
+            strokeOpacity={0.45}
+            strokeWidth={edgeWidth + 1.5}
+          />
+          <rect
+            data-storage-outline=""
+            width={w}
+            height={h}
+            rx={radius}
+            stroke={temperatureColor(temperature)}
+            strokeWidth={edgeWidth}
+          />
+        </g>
+      )}
+      {flags && (
+        <StorageFlags flags={flags} width={w} height={h} room={nestedRoom} />
       )}
       {(active || (ports && w > 29 && h > 23)) &&
         visible &&

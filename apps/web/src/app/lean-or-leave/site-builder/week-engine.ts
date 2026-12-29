@@ -1,3 +1,6 @@
+import { roomCapacity } from "./storage-layout";
+import { handoffs, sourceId } from "./storage-uses";
+import { matchingHandoff } from "./places";
 import {
   filmDemand,
   inTolerance,
@@ -252,7 +255,7 @@ export function simulatePeriod(
   }
   for (const asset of site.assets) {
     if (asset.kind !== "freezer") continue;
-    const capacity = options.freezerSlots ?? asset.capacity;
+    const capacity = roomCapacity(site, asset, options.freezerSlots);
     result.capacity[asset.id] = capacity;
     const opening = freezerOpening(asset, options);
     if (!opening) continue;
@@ -287,11 +290,8 @@ export function simulatePeriod(
   const { free, occupy, release } = storage;
   // A roll is in the slitter queue from release until cutting finishes,
   // even when it is on a truck, thawing or stopped on the machine.
-  const inputs = new Map(
-    site.assets
-      .filter((a) => a.kind === "inbound" && a.place?.machineId)
-      .map((a) => [a.place!.machineId!, a]),
-  );
+  const infeed = handoffs(site).filter((a) => a.kind === "inbound");
+  const inputs = new Map<WeekRoute, Asset>();
   const queues = new Map<string, Map<WeekItem, WeekLot>>();
   const demands: Demand[] = [];
   // A single result can release several batches when the test plan is per order.
@@ -409,20 +409,26 @@ export function simulatePeriod(
       continue;
     }
     const b = route.upper;
-    result.capacity[b.freezer.id] = options.freezerSlots ?? b.freezer.capacity;
     const destination = isSale(route) ? route.shipping : route.upper.thaw;
-    result.capacity[destination.id] = isSale(route)
-      ? destination.capacity
-      : (options.thawSlots ?? destination.capacity);
+    result.capacity[destination.id] = roomCapacity(
+      site,
+      destination,
+      isSale(route) ? undefined : options.thawSlots,
+    );
     if (!isSale(route) && (options.pickupHours || options.dynamicLogistics)) {
-      result.capacity[route.dispatch.id] ??= route.dispatch.capacity;
+      result.capacity[route.dispatch.id] ??= roomCapacity(site, route.dispatch);
       if (route.dispatch.kind !== "freezer" && route.dispatch.place?.occupied)
         (result.opening ??= Object.create(null))[route.dispatch.id] =
           route.dispatch.place.occupied;
     }
     if (!isSale(route) && options.rollBuffers) {
-      const input = inputs.get(route.slitter.id);
+      const input =
+        matchingHandoff(site, infeed, route.slitter.id, route.rollMaterial) ??
+        infeed.find(
+          (a) => !a.storage && a.place?.machineId === route.slitter.id,
+        );
       if (input) {
+        inputs.set(route, input);
         result.capacity[input.id] = input.capacity;
         if (input.place?.occupied)
           (result.opening ??= Object.create(null))[input.id] =
@@ -1112,7 +1118,7 @@ export function simulatePeriod(
       const { tape, slitter } = route;
       const travel = timings?.transfer.tape ?? route.rollMove;
       let target = bookings.get(mother.id.slice(lot.id.length + 1) + "-S") ?? 0;
-      const inbound = options.rollBuffers ? inputs.get(slitter.id) : undefined;
+      const inbound = options.rollBuffers ? inputs.get(route) : undefined;
       if (options.rollBuffers) {
         const queue = queues.get(slitter.id) ?? new Map<WeekItem, WeekLot>();
         queues.set(slitter.id, queue);
@@ -1169,7 +1175,7 @@ export function simulatePeriod(
         itemId: id,
         label: "Slit Tapes",
         begin: () => {
-          const inbound = inputs.get(slitter.id);
+          const inbound = inputs.get(r);
           if (options.rollBuffers && inbound)
             after(0, () => release(lot, inbound, mother));
         },
@@ -1542,8 +1548,8 @@ export function simulatePeriod(
             }
           },
           {
-            from: from.id,
-            to: to.id,
+            from: sourceId(from.id),
+            to: sourceId(to.id),
             units: group.length,
             resin: inbound,
             window,

@@ -53,13 +53,13 @@ test("qualified machines own separate recipes and crew-specific resin transition
   );
 });
 
-test("stored container data is shared across the catalog, pickup capacity check and BOM", async ({
+test("stored container data is shared across the catalog, pickup packaging and BOM", async ({
   page,
 }) => {
   const button = buttons(page);
   await openModel(page, "Plant map");
   await button("Pickup point · AB1").click();
-  await expect(page.getByText("1 slot missing")).toBeVisible();
+  await expect(page.getByText("Check capacity")).toHaveCount(0);
   await openModel(page, "Materials");
   await button("Resin H1 · Edit").click();
   await page.getByLabel("Material name").fill("Resin Alpha");
@@ -72,8 +72,8 @@ test("stored container data is shared across the catalog, pickup capacity check 
   await expect(
     page.getByLabel("Material at location").locator("option:checked"),
   ).toHaveText("Resin Alpha");
-  await button("Prepare full batch · 4 Container").click();
-  await expect(page.getByText("Receipt fits")).toBeVisible();
+  await button("About Batch packaging").click();
+  await expect(page.getByText(/Full batch · 4 containers/)).toBeVisible();
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
   await openModel(page, "Processes");
   await button("Top film").click();

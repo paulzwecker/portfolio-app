@@ -6,6 +6,7 @@ import "./plant-tip.css";
 function placementStep(asset: Asset) {
   if (isMachine(asset)) return "machine";
   switch (asset.kind) {
+    case "buffer":
     case "rack":
     case "hall":
     case "wall":
@@ -21,7 +22,9 @@ function placementStep(asset: Asset) {
 }
 
 const tips = {
-  rack: "Set the bays, levels and slots. Pick a slot in the front view to override its storage conditions.",
+  buffer:
+    "Choose Usage to turn this floor space into a delivery or pickup point.",
+  rack: "Open Usage & conditions to select a level or slot and assign its purpose.",
   machine:
     "Use Edit in Equipment to set capacity and approve outputs for your process.",
   hall: "Check the building dimensions, then add a room or place machines inside. Moving the building moves its contents.",

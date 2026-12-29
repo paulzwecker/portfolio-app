@@ -625,6 +625,7 @@ function Editor({
   const asset = site.assets.find((a) => a.id === selected);
   const pick = useCallback(
     (id?: string) => {
+      focusFinding(undefined);
       select(id);
       guidePlacement(undefined);
       const chosen = site.assets.find((a) => a.id === id);
@@ -745,11 +746,20 @@ function Editor({
     else return;
     focusVariable({ ...variable });
   }
-  function find(a?: Asset) {
+  function find(a?: Asset, scope?: import("./model").UseScope) {
     if (!a) return;
     pick(a.id);
     go(0);
     locate((prev) => ({ key: prev.key + 1, asset: a }));
+    if (scope && (a.kind === "rack" || a.kind === "buffer"))
+      focusFinding({
+        label: a.name,
+        tab: 0,
+        asset: a,
+        message: "",
+        scope,
+        field: "machine",
+      });
   }
   function edit(
     next: Site,
@@ -925,6 +935,20 @@ function Editor({
     const { id, name } = createAsset(asset.kind, site.assets);
     const copy = {
       ...free,
+      storage: free.storage?.uses
+        ? {
+            ...free.storage,
+            uses: free.storage.uses.map((u) => ({
+              ...u,
+              place: {
+                ...u.place,
+                replenishment: undefined,
+                occupied: 0,
+                incoming: 0,
+              },
+            })),
+          }
+        : free.storage,
       place: free.place && {
         ...free.place,
         replenishment: undefined,
@@ -1585,6 +1609,9 @@ function Editor({
                     key={asset?.id ?? "site"}
                   >
                     <Inspector
+                      finding={
+                        finding?.asset?.id === asset?.id ? finding : undefined
+                      }
                       justPlaced={!!asset && placed?.id === asset.id}
                       onBlock={(modelId, blockId) => {
                         openProcess(undefined, undefined, { modelId, blockId });

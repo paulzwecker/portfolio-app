@@ -1,3 +1,5 @@
+import { handoffs, sourceId } from "./storage-uses";
+import { matchingHandoff } from "./places";
 import { recordRest } from "./material-balance";
 import { inspectionMinutes } from "./event-draws";
 import { fibreId } from "./changeovers";
@@ -324,7 +326,7 @@ export class SupportRuntime {
         f.kind === "material" &&
         "assetId" in f.from &&
         "assetId" in f.to &&
-        f.to.assetId === destination.id &&
+        f.to.assetId === sourceId(destination.id) &&
         f.materialId &&
         materials.includes(f.materialId),
     )?.from;
@@ -342,7 +344,7 @@ export class SupportRuntime {
     const start = Math.max(cal.now, ready);
     const origin = this.site.assets.find((a) => a.id === source);
     const from = origin?.id ?? "Warehouse";
-    const to = destination.id;
+    const to = sourceId(destination.id);
     cal.at(start, () => {
       if (lot.status !== "open") return;
       cal.service(
@@ -372,10 +374,15 @@ export class SupportRuntime {
     if (!cal.options.dynamicLogistics || !this.settings.enabled)
       return done(this.supplyMixer(ready, requested, lot.id));
 
+    const deliveries = handoffs(this.site).filter(
+      (a) => a.kind === "inbound" && a.place?.machineId === mixer.id,
+    );
     const destination =
-      this.site.assets.find(
-        (a) => a.kind === "inbound" && a.place?.machineId === mixer.id,
-      ) ?? mixer;
+      this.mixerInputs(mixRecipe)
+        .map((m) => matchingHandoff(this.site, deliveries, mixer.id, m))
+        .find(Boolean) ??
+      deliveries.find((a) => !a.storage) ??
+      mixer;
     // Accrue the wait up to the horizon, then remove the unused tail on
     // delivery. An order still in the queue at cutoff also has a wait.
     this.totals.ovenWait += Math.max(0, cal.end - requested);

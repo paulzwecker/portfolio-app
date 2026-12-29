@@ -1,3 +1,4 @@
+import { sourceId } from "./storage-uses";
 import { pullWhenReady } from "./week-pull";
 import { travelTime } from "./week-travel";
 import { SAT22, SUN22, minutes, type WeekCalendar } from "./week-calendar";
@@ -218,8 +219,8 @@ export function rollFlow(
             if (++received === loads) done();
           },
           {
-            from: from.id,
-            to: to.id,
+            from: sourceId(from.id),
+            to: sourceId(to.id),
             units: load,
             window,
             rolls: rolls?.slice(
@@ -242,7 +243,12 @@ export function rollFlow(
           row ? label : "To film line",
           calendar.now,
           calendar.now + minutes(travel),
-          { itemId: row?.id, from: from.id, to: to.id, units: load },
+          {
+            itemId: row?.id,
+            from: sourceId(from.id),
+            to: sourceId(to.id),
+            units: load,
+          },
         );
         after(travel, done);
       }

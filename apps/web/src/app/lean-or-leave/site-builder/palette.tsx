@@ -13,8 +13,19 @@ import { startBlockDrag } from "./block-placement";
 const groups: [string, Kind[]][] = [
   ["Buildings & roads", ["hall", "wall", "road", "lab"]],
   ["Production", machineKinds],
-  ["Material locations", ["inbound", "outbound", "kanban"]],
-  ["Storage", ["room", "rack", "buffer", "freezer", "cold"]],
+  [
+    "Storage",
+    [
+      "room",
+      "rack",
+      "buffer",
+      "freezer",
+      "cold",
+      "inbound",
+      "outbound",
+      "kanban",
+    ],
+  ],
 ];
 
 export function Palette({
@@ -43,28 +54,44 @@ export function Palette({
       ?.map((id) => materials.get(id))
       .filter(Boolean)
       .join(", ");
-    return [names[asset.kind], reserved || place?.material]
+    const uses = [
+      asset.storage?.mode,
+      ...(asset.storage?.uses ?? []).map((u) => u.role),
+    ];
+    const roles = [
+      ...new Set(
+        uses
+          .map((m) => (m && m !== "random" ? names[m] : undefined))
+          .filter(Boolean),
+      ),
+    ];
+    return [names[asset.kind], ...roles, reserved || place?.material]
       .filter(Boolean)
       .join(" · ");
   };
   const assets = new Map<Kind, Asset[]>();
   if (objects) {
     for (const asset of site.assets) {
-      if (!match(asset.name + " " + labels(asset))) continue;
+      const assigned = asset.storage?.uses?.flatMap((u) => [
+        u.place.material,
+        ...(u.place.materialIds ?? []).map((id) => materials.get(id)),
+      ]);
+      if (!match([asset.name, labels(asset), ...(assigned ?? [])].join(" ")))
+        continue;
       const rows = assets.get(asset.kind) ?? [];
       rows.push(asset);
       assets.set(asset.kind, rows);
     }
   }
-  // Old plants still contain dedicated freezers and cold rooms. New rooms
-  // have configurable conditions, so only one room tile is needed in Blocks.
+  // Older dedicated locations are still searchable in Objects.
   const sections = groups
     .map(([group, kinds]) => ({
       group,
       kinds: kinds.filter((k) =>
         objects
           ? assets.has(k)
-          : k !== "cold" && k !== "freezer" && match(names[k]),
+          : !["cold", "freezer", "inbound", "outbound", "kanban"].includes(k) &&
+            match(names[k]),
       ),
     }))
     .filter((g) => g.kinds.length);

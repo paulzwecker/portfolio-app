@@ -15,7 +15,7 @@ const guides = {
     message:
       "How can I add a storage room to a building and specify its storage conditions?",
     reply:
-      "Select the building on Plant map and choose Add room. Check its position and size, then set the temperature and allowed materials under Storage conditions.",
+      "Select the building on Plant map and choose Add room. Drag it into position and check its dimensions under Floor plan. Set the temperature and allowed material properties under Storage conditions. Racks inherit these settings.",
   },
   rack: {
     title: "Plan a rack",
@@ -23,15 +23,23 @@ const guides = {
     message:
       "How can I put a rack in a room and check the number of storage slots?",
     reply:
-      "Select the room and choose Add rack. Set the bays, levels and slots per level. Check the capacity and the inherited storage conditions before reserving materials.",
+      "Select the room and choose Add rack. Under Rack layout, set bays, levels and slots per level. Capacity follows the layout. Open Usage & conditions to set up storage or handoffs.",
   },
   slots: {
     title: "Check rack setup",
     detail: "Slots and restrictions",
     message:
-      "How do I review rack capacity, storage restrictions and allowed materials?",
+      "How do I set up delivery, pickup or Kanban for individual levels and slots?",
     reply:
-      "Select the rack and check its bays, levels and slots per level. Review inherited settings and overrides under Storage conditions. Check the material reservations and equipment assignment before using the rack.",
+      "Open Usage & conditions. Select the whole rack, a bay, a level or a slot in the diagram on the left. On the right, choose Delivery, Pickup or Kanban under Usage. Assign equipment. Delivery and pickup serve its materials unless you restrict the selection. For Kanban, select one material per assignment.",
+  },
+  buffer: {
+    title: "Set up floor storage",
+    detail: "Capacity and handoffs",
+    message:
+      "How do I set the capacity of this floor buffer and use it for delivery or pickup?",
+    reply:
+      "Select the buffer and set its capacity in slots. Open Usage and choose Delivery or Pickup to assign equipment. Search for materials to restrict the buffer to specific inputs or outputs. Choose Storage for ordinary floor space. For Kanban, select a rack or one of its slots instead.",
   },
   handoff: {
     title: "Link this location",
@@ -78,7 +86,7 @@ const guides = {
     message:
       "How do I add a material and record its package size, unit and storage conditions?",
     reply:
-      "Choose Add material. Enter its type, container, quantity per container, unit and storage conditions. Save it, then link it to a storage location and the relevant delivery or pickup point on Plant map.",
+      "Choose Add material. Enter its type, container, quantity per container, unit and storage conditions. Save it, then select a rack or buffer on Plant map. Set its usage and link the material to the relevant delivery or pickup.",
   },
   links: {
     title: "Check material links",
@@ -86,7 +94,7 @@ const guides = {
     message:
       "How can I check the material catalogue for inconsistent units and missing storage assignments?",
     reply:
-      "Open Gaps to find unit and storage issues. In Materials, verify quantity and unit against the container label. On Plant map, check the storage location, delivery and pickup links for the same material.",
+      "Open Gaps to find unit and storage issues. In Materials, verify quantity and unit against the container label. On Plant map, check room conditions, rack reservations and the delivery and pickup assignments for the same material.",
   },
   route: {
     title: "Check production routes",

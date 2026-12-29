@@ -1,3 +1,4 @@
+import { usageAt } from "./storage-uses";
 import { contained, portLocation } from "./geometry";
 import {
   isMachine,
@@ -37,7 +38,7 @@ export function positionMachine(site: Site, machine: Asset, hall?: Asset) {
   const port =
     owner &&
     owner.ports.find(
-      (p) => p.type === (machine.kind === "outbound" ? "out" : "in"),
+      (p) => p.type === (usageAt(machine).role === "outbound" ? "out" : "in"),
     );
   const at =
     owner &&

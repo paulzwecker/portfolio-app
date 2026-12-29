@@ -94,6 +94,7 @@ export function conversationStarters(
     if (active?.kind === "hall") starters.unshift(guide("room"));
     else if (active && isRoom(active)) starters.unshift(guide("rack"));
     else if (active?.kind === "rack") starters.push(guide("slots"));
+    else if (active?.kind === "buffer") starters.push(guide("buffer"));
     else if (
       active?.kind === "inbound" ||
       active?.kind === "outbound" ||

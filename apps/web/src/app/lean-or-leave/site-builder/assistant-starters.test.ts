@@ -160,18 +160,35 @@ describe("Master data proposals", () => {
       preview(site, [object(duplicate.id, { kind: "film", name: "M1" })]),
     ).toThrow(/type/);
   });
+  it("matches the same named delivery without changing its role or creating another buffer", () => {
+    const site = sketch();
+    const delivery = site.assets.find((a) => a.storage?.mode === "inbound")!;
+    const duplicate = (kind: string) =>
+      object("create:location:1", { kind, name: delivery.name, capacity: "9" });
+    const changes = preview(site, [duplicate("inbound")]);
+    expect(changes[0].source.id).toBe(targetId("location", delivery.id));
+    const updated = acceptChanges(site, changes);
+    expect(updated.assets).toHaveLength(site.assets.length);
+    expect(updated.assets.find((a) => a.id === delivery.id)).toMatchObject({
+      kind: "buffer",
+      storage: { mode: "inbound" },
+      capacity: 9,
+      place: delivery.place,
+    });
+    expect(() => preview(site, [duplicate("outbound")])).toThrow(/type/);
+  });
   it("stages two inputs, resin and links, holds kg conflicts for correction and supports partial acceptance", () => {
     const site = sketch();
     const catalogue = assistantTargets(site);
     const example = choose(site, "materials");
-    expect(example.changes).toHaveLength(6);
+    expect(example.changes).toHaveLength(5);
     const changes = example.changes as ObjectChange[];
     changes[1].fields.find((f) => f.key === "unit")!.value = "L";
     const initial = preview(site, changes);
     expect(initial[0].review.assumption).toBe(true);
     expect(initial[1].review.inputError).toContain("requires kg");
     expect(
-      initial.find((p) => p.previewAsset?.kind === "inbound")?.review
+      initial.find((p) => p.previewAsset?.storage?.mode === "inbound")?.review
         .inputError,
     ).toContain("requires kg");
     expect(() => acceptChanges(site, [initial[1]])).toThrow(/Correct/);
@@ -200,24 +217,27 @@ describe("Master data proposals", () => {
     const [base, hardener, resin] = approved.materials!;
     expect(hardener).toMatchObject({ unit: "kg", quantity: 30 });
     expect(evidence(base, "quantity").status).toBe("estimated");
-    for (const kind of ["room", "inbound"])
-      expect(
-        approved.assets.find((a) => a.kind === kind)?.place?.materialIds,
-      ).toEqual([base.id, hardener.id]);
     expect(
-      approved.assets.find((a) => a.kind === "outbound")?.place?.materialId,
+      approved.assets.find((a) => a.kind === "room")?.place,
+    ).toBeUndefined();
+    const delivery = approved.assets.find(
+      (a) => a.storage?.mode === "inbound",
+    )!;
+    expect(delivery.place?.materialIds).toEqual([base.id, hardener.id]);
+    expect(
+      approved.assets.find((a) => a.storage?.mode === "outbound")?.place
+        ?.materialId,
     ).toBe(resin.id);
     expect(suggestions(approved).some((s) => s.kind === "materials")).toBe(
       false,
     );
-    const storeId = targetId(
-      "location",
-      approved.assets.find((a) => a.kind === "room")!.id,
-    );
+    const deliveryId = targetId("location", delivery.id);
     const replace = preview(approved, [
-      object(storeId, { material: targetId("material", base.id) }),
+      object(deliveryId, { material: targetId("material", base.id) }),
     ]);
-    expect(replace[0].review.note).toContain("removes Hardener from Raw store");
+    expect(replace[0].review.note).toContain(
+      "removes Hardener from M1 delivery",
+    );
     expect(approved.products).toEqual([]);
     expect(site.materials).toBeUndefined();
   });
@@ -227,7 +247,7 @@ describe("Master data proposals", () => {
     const withBase = acceptChanges(site, preview(site, [base]));
     const delivery = targetId(
       "location",
-      withBase.assets.find((a) => a.kind === "inbound")!.id,
+      withBase.assets.find((a) => a.storage?.mode === "inbound")!.id,
     );
     const material = targetId("material", withBase.materials![0].id);
     const links = object(delivery, { material });
@@ -249,7 +269,8 @@ describe("Master data proposals", () => {
     const final = acceptChanges(first, rest);
     expect(final.materials![0].quantity).toBe(55);
     expect(
-      final.assets.find((a) => a.kind === "inbound")?.place?.materialId,
+      final.assets.find((a) => a.storage?.mode === "inbound")?.place
+        ?.materialId,
     ).toBe(final.materials![0].id);
   });
   it("rejects duplicate material links, invalid store machines and shared Kanban assignments", () => {
@@ -264,10 +285,16 @@ describe("Master data proposals", () => {
       "equipment",
       site.assets.find((a) => a.kind === "mixer")!.id,
     );
+    const delivery = site.assets.find((a) => a.storage?.mode === "inbound")!;
+    expect(() =>
+      preview(site, [base, object(placeId, { material: base.id })]),
+    ).toThrow(/room conditions/);
     expect(() =>
       preview(site, [
         base,
-        object(placeId, { material: base.id + "," + base.id }),
+        object(targetId("location", delivery.id), {
+          material: base.id + "," + base.id,
+        }),
       ]),
     ).toThrow();
     expect(() => preview(site, [object(placeId, { machine })])).toThrow();
@@ -363,6 +390,7 @@ describe("Current editor and local setup gaps", () => {
       ["hall", "Plan a room"],
       ["room", "Plan a rack"],
       ["rack", "Check rack setup"],
+      ["buffer", "Set up floor storage"],
     ] as const) {
       const asset = createAsset(kind, site.assets);
       site.assets.push(asset);

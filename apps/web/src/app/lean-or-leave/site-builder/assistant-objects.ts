@@ -11,7 +11,7 @@ import {
 } from "./material-policy";
 import { isMachine, names, shiftName, units, type Site } from "./model";
 import { codedSite } from "./project-model";
-import { isPlace } from "./places";
+import { usageAt } from "./storage-uses";
 import { storageConditions } from "./storage-layout";
 
 const editors = {
@@ -156,6 +156,9 @@ export function objectTargets(site: Site): ModelTarget[] {
 
   for (const a of site.assets) {
     const p = a.place;
+    const { role } = usageAt(a);
+    const fromEquipment =
+      (role === "inbound" || role === "outbound") && a.storage && p?.machineId;
     const hall = a.kind !== "hall" && halls.find((h) => contained(a, h));
     const parent = a.storage?.parentId
       ? assets.get(a.storage.parentId)
@@ -180,7 +183,9 @@ export function objectTargets(site: Site): ModelTarget[] {
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
         a.kind === "rack" && parent && "Room " + parent.name,
-        a.storage && storageConditions(site, a).temperatureC + " °C",
+        a.storage &&
+          a.kind !== "buffer" &&
+          storageConditions(site, a).temperatureC + " °C",
         a.storage?.layout &&
           [
             a.storage.layout.bays,
@@ -188,14 +193,17 @@ export function objectTargets(site: Site): ModelTarget[] {
             a.storage.layout.slots,
           ].join(" × ") + " bays/levels/slots",
         a.storage?.floorSlots !== undefined && "Capacity from racks",
-        a.storage?.mode &&
-          (a.storage.mode === "kanban" ? "Kanban rack" : "Random storage"),
+        a.storage?.mode && (role === "random" ? "Storage" : names[role]),
+        !!a.storage?.uses?.length &&
+          a.storage.uses.length + " scoped assignments",
         p &&
-          (isPlace(a.kind) || a.kind === "rack") &&
+          (role !== "random" || a.kind === "rack") &&
           "Equipment " + (assets.get(p.machineId ?? "")?.name ?? "unassigned"),
         p &&
           "Material " +
-            (materialNames?.join(", ") || p.material || "unspecified"),
+            (materialNames?.join(", ") ||
+              p.material ||
+              (fromEquipment ? "from equipment" : "unspecified")),
         p && p.occupied + " occupied, " + p.incoming + " incoming",
         p?.reorderAt !== undefined && "Reorder at " + p.reorderAt,
       ],

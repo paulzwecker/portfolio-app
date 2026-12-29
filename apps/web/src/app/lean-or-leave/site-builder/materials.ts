@@ -48,7 +48,10 @@ export function materialUses(site: Site, id: string): string[] {
       if (block.materialId === id)
         uses.push(workflow.name + " · Process block · " + block.name);
   for (const a of site.assets) {
-    if (acceptsMaterial(a.place, id))
+    if (
+      acceptsMaterial(a.place, id) ||
+      a.storage?.uses?.some((u) => acceptsMaterial(u.place, id))
+    )
       uses.push(a.name + " · Material location");
     for (const r of a.recipes ?? [])
       if (contains(r) || r.bottomPaperId === id)
@@ -108,6 +111,18 @@ export function saveMaterial(site: Site, m: Material): Site {
       ? site.assets
       : site.assets.map((a) => ({
           ...a,
+          ...(a.storage?.uses?.some((u) => u.place.materialId === m.id)
+            ? {
+                storage: {
+                  ...a.storage,
+                  uses: a.storage.uses.map((u) =>
+                    u.place.materialId === m.id
+                      ? { ...u, place: { ...u.place, material: m.name } }
+                      : u,
+                  ),
+                },
+              }
+            : {}),
           ...(a.place?.materialId === m.id
             ? { place: { ...a.place, material: m.name } }
             : {}),
@@ -179,6 +194,11 @@ export function validMaterials(site: Site): boolean {
     site.assets.every(
       (a) =>
         (!a.place || matches(a.place.materialId, a.place.material)) &&
+        (!a.storage?.uses ||
+          (Array.isArray(a.storage.uses) &&
+            a.storage.uses.every(
+              (u) => u?.place && matches(u.place.materialId, u.place.material),
+            ))) &&
         (!a.recipes || a.recipes.every(validInputs)),
     )
   );

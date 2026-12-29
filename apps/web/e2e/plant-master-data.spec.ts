@@ -82,7 +82,6 @@ async function manual(page: Page) {
   for (const [label, output] of [
     ["M1 delivery", false],
     ["M1 pickup", true],
-    [/Base resin\s*No storage location assigned/, false],
   ] as const) {
     await followFinding(page, label, "Plant map");
     await expect(link).toBeFocused();
@@ -116,11 +115,6 @@ async function assisted(page: Page) {
         questions: [],
         changes: [
           ...materials.map((m, i) => object("create:material:" + (i + 1), m)),
-          object("create:location:1", {
-            kind: "room",
-            name: "Raw store",
-            material: inputs,
-          }),
           object("location:inbound", { material: inputs }),
           object("location:outbound", { material: "create:material:3" }),
           {
@@ -138,10 +132,11 @@ async function assisted(page: Page) {
   await page
     .getByLabel("Message assistant")
     .fill(
-      "Add both raw materials and Resin H1 to the existing store and M1 handoffs. M1 can mix 280 kg.",
+      "Link both raw materials to M1 delivery and Resin H1 to M1 pickup. M1 can mix 280 kg.",
     );
   await click(page, "Send message");
   const review = page.getByRole("group", { name: "Review suggestions" });
+  await expect(review).toContainText("of 6");
   await expect(review).toContainText("M1 requires kg.");
   await expect(
     review.getByRole("button", { name: "Accept", exact: true }),
@@ -167,8 +162,10 @@ function snapshot(site: Site) {
   };
   expect(site.assets).toHaveLength(6);
   expect(site.materials).toHaveLength(3);
-  expect(linked("room")).toEqual(["Base resin", "Hardener"]);
-  expect(linked("inbound")).toEqual(linked("room"));
+  const room = site.assets.find((a) => a.kind === "room")!;
+  expect(room.place?.materialId).toBeUndefined();
+  expect(room.place?.materialIds).toBeUndefined();
+  expect(linked("inbound")).toEqual(["Base resin", "Hardener"]);
   expect(linked("outbound")).toEqual(["Resin H1"]);
   expect(site.assets.find((a) => a.id === "mixer")?.capacity).toBe(280);
   const step = site.products[0].steps[0];

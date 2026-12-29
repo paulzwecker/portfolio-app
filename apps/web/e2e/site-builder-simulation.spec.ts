@@ -130,13 +130,11 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
 
   await openModel(page, "Plant map");
   await button("Pickup point · AB1").click();
-  const recipe = page.getByRole("button", {
-    name: /^Prepare recipe · 3 slots/,
-  });
-  await expect(recipe).toContainText("7 Drums on 3 Pallets");
-  await recipe.click();
-  await expect(page.getByLabel("Next receipt")).toHaveValue("3");
-  await expect(page.getByText("Afterwards 1 slot free")).toBeVisible();
+  await button("About Batch packaging").click();
+  await expect(page.locator(".srk-help p:visible")).toContainText(
+    "7 Drums on 3 Pallets · 3 slots",
+  );
+  await expect(page.getByLabel("Next receipt")).toHaveCount(0);
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
 });
 

@@ -1,3 +1,5 @@
+import { roomForMaterial } from "./storage-layout";
+import { transferLocation } from "./places";
 import { resinSystem } from "./materials-resin";
 import { batchRoutes, type BatchRoute } from "./batch-routes";
 import { createAsset, exampleSite } from "./example";
@@ -33,11 +35,21 @@ function movements(site: Site, product: Product) {
       !f.materialId
     )
       continue;
-    const to = assets.get(f.to.assetId);
+    const target = assets.get(f.to.assetId);
     const material = materials.get(f.materialId);
-    if (!to || !material || !metres(material.unit)) continue;
+    if (!target || !material || !metres(material.unit)) continue;
+    const to =
+      target.kind === "rack" || target.kind === "buffer"
+        ? transferLocation(site, target, f.from.assetId, material.id)
+        : target;
+    if (!to) continue;
     const row = outgoing.get(f.from.assetId) ?? [];
-    row.push({ id: f.id, to, material, minutes: f.minutes ?? 0 });
+    row.push({
+      id: f.id,
+      to: roomForMaterial(site, to, material),
+      material,
+      minutes: f.minutes ?? 0,
+    });
     outgoing.set(f.from.assetId, row);
   }
   return (a: Asset) => outgoing.get(a.id) ?? [];

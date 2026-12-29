@@ -1,3 +1,4 @@
+import { handoffs, sourceId } from "./storage-uses";
 import { kanbanRackIssue } from "./inventory-policy";
 import type { Asset, Recipe, Site } from "./model";
 import { kanbanRoute } from "./places";
@@ -84,7 +85,7 @@ export class KanbanRuntime {
     site: Site,
     private cal: WeekCalendar,
   ) {
-    for (const asset of site.assets) {
+    for (const asset of handoffs(site)) {
       const p = asset.place;
       if (!p?.replenishment) continue;
       const { unitsPerSlot, leadMinutes } = p.replenishment;
@@ -217,7 +218,7 @@ export class KanbanRuntime {
         },
         {
           from: source.id,
-          to: row.placeId,
+          to: sourceId(row.placeId),
           units: slots,
           depart: () => {
             // Dynamic dispatch counts the departure in WeekLogistics. In

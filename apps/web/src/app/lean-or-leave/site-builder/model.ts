@@ -130,17 +130,21 @@ export type Recipe = {
   inputs: Step["inputs"];
   phases: Step["phases"];
 };
+export type StorageRole = "random" | "inbound" | "outbound" | "kanban";
+// A level without a bay covers the whole row. Slots always identify one bay and level.
+export type UseScope = { bay?: number; level?: number; slot?: number };
+export type StorageUse = UseScope & { role: StorageRole; place: Place };
 export type StorageCondition = {
   temperatureC?: number;
   allowed?: string[];
 };
-export type StorageAddress = { bay: number; level?: number; slot?: number };
 export type StorageSettings = StorageCondition & {
   parentId?: string;
   heightM?: number;
-  mode?: "random" | "kanban";
+  mode?: StorageRole;
+  uses?: StorageUse[];
   layout?: { bays: number; levels: number; slots: number };
-  overrides?: (StorageAddress & StorageCondition)[];
+  overrides?: (UseScope & StorageCondition)[];
   // Retain a standalone room's original floor capacity when shelving is added.
   floorSlots?: number;
 };
@@ -346,6 +350,28 @@ export function withoutAsset(site: Site, id: string): Site {
     ...site,
     assets: site.assets
       .filter((a) => a.id !== id)
+      .map((a) =>
+        a.storage?.uses?.some((u) => u.place.machineId === id)
+          ? {
+              ...a,
+              storage: {
+                ...a.storage,
+                uses: a.storage.uses.map((u) =>
+                  u.place.machineId === id
+                    ? {
+                        ...u,
+                        place: {
+                          ...u.place,
+                          machineId: undefined,
+                          replenishment: undefined,
+                        },
+                      }
+                    : u,
+                ),
+              },
+            }
+          : a,
+      )
       .map((a) =>
         a.storage?.parentId === id
           ? { ...a, storage: { ...a.storage, parentId: undefined } }

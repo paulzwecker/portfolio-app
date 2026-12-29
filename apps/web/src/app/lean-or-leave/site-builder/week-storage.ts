@@ -18,10 +18,19 @@ export function weekStorage(calendar: WeekCalendar) {
   const pending: Pending[] = [];
   const held: Hold[] = [];
   const used = new Map<string, number>();
-  const free = (asset: Asset) =>
-    result.capacity[asset.id] -
-    (result.opening?.[asset.id] ?? 0) -
-    (used.get(asset.id) ?? 0);
+  const occupied = (asset: Asset) =>
+    (result.opening?.[asset.id] ?? 0) + (used.get(asset.id) ?? 0);
+  const free = (asset: Asset) => {
+    const shared = result.capacity[asset.id];
+    // On a configured room, different routes can have different eligible
+    // slot counts. Never overwrite another route's limit on the shared ID.
+    const limit =
+      asset.storage &&
+      (asset.storage.floorSlots !== undefined || asset.capacity === 0)
+        ? Math.min(shared, asset.capacity)
+        : shared;
+    return Math.max(0, limit - occupied(asset));
+  };
   function wait({ lot, since, asset, item }: Hold) {
     calendar.log(
       lot,
@@ -53,7 +62,7 @@ export function weekStorage(calendar: WeekCalendar) {
       used.set(asset.id, (used.get(asset.id) ?? 0) + units);
       result.peak[asset.id] = Math.max(
         result.peak[asset.id] ?? 0,
-        result.capacity[asset.id] - free(asset),
+        occupied(asset),
       );
       allocate();
     }

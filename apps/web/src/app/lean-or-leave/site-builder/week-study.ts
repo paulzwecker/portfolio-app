@@ -1,3 +1,5 @@
+import { roomCapacity } from "./storage-layout";
+import { handoffs } from "./storage-uses";
 import { effectiveShiftPolicy } from "./shift-policy";
 import { validPlanDistributions } from "./plan-distributions";
 import { validPlanningRules } from "./planning-rules";
@@ -96,7 +98,7 @@ export type StudyArchive = {
 function equipmentRules(site: Site) {
   return {
     maintenance: site.assets.some((a) => a.parts.some((p) => p.maintenance)),
-    kanban: site.assets.some((a) => a.place?.replenishment),
+    kanban: handoffs(site).some((a) => a.place?.replenishment),
   };
 }
 function validMetrics(v: unknown, study: WeekStudy): v is StudyMetrics {
@@ -419,7 +421,8 @@ export function planningIssue(
   for (const asset of site.assets)
     if (
       asset.kind === "freezer" &&
-      freezerOpening(asset, options) > (options.freezerSlots ?? asset.capacity)
+      freezerOpening(asset, options) >
+        roomCapacity(site, asset, options.freezerSlots)
     )
       return "Opening stock exceeds freezer capacity at " + asset.name + ".";
   for (const order of plan.orders) {

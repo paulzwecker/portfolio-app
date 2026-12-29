@@ -25,9 +25,9 @@ export const examples = [
   },
   {
     title: "Connect a material delivery",
-    detail: "50 kg drums · 5 days · delivery point at M2",
+    detail: "50 kg drums · 5 days · delivery buffer at M2",
     message:
-      "Add raw material R42 in 50 kg drums with 5 days lead time and a delivery point with 4 slots at M2.",
+      "Add raw material R42 in 50 kg drums with 5 days lead time and a delivery buffer with 4 slots at M2.",
   },
   {
     title: "Place a freezer",
@@ -282,7 +282,7 @@ export function previewReply(input: unknown) {
     const anchors = sampleAnchors(targets);
     if (!anchors)
       throw Error("Check the mixing hall and finish any pending edits first.");
-    const { store, delivery, pickup, mixer } = anchors;
+    const { delivery, pickup, mixer } = anchors;
     const material = (
       name: string,
       quantity: string,
@@ -306,11 +306,6 @@ export function previewReply(input: unknown) {
     ].join(",");
     const output = material("Resin H1", "80", "wip");
     add(
-      store,
-      { material: inputs },
-      "Share the raw store between the two inputs.",
-    );
-    add(
       delivery,
       { material: inputs, machine: mixer },
       "Deliver both inputs to M1.",
@@ -323,7 +318,7 @@ export function previewReply(input: unknown) {
     return assistantReply(
       {
         reply:
-          "Review the sample containers and storage conditions. The two raw materials share a store and delivery point. Resin H1 uses the pickup point. No recipe, route or stock is created.",
+          "Review the sample containers and storage conditions. Both inputs share M1’s delivery buffer. Resin H1 uses its pickup buffer. The room remains available for compatible materials. No recipe, route or stock is created.",
         questions: [],
         changes: changes.map((c) => ({ ...c, assumption: true })),
       },
@@ -443,7 +438,7 @@ export function previewReply(input: unknown) {
     );
   }
   const receipt = text.match(
-    /^add raw material (.+?) in (\d+(?:\.\d+)?) kg drums with (\d+) days? lead time and a delivery point with (\d+) slots? at (.+)$/i,
+    /^add raw material (.+?) in (\d+(?:\.\d+)?) kg drums with (\d+) days? lead time and a delivery (?:buffer|point) with (\d+) slots? at (.+)$/i,
   );
   if (receipt) {
     const [, name, quantity, deliveryLeadDays, capacity, station] = receipt;
@@ -469,10 +464,10 @@ export function previewReply(input: unknown) {
         machine: equipment.id,
         material,
       },
-      "An empty delivery point linked to the material and machine.",
+      "A delivery buffer linked to the material and machine.",
     );
     return done(
-      "The delivery point links " +
+      "The delivery buffer links " +
         name +
         " to " +
         station +

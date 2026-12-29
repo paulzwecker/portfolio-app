@@ -51,7 +51,6 @@ function gapTitle(gap: Finding) {
     unit: "Check units",
     machine: "Check assignment",
     material: "Check material",
-    additional: "Link material",
     newEquipment: "First machine",
     newMaterial: "First material",
     newProduct: "First product",

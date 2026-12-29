@@ -508,6 +508,105 @@ def test_public_storage_preserves_inheritance_and_only_known_settings() -> None:
             publish(**invalid)
 
 
+def test_public_rack_usage_and_floor_buffers_preserve_assignments_only() -> None:
+    private = {"source": "Secret", "notes": "Secret", "futureField": "Secret"}
+    place = {
+        "material": "Base",
+        "materialId": "base",
+        "machineId": "m1",
+        "occupied": 0,
+        "incoming": 1,
+    }
+    rule = {"unitsPerSlot": 12.5, "leadMinutes": 20}
+    level: dict[str, Any] = {
+        "level": 1,
+        "role": "inbound",
+        "place": {**place, "materialIds": ["base", "filler"]},
+    }
+    slot: dict[str, Any] = {
+        "bay": 2,
+        "level": 1,
+        "slot": 2,
+        "role": "kanban",
+        "place": {**place, "reorderAt": 0, "replenishment": rule},
+    }
+    settings = {
+        "layout": {"bays": 2, "levels": 2, "slots": 2},
+        "mode": "outbound",
+        "overrides": [{"level": 1, "temperatureC": -20}],
+        "uses": [level, slot],
+    }
+    draft = {
+        **settings,
+        "uses": [
+            {**level, **private, "place": {**level["place"], **private}},
+            {**slot, **private, "place": {**slot["place"], "replenishment": {**rule, **private}}},
+        ],
+    }
+    buffer = {"mode": "inbound", "heightM": 1.5}
+    assets = [
+        {"id": "m1", "kind": "mixer"},
+        {"id": "r", "kind": "rack", "capacity": 8, "storage": draft, "place": {**place, **private}},
+        {
+            "id": "f",
+            "kind": "buffer",
+            "capacity": 6,
+            "storage": {**buffer, **private},
+            "place": place,
+        },
+    ]
+    doc = {"site": {**SITE, "assets": assets, "materials": [{"id": "base"}, {"id": "filler"}]}}
+    result = public_twin(doc)
+    _, rack, floor = result["site"]["assets"]
+    assert rack["storage"] == settings
+    assert floor["storage"] == buffer
+    assert rack["place"] == floor["place"] == place
+    assert "Secret" not in repr(result)
+    assert public_twin(result) == result
+
+
+def test_public_storage_rejects_malformed_usage_and_addresses() -> None:
+    place = {"material": "", "occupied": 0, "incoming": 0}
+    level = {"level": 1, "role": "outbound", "place": place}
+    layout = {"bays": 2, "levels": 2, "slots": 2}
+
+    def publish(kind: str, **storage: Any) -> None:
+        asset = {"id": "asset", "kind": kind, "capacity": 8, "storage": storage}
+        public_twin({"site": {**SITE, "assets": [asset]}})
+
+    invalid: dict[str, Any]
+    for invalid in (
+        {"level": True},
+        {"bay": 3},
+        {"level": 0},
+        {"slot": 2},
+        {"role": "Private"},
+        {"role": "kanban"},
+        {"place": None},
+        {"place": {}},
+        {"place": {**place, "materialId": True}},
+        {"place": {**place, "machineId": 2}},
+        {"place": {**place, "occupied": 0.5}},
+        {"place": {**place, "incoming": "Private"}},
+        {"place": {**place, "materialIds": [{"name": "Private"}]}},
+    ):
+        with pytest.raises(ValueError):
+            publish("rack", layout=layout, uses=[{**level, **invalid}])
+    for invalid in (
+        {"uses": [level]},
+        {"layout": layout, "uses": [level, level]},
+        {"layout": layout, "uses": [{"role": "random", "place": place}]},
+        {"layout": layout, "overrides": [{"level": 1, "slot": 1, "allowed": []}]},
+    ):
+        with pytest.raises(ValueError):
+            publish("rack", **invalid)
+    for invalid in ({"mode": "kanban"}, {"layout": layout}, {"floorSlots": 8}, {"heightM": True}):
+        with pytest.raises(ValueError):
+            publish("buffer", **invalid)
+    with pytest.raises(ValueError):
+        publish("room", mode="inbound")
+
+
 def test_twin_projection_is_recursive_and_preserves_simulation_inputs() -> None:
     private = {"provenance": {"source": "Secret"}, "notes": "Secret", "futureField": "Secret"}
     endpoint = {"role": "Secret"}

@@ -4,14 +4,15 @@ import {
 } from "@/app/api/lean-or-leave/assistant-contract";
 import type { ModelTarget } from "./assistant-model";
 import type { ObjectChange } from "./assistant-types";
-import { createAsset } from "./example";
+import { createLocation } from "./location-creation";
+import { usageAt } from "./storage-uses";
 import {
   buildingSize,
   contained,
   replaceAsset,
   withStorageParent,
 } from "./geometry";
-import { isRoom, layoutFor, kanbanRack, syncStorage } from "./storage-layout";
+import { isRoom, layoutFor, syncStorage } from "./storage-layout";
 import { stageRow, type Edits } from "./intake-data";
 import { parameters, readValue, record, type Item } from "./intake-provenance";
 import { stockLocation } from "./inventory-policy";
@@ -26,7 +27,7 @@ import {
   type Shift,
   type Site,
 } from "./model";
-import { defaultPlace, isPlace, isStore } from "./places";
+import { isStore } from "./places";
 import { codedSite } from "./project-model";
 import { validateProject } from "./storage";
 
@@ -115,16 +116,21 @@ function editPlace(
     "reorderAt",
   ];
   if (!placeFields.some((k) => values.has(k))) return;
-  const store = isStore(asset.kind);
+  const { role, place } = usageAt(asset);
+  const ordinary = role === "random";
+  if (isRoom(asset) && values.has("material"))
+    throw Error(
+      "Set room conditions and assign materials to a rack or handoff.",
+    );
   if (
-    (!isPlace(asset.kind) && !store) ||
-    (store && asset.kind !== "rack" && values.has("machine")) ||
-    (asset.kind !== "kanban" && !kanbanRack(asset) && values.has("reorderAt"))
+    (ordinary && !isStore(asset.kind)) ||
+    (ordinary && asset.kind !== "rack" && values.has("machine")) ||
+    (role !== "kanban" && values.has("reorderAt"))
   )
     throw Error(
-      "Link materials to storage or handoff points. Equipment links require a handoff, rack or Kanban. Only Kanban has a reorder level.",
+      "Assign materials to racks or buffers. Equipment links require a rack or handoff. Only Kanban has a reorder level.",
     );
-  const p = { ...(asset.place ?? defaultPlace(asset.kind)) };
+  const p = { ...place };
   const machine = values.get("machine"),
     material = values.get("material");
   if (machine !== undefined)
@@ -134,7 +140,7 @@ function editPlace(
       material === "none"
         ? []
         : material.split(",").map((ref) => resolve(ref.trim()));
-    if (ids.length > 1 && (asset.kind === "kanban" || kanbanRack(asset)))
+    if (ids.length > 1 && role === "kanban")
       throw Error("Select just one material for a Kanban bin.");
     if (ids.some((id) => !site.materials?.some((m) => m.id === id)))
       throw Error("Review the linked materials.");
@@ -154,8 +160,16 @@ function editPlace(
     const value = values.get(key);
     if (value !== undefined) p[key] = number(value);
   }
+  if (
+    (asset.kind === "rack" || asset.kind === "buffer") &&
+    material !== undefined &&
+    ((place.occupied && p.occupied) || (place.incoming && p.incoming)) &&
+    (place.materialId !== p.materialId ||
+      (place.materialIds ?? []).join(",") !== (p.materialIds ?? []).join(","))
+  )
+    throw Error("Clear saved stock values before changing reserved materials.");
   asset.place =
-    store &&
+    ordinary &&
     !p.materialId &&
     !p.machineId &&
     p.reorderAt === undefined &&
@@ -188,7 +202,7 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   const previous = site.assets.find((a) => a.id === id);
   const asset = previous
     ? { ...previous }
-    : createAsset(values.get("kind") as Kind, site.assets, id);
+    : createLocation(values.get("kind") as Kind, site.assets, id);
   if (!previous && asset.kind === "hall") {
     Object.assign(
       asset,
@@ -219,7 +233,7 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   if (!previous && result.kind === "rack")
     result.storage = {
       ...result.storage,
-      mode: "random",
+      mode: result.storage?.mode ?? "random",
       layout: layoutFor(result),
     };
   const autoPlace =
@@ -346,7 +360,7 @@ export function applyObjectEdits(
     const kind =
       e.values.get("kind") ??
       site.assets.find((a) => a.id === e.source.assetId)?.kind;
-    return kind === "hall" ? 1 : kind === "rack" ? 4 : 3;
+    return kind === "hall" ? 1 : kind === "rack" || kind === "kanban" ? 4 : 3;
   };
   let next = site;
   for (const edit of edits.sort(

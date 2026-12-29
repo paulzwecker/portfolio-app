@@ -109,16 +109,17 @@ test("dragging keeps a pending inspector edit and copying creates a distinct ass
   await page.goto("/lean-or-leave/site-builder");
   const field = page.getByLabel("Width", { exact: true });
   await field.fill("14");
-  const box = (await page.locator('[data-asset="M3"]').boundingBox())!;
+  const machine = page.locator('[data-asset="M3"]');
+  const box = (await machine.boundingBox())!;
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 18, y, { steps: 5 });
   await page.mouse.up();
-  await expect(page.getByLabel("Position X", { exact: true })).not.toHaveValue(
-    "326",
-  );
+  await expect
+    .poll(async () => (await machine.boundingBox())!.x)
+    .toBeGreaterThan(box.x + 10);
   await expect(field).toHaveValue("14");
   await page.getByRole("button", { name: "Duplicate" }).click();
   await expect(page.getByLabel("Label", { exact: true })).toHaveValue("M4");

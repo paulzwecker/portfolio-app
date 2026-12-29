@@ -98,13 +98,17 @@ export function copySelection(
     }
     delete copy.provenance;
     if (!processes) delete copy.recipes;
-    if (copy.place) {
-      const machine = copy.place.machineId;
-      if (machine) copy.place.machineId = ids.get(machine) ?? machine;
+    for (const place of [
+      copy.place,
+      ...(copy.storage?.uses ?? []).map((u) => u.place),
+    ]) {
+      if (!place) continue;
+      const machine = place.machineId;
+      if (machine) place.machineId = ids.get(machine) ?? machine;
       // A standalone copy must not draw the same recipe input twice.
-      if (!machine || !ids.has(machine)) delete copy.place.replenishment;
-      copy.place.occupied = 0;
-      copy.place.incoming = 0;
+      if (!machine || !ids.has(machine)) delete place.replenishment;
+      place.occupied = 0;
+      place.incoming = 0;
     }
     return copy;
   });

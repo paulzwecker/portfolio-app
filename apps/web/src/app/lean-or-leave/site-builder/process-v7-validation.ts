@@ -13,7 +13,7 @@ import { retryPaths } from "./process-results";
 import { validDistribution, validEvidence } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
 import { resolveMaterial, resultSource, outputs } from "./process-ports";
-import { acceptsMaterial } from "./places";
+import { transferLocation } from "./places";
 import type {
   ProcessBlock,
   ProcessCondition,
@@ -488,8 +488,18 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
     if (b.kind === "transport") {
       if (b.materialId) {
         for (const endpoint of [b.from, b.to]) {
-          const place = assets.get(endpoint ?? "")?.place;
-          if (place?.materialId && !acceptsMaterial(place, b.materialId))
+          const place = assets.get(endpoint ?? "");
+          const other = endpoint === b.to ? b.from : b.to;
+          if (
+            place &&
+            !transferLocation(
+              site,
+              place,
+              other,
+              b.materialId,
+              endpoint === b.to,
+            )
+          )
             issues.push(
               b.name + " · Material for " + endpoint + " is not approved.",
             );

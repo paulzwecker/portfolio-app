@@ -4,7 +4,7 @@ import { useProposalEditor } from "./assistant-edit";
 import { PreviewContext } from "./assistant-preview";
 import { place, project, type Camera, type Size } from "./geometry";
 import { names, units, type Asset, type Site } from "./model";
-import { isPlace, isStore } from "./places";
+import { usageAt } from "./storage-uses";
 import "./assistant-placement.css";
 
 type Editor = NonNullable<ReturnType<typeof useProposalEditor>>;
@@ -48,6 +48,15 @@ export function PlacementBar({
   if (!form || !current) return null;
   const a = current.asset;
   const v = form.values;
+  const { role } = usageAt(a);
+  const handoff = role !== "random";
+  const fromEquipment =
+    (role === "inbound" || role === "outbound") &&
+    a.storage &&
+    a.place?.machineId;
+  const fixedCapacity =
+    !form.target.create &&
+    (a.storage?.layout || a.storage?.floorSlots !== undefined);
   function numberField(
     key: "x" | "y" | "width" | "height" | "capacity",
     label: string,
@@ -84,7 +93,7 @@ export function PlacementBar({
     .filter((x) => x !== "none");
   const materialOptions = form.options.filter((t) => t.field === "material");
   const showAdd =
-    a.kind !== "kanban" && materials.length < materialOptions.length;
+    role !== "kanban" && materials.length < materialOptions.length;
   function materialLink(index: number) {
     if (!form) return null;
     const label = !index
@@ -106,7 +115,11 @@ export function PlacementBar({
           }}
         >
           <option value="none">
-            {materials[index] ? "Remove link" : "Unassigned"}
+            {materials[index]
+              ? "Remove link"
+              : fromEquipment
+                ? "Equipment materials"
+                : "Unassigned"}
           </option>
           {materialOptions
             .filter(
@@ -145,6 +158,7 @@ export function PlacementBar({
         <fieldset disabled={form.disabled} aria-label="Edit proposed placement">
           <label className="sb-proposed-name">
             {names[a.kind]}
+            {handoff && a.storage && " · " + names[role]}
             <input
               aria-label="Proposed name"
               value={v.name ?? a.name}
@@ -156,8 +170,10 @@ export function PlacementBar({
           {numberField("y", "Y (m)")}
           {numberField("width", "Width (m)")}
           {numberField("height", "Depth (m)")}
-          {unit && numberField("capacity", unit === "slots" ? "slots" : unit)}
-          {isPlace(a.kind) && (
+          {unit &&
+            !fixedCapacity &&
+            numberField("capacity", unit === "slots" ? "slots" : unit)}
+          {(handoff || a.kind === "rack") && (
             <label className="sb-proposed-link">
               Equipment
               <select
@@ -176,7 +192,7 @@ export function PlacementBar({
               </select>
             </label>
           )}
-          {(isPlace(a.kind) || isStore(a.kind)) && (
+          {(handoff || a.kind === "rack" || a.kind === "buffer") && (
             <>
               {materials.map((_, i) => materialLink(i))}
               {(!materials.length || showAdd) && materialLink(materials.length)}

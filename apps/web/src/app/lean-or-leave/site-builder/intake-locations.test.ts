@@ -54,6 +54,92 @@ function fixture() {
 }
 
 describe("Mixer master data", () => {
+  it("opens usage gaps on the real rack, preserving the selected level or slot", () => {
+    const { site, mixer } = fixture();
+    const rack = createAsset("rack", site.assets, "r4");
+    const buffer = createAsset("buffer", site.assets, "f1");
+    buffer.storage = { mode: "inbound" };
+    buffer.place = defaultPlace("inbound");
+    const slot = { bay: 2, level: 2, slot: 1 };
+    rack.storage = {
+      layout: { bays: 2, levels: 2, slots: 2 },
+      uses: [
+        { level: 1, role: "outbound", place: defaultPlace("outbound") },
+        {
+          ...slot,
+          role: "kanban",
+          place: { ...defaultPlace("kanban"), machineId: mixer.id },
+        },
+      ],
+    };
+    site.assets.push(rack, buffer);
+    const gaps = checkIntake(site).findings.filter((f) => f.tab === 0);
+    expect(gaps).toHaveLength(3);
+    expect(gaps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          asset: rack,
+          scope: { level: 1 },
+          field: "machine",
+        }),
+        expect.objectContaining({
+          asset: rack,
+          scope: slot,
+          field: "material",
+        }),
+        expect.objectContaining({ asset: buffer, field: "machine" }),
+      ]),
+    );
+    expect(gaps.every((f) => site.assets.includes(f.asset!))).toBe(true);
+    rack.storage.uses![0].place.machineId = mixer.id;
+    buffer.place.machineId = mixer.id;
+    expect(checkIntake(site).findings.filter((f) => f.tab === 0)).toMatchObject(
+      [{ asset: rack, scope: slot, field: "material" }],
+    );
+  });
+  it("checks hazards on individual reservations and ignores fully overridden handoffs", () => {
+    const { site, base } = fixture();
+    base.hazards = ["Toxic"];
+    const rack = createAsset("rack", site.assets);
+    const scope = { bay: 2, level: 1, slot: 2 };
+    rack.storage = {
+      layout: { bays: 2, levels: 2, slots: 2 },
+      mode: "inbound",
+      uses: [
+        { level: 1, role: "random", place: defaultPlace("rack") },
+        { level: 2, role: "random", place: defaultPlace("rack") },
+        {
+          ...scope,
+          role: "random",
+          place: {
+            ...defaultPlace("rack"),
+            material: base.name,
+            materialId: base.id,
+          },
+        },
+      ],
+    };
+    rack.place = defaultPlace("inbound");
+    site.assets.push(rack);
+    const gaps = () =>
+      checkIntake(site).findings.filter((f) => f.asset === rack);
+    expect(gaps()).toMatchObject([{ scope, field: "conditions" }]);
+    rack.storage.overrides = [{ ...scope, allowed: ["Toxic"] }];
+    expect(gaps()).toEqual([]);
+  });
+  it("accepts compatible unrestricted storage without assigning it and excludes dedicated handoffs", () => {
+    const { site, store, delivery } = fixture();
+    delete store.place;
+    store.storage = {};
+    const planned = structuredClone(site);
+    const gaps = () => checkIntake(site).findings.filter((f) => f.tab === 0);
+    expect(gaps()).toEqual([]);
+    expect(site).toEqual(planned);
+    site.assets = site.assets.filter((a) => a !== store);
+    delivery.kind = "buffer";
+    delivery.storage = { mode: "inbound" };
+    expect(gaps().map((f) => f.label)).toEqual(["Base", "Filler"]);
+  });
   it("points incompatible secondary rack reservations to the responsible rule", () => {
     const { site, store, mixer, base, filler } = fixture();
     const rack = createAsset("rack", site.assets);
@@ -208,7 +294,11 @@ describe("Mixer master data", () => {
     expect(checkIntake(site).findings).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ asset: mixer, field: "approval" }),
-        expect.objectContaining({ asset: store, field: "additional" }),
+        expect.objectContaining({
+          label: filler.name,
+          tab: 0,
+          message: expect.stringContaining("compatible storage"),
+        }),
         expect.objectContaining({ asset: delivery, field: "machine" }),
         expect.objectContaining({ asset: pickup, field: "material" }),
         expect.objectContaining({ materialId: resin.id, field: "storage" }),

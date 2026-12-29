@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { legacyCampus } from "./campus";
 import { upgradeSite } from "./recipe-upgrade";
 import { weekRoutes } from "./week-routes";
-import { exampleSite } from "./example";
+import { exampleSite, createAsset, emptySite } from "./example";
 import { saveMaterial, materialUses, removeMaterial } from "./materials";
 import { capacityCheck, batchContainers } from "./places";
 import { copyRecipe } from "./recipes";
@@ -11,6 +11,46 @@ import { withoutAsset } from "./model";
 import { parseProject } from "./storage";
 
 describe("plant material balances", () => {
+  it("keeps slot material links on rename and removes the supply rule with its equipment", () => {
+    const site = emptySite();
+    const mixer = createAsset("mixer", [], "mix");
+    const rack = createAsset("rack", [], "shelf");
+    const material = exampleSite().materials!.find((m) => m.id === "h1")!;
+    site.materials = [material];
+    site.assets = [mixer, rack];
+    rack.x = 30;
+    rack.storage = {
+      layout: { bays: 2, levels: 2, slots: 2 },
+      uses: [
+        {
+          bay: 1,
+          level: 1,
+          slot: 2,
+          role: "kanban",
+          place: {
+            machineId: mixer.id,
+            materialId: material.id,
+            material: material.name,
+            occupied: 0,
+            incoming: 0,
+            reorderAt: 0,
+            replenishment: { unitsPerSlot: 80, leadMinutes: 20 },
+          },
+        },
+      ],
+    };
+    expect(removeMaterial(site, material.id)).toBe(site);
+    const renamed = saveMaterial(site, { ...material, name: "Updated resin" });
+    expect(renamed.assets[1].storage?.uses?.[0].place.material).toBe(
+      "Updated resin",
+    );
+    const saved = parseProject(JSON.stringify(withoutAsset(renamed, mixer.id)));
+    const ref = saved.assets[0].storage!.uses![0].place;
+    expect(ref.materialId).toBe(material.id);
+    expect(ref.machineId).toBeUndefined();
+    expect(ref.replenishment).toBeUndefined();
+  });
+
   it("binds every example ingredient to the catalog, including film and tape rolls", () => {
     const site = exampleSite();
     for (const p of site.products)

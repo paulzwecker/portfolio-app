@@ -1,18 +1,6 @@
-import { RackReservations } from "./rack-reservations";
-import {
-  kanbanRack,
-  eligibleSlots,
-  availableSlots,
-  racksIn,
-  isRoom,
-} from "./storage-layout";
-import {
-  ArrowUpRight,
-  Boxes,
-  MapPin,
-  PackageCheck,
-  TriangleAlert,
-} from "lucide-react";
+import { handoffs, sourceAsset, sourceScope } from "./storage-uses";
+import { StorageHelp } from "./storage-help";
+import { ArrowUpRight, Boxes, MapPin } from "lucide-react";
 import { Field, Group } from "./fields";
 import { containersPerSlot } from "./material-policy";
 import { stockLocation } from "./inventory-policy";
@@ -23,6 +11,7 @@ import {
   type Asset,
   type Material,
   type Site,
+  type UseScope,
   type Place,
 } from "./model";
 import { packBatch, qty } from "./packaging";
@@ -32,14 +21,17 @@ import {
   capacityCheck,
   defaultPlace,
   kanbanRoute,
-  isStore,
   materialUnitIssue,
   productionMachine,
 } from "./places";
 
 import "./kanban-editor.css";
 
-type LocationProps = { site: Site; asset: Asset; onFind: (a: Asset) => void };
+type LocationProps = {
+  site: Site;
+  asset: Asset;
+  onFind: (a: Asset, scope?: UseScope) => void;
+};
 const slots = (n: number) => n + (n === 1 ? " slot" : " slots");
 
 // Checking a pickup only needs the first leg of the product's material flow.
@@ -76,20 +68,18 @@ function packedBatches(
 }
 
 export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
-  const links = site.assets.filter((a) => a.place?.machineId === asset.id);
+  const links = handoffs(site).filter((a) => a.place?.machineId === asset.id);
   return (
     <Group icon={Boxes} label="Material locations" count={links.length}>
       {!links.length && (
-        <p>
-          Add a material location to the map and assign it to this equipment.
-        </p>
+        <p>Assign a rack or buffer to this equipment under Usage.</p>
       )}
       {links.map((a) => (
         <button
           type="button"
           className="sbi-place-link"
           key={a.id}
-          onClick={() => onFind(a)}
+          onClick={() => onFind(sourceAsset(site, a), sourceScope(a))}
         >
           <span>
             {a.name} · {names[a.kind]}
@@ -97,7 +87,7 @@ export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
               {a.place?.materialIds?.length
                 ? a.place.materialIds.length + " Materials"
                 : a.place?.material || "Material unspecified"}{" "}
-              · {a.place?.occupied} / {a.capacity} occupied
+              · {slots(a.capacity)}
             </small>
           </span>
           <ArrowUpRight size={16} />
@@ -150,50 +140,26 @@ export function PlaceEditor({
   onFind,
 }: LocationProps & { onChange: (patch: Partial<Asset>) => void }) {
   const p = a.place ?? defaultPlace(a.kind);
-  const store = isStore(a.kind);
-  const rack = a.kind === "rack";
-  const kanban = a.kind === "kanban" || kanbanRack(a);
-  const set = (patch: Partial<Place>) => {
-    const next = { ...p, ...patch };
-    onChange({
-      place:
-        store &&
-        !next.machineId &&
-        !next.materialId &&
-        !next.occupied &&
-        !next.incoming &&
-        next.reorderAt === undefined
-          ? undefined
-          : next,
-    });
-  };
+  const kanban = a.kind === "kanban";
+  const set = (patch: Partial<Place>) =>
+    onChange({ place: { ...p, ...patch } });
   const m = site.materials?.find((m) => m.id === p.materialId);
   const perSlot = m ? containersPerSlot(m) : 1;
   const machine = site.assets.find((x) => x.id === p.machineId);
-  const racks = isRoom(a) ? racksIn(site, a) : [];
-  const usable =
-    m && (p.materialIds?.length ?? 0) <= 1
-      ? availableSlots(site, a, m)
-      : a.capacity;
-  const { free, missing, remaining, replenish } = capacityCheck(usable, p);
+  const { replenish } = capacityCheck(a.capacity, p);
   const minimum = Math.max(1, p.occupied, (p.reorderAt ?? -1) + 1);
   const supply = p.replenishment;
   const { source, minutes } = kanban ? kanbanRoute(site, a) : {};
   const other =
     kanban &&
-    site.assets.find(
+    handoffs(site).find(
       (b) =>
         b.id !== a.id &&
         b.place?.replenishment &&
         b.place.machineId === p.machineId &&
         b.place.materialId === p.materialId,
     );
-  const canSupply =
-    m &&
-    productionMachine(machine) &&
-    source &&
-    !other &&
-    (!rack || eligibleSlots(site, a, m) === a.capacity);
+  const canSupply = m && productionMachine(machine) && source && !other;
   const mixerPickup =
     a.kind === "outbound" &&
     machine?.kind === "mixer" &&
@@ -215,59 +181,46 @@ export function PlaceEditor({
   return (
     <>
       <Group icon={Boxes} label="Material location" expanded>
-        {rack ? (
-          <RackReservations site={site} asset={a} place={p} set={set} />
-        ) : (
-          <label className="sbi-field">
-            Material at location
-            <select
-              data-intake-field="material"
-              value={p.materialId ?? ""}
-              onChange={(e) => {
-                const next = site.materials?.find(
-                  (m) => m.id === e.target.value,
-                );
-                // Switching to an already assigned material just changes the
-                // primary container shown. Keep the rest of the approved list.
-                const replace =
-                  next && acceptsMaterial(p, next.id) ? next.id : p.materialId;
-                const ids =
-                  next && p.materialIds
-                    ? [next.id, ...p.materialIds.filter((id) => id !== replace)]
-                    : undefined;
-                set({
-                  materialId: next?.id,
-                  material: next?.name ?? "",
-                  materialIds: ids,
-                  replenishment: undefined,
-                });
-              }}
-            >
-              <option value="" disabled={allowed.length > 1}>
-                {allowed.length > 1
-                  ? "Remove additional materials first"
-                  : store
-                    ? "No assigned material"
-                    : "Unspecified or free text"}
+        <label className="sbi-field">
+          Material at location
+          <select
+            data-intake-field="material"
+            value={p.materialId ?? ""}
+            onChange={(e) => {
+              const next = site.materials?.find((m) => m.id === e.target.value);
+              // Switching to an already assigned material just changes the
+              // primary container shown. Keep the rest of the approved list.
+              const replace =
+                next && acceptsMaterial(p, next.id) ? next.id : p.materialId;
+              const ids =
+                next && p.materialIds
+                  ? [next.id, ...p.materialIds.filter((id) => id !== replace)]
+                  : undefined;
+              set({
+                materialId: next?.id,
+                material: next?.name ?? "",
+                materialIds: ids,
+                replenishment: undefined,
+              });
+            }}
+          >
+            <option value="" disabled={allowed.length > 1}>
+              {allowed.length > 1
+                ? "Remove additional materials first"
+                : "Unspecified or free text"}
+            </option>
+            {site.materials?.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
               </option>
-              {site.materials?.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+            ))}
+          </select>
+        </label>
         {m ? (
           <p>
             {options.length > 0 && "Material default · "}
             {m.container} · {m.quantity.toLocaleString("en-GB")} {m.unit} per
             container · {perSlot} per slot
-          </p>
-        ) : rack ? null : store ? (
-          <p>
-            Choose a material from Materials. You can add others that share
-            these slots.
           </p>
         ) : (
           <>
@@ -315,7 +268,7 @@ export function PlaceEditor({
               )
             );
           })}
-        {m && !rack && !kanban && (
+        {m && !kanban && (
           <details className="sbi-allowed">
             <summary data-intake-field="additional">
               Additional materials · {allowed.length - 1}
@@ -342,34 +295,24 @@ export function PlaceEditor({
               ))}
           </details>
         )}
-        {racks.length > 0 ? (
-          <p>
-            Occupied slots and receipts are managed on the racks.{" "}
-            {racks.reduce((sum, r) => sum + (r.place?.occupied ?? 0), 0)} of{" "}
-            {a.capacity} slots occupied.
-          </p>
-        ) : (
-          <div className="sbi-pair">
-            {!store && (
-              <Field
-                label="Capacity"
-                min={minimum}
-                max={1_000_000}
-                integer
-                value={a.capacity}
-                save={(capacity) => onChange({ capacity })}
-              />
-            )}
-            <Field
-              label="Occupied"
-              min={0}
-              max={usable}
-              integer
-              value={p.occupied}
-              save={(occupied) => set({ occupied })}
-            />
-          </div>
-        )}
+        <div className="sbi-pair">
+          <Field
+            label="Capacity"
+            min={minimum}
+            max={1_000_000}
+            integer
+            value={a.capacity}
+            save={(capacity) => onChange({ capacity })}
+          />
+          <Field
+            label="Occupied"
+            min={0}
+            max={a.capacity}
+            integer
+            value={p.occupied}
+            save={(occupied) => set({ occupied })}
+          />
+        </div>
         {p.reorderAt !== undefined && (
           <>
             <Field
@@ -420,9 +363,7 @@ export function PlaceEditor({
                     ? "Already supplied by " + other.name + "."
                     : !m || !productionMachine(machine)
                       ? "Choose a material and a mixer, film line, tape line or slitter."
-                      : rack && usable < a.capacity
-                        ? "Every Kanban slot must accept this material. Check the rack and room settings."
-                        : "Add a supply room, rack or incoming material flow."}
+                      : "Add a supply room, rack or incoming material flow."}
                 </p>
               )}
               {supply && m && (
@@ -465,110 +406,29 @@ export function PlaceEditor({
             </div>
           </>
         )}
-      </Group>
-      {!racks.length && (
-        <Group icon={PackageCheck} label="Check capacity" expanded>
-          {usable < a.capacity && (
-            <p role={usable < p.occupied ? "alert" : undefined}>
-              {slots(usable)} compatible with {m?.name}.{" "}
-              {usable < p.occupied &&
-                "Reduce occupied slots or revise the storage conditions."}
-            </p>
-          )}
-          <Field
-            label="Next receipt"
-            unit="slots"
-            min={0}
-            max={1_000_000}
-            integer
-            value={p.incoming}
-            save={(incoming) => set({ incoming })}
-          />
-          {batch !== undefined && batch <= 1_000_000 && (
-            <button
-              type="button"
-              className="sbi-add"
-              onClick={() => set({ incoming: batchSlots })}
-            >
-              Prepare full batch · {batch} Container
-              {perSlot > 1 ? " · " + slots(batchSlots) : ""}
-            </button>
-          )}
-          {options.map(({ product, recipe, kg, packed }) => (
-            <button
-              type="button"
-              className="sbi-place-link"
-              key={JSON.stringify([product.id, recipe.stepId])}
-              onClick={() => set({ incoming: packed.slots })}
-            >
-              <span>
-                Prepare recipe · {slots(packed.slots)}
-                <small>
-                  {product.name} · {recipe.name}
-                </small>
-                <small>
-                  {qty(kg)} kg · {packed.summary}
-                </small>
+        {batch !== undefined && batch <= 1_000_000 && (
+          <StorageHelp label="Batch packaging">
+            Full batch · {batch} containers · {slots(batchSlots)}
+            {options.map(({ product, recipe, kg, packed }) => (
+              <span key={JSON.stringify([product.id, recipe.stepId])}>
+                <br />
+                {product.name} · {recipe.name} · {qty(kg)} kg · {packed.summary}{" "}
+                · {slots(packed.slots)}
               </span>
-            </button>
-          ))}
-          <div className="sbi-balance" role="status" data-short={missing > 0}>
-            <strong>
-              {missing ? (
-                <TriangleAlert size={16} />
-              ) : (
-                <PackageCheck size={16} />
-              )}
-              {missing
-                ? slots(missing) + (missing === 1 ? " missing" : " short")
-                : p.incoming
-                  ? "Receipt fits"
-                  : slots(free) + " free"}
-            </strong>
-            <div>
-              <i style={{ width: (p.occupied / a.capacity) * 100 + "%" }} />
-              <i
-                style={{
-                  width:
-                    (Math.max(0, Math.min(free, p.incoming)) / a.capacity) *
-                      100 +
-                    "%",
-                }}
-              />
-            </div>
-            {p.occupied} occupied · {Math.max(free, 0)} free · {p.incoming}{" "}
-            planned
-            {!!p.incoming && !missing && (
-              <span>Afterwards {slots(remaining)} free</span>
-            )}
-          </div>
-          <p>
-            {supply && <span>Next receipt is a capacity check only. </span>}
-            {m && !supply && allowed.length === 1 && (
-              <>
-                Each standard slot holds {perSlot}{" "}
-                {perSlot === 1 ? "container" : "containers"} (
-                {qty(m.quantity * perSlot)} {m.unit}).{" "}
-              </>
-            )}
-            {allowed.length > 1 &&
-              "Shared slots do not specify opening stock by material. "}
-            {options.length > 0 &&
-              "Recipe pallets and crates use their own packing rules."}{" "}
-            This test leaves inventory unchanged.
-          </p>
-          {machine && (
-            <button
-              type="button"
-              className="sbi-add"
-              onClick={() => onFind(machine)}
-            >
-              <MapPin size={15} />
-              {machine.name} on the map
-            </button>
-          )}
-        </Group>
-      )}
+            ))}
+          </StorageHelp>
+        )}
+        {machine && (
+          <button
+            type="button"
+            className="sbi-add"
+            onClick={() => onFind(machine)}
+          >
+            <MapPin size={15} />
+            {machine.name} on the map
+          </button>
+        )}
+      </Group>
     </>
   );
 }

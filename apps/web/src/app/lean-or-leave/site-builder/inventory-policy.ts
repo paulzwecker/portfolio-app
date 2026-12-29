@@ -1,6 +1,8 @@
+import { handoffs, sourceAsset, sourceScope, usageAt } from "./storage-uses";
 import {
-  kanbanRack,
-  availableSlots,
+  eligibleUseSlots,
+  equipmentMaterials,
+  supplySlots,
   isRoom,
   racksIn,
   validStorage,
@@ -66,23 +68,31 @@ export type StockUse = {
 // A Kanban order refills the entire rack. A partial set of eligible slots is
 // insufficient even when today's opening balance happens to fit.
 export function kanbanRackIssue(site: Site, a: Asset, material?: Material) {
-  if (a.kind !== "rack" || !a.place?.replenishment) return;
-  if (!material || !kanbanRack(a) || !validPlace(a, site))
+  const rack = sourceAsset(site, a);
+  if (rack.kind !== "rack" || !a.place?.replenishment) return;
+  const scope = sourceScope(a);
+  if (
+    !material ||
+    usageAt(rack, scope).role !== "kanban" ||
+    !validPlace(rack, site)
+  )
     return "Check the Kanban rack's equipment and material links.";
   if (
-    !validStorage(a, site) ||
-    availableSlots(site, a, material) !== a.capacity
+    !validStorage(rack, site) ||
+    !equipmentMaterials(site, a.place.machineId!).has(material.id) ||
+    eligibleUseSlots(site, rack, scope, material) !== a.capacity
   )
     return "Check the rack's room, equipment reservation and storage conditions. Every Kanban slot must accept this material.";
 }
 
 export function stockLocation(asset: Asset, material: string, site?: Site) {
-  if (kanbanRack(asset) || asset.place?.replenishment) return false;
-  if (site && (asset.kind === "rack" || isRoom(asset))) {
+  if (site && isStore(asset.kind)) {
     const m = site.materials?.find((m) => m.id === material);
-    if (!m || availableSlots(site, asset, m) <= 0) return false;
+    if (!m || supplySlots(site, asset, m) <= 0) return false;
     if (asset.kind === "rack") return true;
   }
+  if (usageAt(asset).role !== "random" || asset.place?.replenishment)
+    return false;
   if (asset.place && (!isStore(asset.kind) || asset.place.materialId))
     return !asset.place.machineId && acceptsMaterial(asset.place, material);
   return ["room", "rack", "buffer"].includes(asset.kind);
@@ -95,12 +105,12 @@ export function openingLimit(
   asset: Asset | undefined,
   material: Material,
 ) {
-  if (!asset || (!isRoom(asset) && asset.kind !== "rack")) return Infinity;
-  if (kanbanRack(asset)) return 0;
-  const slots = availableSlots(site, asset, material);
+  if (!asset || !isStore(asset.kind)) return Infinity;
+  const slots = supplySlots(site, asset, material);
   if (!slots) return 0;
   if (
     !asset.storage &&
+    asset.kind !== "buffer" &&
     !asset.place?.machineId &&
     !(isRoom(asset) && racksIn(site, asset).length)
   )
@@ -192,7 +202,7 @@ export function inventoryIssue(site: Site, policy: InventoryPolicy) {
       location.name +
       "."
     );
-  const bin = site.assets.find(
+  const bin = handoffs(site).find(
     (a) =>
       a.place?.replenishment &&
       a.place.machineId &&

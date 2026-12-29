@@ -1,4 +1,4 @@
-import { createAsset } from "./example";
+import { createLocation } from "./location-creation";
 import { syncStoragePositions } from "./geometry";
 import { blankMaterial, saveMaterial } from "./materials";
 import { names, type Kind, type Site } from "./model";
@@ -271,7 +271,8 @@ export function prepareImport(
         throw new Error(
           "The type is missing, unknown or different from the existing equipment.",
         );
-      const row = previous ?? (kind ? createAsset(kind, []) : blankMaterial());
+      const row =
+        previous ?? (kind ? createLocation(kind, []) : blankMaterial());
       const origin = get("Origin");
       const status = origin ? enumKey<Status>(statusLabels, origin) : undefined;
       const source = get("Source");

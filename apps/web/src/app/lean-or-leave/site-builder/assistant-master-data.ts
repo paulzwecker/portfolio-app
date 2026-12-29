@@ -1,5 +1,6 @@
 import { materialType } from "./material-policy";
 import { materialUnitIssue } from "./places";
+import { usageAt } from "./storage-uses";
 import { targetId, type ChatChange, type ChatTarget } from "./assistant-types";
 import type { ModelTarget } from "./assistant-model";
 import type { Asset, Material, Site } from "./model";
@@ -44,7 +45,9 @@ export function matchExisting(
       !target ||
       target.pending ||
       shared.find((t) => t.id === change.id)?.pending ||
-      ("kind" in item && item.kind !== fields.get("kind")) ||
+      ("kind" in item &&
+        item.kind !== fields.get("kind") &&
+        usageAt(item).role !== fields.get("kind")) ||
       (!("kind" in item) &&
         fields.has("materialType") &&
         materialType(site, item) !== fields.get("materialType"))

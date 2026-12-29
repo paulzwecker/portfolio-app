@@ -1,12 +1,13 @@
 import { StorageTree, StorageEditor, StorageHeight } from "./storage-editor";
 import { isRoom } from "./storage-layout";
 import { useMemo, useState } from "react";
+import { StorageHelp } from "./storage-help";
 import { PlacementTip } from "./plant-tip";
 import { recipeUseKey } from "./recipe-groups";
 import { batchRoutes } from "./batch-routes";
 import { linkedBlocks } from "./werk-process";
 import { Field, Group, display } from "./fields";
-import { isPlace, isStore } from "./places";
+import { isPlace } from "./places";
 import { PlaceAssignment, PlaceEditor, LinkedPlaces } from "./place-editor";
 import {
   ArrowUpRight,
@@ -32,6 +33,7 @@ import { icons } from "./symbols";
 import "./inspector.css";
 
 type InspectorProps = {
+  finding?: import("./intake-summary").Finding;
   justPlaced?: boolean;
   onBlock?: (modelId: string, blockId: string) => void;
   site: Site;
@@ -45,7 +47,7 @@ type InspectorProps = {
   onProcess: (productId: string) => void;
   onBatch: (productId: string) => void;
   onDuplicate: () => void;
-  onFind: (a: Asset) => void;
+  onFind: (a: Asset, scope?: import("./model").UseScope) => void;
 };
 
 const sides: Record<Port["side"], string> = {
@@ -301,6 +303,7 @@ function AssetFields({
   onDuplicate,
   onFind,
   onAddStorage,
+  finding,
   onRemove,
 }: InspectorProps & { asset: Asset }) {
   function edit(patch: Partial<Asset>) {
@@ -308,8 +311,8 @@ function AssetFields({
   }
   const machine = isMachine(a);
   const unit = units[a.kind];
-  const storage = isRoom(a) || a.kind === "rack";
-  const storageProps = { site, asset: a, onAddStorage, edit, onFind };
+  const storage = isRoom(a) || a.kind === "rack" || a.kind === "buffer";
+  const storageProps = { site, asset: a, onAddStorage, edit, onFind, finding };
   return (
     <>
       {machine && (
@@ -322,7 +325,9 @@ function AssetFields({
           onBatch={onBatch}
         />
       )}
-      {(a.kind === "hall" || storage) && <StorageTree {...storageProps} />}
+      {(a.kind === "hall" || (storage && a.kind !== "buffer")) && (
+        <StorageTree {...storageProps} />
+      )}
       {isPlace(a.kind) && (
         <PlaceAssignment
           site={site}
@@ -333,13 +338,11 @@ function AssetFields({
       <Group
         icon={Ruler}
         label="Floor plan"
-        expanded={!isPlace(a.kind) || !site.products.length}
+        expanded={!storage && (!isPlace(a.kind) || !site.products.length)}
       >
         <div className="sbi-pair">
           {(
             [
-              ["x", "Position X", 0, site.width - a.width],
-              ["y", "Position Y", 0, site.height - a.height],
               ["width", "Width", 0.1, site.width - a.x],
               ["height", "Depth", 0.1, site.height - a.y],
             ] as const
@@ -355,14 +358,11 @@ function AssetFields({
             />
           ))}
         </div>
-        <button type="button" className="sbi-add" onClick={() => onFind(a)}>
-          <MapPinned size={15} aria-hidden /> Centre on map
-        </button>
         {storage && <StorageHeight site={site} asset={a} edit={edit} />}
         {unit &&
           !machine &&
           !isPlace(a.kind) &&
-          a.kind !== "rack" &&
+          !storage &&
           a.storage?.floorSlots === undefined && (
             <Field
               label="Capacity"
@@ -375,10 +375,10 @@ function AssetFields({
             />
           )}
         {a.kind === "hall" && (
-          <p>
+          <StorageHelp label="Move or resize">
             Moving a building also moves its contents. Resizing changes the
             building only.
-          </p>
+          </StorageHelp>
         )}
         {(a.kind === "wall" || a.kind === "road") && (
           <button
@@ -400,13 +400,14 @@ function AssetFields({
         )}
       </Group>
       {storage && <StorageEditor {...storageProps} />}
-      {(isPlace(a.kind) || isStore(a.kind)) && (
+      {isPlace(a.kind) && (
         <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
       )}
       {machine && <LinkedPlaces site={site} asset={a} onFind={onFind} />}
-      {(machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
-        <Ports asset={a} save={(ports) => edit({ ports })} />
-      )}
+      {!storage &&
+        (machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
+          <Ports asset={a} save={(ports) => edit({ ports })} />
+        )}
       {onBlock &&
         site.workflows?.map((w) => {
           const linked = linkedBlocks(w.graph, a.id);

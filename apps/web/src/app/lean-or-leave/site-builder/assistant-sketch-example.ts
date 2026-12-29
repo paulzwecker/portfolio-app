@@ -55,7 +55,7 @@ export function sketchExample(message: string, lastReply?: string) {
   );
   return {
     reply:
-      "Review the six outlines and adjust their positions on the map. Both handoff points link to M1. Capacities and crew use editor defaults.",
+      "Review the six outlines and adjust their positions on the map. Delivery and pickup buffers link to M1. Capacities and crew use editor defaults.",
     questions: [],
     changes,
   };

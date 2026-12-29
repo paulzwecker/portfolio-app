@@ -2,10 +2,23 @@ import type {
   Asset,
   Material,
   Site,
-  StorageAddress,
+  UseScope,
+  StorageUse,
   StorageCondition,
-  StorageSettings,
 } from "./model";
+
+import {
+  handoffs,
+  layoutFor,
+  sameScope,
+  sourceAsset,
+  sourceScope,
+  usageAt,
+  usesWithCapacity,
+  visitRegions,
+  type Layout,
+} from "./storage-uses";
+export { layoutFor, type Layout } from "./storage-uses";
 
 export const hazardOptions = [
   "Toxic",
@@ -14,7 +27,7 @@ export const hazardOptions = [
   "Corrosive",
   "Environmental hazard",
 ] as const;
-export type Layout = NonNullable<StorageSettings["layout"]>;
+
 export const isRoom = (a: Asset) =>
   a.kind === "room" || a.kind === "cold" || a.kind === "freezer";
 export const kanbanRack = (a: Asset) =>
@@ -27,15 +40,7 @@ export const parentOf = (site: Site, a: Asset) =>
     : undefined;
 export const slotCount = (layout: Layout) =>
   layout.bays * layout.levels * layout.slots;
-export const sameAddress = (a: StorageAddress, b: StorageAddress) =>
-  a.bay === b.bay && a.level === b.level && a.slot === b.slot;
-export function layoutFor(a: Asset): Layout {
-  if (a.storage?.layout) return a.storage.layout;
-  // Represent older hand-entered totals exactly, until the first layout edit.
-  const bays = a.capacity % 2 === 0 ? 2 : 1;
-  const levels = a.capacity % (2 * bays) === 0 ? 2 : 1;
-  return { bays, levels, slots: a.capacity / (bays * levels) };
-}
+export const sameAddress = sameScope;
 export function heightOf(site: Site, a: Asset) {
   const parent = parentOf(site, a);
   return (
@@ -53,17 +58,13 @@ function inherited(
     allowed: b?.allowed ?? a.allowed ?? [],
   };
 }
-function at(rack: Asset, address: StorageAddress) {
+function at(rack: Asset, address: UseScope) {
   return rack.storage?.overrides?.find((x) => sameAddress(address, x));
 }
 export const roomTemperature = (room?: Asset) =>
   room?.storage?.temperatureC ??
   (room?.kind === "freezer" ? -18 : room?.kind === "cold" ? 4 : 20);
-export function storageConditions(
-  site: Site,
-  a: Asset,
-  atAddress?: StorageAddress,
-) {
+export function storageConditions(site: Site, a: Asset, atAddress?: UseScope) {
   const room = a.kind === "rack" ? parentOf(site, a) : a;
   const defaults = {
     temperatureC: roomTemperature(room),
@@ -73,15 +74,16 @@ export function storageConditions(
   if (a.kind === "rack") current = inherited(current, a.storage);
   if (atAddress) {
     const { bay, level, slot } = atAddress;
-    current = inherited(current, at(a, { bay }));
-    if (level) current = inherited(current, at(a, { bay, level }));
+    if (bay) current = inherited(current, at(a, { bay }));
+    if (level) current = inherited(current, at(a, { level }));
+    if (level && bay) current = inherited(current, at(a, { bay, level }));
     if (slot) current = inherited(current, at(a, { bay, level, slot }));
   }
   return current;
 }
 export function conditionPatch(
   asset: Asset,
-  address: StorageAddress | undefined,
+  address: UseScope | undefined,
   patch: StorageCondition,
 ) {
   const storage = asset.storage ?? {};
@@ -94,24 +96,26 @@ export function conditionPatch(
     overrides.push(item);
   return { ...storage, overrides: overrides.length ? overrides : undefined };
 }
-export function inLayout(l: Layout, { bay, level, slot }: StorageAddress) {
+export function inLayout(l: Layout, { bay, level, slot }: UseScope) {
   const fits = (n: number, max: number) =>
     Number.isInteger(n) && n >= 1 && n <= max;
   return (
-    fits(bay, l.bays) &&
+    (bay !== undefined || level !== undefined) &&
+    (bay === undefined || fits(bay, l.bays)) &&
     (level === undefined || fits(level, l.levels)) &&
-    (slot === undefined || (level !== undefined && fits(slot, l.slots)))
+    (slot === undefined ||
+      (level !== undefined && bay !== undefined && fits(slot, l.slots)))
   );
 }
 
 // All addresses are one-based, starting at the bottom left of the front elevation.
-export function storageBox(site: Site, a: Asset, address?: StorageAddress) {
+export function storageBox(site: Site, a: Asset, address?: UseScope) {
   const l = layoutFor(a);
   const bayWidth = a.width / l.bays,
     pitch = heightOf(site, a) / l.levels;
   const width = address?.slot
     ? bayWidth / l.slots
-    : address
+    : address?.bay
       ? bayWidth
       : a.width;
   return {
@@ -127,8 +131,8 @@ export function storageBox(site: Site, a: Asset, address?: StorageAddress) {
     capacity: address?.slot
       ? 1
       : address?.level
-        ? l.slots
-        : address
+        ? l.slots * (address.bay ? 1 : l.bays)
+        : address?.bay
           ? l.slots * l.levels
           : a.capacity,
   };
@@ -154,7 +158,7 @@ export function validStorage(a: Asset, site: Site) {
     !s ||
     typeof s !== "object" ||
     Array.isArray(s) ||
-    (!isRoom(a) && a.kind !== "rack") ||
+    (!isRoom(a) && a.kind !== "rack" && a.kind !== "buffer") ||
     !validConditions(s)
   )
     return false;
@@ -177,6 +181,7 @@ export function validStorage(a: Asset, site: Site) {
   if (isRoom(a)) {
     if (
       s.mode !== undefined ||
+      s.uses !== undefined ||
       s.layout !== undefined ||
       s.overrides !== undefined
     )
@@ -195,11 +200,19 @@ export function validStorage(a: Asset, site: Site) {
       a.capacity === racks.reduce((sum, r) => sum + r.capacity, 0)
     );
   }
+  const roles = ["random", "kanban", "inbound", "outbound"];
   if (
     s.floorSlots !== undefined ||
-    (s.mode !== undefined && s.mode !== "kanban" && s.mode !== "random")
+    (s.mode !== undefined && !roles.includes(s.mode))
   )
     return false;
+  if (a.kind === "buffer")
+    return (
+      s.mode !== "kanban" &&
+      s.layout === undefined &&
+      s.overrides === undefined &&
+      s.uses === undefined
+    );
   if (parent && heightOf(site, a) > heightOf(site, parent) + 1e-8) return false;
   const layout = s.layout;
   if (
@@ -211,11 +224,28 @@ export function validStorage(a: Asset, site: Site) {
       slotCount(layout) !== a.capacity)
   )
     return false;
+  if (s.uses !== undefined) {
+    if (!layout || !Array.isArray(s.uses) || s.uses.length > a.capacity * 4)
+      return false;
+    const keys = new Set<string>();
+    for (const use of s.uses) {
+      if (
+        !use ||
+        !inLayout(layout, use) ||
+        !roles.includes(use.role) ||
+        !use.place
+      )
+        return false;
+      const key = [use.bay, use.level, use.slot].join("/");
+      if (keys.has(key)) return false;
+      keys.add(key);
+    }
+  }
   if (s.overrides === undefined) return true;
   if (
     !layout ||
     !Array.isArray(s.overrides) ||
-    s.overrides.length > a.capacity * 3
+    s.overrides.length > a.capacity * 4
   )
     return false;
   const keys = new Set<string>();
@@ -268,7 +298,7 @@ export function equipmentMaterials(site: Site, id: string) {
     add(recipe.bottomPaperId);
     for (const input of recipe.inputs) add(input.materialId);
   }
-  for (const m of site.assets) {
+  for (const m of handoffs(site)) {
     if (
       (m.kind === "inbound" || m.kind === "outbound") &&
       m.place?.machineId === id
@@ -307,73 +337,124 @@ export function reservedFor(a: Asset, material: string) {
   );
 }
 
-export function compatibleRack(site: Site, a: Asset, id: string) {
+// Delivery and pickup assignments describe the equipment's material links.
+// A Kanban can be configured before those links, then follows the known list.
+function permits(
+  site: Site,
+  a: Asset,
+  { role, place }: StorageUse,
+  id: string,
+) {
   const room = parentOf(site, a);
-  return (
-    reservedFor(a, id) &&
-    (!room || reservedFor(room, id)) &&
-    (!a.place?.machineId || equipmentMaterials(site, a.place.machineId).has(id))
-  );
+  if (room && !reservedFor(room, id)) return false;
+  if (
+    place.materialId &&
+    !(place.materialIds ?? [place.materialId]).includes(id)
+  )
+    return false;
+  if (!place.machineId || role === "inbound" || role === "outbound")
+    return true;
+  const known = equipmentMaterials(site, place.machineId);
+  return known.has(id) || (role === "kanban" && !known.size);
 }
 
-// Count eligible addresses using only the sparse exceptions, never expand a
-// large rack into one persisted or in-memory object per pallet.
-export function eligibleSlots(site: Site, a: Asset, material: Material) {
-  if (!compatibleRack(site, a, material.id)) return 0;
+export function scopeAllowed(
+  site: Site,
+  a: Asset,
+  scope: UseScope,
+  material: Material,
+) {
+  return permits(site, a, usageAt(a, scope), material.id);
+}
+
+export function compatibleRack(site: Site, a: Asset, id: string) {
+  return permits(site, sourceAsset(site, a), usageAt(a), id);
+}
+
+// For a selected location only count the addresses it still controls.
+// A separately configured child is never counted against the parent.
+function countSlots(
+  site: Site,
+  rack: Asset,
+  material: Material,
+  match: (use: StorageUse) => boolean,
+) {
   const hazards = material.hazards.filter((h) =>
     hazardOptions.some((o) => o === h),
   );
-  if (!hazards.length) return a.capacity;
-  const allowed = (c: StorageCondition) =>
-    hazards.every((h) => c.allowed?.includes(h));
-  const l = layoutFor(a);
-  const base = allowed(storageConditions(site, a));
-  let total = base ? a.capacity : 0;
-  // A changed scope adds or subtracts only its delta to its nearest
-  // explicit parent. Index each parent once, independently of edit order.
-  const overrides = a.storage?.overrides ?? [];
-  const bays = new Map<number, boolean>();
-  const levels = new Map<string, boolean>();
-  for (const entry of overrides) {
-    if (!entry.allowed || entry.slot) continue;
-    if (entry.level) levels.set(entry.bay + "/" + entry.level, allowed(entry));
-    else bays.set(entry.bay, allowed(entry));
-  }
-  for (const entry of overrides) {
-    if (!entry.allowed) continue;
-    const { bay, level, slot } = entry;
-    const parent =
-      (slot ? levels.get(bay + "/" + level) : undefined) ??
-      (level ? bays.get(bay) : undefined) ??
-      base;
-    const count = slot ? 1 : level ? l.slots : l.levels * l.slots;
-    total += count * (Number(allowed(entry)) - Number(parent));
-  }
+  // Buffers have no permission controls. Changing their usage or height
+  // must not introduce a restriction that could not be removed in the UI.
+  const inherited =
+    rack.kind === "buffer" && rack.storage?.allowed === undefined
+      ? hazards
+      : storageConditions(site, rack).allowed;
+  const eligible = new Map<StorageUse, boolean>();
+  let total = 0;
+  visitRegions(
+    rack,
+    (use, count, allowed = inherited) => {
+      if (!match(use) || !hazards.every((h) => allowed.includes(h))) return;
+      if (!eligible.has(use))
+        eligible.set(use, permits(site, rack, use, material.id));
+      if (eligible.get(use)) total += count;
+    },
+    hazards.length > 0,
+  );
   return total;
 }
 
-// A room with racks has no second stock pool. Replenishment bins are
-// destinations and are excluded from the room's supply capacity.
-export function availableSlots(
+export function eligibleUseSlots(
   site: Site,
   a: Asset,
+  scope: UseScope,
   material: Material,
-): number {
-  if (!isRoom(a) && a.kind !== "rack") return a.capacity;
-  if (!reservedFor(a, material.id)) return 0;
+) {
+  return countSlots(site, a, material, (u) => sameScope(scope, u));
+}
+
+export function eligibleSlots(site: Site, a: Asset, material: Material) {
+  return eligibleUseSlots(site, sourceAsset(site, a), sourceScope(a), material);
+}
+
+// A room with racks has no second stock pool. Dedicated handoffs are
+// destinations and are excluded from the room's supply capacity.
+export function supplySlots(site: Site, a: Asset, material: Material): number {
   if (isRoom(a)) {
+    if (!reservedFor(a, material.id)) return 0;
     const racks = racksIn(site, a);
     if (racks.length)
-      return racks.reduce(
-        (sum, r) =>
-          sum + (kanbanRack(r) ? 0 : eligibleSlots(site, r, material)),
-        0,
-      );
+      return racks.reduce((sum, r) => sum + supplySlots(site, r, material), 0);
   }
   // Existing projects had no field for allowed properties.
-  return a.storage
-    ? eligibleSlots(site, a, material)
-    : compatibleRack(site, a, material.id)
+  if (!a.storage)
+    return compatibleRack(site, a, material.id) && usageAt(a).role === "random"
       ? a.capacity
       : 0;
+  return countSlots(site, a, material, (u) => u.role === "random");
+}
+
+export function availableSlots(site: Site, a: Asset, material: Material) {
+  if (isRoom(a)) return supplySlots(site, a, material);
+  if (!a.storage) return compatibleRack(site, a, material.id) ? a.capacity : 0;
+  return eligibleSlots(site, a, material);
+}
+
+// Keep the physical total on the map. A production route can use only its
+// material's ordinary slots, not a bin reserved for a different purpose.
+export function roomForMaterial(site: Site, room: Asset, material: Material) {
+  if (!isRoom(room) || !room.storage) return room;
+  const capacity = supplySlots(site, room, material);
+  return capacity === room.capacity ? room : { ...room, capacity };
+}
+
+// Per-material projections share one physical balance. An experiment can
+// resize an unconfigured floor but cannot turn rack handoffs into storage.
+export function roomCapacity(site: Site, room: Asset, override?: number) {
+  if (!isRoom(room) || room.storage?.floorSlots === undefined)
+    return override ?? room.capacity;
+  let capacity = 0;
+  for (const rack of racksIn(site, room))
+    for (const location of usesWithCapacity(rack))
+      if (location.use.role === "random") capacity += location.capacity;
+  return Math.min(override ?? capacity, capacity);
 }

@@ -1,4 +1,4 @@
-import { acceptsMaterial, isPlace, isStore, materialUnitIssue } from "./places";
+import { isPlace, isStore, materialUnitIssue } from "./places";
 import { materialType } from "./material-policy";
 import { stockLocation } from "./inventory-policy";
 import { quality } from "./intake-provenance";
@@ -7,14 +7,23 @@ import {
   shiftName,
   type Asset,
   type Site,
+  type UseScope,
   type Shift,
 } from "./model";
 import {
-  compatibleRack,
-  eligibleSlots,
+  scopeAllowed,
+  eligibleUseSlots,
+  equipmentMaterials,
   parentOf,
   reservedFor,
 } from "./storage-layout";
+import {
+  asLocation,
+  handoffs,
+  sourceAsset,
+  sourceScope,
+  usesWithCapacity,
+} from "./storage-uses";
 import { staffing } from "./staffing";
 import { planningRoutes } from "./week-defaults";
 
@@ -23,6 +32,7 @@ export type Finding = {
   message: string;
   tab: number;
   asset?: Asset;
+  scope?: UseScope;
   materialId?: string;
   productId?: string;
   shift?: Shift;
@@ -31,7 +41,6 @@ export type Finding = {
     | "storage"
     | "machine"
     | "material"
-    | "additional"
     | "approval"
     | "conditions"
     | "newEquipment"
@@ -52,37 +61,47 @@ function rackFindings(site: Site, stores: Asset[]): Finding[] {
   const findings: Finding[] = [];
   const materials = new Map(site.materials?.map((m) => [m.id, m]));
   for (const asset of stores) {
-    if (asset.kind !== "rack" || !asset.place?.materialId) continue;
-    for (const id of asset.place.materialIds ?? [asset.place.materialId]) {
-      const m = materials.get(id);
-      if (!m) continue;
-      const target = { tab: 0, asset, label: asset.name + " · " + m.name };
-      if (!compatibleRack(site, asset, id)) {
-        const room = parentOf(site, asset);
-        if (room && !reservedFor(room, id)) {
+    if (asset.kind !== "rack") continue;
+    for (const { use, capacity } of usesWithCapacity(asset)) {
+      if (!capacity || !use.place.materialId) continue;
+      const location = asLocation(asset, use, capacity);
+      const scope = sourceScope(location);
+      for (const id of use.place.materialIds ?? [use.place.materialId]) {
+        const m = materials.get(id);
+        if (!m) continue;
+        const target = {
+          tab: 0,
+          asset,
+          scope,
+          label: location.name + " · " + m.name,
+        };
+        if (!scopeAllowed(site, asset, scope, m)) {
+          const room = parentOf(site, asset);
+          if (room && !reservedFor(room, id)) {
+            findings.push({
+              ...target,
+              field: "material",
+              message:
+                "This reservation conflicts with the materials allowed in " +
+                room.name +
+                ". Review the room or remove the reservation.",
+            });
+          } else {
+            findings.push({
+              ...target,
+              field: "machine",
+              message:
+                "The assigned equipment does not use this material. Check the equipment assignment or remove the reservation.",
+            });
+          }
+        } else if (eligibleUseSlots(site, asset, scope, m) === 0) {
           findings.push({
             ...target,
-            field: "material",
+            field: "conditions",
             message:
-              "This reservation conflicts with the materials allowed in " +
-              room.name +
-              ". Review the room or remove the reservation.",
-          });
-        } else {
-          findings.push({
-            ...target,
-            field: "machine",
-            message:
-              "The assigned equipment does not use this material. Check the equipment assignment or remove the reservation.",
+              "No slot allows this material’s properties. Review Usage & conditions or choose another rack.",
           });
         }
-      } else if (eligibleSlots(site, asset, m) === 0) {
-        findings.push({
-          ...target,
-          field: "conditions",
-          message:
-            "No slot allows this material’s properties. Review Storage conditions and any overrides, or choose another rack.",
-        });
       }
     }
   }
@@ -117,7 +136,6 @@ export function checkIntake(site: Site) {
     });
 
   const stores = site.assets.filter((a) => isStore(a.kind));
-  const supplied = new Set<string>();
   const linked = new Set<string>();
   const assigned = new Set<string>();
   const mixerOutputs = new Map<string, Set<string>>();
@@ -128,12 +146,6 @@ export function checkIntake(site: Site) {
       if (f.kind !== "material") continue;
       for (const end of [f.from, f.to])
         if ("assetId" in end) linked.add(end.assetId);
-      if (f.materialId && "assetId" in f.from) {
-        const { assetId } = f.from;
-        const from = stores.find((a) => a.id === assetId);
-        if (from && stockLocation(from, f.materialId, site))
-          supplied.add(f.materialId);
-      }
       if (!f.materialId)
         processIssue(
           p.name + " · " + f.name,
@@ -210,38 +222,49 @@ export function checkIntake(site: Site) {
       });
   }
   findings.push(...rackFindings(site, stores));
-  const handoffs = site.assets.filter((a) => isPlace(a.kind));
-  for (const asset of handoffs) {
-    if (!asset.place?.machineId)
+  const inputs = new Set<string>();
+  const unreserved = new Set<string>();
+  for (const point of handoffs(site)) {
+    const asset = sourceAsset(site, point);
+    const target = {
+      label: point.name,
+      tab: 0,
+      asset,
+      ...(asset.kind === "rack" && { scope: sourceScope(point) }),
+    };
+    if (point.kind === "inbound" && point.place?.materialId)
+      for (const id of point.place.materialIds ?? [point.place.materialId])
+        inputs.add(id);
+    if (!point.place?.machineId)
       findings.push({
-        label: asset.name,
+        ...target,
         message: "Select Assigned equipment at this handoff point.",
-        tab: 0,
-        asset,
         field: "machine",
       });
-    else if (!asset.place.materialId)
-      findings.push({
-        label: asset.name,
-        message: "Select Material at location for this handoff point.",
-        tab: 0,
-        asset,
-        field: "material",
-      });
-    else if (asset.kind === "outbound") {
+    else if (!point.place.materialId) {
+      if (isPlace(asset.kind) || point.kind === "kanban")
+        findings.push({
+          ...target,
+          message: isPlace(asset.kind)
+            ? "Select Material at location for this handoff point."
+            : "Search materials and select one material for Kanban.",
+          field: "material",
+        });
+      else if (point.kind === "inbound") unreserved.add(point.place.machineId);
+    } else if (point.kind === "outbound") {
       // Older mixer operations may have no explicit output to compare.
-      const machineId = asset.place.machineId;
+      const machineId = point.place.machineId;
       const outputs = mixerOutputs.get(machineId);
       if (!outputs) continue;
       const mixer = machines.find((a) => a.id === machineId);
       if (!mixer) continue;
-      for (const id of asset.place.materialIds ?? [asset.place.materialId]) {
+      for (const id of point.place.materialIds ?? [point.place.materialId]) {
         if (outputs.has(id)) continue;
         const material = site.materials?.find((m) => m.id === id);
         if (material)
           findings.push({
             label: mixer.name,
-            message: `Approve ${material.name} for pickup at ${asset.name} or correct the pickup assignment.`,
+            message: `Approve ${material.name} for pickup at ${point.name} or correct the pickup assignment.`,
             tab: 3,
             asset: mixer,
             field: "approval",
@@ -249,6 +272,8 @@ export function checkIntake(site: Site) {
       }
     }
   }
+  for (const machineId of unreserved)
+    for (const id of equipmentMaterials(site, machineId)) inputs.add(id);
   for (const m of site.materials ?? []) {
     const target = { label: m.name, materialId: m.id, tab: 4 };
     if (!m.storage.trim())
@@ -260,39 +285,18 @@ export function checkIntake(site: Site) {
     const issue = materialUnitIssue(site, m);
     if (issue) findings.push({ ...target, field: "unit", message: issue });
 
-    // A linked delivery is evidence of a need for storage. Do not infer a
-    // machine or a storage assignment from the name of a raw material.
+    // A compatible store is enough for setup. This never selects a supply
+    // location for a process or treats a handoff as its own storage pool.
     if (
       materialType(site, m) === "raw" &&
-      handoffs.some(
-        (a) => a.kind === "inbound" && acceptsMaterial(a.place, m.id),
-      ) &&
-      !supplied.has(m.id) &&
-      !stores.some((a) => acceptsMaterial(a.place, m.id)) &&
-      !site.inventory?.some(
-        (p) =>
-          p.materialId === m.id &&
-          site.assets.some(
-            (a) => a.id === p.locationId && stockLocation(a, m.id, site),
-          ),
-      )
+      inputs.has(m.id) &&
+      !stores.some((a) => stockLocation(a, m.id, site))
     ) {
-      const asset =
-        stores.find((a) => a.kind === "room" || a.kind === "rack") ?? stores[0];
       findings.push({
         label: m.name,
-        message: asset
-          ? "No storage location assigned. Review " +
-            asset.name +
-            " or choose another store."
-          : "Add a storage location for this input.",
+        message:
+          "Add compatible storage for this input or review the existing storage conditions.",
         tab: 0,
-        asset,
-        field: asset
-          ? asset.place?.materialId
-            ? "additional"
-            : "material"
-          : undefined,
       });
     }
   }

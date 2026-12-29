@@ -113,8 +113,17 @@ describe("Floor plan review", () => {
       height: 14,
     });
     expect(byName("M1")).toMatchObject({ kind: "mixer", x: 35, y: 25 });
-    expect(byName("M1 delivery").place?.machineId).toBe(byName("M1").id);
-    expect(byName("M1 pickup").place?.machineId).toBe(byName("M1").id);
+    for (const [label, mode] of [
+      ["M1 delivery", "inbound"],
+      ["M1 pickup", "outbound"],
+    ]) {
+      expect(byName(label)).toMatchObject({
+        kind: "buffer",
+        capacity: 6,
+        storage: { mode },
+        place: { machineId: byName("M1").id },
+      });
+    }
     expect(saved.people).toHaveLength(0);
     expect(saved.products).toHaveLength(0);
   });

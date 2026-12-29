@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   ArrowUpRight,
-  Boxes,
+  Box,
   Plus,
   Thermometer,
   Warehouse,
@@ -12,7 +12,7 @@ import { Field, Group, display } from "./fields";
 import {
   type Asset,
   type Site,
-  type StorageAddress,
+  type UseScope,
   type StorageSettings,
   type StorageCondition,
 } from "./model";
@@ -28,16 +28,20 @@ import {
   hazardOptions,
   heightOf,
   inLayout,
-  sameAddress,
-  kanbanRack,
 } from "./storage-layout";
 import { placeInside } from "./geometry";
-import { defaultPlace } from "./places";
+import { validPlace } from "./places";
+import { sameScope } from "./storage-uses";
+import { StorageHelp } from "./storage-help";
+import { StorageUsage } from "./storage-usage";
+import { RackPicker, describeScope } from "./rack-picker";
+import type { Finding } from "./intake-summary";
 import "./storage-editor.css";
 
 type Props = {
   site: Site;
   asset: Asset;
+  finding?: Finding;
   edit: (patch: Partial<Asset>) => void;
   onFind: (a: Asset) => void;
   onAddStorage: (a: Asset) => void;
@@ -112,18 +116,25 @@ export function StorageTree({
             )}
           </div>
         ) : (
-          <p>
+          <StorageHelp label={room ? "Building" : "Room"}>
             {room
               ? "Add a building to group this room."
               : "Add a room to inherit its storage settings."}
-          </p>
+          </StorageHelp>
         ))}
       {notice && <p role="alert">{notice}</p>}
       {(room || hall) && (
         <>
           <div className="sbi-row">
             <strong>
-              {hall ? items.length + " rooms" : a.capacity + " slots"}
+              {hall
+                ? items.length + " rooms"
+                : (items.length
+                    ? items.length +
+                      (items.length === 1 ? " rack · " : " racks · ")
+                    : "") +
+                  a.capacity +
+                  " slots"}
             </strong>
             <button
               type="button"
@@ -134,21 +145,11 @@ export function StorageTree({
               Add {child}
             </button>
           </div>
-          {room && (
-            <p>
-              {items.length
-                ? items.length +
-                  " rack" +
-                  (items.length === 1 ? "" : "s") +
-                  " · Capacity from rack slots only."
-                : "Floor storage until the first rack is added."}
-            </p>
-          )}
-          {items.length > 0 && (
+          {hall && items.length > 0 && (
             <div className="sbi-nested">
               {items.map((x) => (
                 <button type="button" key={x.id} onClick={() => onFind(x)}>
-                  {hall ? <Warehouse size={14} /> : <Boxes size={14} />}
+                  <Warehouse size={14} />
                   <span>{x.name}</span>
                   <small>{x.capacity} slots</small>
                   <ArrowUpRight size={14} />
@@ -181,9 +182,13 @@ function LayoutFields({ asset: a, site, edit }: Props) {
       );
       return;
     }
-    if (a.storage?.overrides?.some((e) => !inLayout(layout, e))) {
+    if (
+      [...(a.storage?.overrides ?? []), ...(a.storage?.uses ?? [])].some(
+        (e) => !inLayout(layout, e),
+      )
+    ) {
       warn(
-        "Reset the conditions on affected bays, levels or slots before removing them.",
+        "Reset usage and conditions on affected bays, levels or slots before removing them.",
       );
       return;
     }
@@ -199,12 +204,17 @@ function LayoutFields({ asset: a, site, edit }: Props) {
       );
       return;
     }
-    edit({ capacity, width, storage: { ...a.storage, layout } });
+    const next = { ...a, capacity, width, storage: { ...a.storage, layout } };
+    if (!validPlace(next, site)) {
+      warn("Reduce the reorder level or opening stock before removing slots.");
+      return;
+    }
+    edit(next);
   }
   const room = parentOf(site, a);
   const maxWidth = ((room ? room.x + room.width : site.width) - a.x) / l.bays;
   return (
-    <Group icon={Layers3} label="Rack layout" expanded>
+    <Group icon={Layers3} label="Rack layout">
       <div className="sbi-pair">
         <Field
           label="Bays"
@@ -261,115 +271,28 @@ function LayoutFields({ asset: a, site, edit }: Props) {
         </span>
         <b>{a.capacity} slots</b>
       </div>
-      <p>
+      <StorageHelp label="Dimensions">
         Each bay spans the rack depth. Levels divide the rack height equally.
-      </p>
-      <label className="sbi-field">
-        Rack type
-        <select
-          value={a.storage?.mode ?? "random"}
-          onChange={(e) => {
-            const mode = e.target.value === "kanban" ? "kanban" : "random";
-            const p = a.place ?? defaultPlace("rack");
-            warn("");
-            if (mode === "kanban" && (p.materialIds?.length ?? 0) > 1) {
-              warn("Keep only one material before switching to Kanban.");
-              return;
-            }
-            if (p.replenishment) {
-              warn("Turn off replenishment before switching rack type.");
-              return;
-            }
-            edit({
-              storage: { ...a.storage, layout: l, mode },
-              place: {
-                ...p,
-                materialIds: mode === "kanban" ? undefined : p.materialIds,
-                reorderAt: mode === "kanban" ? 0 : undefined,
-              },
-            });
-          }}
-        >
-          <option value="random">Storage · random allocation</option>
-          <option value="kanban">Kanban · replenishment</option>
-        </select>
-      </label>
-      {kanbanRack(a) && (
-        <p>
-          Assign a machine and one material under Material location. Adjust the
-          reorder level and switch on replenishment there.
-        </p>
-      )}
+        Level 1 is at floor height.
+      </StorageHelp>
     </Group>
   );
 }
 
-const stages = ["Rack", "Bay", "Level", "Slot"] as const;
-function AddressField({
-  label,
-  value,
-  max,
-  change,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  change: (n: number) => void;
-}) {
-  return max <= 50 ? (
-    <label className="sbi-field">
-      {label}
-      <select
-        aria-label={label + " number"}
-        value={value}
-        onChange={(e) => change(Number(e.target.value))}
-      >
-        {Array.from({ length: max }, (_, i) => (
-          <option key={i} value={i + 1}>
-            {i + 1}
-          </option>
-        ))}
-      </select>
-    </label>
-  ) : (
-    <Field
-      label={label + " number"}
-      value={value}
-      integer
-      min={1}
-      max={max}
-      save={change}
-    />
-  );
-}
-function Conditions({ asset: a, site, edit }: Props) {
+function Conditions({
+  asset: a,
+  site,
+  edit,
+  address,
+}: Props & { address?: UseScope }) {
   const rack = a.kind === "rack";
-  const l = layoutFor(a);
-  const [scope, setScope] = useState(0);
-  const [indices, select] = useState([1, 1, 1]);
-  const sizes = [l.bays, l.levels, l.slots];
-  const [bay, level, slot] = indices.map((v, i) => Math.min(v, sizes[i]));
-  const address: StorageAddress | undefined = scope
-    ? {
-        bay,
-        level: scope >= 2 ? level : undefined,
-        slot: scope === 3 ? slot : undefined,
-      }
-    : undefined;
   const effective = storageConditions(site, a, address);
-  const overrides = a.storage?.overrides ?? [];
   const own = address
-    ? overrides.find((x) => sameAddress(address, x))
+    ? a.storage?.overrides?.find((x) => sameScope(x, address))
     : a.storage;
   const customised =
     own?.temperatureC !== undefined || own?.allowed !== undefined;
   const parent = parentOf(site, a);
-  const inherited = scope
-    ? stages[scope - 1].toLowerCase()
-    : rack
-      ? parent?.name
-      : undefined;
-  const dims = storageBox(site, a, address);
   const assigned = site.products.some(
     (p) =>
       p.shippingId === a.id ||
@@ -379,168 +302,80 @@ function Conditions({ asset: a, site, edit }: Props) {
   );
   function patch(changes: StorageCondition) {
     const storage: StorageSettings = conditionPatch(a, address, changes);
-    if (rack) storage.layout = l;
+    if (rack) storage.layout = layoutFor(a);
     edit({ storage });
   }
-  function navigate(x: StorageAddress) {
-    setScope(x.slot ? 3 : x.level ? 2 : 1);
-    select([x.bay, x.level ?? 1, x.slot ?? 1]);
-  }
   return (
-    <Group label="Storage conditions" icon={Thermometer} expanded>
-      {rack ? (
+    <>
+      {!rack && (
         <>
-          <div
-            className="srk-tabs"
-            role="group"
-            aria-label="Apply conditions to"
-          >
-            {stages.map((s, i) => (
-              <button
-                type="button"
-                data-intake-field={i === 0 ? "conditions" : undefined}
-                aria-pressed={i === scope}
-                key={s}
-                onClick={() => setScope(i)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-          {!!scope && (
-            <div className="srk-address">
-              {sizes.slice(0, scope).map((max, i) => (
-                <AddressField
-                  key={i}
-                  label={stages[i + 1]}
-                  max={max}
-                  value={[bay, level, slot][i]}
-                  change={(n) =>
-                    select(indices.map((v, j) => (i === j ? n : v)))
-                  }
-                />
-              ))}
-            </div>
-          )}
-          {l.bays * l.levels * l.slots <= 144 &&
-            l.bays * l.slots <= 18 &&
-            l.levels <= 10 && (
-              <div
-                className="srk-rack"
-                role="group"
-                aria-label="Rack front view"
-              >
-                {Array.from({ length: l.bays }, (_, b) => (
-                  <div key={b} className="srk-bay">
-                    {Array.from({ length: l.levels }, (_, r) => (
-                      <div key={r}>
-                        {Array.from({ length: l.slots }, (_, s) => {
-                          const x = {
-                            bay: b + 1,
-                            level: l.levels - r,
-                            slot: s + 1,
-                          };
-                          const t = storageConditions(site, a, x);
-                          const label =
-                            "Bay " +
-                            x.bay +
-                            ", level " +
-                            x.level +
-                            ", slot " +
-                            x.slot;
-                          const current =
-                            (!scope || bay === x.bay) &&
-                            (scope < 2 || level === x.level) &&
-                            (scope < 3 || slot === x.slot);
-                          return (
-                            <button
-                              type="button"
-                              key={s}
-                              aria-label={label}
-                              title={label + " · " + t.temperatureC + " °C"}
-                              aria-pressed={current}
-                              data-custom={overrides.some(
-                                (o) =>
-                                  o.bay === x.bay &&
-                                  (!o.level || o.level === x.level) &&
-                                  (!o.slot || o.slot === x.slot),
-                              )}
-                              onClick={() => navigate(x)}
-                            />
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
-          <div className="srk-measure">
-            <b>
-              {stages[scope]} · {dims.capacity}{" "}
-              {dims.capacity === 1 ? "slot" : "slots"}
-            </b>
-            <span>
-              {[dims.width, dims.depth, dims.height].map(display).join(" × ")} m
-              · W × D × H
-            </span>
-            <span>
-              X {display(dims.x)} · Y {display(dims.y)} · Z {display(dims.z)} m
-            </span>
-          </div>
-        </>
-      ) : (
-        <>
-          <label className="sbi-field">
-            Room use
+          <div className="sbi-field">
+            <StorageHelp label="Room use">
+              This sets the initial temperature and the room’s role in
+              simulation. You can adjust the temperature below.
+            </StorageHelp>
             <select
+              aria-label="Room use"
               value={a.kind}
               disabled={assigned}
-              onChange={(e) => {
-                const kind = e.target.value as "room" | "freezer" | "cold";
+              onChange={(e) =>
                 edit({
-                  kind,
-                  storage: a.storage && {
-                    ...a.storage,
-                    temperatureC: undefined,
-                  },
-                });
-              }}
+                  kind: e.target.value as "room" | "freezer" | "cold",
+                  storage: { ...a.storage, temperatureC: undefined },
+                })
+              }
             >
               <option value="room">General storage</option>
               <option value="cold">Cold room</option>
               <option value="freezer">Freezer</option>
             </select>
-          </label>
-          <p>
-            {assigned
-              ? "Room use is linked to a process. Edit the flow before changing it."
-              : "Room use sets the initial temperature and the role in simulation. Adjust the temperature below."}
-          </p>
+            {assigned && (
+              <p role="alert">
+                Edit the linked process flow to change room use.
+              </p>
+            )}
+          </div>
+          {!racksIn(site, a).length && (
+            <Field
+              label="Capacity"
+              value={a.capacity}
+              integer
+              min={Math.max(1, a.place?.occupied ?? 0)}
+              max={1000000}
+              unit="slots"
+              save={(capacity) => edit({ capacity })}
+            />
+          )}
+          {a.place?.materialId && (
+            <div>
+              <StorageHelp label="Existing reservation">
+                This room was reserved in an earlier version. Releasing it lets
+                the racks manage their own materials.
+              </StorageHelp>
+              <button
+                type="button"
+                className="sbi-add"
+                onClick={() => edit({ place: undefined })}
+              >
+                Release {a.place.material || "materials"}
+                {a.place.occupied || a.place.incoming
+                  ? " and clear saved stock"
+                  : ""}
+              </button>
+            </div>
+          )}
         </>
       )}
-      <Field
-        key={scope + "-" + bay + "-" + level + "-" + slot}
-        label="Temperature"
-        value={effective.temperatureC}
-        min={-273.15}
-        max={1000}
-        unit="°C"
-        save={(temperatureC) => patch({ temperatureC })}
-      />
-      {inherited && (
-        <p>
-          {own?.temperatureC === undefined
-            ? "Temperature from " + inherited
-            : "Custom temperature"}
-        </p>
-      )}
-      {!a.storage && (
-        <p>
-          Legacy location. Its material properties are unrestricted until you
-          configure storage settings.
-        </p>
-      )}
+      <div data-intake-field="conditions" tabIndex={-1}>
+        <Field
+          label="Temperature"
+          value={effective.temperatureC}
+          min={-273.15}
+          max={1000}
+          unit="°C"
+          save={(temperatureC) => patch({ temperatureC })}
+        />
+      </div>
       <fieldset className="srk-permissions">
         <legend>Allowed material properties</legend>
         {hazardOptions.map((h) => (
@@ -560,13 +395,6 @@ function Conditions({ asset: a, site, edit }: Props) {
           </label>
         ))}
       </fieldset>
-      {inherited && (
-        <p>
-          {own?.allowed === undefined
-            ? "Permissions from " + inherited
-            : "Custom permissions"}
-        </p>
-      )}
       {customised && (
         <button
           type="button"
@@ -574,40 +402,132 @@ function Conditions({ asset: a, site, edit }: Props) {
           onClick={() => patch({ temperatureC: undefined, allowed: undefined })}
         >
           <RotateCcw size={14} />
-          {inherited ? "Restore inheritance" : "Reset conditions"}
+          {address || (parent && rack)
+            ? "Restore inheritance"
+            : "Reset conditions"}
         </button>
       )}
-      {overrides.length > 0 && (
-        <div className="srk-exceptions">
-          <b>Overrides · {overrides.length}</b>
-          {overrides.map((x) => (
-            <button
-              type="button"
-              key={[x.bay, x.level, x.slot].join("-")}
-              onClick={() => navigate(x)}
-            >
-              Bay {x.bay}
-              {x.level ? " · Level " + x.level : ""}
-              {x.slot ? " · Slot " + x.slot : ""}{" "}
-              <span>
-                {x.temperatureC !== undefined
-                  ? x.temperatureC + " °C"
-                  : "Permissions"}
-              </span>
-            </button>
-          ))}
-        </div>
+      {rack ? (
+        <StorageHelp
+          label={
+            customised
+              ? "Custom conditions"
+              : address
+                ? "Inherited conditions"
+                : parent
+                  ? "Inherited from " + parent.name
+                  : "Default conditions"
+          }
+        >
+          Temperature and properties follow the room, rack, bay and level until
+          changed here. Reset conditions to follow the parent again.
+        </StorageHelp>
+      ) : (
+        <StorageHelp label="Room capacity">
+          Without racks the room holds floor stock. After adding racks only
+          their slots count towards room capacity. Set material reservations
+          directly on the rack.
+        </StorageHelp>
       )}
+    </>
+  );
+}
+
+function RackSettings(props: Props) {
+  const { asset: a, site, finding } = props;
+  const [chosen, select] = useState<UseScope>(finding?.scope ?? {});
+  const [last, remember] = useState(finding);
+  if (last !== finding) {
+    remember(finding);
+    if (finding) select(finding.scope ?? {});
+  }
+  const scope = inLayout(layoutFor(a), chosen) ? chosen : {};
+  const dims = storageBox(site, a, scope);
+  const panel = useRef<HTMLDivElement>(null);
+  function showSelection() {
+    panel.current?.scrollIntoView({ block: "start", inline: "nearest" });
+  }
+  function showGrid() {
+    panel.current
+      ?.closest("details")
+      ?.querySelector("summary")
+      ?.scrollIntoView({ block: "start", inline: "nearest" });
+  }
+  function close() {
+    const details = panel.current?.closest("details");
+    if (details) {
+      details.open = false;
+      details.querySelector("summary")?.focus();
+    }
+  }
+  return (
+    <Group
+      label="Usage & conditions"
+      icon={Box}
+      toggle={(open) => {
+        if (open && !finding?.field) showGrid();
+      }}
+    >
+      <RackPicker
+        site={site}
+        a={a}
+        scope={scope}
+        select={(next) => {
+          select(next);
+          requestAnimationFrame(showSelection);
+        }}
+        close={close}
+      />
+      <div ref={panel} className="srk-selection">
+        <strong>{describeScope(scope)}</strong>
+        <button type="button" className="srk-back" onClick={showGrid}>
+          Front view
+        </button>
+        <span>
+          {dims.capacity} {dims.capacity === 1 ? "slot" : "slots"} ·{" "}
+          {[dims.width, dims.depth, dims.height].map(display).join(" × ")} m
+        </span>
+      </div>
+      <div className="srk-settings" key={describeScope(scope)}>
+        <StorageUsage {...props} scope={scope} />
+        <strong className="srk-divider">Storage conditions</strong>
+        <Conditions
+          {...props}
+          address={scope.bay || scope.level ? scope : undefined}
+        />
+      </div>
     </Group>
   );
 }
 
 export function StorageEditor(props: Props) {
+  const { asset: a, edit } = props;
+  if (a.kind === "rack")
+    return (
+      <>
+        <LayoutFields {...props} />
+        <RackSettings {...props} />
+      </>
+    );
+  if (a.kind === "buffer")
+    return (
+      <Group icon={Box} label="Usage">
+        <Field
+          label="Capacity"
+          unit="slots"
+          min={Math.max(1, a.place?.occupied ?? 0)}
+          integer
+          max={1000000}
+          value={a.capacity}
+          save={(capacity) => edit({ capacity })}
+        />
+        <StorageUsage {...props} scope={{}} />
+      </Group>
+    );
   return (
-    <>
-      {props.asset.kind === "rack" && <LayoutFields {...props} />}
+    <Group label="Storage conditions" icon={Thermometer}>
       <Conditions {...props} />
-    </>
+    </Group>
   );
 }
 

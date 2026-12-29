@@ -1,3 +1,4 @@
+import { handoffs, sourceAsset } from "./storage-uses";
 import { Copy, RotateCcw } from "lucide-react";
 import { FieldPreview } from "./assistant-preview";
 import { targetId } from "./assistant-model";
@@ -29,27 +30,30 @@ import type {
 import { drumPacking, mouldPacking, packBatch, qty } from "./packaging";
 import { Materials, Phases } from "./process";
 import { mixerProjection } from "./process-helpers";
-import { acceptsMaterial } from "./places";
+import { handoffAccepts } from "./places";
 import { copyRecipe, timedRecipe, webLength } from "./recipes";
 import "./recipe.css";
 
 // A mixer can make different resins. Use only a catalog material explicitly
 // linked to this product's pickup flow, never the first recipe ingredient.
 function outputMaterial(site: Site, product: Product, mixer: Asset) {
-  const outputs = new Map(
-    site.assets
-      .filter((a) => a.kind === "outbound" && a.place?.machineId === mixer.id)
-      .map((a) => [a.id, a.place]),
+  const outputs = handoffs(site).filter(
+    (a) => a.kind === "outbound" && a.place?.machineId === mixer.id,
   );
   const ids = new Set<string>();
   for (const flow of product.flows ?? []) {
+    const pickupId = "assetId" in flow.to ? flow.to.assetId : undefined;
     if (
       flow.kind === "material" &&
       flow.materialId &&
       "assetId" in flow.from &&
       flow.from.assetId === mixer.id &&
       "assetId" in flow.to &&
-      acceptsMaterial(outputs.get(flow.to.assetId), flow.materialId)
+      outputs.some(
+        (a) =>
+          sourceAsset(site, a).id === pickupId &&
+          handoffAccepts(site, a, flow.materialId!),
+      )
     )
       ids.add(flow.materialId);
   }

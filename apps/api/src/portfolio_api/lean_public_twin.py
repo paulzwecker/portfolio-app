@@ -193,6 +193,7 @@ def _replenishment(source: Any) -> Fields:
 
 
 _ROOM_KINDS = ("room", "cold", "freezer")
+_STORAGE_ROLES = ("random", "inbound", "outbound", "kanban")
 _STORAGE_HAZARDS = {
     "Toxic",
     "Highly flammable",
@@ -200,6 +201,38 @@ _STORAGE_HAZARDS = {
     "Corrosive",
     "Environmental hazard",
 }
+
+
+def _place(source: Any) -> Fields:
+    # Top-level handoffs and scoped rack assignments share the same fields.
+    place = _object(
+        "occupied incoming reorderAt",
+        materialId=_text,
+        machineId=_text,
+        material=_text,
+        materialIds=_strings,
+        replenishment=_replenishment,
+    )(source)
+    for field in ("occupied", "incoming", "reorderAt"):
+        count = place.get(field, 0)
+        if type(count) is not int or not 0 <= count <= 1_000_000:
+            raise ValueError("Invalid storage count")
+    return place
+
+
+def _storage_use(source: Any) -> Fields:
+    use = _object("bay level slot role", place=_place)(source)
+    place = use.get("place", {})
+    if (
+        use.get("role") not in _STORAGE_ROLES
+        or not {"material", "occupied", "incoming"} <= place.keys()
+    ):
+        raise ValueError("Invalid rack usage")
+    if (use["role"] == "kanban") != ("reorderAt" in place) or (
+        use["role"] == "kanban" and "materialIds" in place
+    ):
+        raise ValueError("Invalid Kanban assignment")
+    return use
 
 
 def _storage(source: Any) -> Fields:
@@ -211,9 +244,10 @@ def _storage(source: Any) -> Fields:
         allowed=_strings,
         layout=_object("bays levels slots"),
         overrides=_list(_object("bay level slot temperatureC", allowed=_strings)),
+        uses=_list(_storage_use),
     )(source)
-    if settings.get("mode", "random") not in ("random", "kanban"):
-        raise ValueError("Invalid rack mode")
+    if settings.get("mode", "random") not in _STORAGE_ROLES:
+        raise ValueError("Invalid storage mode")
     height = settings.get("heightM", 6)
     if type(height) not in (int, float) or not 0.1 <= height <= 1000:
         raise ValueError("Invalid storage height")
@@ -233,14 +267,26 @@ def _storage(source: Any) -> Fields:
         allowed = row.get("allowed", [])
         if not set(allowed) <= _STORAGE_HAZARDS or len(set(allowed)) != len(allowed):
             raise ValueError("Invalid storage hazards")
-    for item in settings.get("overrides", []):
-        if "bay" not in item or ("slot" in item and "level" not in item):
-            raise ValueError("Incomplete rack address")
-        for field in ("bay", "level", "slot"):
-            if field in item:
-                n = item[field]
-                if type(n) is not int or not 1 <= n <= layout.get(field + "s", 0):
-                    raise ValueError("Invalid rack address")
+    # Conditions and usage can independently target the same address.
+    # A level without a bay spans the rack. Slots need all three coordinates.
+    for field in ("overrides", "uses"):
+        if field in settings and not layout:
+            raise ValueError("Missing rack layout")
+        seen = set()
+        for item in settings.get(field, []):
+            if not ("bay" in item or "level" in item) or (
+                "slot" in item and not {"bay", "level"} <= item.keys()
+            ):
+                raise ValueError("Incomplete rack address")
+            address = tuple(item.get(key, 0) for key in ("bay", "level", "slot"))
+            for key in ("bay", "level", "slot"):
+                if key in item:
+                    n = item[key]
+                    if type(n) is not int or not 1 <= n <= layout[key + "s"]:
+                        raise ValueError("Invalid rack address")
+            if address in seen:
+                raise ValueError("Duplicate rack address")
+            seen.add(address)
     return settings
 
 
@@ -250,11 +296,7 @@ _assets = _list(
         storage=_storage,
         parts=_list(_service_part),
         ports=_list(_object("name type side offset")),
-        place=_object(
-            "materialId machineId material occupied incoming reorderAt",
-            materialIds=_strings,
-            replenishment=_replenishment,
-        ),
+        place=_place,
         changeovers=_list(_object("from to people setup cleaning")),
         changeEvents=_object(
             "afterIdleMinutes resinCleaningCrew",
@@ -768,14 +810,18 @@ def public_twin(document: Fields) -> Fields:
     for asset in site.get("assets", []):
         if "storage" in asset:
             settings = asset["storage"]
-            rack = asset.get("kind") == "rack"
-            if not rack and asset.get("kind") not in _ROOM_KINDS:
+            kind = asset.get("kind")
+            rack = kind == "rack"
+            if kind not in ("rack", "buffer", *_ROOM_KINDS):
                 raise ValueError("Invalid storage location")
             parents = _ROOM_KINDS if rack else ("hall",)
             if "parentId" in settings and kinds.get(settings["parentId"]) not in parents:
                 raise ValueError("Invalid storage parent")
-            if (rack and "floorSlots" in settings) or (
-                not rack and {"layout", "overrides", "mode"}.intersection(settings)
+            if (
+                (kind not in _ROOM_KINDS and "floorSlots" in settings)
+                or (not rack and {"layout", "overrides", "uses"}.intersection(settings))
+                or (kind in _ROOM_KINDS and "mode" in settings)
+                or (kind == "buffer" and settings.get("mode") == "kanban")
             ):
                 raise ValueError("Invalid storage settings")
         events = asset.get("changeEvents", {})
