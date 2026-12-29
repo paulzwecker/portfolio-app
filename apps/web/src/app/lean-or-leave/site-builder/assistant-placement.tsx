@@ -6,6 +6,7 @@ import { place, project, type Camera, type Size } from "./geometry";
 import { names, units, type Asset, type Site } from "./model";
 import { centreM, gateWalls } from "./room-gate-geometry";
 import { GateSymbol } from "./symbols";
+import { isRoom, layoutFor } from "./storage-layout";
 import { usageAt } from "./storage-uses";
 import "./assistant-placement.css";
 
@@ -51,6 +52,7 @@ function storageOnly(form: Editor) {
   const v = form.values;
   return (
     !form.target.create &&
+    !form.physicalEdit &&
     !!(v.gate || v.scope || v.usage || v.temperatureC || v.allowed)
   );
 }
@@ -135,8 +137,23 @@ export function PlacementBar({
     a.storage &&
     a.place?.machineId;
   const fixedCapacity =
-    !form.target.create &&
-    (a.storage?.layout || a.storage?.floorSlots !== undefined);
+    a.kind === "rack" ||
+    (!form.target.create && a.storage?.floorSlots !== undefined);
+  const layout = a.kind === "rack" ? layoutFor(a) : undefined;
+  function storageField(key: string, label: string, defaultValue?: number) {
+    if (!form) return null;
+    return (
+      <label>
+        {label}
+        <input
+          aria-label={"Proposed " + label}
+          inputMode={key === "heightM" ? "decimal" : "numeric"}
+          value={v[key] ?? defaultValue ?? ""}
+          onChange={(event) => form.edit({ [key]: event.target.value })}
+        />
+      </label>
+    );
+  }
   function numberField(
     key: "x" | "y" | "width" | "height" | "capacity",
     label: string,
@@ -255,6 +272,48 @@ export function PlacementBar({
               {numberField("y", "Y (m)")}
               {numberField("width", "Width (m)")}
               {numberField("height", "Depth (m)")}
+              {(layout || isRoom(a)) && (
+                <>
+                  {storageField("heightM", "Height (m)")}
+                  <label className="sb-proposed-link">
+                    {layout ? "Room" : "Building"}
+                    <select
+                      aria-label={
+                        layout
+                          ? "Proposed parent room"
+                          : "Proposed parent building"
+                      }
+                      value={v.parent ?? "none"}
+                      onChange={(e) =>
+                        form.edit({ parent: e.currentTarget.value })
+                      }
+                    >
+                      <option value="none">Unassigned</option>
+                      {form.options
+                        .filter(
+                          (o) =>
+                            o.field === "location" &&
+                            o.asset &&
+                            (layout
+                              ? isRoom(o.asset)
+                              : o.asset.kind === "hall"),
+                        )
+                        .map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.label}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </>
+              )}
+              {layout && (
+                <>
+                  {storageField("bays", "Bays", layout.bays)}
+                  {storageField("levels", "Levels", layout.levels)}
+                  {storageField("slotsPerLevel", "Slots / level", layout.slots)}
+                </>
+              )}
               {unit &&
                 !fixedCapacity &&
                 numberField("capacity", unit === "slots" ? "slots" : unit)}

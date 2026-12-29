@@ -1,3 +1,4 @@
+import { heightOf, isRoom } from "./storage-layout";
 import { createContext, useContext } from "react";
 import type { ProcessDraft } from "./assistant-process";
 import type { ModelTarget } from "./assistant-model";
@@ -21,6 +22,7 @@ export type EditorOption = {
   id: string;
   label: string;
   field: ModelTarget["field"];
+  resourceId?: string;
   materialId?: string;
   asset?: Asset;
 };
@@ -28,12 +30,14 @@ type Editor = {
   target: ModelTarget;
   review: ReviewChange;
   asset?: Asset;
+  breaks?: Site["shiftPolicy"];
   process?: ProcessDraft & { site: Site };
   material?: Material;
   person?: Person;
   values: Record<string, string>;
   options: EditorOption[];
   changed: boolean;
+  physicalEdit?: boolean;
   disabled: boolean;
   error?: string;
   active?: { id: string };
@@ -63,11 +67,19 @@ export function editorOptions(
     const index = proposals.findIndex((p) => p.source.id === t.id);
     const proposed =
       index >= 0 && !reviews[index].conflict ? proposals[index] : undefined;
-    if (t.create && !proposed) continue;
+    if ((t.create && !proposed) || proposed?.review.kind === "remove") continue;
+    const resource =
+      proposed?.previewResource ??
+      (t.resourceId
+        ? (t.field === "vehicle" ? site.vehicles : site.labDevices)?.find(
+            (r) => r.id === t.resourceId,
+          )
+        : undefined);
     const asset =
       proposed?.previewAsset ??
       (t.assetId ? site.assets.find((a) => a.id === t.assetId) : undefined);
     const label =
+      resource?.name ??
       asset?.name ??
       proposed?.previewMaterial?.name ??
       site.materials?.find((m) => m.id === t.materialId)?.name;
@@ -77,6 +89,7 @@ export function editorOptions(
         label,
         field: t.field,
         asset,
+        resourceId: resource?.id,
         materialId: t.materialId,
       });
   }
@@ -88,10 +101,19 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
     previewAsset: asset,
     previewMaterial: material,
     previewPerson: person,
+    previewResource: resource,
   } = p;
   const values: Record<string, string> = {};
   const link = (id?: string) =>
-    options.find((o) => o.asset?.id === id && id !== undefined)?.id ?? "none";
+    options.find(
+      (o) =>
+        id !== undefined &&
+        (p.source.field === "warehouse" || p.source.field === "labstaff"
+          ? o.field ===
+              (p.source.field === "warehouse" ? "vehicle" : "device") &&
+            o.resourceId === id
+          : o.asset?.id === id),
+    )?.id ?? "none";
   if ("operations" in change) {
     for (const op of change.operations)
       for (const f of op.fields) values[op.ref + "." + f.key] = f.value;
@@ -108,6 +130,21 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
         "y",
       ] as const)
         values[k] = String(asset[k]);
+      if (asset.kind === "rack" || isRoom(asset))
+        values.heightM = String(heightOf(site, asset));
+      if (asset.storage) {
+        values.parent = link(asset.storage.parentId);
+        if (asset.storage.heightM != null)
+          values.heightM = String(asset.storage.heightM);
+        if (asset.storage.layout) {
+          const { bays, levels, slots } = asset.storage.layout;
+          Object.assign(values, {
+            bays: String(bays),
+            levels: String(levels),
+            slotsPerLevel: String(slots),
+          });
+        }
+      }
       if (asset.place) {
         const place = asset.place;
         values.machine = link(place.machineId);
@@ -134,12 +171,31 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
         "warm",
         "minRest",
         "outtime",
+        "minTemperatureC",
+        "maxTemperatureC",
+        "spoolLengthM",
       ] as const)
         if (material[k] != null) values[k] = String(material[k]);
+      values.hazards = material.hazards.join(", ");
+      values.carrierType = material.carrier?.kind ?? "none";
+      if (material.carrier)
+        for (const k of ["widthMm", "heightMm", "depthMm", "grossKg"] as const)
+          values[k] = String(material.carrier[k]);
       values.materialType = materialType(site, material);
       values.containersPerSlot = String(containersPerSlot(material));
       const days = deliveryLeadDays(site, material);
       if (days != null) values.deliveryLeadDays = String(days);
+    }
+    if (resource) {
+      values.name = resource.name;
+      values.status = resource.status;
+      if ("type" in resource) {
+        values.vehicleType = resource.type;
+        values.slots = String(resource.slots);
+        values.refrigerated = resource.refrigerated ? "yes" : "no";
+        for (const k of ["payloadKg", "speedKmh"] as const)
+          if (resource[k] != null) values[k] = String(resource[k]);
+      } else values.lab = link(resource.labId);
     }
     if (person) {
       values.shift = shiftName[person.shift].toLowerCase();

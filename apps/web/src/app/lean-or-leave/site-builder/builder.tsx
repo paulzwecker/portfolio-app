@@ -694,7 +694,17 @@ function Editor({
       const asset =
         previewAsset ?? site.assets.find((a) => a.id === field.assetId);
       if (asset) locate((prev) => ({ key: prev.key + 1, asset }));
-    } else if (field.field === "operator") show(2);
+    } else if (
+      [
+        "operator",
+        "warehouse",
+        "labstaff",
+        "vehicle",
+        "device",
+        "breaks",
+      ].includes(field.field)
+    )
+      show(2);
     else if (field.field === "equipment" && field.create) {
       chooseMachine(field.assetId);
       show(3);

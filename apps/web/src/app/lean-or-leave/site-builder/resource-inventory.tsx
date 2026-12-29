@@ -18,6 +18,7 @@ import {
 import { StorageHelp } from "./storage-help";
 import "./plant-table.css";
 import "./materials.css";
+import { ObjectPreviews, useRowMarks } from "./assistant-preview";
 import "./resource-inventory.css";
 
 type Resource = TransportVehicle | LabDevice;
@@ -371,6 +372,8 @@ export function ResourceInventory({ site, kind, onChange }: Props) {
     );
     edit(undefined);
   }
+  const field = fleet ? "vehicle" : "device";
+  const marks = useRowMarks(field);
   const Icon = fleet ? Truck : Microscope;
   const add = (
     <button
@@ -384,6 +387,7 @@ export function ResourceInventory({ site, kind, onChange }: Props) {
   );
   return (
     <>
+      <ObjectPreviews field={field} />
       {rows.length ? (
         <header className="sbt-row sbi-resources">
           <div>
@@ -460,6 +464,8 @@ export function ResourceInventory({ site, kind, onChange }: Props) {
                           <div className="sbi-resource-cell">
                             <button
                               className="sbm-open"
+                              data-mark={marks.get(row.id)?.tone}
+                              title={marks.get(row.id)?.label}
                               type="button"
                               aria-label={row.name + " · Edit"}
                               onClick={(event) => {

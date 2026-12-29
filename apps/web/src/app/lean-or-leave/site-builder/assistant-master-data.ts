@@ -7,6 +7,8 @@ import type { Asset, Material, Site } from "./model";
 
 export const objectLinks = new Set([
   "machine",
+  "lab",
+  "parent",
   "hall",
   "material",
   "skills",
@@ -26,13 +28,20 @@ export function matchExisting(
   for (const change of changes) {
     if (!("fields" in change) || !change.id.startsWith("create:")) continue;
     const field = change.id.split(":")[1];
-    if (field === "operator") continue;
+    if (["operator", "warehouse", "labstaff"].includes(field)) continue;
     const fields = new Map(
       change.fields.map(({ key, value }) => [key, value.trim()]),
     );
     const name = fields.get("name");
     if (!name) continue;
-    const rows = field === "material" ? (site.materials ?? []) : site.assets;
+    const rows =
+      field === "material"
+        ? (site.materials ?? [])
+        : field === "vehicle"
+          ? (site.vehicles ?? [])
+          : field === "device"
+            ? (site.labDevices ?? [])
+            : site.assets;
     const matches = rows.filter(
       (item) => normalized(item.name) === normalized(name),
     );
@@ -41,6 +50,14 @@ export function matchExisting(
     const id = targetId(field, item.id);
     const target = shared.find((t) => t.id === id);
     if (
+      field === "vehicle" &&
+      "type" in item &&
+      item.type !== fields.get("vehicleType")
+    )
+      throw Error(
+        "A vehicle with this name already has a different type. Edit it directly or choose another name.",
+      );
+    if (
       matches.length !== 1 ||
       !target ||
       target.pending ||
@@ -48,7 +65,7 @@ export function matchExisting(
       ("kind" in item &&
         item.kind !== fields.get("kind") &&
         usageAt(item).role !== fields.get("kind")) ||
-      (!("kind" in item) &&
+      ("hazards" in item &&
         fields.has("materialType") &&
         materialType(site, item) !== fields.get("materialType"))
     )

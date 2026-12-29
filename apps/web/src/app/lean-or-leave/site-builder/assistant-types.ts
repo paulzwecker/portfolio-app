@@ -45,6 +45,12 @@ export type ReviewChange = {
   dependsOn?: string[];
 };
 export type AssistantProps = {
+  field?: {
+    label: string;
+    attached: boolean;
+    attach: () => boolean;
+    clear: () => void;
+  };
   board: BacklogBoard;
   preview?: boolean;
   emptyMap: boolean;

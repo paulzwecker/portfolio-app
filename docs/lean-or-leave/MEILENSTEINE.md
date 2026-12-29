@@ -13,6 +13,20 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.6 · 29. Dezember 2026
+
+**Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Der Assistent kann Schichten, Qualifikationen, Einteilungen, Fahrzeuge und Laborgeräte gemeinsam zur Prüfung vorlegen. Dazu kommen Pausenregeln, Trägermaße und Lagereigenschaften von Materialien sowie die Zuordnung und Aufteilung von Regalen. Einzeln ausgewählte Eingabefelder im offenen Editor ergänzen diese Bearbeitungswege.
+
+**Bedienprobe ohne Chat.** In einer Beispielkopie unter „People → Transport vehicles“ den Stapler „Forklift 01“ von Wartung auf verfügbar stellen. Unter „Warehouse“ eine Person für die Frühschicht anlegen, den Stapler einmal zur Qualifikation und ein zweites Mal zur Einteilung wählen. Nach „Save“ decken drei Personen die drei Fahrzeuge der Frühschicht ab. Die Spät- und Nachtschicht haben jeweils nur zwei eingeteilte Personen.
+
+**Mit Assistenz.** Im [Vergleichstest](../../apps/web/e2e/plant-assistant-parity.spec.ts) dieselbe Aufgabe in einer zweiten Kopie prüfen. Die Anfrage enthält ausdrücklich eine zusätzliche qualifizierte Person. „Review changes“ zeigt Fahrzeug und Personalprofil. Erst „Accept all“ übernimmt beide. Nach dem Wiederöffnen stimmen die gespeicherten Teams und Fahrzeugregister mit der manuellen Kopie überein. Plan und Simulation verwenden die drei Fahrzeuge mit der gemeinsamen Untergrenze von einem Platz. Die Fahrerzahl im Plan bleibt eine eigene Vorgabe.
+
+**Gegenprobe.** W001 von „Tugger 01“ auf „Forklift 01“ umzusetzen lässt den bisherigen Arbeitsplatz offen. Eine neue Qualifikation allein stellt keine zusätzliche Person bereit. Eine manuelle Einteilung während der [Vorschau](../../apps/web/e2e/plant-assistant-resources.spec.ts) sperrt die veraltete Übernahme. „Decline all“ behält die manuelle Änderung. „Undo assistant edit“ nimmt eine bestätigte Sammeländerung in einem Schritt zurück. Beim Ausmustern werden die betroffenen Verknüpfungen angezeigt. Für Wartung bleiben Qualifikationen erhalten.
+
+**Bedienbarkeit.** Der Vorschlag führt zur passenden Teammatrix oder Geräteliste. Dort lassen sich Entwürfe vor der Übernahme ändern. Auf kleinen Bildschirmen scrollt die Bereichswahl mit. Für eine Einzelkorrektur das Eingabefeld fokussieren und „Use field“ im Chat wählen. Ein Rezeptentwurf bleibt nach der Namenskorrektur offen. Die Schaltfläche zum Speichern bleibt beim Nutzer.
+
+**Prüfumfang und Entscheidung.** Desktop- und Mobilproben mit Chromium, isoliertem PostgreSQL, lokaler Vorschau und kontrollierten Antworten der Chat-Schnittstelle. Die sprachliche Qualität des verbundenen Modells bleibt ungeprüft. Die Reifegrade bleiben unverändert. V21.7 prüft als Nächstes den vollständigen Weg vom Rezeptblatt bis zur freigegebenen Stückliste.
+
 ## V21.5 · 29. Dezember 2026
 
 **Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Wer eine Ressource in „People“ ändert, sieht die wirksame Kapazität samt Quelle in „Plan“ und „Simulate“. Bei Material und Lagerplatz gilt dieselbe Prüfung für Katalog, Bestandsvorgabe und Entnahme. Gespeicherte Widersprüche lassen sich am Ursprungsort beheben.

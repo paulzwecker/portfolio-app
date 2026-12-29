@@ -55,11 +55,18 @@ function tone(c: ReviewChange) {
   if (c.conflict) return "remove";
   return c.assumption ? "assumption" : c.kind;
 }
-export function useRowMarks(field: "operator" | "material") {
+type RowKind =
+  "operator" | "material" | "warehouse" | "labstaff" | "vehicle" | "device";
+export function useRowMarks(field: RowKind) {
   const { marks } = useContext(PreviewContext);
   const rows = new Map<string, { tone: string; label: string }>();
   for (const { target, review } of marks) {
-    const id = field === "operator" ? target.personId : target.materialId;
+    const id =
+      field === "material"
+        ? target.materialId
+        : field === target.field
+          ? (target.personId ?? target.resourceId)
+          : undefined;
     if (id && !target.create)
       rows.set(id, {
         tone: tone(review),
@@ -71,11 +78,7 @@ export function useRowMarks(field: "operator" | "material") {
 
 // Show the proposal even when a filtered table hides an existing record, or
 // when adding a new object for which there is no editable row yet.
-export function ObjectPreviews({
-  field,
-}: {
-  field: "operator" | "material" | "equipment";
-}) {
+export function ObjectPreviews({ field }: { field: RowKind | "equipment" }) {
   const { marks } = useContext(PreviewContext);
   const list = marks.filter(({ target }) => target.field === field);
   if (!list.length) return null;
@@ -83,6 +86,10 @@ export function ObjectPreviews({
     equipment: "Proposed equipment",
     material: "Proposed materials",
     operator: "Proposed production operators",
+    vehicle: "Proposed transport vehicles",
+    device: "Proposed lab devices",
+    warehouse: "Proposed warehouse team",
+    labstaff: "Proposed lab team",
   };
   return (
     <div role="region" aria-label={labels[field]} className="twin-objects">

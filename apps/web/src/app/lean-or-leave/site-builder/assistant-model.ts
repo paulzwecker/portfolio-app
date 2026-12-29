@@ -47,10 +47,18 @@ export type ModelTarget = ChatTarget & {
     | "equipment"
     | "location"
     | "process"
+    | "vehicle"
+    | "device"
+    | "warehouse"
+    | "labstaff"
+    | "breaks"
+    | "control"
     | "operator"
     | "material";
   create?: boolean;
   personId?: string;
+  resourceId?: string;
+  removalRevision?: number;
   modelId?: string;
   processBlocks?: string[];
   configured: boolean;
@@ -336,6 +344,26 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
     assistantTargets(site, new Set()).map((t) => [t.id, t]),
   );
   const objects = changes.filter((c) => "fields" in c);
+  for (const [field, department] of [
+    ["warehouse", "Warehouse"],
+    ["labstaff", "Lab"],
+  ] as const) {
+    const members = objects.filter((o) => targets.get(o.id)?.field === field);
+    if (
+      members.length &&
+      changes.some((c) => targets.get(c.id)?.department === department)
+    )
+      throw Error(
+        "Review department positions and individual profiles separately.",
+      );
+    if (
+      members.length > 1 &&
+      members.some((m) => m.fields.some((f) => f.key === "profiles"))
+    )
+      throw Error(
+        "Convert the planned positions before editing individual profiles.",
+      );
+  }
   const fields = new Set<string>();
   for (const { id, fields: pairs } of objects) {
     const target = targets.get(id);

@@ -4,22 +4,38 @@ import {
 } from "@/app/api/lean-or-leave/assistant-contract";
 import type { ModelTarget } from "./assistant-model";
 import type { ObjectChange } from "./assistant-types";
+import { assertRemovalSafe } from "./assistant-removal";
+import { editBreaks } from "./assistant-breaks";
 import { createLocation } from "./location-creation";
 import { editStorage, rackFields } from "./assistant-storage";
 import { usageAt } from "./storage-uses";
 import {
   buildingSize,
   contained,
+  placeInside,
   replaceAsset,
   withStorageParent,
 } from "./geometry";
-import { isRoom, layoutFor, syncStorage } from "./storage-layout";
+import { isRoom, layoutFor, racksIn, syncStorage } from "./storage-layout";
 import { stageRow, type Edits } from "./intake-data";
 import { parameters, readValue, record, type Item } from "./intake-provenance";
 import { stockLocation } from "./inventory-policy";
 import { positionMachine } from "./machines";
-import { materialType, purchased, type MaterialType } from "./material-policy";
-import { blankMaterial } from "./materials";
+import {
+  assignStorageParent,
+  editMaterialStorage,
+  editStorageLayout,
+} from "./assistant-physical";
+import {
+  materialCarrierIssue,
+  materialType,
+  purchased,
+  type MaterialType,
+} from "./material-policy";
+import { blankMaterial, removeMaterial } from "./materials";
+import { withoutAsset } from "./model";
+import { editResource, isResourceField } from "./assistant-resources";
+import { objectLinks } from "./assistant-master-data";
 import {
   shiftName,
   type Asset,
@@ -101,7 +117,15 @@ function editMaterial(site: Site, edit: Edit) {
       );
     if (type) delete item.deliveryLeadDays;
   }
-  return stageRow(site, item, cells(item, edit));
+  editMaterialStorage(item, values);
+  const updated = stageRow(site, item, cells(item, edit));
+  // Validate the full load against the final contents, including any unit or
+  // quantity change proposed at the same time.
+  const issue = materialCarrierIssue(
+    updated.materials!.find((m) => m.id === id)!,
+  );
+  if (issue) throw Error(issue);
+  return updated;
 }
 
 function editPlace(
@@ -222,6 +246,9 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
     : undefined;
   if (hallRef && (hall?.kind !== "hall" || asset.kind === "hall"))
     throw Error("Choose a building for the footprint.");
+  const parent = assignStorageParent(site, asset, values, resolve, hall);
+  const detach = values.get("parent") === "none";
+  editStorageLayout(asset, values);
   if (!previous && values.has("x") !== values.has("y"))
     throw Error(
       "Provide both coordinates or let the editor place the new object.",
@@ -256,9 +283,13 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
     };
   editStorage(updated, result, values, resolve, edit.rackSelection);
   const autoPlace =
-    (!previous || (hall && !contained(result, hall))) &&
+    (!previous ||
+      (parent && !contained(result, parent)) ||
+      (hall && !contained(result, hall))) &&
     !values.has("x") &&
     !values.has("y");
+  if (!autoPlace && parent && !contained(result, parent))
+    throw Error("The footprint must fit entirely inside its storage parent.");
   const geometryChanged =
     !previous ||
     autoPlace ||
@@ -266,11 +297,24 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
       (k) => previous[k] !== result[k],
     );
   if (!geometryChanged) return updated;
+  const children = previous && isRoom(previous) ? racksIn(site, previous) : [];
+  // A move into another building translates the room and all contained
+  // racks together. Never break a group or silently drop a child on resize.
+  const moveTogether =
+    autoPlace &&
+    parent &&
+    children.length &&
+    previous?.width === result.width &&
+    previous.height === result.height &&
+    children.every((a) => !a.groupId);
   if (
     previous?.groupId ||
-    (previous &&
-      isRoom(previous) &&
-      site.assets.some((a) => a.storage?.parentId === id)) ||
+    (children.length &&
+      !moveTogether &&
+      (autoPlace ||
+        previous?.x !== result.x ||
+        previous?.y !== result.y ||
+        children.some((a) => !contained(a, result)))) ||
     (previous?.kind === "hall" &&
       site.assets.some((a) => a.id !== id && contained(a, previous)))
   )
@@ -278,12 +322,24 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
       "Move occupied buildings and groups together on the plant map.",
     );
   const others = previous
-    ? { ...site, assets: site.assets.filter((a) => a.id !== id) }
+    ? {
+        ...site,
+        assets: site.assets.filter(
+          (a) => a.id !== id && a.storage?.parentId !== id,
+        ),
+      }
     : site;
-  const position = autoPlace ? positionMachine(others, result, hall) : result;
+  const position = autoPlace
+    ? parent
+      ? placeInside(others, result, parent)
+      : positionMachine(others, result, hall)
+    : result;
   const next = position && withStorageParent(position, others.assets);
   if (
     !next ||
+    next.width !== result.width ||
+    next.height !== result.height ||
+    (parent && next.storage?.parentId !== parent.id) ||
     (hall && !contained(next, hall)) ||
     others.assets.some(
       (a) =>
@@ -302,7 +358,18 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
         status: "estimated",
         source: "Automatic placement on the plant map",
       });
-  return replaceAsset(updated, result, next);
+  const placed = replaceAsset(updated, result, next);
+  if (!detach) return placed;
+  // Unlike dragging on the map, an explicit unlink keeps the footprint
+  // while removing inherited settings, including when coordinates changed.
+  return {
+    ...placed,
+    assets: placed.assets.map((a) =>
+      a.id === id
+        ? { ...a, storage: { ...a.storage, parentId: undefined } }
+        : a,
+    ),
+  };
 }
 
 function editOperator(site: Site, { source, values }: Edit, resolve: Resolve) {
@@ -351,14 +418,28 @@ export function applyObjectEdits(
   const references = new Map(available.map((t) => [t.id, t.field as Editor]));
   const resolve: Resolve = (ref) => {
     const t = byId.get(ref);
-    const id = t?.assetId ?? t?.materialId;
-    if (!id) throw Error("Review the linked equipment and materials together.");
+    const id = t?.assetId ?? t?.materialId ?? t?.resourceId;
+    if (!id) throw Error("Review linked objects together.");
     return id;
   };
+  const removed = new Set(
+    changes
+      .filter((c) => c.fields.some((f) => f.key === "remove"))
+      .map((c) => c.id),
+  );
   const edits = changes.map(
     ({ id, fields, assumption, rackSelection }): Edit => {
       try {
         checkObjectChange(id, fields, references);
+        if (assumption && removed.has(id)) throw Error();
+        if (
+          fields.some(
+            (f) =>
+              objectLinks.has(f.key) &&
+              f.value.split(",").some((key) => removed.has(key.trim())),
+          )
+        )
+          throw Error();
       } catch {
         throw Error(
           "Check the editor fields and accept linked new objects together.",
@@ -376,6 +457,9 @@ export function applyObjectEdits(
   // Independent of model response order, even a new operator can be
   // assigned to a new machine in a new building in one reviewed action.
   const rank = (e: Edit) => {
+    if (e.values.has("remove")) return 7;
+    if (e.source.field === "warehouse" || e.source.field === "labstaff")
+      return 6;
     if (e.source.field === "material") return 0;
     if (e.source.field === "equipment") return 2;
     if (e.source.field !== "location") return 5;
@@ -388,6 +472,38 @@ export function applyObjectEdits(
   for (const edit of edits.sort(
     (a, b) => rank(a) - rank(b) || a.source.id.localeCompare(b.source.id),
   )) {
+    const { source, values } = edit;
+    if (source.field === "breaks") {
+      next = editBreaks(next, values);
+      continue;
+    }
+    if (isResourceField(source.field)) {
+      next = editResource(next, source, values, resolve, site);
+      continue;
+    }
+    if (values.get("remove") === "yes") {
+      if (source.field === "operator") {
+        const index = codedSite(site).people.findIndex(
+          (p) => p.id === source.personId,
+        );
+        if (index < 0) throw Error("Check the selected operator.");
+        next = {
+          ...next,
+          people: next.people.filter((p) => p.id !== site.people[index].id),
+        };
+      } else if (source.field === "material") {
+        const changed = removeMaterial(next, source.materialId!);
+        if (changed === next)
+          throw Error(
+            "This material is still in use. Review its links before removal.",
+          );
+        next = changed;
+      } else if (source.assetId) {
+        assertRemovalSafe(next, source.assetId);
+        next = withoutAsset(next, source.assetId);
+      } else throw Error("Check the selected object.");
+      continue;
+    }
     switch (edit.source.field) {
       case "material":
         next = editMaterial(next, edit);

@@ -101,6 +101,10 @@ function ReviewBar({
 }) {
   const { changes, busy, onSelect } = chat;
   const index = changes.indexOf(selected);
+  const deleting = selected.kind === "remove" && selected.after === "Removed";
+  const removals = changes.filter(
+    (c) => c.kind === "remove" && c.after === "Removed",
+  ).length;
   const required = selected.dependsOn?.join(", ");
   const step = (direction: number) =>
     onSelect(changes[(index + direction + changes.length) % changes.length].id);
@@ -162,7 +166,7 @@ function ReviewBar({
           }
         >
           <Check size={15} />
-          Accept
+          {deleting ? "Accept removal" : "Accept"}
         </button>
         <button
           type="button"
@@ -208,7 +212,9 @@ function ReviewBar({
             className="fta-primary"
             onClick={() => chat.onAccept()}
           >
-            Accept all
+            {removals
+              ? "Accept all · " + removals + " to remove"
+              : "Accept all"}
           </button>
           <button
             type="button"
@@ -270,7 +276,9 @@ function ChangeList({
           {change.note && (
             <strong className="fta-assumption">{change.note}</strong>
           )}
-          {change.impact && <small>{change.impact}</small>}
+          {change.impact && change.impact !== change.note && (
+            <small>{change.impact}</small>
+          )}
           {change.inputError && (
             <strong className="fta-alert">{change.inputError}</strong>
           )}
@@ -309,6 +317,11 @@ function Context({
       <p className="fta-note">
         Remove private information from text and images before sending. Previous
         images are not sent again.
+      </p>
+      <p className="fta-note">
+        For a single input, focus it in the editor and choose Use field above
+        the message box. Only that field is attached. Text and option labels
+        stay local.
       </p>
       <label className="fta-filter">
         <input
@@ -1181,6 +1194,36 @@ export function AssistantDrawer(chat: AssistantProps) {
                     </small>
                   </fieldset>
                 )}
+                {chat.field && !image && include && (
+                  <div className="fta-field">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={chat.field.attached}
+                      title={
+                        chat.field.attached
+                          ? "Detach this field"
+                          : "Ask for one change to this input. Text and option labels stay local."
+                      }
+                      onClick={() => {
+                        if (chat.field?.attached) {
+                          chat.field.clear();
+                          if (draft === "Set field to ") write("");
+                        } else if (chat.field?.attach()) {
+                          if (!draft) write("Set field to ");
+                          input.current?.focus();
+                        } else warn("Select the field again in the editor.");
+                      }}
+                    >
+                      <Crosshair size={14} />
+                      <span>
+                        {chat.field.attached ? "Selected field" : "Use field"} ·{" "}
+                        {chat.field.label}
+                      </span>
+                      {chat.field.attached && <X size={14} />}
+                    </button>
+                  </div>
+                )}
                 <div className="fta-input">
                   {!chat.preview && (
                     <>
@@ -1286,7 +1329,10 @@ export function AssistantDrawer(chat: AssistantProps) {
                           type="checkbox"
                           checked={include}
                           disabled={busy}
-                          onChange={(e) => share(e.target.checked)}
+                          onChange={(e) => {
+                            if (!e.target.checked) chat.field?.clear();
+                            share(e.target.checked);
+                          }}
                         />
                         Include plant context
                       </label>

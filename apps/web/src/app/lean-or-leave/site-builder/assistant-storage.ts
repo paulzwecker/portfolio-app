@@ -373,7 +373,20 @@ export function storageReview(
   if (!old) return;
   if (
     [...fields.keys()].some((k) =>
-      ["name", "hall", "x", "y", "width", "height", "capacity"].includes(k),
+      [
+        "name",
+        "hall",
+        "x",
+        "y",
+        "width",
+        "height",
+        "parent",
+        "heightM",
+        "bays",
+        "levels",
+        "slotsPerLevel",
+        "capacity",
+      ].includes(k),
     )
   )
     return;

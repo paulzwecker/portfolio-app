@@ -368,6 +368,254 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
         assert client.post(PATH, json=request, headers=session()).status_code == 502
 
 
+def test_resource_edits_use_anonymous_role_specific_links_and_allow_forward_creation(
+    client: TestClient,
+) -> None:
+    vehicle, device, lab = "create:vehicle:6", "create:device:2", "create:location:1"
+    changes = [
+        object_change("create:warehouse:2", shift="night", skills=vehicle, assignment=vehicle),
+        object_change("create:labstaff:2", shift="early", skills=device, assignment=device),
+        object_change("warehouse:W001", assignment="none", skills="none"),
+        object_change("labstaff:L001", shift="late"),
+        object_change(device, name="Test rig", lab=lab, status="available"),
+        object_change(lab, kind="lab", name="Quality"),
+        object_change(
+            vehicle,
+            name="Lift",
+            status="maintenance",
+            vehicleType="forklift",
+            slots="2",
+            payloadKg="1800",
+            speedKmh="12.25",
+            refrigerated="yes",
+        ),
+        object_change("vehicle:V%3A1", speedKmh="none", payloadKg="none"),
+        object_change("device:D2", lab="none"),
+    ]
+    targets = [{**OBJECTS[0], "id": c["id"]} for c in changes]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        response = {**REPLY, "changes": changes}
+        read.return_value = completion(response)
+        assert (
+            client.post(PATH, json={**INPUT, "targets": targets}, headers=session()).json()
+            == response
+        )
+        payload = json.loads(send.call_args.args[0].data)
+        schema = payload["response_format"]["json_schema"]["schema"]["$defs"]
+        assert schema["TwinObjectChange"]["properties"]["fields"]["maxItems"] == 30
+        assert schema["TwinProcessOperation"]["properties"]["fields"]["maxItems"] == 20
+        prompt = payload["messages"][0]["content"]
+        for guidance in ["profiles=yes", "remove=yes", "carrierType", "control:C", "slotsPerLevel"]:
+            assert guidance in prompt
+
+
+def test_material_and_storage_fields_conversions_removals_and_single_control(
+    client: TestClient,
+) -> None:
+    material = object_change(
+        RAW,
+        name="Base",
+        materialType="raw",
+        container="Drum",
+        quantity="60",
+        unit="kg",
+        storage="Cold",
+        containersPerSlot="3",
+        deliveryLeadDays="2",
+        minRest="1",
+        thaw="1",
+        warm="2",
+        outtime="10",
+        carrierType="euro-pallet",
+        widthMm="1200",
+        depthMm="800",
+        heightMm="810",
+        grossKg="200",
+        minTemperatureC="-15.5",
+        maxTemperatureC="5",
+        hazards="Toxic,Custom property",
+        spoolLengthM="none",
+    )
+    removable = [
+        "warehouse:W001",
+        "labstaff:L001",
+        "vehicle:V",
+        "device:D",
+        "operator:P001",
+        "equipment:M2",
+        "location:R",
+        "material:base",
+    ]
+    batches = [
+        [
+            material,
+            object_change(
+                POINT,
+                name="Rack",
+                kind="rack",
+                heightM="3.5",
+                bays="2",
+                levels="3",
+                slotsPerLevel="4",
+                parent="location:R",
+            ),
+        ],
+        [
+            object_change(
+                "material:base",
+                carrierType="none",
+                minTemperatureC="none",
+                maxTemperatureC="none",
+                hazards="none",
+                spoolLengthM="120",
+            ),
+            object_change("location:R", parent="none"),
+        ],
+        [
+            object_change("create:warehouse:1", profiles="yes"),
+            object_change("create:labstaff:1", profiles="yes"),
+        ],
+        [object_change(key, remove="yes") for key in removable],
+        [object_change("control:C1", value="clear")],
+        [object_change("control:C99999999", value="yes")],
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes in batches:
+            targets = [{**OBJECTS[0], "id": c["id"]} for c in changes]
+            if changes[0] == material:
+                targets.append({**OBJECTS[0], "id": "location:R"})
+            response = {**REPLY, "changes": changes}
+            read.return_value = completion(response)
+            assert (
+                client.post(PATH, json={**INPUT, "targets": targets}, headers=session()).json()
+                == response
+            )
+
+
+def test_reject_cross_role_links_unsafe_removals_and_invalid_control_values(
+    client: TestClient,
+) -> None:
+    keys = [
+        "warehouse:W001",
+        "labstaff:L001",
+        "vehicle:V",
+        "device:D",
+        "location:R",
+        "create:warehouse:1",
+        "create:warehouse:2",
+        "create:labstaff:1",
+        "create:vehicle:1",
+        "create:device:1",
+        "material:base",
+        "control:C1",
+        "control:C2",
+    ]
+    targets = [CAPACITY, *[{**OBJECTS[0], "id": key} for key in keys]]
+    control = object_change("control:C1", value="no")
+    remove = object_change("vehicle:V", remove="yes")
+    invalid = [
+        object_change("warehouse:W001", name="private"),
+        object_change("labstaff:L001", name="private"),
+        object_change("warehouse:W001", assignment="device:D"),
+        object_change("labstaff:L001", skills="vehicle:V"),
+        object_change("labstaff:L001", skills="device:D,device:D"),
+        object_change("warehouse:W001", skills="create:vehicle:1"),
+        object_change("warehouse:W001", profiles="yes"),
+        object_change("create:warehouse:2", profiles="yes"),
+        object_change("create:warehouse:1", profiles="yes", shift="early"),
+        object_change("create:labstaff:1", profiles="no"),
+        object_change("create:device:1", name="Missing status"),
+        object_change(
+            "create:vehicle:1", name="Missing slots", status="available", vehicleType="truck"
+        ),
+        object_change("vehicle:V", status="broken"),
+        object_change("vehicle:V", vehicleType="train"),
+        object_change("vehicle:V", speedKmh="201"),
+        object_change("vehicle:V", payloadKg="0"),
+        object_change("vehicle:V", slots="1.5"),
+        object_change("vehicle:V", refrigerated="true"),
+        object_change("device:D", lab="vehicle:V"),
+        object_change("device:D", lab="location:unknown"),
+        object_change("location:R", parent="location:R"),
+        object_change("location:R", parent="device:D"),
+        object_change("location:R", bays="100", levels="100", slotsPerLevel="101"),
+        object_change("location:R", heightM="-3"),
+        object_change("location:R", bays="1001"),
+        object_change("material:base", carrierType="none", heightMm="1"),
+        object_change("material:base", grossKg="0"),
+        object_change("material:base", hazards="Toxic, toxic"),
+        object_change("material:base", minTemperatureC="5", maxTemperatureC="4"),
+        object_change("create:device:1", remove="yes"),
+        object_change("vehicle:V", remove="yes", status="maintenance"),
+        {**remove, "assumption": True},
+        {**control, "assumption": True},
+        object_change("control:C1", remove="yes"),
+        object_change("control:C1", value="yes", name="private"),
+        object_change("control:C1", value="x" * 361),
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes in [
+            *[[entry] for entry in invalid],
+            [remove, object_change("warehouse:W001", skills="vehicle:V")],
+            [control, CHANGE],
+            [control, object_change("control:C2", value="no")],
+        ]:
+            read.return_value = completion({**REPLY, "changes": changes})
+            result = client.post(PATH, json={**INPUT, "targets": targets}, headers=session())
+            assert result.status_code == 502, changes
+
+
+def test_single_shift_policy_accepts_partial_or_full_typed_settings(client: TestClient) -> None:
+    key = "breaks:policy"
+    request = {**INPUT, "targets": [{**OBJECTS[0], "id": key}]}
+    full = object_change(
+        key,
+        enabled="yes",
+        relief="yes",
+        interruptSetup="no",
+        autonomousMixing="yes",
+        mode="random",
+        regularEarliest="0",
+        regularLatest="200",
+        regularDuration="30",
+        flexibleEarliest="300",
+        flexibleLatest="479",
+        flexibleDuration="1",
+        walkMinutes="0",
+        handoverMinutes="480",
+        seed="2147483647",
+    )
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for change in [full, object_change(key, mode="adaptive")]:
+            response = {**REPLY, "changes": [change]}
+            read.return_value = completion(response)
+            assert client.post(PATH, json=request, headers=session()).json() == response
+        assert "breaks:policy" in json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        for field, value in [
+            ("enabled", "true"),
+            ("mode", "other"),
+            ("regularLatest", "481"),
+            ("flexibleEarliest", "-1"),
+            ("regularDuration", "0"),
+            ("flexibleDuration", "1.5"),
+            ("walkMinutes", "none"),
+            ("seed", "0"),
+            ("seed", "2147483648"),
+            ("remove", "yes"),
+            ("private", "data"),
+        ]:
+            read.return_value = completion(
+                {**REPLY, "changes": [object_change(key, **{field: value})]}
+            )
+            assert client.post(PATH, json=request, headers=session()).status_code == 502
+
+
 def test_room_gates_and_shared_assignments_use_supplied_targets(client: TestClient) -> None:
     targets = [
         {**OBJECTS[0], "id": "location:room", "current": "G1 West entrance"},
@@ -403,6 +651,20 @@ def test_reject_invalid_targets_before_inference(client: TestClient) -> None:
         for invalid in [
             "person:P001",
             "operator:Full name",
+            "warehouse:Name",
+            "warehouse:L001",
+            "labstaff:W003",
+            "labstaff:L1",
+            "device:",
+            "vehicle:a,b",
+            "create:vehicle:7",
+            "create:control:1",
+            "create:breaks:1",
+            "breaks:other",
+            "control:C0",
+            "control:C01",
+            "control:C100000000",
+            "control:form.input",
             "equipment:",
             "create:equipment:7",
             "create:location",
@@ -617,11 +879,14 @@ def test_invalid_simulation_data_rejected_before_inference_and_on_reply(client: 
 def test_discussions_cannot_mix_plant_edits_with_simulations(client: TestClient) -> None:
     with patch("portfolio_api.agent_router.build_opener") as opener:
         read = opener.return_value.open.return_value.__enter__.return_value.read
-        data = {**INPUT, "targets": [PROCESS, CAPACITY]}
+        control = object_change("control:C1", value="yes")
+        data = {**INPUT, "targets": [PROCESS, CAPACITY, {**OBJECTS[0], "id": control["id"]}]}
         propose = {**REPLY, "changes": [], "simulation": EXPERIMENT}
         edit = {**REPLY, "changes": [CHANGE]}
         for request, answer in [
             (data, {**edit, "simulation": EXPERIMENT}),
+            (data, {**propose, "changes": [control]}),
+            ({**data, "simulation": EXPERIMENT}, {**edit, "changes": [control]}),
             ({**data, "simulation": EXPERIMENT}, edit),
             ({**data, "focus": CAPACITY["id"]}, propose),
         ]:

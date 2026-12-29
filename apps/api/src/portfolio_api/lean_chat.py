@@ -18,7 +18,24 @@ _Detail = Annotated[str, Field(min_length=1, max_length=600)]
 # The provider may propose data for a named editor, never a property path,
 # an executable patch or an identifier for the persisted object.
 _LAYOUT = {"name", "kind", "width", "height", "x", "y", "hall", "capacity"}
+_BREAK_FLAGS = {"enabled", "relief", "interruptSetup", "autonomousMixing"}
+_BREAK_LIMITS = {
+    **dict.fromkeys(
+        (
+            "regularEarliest",
+            "regularLatest",
+            "flexibleEarliest",
+            "flexibleLatest",
+            "walkMinutes",
+            "handoverMinutes",
+        ),
+        (0, 480),
+    ),
+    **dict.fromkeys(("regularDuration", "flexibleDuration"), (1, 480)),
+    "seed": (1, 2_147_483_647),
+}
 _FIELDS = {
+    "breaks": _BREAK_FLAGS | set(_BREAK_LIMITS) | {"mode"},
     "equipment": _LAYOUT | {"crew"},
     "location": _LAYOUT
     | {
@@ -37,8 +54,17 @@ _FIELDS = {
         "gatePositionM",
         "gateWidthM",
         "gateRemove",
+        "bays",
+        "levels",
+        "slotsPerLevel",
+        "heightM",
+        "parent",
     },
     "operator": {"shift", "skills", "assignment"},
+    "warehouse": {"shift", "skills", "assignment"},
+    "labstaff": {"shift", "skills", "assignment"},
+    "vehicle": {"name", "vehicleType", "status", "slots", "payloadKg", "speedKmh", "refrigerated"},
+    "device": {"name", "status", "lab"},
     "material": {
         "name",
         "materialType",
@@ -52,12 +78,26 @@ _FIELDS = {
         "thaw",
         "warm",
         "outtime",
+        "carrierType",
+        "widthMm",
+        "depthMm",
+        "heightMm",
+        "grossKg",
+        "minTemperatureC",
+        "maxTemperatureC",
+        "hazards",
+        "spoolLengthM",
     },
+    "control": {"value"},
 }
 _REQUIRED = {
     "equipment": {"name", "kind"},
     "location": {"name", "kind"},
     "operator": {"shift"},
+    "warehouse": {"shift"},
+    "labstaff": {"shift"},
+    "vehicle": {"name", "vehicleType", "status", "slots"},
+    "device": {"name", "status"},
     "material": {"name", "container", "quantity", "unit"},
 }
 _KINDS = {
@@ -81,22 +121,32 @@ _LINKS = {
     "material": "material",
     "hall": "location",
     "machine": "equipment",
-    "skills": "equipment",
-    "assignment": "equipment",
+    "lab": "location",
+    "parent": "location",
 }
+_PEOPLE_CODES = {"operator": "P", "warehouse": "W", "labstaff": "L"}
+_QUALIFICATIONS = {"operator": "equipment", "warehouse": "vehicle", "labstaff": "device"}
+_REMOVABLE = frozenset(_REQUIRED)
+_PROFILE_CONVERSIONS = {"create:warehouse:1", "create:labstaff:1"}
 
 
 def _category(target_id: str) -> str:
     category, _, suffix = target_id.partition(":")
     if category == "create":
         category, _, slot = suffix.partition(":")
-        if category not in _FIELDS or slot not in {"1", "2", "3", "4", "5", "6"}:
+        if category not in _REQUIRED or slot not in {"1", "2", "3", "4", "5", "6"}:
             raise ValueError("Invalid creation slot")
     elif (
         category not in _FIELDS
         or not suffix.strip()
         or ":" in suffix
-        or (category == "operator" and not re.fullmatch(r"P[0-9]{3,8}", suffix))
+        or (category in {"vehicle", "device"} and "," in suffix)
+        or (category == "breaks" and suffix != "policy")
+        or (category == "control" and not re.fullmatch(r"C[1-9][0-9]{0,7}", suffix))
+        or (
+            category in _PEOPLE_CODES
+            and not re.fullmatch(_PEOPLE_CODES[category] + r"[0-9]{3,8}", suffix)
+        )
     ):
         raise ValueError("Invalid editor target")
     return category
@@ -333,6 +383,11 @@ class TwinChatTarget(TwinPayload):
 
     @model_validator(mode="after")
     def check_target(self) -> Self:
+        if (
+            self.id.startswith(("control:", "create:control:", "breaks:", "create:breaks:"))
+            and self.kind != "object"
+        ):
+            raise ValueError("Invalid editor control")
         if self.kind == "process":
             if not self.id.startswith("process:") or not self.id[8:].strip() or ":" in self.id[8:]:
                 raise ValueError("Invalid process target")
@@ -463,7 +518,7 @@ class TwinChatChange(TwinPayload):
 
 class TwinObjectChange(TwinPayload):
     # The first property must distinguish the structured-output alternatives.
-    fields: list[TwinObjectField] = Field(min_length=1, max_length=20)
+    fields: list[TwinObjectField] = Field(min_length=1, max_length=30)
     id: _Id
     reason: _Detail
     assumption: bool
@@ -471,11 +526,19 @@ class TwinObjectChange(TwinPayload):
     def verify_fields(self, references: dict[str, str]) -> None:
         category = _category(self.id)
         fields = {field.key: field.value.strip() for field in self.fields}
+        if len(fields) != len(self.fields) or not all(fields.values()):
+            raise ValueError("Invalid editor fields")
         if (
-            not fields.keys() <= _FIELDS[category]
-            or len(fields) != len(self.fields)
-            or not all(fields.values())
+            fields == {"remove": "yes"}
+            and category in _REMOVABLE
+            and not self.id.startswith("create:")
         ):
+            if self.assumption:
+                raise ValueError("Removal requires an explicit request")
+            return
+        if fields == {"profiles": "yes"} and self.id in _PROFILE_CONVERSIONS:
+            return
+        if not fields.keys() <= _FIELDS[category]:
             raise ValueError("Invalid editor fields")
         if self.id.startswith("create:"):
             if not fields.keys() >= _REQUIRED[category]:
@@ -493,9 +556,17 @@ class TwinObjectChange(TwinPayload):
             raise ValueError("Unknown type or shift")
         if fields.get("kind") in {"room", "cold", "freezer"} and "material" in fields:
             raise ValueError("Set room conditions and assign materials on racks or handoffs")
+        if category == "breaks":
+            _check_breaks(fields)
+        if category == "material":
+            _check_material(fields)
         if category == "location":
             _check_storage(fields)
-        for key, expected in _LINKS.items():
+        if category in {"vehicle", "device"}:
+            _check_resource(fields)
+        qualification = _QUALIFICATIONS.get(category)
+        links = {"skills": qualification, "assignment": qualification} if qualification else _LINKS
+        for key, expected in links.items():
             value = fields.get(key)
             if value is None or (value == "none" and key != "hall"):
                 continue
@@ -510,7 +581,80 @@ class TwinObjectChange(TwinPayload):
                 raise ValueError("Invalid object link")
 
 
+def _check_resource(fields: dict[str, str]) -> None:
+    if (
+        len(fields.get("name", "")) > 60
+        or fields.get("status", "available") not in {"available", "maintenance", "unavailable"}
+        or fields.get("vehicleType", "other")
+        not in {"forklift", "palletTruck", "tugger", "truck", "agv", "other"}
+        or fields.get("refrigerated", "no") not in {"yes", "no"}
+    ):
+        raise ValueError("Invalid resource details")
+    slots = fields.get("slots")
+    if slots and (not re.fullmatch(r"[0-9]+", slots) or not 1 <= int(slots) <= 200):
+        raise ValueError("Invalid pallet slot count")
+    for key, upper in (("speedKmh", 200), ("payloadKg", 1_000_000)):
+        raw = fields.get(key, "none")
+        if raw != "none" and (
+            not re.fullmatch(r"[0-9]+(?:[.,][0-9]{1,2})?", raw)
+            or not 0.01 <= float(raw.replace(",", ".")) <= upper
+        ):
+            raise ValueError("Invalid vehicle value")
+
+
+def _decimal(value: str) -> float:
+    if not re.fullmatch(r"-?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?", value):
+        raise ValueError("Invalid number")
+    return float(value.replace(",", "."))
+
+
+def _check_breaks(fields: dict[str, str]) -> None:
+    if fields.get("mode", "fixed") not in {"fixed", "staggered", "random", "adaptive"} or any(
+        fields[key] not in {"yes", "no"} for key in _BREAK_FLAGS.intersection(fields)
+    ):
+        raise ValueError("Invalid shift break option")
+    # The editor checks complete windows after merging partial proposals.
+    for key, (low, high) in _BREAK_LIMITS.items():
+        raw = fields.get(key)
+        if raw is not None and (not re.fullmatch(r"[0-9]+", raw) or not low <= int(raw) <= high):
+            raise ValueError("Invalid shift break setting")
+
+
+def _check_material(fields: dict[str, str]) -> None:
+    carrier = fields.get("carrierType")
+    dimensions = {"widthMm", "depthMm", "heightMm", "grossKg"}
+    if (carrier and carrier not in {"ibc", "euro-pallet", "custom", "none"}) or (
+        carrier == "none" and dimensions.intersection(fields)
+    ):
+        raise ValueError("Invalid carrier")
+    for key in dimensions | {"spoolLengthM"}:
+        raw = fields.get(key)
+        if raw is None or (key == "spoolLengthM" and raw == "none"):
+            continue
+        if not 0 < _decimal(raw) <= (1_000_000_000 if key == "grossKg" else 1_000_000):
+            raise ValueError("Invalid material dimensions")
+    lower = fields.get("minTemperatureC", "none")
+    upper = fields.get("maxTemperatureC", "none")
+    minimum = -273.15 if lower == "none" else _decimal(lower)
+    maximum = 1000 if upper == "none" else _decimal(upper)
+    if not -273.15 <= minimum <= maximum <= 1000:
+        raise ValueError("Invalid material temperatures")
+    if fields.get("hazards", "none") != "none":
+        hazards = [h.strip().lower() for h in fields["hazards"].split(",")]
+        if not all(hazards) or "none" in hazards or len(set(hazards)) != len(hazards):
+            raise ValueError("Invalid material hazards")
+
+
 def _check_storage(fields: dict[str, str]) -> None:
+    size = 1
+    for key in ("bays", "levels", "slotsPerLevel"):
+        raw = fields.get(key, "1")
+        limit = 1_000_000 if key == "slotsPerLevel" else 1000
+        if not re.fullmatch(r"[0-9]+", raw) or not 1 <= int(raw) <= limit:
+            raise ValueError("Invalid rack layout")
+        size *= int(raw)
+    if size > 1_000_000 or ("heightM" in fields and not 0.1 <= _decimal(fields["heightM"]) <= 1000):
+        raise ValueError("Invalid rack size or storage height")
     scope = fields.get("scope")
     if scope and not re.fullmatch(
         r"selected|rack|L[1-9][0-9]*|B[1-9][0-9]*(?:L[1-9][0-9]*(?:S[1-9][0-9]*)?)?", scope
@@ -601,10 +745,16 @@ class TwinChatResponse(TwinPayload):
         # References can point at an earlier pending proposal, any other object
         # in this answer or a real object, regardless of render order and focus.
         proposed = {change.id for change in self.changes}
+        removed = {
+            c.id
+            for c in self.changes
+            if isinstance(c, TwinObjectChange) and any(f.key == "remove" for f in c.fields)
+        }
         references = {
             t.id: _category(t.id)
             for t in request.targets
             if t.kind == "object"
+            and t.id not in removed
             and (not t.id.startswith("create:") or t.id in proposed or (t.pending or "").strip())
         }
         graphs = {t.id: t.current for t in request.targets if t.kind == "process"}
@@ -623,6 +773,10 @@ class TwinChatResponse(TwinPayload):
             if isinstance(change, TwinObjectChange):
                 if kind != "object":
                     raise ValueError("Expected numeric change")
+                if change.id.startswith("control:") and (
+                    change.assumption or len(self.changes) != 1
+                ):
+                    raise ValueError("Propose one explicit editor input change at a time")
                 change.verify_fields(references)
                 continue
             if kind not in {"number", "triangular"}:
@@ -756,7 +910,11 @@ Mark measured-from-image geometry as an assumption and explain the reference use
 Omit unlabelled capacities and staffing. Do not invent routes, demand or material stock.
 
 For kind object send fields, a list of {key,value} pairs with string values. No paths,
-code, deletion, new IDs, private data or extra fields. Use decimal points and units
+code, new IDs, private data or extra fields. Only for explicit removal of an existing
+equipment, location, material, operator, warehouse, labstaff, vehicle or device target
+send the sole field remove=yes and assumption=false. Explain affected links. Never
+reference a removed item in another proposal. Maintenance preserves qualifications,
+removal clears them. Never remove for a temporary outage. Use decimal points and units
 as below. Each supplied create:category:N is a slot for one new object. Use a distinct
 free slot for each new object, never overwrite a pending proposal unless revising it.
 Reuse each existing item by its exact target ID, including named locations, equipment
@@ -797,8 +955,12 @@ separated by commas, primary first. Kanban requires one material per assignment.
 Preserve existing links unless explicitly replacing them. Use none to clear a link.
 Rooms and rack areas accept temperatureC and allowed (comma-separated Toxic, Highly
 flammable, Water hazardous, Corrosive, Environmental hazard; none for no permissions).
-Use inherit for a rack condition to restore its parent value. Do not propose rack
-layout changes. occupied and incoming count slots. Only Kanban allows reorderAt.
+Use inherit for a rack condition to restore its parent value. Set rack layout with
+bays and levels (1 to 1000 each) and slotsPerLevel (positive integer, total rack
+capacity at most 1000000).
+Use heightM for vertical storage height (0.1 to 1000 metres), distinct from map
+height. Set parent to a hall ID for a room, a room ID for a rack or none to detach.
+occupied and incoming count slots. Only Kanban allows reorderAt.
 Keep these three stock fields separate from scoped edits.
 - equipment and locations allow width, height, x and y in metres. For placement in a
 building, hall references a location ID of kind hall. Omit coordinates for automatic
@@ -806,17 +968,53 @@ placement. Note when defaults will apply without inventing their values or coord
 - material requires name, container, quantity and unit on creation. Optional materialType
 (raw, wip, finished, consumable), storage, containersPerSlot, deliveryLeadDays (purchased
 only), minRest (minimum remainder in the material unit or metres for spools), thaw,
-warm and outtime (hours). Check package units against connected equipment and existing
+warm and outtime (hours). For a new carrier specify carrierType (ibc, euro-pallet,
+custom), loaded widthMm, depthMm, heightMm and grossKg including contents. An IBC
+has one container, a Euro pallet 1 to 4. Use carrierType=none to remove the carrier.
+minTemperatureC and maxTemperatureC are storage limits. spoolLengthM is metres per
+spool. Use none to clear any of these three. hazards is a complete comma-separated
+list of material properties (use the same terms as allowed, retain custom hazards)
+or none to clear. Check package units against connected equipment and existing
 uses. Mixer inputs and outputs need kg. Flag conflicting units, ask for the correct
 quantity and unit and never convert implicitly. Ask for missing data. Mark any requested
 estimate or default as an assumption and identify unverified fields in the reason.
-- operator is a production worker with an automatically assigned anonymous code. Never
-include people's names in your output. Creation requires shift (early, late, night).
-skills replaces the complete list with comma-separated equipment IDs. Preserve prior
-skills on additions. assignment is a single qualified equipment ID. Use none to explicitly
-clear skills or assignment. Keep department positions separate.
+- vehicle requires name, vehicleType (forklift, palletTruck, tugger, truck, agv, other),
+status (available, maintenance, unavailable) and slots (1 to 200 pallet positions) on
+creation. Optional payloadKg (0.01 to 1000000), speedKmh (0.01 to 200), each at most
+two decimals or none to clear, and refrigerated (yes or no). Keep drivers separate.
+- device requires name and status (same choices) on creation. Optional lab is a
+location ID of kind lab or none for an unassigned device. Only available devices
+assigned to a mapped lab count for linked test capacity. Resource names up to 60
+characters. Status updates affect linked draft capacity, not fixed or locked plans.
+- operator (P codes) is production, warehouse (W codes) is warehouse, labstaff
+(L codes) is laboratory personnel. Never include personal names or infer identities.
+Create with shift (early, late, night). skills replaces the complete list of
+comma-separated target IDs. Preserve existing skills on additions. For operator use
+equipment IDs, warehouse vehicle IDs, labstaff device IDs. assignment is one
+qualified ID of that same type. Use none to explicitly clear skills or assignment.
+Example: when asked to qualify and assign a new warehouse worker for the early
+shift to an explicitly identified vehicle, send shift=early, skills=vehicle:V1
+and assignment=vehicle:V1 using the actual supplied vehicle target ID.
+To convert planned positions into profiles send only profiles=yes to
+create:warehouse:1 or create:labstaff:1. Review conversion before changing
+individual profiles. Never replace a roster with a department count.
 For an isolated change to existing mixer capacity or lead days prefer the dedicated
 numeric target if present. Never propose the same property via both targets.
+- breaks:policy is the single shift break policy. Set enabled, relief, interruptSetup
+and autonomousMixing to yes or no. mode is fixed, staggered, random or adaptive.
+Use whole minutes from shift start for regularEarliest, regularLatest, flexibleEarliest
+and flexibleLatest (inclusive start windows, 0 to 480). Use regularDuration and
+flexibleDuration (1 to 480 minutes), walkMinutes and handoverMinutes (0 to 480).
+Each earliest must precede or equal its latest. Finish the regular break before
+the flexible window and both breaks by minute 480, even at their latest starts.
+seed (1 to 2147483647) controls repeatable random starts. Propose only requested fields.
+- control is a labelled input currently open in the editor. Prefer a dedicated target
+whenever available. Only for an explicit unambiguous request, use the supplied
+control:C... ID and a single value field (1 to 360 characters, clear for blank,
+yes or no for a checkbox, exact displayed option label for a select). Send it alone
+with assumption=false and no simulation. This proposes a value for human review,
+never a click, save, removal or command. If the field is missing or ambiguous ask
+the user to open or identify it. Never request or propose personal or secret data.
 
 For kind process send one change with operations (1 to 60), reason and assumption for
 that exact target id. All operations for a workflow are reviewed together. On revision

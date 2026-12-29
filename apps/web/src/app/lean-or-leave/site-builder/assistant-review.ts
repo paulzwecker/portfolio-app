@@ -1,3 +1,4 @@
+import { removalImpact } from "./assistant-removal";
 import { masterDataReview, objectLinks } from "./assistant-master-data";
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
 import {
@@ -20,7 +21,13 @@ import type {
   ChatTarget,
   ReviewChange,
 } from "./assistant-types";
-import type { Asset, Site, Person, Material } from "./model";
+import {
+  shiftName,
+  type Asset,
+  type Site,
+  type Person,
+  type Material,
+} from "./model";
 import { codedSite } from "./project-model";
 import type { InputPatch } from "./assistant-edit";
 
@@ -34,8 +41,12 @@ export type Proposal = {
   result: string;
   resultId: string;
   previewAsset?: Asset;
+  previewBreaks?: Site["shiftPolicy"];
   process?: ProcessDraft;
   previewPerson?: Person;
+  previewResource?:
+    | NonNullable<Site["vehicles"]>[number]
+    | NonNullable<Site["labDevices"]>[number];
   previewMaterial?: Material;
   draft?: { original: ChatChange; input: InputPatch; error?: string };
   references: ModelTarget[];
@@ -44,6 +55,42 @@ export type Proposal = {
 
 function withUnit(target: ChatTarget) {
   return [target.current, target.unit].filter(Boolean).join(" ");
+}
+
+// Keep exact IDs for validation and model revisions, but show the same resource
+// names and shift labels as the People matrix in the human-facing diff.
+function displayValue(site: Site, t: ModelTarget) {
+  if (t.create || !t.configured) return withUnit(t);
+  if (t.field === "device") {
+    const d = site.labDevices?.find((d) => d.id === t.resourceId);
+    if (d)
+      return (
+        t.current.split(" · Lab ")[0] +
+        " · " +
+        (site.assets.find((a) => a.id === d.labId)?.name ?? "No lab")
+      );
+  }
+  if (t.field === "warehouse" || t.field === "labstaff") {
+    const warehouse = t.field === "warehouse";
+    const person = codedSite(site).teams?.[
+      warehouse ? "Warehouse" : "Lab"
+    ]?.find((p) => p.id === t.personId);
+    if (person) {
+      const resource = (id: string) =>
+        (warehouse ? site.vehicles : site.labDevices)?.find((r) => r.id === id)
+          ?.name ?? "Missing";
+      return [
+        shiftName[person.shift],
+        person.assignment
+          ? "Assigned to " + resource(person.assignment)
+          : "Unassigned",
+        person.skills.length
+          ? "Qualified for " + person.skills.map(resource).join(", ")
+          : "No qualifications",
+      ].join(" · ");
+    }
+  }
+  return withUnit(t);
 }
 
 function linkedIds(change: ChatChange) {
@@ -81,10 +128,21 @@ export function previewChanges(
         : preview.find((t) => t.id === change.id);
     if (!source || !target) throw Error("The referenced field is unavailable.");
     const process = batch.processes.get(change.id);
+    const removing =
+      "fields" in change && change.fields.some((f) => f.key === "remove");
     if (
       !source.create &&
       source.current === target.current &&
-      ((!process && source.field !== "location") ||
+      ((!process &&
+        ![
+          "operator",
+          "warehouse",
+          "labstaff",
+          "location",
+          "material",
+          "vehicle",
+          "device",
+        ].includes(source.field)) ||
         source.fingerprint === target.fingerprint)
     )
       continue;
@@ -96,6 +154,12 @@ export function previewChanges(
         );
       return row;
     });
+    const replacesPositions =
+      source.create &&
+      (source.field === "warehouse" || source.field === "labstaff") &&
+      !site.teams?.[source.field === "warehouse" ? "Warehouse" : "Lab"] &&
+      "fields" in change &&
+      !change.fields.some((f) => f.key === "profiles");
     const asset =
       target.assetId && target.kind === "object"
         ? applied.assets.find((a) => a.id === target.assetId)
@@ -123,30 +187,62 @@ export function previewChanges(
       result: process ? target.fingerprint : target.current,
       resultId: target.id,
       previewAsset: asset,
+      previewBreaks:
+        target.field === "breaks" ? applied.shiftPolicy : undefined,
       previewMaterial: material,
+      previewResource:
+        target.field === "vehicle"
+          ? applied.vehicles?.find((v) => v.id === target.resourceId)
+          : target.field === "device"
+            ? applied.labDevices?.find((d) => d.id === target.resourceId)
+            : undefined,
       previewPerson:
-        target.field === "operator"
-          ? codedSite(applied).people.find(
-              (person) => person.id === target.personId,
-            )
-          : undefined,
+        target.field === "warehouse" || target.field === "labstaff"
+          ? codedSite(applied).teams?.[
+              target.field === "warehouse" ? "Warehouse" : "Lab"
+            ]?.find((person) => person.id === target.personId)
+          : target.field === "operator"
+            ? codedSite(applied).people.find(
+                (person) => person.id === target.personId,
+              )
+            : undefined,
       review: {
         id: change.id,
         label: source.create ? target.label : source.label,
-        before: process ? graphSize(process.model.graph) : withUnit(source),
+        before: process
+          ? graphSize(process.model.graph)
+          : displayValue(site, source),
         after: process
           ? graphSize(process.graph) +
             " · " +
             process.operations.length +
             (process.operations.length === 1 ? " edit" : " edits")
-          : withUnit(target),
+          : displayValue(applied, target),
         ...storageReview(site, applied, change, asset),
-        impact: source.create ? target.impact : source.impact,
+        ...(source.field === "breaks" && {
+          before: source.current
+            .split(" · ")
+            .filter((v, i) => target.current.split(" · ")[i] !== v)
+            .join(" · "),
+          after: target.current
+            .split(" · ")
+            .filter((v, i) => source.current.split(" · ")[i] !== v)
+            .join(" · "),
+        }),
+        impact: removing
+          ? removalImpact(site, source)
+          : source.create
+            ? target.impact
+            : source.impact,
         reason: change.reason,
         assumption: change.assumption,
         ...masterDataReview(site, applied, source, change, material, asset),
+        ...(replacesPositions && {
+          note: "Starting a new roster replaces the planned positions across all three shifts. Convert the positions to profiles first to keep their counts.",
+        }),
+        ...(removing && { note: removalImpact(site, source) }),
         kind:
-          "values" in change && change.values.length === 0
+          removing || ("values" in change && change.values.length === 0)
             ? "remove"
             : source.create || !source.configured
               ? "add"
@@ -200,6 +296,9 @@ export function reviewProposals(
         const current = live.get(t.id);
         return (
           !current ||
+          (base.kind === "remove" &&
+            t === source &&
+            t.removalRevision !== current.removalRevision) ||
           current.fingerprint !== t.fingerprint ||
           current.current !== t.current
         );
@@ -323,14 +422,35 @@ export function remainingProposals(
       // An accepted material correction can precede a location that uses
       // the same persisted ID. Refresh its fingerprint as well as new IDs.
       .filter(
-        (p) => p.source.create || (accepted && p.source.field === "material"),
+        (p) =>
+          p.source.create ||
+          (accepted &&
+            ["material", "device", "vehicle"].includes(p.source.field) &&
+            p.review.kind !== "remove"),
       )
       .map((p) => [p.change.id, p.resultId]),
   );
+  // Accepting a driver changes the vehicle's list of qualifications. A
+  // confirmed rename also changes the display names in the team matrix.
+  // Refresh only records that were still current before this decision.
+  const related = new Set<string>();
+  if (accepted && unchanged) {
+    for (const { source } of decided) {
+      if (["vehicle", "warehouse"].includes(source.field))
+        related.add("vehicle").add("warehouse");
+      if (["device", "labstaff"].includes(source.field))
+        related.add("device").add("labstaff");
+    }
+  }
+  const prior =
+    related.size && unchanged
+      ? reviewProposals(assistantTargets(unchanged, new Set()), rest)
+      : undefined;
   // Even declining an existing link can remove a unit constraint from
   // another proposal, without consuming a creation slot.
   if (
     !ids.size &&
+    !prior &&
     !decided.some(
       (p) => p.source.field === "location" || p.source.field === "material",
     )
@@ -368,7 +488,7 @@ export function remainingProposals(
           })),
         }
       : c;
-  const mapped = rest.map((p) => {
+  const mapped = rest.map((p, i) => {
     if (!("fields" in p.change)) return p;
     const linked = p.references.some((t) => ids.has(t.id));
     if (linked && (!accepted || !current || p.review.conflict))
@@ -398,10 +518,15 @@ export function remainingProposals(
         ]),
       ),
     };
-    const references = p.references.map(
-      (t) => current.find((candidate) => candidate.id === ids.get(t.id)) ?? t,
-    );
-    return { ...p, references, change: rebindChange(p.change), draft };
+    const refresh = !!prior && !prior[i].conflict && p.review.kind !== "remove";
+    function updated(t: ModelTarget) {
+      const id =
+        ids.get(t.id) ?? (refresh && related.has(t.field) ? t.id : undefined);
+      return current?.find((candidate) => candidate.id === id) ?? t;
+    }
+    const references = p.references.map(updated);
+    const source = refresh && !p.source.create ? updated(p.source) : p.source;
+    return { ...p, source, references, change: rebindChange(p.change), draft };
   });
   if (!current || !next) return mapped;
   const checks = reviewProposals(current, mapped);
@@ -452,6 +577,7 @@ export function sharedTargets(
   proposals: Proposal[],
   focusId?: string,
   focus?: ProcessFocus,
+  peoplePage?: string,
 ): ChatTarget[] {
   const reviews = reviewProposals(catalogue, proposals);
   // Only these display fields are shared. Technical IDs refer to editable
@@ -462,14 +588,26 @@ export function sharedTargets(
   const activeProcess = focus
     ? processId(focus.modelId)
     : catalogue.find((t) => t.kind === "process")?.id;
+  const teamFields = peoplePage?.startsWith("Shift settings")
+    ? ["breaks", "department"]
+    : peoplePage?.startsWith("Lab")
+      ? ["device", "labstaff"]
+      : peoplePage?.startsWith("Warehouse") ||
+          peoplePage?.startsWith("Transport")
+        ? ["vehicle", "warehouse"]
+        : ["operator", "equipment"];
   const rank = (t: ModelTarget) =>
-    priority.has(t.id)
+    t.field === "control" || priority.has(t.id)
       ? 0
-      : t.id === activeProcess || (focusId && t.assetId === focusId)
+      : peoplePage &&
+          (teamFields.includes(t.field) ||
+            (t.field === "location" && t.current.includes(" · Lab · ")))
         ? 1
-        : t.create
-          ? 2
-          : 3;
+        : t.id === activeProcess || (focusId && t.assetId === focusId)
+          ? 1
+          : t.create
+            ? 2
+            : 3;
   const subset = catalogue
     .filter(
       (t) =>

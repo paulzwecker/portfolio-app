@@ -5,7 +5,10 @@ import { departmentStaff, departments } from "./department-staff";
 import { shiftName, type Site, type Shift } from "./model";
 import type { TeamKind } from "./resources";
 import { StorageHelp } from "./storage-help";
-import { ShiftSettings } from "./shift-settings";
+import { BreakEditor, ShiftSettings } from "./shift-settings";
+import { useState } from "react";
+import { useProposalEditor } from "./assistant-edit";
+import { policyValues } from "./assistant-breaks";
 import { staffKey } from "./distribution-keys";
 import { SourceDistribution } from "./source-distribution";
 import type { BreakMode } from "./shift-policy";
@@ -115,6 +118,58 @@ function DepartmentSettings({
   );
 }
 
+function ProposedBreaks({ shift }: { shift: Shift }) {
+  const form = useProposalEditor("breaks:policy");
+  const [editing, setEditing] = useState(false);
+  if (!form?.breaks) return null;
+  const { review } = form;
+  return (
+    <section
+      className="twin-form"
+      data-mark={
+        review.conflict ? "remove" : review.assumption ? "assumption" : "edit"
+      }
+      aria-label="Proposed breaks and relief"
+    >
+      <div className="twin-form-head">
+        <button type="button" onClick={form.reveal}>
+          Proposal · Breaks and relief
+        </button>
+        {form.changed && (
+          <button type="button" onClick={form.reset} disabled={form.disabled}>
+            Reset
+          </button>
+        )}
+      </div>
+      <p>
+        {review.before} → <strong>{review.after}</strong>
+      </p>
+      {(review.conflict || review.inputError) && (
+        <p role="alert">{review.conflict ?? review.inputError}</p>
+      )}
+      <button
+        type="button"
+        disabled={form.disabled}
+        onClick={() => setEditing(true)}
+      >
+        Edit proposed rules
+      </button>
+      {editing && !form.disabled && (
+        <BreakEditor
+          proposal
+          initial={form.breaks}
+          shift={shift}
+          close={() => setEditing(false)}
+          save={(policy) => {
+            form.edit(policyValues(policy));
+            setEditing(false);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
 export function TeamSettings({
   site,
   onChange,
@@ -133,6 +188,7 @@ export function TeamSettings({
   return (
     <>
       <h2>Shift settings</h2>
+      <ProposedBreaks shift={shift} />
       <div className="sbt-settings">
         <DepartmentSettings {...{ site, onChange, open }} />
         <section>

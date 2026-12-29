@@ -39,7 +39,18 @@ const layout = [
   "hall",
   "capacity",
 ];
+const breakFlags = ["enabled", "relief", "interruptSetup", "autonomousMixing"];
+const breakMinutes = [
+  "regularEarliest",
+  "regularLatest",
+  "flexibleEarliest",
+  "flexibleLatest",
+  "walkMinutes",
+  "handoverMinutes",
+];
+const breakDurations = ["regularDuration", "flexibleDuration"];
 const fieldsByEditor = {
+  breaks: [...breakFlags, ...breakMinutes, ...breakDurations, "seed", "mode"],
   equipment: [...layout, "crew"],
   location: [
     ...layout,
@@ -58,8 +69,25 @@ const fieldsByEditor = {
     "gatePositionM",
     "gateWidthM",
     "gateRemove",
+    "bays",
+    "levels",
+    "slotsPerLevel",
+    "heightM",
+    "parent",
   ],
   operator: ["shift", "skills", "assignment"],
+  warehouse: ["shift", "skills", "assignment"],
+  labstaff: ["shift", "skills", "assignment"],
+  vehicle: [
+    "name",
+    "vehicleType",
+    "status",
+    "slots",
+    "payloadKg",
+    "speedKmh",
+    "refrigerated",
+  ],
+  device: ["name", "status", "lab"],
   material: [
     "name",
     "materialType",
@@ -73,22 +101,58 @@ const fieldsByEditor = {
     "thaw",
     "warm",
     "outtime",
+    "carrierType",
+    "widthMm",
+    "depthMm",
+    "heightMm",
+    "grossKg",
+    "minTemperatureC",
+    "maxTemperatureC",
+    "hazards",
+    "spoolLengthM",
   ],
+  control: ["value"],
 };
 export type Editor = keyof typeof fieldsByEditor;
 const required: Record<Editor, string[]> = {
   equipment: ["name", "kind"],
   location: ["name", "kind"],
   operator: ["shift"],
+  warehouse: ["shift"],
+  labstaff: ["shift"],
+  vehicle: ["name", "vehicleType", "status", "slots"],
+  device: ["name", "status"],
   material: ["name", "container", "quantity", "unit"],
+  control: [],
+  breaks: [],
 };
 const links = {
   material: "material",
   hall: "location",
   machine: "equipment",
-  skills: "equipment",
-  assignment: "equipment",
+  lab: "location",
+  parent: "location",
 };
+const peopleCodes = {
+  operator: /^P[0-9]{3,8}$/,
+  warehouse: /^W[0-9]{3,8}$/,
+  labstaff: /^L[0-9]{3,8}$/,
+};
+const qualifications = {
+  operator: "equipment",
+  warehouse: "vehicle",
+  labstaff: "device",
+};
+const removable = new Set([
+  "operator",
+  "warehouse",
+  "labstaff",
+  "vehicle",
+  "device",
+  "location",
+  "equipment",
+  "material",
+]);
 
 function objectEditor(id: string): Editor | undefined {
   const create = id.startsWith("create:");
@@ -100,13 +164,115 @@ function objectEditor(id: string): Editor | undefined {
     !key.trim()
   )
     return;
+  if ((editor === "vehicle" || editor === "device") && key.includes(","))
+    return;
+  if (editor === "breaks") return id === "breaks:policy" ? editor : undefined;
+  if (editor === "control")
+    return !create && /^C[1-9][0-9]{0,7}$/.test(key) ? editor : undefined;
   if (
     create
       ? !/^[1-6]$/.test(key)
-      : editor === "operator" && !/^P[0-9]{3,8}$/.test(key)
+      : Object.hasOwn(peopleCodes, editor) &&
+        !peopleCodes[editor as keyof typeof peopleCodes].test(key)
   )
     return;
   return editor as Editor;
+}
+
+function checkResource(values: Map<string, string>) {
+  const name = values.get("name"),
+    status = values.get("status"),
+    type = values.get("vehicleType"),
+    refrigerated = values.get("refrigerated"),
+    slots = values.get("slots");
+  if (
+    (name && name.length > 60) ||
+    (status && !["available", "maintenance", "unavailable"].includes(status)) ||
+    (type &&
+      !["forklift", "palletTruck", "tugger", "truck", "agv", "other"].includes(
+        type,
+      )) ||
+    (refrigerated && !["yes", "no"].includes(refrigerated)) ||
+    (slots &&
+      (!/^\d+$/.test(slots) || Number(slots) < 1 || Number(slots) > 200))
+  )
+    throw Error();
+  for (const [field, upper] of [
+    ["speedKmh", 200],
+    ["payloadKg", 1_000_000],
+  ] as const) {
+    const raw = values.get(field);
+    if (!raw || raw === "none") continue;
+    const value = Number(raw.replace(",", "."));
+    if (!/^\d+(?:[.,]\d{1,2})?$/.test(raw) || value < 0.01 || value > upper)
+      throw Error();
+  }
+}
+
+function decimal(raw: string) {
+  if (!/^-?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?$/.test(raw))
+    throw Error();
+  return Number(raw.replace(",", "."));
+}
+
+function checkBreaks(values: Map<string, string>) {
+  for (const [key, raw] of values) {
+    if (key === "mode") {
+      if (!["fixed", "staggered", "random", "adaptive"].includes(raw))
+        throw Error();
+    } else if (breakFlags.includes(key)) {
+      if (raw !== "yes" && raw !== "no") throw Error();
+    } else {
+      const min = breakMinutes.includes(key) ? 0 : 1;
+      const max = key === "seed" ? 2_147_483_647 : 480;
+      if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max)
+        throw Error();
+    }
+  }
+}
+
+function checkMaterial(values: Map<string, string>) {
+  const carrier = values.get("carrierType");
+  const dimensions = ["widthMm", "depthMm", "heightMm", "grossKg"];
+  if (
+    (carrier && !["ibc", "euro-pallet", "custom", "none"].includes(carrier)) ||
+    (carrier === "none" && dimensions.some((key) => values.has(key)))
+  )
+    throw Error();
+  for (const key of [...dimensions, "spoolLengthM"]) {
+    const raw = values.get(key);
+    if (!raw || (key === "spoolLengthM" && raw === "none")) continue;
+    const value = decimal(raw);
+    if (value <= 0 || value > (key === "grossKg" ? 1_000_000_000 : 1_000_000))
+      throw Error();
+  }
+  const lower = values.get("minTemperatureC");
+  const upper = values.get("maxTemperatureC");
+  const min = !lower || lower === "none" ? -273.15 : decimal(lower);
+  const max = !upper || upper === "none" ? 1000 : decimal(upper);
+  if (min < -273.15 || max > 1000 || min > max) throw Error();
+  const hazards = values.get("hazards");
+  if (hazards && hazards !== "none") {
+    const entries = hazards.split(",").map((h) => h.trim().toLowerCase());
+    if (
+      entries.some((h) => !h || h === "none") ||
+      new Set(entries).size !== entries.length
+    )
+      throw Error();
+  }
+}
+
+function checkRackSize(values: Map<string, string>) {
+  let size = 1;
+  for (const key of ["bays", "levels", "slotsPerLevel"]) {
+    const raw = values.get(key) ?? "1";
+    const limit = key === "slotsPerLevel" ? 1_000_000 : 1000;
+    if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > limit)
+      throw Error();
+    size *= Number(raw);
+  }
+  const height = decimal(values.get("heightM") ?? "1");
+  if (size > 1_000_000 || height < 0.1 || height > 1000) throw Error();
 }
 
 export function checkObjectChange(
@@ -115,7 +281,7 @@ export function checkObjectChange(
   references: ReadonlyMap<string, Editor>,
 ) {
   const editor = references.get(id);
-  if (!editor || !Array.isArray(fields) || !fields.length || fields.length > 20)
+  if (!editor || !Array.isArray(fields) || !fields.length || fields.length > 30)
     throw Error();
   const keys = new Map<string, string>();
   for (const f of fields) {
@@ -123,12 +289,26 @@ export function checkObjectChange(
       !only(f, "key", "value") ||
       !text(f.key, 40) ||
       !text(f.value, 360) ||
-      !fieldsByEditor[editor].includes(f.key) ||
       keys.has(f.key)
     )
       throw Error();
     keys.set(f.key, f.value.trim());
   }
+  if (
+    keys.size === 1 &&
+    keys.get("remove") === "yes" &&
+    removable.has(editor) &&
+    !id.startsWith("create:")
+  )
+    return;
+  if (
+    keys.size === 1 &&
+    keys.get("profiles") === "yes" &&
+    (id === "create:warehouse:1" || id === "create:labstaff:1")
+  )
+    return;
+  if ([...keys.keys()].some((k) => !fieldsByEditor[editor].includes(k)))
+    throw Error();
   if (
     id.startsWith("create:")
       ? required[editor].some((k) => !keys.has(k))
@@ -161,7 +341,13 @@ export function checkObjectChange(
   if (type && !["raw", "wip", "finished", "consumable"].includes(type))
     throw Error();
   if (shift && !["early", "late", "night"].includes(shift)) throw Error();
+  if (editor === "breaks") {
+    if (id !== "breaks:policy") throw Error();
+    checkBreaks(keys);
+  }
+  if (editor === "material") checkMaterial(keys);
   if (editor === "location") {
+    checkRackSize(keys);
     const scope = keys.get("scope");
     const usage = keys.get("usage");
     const gate = keys.get("gate");
@@ -193,7 +379,14 @@ export function checkObjectChange(
     )
       throw Error();
   }
-  for (const [key, expected] of Object.entries(links)) {
+  if (editor === "device" || editor === "vehicle") checkResource(keys);
+  const qualification = Object.hasOwn(qualifications, editor)
+    ? qualifications[editor as keyof typeof qualifications]
+    : undefined;
+  const referencesByField = qualification
+    ? { skills: qualification, assignment: qualification }
+    : links;
+  for (const [key, expected] of Object.entries(referencesByField)) {
     const value = keys.get(key);
     if (value === undefined || (value === "none" && key !== "hall")) continue;
     const ids =
@@ -508,6 +701,11 @@ function target(item: unknown): item is Target {
     !text(item.impact, 600, true)
   )
     return false;
+  if (
+    /^(?:create:)?(?:control|breaks):/.test(item.id) &&
+    item.kind !== "object"
+  )
+    return false;
   if (item.kind === "process") {
     const id = item.id.slice(8);
     if (
@@ -783,10 +981,22 @@ export function assistantReply(
       .map((t) => [t.id, t.kind]),
   );
   const proposed = new Set(changes.map((item) => item?.id));
+  const removed = new Set(
+    changes
+      .filter(
+        (item) =>
+          Array.isArray(item?.fields) &&
+          item.fields.some(
+            (f: unknown) => only(f, "key", "value") && f.key === "remove",
+          ),
+      )
+      .map((item) => item.id),
+  );
   const references = new Map<string, Editor>();
   for (const t of targets) {
     if (
       t.kind === "object" &&
+      !removed.has(t.id) &&
       (!t.id.startsWith("create:") || proposed.has(t.id) || t.pending?.trim())
     ) {
       const editor = objectEditor(t.id);
@@ -825,7 +1035,16 @@ export function assistantReply(
     if ("operations" in item) throw Error();
     if (kind === "object") {
       if ("values" in item) throw Error();
-      checkObjectChange(item.id, item.fields, references);
+      if (
+        item.id.startsWith("control:") &&
+        (changes.length !== 1 || item.assumption)
+      )
+        throw Error();
+      if (removed.has(item.id)) {
+        const editor = objectEditor(item.id);
+        if (!editor || item.assumption) throw Error();
+        checkObjectChange(item.id, item.fields, new Map([[item.id, editor]]));
+      } else checkObjectChange(item.id, item.fields, references);
       continue;
     }
     if (

@@ -49,6 +49,20 @@ test("Comet reserves one confirmed delivery, then traces it to the mixer", async
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  // This trace requires a released receipt. A generated block ID affects the
+  // seeded inspection result, so the default probabilities may quarantine it.
+  await click("Close selection");
+  await click("Open group · Receiving");
+  await click("Laboratory test");
+  for (const [i, chance] of ["100", "0", "0"].entries()) {
+    const field = page.getByLabel("Chance " + (i + 1) + " (%)", {
+      exact: true,
+    });
+    await field.fill(chance);
+    await field.press("Tab");
+  }
+  await expect(page.getByText("100% of 100%")).toBeVisible();
+  await click("Close selection");
   await click("Plan");
   await click("Orders");
   await page.locator("summary").filter({ hasText: "Delivery plan" }).click();

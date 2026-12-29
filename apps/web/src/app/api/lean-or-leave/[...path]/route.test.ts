@@ -750,6 +750,13 @@ describe("Factory Twin assistant", () => {
     ).toBe(200);
   });
 
+  const action = (id: string, fields: Record<string, string>) => ({
+    id,
+    fields: Object.entries(fields).map(([key, value]) => ({ key, value })),
+    reason: "Map detail",
+    assumption: false,
+  });
+
   it("reviews linked equipment, operator, supply and map suggestions as one bounded batch", async () => {
     const machine = "create:equipment:1",
       operator = "create:operator:1",
@@ -769,12 +776,6 @@ describe("Factory Twin assistant", () => {
       focus: undefined,
       targets: [mixer, cycle, ...objects],
     };
-    const action = (id: string, fields: Record<string, string>) => ({
-      id,
-      fields: Object.entries(fields).map(([key, value]) => ({ key, value })),
-      reason: "Map detail",
-      assumption: false,
-    });
     const asset = action(machine, {
       name: "M4",
       kind: "mixer",
@@ -852,9 +853,245 @@ describe("Factory Twin assistant", () => {
     }
   });
 
+  async function reviewObjects(ids: string[], changes: unknown[]) {
+    const turn = {
+      ...data,
+      focus: undefined,
+      targets: [
+        cycle,
+        ...ids.map((id) => ({ ...mixer, id, kind: "object", label: id })),
+      ],
+    };
+    upstream.mockResolvedValueOnce(Response.json({ ...response, changes }));
+    return (await call(endpoint, "POST", turn)).status;
+  }
+
+  it("authorizes typed cross-links for warehouse and lab employees without names", async () => {
+    const truck = "create:vehicle:6",
+      device = "create:device:1",
+      lab = "create:location:1";
+    const edits = [
+      action("create:warehouse:2", {
+        shift: "early",
+        skills: truck,
+        assignment: truck,
+      }),
+      action("create:labstaff:2", {
+        shift: "late",
+        skills: device,
+        assignment: device,
+      }),
+      action(truck, {
+        name: "Lift",
+        vehicleType: "palletTruck",
+        status: "available",
+        slots: "1",
+        payloadKg: "750",
+        speedKmh: "3.5",
+        refrigerated: "no",
+      }),
+      action(device, { name: "Test rig", status: "maintenance", lab }),
+      action(lab, { name: "Quality", kind: "lab" }),
+      action("vehicle:V%3A1", { speedKmh: "none", payloadKg: "none" }),
+      action("device:D", { lab: "none" }),
+      action("warehouse:W001", { skills: "none", assignment: "none" }),
+      action("labstaff:L001", { shift: "night" }),
+    ];
+    expect(
+      await reviewObjects(
+        edits.map((e) => e.id),
+        edits,
+      ),
+    ).toBe(200);
+    const profiles = ["create:warehouse:1", "create:labstaff:1"];
+    expect(
+      await reviewObjects(
+        profiles,
+        profiles.map((id) => action(id, { profiles: "yes" })),
+      ),
+    ).toBe(200);
+    const ids = [...edits.map((e) => e.id), ...profiles];
+    for (const bad of [
+      action("labstaff:L001", { name: "personal" }),
+      action("warehouse:W001", { assignment: "device:D" }),
+      action("labstaff:L001", { skills: "vehicle:V%3A1" }),
+      action("warehouse:W001", { skills: truck }),
+      action("create:warehouse:1", { profiles: "yes", shift: "early" }),
+      action("create:labstaff:2", { profiles: "yes" }),
+      action("labstaff:L001", { profiles: "yes" }),
+      action("device:D", { lab: "location:unknown" }),
+      action("device:D", { lab: "vehicle:V%3A1" }),
+      action("device:D", { status: "broken" }),
+      action(device, { name: "Missing status" }),
+      action(truck, { name: "Missing type", status: "available", slots: "2" }),
+      action("vehicle:V%3A1", { slots: "1.5" }),
+      action("vehicle:V%3A1", { speedKmh: "201" }),
+      action("vehicle:V%3A1", { refrigerated: "true" }),
+    ])
+      expect(await reviewObjects(ids, [bad])).toBe(502);
+  });
+
+  it("validates carrier, temperature, hazard and rack layout fields", async () => {
+    const ids = ["material:base", "location:room", "location:rack"];
+    const material = action(ids[0], {
+      name: "Base",
+      materialType: "raw",
+      container: "Drum",
+      quantity: "80",
+      unit: "kg",
+      storage: "Cold",
+      containersPerSlot: "3",
+      deliveryLeadDays: "2",
+      minRest: "0",
+      thaw: "1",
+      warm: "2",
+      outtime: "4",
+      carrierType: "euro-pallet",
+      widthMm: "1200",
+      depthMm: "800",
+      heightMm: "900",
+      grossKg: "260",
+      minTemperatureC: "-5.2",
+      maxTemperatureC: "5",
+      hazards: "Toxic,Custom property",
+      spoolLengthM: "none",
+    });
+    const rack = action(ids[2], {
+      parent: ids[1],
+      bays: "2",
+      levels: "4",
+      slotsPerLevel: "3",
+      heightM: "3.5",
+    });
+    expect(await reviewObjects(ids, [material, rack])).toBe(200);
+    expect(
+      await reviewObjects(ids, [
+        action(ids[0], {
+          carrierType: "none",
+          minTemperatureC: "none",
+          maxTemperatureC: "none",
+          hazards: "none",
+          spoolLengthM: "120",
+        }),
+        action(ids[2], { parent: "none" }),
+      ]),
+    ).toBe(200);
+    for (const bad of [
+      action(ids[0], { carrierType: "none", widthMm: "1200" }),
+      action(ids[0], { carrierType: "unknown" }),
+      action(ids[0], { grossKg: "0" }),
+      action(ids[0], { minTemperatureC: "10", maxTemperatureC: "8" }),
+      action(ids[0], { hazards: "Toxic,toxic" }),
+      action(ids[2], { parent: ids[0] }),
+      action(ids[2], { parent: ids[2] }),
+      action(ids[2], { heightM: "0.01" }),
+      action(ids[2], { levels: "1001" }),
+      action(ids[2], { bays: "1000", slotsPerLevel: "1001" }),
+    ])
+      expect(await reviewObjects(ids, [bad])).toBe(502);
+  });
+
+  it("only accepts typed settings for the shared shift break policy", async () => {
+    const id = "breaks:policy";
+    const review = (fields: Record<string, string>) =>
+      reviewObjects([id], [action(id, fields)]);
+    expect(
+      await review({
+        enabled: "yes",
+        relief: "no",
+        interruptSetup: "yes",
+        autonomousMixing: "no",
+        mode: "random",
+        regularEarliest: "0",
+        regularLatest: "200",
+        regularDuration: "30",
+        flexibleEarliest: "300",
+        flexibleLatest: "479",
+        flexibleDuration: "1",
+        walkMinutes: "0",
+        handoverMinutes: "480",
+        seed: "2147483647",
+      }),
+    ).toBe(200);
+    for (const mode of ["fixed", "staggered", "adaptive"])
+      expect(await review({ mode })).toBe(200);
+    for (const [key, value] of [
+      ["enabled", "true"],
+      ["mode", "other"],
+      ["regularLatest", "481"],
+      ["flexibleEarliest", "-1"],
+      ["regularDuration", "0"],
+      ["flexibleDuration", "1.5"],
+      ["walkMinutes", "none"],
+      ["seed", "0"],
+      ["seed", "2147483648"],
+      ["remove", "yes"],
+      ["private", "data"],
+    ])
+      expect(await review({ [key]: value })).toBe(502);
+  });
+
+  it("isolates explicit open-input proposals and rejects unsafe deletions", async () => {
+    const ids = [
+      "equipment:M",
+      "material:A",
+      "location:R",
+      "vehicle:V",
+      "device:D",
+      "warehouse:W001",
+      "labstaff:L001",
+      "operator:P001",
+    ];
+    expect(
+      await reviewObjects(
+        ids,
+        ids.map((id) => action(id, { remove: "yes" })),
+      ),
+    ).toBe(200);
+    const targets = [
+      ...ids,
+      "control:C1",
+      "control:C99999999",
+      "create:device:1",
+    ];
+    const remove = action("vehicle:V", { remove: "yes" });
+    const control = action("control:C1", { value: "clear" });
+    const second = action("control:C99999999", { value: "yes" });
+    for (const input of [control, second])
+      expect(await reviewObjects(targets, [input])).toBe(200);
+    for (const bad of [
+      [remove, action("warehouse:W001", { skills: "vehicle:V" })],
+      [{ ...remove, assumption: true }],
+      [action("create:device:1", { remove: "yes" })],
+      [action("vehicle:V", { remove: "yes", status: "maintenance" })],
+      [action(control.id, { remove: "yes" })],
+      [action(control.id, { value: "x".repeat(361) })],
+      [action(control.id, { value: "yes", name: "other" })],
+      [{ ...control, assumption: true }],
+      [control, second],
+      [control, change],
+      [control, remove],
+    ])
+      expect(await reviewObjects(targets, bad)).toBe(502);
+  });
+
   it("requires anonymous operator ids, legitimate categories and bounded creation slots", async () => {
     for (const id of [
       "operator:Name",
+      "warehouse:Name",
+      "warehouse:L001",
+      "labstaff:W003",
+      "labstaff:L1",
+      "device:",
+      "vehicle:a,b",
+      "create:vehicle:7",
+      "create:control:1",
+      "create:breaks:1",
+      "breaks:other",
+      "control:C0",
+      "control:C01",
+      "control:C100000000",
+      "control:form.input",
       "equipment:",
       "create:location:7",
       "create:equipment:0",
@@ -1069,6 +1306,25 @@ describe("Factory Twin assistant", () => {
   });
 
   it("keeps simulations separate from model changes and focused discussions", async () => {
+    const control = action("control:C1", { value: "clear" });
+    const withControl = {
+      ...trialTurn,
+      targets: [
+        ...trialTurn.targets,
+        { ...mixer, id: control.id, kind: "object" },
+      ],
+    };
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...suggestion, changes: [control] }),
+    );
+    expect((await call(endpoint, "POST", withControl)).status).toBe(502);
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...response, changes: [control] }),
+    );
+    expect(
+      (await call(endpoint, "POST", { ...withControl, simulation: proposal }))
+        .status,
+    ).toBe(502);
     const edits = {
       ...response,
       changes: [{ ...change, id: mixer.id, values: [300] }],

@@ -1,3 +1,4 @@
+import { previewResources } from "./assistant-resource-examples";
 import { previewGuide } from "./assistant-guides";
 import { sampleAnchors, sampleMaterialsRequest } from "./assistant-starters";
 import { sketchExample } from "./assistant-sketch-example";
@@ -102,6 +103,59 @@ function previewAvailability(message: string, context: string) {
   );
 }
 
+// The local preview may edit one explicitly selected on-screen field.
+// A matching label alone never grants access to other controls.
+function previewControl(
+  message: string,
+  targets: ChatTarget[],
+  focus?: string | null,
+) {
+  const request = message
+    .trim()
+    .replace(/[.!]$/, "")
+    .match(
+      /^(?:please |bitte )?(?:set|setze) (?:the |das )?(.+?) (?:to|auf) (.+)$/i,
+    );
+  if (!request || request[2].endsWith("?")) return;
+  const generic = /^(?:field|feld)$/i.test(request[1]);
+  const controls = targets.filter(
+    (t) =>
+      t.id.startsWith("control:") &&
+      (!focus || t.id === focus) &&
+      (generic || t.label.toLowerCase() === request[1].toLowerCase()),
+  );
+  if (!generic && !controls.length) return;
+  const ask = (question: string) => ({
+    reply: "Select one editable field and use “Set field to …” with one value.",
+    questions: [question],
+    changes: [],
+  });
+  if (controls.length !== 1) return ask("Which field should change?");
+  const target = controls[0];
+  let value = request[2].trim();
+  if (!value || value.length > 360)
+    return ask("What value should I use? Enter up to 360 characters.");
+  if (target.impact.includes("Checkbox")) {
+    if (!/^(yes|no|ja|nein)$/i.test(value))
+      return ask(
+        "Should this checkbox be checked? Try “Set field to yes” or “Set field to no”.",
+      );
+    value = /^(yes|ja)$/i.test(value) ? "yes" : "no";
+  } else if (/^(clear|leeren)$/i.test(value)) value = "clear";
+  return {
+    reply: "Review the proposed value for the selected field.",
+    questions: [],
+    changes: [
+      {
+        id: target.id,
+        fields: [{ key: "value", value }],
+        reason: "Update only the selected field.",
+        assumption: false,
+      },
+    ],
+  };
+}
+
 export function previewReply(input: unknown) {
   const {
     message,
@@ -113,6 +167,12 @@ export function previewReply(input: unknown) {
     simulation: previous,
   } = assistantRequest(input);
   if (image) throw Error("Image analysis requires the connected assistant.");
+  if (!previous) {
+    const result =
+      previewControl(message, targets, focus) ??
+      previewResources(message, targets, focus);
+    if (result) return assistantReply(result, targets, focus);
+  }
   const instruction =
     !focus &&
     !previous &&
@@ -236,9 +296,6 @@ export function previewReply(input: unknown) {
     const value = text.match(
       /^(?:(?:use|instead|make it|change to|bitte|lieber|stattdessen|nimm|ändere auf)\s+)*(\d+(?:[.,]\d+)?)\s*(kg|min|minutes|slots?|plätze|stellplätze|tage|days|stunden|h|hours)?(?:\s+(?:instead|bitte))?$/i,
     );
-    const shift = text.match(
-      /^(early|late|night|früh|spät|nacht)(?:\s*shift|schicht)?$/i,
-    );
     const amount = value?.[1].replace(",", ".");
     const unit = value?.[2]?.toLowerCase() ?? "";
     if (target.kind === "process") {
@@ -285,9 +342,11 @@ export function previewReply(input: unknown) {
           return done(
             "Try “Delivery”, “Pickup” or “Shared” to adjust this proposal.",
           );
-      } else if (shift && fields.shift)
-        fields.shift = shifts[shift[1].toLowerCase()];
-      else if (amount && fields.deliveryLeadDays && /^(tage|days)$/.test(unit))
+      } else if (
+        amount &&
+        fields.deliveryLeadDays &&
+        /^(tage|days)$/.test(unit)
+      )
         fields.deliveryLeadDays = amount;
       else if (amount && fields.quantity && (!unit || unit === "kg"))
         fields.quantity = amount;
@@ -302,13 +361,11 @@ export function previewReply(input: unknown) {
         fields.capacity = amount;
       else
         return done("Use a single replacement value in this local preview.", [
-          fields.shift
-            ? "Early, late or night?"
-            : fields.quantity
-              ? "How many kg per drum, or how many days of lead time?"
-              : fields.kind === "mixer"
-                ? "What capacity in kg?"
-                : "How many slots?",
+          fields.quantity
+            ? "How many kg per drum, or how many days of lead time?"
+            : fields.kind === "mixer"
+              ? "What capacity in kg?"
+              : "How many slots?",
         ]);
       add(focus, fields, "Corrected in the review discussion.");
     } else if (

@@ -37,6 +37,36 @@ const create = (id: string, data: Record<string, string>): ObjectChange => ({
   assumption: false,
 });
 describe("Isolated interactive preview", () => {
+  it("requires one selected field and an explicit value to edit a screen control", () => {
+    const field = {
+      id: "control:C1",
+      kind: "object",
+      label: "Delivery mode",
+      unit: "",
+      current: "Pickup",
+      impact: "Select",
+    };
+    const ask = (message: string, targets = [field]) =>
+      previewReply({ history: [], context: "Plant map", message, targets });
+    const proposed = (value: string) => [
+      { id: field.id, fields: [{ key: "value", value }], assumption: false },
+    ];
+    expect(ask("Set Delivery mode to Kanban.").changes).toMatchObject(
+      proposed("Kanban"),
+    );
+    expect(ask("Set field to clear.").changes).toMatchObject(proposed("clear"));
+    expect(
+      ask("Setze Feld auf ja.", [
+        { ...field, current: "no", impact: "Checkbox" },
+      ]).changes,
+    ).toMatchObject(proposed("yes"));
+    expect(ask("Set field to yes.", []).changes).toEqual([]);
+    expect(
+      ask("Set field to yes.", [field, { ...field, id: "control:C2" }]).changes,
+    ).toEqual([]);
+    expect(ask("Set speed to 5.").changes).toEqual([]);
+    expect(ask("Set field to yes?").changes).toEqual([]);
+  });
   it("explains automatic stopping and keeps fixed counts explicitly optional", () => {
     const turn = { history: [], targets: [], context: "Simulate" };
     const initial = previewReply({

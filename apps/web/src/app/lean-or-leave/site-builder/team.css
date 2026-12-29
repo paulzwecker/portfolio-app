@@ -759,3 +759,51 @@
     padding-inline: 7px;
   }
 }
+
+/* Let the navigation scroll with the proposal on short screens. Otherwise
+   the two fixed rows can leave space for only a single editable control. */
+@media (max-width: 860px) {
+  .sbt-workspace:has(.twin-form) {
+    grid-template-rows: auto auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+  }
+  .sbt-workspace:has(.twin-form) .sbt-team {
+    overflow: visible;
+    min-height: max-content;
+    padding: 8px 12px;
+  }
+  .sb .sbt-team .twin-form {
+    padding: 4px 10px 10px;
+    gap: 6px;
+  }
+  .sb .sbt-team .twin-form-head button {
+    min-height: 27px;
+  }
+  .sb .sbt-team .twin-form .twin-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 860px) and (max-height: 800px) {
+  .sb .sbt-team .twin-current-value {
+    display: none;
+  }
+  .sb .sbt-team .twin-controls {
+    gap: 5px;
+  }
+  .sb .sbt-team .twin-form .twin-skills > span {
+    display: none;
+  }
+  .sb .sbt-team .twin-form .twin-skills {
+    gap: 4px;
+  }
+  .sb .sbt-team .twin-form .twin-skills label {
+    padding: 5px 6px;
+  }
+  .sb:has(.sbt-team .twin-form)
+    .fta[data-view="Conversation"]:has(.fta-bar)
+    .fta-scroll {
+    min-height: 50px;
+  }
+}

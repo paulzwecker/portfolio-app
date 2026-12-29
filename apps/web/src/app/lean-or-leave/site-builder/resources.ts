@@ -35,6 +35,20 @@ export function codeFor(team: TeamKind | "Production", index: number) {
   return team[0] + String(index).padStart(3, "0");
 }
 
+export function profilesFromPositions(
+  team: TeamKind | "Production",
+  counts: Record<Shift, number>,
+): Person[] {
+  let n = 1;
+  const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
+  return shifts.flatMap((shift) =>
+    Array.from({ length: counts[shift] }, () => {
+      const id = codeFor(team, n++);
+      return { id, name: id, shift, skills: [] };
+    }),
+  );
+}
+
 export function removeResource(site: Site, kind: TeamKind, id: string): Site {
   const team = site.teams?.[kind];
   const next =

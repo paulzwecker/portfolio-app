@@ -1,3 +1,6 @@
+import { codedRoster, rosterRevision } from "./coded-roster";
+import { breaksTarget } from "./assistant-breaks";
+import { resourceTargets } from "./assistant-resources";
 import type { ModelTarget } from "./assistant-model";
 import { targetId, type ObjectChange } from "./assistant-types";
 import { applyObjectEdits } from "./assistant-object-edits";
@@ -12,8 +15,14 @@ import {
 import { isMachine, names, shiftName, units, type Site } from "./model";
 import { codedSite } from "./project-model";
 import { usageAt } from "./storage-uses";
+import { removalRevision } from "./assistant-removal";
 import { storageDetails } from "./assistant-storage";
-import { storageConditions } from "./storage-layout";
+import {
+  heightOf,
+  isRoom,
+  layoutFor,
+  storageConditions,
+} from "./storage-layout";
 
 const editors = {
   equipment: "Equipment",
@@ -50,16 +59,6 @@ function reference(editor: Editor, id: string) {
   if (editor === "material") return { materialId: id };
   if (editor === "operator") return { personId: id };
   return { assetId: id };
-}
-
-// An imported local team may still have non-code IDs. Detect a P code
-// being reassigned after a reorder without exposing that ID, even in a
-// serialized catalogue. This is a local change detector only.
-function rosterRevision(id: string) {
-  let n = 2166136261;
-  for (let i = 0; i < id.length; i++)
-    n = Math.imul(n ^ id.charCodeAt(i), 16777619);
-  return n;
 }
 
 export function objectTargets(site: Site): ModelTarget[] {
@@ -143,6 +142,9 @@ export function objectTargets(site: Site): ModelTarget[] {
     targets.push({
       id: key,
       ...reference(field, id),
+      ...((field === "equipment" || field === "location") && {
+        removalRevision: removalRevision(site),
+      }),
       ...(shift && { shift }),
       field,
       kind: "object",
@@ -165,6 +167,7 @@ export function objectTargets(site: Site): ModelTarget[] {
       ? assets.get(a.storage.parentId)
       : undefined;
     const machine = isMachine(a);
+    const layout = a.kind === "rack" ? layoutFor(a) : undefined;
     const products = machine
       ? site.products.filter((product) =>
           product.steps.some((step) => step.machines.includes(a.id)),
@@ -183,16 +186,19 @@ export function objectTargets(site: Site): ModelTarget[] {
         machine && a.crew + (a.crew === 1 ? " person" : " people"),
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
+        (isRoom(a) || a.kind === "rack") &&
+          "Height " + heightOf(site, a) + " m",
+        (isRoom(a) || a.kind === "rack") &&
+          (parent
+            ? "Parent " + targetId("location", parent.id)
+            : "Parent none"),
         a.kind === "rack" && parent && "Room " + parent.name,
         (a.storage || a.kind === "rack") &&
           a.kind !== "buffer" &&
           storageConditions(site, a).temperatureC + " °C",
-        a.storage?.layout &&
-          [
-            a.storage.layout.bays,
-            a.storage.layout.levels,
-            a.storage.layout.slots,
-          ].join(" × ") + " bays/levels/slots",
+        layout &&
+          [layout.bays, layout.levels, layout.slots].join(" × ") +
+            " bays/levels/slots",
         a.storage?.floorSlots !== undefined && "Capacity from racks",
         a.storage?.mode && (role === "random" ? "Storage" : names[role]),
         storageDetails(site, a),
@@ -225,10 +231,24 @@ export function objectTargets(site: Site): ModelTarget[] {
           : "Plant map · " + site.width + " × " + site.height + " m.",
       [
         a.kind,
+        a.ports,
+        a.parts,
         hall && hall.id,
         a.storage,
         a.gates,
         parent?.storage,
+        parent && [parent.id, parent.x, parent.y, parent.width, parent.height],
+        isRoom(a) &&
+          site.assets
+            .filter((child) => child.storage?.parentId === a.id)
+            .map((child) => [
+              child.id,
+              child.x,
+              child.y,
+              child.width,
+              child.height,
+              child.storage?.heightM,
+            ]),
         p?.machineId,
         p?.materialId,
         p?.materialIds,
@@ -269,6 +289,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         "Thaw " + m.thaw + " h",
         "Preheat " + m.warm + " h",
         m.outtime !== undefined && "Outtime " + m.outtime + " h",
+        m.spoolLengthM !== undefined && "Spool " + m.spoolLengthM + " m",
         m.minRest !== undefined &&
           "Minimum remainder " +
             m.minRest +
@@ -279,9 +300,20 @@ export function objectTargets(site: Site): ModelTarget[] {
         ? uses.length +
             " linked uses. Renaming updates references. Packaging does not rescale recipes."
         : "No linked uses.",
-      [m.materialType, uses.length],
+      [
+        m.materialType,
+        uses.length,
+        m.inspection,
+        m.resinSystem,
+        m.carrier,
+        m.hazards,
+        m.minTemperatureC,
+        m.maxTemperatureC,
+        m.spoolLengthM,
+      ],
     );
   }
+  targets.push(breaksTarget(site), ...resourceTargets(site));
   for (const [i, p] of people.entries()) {
     add(
       "operator",
@@ -306,6 +338,30 @@ export function applyObjects(site: Site, changes: ObjectChange[]): Site {
   return applyObjectEdits(site, changes, objectTargets(site));
 }
 
+// A legacy local roster can be coded by position. If the same batch
+// removes someone earlier in the list, follow the original person into
+// the preview without exposing their local ID or name.
+function previewCode(source: ModelTarget, site: Site, applied: Site) {
+  if (!source.personId || source.create) return source.personId;
+  const team =
+    source.field === "warehouse"
+      ? "Warehouse"
+      : source.field === "labstaff"
+        ? "Lab"
+        : undefined;
+  const rows = (state: Site) =>
+    team ? (state.teams?.[team] ?? []) : state.people;
+  const prefix = team === "Warehouse" ? "W" : team === "Lab" ? "L" : "P";
+  const before = rows(site);
+  const old = codedRoster(before, prefix).findIndex(
+    (p) => p.id === source.personId,
+  );
+  if (old < 0) throw Error("Check the original profile.");
+  const after = rows(applied);
+  const current = after.findIndex((p) => p.id === before[old].id);
+  return codedRoster(after, prefix)[current]?.id;
+}
+
 // A create slot remains available for a later conversation turn. Review the
 // actual new entity rather than comparing that slot with another blank one.
 export function objectResult(
@@ -317,10 +373,47 @@ export function objectResult(
 ): ModelTarget {
   const source = catalogue.find((t) => t.id === change.id);
   if (!source) throw Error("The selected object is no longer available.");
-  const key = targetId(
-    source.field,
-    (source.assetId ?? source.materialId ?? source.personId)!,
-  );
+  if (source.field === "breaks") return breaksTarget(applied);
+  const personId = previewCode(source, site, applied);
+  if (
+    change.fields.some((f) => f.key === "remove" && f.value.trim() === "yes")
+  ) {
+    if (source.personId ? personId : preview.some((t) => t.id === source.id))
+      throw Error(
+        "Removal would affect another record. Check the original entry.",
+      );
+    return {
+      ...source,
+      personId: undefined,
+      current: "Removed",
+      configured: false,
+    };
+  }
+  if (change.fields.some((f) => f.key === "profiles")) {
+    const team = source.field === "warehouse" ? "Warehouse" : "Lab";
+    const people = applied.teams?.[team] ?? [];
+    return {
+      ...source,
+      personId: undefined,
+      label: team + " · Create profiles",
+      current:
+        people.length +
+        " profiles · " +
+        (Object.keys(shiftName) as Array<keyof typeof shiftName>)
+          .map(
+            (s) =>
+              shiftName[s] + " " + people.filter((p) => p.shift === s).length,
+          )
+          .join(" · "),
+      impact:
+        "Replaces planned positions with individual profiles. Review qualifications in People.",
+      configured: true,
+    };
+  }
+  const id =
+    source.assetId ?? source.materialId ?? personId ?? source.resourceId;
+  if (!id) throw Error("The referenced object is no longer available.");
+  const key = targetId(source.field, id);
   const result = preview.find((t) => t.id === key);
   if (!result)
     throw Error(

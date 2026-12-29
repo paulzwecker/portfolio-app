@@ -52027,7 +52027,7 @@
             "items": {
               "$ref": "#/components/schemas/TwinObjectField"
             },
-            "maxItems": 20,
+            "maxItems": 30,
             "minItems": 1,
             "title": "Fields",
             "type": "array"

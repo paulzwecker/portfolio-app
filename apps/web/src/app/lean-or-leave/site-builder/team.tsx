@@ -40,7 +40,7 @@ import { TeamSettings } from "./team-settings";
 import { teamPages, TeamNavigation, type TeamPage } from "./team-navigation";
 import { ResourceInventory } from "./resource-inventory";
 import { StorageHelp } from "./storage-help";
-import { codeFor, resourceStatuses } from "./resources";
+import { profilesFromPositions, codeFor, resourceStatuses } from "./resources";
 import type { BreakMode } from "./shift-policy";
 import "./team.css";
 
@@ -335,14 +335,23 @@ export function Team({
   const { active, marks } = useContext(PreviewContext);
   const [lastFocus, rememberFocus] = useState<typeof active>();
 
+  const pages: Partial<
+    Record<(typeof marks)[number]["target"]["field"], TeamPage>
+  > = {
+    vehicle: "vehicles",
+    device: "devices",
+    warehouse: "Warehouse",
+    labstaff: "Lab",
+    operator: "Production",
+    department: "settings",
+    breaks: "settings",
+  };
   const focus = marks.find(
-    (m) =>
-      m.review.id === active?.id &&
-      (m.target.field === "operator" || m.target.field === "department"),
+    (m) => m.review.id === active?.id && pages[m.target.field],
   );
   if (active && focus && active !== lastFocus) {
     rememberFocus(active);
-    select(focus.target.field === "department" ? "settings" : "Production");
+    select(pages[focus.target.field]!);
     if (focus.target.shift) setShift(focus.target.shift);
   }
   const [lastTarget, rememberTarget] = useState<typeof target>();
@@ -435,10 +444,17 @@ function Roster({
   const { role, roster, assumed, machines, coverage } = model;
   const production = role === "Production";
   const starting = !!assumed;
-  const operatorMarks = useRowMarks("operator");
+  const field = production
+    ? "operator"
+    : role === "Lab"
+      ? "labstaff"
+      : "warehouse";
+  const operatorMarks = useRowMarks(field);
   const operatorCodes =
-    production && operatorMarks.size && !coded
-      ? codedSite(site).people
+    operatorMarks.size && !coded
+      ? production
+        ? codedSite(site).people
+        : codedSite(site).teams?.[role]
       : undefined;
   const [profile, setProfile] = useState<Person | null>(null);
   const [first, prioritize] = useState(
@@ -537,15 +553,7 @@ function Roster({
   const total = assumed ? Object.values(assumed).reduce((a, b) => a + b, 0) : 0;
   function convert() {
     if (!assumed) return;
-    let n = 1;
-    saveRoster(
-      shifts.flatMap((s) =>
-        Array.from({ length: assumed[s] }, () => {
-          const key = codeFor(role, n++);
-          return { id: key, name: key, shift: s, skills: [] };
-        }),
-      ),
-    );
+    saveRoster(profilesFromPositions(role, assumed));
   }
   return (
     <>
@@ -566,7 +574,7 @@ function Roster({
           <UserPlus size={17} /> <span>Add person</span>
         </button>
       </div>
-      {production && <ObjectPreviews field="operator" />}
+      <ObjectPreviews field={field} />
       <div className="sbt-shifts" role="group" aria-label="Select shift">
         {coverage.map(({ shift: label, required, filled, people }) => {
           const Icon = shiftIcons[label];
@@ -760,11 +768,9 @@ function Roster({
                   {displayed.map(({ id }) => {
                     if (id === "person") {
                       const code =
-                        operatorCodes?.[site.people.indexOf(person)]?.id ??
+                        operatorCodes?.[roster.indexOf(person)]?.id ??
                         person.id;
-                      const mark = production
-                        ? operatorMarks.get(code)
-                        : undefined;
+                      const mark = operatorMarks.get(code);
                       return (
                         <th scope="row" key={id}>
                           <button

@@ -23,3 +23,12 @@ export function codedRoster(rows: Person[], prefix: "P" | "W" | "L"): Person[] {
     };
   });
 }
+
+// Keep local identities out of assistant catalogues, including their revision
+// keys. Imported non-code IDs can map to a different code after reordering.
+export function rosterRevision(id: string) {
+  let n = 2166136261;
+  for (let i = 0; i < id.length; i++)
+    n = Math.imul(n ^ id.charCodeAt(i), 16777619);
+  return n;
+}

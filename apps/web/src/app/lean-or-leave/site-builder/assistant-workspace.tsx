@@ -33,6 +33,11 @@ import {
   type InputPatch,
 } from "./assistant-edit";
 import { editProposal } from "./assistant-input";
+import {
+  applyControl,
+  previewControl,
+  useEditorControl,
+} from "./assistant-control";
 import { AssistantDrawer } from "./assistant-drawer";
 import { assistantTargets, type ModelTarget } from "./assistant-model";
 import { processId, type ProcessFocus } from "./assistant-process";
@@ -150,6 +155,8 @@ export function AssistantWorkspace({
         .filter(Boolean)
         .join(" / ")
         .slice(0, 240);
+  const control = useEditorControl(enabled, site, plan, context);
+  const fieldTarget = control.active?.target;
   const view = useRef({ site, context, follow });
   useLayoutEffect(() => {
     view.current = { site, context, follow };
@@ -173,7 +180,7 @@ export function AssistantWorkspace({
         : undefined,
     [review, site],
   );
-  const catalogue = useMemo(
+  const plantTargets = useMemo(
     () =>
       enabled
         ? assistantTargets(
@@ -185,6 +192,10 @@ export function AssistantWorkspace({
           )
         : [],
     [enabled, site, processKeys, review],
+  );
+  const catalogue = useMemo(
+    () => (fieldTarget ? [fieldTarget, ...plantTargets] : plantTargets),
+    [fieldTarget, plantTargets],
   );
   const reviewBoard = useBacklog({
     enabled,
@@ -214,7 +225,9 @@ export function AssistantWorkspace({
       pending,
       activeId,
       focused ? { modelId: focused.id } : processFocus,
+      section === "People" ? location : undefined,
     );
+    if (fieldTarget) return shared.filter((t) => t.id === fieldTarget.id);
     if (section === "Materials") return shareMaterialFit(site, shared);
     return shareStorageFocus(
       site,
@@ -224,10 +237,12 @@ export function AssistantWorkspace({
     );
   }, [
     catalogue,
+    fieldTarget,
     pending,
     activeId,
     processFocus,
     focused,
+    location,
     site,
     section,
     rackSelection,
@@ -292,6 +307,13 @@ export function AssistantWorkspace({
     const target = catalogue.find((t) => t.id === id);
     if (target) {
       locate({ id });
+      if (target.field === "control") {
+        control.active?.node.scrollIntoView({
+          block: "center",
+          inline: "nearest",
+        });
+        return;
+      }
       onNavigate(
         target,
         proposals.find((p) => p.source.id === id)?.previewAsset,
@@ -336,6 +358,12 @@ export function AssistantWorkspace({
       diagnosticQuestion(text)
     )
       return explain(text);
+    if (fieldTarget && (!include || image || review)) {
+      warn(
+        "Include plant context and send a separate text request for the selected field, or detach it.",
+      );
+      return false;
+    }
     if (floorPlan && (!image || !include || discussing || review)) {
       warn(
         "Include plant context and finish any discussion before mapping the sketch.",
@@ -401,7 +429,21 @@ export function AssistantWorkspace({
         rackSelection,
         pending.find((p) => p.source.id === discussing)?.change,
       );
-      const next = reviseProposals(site, catalogue, pending, requested);
+      const isolated =
+        !!fieldTarget || pending.some((p) => p.source.field === "control");
+      if (
+        isolated &&
+        (answer.simulation ||
+          answer.backlog?.length ||
+          requested.some((c) => c.id !== fieldTarget?.id))
+      )
+        throw Error(
+          "Finish the selected field separately or detach it to edit the rest of the plant.",
+        );
+      const next =
+        isolated && requested.length
+          ? previewControl(control.active, requested)
+          : reviseProposals(site, catalogue, pending, requested);
       const incoming = next.filter((p) =>
         requested.some((c) => c.id === p.change.id),
       );
@@ -492,11 +534,27 @@ export function AssistantWorkspace({
     const batch = pending.filter((p) => !id || p.change.id === id);
     if (!batch.length) return;
     warn(undefined);
+    if (batch.some((p) => p.source.field === "control")) {
+      try {
+        if (accept) applyControl(control.active, batch[0]);
+        control.clear();
+        stage([]);
+        select(undefined);
+        locate(undefined);
+        discuss(undefined);
+      } catch (e) {
+        warn(e instanceof Error ? e.message : "Check the selected field.");
+      }
+      return;
+    }
     let accepted: Site | undefined;
     if (accept) {
       try {
         accepted = acceptChanges(site, batch);
-        if (plan && batch.some((p) => p.process)) {
+        if (
+          plan &&
+          batch.some((p) => p.process || p.review.kind === "remove")
+        ) {
           const existing = new Set(processIssues(site, plan));
           const issue = processIssues(accepted, plan).find(
             (i) => !existing.has(i),
@@ -542,8 +600,23 @@ export function AssistantWorkspace({
           const review = changes[index];
           return {
             target: p.source,
+            physicalEdit:
+              "fields" in p.change &&
+              p.change.fields.some((f) =>
+                [
+                  "parent",
+                  "heightM",
+                  "bays",
+                  "levels",
+                  "slotsPerLevel",
+                  "width",
+                  "height",
+                  "name",
+                ].includes(f.key),
+              ),
             review,
             asset: p.previewAsset,
+            breaks: p.previewBreaks,
             // Isolate the graph comparison from other pending or declined suggestions.
             process: p.process && { ...p.process, site },
             material: p.previewMaterial,
@@ -611,6 +684,16 @@ export function AssistantWorkspace({
         </PreviewContext.Provider>
       </ProposalEditorContext.Provider>
       <AssistantDrawer
+        field={
+          control.label && !pending.length && !review
+            ? {
+                label: control.label,
+                attached: !!fieldTarget,
+                attach: control.attach,
+                clear: control.clear,
+              }
+            : undefined
+        }
         board={reviewBoard.board}
         emptyMap={!site.assets.length}
         starters={starters}
@@ -655,6 +738,7 @@ export function AssistantWorkspace({
         onCancel={cancel}
         onClear={() => {
           if (!pending.length && !request.current) {
+            control.clear();
             record([]);
             amend(undefined);
             ask([]);

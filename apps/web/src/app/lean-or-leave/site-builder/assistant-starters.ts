@@ -1,6 +1,8 @@
 import { guide } from "./assistant-guides";
 import { machinesWithBaseRecipes } from "./assistant-gaps";
-import { isMachine, type Site } from "./model";
+import { codedRoster } from "./coded-roster";
+import { rosterCoverage, type Role } from "./team-coverage";
+import { isMachine, shiftName, type Site } from "./model";
 import { selectionLabel, type RackSelection } from "./rack-selection";
 import { isRoom } from "./storage-layout";
 import { sketchPrompt } from "./assistant-sketch-example";
@@ -38,6 +40,157 @@ export function sampleAnchors(targets: ChatTarget[]) {
     return { mixer, store, delivery, pickup };
 }
 
+function resourceStarters(
+  site: Site,
+  targets: ChatTarget[],
+  preview: boolean,
+  vehicle: boolean,
+) {
+  const list = (vehicle ? site.vehicles : site.labDevices) ?? [];
+  const field = vehicle ? "vehicle" : "device";
+  const result: Starter[] = [guide(vehicle ? "fleet" : "devices")];
+  const off = list.find(
+    (r) =>
+      r.status === "maintenance" &&
+      targets.some((t) => t.id === targetId(field, r.id)),
+  );
+  if (off)
+    result.push({
+      kind: "details",
+      title: "Return to service",
+      detail: off.name,
+      message: preview
+        ? "Return “" + off.name + "” to service."
+        : "Help me return a " +
+          field +
+          " from maintenance to service. Confirm which one and check its shift coverage.",
+    });
+  if (targets.some((t) => t.id.startsWith("create:" + field + ":"))) {
+    const names = new Set(list.map((r) => r.name.toLowerCase()));
+    const prefix = vehicle ? "Forklift " : "Bench ";
+    let n = 1;
+    while (names.has(prefix.toLowerCase() + String(n).padStart(2, "0"))) n++;
+    const name = prefix + String(n).padStart(2, "0");
+    result.push({
+      kind: "add",
+      title: vehicle ? "Add a vehicle" : "Add a lab device",
+      detail: preview
+        ? name
+        : vehicle
+          ? "Type, status and slots"
+          : "Status and lab",
+      message: preview
+        ? vehicle
+          ? "Add forklift " + name + " with 1 slot."
+          : "Add lab device " + name + "."
+        : vehicle
+          ? "Help me add a vehicle. Ask for its name, type, status, pallet slots and transport limits."
+          : "Help me add lab equipment. Ask for the device name, status and lab on the map.",
+    });
+  }
+  return result;
+}
+
+function teamStarters(
+  site: Site,
+  targets: ChatTarget[],
+  preview: boolean,
+  team: Role,
+  shift?: string,
+) {
+  const label =
+    team === "Warehouse"
+      ? "a warehouse worker"
+      : team === "Lab"
+        ? "a lab technician"
+        : "an operator";
+  const kind =
+    team === "Warehouse"
+      ? "warehouse"
+      : team === "Lab"
+        ? "labstaff"
+        : "operator";
+  const station =
+    team === "Warehouse" ? "vehicle" : team === "Lab" ? "device" : "equipment";
+  const result: Starter[] = [
+    guide(
+      team === "Warehouse"
+        ? "warehouseTeam"
+        : team === "Lab"
+          ? "labTeam"
+          : "crew",
+    ),
+  ];
+  const first = targets.find((t) => t.id === "create:" + kind + ":1");
+  if (first?.current.startsWith("Planned positions")) {
+    result.push({
+      kind: "add",
+      title: "Create profiles",
+      detail: "Keep planned shift totals",
+      message:
+        "Create " + team.toLowerCase() + " profiles from planned positions.",
+    });
+  } else if (first && shift) {
+    const model = rosterCoverage(site, team);
+    const row = model.coverage.find(
+      (r) => shiftName[r.shift] + " shift" === shift,
+    );
+    if (!row) return result;
+    const vacancy = row.gaps.find(({ station: r }) =>
+      targets.some((t) => t.id === targetId(station, r.id)),
+    )?.station;
+    // Coverage can already use a qualified person without a fixed assignment.
+    // Pinning such a match is useful, but must not be presented as filling a gap.
+    const match =
+      !vacancy &&
+      model.machines.find(
+        (m) =>
+          row.assigned.get(m.id)?.some((p) => !p.assignment) &&
+          targets.some((t) => t.id === targetId(station, m.id)),
+      );
+    const member =
+      match && row.assigned.get(match.id)?.find((p) => !p.assignment);
+    const candidate =
+      member &&
+      codedRoster(
+        model.roster,
+        team === "Warehouse" ? "W" : team === "Lab" ? "L" : "P",
+      )[model.roster.indexOf(member)];
+    if (
+      candidate &&
+      match &&
+      targets.some((t) => t.id === targetId(kind, candidate.id))
+    )
+      result.push({
+        kind: "details",
+        title: "Confirm assignment",
+        detail: candidate.id + " · " + match.name,
+        message: preview
+          ? "Assign " + candidate.id + " to “" + match.name + "”."
+          : "Check the selected shift. Suggest a fixed assignment for a qualified person currently covering a station without an assignment.",
+      });
+    else
+      result.push({
+        kind: "add",
+        title: vacancy ? "Add shift cover" : "Add a person",
+        detail: shift + (vacancy ? " · " + vacancy.name : ""),
+        message: preview
+          ? "Add " +
+            label +
+            " on " +
+            shift.toLowerCase() +
+            (vacancy ? " for “" + vacancy.name + "”" : "") +
+            "."
+          : "Help me add " +
+            label +
+            " to the selected shift. Check for coverage gaps and confirm qualifications before suggesting an assignment.",
+      });
+  }
+  if (team !== "Production")
+    result.push(guide(team === "Warehouse" ? "fleet" : "devices"));
+  return result;
+}
+
 export function conversationStarters(
   site: Site,
   targets: ChatTarget[],
@@ -62,17 +215,36 @@ export function conversationStarters(
   if (section === "Processes")
     return [guide(site.products.length ? "process" : "operations")];
   if (section === "People") {
-    switch (location.split(" · ")[0]) {
+    const [page, shift] = location.split(" · ");
+    switch (page) {
+      case "Production":
       case "Warehouse":
-        return [guide("warehouseTeam"), guide("fleet")];
       case "Lab":
-        return [guide("labTeam"), guide("devices")];
+        return teamStarters(site, targets, preview, page, shift);
       case "Transport vehicles":
-        return [guide("fleet"), guide("warehouseTeam")];
       case "Lab equipment":
-        return [guide("devices"), guide("labTeam")];
+        return resourceStarters(
+          site,
+          targets,
+          preview,
+          page === "Transport vehicles",
+        );
       case "Shift settings":
-        return [guide("shifts")];
+        return [
+          guide("shifts"),
+          ...(targets.some((t) => t.id === "breaks:policy")
+            ? [
+                {
+                  kind: "details" as const,
+                  title: "Edit break rules",
+                  detail: "Production shifts",
+                  message: site.shiftPolicy?.enabled
+                    ? "Disable breaks"
+                    : "Enable staggered breaks",
+                },
+              ]
+            : []),
+        ];
       default:
         return [guide("crew")];
     }

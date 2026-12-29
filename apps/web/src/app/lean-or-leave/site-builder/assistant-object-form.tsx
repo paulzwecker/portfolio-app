@@ -3,6 +3,7 @@ import { RotateCcw, Sparkles } from "lucide-react";
 import { useProposalEditor } from "./assistant-edit";
 import { materialTypes, purchased, type MaterialType } from "./material-policy";
 import { machineKinds, names, shiftName, units } from "./model";
+import { vehicleTypes, resourceStatuses } from "./resources";
 import "./assistant-object-form.css";
 
 type Editor = NonNullable<ReturnType<typeof useProposalEditor>>;
@@ -16,6 +17,14 @@ function entry(
   mode: "decimal" | "numeric" | "text" = "decimal",
   unit?: string,
 ) {
+  const nullable = [
+    "speedKmh",
+    "payloadKg",
+    "hazards",
+    "minTemperatureC",
+    "maxTemperatureC",
+    "spoolLengthM",
+  ].includes(key);
   return (
     <label>
       {label}
@@ -25,14 +34,25 @@ function entry(
           inputMode={mode}
           autoComplete="off"
           maxLength={160}
-          value={form.values[key] ?? ""}
+          value={
+            form.values[key] === "none" && nullable
+              ? ""
+              : (form.values[key] ?? "")
+          }
           onChange={(e) => {
             const value = e.currentTarget.value;
             if (key === "x" || key === "y") {
               form.edit({ x: form.values.x, y: form.values.y, [key]: value });
             } else {
               const optional = ["minRest", "storage", "outtime"].includes(key);
-              form.edit({ [key]: optional && !value ? undefined : value });
+              form.edit({
+                [key]:
+                  optional && !value
+                    ? undefined
+                    : nullable && !value
+                      ? "none"
+                      : value,
+              });
             }
           }}
         />
@@ -152,9 +172,64 @@ function Material({ form }: { form: Editor }) {
         {entry(form, "containersPerSlot", "Containers per slot", "numeric")}
       </div>
       <details>
+        <summary>Load carrier</summary>
+        <div className="twin-controls">
+          <label>
+            Carrier
+            <select
+              aria-label="Proposed carrier"
+              value={values.carrierType}
+              onChange={(e) => {
+                const carrierType = e.currentTarget.value;
+                edit(
+                  carrierType === "none"
+                    ? {
+                        carrierType,
+                        widthMm: undefined,
+                        depthMm: undefined,
+                        heightMm: undefined,
+                        grossKg: undefined,
+                      }
+                    : { carrierType },
+                );
+              }}
+            >
+              <option value="none">No carrier</option>
+              <option value="ibc">IBC</option>
+              <option value="euro-pallet">Euro pallet</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          {values.carrierType !== "none" && (
+            <>
+              {entry(form, "widthMm", "Width", "decimal", "mm")}
+              {entry(form, "depthMm", "Depth", "decimal", "mm")}
+              {entry(form, "heightMm", "Height", "decimal", "mm")}
+              {entry(form, "grossKg", "Gross weight", "decimal", "kg")}
+            </>
+          )}
+          {entry(form, "spoolLengthM", "Spool length", "decimal", "m")}
+        </div>
+      </details>
+      <details>
         <summary>Storage and preparation</summary>
         <div className="twin-controls">
           {entry(form, "storage", "Storage", "text")}
+          {entry(
+            form,
+            "minTemperatureC",
+            "Minimum temperature",
+            "decimal",
+            "°C",
+          )}
+          {entry(
+            form,
+            "maxTemperatureC",
+            "Maximum temperature",
+            "decimal",
+            "°C",
+          )}
+          {entry(form, "hazards", "Hazards (comma separated)", "text")}
           {entry(
             form,
             "minRest",
@@ -171,9 +246,89 @@ function Material({ form }: { form: Editor }) {
   );
 }
 
+function Resource({ form }: { form: Editor }) {
+  const { values, edit, options } = form;
+  const fleet = form.target.field === "vehicle";
+  return (
+    <div className="twin-controls">
+      {entry(form, "name", fleet ? "Vehicle name" : "Device name", "text")}
+      <label>
+        Status
+        <select
+          aria-label="Proposed status"
+          value={values.status}
+          onChange={(e) => edit({ status: e.currentTarget.value })}
+        >
+          {Object.entries(resourceStatuses).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {fleet ? (
+        <>
+          <label>
+            Vehicle type
+            <select
+              aria-label="Proposed vehicle type"
+              value={values.vehicleType}
+              onChange={(e) => edit({ vehicleType: e.currentTarget.value })}
+            >
+              {Object.entries(vehicleTypes).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {entry(form, "slots", "Slots", "numeric")}
+          {entry(form, "payloadKg", "Payload", "decimal", "kg")}
+          {entry(form, "speedKmh", "Speed", "decimal", "km/h")}
+          <label>
+            Refrigerated
+            <select
+              aria-label="Proposed refrigerated"
+              value={values.refrigerated}
+              onChange={(e) => edit({ refrigerated: e.currentTarget.value })}
+            >
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+            </select>
+          </label>
+        </>
+      ) : (
+        <label>
+          Lab
+          <select
+            aria-label="Proposed lab"
+            value={values.lab}
+            onChange={(e) => edit({ lab: e.currentTarget.value })}
+          >
+            <option value="none">No lab</option>
+            {options
+              .filter((o) => o.field === "location" && o.asset?.kind === "lab")
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
 function Operator({ form }: { form: Editor }) {
   const { values, edit, options } = form;
-  const machines = options.filter(({ field }) => field === "equipment");
+  const kind =
+    form.target.field === "warehouse"
+      ? "vehicle"
+      : form.target.field === "labstaff"
+        ? "device"
+        : "equipment";
+  const machines = options.filter(({ field }) => field === kind);
   const skills = new Set(
     (values.skills || "none").split(",").map((id) => id.trim()),
   );
@@ -247,7 +402,11 @@ function Operator({ form }: { form: Editor }) {
           </label>
         ))}
       </div>
-      <p>Only qualified operators can be assigned to a machine.</p>
+      <p>
+        {kind === "equipment"
+          ? "Only qualified operators can be assigned to a machine."
+          : "Select a qualification to enable the matching assignment."}
+      </p>
     </>
   );
 }
@@ -260,8 +419,21 @@ export function ObjectForm({ id }: { id: string }) {
     const node = ref.current;
     if (!node || active?.id !== id) return;
     const frame = requestAnimationFrame(() => {
-      if (node.isConnected && !node.contains(document.activeElement))
-        node.scrollIntoView({ block: "start", inline: "nearest" });
+      if (!node.isConnected || node.contains(document.activeElement)) return;
+      const team = node.closest(".sbt-workspace");
+      if (
+        team &&
+        team.scrollHeight > team.clientHeight &&
+        getComputedStyle(team).overflowY === "auto"
+      ) {
+        team.scrollBy({
+          top:
+            node.getBoundingClientRect().top -
+            team.getBoundingClientRect().top -
+            6,
+          behavior: "instant",
+        });
+      } else node.scrollIntoView({ block: "start", inline: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
   }, [active, id]);
@@ -295,7 +467,12 @@ export function ObjectForm({ id }: { id: string }) {
           title={review.reason}
         >
           <Sparkles size={15} aria-hidden />
-          {target.create ? "New" : "Change"} · {review.label}
+          {review.kind === "remove"
+            ? "Remove"
+            : target.create
+              ? "New"
+              : "Change"}{" "}
+          · {review.label}
         </button>
         {changed && (
           <button
@@ -308,10 +485,18 @@ export function ObjectForm({ id }: { id: string }) {
           </button>
         )}
       </div>
-      {!target.create && <p>Current · {review.before}</p>}
+      {!target.create && (
+        <p className="twin-current-value">Current · {review.before}</p>
+      )}
       {issue && <p role="alert">{issue}</p>}
       <fieldset disabled={disabled} onFocus={form.select}>
-        {target.field === "operator" ? (
+        {review.kind === "remove" || form.values.profiles === "yes" ? (
+          <p>
+            {review.after} · {review.impact}
+          </p>
+        ) : target.field === "vehicle" || target.field === "device" ? (
+          <Resource form={form} />
+        ) : ["operator", "warehouse", "labstaff"].includes(target.field) ? (
           <Operator form={form} />
         ) : target.field === "material" ? (
           <Material form={form} />

@@ -85,7 +85,7 @@ const guides = {
     message:
       "How do I check shift coverage and close gaps in machine qualifications?",
     reply:
-      "In People, compare the shift roster with the crew size for each machine. Use the skills matrix to mark qualified operators, then assign them. Open Gaps to see which shifts still need qualified operators.",
+      "In People, compare the shift roster with the crew size for each machine. Use the skills matrix to mark qualified operators, then assign them. Open Gaps to see which shifts still need qualified operators. In chat, try “Add an operator on early shift.”",
   },
   warehouseTeam: {
     title: "Staff the warehouse",
@@ -93,14 +93,14 @@ const guides = {
     message:
       "How do I set up warehouse staff and check who can drive each vehicle?",
     reply:
-      "Open People → Warehouse. Convert planned positions to profiles or start a new roster with Add person. Add vehicles in Transport vehicles. Select a shift. Click a vehicle cell once to record a qualification and again to assign a person. Only available vehicles count towards coverage. Open Gaps to review missing coverage by shift.",
+      "Open People → Warehouse. Convert planned positions to profiles or start a new roster with Add person. Add vehicles in Transport vehicles. Select a shift. Click a vehicle cell once to record a qualification and again to assign a person. Only available vehicles count towards coverage. Open Gaps to review missing coverage by shift. To update a profile, use its code and an exact vehicle name, for example “Qualify W002 for Forklift 01.”",
   },
   labTeam: {
     title: "Staff the lab",
     detail: "Shifts and device skills",
     message: "How do I add lab staff to shifts and assign them to devices?",
     reply:
-      "Open People → Lab. Create profiles from the shift totals or choose Add person for a new roster. Register devices under Lab equipment. Click a device cell once for qualification and again to assign it. Open Gaps to review coverage by shift. Lab process blocks still use shift headcounts.",
+      "Open People → Lab. Create profiles from the shift totals or choose Add person for a new roster. Register devices under Lab equipment. Click a device cell once for qualification and again to assign it. Open Gaps to review coverage by shift. Lab process blocks still use shift headcounts. Try “Add a lab technician on night shift.”",
   },
   fleet: {
     title: "Check vehicle availability",
@@ -108,21 +108,21 @@ const guides = {
     message:
       "How do I track vehicle availability and bring fleet capacity into a plan?",
     reply:
-      "Set each vehicle’s status and pallet slots under Transport vehicles. New plans follow the available fleet and its smallest slot count. In an existing plan, choose Use available fleet in Plan → Flow settings to link both values. Editing either number sets both values for the plan. Check drivers separately. Locked plans keep their settings.",
+      "Set each vehicle’s status and pallet slots under Transport vehicles. New plans follow the available fleet and its smallest slot count. In an existing plan, choose Use available fleet in Plan → Flow settings to link both values. Editing either number sets both values for the plan. Check drivers separately. Locked plans keep their settings. In chat, use a qualified driver’s code and the exact vehicle name, for example “Return Forklift 01 to service and assign W001 to it.”",
   },
   devices: {
     title: "Set up lab equipment",
     detail: "Availability and location",
     message: "How do I connect a lab device to a lab on the map?",
     reply:
-      "Choose Add device in Lab equipment, set its status and select Lab on map. Only available devices assigned to a lab count towards its station limit. New plans follow tracked devices. For an existing plan, link the limit in Plan → Flow settings when one value fits all labs. A locked plan keeps its limit.",
+      "Choose Add device in Lab equipment, set its status and select Lab on map. Only available devices assigned to a lab count towards its station limit. New plans follow tracked devices. For an existing plan, link the limit in Plan → Flow settings when one value fits all labs. A locked plan keeps its limit. Try “Add lab device Bench C” or “Set Test bench B to maintenance.”",
   },
   shifts: {
     title: "Check shift settings",
     detail: "Roster counts and breaks",
     message: "How do I change shift counts and production breaks?",
     reply:
-      "In Shift settings, edit department totals by shift. A linked number leads to its roster. Add, move or remove people there to change the total. Production breaks and absence are separate settings.",
+      "In Shift settings, edit department totals by shift. A linked number leads to its roster. Add, move or remove people there to change the total. Production breaks and absence are separate settings. Try “Set Planning early shift to 2.”",
   },
   library: {
     title: "Build a base recipe",

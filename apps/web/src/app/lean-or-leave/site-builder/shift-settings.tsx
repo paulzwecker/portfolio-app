@@ -174,12 +174,14 @@ function WindowInputs({
   );
 }
 
-function Editor({
+export function BreakEditor({
+  proposal = false,
   initial,
   shift,
   save,
   close,
 }: {
+  proposal?: boolean;
   initial: ShiftPolicy;
   shift: Shift;
   save: (policy: ShiftPolicy) => void;
@@ -223,7 +225,9 @@ function Editor({
         }}
       >
         <div className="sbt-row">
-          <h3 id="break-editor-title">Breaks and relief</h3>
+          <h3 id="break-editor-title">
+            {proposal && "Proposal · "}Breaks and relief
+          </h3>
           <button type="button" aria-label="Close" onClick={close}>
             <X size={18} />
           </button>
@@ -314,7 +318,7 @@ function Editor({
               Cancel
             </button>
             <button type="submit" className="sbt-primary" disabled={!valid}>
-              Save rules
+              {proposal ? "Update proposal" : "Save rules"}
             </button>
           </div>
         </div>
@@ -351,7 +355,7 @@ export function ShiftSettings({
           : planMode && " · Plan override · " + breakLabels[planMode]}
       </span>
       {editing && (
-        <Editor
+        <BreakEditor
           initial={policy}
           shift={shift}
           close={() => edit(false)}
