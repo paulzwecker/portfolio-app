@@ -56,6 +56,7 @@ async function mixer(page: Page, value?: string) {
   await field.fill(value);
   await dialog.getByLabel("Origin Capacity").selectOption("measured");
   await dialog.getByLabel("Source Capacity").fill("Private Source 01");
+  // M3 already has a 1,000 kg recipe. Use valid capacities to exercise persistence.
   const saved = page.waitForResponse(
     (r) =>
       r.request().method() === "PUT" &&
@@ -77,10 +78,10 @@ test("SQL autosave survives reload, named versions compare and restore with a ba
   await button(dialog, "Save version").click();
   await expect(dialog.getByText("Initial version")).toBeVisible();
   await button(dialog, "Close").click();
-  expect(await mixer(page, "610")).toBe("200");
+  expect(await mixer(page, "1060")).toBe("200");
   await page.reload();
   await expect(page).toHaveURL(work.url);
-  expect(await mixer(page)).toBe("610");
+  expect(await mixer(page)).toBe("1060");
   dialog = await open(page);
   await button(dialog, "Versions").click();
   await dialog.getByText("Initial version").click();
@@ -106,8 +107,8 @@ test("variants are independent and a concurrent edit can be rescued as a draft",
   const other = await context.newPage();
   await other.goto(variant.url);
   expect(await mixer(other)).toBe(initial);
-  expect(await mixer(page, "640")).toBe("200");
-  expect(await mixer(other, "645")).toBe("409");
+  expect(await mixer(page, "1040")).toBe("200");
+  expect(await mixer(other, "1045")).toBe("409");
   const dialog = await open(other);
   await expect(dialog.getByText(/Another tab/)).toBeVisible();
   await button(dialog, "Save a copy").click();
@@ -117,9 +118,9 @@ test("variants are independent and a concurrent edit can be rescued as a draft",
   await expect(dialog).toBeHidden();
   expect(other.url()).not.toBe(variant.url);
   await other.reload();
-  expect(await mixer(other)).toBe("645");
+  expect(await mixer(other)).toBe("1045");
   await page.reload();
-  expect(await mixer(page)).toBe("640");
+  expect(await mixer(page)).toBe("1040");
   const library = await open(page);
   await expect(library.getByText(draft)).toBeVisible();
   await library.getByText(work.title).click();
