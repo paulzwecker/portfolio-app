@@ -201,32 +201,20 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: min(370px, 100% - 32px);
+  width: min(394px, 100% - 24px);
   display: grid;
   justify-items: center;
   text-align: center;
-  gap: 7px;
-  padding: 21px 14px 12px;
+  gap: 6px;
+  padding: 0 0 8px;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--paper);
   box-shadow: 0 6px 24px #1925320d;
 }
-.sb-map-start > svg {
-  color: var(--action);
-}
-.sb-map-start h2 {
-  font-size: 19px;
-  letter-spacing: -0.5px;
-}
-.sb-map-start p {
-  color: var(--muted);
-  max-width: 32ch;
-  font-size: 13px;
-  margin-bottom: 7px;
-}
 .sb-map-start button,
-.sb-map-start div {
+.sb-map-start > div:not(.sb-tip) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -247,7 +235,7 @@
 .sb-map-start > button:hover {
   filter: brightness(1.08);
 }
-.sb-map-start div button:hover {
+.sb-map-start > div:not(.sb-tip) button:hover {
   color: var(--action);
   background: var(--soft);
 }
@@ -281,7 +269,7 @@
   top: 10px;
 }
 @container plant-map (max-width: 390px) {
-  .sb-map-start div svg {
+  .sb-map-start > div:not(.sb-tip) svg {
     display: none;
   }
   .sb-guide[data-placing="true"] {

@@ -13,17 +13,22 @@ test("capture measured values, persist sources and review model gaps", async ({
   await field("Search master data").fill("M3");
   await button("Master data M3 · Edit").click();
   await field("Capacity").fill("450");
+  await button("Apply").click();
+  await expect(
+    page.getByText("The new capacity must fit every existing recipe."),
+  ).toBeVisible();
+  await field("Capacity").fill("1050");
   await field("Origin Capacity").selectOption("measured");
   await field("Source Capacity").fill("Q-01");
   await button("Apply").click();
-  await expect(page.getByText("450 kg", { exact: true })).toBeVisible();
+  await expect(page.getByText("1050 kg", { exact: true })).toBeVisible();
   await page.reload();
   await button("Plant data").click();
   await button("Master data M3 · Edit").click();
-  await expect(field("Capacity")).toHaveValue("450");
+  await expect(field("Capacity")).toHaveValue("1050");
   await expect(field("Origin Capacity")).toHaveValue("measured");
   await expect(field("Source Capacity")).toHaveValue("Q-01");
-  await field("Capacity").fill("500");
+  await field("Capacity").fill("1100");
   await expect(field("Origin Capacity")).toHaveValue("unknown");
   await button("Cancel").click();
   await button("Model check").click();

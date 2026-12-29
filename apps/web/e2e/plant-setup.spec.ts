@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { deepStrictEqual } from "node:assert";
-import { randomUUID } from "node:crypto";
+import { projectStore, plantFixture } from "./plant-projects";
 import { checkIntake } from "../src/app/lean-or-leave/site-builder/intake-summary";
 import type { Project } from "../src/app/lean-or-leave/site-builder/project-model";
 import {
@@ -11,38 +11,6 @@ import {
 const home = "/lean-lab/factory-twin/plants";
 const click = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true }).click();
-async function projectStore(page: Page) {
-  const projects = new Map<string, Project>();
-  await page.route("**/api/lean-or-leave/projects**", async (route) => {
-    const req = route.request();
-    const id = new URL(req.url()).pathname.split("/projects/")[1];
-    if (req.method() === "GET") {
-      return route.fulfill({
-        json: id ? projects.get(id) : Array.from(projects.values()),
-      });
-    }
-    const before = projects.get(id);
-    const key = id ?? randomUUID();
-    const data = req.postDataJSON();
-    if (before && before.revision !== data.revision)
-      return route.fulfill({ status: 409 });
-    const project: Project = {
-      kind: "work",
-      name: data.name,
-      document: data.document,
-      id: key,
-      work_id: key,
-      parent_id: null,
-      revision: (before?.revision ?? 0) + 1,
-      shared: false,
-      updated_at: new Date().toISOString(),
-    };
-    projects.set(key, project);
-    return route.fulfill({ json: project });
-  });
-  return projects;
-}
-
 async function sketch(page: Page) {
   const url = await page.evaluate((objects) => {
     const canvas = document.createElement("canvas");
@@ -104,7 +72,7 @@ async function create(page: Page, name: string) {
   await click(page, "Create plant");
   await page.waitForURL(/\?project=/);
   await expect(
-    page.getByRole("button", { name: /Place a building/ }),
+    page.getByRole("button", { name: "Blocks", exact: true }),
   ).toBeVisible();
   expect(
     await page
@@ -120,7 +88,8 @@ async function field(page: Page, name: string, value: string) {
   await input.press("Enter");
 }
 async function manual(page: Page) {
-  await click(page, "Use a floor plan");
+  await click(page, "Collapse assistant");
+  await click(page, "Local floor plan");
   await page.getByLabel("Choose floor plan").setInputFiles(await sketch(page));
   await click(page, "Scale by distance");
   const scale = page.getByLabel("Select two points on the floor plan");
@@ -172,7 +141,7 @@ async function manual(page: Page) {
 }
 
 async function assisted(page: Page) {
-  await click(page, "Open assistant");
+  await expect(page.getByLabel("Message assistant")).toBeVisible();
   await page.getByLabel("Assistant image").setInputFiles(await sketch(page));
   await click(page, "Use as floor plan");
   await expect(
@@ -245,21 +214,7 @@ test("build and reopen the same private plant manually and by reviewing a sketch
 }) => {
   test.setTimeout(150000);
   page.setDefaultTimeout(25000);
-  // Only the disposable PostgreSQL browser harness opts into real project writes.
-  const database =
-    process.env.LEAN_TEST_PROJECTS === "1" &&
-    new URL(test.info().project.use.baseURL!).hostname === "127.0.0.1";
-  const projects = database ? undefined : await projectStore(page);
-  async function read(id: string): Promise<Project> {
-    if (projects) return projects.get(id)!;
-    return page.evaluate(async (key) => {
-      const response = await fetch("/api/lean-or-leave/projects/" + key, {
-        cache: "no-store",
-      });
-      if (!response.ok) throw Error("Could not read the private project.");
-      return response.json();
-    }, id);
-  }
+  const { read, suffix } = await plantFixture(page);
   let requests = 0;
   await page.route("**/api/lean-or-leave/assistant/chat", (route) => {
     requests++;
@@ -272,7 +227,6 @@ test("build and reopen the same private plant manually and by reviewing a sketch
       json: sketchExample("60 m", "How wide is the mixing hall in metres?"),
     });
   });
-  const suffix = database ? " " + randomUUID().slice(0, 8) : "";
   const id = await create(page, "Manual" + suffix);
   expect((await read(id)).document.site.assets.length).toBe(0);
   await manual(page);
@@ -303,7 +257,7 @@ test("local preview asks for scale and imports the scaled layout without private
   await page.getByRole("button", { name: /Create new plant/ }).click();
   await page.getByLabel("Plant name").fill("Sketch");
   await click(page, "Create plant");
-  await click(page, "Open assistant");
+  await expect(page.getByLabel("Message assistant")).toBeVisible();
   await page.getByRole("button", { name: /Sketch a mixing hall/ }).click();
   await click(page, "Send message");
   await expect(
@@ -311,8 +265,18 @@ test("local preview asks for scale and imports the scaled layout without private
   ).toBeVisible();
   await page.getByLabel("Message assistant").fill("60 m");
   await click(page, "Send message");
+  await expect(
+    page.getByRole("button", { name: "Examples", exact: true }),
+  ).toBeDisabled();
   await click(page, "Changes");
   await click(page, "Accept all");
+  await page.getByRole("button", { name: /Try sample materials/ }).click();
+  await click(page, "Send message");
+  await click(page, "Review changes");
+  await click(page, "Accept all");
+  await expect(
+    page.getByRole("button", { name: /Try sample materials/ }),
+  ).toHaveCount(0);
   const download = page.waitForEvent("download");
   await click(page, "Export plant");
   const file = await (await download).path();
@@ -345,7 +309,7 @@ test("a conflict during navigation keeps the new objects available for recovery"
   const id = await create(page, "Recovery");
   const existing = projects.get(id)!;
   projects.set(id, { ...existing, revision: existing.revision + 1 });
-  await click(page, "Place a building");
+  await click(page, "Building");
   await click(page, "Place at centre");
   await click(page, "Close properties");
   await page.getByRole("link", { name: "My plants", exact: true }).click();
@@ -377,4 +341,52 @@ test("only an explicit example copy includes demand and leaves the existing work
   await click(page, "Open local draft");
   await expect(page).toHaveURL(/\/lean-or-leave\/site-builder$/);
   await expect(page.getByRole("button", { name: "Plant data" })).toBeVisible();
+});
+
+test("the assistant starts compact, closes by drag and keeps an unsent draft", async ({
+  page,
+}) => {
+  await projectStore(page);
+  await create(page, "Getting started");
+  await expect(page.locator('.sb-tip[data-step="start"]')).toBeInViewport();
+  const handle = page.getByRole("separator", { name: "Resize assistant" });
+  await expect(handle).toHaveAttribute("aria-valuenow", "25");
+  const starter = page.getByRole("button", { name: /Add first machine/ });
+  await expect(starter).toBeInViewport();
+  await starter.click();
+  const draft = page.getByLabel("Message assistant");
+  const text = await draft.inputValue();
+  expect(text).toContain("first machine");
+  await expect(page.getByLabel("Include plant context")).not.toBeChecked();
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + 110, { steps: 10 });
+  await expect(page.getByText("Release to close")).toBeVisible();
+  await page.mouse.up();
+  await click(page, "Open assistant");
+  await expect(draft).toHaveValue(text);
+  await handle.press("End");
+  await expect(handle).toHaveAttribute("aria-valuenow", "90");
+  await handle.press("Home");
+  await handle.press("ArrowDown");
+  await click(page, "Open assistant");
+  await draft.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Open assistant" }),
+  ).toBeFocused();
+  await click(page, "Mixer");
+  await click(page, "Place at centre");
+  await click(page, "Close properties");
+  await click(page, "Open assistant");
+  await expect(starter).toHaveCount(0);
+  const next = page.getByRole("region", { name: "Suggested conversations" });
+  for (const name of [
+    "Add another machine",
+    "Check equipment details",
+    "Set up a recipe",
+    "Set up changeovers",
+  ])
+    await expect(next).toContainText(name);
 });

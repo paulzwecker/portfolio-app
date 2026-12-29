@@ -1,6 +1,8 @@
-import { shiftName } from "./model";
+import { acceptsMaterial, isPlace, isStore, materialUnitIssue } from "./places";
+import { materialType } from "./material-policy";
+import { stockLocation } from "./inventory-policy";
 import { quality } from "./intake-provenance";
-import { isMachine, type Asset, type Site } from "./model";
+import { isMachine, shiftName, type Asset, type Site } from "./model";
 import { staffing } from "./staffing";
 import { planningRoutes } from "./week-defaults";
 
@@ -9,6 +11,9 @@ export type Finding = {
   message: string;
   tab: number;
   asset?: Asset;
+  materialId?: string;
+  field?:
+    "unit" | "storage" | "machine" | "material" | "additional" | "approval";
 };
 
 export function checkIntake(site: Site) {
@@ -23,13 +28,22 @@ export function checkIntake(site: Site) {
   if (!site.products.length)
     issue("Processes", "Add a product with operations.", 1);
 
+  const stores = site.assets.filter((a) => isStore(a.kind));
+  const supplied = new Set<string>();
   const linked = new Set<string>();
   const assigned = new Set<string>();
+  const mixerOutputs = new Map<string, Set<string>>();
   for (const p of site.products) {
     for (const f of p.flows ?? []) {
       if (f.kind !== "material") continue;
       for (const end of [f.from, f.to])
         if ("assetId" in end) linked.add(end.assetId);
+      if (f.materialId && "assetId" in f.from) {
+        const { assetId } = f.from;
+        const from = stores.find((a) => a.id === assetId);
+        if (from && stockLocation(from, f.materialId))
+          supplied.add(f.materialId);
+      }
       if (!f.materialId)
         issue(
           p.name + " · " + f.name,
@@ -39,6 +53,16 @@ export function checkIntake(site: Site) {
     }
     for (const step of p.steps) {
       for (const id of [...step.machines, ...step.rework]) assigned.add(id);
+      if (
+        site.recipeVersion === 6 &&
+        step.kind === "mixer" &&
+        step.outputMaterialId
+      )
+        for (const id of step.machines) {
+          const outputs = mixerOutputs.get(id) ?? new Set<string>();
+          outputs.add(step.outputMaterialId);
+          mixerOutputs.set(id, outputs);
+        }
       const label = p.name + " · " + step.name;
       if (!step.machines.length) issue(label, "No equipment approved.", 1);
       if (!step.inputs.length || !step.phases.length)
@@ -64,7 +88,19 @@ export function checkIntake(site: Site) {
       }
   }
   for (const machine of machines) {
-    if (!assigned.has(machine.id))
+    if (
+      !assigned.has(machine.id) &&
+      machine.kind === "mixer" &&
+      site.recipeVersion === 6
+    )
+      findings.push({
+        label: machine.name,
+        message: "Select the output material to approve on this mixer.",
+        tab: 3,
+        asset: machine,
+        field: "approval",
+      });
+    else if (!assigned.has(machine.id))
       issue(machine.name, "No operation assigned.", 1, machine);
     else if (!linked.has(machine.id) && machine.kind !== "rewinder")
       issue(
@@ -81,22 +117,92 @@ export function checkIntake(site: Site) {
         machine,
       );
   }
-  for (const a of site.assets) {
-    if (
-      (a.kind === "kanban" || a.kind === "outbound" || a.kind === "inbound") &&
-      (!a.place?.materialId || !a.place.machineId)
-    )
-      issue(
-        a.name,
-        !a.place?.machineId
-          ? "Select Assigned equipment at this handoff point."
-          : "Select Material at location for this handoff point.",
-        0,
-        a,
-      );
+  const handoffs = site.assets.filter((a) => isPlace(a.kind));
+  for (const asset of handoffs) {
+    if (!asset.place?.machineId)
+      findings.push({
+        label: asset.name,
+        message: "Select Assigned equipment at this handoff point.",
+        tab: 0,
+        asset,
+        field: "machine",
+      });
+    else if (!asset.place.materialId)
+      findings.push({
+        label: asset.name,
+        message: "Select Material at location for this handoff point.",
+        tab: 0,
+        asset,
+        field: "material",
+      });
+    else if (asset.kind === "outbound") {
+      // Older mixer operations may have no explicit output to compare.
+      const machineId = asset.place.machineId;
+      const outputs = mixerOutputs.get(machineId);
+      if (!outputs) continue;
+      const mixer = machines.find((a) => a.id === machineId);
+      if (!mixer) continue;
+      for (const id of asset.place.materialIds ?? [asset.place.materialId]) {
+        if (outputs.has(id)) continue;
+        const material = site.materials?.find((m) => m.id === id);
+        if (material)
+          findings.push({
+            label: mixer.name,
+            message: `Approve ${material.name} for pickup at ${asset.name} or correct the pickup assignment.`,
+            tab: 3,
+            asset: mixer,
+            field: "approval",
+          });
+      }
+    }
   }
-  for (const m of site.materials ?? [])
-    if (!m.storage.trim()) issue(m.name, "Specify storage conditions.", 4);
+  for (const m of site.materials ?? []) {
+    const target = { label: m.name, materialId: m.id, tab: 4 };
+    if (!m.storage.trim())
+      findings.push({
+        ...target,
+        field: "storage",
+        message: "Specify storage conditions.",
+      });
+    const issue = materialUnitIssue(site, m);
+    if (issue) findings.push({ ...target, field: "unit", message: issue });
+
+    // A linked delivery is evidence of a need for storage. Do not infer a
+    // machine or a storage assignment from the name of a raw material.
+    if (
+      materialType(site, m) === "raw" &&
+      handoffs.some(
+        (a) => a.kind === "inbound" && acceptsMaterial(a.place, m.id),
+      ) &&
+      !supplied.has(m.id) &&
+      !stores.some((a) => acceptsMaterial(a.place, m.id)) &&
+      !site.inventory?.some(
+        (p) =>
+          p.materialId === m.id &&
+          site.assets.some(
+            (a) => a.id === p.locationId && stockLocation(a, m.id),
+          ),
+      )
+    ) {
+      const asset =
+        stores.find((a) => a.kind === "room" || a.kind === "rack") ?? stores[0];
+      findings.push({
+        label: m.name,
+        message: asset
+          ? "No storage location assigned. Review " +
+            asset.name +
+            " or choose another store."
+          : "Add a storage location for this input.",
+        tab: 0,
+        asset,
+        field: asset
+          ? asset.place?.materialId
+            ? "additional"
+            : "material"
+          : undefined,
+      });
+    }
+  }
   const routes = planningRoutes(site);
   for (const message of routes.issues) issue("Production route", message, 1);
   if (site.products.length && !routes.routes.length && !routes.issues.length)

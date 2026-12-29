@@ -315,7 +315,8 @@ HALL = "create:location:1"
 RAW = "create:material:1"
 POINT = "create:location:2"
 PERSON = "create:operator:1"
-IDS = [MACHINE, HALL, RAW, POINT, PERSON, "equipment:M2", "operator:P001", "material:base"]
+STORE = "create:location:3"
+IDS = [MACHINE, HALL, RAW, POINT, STORE, PERSON, "equipment:M2", "operator:P001", "material:base"]
 OBJECTS = [
     {**CAPACITY, "id": key, "kind": "object", "label": key, "current": "Draft"} for key in IDS
 ]
@@ -331,6 +332,7 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
             STAFF,
             M4,
             object_change(POINT, name="Bin", kind="kanban", machine=MACHINE, material=RAW),
+            object_change(STORE, name="Store", kind="room", material=f"{RAW},material:base"),
             object_change(RAW, name="Base", container="Drum", quantity="90", unit="kg"),
             object_change(HALL, name="Hall 4", kind="hall"),
             object_change("operator:P001", assignment="none"),
@@ -389,6 +391,9 @@ def test_reject_invalid_targets_before_inference(client: TestClient) -> None:
 
 def test_no_implicit_creation_wrong_references_or_private_fields(client: TestClient) -> None:
     malformed = [
+        object_change(POINT, kind="room", name="Store", material="material:base,material:base"),
+        object_change(POINT, kind="room", name="Store", material="material:base,equipment:M2"),
+        object_change(POINT, kind="room", name="Store", material=f"material:base,{RAW}"),
         object_change(PERSON, shift="early", assignment=MACHINE),  # unused slot
         object_change(PERSON, shift="early", skills="equipment:M9"),  # outside catalogue
         object_change(PERSON, shift="early", skills="material:base"),

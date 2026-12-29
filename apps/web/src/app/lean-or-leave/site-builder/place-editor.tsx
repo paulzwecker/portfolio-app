@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Field, Group } from "./fields";
 import { containersPerSlot } from "./material-policy";
+import { stockLocation } from "./inventory-policy";
 import { mass } from "./batch-routes";
 import {
   isMachine,
@@ -23,6 +24,8 @@ import {
   capacityCheck,
   defaultPlace,
   kanbanRoute,
+  isStore,
+  materialUnitIssue,
   productionMachine,
 } from "./places";
 
@@ -108,6 +111,7 @@ export function PlaceAssignment({
       <label className="sbi-field">
         Assigned equipment
         <select
+          data-intake-field="machine"
           value={place.machineId ?? ""}
           disabled={!machines.length}
           onChange={(e) =>
@@ -138,8 +142,16 @@ export function PlaceEditor({
   onFind,
 }: LocationProps & { onChange: (patch: Partial<Asset>) => void }) {
   const p = a.place ?? defaultPlace(a.kind);
-  const set = (patch: Partial<Place>) =>
-    onChange({ place: { ...p, ...patch } });
+  const store = isStore(a.kind);
+  const set = (patch: Partial<Place>) => {
+    const next = { ...p, ...patch };
+    onChange({
+      place:
+        store && !next.materialId && !next.occupied && !next.incoming
+          ? undefined
+          : next,
+    });
+  };
   const m = site.materials?.find((m) => m.id === p.materialId);
   const perSlot = m ? containersPerSlot(m) : 1;
   const machine = site.assets.find((x) => x.id === p.machineId);
@@ -168,6 +180,10 @@ export function PlaceEditor({
   const allowed = (site.materials ?? []).filter((x) =>
     acceptsMaterial(p, x.id),
   );
+  const excluded = site.inventory?.filter(
+    (policy) =>
+      policy.locationId === a.id && !stockLocation(a, policy.materialId),
+  );
   const options = mixerPickup
     ? allowed.flatMap((x) => packedBatches(site, machine, a.id, x))
     : [];
@@ -177,17 +193,17 @@ export function PlaceEditor({
         <label className="sbi-field">
           Material at location
           <select
+            data-intake-field="material"
             value={p.materialId ?? ""}
             onChange={(e) => {
               const next = site.materials?.find((m) => m.id === e.target.value);
+              // Switching to an already assigned material just changes the
+              // primary container shown. Keep the rest of the approved list.
+              const replace =
+                next && acceptsMaterial(p, next.id) ? next.id : p.materialId;
               const ids =
                 next && p.materialIds
-                  ? [
-                      next.id,
-                      ...p.materialIds.filter(
-                        (id) => id !== next.id && id !== p.materialId,
-                      ),
-                    ]
+                  ? [next.id, ...p.materialIds.filter((id) => id !== replace)]
                   : undefined;
               set({
                 materialId: next?.id,
@@ -197,7 +213,13 @@ export function PlaceEditor({
               });
             }}
           >
-            <option value="">Unspecified or free text</option>
+            <option value="" disabled={allowed.length > 1}>
+              {allowed.length > 1
+                ? "Remove additional materials first"
+                : store
+                  ? "No assigned material"
+                  : "Unspecified or free text"}
+            </option>
             {site.materials?.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -210,6 +232,11 @@ export function PlaceEditor({
             {options.length > 0 && "Material default · "}
             {m.container} · {m.quantity.toLocaleString("en-GB")} {m.unit} per
             container · {perSlot} per slot
+          </p>
+        ) : store ? (
+          <p>
+            Choose a material from Materials. You can add others that share
+            these slots.
           </p>
         ) : (
           <>
@@ -237,9 +264,31 @@ export function PlaceEditor({
             </p>
           </>
         )}
+        {excluded?.map((policy) => (
+          <p role="alert" key={policy.materialId}>
+            Receiving uses{" "}
+            {site.materials?.find((x) => x.id === policy.materialId)?.name ??
+              "another material"}{" "}
+            here. Include it at this location or update the stock location in
+            Processes.
+          </p>
+        ))}
+        {machine?.kind === "mixer" &&
+          allowed.map((x) => {
+            const issue = materialUnitIssue(site, x);
+            return (
+              issue && (
+                <p role="alert" key={x.id}>
+                  {issue} Edit the container in Materials.
+                </p>
+              )
+            );
+          })}
         {m && a.kind !== "kanban" && (
           <details className="sbi-allowed">
-            <summary>Additional materials · {allowed.length - 1}</summary>
+            <summary data-intake-field="additional">
+              Additional materials · {allowed.length - 1}
+            </summary>
             <p>All approved materials share the capacity of this location.</p>
             {site.materials
               ?.filter((x) => x.id !== m.id)
@@ -263,14 +312,16 @@ export function PlaceEditor({
           </details>
         )}
         <div className="sbi-pair">
-          <Field
-            label="Capacity"
-            min={minimum}
-            max={1_000_000}
-            integer
-            value={a.capacity}
-            save={(capacity) => onChange({ capacity })}
-          />
+          {!store && (
+            <Field
+              label="Capacity"
+              min={minimum}
+              max={1_000_000}
+              integer
+              value={a.capacity}
+              save={(capacity) => onChange({ capacity })}
+            />
+          )}
           <Field
             label="Occupied"
             min={0}
@@ -436,13 +487,15 @@ export function PlaceEditor({
         </div>
         <p>
           {supply && <span>Next receipt is a capacity check only. </span>}
-          {m && !supply && (
+          {m && !supply && allowed.length === 1 && (
             <>
               Each standard slot holds {perSlot}{" "}
               {perSlot === 1 ? "container" : "containers"} (
               {qty(m.quantity * perSlot)} {m.unit}).{" "}
             </>
           )}
+          {allowed.length > 1 &&
+            "Shared slots do not specify opening stock by material. "}
           {options.length > 0 &&
             "Recipe pallets and crates use their own packing rules."}{" "}
           This test leaves inventory unchanged.

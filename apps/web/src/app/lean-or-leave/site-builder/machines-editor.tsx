@@ -19,8 +19,13 @@ import { ChangeoverEditor } from "./changeover-editor";
 import { createAsset } from "./example";
 import { contained, replaceAsset } from "./geometry";
 import { Field } from "./fields";
-import { assignQualification, positionMachine } from "./machines";
-import { previewApproval } from "./machines-approval";
+import { assignQualification, positionMachine, requiredKg } from "./machines";
+import {
+  mixerOutputIssue,
+  previewApproval,
+  previewMixerOutput,
+} from "./machines-approval";
+import { evidence, statusLabels } from "./intake-provenance";
 import { EquipmentDialog } from "./machines-dialog";
 import { qty } from "./packaging";
 import type { RecipeDrafts } from "./recipe-drafts";
@@ -158,22 +163,33 @@ function Qualifications({
   machine: Machine;
   rework?: boolean;
 }) {
-  const [review, ask] = useState<ReturnType<typeof previewApproval>>();
+  const [review, ask] = useState<
+    ReturnType<typeof previewApproval> & { newOperation?: string }
+  >();
+  const [outputId, selectOutput] = useState("");
   const field = rework ? "rework" : "machines";
   if (!rework && site.recipeVersion === 6 && machine.kind !== "rewinder") {
     const groups = qualificationGroups(site, machine);
     const count = groups.filter((g) =>
       g.some((u) => u.step.machines.includes(machine.id)),
     ).length;
+    const mixer = machine.kind === "mixer";
+    const existing = new Set(groups.map((g) => g[0].step.outputMaterialId));
+    const available = mixer
+      ? (site.materials?.filter((m) => !existing.has(m.id)) ?? [])
+      : [];
+    const output = available.find((m) => m.id === outputId);
+    const issue = output && mixerOutputIssue(machine, output);
     return (
-      <details className="sbma-qualifications">
-        <summary>
+      <details className="sbma-qualifications" open={mixer && !count}>
+        <summary data-intake-field="approval">
           <ClipboardCheck size={18} /> Approved materials · {count}
         </summary>
-        {!groups.length && (
+        {!groups.length && !available.length && (
           <p>
-            Start by adding an operation with an output material under
-            “Processes”.
+            {mixer
+              ? "Add the resin you make in Materials with a container quantity in kg. Then return here to approve it for this mixer."
+              : "Start by adding an operation with an output material under “Processes”."}
           </p>
         )}
         <div className="sbma-options">
@@ -181,11 +197,19 @@ function Qualifications({
             const active = g.filter((u) =>
               u.step.machines.includes(machine.id),
             ).length;
+            const material =
+              mixer &&
+              site.materials?.find((m) => m.id === g[0].step.outputMaterialId);
+            const problem =
+              material &&
+              active !== g.length &&
+              mixerOutputIssue(machine, material);
             return (
               <label key={recipeUseKey(asUse(g[0]))}>
                 <input
                   type="checkbox"
                   checked={active === g.length}
+                  disabled={!!problem}
                   ref={(el) => {
                     if (el) el.indeterminate = active > 0 && active < g.length;
                   }}
@@ -204,6 +228,7 @@ function Qualifications({
                 />
                 <span>
                   {outputLabel(site, g[0].step)}
+                  {problem && <small>{problem}</small>}
                   {g.length > 1 && (
                     <small>
                       {active}/{g.length} Operations
@@ -220,6 +245,46 @@ function Qualifications({
             Adjust individual routes in Processes.
           </p>
         )}
+        {available.length > 0 && (
+          <>
+            <div className="sbma-output">
+              <label className="sbi-field">
+                Mixer output material
+                <select
+                  aria-label="Mixer output material"
+                  value={output?.id ?? ""}
+                  onChange={(e) => selectOutput(e.target.value)}
+                >
+                  <option value="">Select a new output</option>
+                  {available.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} · {m.quantity} {m.unit} per {m.container}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="sbma-primary"
+                disabled={!output || !!issue}
+                onClick={() =>
+                  output &&
+                  ask(previewMixerOutput(site, machine, output.id, plan))
+                }
+              >
+                Review approval
+              </button>
+            </div>
+            {issue ? (
+              <p role="alert">{issue}</p>
+            ) : (
+              <p>
+                Choose the material this mixer makes. You can add the recipe
+                later in Recipes &amp; BOM.
+              </p>
+            )}
+          </>
+        )}
         {review && (
           <EquipmentDialog
             title={review.action + " for " + review.material + "?"}
@@ -227,6 +292,7 @@ function Qualifications({
             cancel={() => ask(undefined)}
             apply={() => {
               onChange(review.next);
+              selectOutput("");
               ask(undefined);
             }}
           >
@@ -237,12 +303,26 @@ function Qualifications({
               </b>
             </p>
             <p>
-              {review.action === "Remove approval"
-                ? "This removes the listed recipes from these operations and revokes their delivery permissions."
-                : review.action === "Restore approval"
-                  ? "Reinstate the original recipes and delivery permissions from the last change."
-                  : "This is a new approval. Available recipes are copied and scaled. Add delivery permissions separately in Processes."}
+              {review.newOperation ? (
+                <>
+                  This creates the product “{review.material}” and its operation
+                  “{review.newOperation}” in Processes. The recipe and delivery
+                  permissions stay empty. No orders are created.
+                </>
+              ) : review.action === "Remove approval" ? (
+                "This removes the listed recipes from these operations and revokes their delivery permissions."
+              ) : review.action === "Restore approval" ? (
+                "Reinstate the original recipes and delivery permissions from the last change."
+              ) : (
+                "This is a new approval. Available recipes are copied and scaled. Add delivery permissions separately in Processes."
+              )}
             </p>
+            {mixer && review.action !== "Remove approval" && (
+              <p>
+                Maximum batch size · <b>{machine.capacity} kg</b> ·{" "}
+                {statusLabels[evidence(machine, "capacity").status]} source
+              </p>
+            )}
             {review.recipes.length > 0 && (
               <ul>
                 {review.recipes.map((recipe) => (
@@ -422,7 +502,14 @@ function MachineDetails({
                   : "Rated speed"
               }
               value={machine.capacity}
-              min={0.01}
+              min={
+                mixer
+                  ? Math.max(
+                      0.01,
+                      Math.ceil((requiredKg(machine) - 1e-8) * 100) / 100,
+                    )
+                  : 0.01
+              }
               max={1000000}
               unit={units[machine.kind]}
               save={(capacity) => edit({ capacity })}

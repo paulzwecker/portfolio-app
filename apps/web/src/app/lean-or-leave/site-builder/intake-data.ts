@@ -2,6 +2,7 @@ import { createAsset } from "./example";
 import { blankMaterial, saveMaterial } from "./materials";
 import { names, type Kind, type Site } from "./model";
 import { validPlace } from "./places";
+import { requiredKg } from "./machines";
 import { parseProject } from "./storage";
 import type { Row } from "./intake-files";
 import {
@@ -107,6 +108,12 @@ export function updateRow(site: Site, old: Item, cells: Edits): Site {
     throw new Error(
       "Enter a positive capacity. Storage slots must be whole numbers.",
     );
+  if (
+    cells.capacity &&
+    next.kind === "mixer" &&
+    next.capacity + 1e-8 < requiredKg(next)
+  )
+    throw new Error("The new capacity must fit every existing recipe.");
   if (!validPlace(next, site))
     throw new Error(
       "Check capacity, occupancy and reorder level for this location.",

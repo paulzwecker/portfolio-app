@@ -155,7 +155,9 @@ export function checkObjectChange(
     const value = keys.get(key);
     if (value === undefined || (value === "none" && key !== "hall")) continue;
     const ids =
-      key === "skills" ? value.split(",").map((i) => i.trim()) : [value];
+      key === "skills" || key === "material"
+        ? value.split(",").map((i) => i.trim())
+        : [value];
     if (
       new Set(ids).size !== ids.length ||
       ids.some((ref) => ref === id || references.get(ref) !== expected)

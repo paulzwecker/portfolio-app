@@ -1,0 +1,160 @@
+import { materialType } from "./material-policy";
+import { materialUnitIssue } from "./places";
+import { targetId, type ChatChange, type ChatTarget } from "./assistant-types";
+import type { ModelTarget } from "./assistant-model";
+import type { Asset, Material, Site } from "./model";
+
+export const objectLinks = new Set([
+  "machine",
+  "hall",
+  "material",
+  "skills",
+  "assignment",
+]);
+const normalized = (name: string) => name.trim().normalize("NFC").toLowerCase();
+
+// Resolve a repeated creation request once, against precisely the catalogue
+// shared for that turn. Never guess from a substring, a hidden item or a
+// different type. Subsequent corrections and acceptance use stable IDs only.
+export function matchExisting(
+  site: Site,
+  shared: ChatTarget[],
+  changes: ChatChange[],
+) {
+  const aliases = new Map<string, string>();
+  for (const change of changes) {
+    if (!("fields" in change) || !change.id.startsWith("create:")) continue;
+    const field = change.id.split(":")[1];
+    if (field === "operator") continue;
+    const fields = new Map(
+      change.fields.map(({ key, value }) => [key, value.trim()]),
+    );
+    const name = fields.get("name");
+    if (!name) continue;
+    const rows = field === "material" ? (site.materials ?? []) : site.assets;
+    const matches = rows.filter(
+      (item) => normalized(item.name) === normalized(name),
+    );
+    if (!matches.length) continue;
+    const item = matches[0];
+    const id = targetId(field, item.id);
+    const target = shared.find((t) => t.id === id);
+    if (
+      matches.length !== 1 ||
+      !target ||
+      target.pending ||
+      shared.find((t) => t.id === change.id)?.pending ||
+      ("kind" in item && item.kind !== fields.get("kind")) ||
+      (!("kind" in item) &&
+        fields.has("materialType") &&
+        materialType(site, item) !== fields.get("materialType"))
+    )
+      throw Error(
+        "Check the existing entry for “" +
+          name +
+          "” and select its exact name and type before trying again.",
+      );
+    aliases.set(change.id, id);
+  }
+  if (!aliases.size) return changes;
+  const result: ChatChange[] = [];
+  for (const change of changes) {
+    if (!("fields" in change)) {
+      result.push(change);
+      continue;
+    }
+    const match = aliases.get(change.id);
+    const fields = change.fields
+      .filter((f) => !match || (f.key !== "kind" && f.key !== "name"))
+      .map((f) =>
+        objectLinks.has(f.key)
+          ? {
+              ...f,
+              value: f.value
+                .split(",")
+                .map((key) => aliases.get(key.trim()) ?? key.trim())
+                .join(","),
+            }
+          : f,
+      );
+    if (fields.length)
+      result.push({
+        ...change,
+        id: match ?? change.id,
+        fields,
+        reason: match
+          ? "Matched existing entry by name. " + change.reason
+          : change.reason,
+      });
+  }
+  return result;
+}
+
+// Keep an inconsistent draft editable. Check the entire proposed plant so
+// links created later in the same response also constrain the package unit.
+export function masterDataReview(
+  site: Site,
+  next: Site,
+  source: ModelTarget,
+  change: ChatChange,
+  material?: Material,
+  asset?: Asset,
+) {
+  const notes: string[] = [];
+  let inputError: string | undefined;
+  if (material) {
+    inputError = materialUnitIssue(next, material);
+    const old = site.materials?.find((m) => m.id === material.id);
+    if (old && old.unit !== material.unit)
+      notes.push(
+        "Unit changed from " +
+          old.unit +
+          " to " +
+          material.unit +
+          ". Check the quantity. No conversion was applied.",
+      );
+    if (!material.storage.trim())
+      notes.push("Storage conditions are unspecified.");
+  }
+  if (asset && source.field === "location") {
+    const old = site.assets.find((a) => a.id === asset.id)?.place;
+    const ids = asset.place?.materialIds ?? [asset.place?.materialId];
+    const removed = (old?.materialIds ?? [old?.materialId]).filter(
+      (id) => id && !ids.includes(id),
+    );
+    if (removed.length) {
+      const names = site.materials
+        ?.filter((m) => removed.includes(m.id))
+        .map((m) => m.name);
+      notes.push(
+        "This replaces the material list and removes " +
+          names?.join(", ") +
+          " from " +
+          asset.name +
+          ".",
+      );
+    }
+    for (const id of ids) {
+      const row = next.materials?.find((m) => m.id === id);
+      if (row) inputError = materialUnitIssue(next, row);
+      if (inputError) break;
+    }
+  }
+  if (source.create && source.field === "equipment" && "fields" in change) {
+    const missing = ["capacity", "crew"].filter(
+      (k) => !change.fields.some((f) => f.key === k),
+    );
+    if (missing.length)
+      notes.push(
+        "Check the equipment defaults for " + missing.join(" and ") + ".",
+      );
+  }
+  if (
+    change.assumption &&
+    (material || source.field === "capacity" || source.field === "equipment")
+  )
+    notes.push(
+      "These values are estimates. Check them against the source before accepting.",
+    );
+  return { inputError, note: notes.join(" ") || undefined };
+}

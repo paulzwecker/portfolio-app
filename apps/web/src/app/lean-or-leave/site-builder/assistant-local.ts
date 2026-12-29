@@ -1,3 +1,4 @@
+import { sampleAnchors, sampleMaterialsRequest } from "./assistant-starters";
 import { sketchExample } from "./assistant-sketch-example";
 import {
   assistantReply,
@@ -87,8 +88,12 @@ export function previewReply(input: unknown) {
     const answer = sketchExample(text, history.at(-1)?.text);
     if (answer) return assistantReply(answer, targets);
   }
+  const guide = text.match(
+    /^(Check equipment details|How do I (?:set up a recipe|review the recipes|(?:set up|review) the changeover matrix)) for “(.+)”[?]?$/i,
+  );
   if (
     !focus &&
+    !guide &&
     (previous ||
       /^(check|compare|prüfe|vergleiche)\b.*(lab\b|labor|wareneingang|goods receipt|vehicles|fahrzeuge)/i.test(
         text,
@@ -263,6 +268,92 @@ export function previewReply(input: unknown) {
       ]);
     return done(
       "Review the corrected value and its linked objects. Your plant is unchanged.",
+    );
+  }
+
+  if (message.trim() === sampleMaterialsRequest) {
+    const anchors = sampleAnchors(targets);
+    if (!anchors)
+      throw Error("Check the mixing hall and finish any pending edits first.");
+    const { store, delivery, pickup, mixer } = anchors;
+    const material = (
+      name: string,
+      quantity: string,
+      materialType: "raw" | "wip",
+    ) =>
+      add(
+        slot("material"),
+        {
+          name,
+          quantity,
+          materialType,
+          container: "Drum",
+          unit: "kg",
+          storage: materialType === "raw" ? "Room temperature" : "Freezer",
+        },
+        "Illustrative packaging and storage. Confirm with the material specification.",
+      );
+    const inputs = [
+      material("Base resin", "50", "raw"),
+      material("Hardener", "25", "raw"),
+    ].join(",");
+    const output = material("Resin H1", "80", "wip");
+    add(
+      store,
+      { material: inputs },
+      "Share the raw store between the two inputs.",
+    );
+    add(
+      delivery,
+      { material: inputs, machine: mixer },
+      "Deliver both inputs to M1.",
+    );
+    add(
+      pickup,
+      { material: output, machine: mixer },
+      "Collect the output resin from M1.",
+    );
+    return assistantReply(
+      {
+        reply:
+          "Review the sample containers and storage conditions. The two raw materials share a store and delivery point. Resin H1 uses the pickup point. No recipe, route or stock is created.",
+        questions: [],
+        changes: changes.map((c) => ({ ...c, assumption: true })),
+      },
+      targets,
+    );
+  }
+  const simple = text.match(/^add mixer (.+)$/i);
+  if (simple && !/ with /i.test(simple[1])) {
+    add(
+      slot("equipment"),
+      { kind: "mixer", name: simple[1] },
+      "Automatic placement with unverified equipment defaults.",
+    );
+    changes[0].assumption = true;
+    return done(
+      "Check the name, maximum batch size and crew in Equipment. You can edit the proposal before accepting. A recipe and route approval are separate steps.",
+    );
+  }
+  if (guide) {
+    const equipment = machine(targets, guide[2]);
+    if (/recipe/i.test(guide[1]))
+      return done(
+        "Open Equipment, select " +
+          guide[2] +
+          " and choose Recipes & BOM. Open an existing recipe or choose New recipe. Check the output material, the input quantities and units, and the cycle time. Review the route approval before planning.",
+      );
+    if (/matrix/i.test(guide[1]))
+      return done(
+        "Open Equipment, select " +
+          guide[2] +
+          " and choose Changeover matrix. Pick a crew size and record setup and cleaning times in minutes for each direction. Leave unknown times blank.",
+      );
+    return done(
+      equipment.current +
+        ". " +
+        equipment.impact +
+        " In Equipment, verify the rated capacity and crew against your records before approving a route.",
     );
   }
 

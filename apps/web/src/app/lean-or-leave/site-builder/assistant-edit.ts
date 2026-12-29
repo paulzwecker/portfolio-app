@@ -112,8 +112,13 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
         const place = asset.place;
         values.machine = link(place.machineId);
         values.material =
-          options.find((o) => o.materialId && o.materialId === place.materialId)
-            ?.id ?? "none";
+          (place.materialIds ?? [place.materialId])
+            .map(
+              (id) =>
+                options.find((o) => o.materialId && o.materialId === id)?.id,
+            )
+            .filter(Boolean)
+            .join(",") || "none";
         for (const k of ["occupied", "incoming", "reorderAt"] as const)
           if (place[k] != null) values[k] = String(place[k]);
       }

@@ -4,7 +4,7 @@ import { useProposalEditor } from "./assistant-edit";
 import { PreviewContext } from "./assistant-preview";
 import { place, project, type Camera, type Size } from "./geometry";
 import { names, units, type Asset, type Site } from "./model";
-import { isPlace } from "./places";
+import { isPlace, isStore } from "./places";
 import "./assistant-placement.css";
 
 type Editor = NonNullable<ReturnType<typeof useProposalEditor>>;
@@ -78,20 +78,40 @@ export function PlacementBar({
       </label>
     );
   }
-  function link(key: "machine" | "material") {
+  const materials = (v.material ?? "none")
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => x !== "none");
+  const materialOptions = form.options.filter((t) => t.field === "material");
+  const showAdd =
+    a.kind !== "kanban" && materials.length < materialOptions.length;
+  function materialLink(index: number) {
     if (!form) return null;
-    const field = key === "machine" ? "equipment" : "material";
+    const label = !index
+      ? "Material"
+      : materials[index]
+        ? "Material " + (index + 1)
+        : "Add material";
     return (
-      <label className="sb-proposed-link">
-        {field === "equipment" ? "Equipment" : "Material"}
+      <label key={index} className="sb-proposed-link">
+        {label}
         <select
-          aria-label={"Proposed " + field + " link"}
-          value={v[key] ?? "none"}
-          onChange={(event) => form.edit({ [key]: event.target.value })}
+          aria-label={"Proposed " + label.toLowerCase() + " link"}
+          value={materials[index] ?? "none"}
+          onChange={(event) => {
+            const ids = [...materials];
+            if (event.target.value === "none") ids.splice(index, 1);
+            else ids[index] = event.target.value;
+            form.edit({ material: ids.join(",") || "none" });
+          }}
         >
-          <option value="none">Unassigned</option>
-          {form.options
-            .filter((t) => t.field === field)
+          <option value="none">
+            {materials[index] ? "Remove link" : "Unassigned"}
+          </option>
+          {materialOptions
+            .filter(
+              (t) => t.id === materials[index] || !materials.includes(t.id),
+            )
             .map((t) => (
               <option value={t.id} key={t.id}>
                 {t.label}
@@ -138,9 +158,28 @@ export function PlacementBar({
           {numberField("height", "Depth (m)")}
           {unit && numberField("capacity", unit === "slots" ? "slots" : unit)}
           {isPlace(a.kind) && (
+            <label className="sb-proposed-link">
+              Equipment
+              <select
+                aria-label="Proposed equipment link"
+                value={v.machine ?? "none"}
+                onChange={(event) => form.edit({ machine: event.target.value })}
+              >
+                <option value="none">Unassigned</option>
+                {form.options
+                  .filter((t) => t.field === "equipment")
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {(isPlace(a.kind) || isStore(a.kind)) && (
             <>
-              {link("machine")}
-              {link("material")}
+              {materials.map((_, i) => materialLink(i))}
+              {(!materials.length || showAdd) && materialLink(materials.length)}
             </>
           )}
         </fieldset>

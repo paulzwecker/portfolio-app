@@ -24,10 +24,12 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import { PlantTip } from "./plant-tip";
 import { GroupPanel } from "./map-panel";
 import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
 import "./map-tools.css";
 import { AssetSymbol } from "./symbols";
+import { BlockPreview, draggedBlock } from "./block-placement";
 import {
   PlacementBar,
   ProposedFootprints,
@@ -192,7 +194,10 @@ export function Canvas({
   const localPlan = useMapPlan(planKey);
   const plan = localPlan.plan;
   const activeGroup = (ghost ?? asset)?.groupId;
-  const [over, setOver] = useState(false);
+  const [drop, setDrop] = useState<{ kind: Kind; at: Point }>();
+  const [cursor, setCursor] = useState<Point>();
+  const over = !!drop;
+  const block = drop?.kind ?? tool;
   const drag = useRef<Drag | null>(null);
   const touches = useRef(new Map<number, Point>());
   const anchor = useRef<Camera | null>(null);
@@ -223,6 +228,12 @@ export function Canvas({
     const r = holder.current!.getBoundingClientRect();
     return { x: event.clientX - r.left, y: event.clientY - r.top };
   };
+  useEffect(() => {
+    if (!over) return;
+    const clear = () => setDrop(undefined);
+    window.addEventListener("dragend", clear);
+    return () => window.removeEventListener("dragend", clear);
+  }, [over]);
   useLayoutEffect(() => {
     const el = holder.current!;
     const ob = new ResizeObserver(([entry]) =>
@@ -266,12 +277,14 @@ export function Canvas({
     e.currentTarget.setPointerCapture(e.pointerId);
     if (touches.current.size > 1) {
       drag.current = null;
+      setCursor(undefined);
       preview(undefined);
       placement.show(undefined);
       anchor.current = c;
       return;
     }
     const pan = hand || e.button === 1;
+    if (tool) setCursor(at);
     if (draft) placement.show(draft);
     drag.current = {
       at,
@@ -286,7 +299,10 @@ export function Canvas({
     };
   }
   function motion(e: PointerEvent<SVGSVGElement>) {
-    if (!touches.current.has(e.pointerId)) return;
+    if (!touches.current.has(e.pointerId)) {
+      if (tool && !touches.current.size) setCursor(local(e));
+      return;
+    }
     const at = local(e),
       d = drag.current;
     const [p, q] = touches.current.values();
@@ -309,6 +325,7 @@ export function Canvas({
       move(cam);
       return;
     }
+    if (d?.tool) setCursor(at);
     if (!d || (!d.moved && distance(d.at, at) < 4)) return;
     d.moved = true;
     const dx = (at.x - d.at.x) / d.c.scale,
@@ -355,6 +372,7 @@ export function Canvas({
   }
   function up(e: PointerEvent<SVGSVGElement>, cancel = false) {
     touches.current.delete(e.pointerId);
+    setCursor(undefined);
     const d = drag.current;
     drag.current = null;
     preview(undefined);
@@ -378,7 +396,7 @@ export function Canvas({
       }
       return;
     }
-    if (d.tool) {
+    if (d.tool && d.tool === tool && e.button === 0) {
       reveal(local(e));
       onPlace(d.tool, p, grid);
       return;
@@ -447,6 +465,7 @@ export function Canvas({
   }
   function resetTool() {
     onAbort();
+    setCursor(undefined);
     mark([]);
     setMeasure(false);
     setHand(false);
@@ -502,7 +521,7 @@ export function Canvas({
           ) : (
             <>
               <Plus size={17} />
-              <span>Add object</span>
+              <span>Blocks</span>
             </>
           )}
         </button>
@@ -604,6 +623,30 @@ export function Canvas({
         ref={holder}
         className={"sb-surface" + (over ? " sb-over" : "")}
         data-tool={tool || measuring ? "place" : hand ? "pan" : "move"}
+        onDragOver={(e) => {
+          const kind = draggedBlock(e.dataTransfer);
+          if (!kind) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDrop({ kind, at: local(e) });
+        }}
+        onDragLeave={(e) => {
+          if (
+            e.relatedTarget instanceof Node &&
+            e.currentTarget.contains(e.relatedTarget)
+          )
+            return;
+          setDrop(undefined);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrop(undefined);
+          const kind = draggedBlock(e.dataTransfer);
+          if (kind) {
+            resetTool();
+            onPlace(kind, world(local(e), c, view), grid);
+          }
+        }}
       >
         <svg
           width="100%"
@@ -614,23 +657,7 @@ export function Canvas({
           onPointerMove={motion}
           onPointerUp={(e) => up(e)}
           onPointerCancel={(e) => up(e, true)}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes("application/x-werk")) {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "copy";
-              setOver(true);
-            }
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            const kind = e.dataTransfer.getData("application/x-werk") as Kind;
-            if (Object.hasOwn(names, kind)) {
-              resetTool();
-              onPlace(kind, world(local(e), c, view), grid);
-            }
-          }}
+          onPointerLeave={() => setCursor(undefined)}
         >
           <defs>
             <pattern
@@ -753,6 +780,16 @@ export function Canvas({
                       />
                     );
                   })}
+              {block && (
+                <BlockPreview
+                  kind={block}
+                  point={world(drop?.at ?? cursor ?? center, c, view)}
+                  camera={c}
+                  view={view}
+                  site={site}
+                  grid={grid}
+                />
+              )}
               {measuring && !tool && (
                 <g pointerEvents="none">
                   {pts.length === 2 && (
@@ -791,21 +828,26 @@ export function Canvas({
         {!all.length &&
           !placement.items.length &&
           !plan &&
-          !palette &&
+          !panel &&
           !inspectingSite &&
           !tool &&
           !hand &&
           !measuring &&
           !over &&
           onTool &&
-          view.height >= 320 && (
-            <section className="sb-map-start" aria-label="Start your map">
-              <Warehouse size={24} aria-hidden />
-              <h2>Start your plant map</h2>
-              <p>
-                Set the site size or place your first building. You can adjust
-                it later.
-              </p>
+          view.height >= 94 && (
+            <section
+              className="sb-map-start"
+              aria-label="Start your map"
+              data-short={view.height < 214}
+            >
+              <PlantTip step="start" title="Start your plant map">
+                {palette
+                  ? "Pick a building or machine from "
+                  : "Use the plus button to open "}
+                <b>Blocks</b>. Place it on the map or describe your plant to the
+                assistant below.
+              </PlantTip>
               <button onClick={() => onTool("hall")}>
                 <Plus size={16} aria-hidden /> Place a building
               </button>
@@ -973,7 +1015,9 @@ export function Canvas({
         )}
         <span className="sb-spacer" />
         <span>Grid {snap ? "1" : "0.1"} m</span>
-        <span>{site.assets.length} Objects</span>
+        <span>
+          {site.assets.length} {site.assets.length === 1 ? "Object" : "Objects"}
+        </span>
       </div>
     </section>
   );

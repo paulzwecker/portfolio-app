@@ -65,7 +65,6 @@
 .fta-launch button:hover,
 .fta-links button,
 .fta-question span:last-child,
-.fta-welcome button,
 .fta-chip button {
   color: var(--action);
 }
@@ -141,13 +140,14 @@
   cursor: ns-resize;
   touch-action: none;
   user-select: none;
-  padding: 7px;
+  padding: 9px;
+  position: relative;
 }
 .fta-grab::before {
   content: "";
   display: block;
-  width: 48px;
-  height: 4px;
+  width: 72px;
+  height: 5px;
   border-radius: 4px;
   background: var(--rule);
   margin: auto;
@@ -210,8 +210,9 @@
   flex: none;
   flex-wrap: wrap;
   padding: 6px max(var(--fta-inset), (100% - 1260px)/2);
-  background: var(--fta-glass);
-  border-bottom: 1px solid var(--line);
+  background: var(--proposal-tint);
+  box-shadow: inset 4px 0 var(--proposal);
+  border-bottom: 1px solid color-mix(in srgb, var(--proposal) 38%, var(--paper));
 }
 .fta-steps {
   color: var(--muted);
@@ -261,7 +262,6 @@
   min-width: min(36%, 130px);
 }
 .fta-decide button:not(.fta-primary),
-.fta-welcome button,
 .fta-links button,
 .fta-bulk button {
   border: 1px solid var(--line);
@@ -282,19 +282,6 @@
   overflow-wrap: anywhere;
   padding: 12px var(--fta-inset);
   line-height: 1.55;
-}
-.fta-welcome {
-  display: grid;
-  gap: 7px;
-  text-align: center;
-  place-items: center;
-  color: var(--muted);
-  padding-top: clamp(0px, calc(var(--fta-height) / 4 - 64px), 110px);
-}
-.fta-welcome strong {
-  font-size: 19px;
-  letter-spacing: -0.45px;
-  color: var(--ink);
 }
 .fta-examples button {
   border: 1px solid var(--line);
@@ -390,8 +377,9 @@
   grid-column: 1/-1;
 }
 .fta .fta-change[aria-pressed="true"] {
-  border-color: var(--action);
+  border-color: var(--proposal);
   color: var(--ink);
+  box-shadow: inset 3px 0 var(--proposal);
 }
 .fta-diff {
   justify-self: start;
@@ -613,7 +601,7 @@
   .fta-input textarea {
     font-size: 16px;
   }
-  .fta-links:not([data-backlog="true"]),
+  .fta-links:not([data-backlog="true"]):not(:has(.fta-primary)),
   .fta[data-view="Changes"][data-busy="false"]
     .fta-compose:not(:has(.fta-alert)),
   .fta[data-view="Changes"][data-busy="false"] .fta-editor {
@@ -700,4 +688,83 @@
   grid-column: 1/-1;
   color: var(--muted);
   font-size: 12px;
+}
+.fta-grab[data-closing="true"]::before {
+  background: var(--proposal);
+}
+.fta-grab span {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-50%);
+  color: var(--paper);
+  background: var(--proposal);
+  border-radius: 12px;
+  padding: 2px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fta-tools .fta-collapse {
+  min-height: 40px;
+  min-width: 46px;
+  margin-left: 6px;
+  border-radius: 10px;
+  background: var(--inset);
+  color: var(--ink);
+  gap: 4px;
+}
+.fta-bar > [role="status"] {
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.fta .sb-tip[data-step="review"] {
+  background: var(--proposal-tint);
+  border-radius: 8px;
+}
+.fta .sb-tip[data-step="review"] svg,
+.fta-tabs button[data-pending="true"],
+.fta-launch button:has(span) :is(span, svg),
+.fta-bar .fta-current strong {
+  color: var(--proposal);
+}
+.fta-tabs button[data-pending="true"] {
+  box-shadow: inset 0 0 0 1px var(--proposal);
+  background: var(--proposal-tint);
+}
+.fta :is(.fta-links, .fta-bar) button.fta-primary,
+.fta-tabs button[data-pending="true"] span {
+  color: var(--paper);
+  background: var(--proposal);
+  border-color: var(--proposal);
+}
+.fta :is(.fta-links, .fta-bar) button.fta-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--proposal) 80%, var(--ink));
+}
+@media (min-width: 981px) and (max-width: 1120px) {
+  .fta-collapse span {
+    display: none;
+  }
+}
+.fta[data-peek="true"] .fta-body {
+  padding-block: 4px;
+}
+.fta[data-peek="true"] .fta-scroll {
+  min-height: 72px;
+}
+@media (max-width: 780px) {
+  .fta[data-peek="true"] {
+    --fta-size: max(206px, var(--fta-height));
+  }
+  .fta[data-peek="true"] .fta-starter-help,
+  .fta[data-peek="true"] .fta-tabs {
+    display: none;
+  }
+  .fta[data-peek="true"] .fta-title b {
+    display: block;
+  }
+  .fta[data-peek="true"] .fta-title span {
+    display: none;
+  }
 }

@@ -478,7 +478,11 @@ class TwinObjectChange(TwinPayload):
             value = fields.get(key)
             if value is None or (value == "none" and key != "hall"):
                 continue
-            ids = [part.strip() for part in value.split(",")] if key == "skills" else [value]
+            ids = (
+                [part.strip() for part in value.split(",")]
+                if key in {"skills", "material"}
+                else [value]
+            )
             if len(set(ids)) != len(ids) or any(
                 ref == self.id or references.get(ref) != expected for ref in ids
             ):
@@ -702,7 +706,9 @@ For kind object send fields, a list of {key,value} pairs with string values. No 
 code, deletion, new IDs, private data or extra fields. Use decimal points and units
 as below. Each supplied create:category:N is a slot for one new object. Use a distinct
 free slot for each new object, never overwrite a pending proposal unless revising it.
-Updates use existing target IDs. Never change kind on update. For a revision, include
+Reuse each existing item by its exact target ID, including named locations, equipment
+and materials. For ambiguous names or conflicting types ask for clarification. Never
+change kind on update. For a revision, include
 all intended fields for the same target, including still relevant pending fields.
 Reference exact supplied IDs (including slots used this turn or pending) across related
 objects. E.g. to qualify for a new mixer, skills can reference create:equipment:1 if
@@ -713,16 +719,21 @@ Optional crew and capacity (kg for mixers, m/min otherwise). No automatic recipe
 qualification or production routing.
 - location requires name and kind (hall, wall, road, freezer, cold, rack, buffer, lab,
 inbound, outbound, kanban, room) on creation. Optional capacity in slots or test stations
-where applicable. For inbound, outbound or kanban only, machine and material link to an
-equipment or material ID respectively (none clears a link). occupied and incoming count
-slots. Only kanban allows reorderAt.
+where applicable. Only inbound, outbound and kanban take a machine (one equipment ID).
+For inbound, outbound, room, rack, buffer, cold or freezer, material takes the complete
+comma-separated list of material IDs, primary first. Preserve existing links unless
+explicitly replacing them. Kanban takes a single material. Use none to explicitly clear
+a link. occupied and incoming count slots. Only kanban allows reorderAt.
 - equipment and locations allow width, height, x and y in metres. For placement in a
 building, hall references a location ID of kind hall. Omit coordinates for automatic
 placement. Note when defaults will apply without inventing their values or coordinates.
 - material requires name, container, quantity and unit on creation. Optional materialType
 (raw, wip, finished, consumable), storage, containersPerSlot, deliveryLeadDays (purchased
 only), minRest (minimum remainder in the material unit or metres for spools), thaw,
-warm and outtime (hours).
+warm and outtime (hours). Check package units against connected equipment and existing
+uses. Mixer inputs and outputs need kg. Flag conflicting units, ask for the correct
+quantity and unit and never convert implicitly. Ask for missing data. Mark any requested
+estimate or default as an assumption and identify unverified fields in the reason.
 - operator is a production worker with an automatically assigned anonymous code. Never
 include people's names in your output. Creation requires shift (early, late, night).
 skills replaces the complete list with comma-separated equipment IDs. Preserve prior

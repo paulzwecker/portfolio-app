@@ -1,9 +1,10 @@
 .sb .sb-placement {
+  --mark: var(--proposal);
   min-width: 0;
   flex: none;
-  border-block-end: 1px solid var(--line);
+  border-block: 1px solid color-mix(in srgb, var(--proposal) 45%, var(--paper));
   border-inline-start: 3px solid var(--mark);
-  background: color-mix(in srgb, var(--mark) 6%, var(--paper));
+  background: var(--proposal-tint);
 }
 .sb-placement-row,
 .sb-placement-row fieldset,
@@ -65,6 +66,17 @@
   font-weight: 700;
   color: var(--mark);
 }
+.sb .sb-placement .sb-placement-focus {
+  background: var(--proposal);
+  color: var(--paper);
+  padding-inline: 9px;
+}
+.sb .sb-placement .sb-placement-focus:hover {
+  background: var(--ink);
+}
+.sb .sb-placement .sb-placement-row :is(input, select) {
+  border-color: color-mix(in srgb, var(--proposal) 53%, var(--paper));
+}
 .sb-placement-row button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--mark) 10%, var(--paper));
 }
@@ -91,12 +103,17 @@
   outline-offset: 4px;
 }
 @container plant-map (max-width:970px) {
-  .sb-position-hint,
-  .sb-placement-focus span {
+  .sb-position-hint {
     display: none;
   }
 }
 @container plant-map (max-width:620px) {
+  .sb .sb-placement .sb-placement-focus {
+    flex-direction: column;
+    padding: 4px 6px;
+    gap: 1px;
+    font-size: 11px;
+  }
   .sb .sb-placement-row {
     padding: 2px 4px;
     gap: 3px;

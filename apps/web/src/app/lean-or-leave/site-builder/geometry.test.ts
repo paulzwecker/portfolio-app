@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { exampleSite } from "./example";
+import { createAsset, exampleSite } from "./example";
 import {
   freeCopyPosition,
   contained,
   place,
+  placeAtPoint,
   portLocation,
   project,
   world,
@@ -40,6 +41,33 @@ describe("Plant map", () => {
     expect(projected.y).toBeCloseTo(p.y);
     for (const scale of [0.015, 0.7, 1, 7, 60])
       expect(gridStep(scale) * scale).toBeGreaterThanOrEqual(14);
+  });
+  it("previews the same snapped block at any zoom, even at the plant edge", () => {
+    const site = { width: 80, height: 60 };
+    const mixer = createAsset("mixer", []);
+    const view = { width: 500, height: 300 };
+    const point = { x: 41.24, y: 29.87 };
+    for (const scale of [0.7, 2, 12]) {
+      const camera = { x: 45, y: 25, scale };
+      const at = world(project(point, camera, view), camera, view);
+      expect(placeAtPoint(mixer, at, site, 1)).toMatchObject({ x: 36, y: 24 });
+      expect(placeAtPoint(mixer, at, site, 0.1)).toMatchObject({
+        x: 36.2,
+        y: 24.4,
+      });
+    }
+    expect(placeAtPoint(mixer, { x: 80, y: 59 }, site, 1)).toMatchObject({
+      x: 70,
+      y: 49,
+    });
+    expect(placeAtPoint(mixer, { x: 81, y: 59 }, site, 1)).toBeUndefined();
+    const hall = createAsset("hall", []);
+    expect(placeAtPoint(hall, point, site, 1)).toMatchObject({
+      ...site,
+      x: 0,
+      y: 0,
+    });
+    expect(hall.width).toBeGreaterThan(site.width);
   });
   it("snaps within the perimeter, moves equipment with a hall, preserves dock locations relative to a machine", () => {
     const site = exampleSite(),

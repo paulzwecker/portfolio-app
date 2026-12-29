@@ -2,6 +2,7 @@ import { weekRoutes } from "./week-routes";
 import { deliveryLeadDays } from "./material-policy";
 import type { Material, Product, Site } from "./model";
 import { stockLocation } from "./inventory-policy";
+import { acceptsMaterial, isStore } from "./places";
 import { laboratory } from "./process-ports";
 import type {
   ProcessBlock,
@@ -112,11 +113,18 @@ function storeFor(
         (a) =>
           "assetId" in f.from &&
           a.id === f.from.assetId &&
-          (a.kind === "room" || a.kind === "rack"),
+          isStore(a.kind) &&
+          stockLocation(a, material.id),
       ),
   );
   if (flow && "assetId" in flow.from) return flow.from.assetId;
-  return site.assets.find((a) => stockLocation(a, material.id))?.id;
+  // Prefer a mapped store over the first generic room on the floor plan.
+  const mapped = site.assets.find(
+    (a) => isStore(a.kind) && acceptsMaterial(a.place, material.id),
+  );
+  return (
+    mapped?.id ?? site.assets.find((a) => stockLocation(a, material.id))?.id
+  );
 }
 
 export function materialBlock(

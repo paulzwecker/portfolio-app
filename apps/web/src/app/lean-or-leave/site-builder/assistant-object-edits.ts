@@ -9,7 +9,7 @@ import { contained, replaceAsset } from "./geometry";
 import { updateRow, type Edits } from "./intake-data";
 import { parameters, readValue, record, type Item } from "./intake-provenance";
 import { stockLocation } from "./inventory-policy";
-import { positionMachine, requiredKg } from "./machines";
+import { positionMachine } from "./machines";
 import { materialType, purchased, type MaterialType } from "./material-policy";
 import { blankMaterial } from "./materials";
 import {
@@ -20,7 +20,7 @@ import {
   type Shift,
   type Site,
 } from "./model";
-import { defaultPlace, isPlace } from "./places";
+import { defaultPlace, isPlace, isStore } from "./places";
 import { codedSite } from "./project-model";
 import { validateProject } from "./storage";
 
@@ -109,12 +109,14 @@ function editPlace(
     "reorderAt",
   ];
   if (!placeFields.some((k) => values.has(k))) return;
+  const store = isStore(asset.kind);
   if (
-    !isPlace(asset.kind) ||
+    (!isPlace(asset.kind) && !store) ||
+    (store && values.has("machine")) ||
     (asset.kind !== "kanban" && values.has("reorderAt"))
   )
     throw Error(
-      "Use a delivery point, pickup point or Kanban for these links. Only Kanban has a reorder level.",
+      "Link materials to storage or handoff points. Equipment links require a handoff or Kanban. Only Kanban has a reorder level.",
     );
   const p = { ...(asset.place ?? defaultPlace(asset.kind)) };
   const machine = values.get("machine"),
@@ -122,19 +124,17 @@ function editPlace(
   if (machine !== undefined)
     p.machineId = machine === "none" ? undefined : resolve(machine);
   if (material !== undefined) {
-    const id = material === "none" ? undefined : resolve(material);
-    const m = site.materials?.find((m) => m.id === id);
-    if (id && !m) throw Error("Review the linked material.");
-    if (!id && (p.materialIds?.length ?? 0) > 1)
-      throw Error(
-        "Review the full material list on the plant map before clearing this link.",
-      );
-    if (p.materialIds)
-      p.materialIds = id
-        ? [id, ...p.materialIds.filter((x) => x !== id && x !== p.materialId)]
-        : undefined;
-    p.materialId = id;
-    p.material = m?.name ?? "";
+    const ids =
+      material === "none"
+        ? []
+        : material.split(",").map((ref) => resolve(ref.trim()));
+    if (ids.length > 1 && asset.kind === "kanban")
+      throw Error("Select just one material for a Kanban bin.");
+    if (ids.some((id) => !site.materials?.some((m) => m.id === id)))
+      throw Error("Review the linked materials.");
+    p.materialId = ids[0];
+    p.materialIds = ids.length > 1 ? ids : undefined;
+    p.material = site.materials?.find((m) => m.id === p.materialId)?.name ?? "";
   }
   if (
     p.replenishment &&
@@ -148,7 +148,8 @@ function editPlace(
     const value = values.get(key);
     if (value !== undefined) p[key] = number(value);
   }
-  asset.place = p;
+  asset.place =
+    store && !p.materialId && !p.occupied && !p.incoming ? undefined : p;
   if (
     site.inventory?.some(
       (p) => p.locationId === asset.id && !stockLocation(asset, p.materialId),
@@ -189,12 +190,6 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   editPlace(site, asset, values, resolve);
   const updated = updateRow(site, asset, cells(asset, edit));
   const result = updated.assets.find((a) => a.id === id)!;
-  if (
-    result.kind === "mixer" &&
-    values.has("capacity") &&
-    result.capacity + 1e-8 < requiredKg(result)
-  )
-    throw Error("The new capacity must fit every existing recipe.");
   const autoPlace =
     (!previous || (hall && !contained(result, hall))) &&
     !values.has("x") &&

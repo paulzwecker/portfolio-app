@@ -1,3 +1,4 @@
+import type { conversationStarters } from "./assistant-starters";
 import type { BacklogBoard } from "./assistant-backlog";
 import type { components } from "@portfolio/contracts";
 export type SimulationRequest = components["schemas"]["TwinSimulationRequest"];
@@ -33,6 +34,7 @@ export type ReviewChange = {
   kind: "add" | "edit" | "remove";
   conflict?: string;
   inputError?: string;
+  note?: string;
   edited?: boolean;
   dependsOn?: string[];
 };
@@ -40,6 +42,7 @@ export type AssistantProps = {
   board: BacklogBoard;
   preview?: boolean;
   emptyMap: boolean;
+  starters: ReturnType<typeof conversationStarters>;
   context: string;
   onMap?: (notes: string, image: string) => void;
   reveal?: { id: string };

@@ -56,7 +56,7 @@ import {
 } from "./model";
 import { createAsset, emptySite } from "./example";
 import { campusSite } from "./campus";
-import { freeCopyPosition, place } from "./geometry";
+import { freeCopyPosition, placeAtPoint } from "./geometry";
 import { readLocalDraft, saveProject, parseProject } from "./storage";
 import { Canvas } from "./canvas";
 import { Inspector } from "./inspector";
@@ -87,7 +87,7 @@ import {
   type Scenario,
 } from "./project-model";
 import { Intake } from "./intake-panel";
-import { intakeSummary } from "./intake-summary";
+import { intakeSummary, type Finding } from "./intake-summary";
 import { withExampleSources, pruneEvidence } from "./intake-provenance";
 type ModelChange = {
   study?: Scenario;
@@ -547,25 +547,32 @@ function Editor({
   const [fromProcess, setFromProcess] = useState(false);
   const [recipeKey, focusRecipe] = useState<string>();
   const [target, focusVariable] = useState<Variable>();
+  const [finding, focusFinding] = useState<Finding>();
   const modelPanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!target?.field) return;
+    const field = finding?.field ?? target?.field;
+    if (!field) return;
     // Let the destination panel (including a material dialog) finish opening.
     const frame = requestAnimationFrame(() => {
-      const buttons = modelPanel.current?.querySelectorAll<HTMLButtonElement>(
-        "button[data-source-field]",
+      const attr = finding ? "data-intake-field" : "data-source-field";
+      const control = Array.from(
+        modelPanel.current?.querySelectorAll<HTMLElement>("[" + attr + "]") ??
+          [],
+      ).find(
+        (el) => el.getAttribute(attr) === field && !el.closest("[hidden]"),
       );
-      const button = Array.from(buttons ?? []).find(
-        (el) => el.dataset.sourceField === target.field,
-      );
-      if (!button) return;
-      const section = button.closest("details");
-      if (section) section.open = true;
-      button.scrollIntoView({ block: "center", inline: "center" });
-      button.focus({ preventScroll: true });
+      if (!control) return;
+      for (
+        let section = control.closest("details");
+        section;
+        section = section.parentElement?.closest("details") ?? null
+      )
+        section.open = true;
+      control.scrollIntoView({ block: "center", inline: "center" });
+      control.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [target]);
+  }, [target, finding]);
   const [machineId, chooseMachine] = useState<string>();
   const [equipmentFocus, focusEquipment] = useState({
     key: 0,
@@ -574,8 +581,11 @@ function Editor({
   const [mapSource, reviewMap] = useState<{ notes: string; image: string }>();
   const [showSite, setShowSite] = useState(false);
   const [palette, toggle] = useState(
-    () => !visitor && !privateHome && !narrow(),
+    () =>
+      (!site.assets.length && (!visitor || !!previewPlant)) ||
+      (!visitor && !privateHome && !narrow()),
   );
+  const [placed, guidePlacement] = useState<Asset>();
   const [tool, arm] = useState<Kind>();
   const [focus, locate] = useState<{ asset?: Asset; key: number }>({ key: 0 });
   const [stepAsset, jump] = useState<string>();
@@ -605,6 +615,7 @@ function Editor({
   const pick = useCallback(
     (id?: string) => {
       select(id);
+      guidePlacement(undefined);
       const chosen = site.assets.find((a) => a.id === id);
       if (chosen && isMachine(chosen)) chooseMachine(id);
       else if (chosen?.place?.machineId) chooseMachine(chosen.place.machineId);
@@ -615,6 +626,8 @@ function Editor({
     [site.assets],
   );
   function show(t: number) {
+    focusFinding(undefined);
+    guidePlacement(undefined);
     if (equipmentFocus.cleaning)
       focusEquipment((prev) => ({ ...prev, cleaning: false }));
     focusVariable(undefined);
@@ -805,7 +818,7 @@ function Editor({
         show(0);
         pick();
         locate((v) => ({ key: v.key + 1 }));
-        if (!next.assets.length) toggle(false);
+        if (!next.assets.length) toggle(true);
       },
     });
   }
@@ -874,24 +887,18 @@ function Editor({
     edit({ ...site, assets: [...site.assets, copy] });
     if (isMachine(copy)) chooseMachine(id);
     find(copy);
+    guidePlacement(copy);
   }
   function insert(kind: Kind, p: Point, grid: number) {
-    if (p.x < 0 || p.y < 0 || p.x > site.width || p.y > site.height) {
+    const item = placeAtPoint(createAsset(kind, site.assets), p, site, grid);
+    if (!item) {
       notify("Place the object inside the plant boundary.");
       return;
     }
-    const a = createAsset(kind, site.assets);
-    a.width = Math.min(a.width, site.width);
-    a.height = Math.min(a.height, site.height);
-    const item = place(
-      a,
-      { x: p.x - a.width / 2, y: p.y - a.height / 2 },
-      site,
-      grid,
-    );
     edit({ ...site, assets: [...site.assets, item] });
-    pick(a.id);
-    if (isMachine(a)) chooseMachine(a.id);
+    pick(item.id);
+    guidePlacement(item);
+    if (isMachine(item)) chooseMachine(item.id);
   }
   function download() {
     const link = document.createElement("a");
@@ -1425,7 +1432,12 @@ function Editor({
               </nav>
             </>
           )}
-          <div className="sb-content" ref={modelPanel} inert={modelMenu}>
+          <div
+            className="sb-content"
+            data-blank={!site.assets.length && !tool && !showSite}
+            ref={modelPanel}
+            inert={modelMenu}
+          >
             {tab === 0 && (
               <>
                 {palette && (
@@ -1488,6 +1500,7 @@ function Editor({
                     key={asset?.id ?? "site"}
                   >
                     <Inspector
+                      justPlaced={!!asset && placed?.id === asset.id}
                       onBlock={(modelId, blockId) => {
                         openProcess(undefined, undefined, { modelId, blockId });
                       }}
@@ -1614,7 +1627,7 @@ function Editor({
                 mode={tab === 4 ? "visible" : "hidden"}
               >
                 <MaterialsEditor
-                  target={target}
+                  target={finding?.materialId ? finding : target}
                   site={site}
                   openOrders={(materialId) =>
                     openLivePlan("orders", undefined, materialId)
@@ -1628,6 +1641,13 @@ function Editor({
                 site={site}
                 onChange={edit}
                 onLocate={find}
+                onFinding={(item) => {
+                  show(item.tab);
+                  if (item.tab === 0 && item.asset) find(item.asset);
+                  if (item.tab === 3 && item.asset)
+                    chooseMachine(item.asset.id);
+                  focusFinding(item);
+                }}
                 onOpen={show}
               />
             )}

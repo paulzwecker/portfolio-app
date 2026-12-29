@@ -1,0 +1,210 @@
+import { describe, expect, it } from "vitest";
+import { createAsset, emptySite } from "./example";
+import { updateRow } from "./intake-data";
+import { checkIntake } from "./intake-summary";
+import { materialBlock } from "./material-flow";
+import { openingQuantity } from "./inventory-ledger";
+import { stockLocation } from "./inventory-policy";
+import { previewMixerOutput } from "./machines-approval";
+import { blankMaterial, materialUses, saveMaterial } from "./materials";
+import type { Material } from "./model";
+import {
+  defaultPlace,
+  kanbanRoute,
+  materialUnitIssue,
+  validPlace,
+} from "./places";
+import { parseProject } from "./storage";
+
+function fixture() {
+  const raw = (id: string): Material => ({
+    ...blankMaterial(id),
+    name: id,
+    materialType: "raw",
+    quantity: 80,
+    container: "Drum",
+    storage: "Dry",
+  });
+  const base = raw("Base"),
+    filler = raw("Filler");
+  const resin: Material = { ...raw("H1"), materialType: "wip" };
+  const mixer = createAsset("mixer", []);
+  const store = createAsset("room", []);
+  const delivery = createAsset("inbound", []);
+  const pickup = createAsset("outbound", []);
+  const raws = {
+    materialId: base.id,
+    material: base.name,
+    materialIds: [base.id, filler.id],
+  };
+  delivery.place = { ...defaultPlace("inbound"), machineId: mixer.id, ...raws };
+  pickup.place = {
+    ...defaultPlace("outbound"),
+    machineId: mixer.id,
+    materialId: resin.id,
+    material: resin.name,
+  };
+  store.place = { ...defaultPlace("room"), ...raws, occupied: 2 };
+  const site = {
+    ...emptySite(),
+    assets: [mixer, store, delivery, pickup],
+    materials: [base, filler, resin],
+  };
+  return { site, mixer, store, delivery, pickup, base, filler, resin };
+}
+
+describe("Mixer master data", () => {
+  it("checks each pickup material against the linked mixer's approved outputs", () => {
+    const { site, mixer, base, resin } = fixture();
+    const wrong = previewMixerOutput(site, mixer, base.id).next;
+    const pickup = wrong.assets.find((a) => a.kind === "outbound")!;
+    const missing = expect.objectContaining({
+      asset: wrong.assets[0],
+      field: "approval",
+      message: expect.stringContaining(resin.name),
+    });
+    expect(checkIntake(wrong).findings).toContainEqual(missing);
+    pickup.place = {
+      ...pickup.place!,
+      materialId: base.id,
+      material: base.name,
+      materialIds: [base.id, resin.id],
+    };
+    expect(checkIntake(wrong).findings).toContainEqual(missing);
+    const fixed = previewMixerOutput(wrong, wrong.assets[0], resin.id).next;
+    expect(
+      checkIntake(fixed).findings.filter((f) => f.field === "approval"),
+    ).toEqual([]);
+    delete wrong.products[0].steps[0].outputMaterialId;
+    expect(
+      checkIntake(wrong).findings.filter((f) => f.field === "approval"),
+    ).toEqual([]);
+  });
+  it("prefers mapped Kanban supply and never routes through an incompatible store", () => {
+    const { site, store, base, filler } = fixture();
+    const bin = createAsset("kanban", site.assets);
+    bin.place!.materialId = filler.id;
+    const rack = createAsset("rack", site.assets);
+    rack.place = {
+      ...defaultPlace("rack"),
+      materialId: base.id,
+      material: base.name,
+    };
+    const generic = createAsset("rack", [rack]);
+    site.assets.unshift(rack, generic, bin);
+    expect(kanbanRoute(site, bin).source).toBe(store);
+    delete store.place!.materialIds;
+    expect(kanbanRoute(site, bin).source).toBe(generic);
+    site.assets = site.assets.filter((a) => a !== generic);
+    site.products.push({
+      id: "p",
+      name: "Mix",
+      steps: [],
+      links: [],
+      flows: [
+        {
+          id: "restock",
+          name: "Restock",
+          kind: "material",
+          method: "kanban",
+          materialId: filler.id,
+          from: { assetId: store.id },
+          to: { assetId: bin.id },
+        },
+      ],
+    });
+    expect(kanbanRoute(site, bin).source).toBeUndefined();
+  });
+  it("preserves shared storage, delivery and pickup references on reopen and rename", () => {
+    const { site, store, delivery, pickup, base, filler, resin } = fixture();
+    const loaded = parseProject(JSON.stringify(site));
+    expect(loaded).toEqual(site);
+    expect(stockLocation(store, base.id)).toBe(true);
+    expect(stockLocation(store, filler.id)).toBe(true);
+    expect(stockLocation(store, resin.id)).toBe(false);
+    const withGeneric = {
+      ...loaded,
+      assets: [createAsset("room", loaded.assets), ...loaded.assets],
+    };
+    expect(materialBlock("inventory", withGeneric).to).toBe(store.id);
+    expect(materialUses(loaded, filler.id)).toEqual([
+      store.name + " · Material location",
+      delivery.name + " · Material location",
+    ]);
+    expect(materialUses(loaded, resin.id)).toEqual([
+      pickup.name + " · Material location",
+    ]);
+    expect(openingQuantity(loaded, base, store.id)).toBe(0);
+    expect(openingQuantity(loaded, filler, store.id)).toBe(0);
+    const repaired = saveMaterial(loaded, { ...base, name: "Renamed" });
+    expect(
+      repaired.assets.find((a) => a.id === store.id)?.place?.material,
+    ).toBe("Renamed");
+    expect(
+      checkIntake(repaired).findings.filter((f) => f.tab === 0 || f.tab === 4),
+    ).toEqual([]);
+  });
+  it("routes missing links and unit conflicts to the affected fields, including a secondary material", () => {
+    const { site, mixer, store, delivery, pickup, filler, resin } = fixture();
+    delete store.place!.materialIds;
+    filler.unit = "litres";
+    resin.storage = "";
+    delete pickup.place!.materialId;
+    delete delivery.place!.machineId;
+    expect(checkIntake(site).findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ asset: mixer, field: "approval" }),
+        expect.objectContaining({ asset: store, field: "additional" }),
+        expect.objectContaining({ asset: delivery, field: "machine" }),
+        expect.objectContaining({ asset: pickup, field: "material" }),
+        expect.objectContaining({ materialId: resin.id, field: "storage" }),
+      ]),
+    );
+    expect(materialUnitIssue(site, filler)).toBeUndefined();
+    delivery.place!.machineId = mixer.id;
+    expect(checkIntake(site).findings).toContainEqual(
+      expect.objectContaining({
+        materialId: filler.id,
+        field: "unit",
+        message: expect.stringContaining("requires kg"),
+      }),
+    );
+    const fixed = saveMaterial(site, { ...filler, unit: "kg" });
+    expect(checkIntake(fixed).findings.some((f) => f.field === "unit")).toBe(
+      false,
+    );
+    expect(fixed.materials![1].quantity).toBe(80);
+  });
+  it("keeps generic stores and rejects dangling, duplicate and machine-bound storage", () => {
+    const { site, store, mixer } = fixture();
+    const generic = createAsset("room", []);
+    expect(validPlace(generic, site)).toBe(true);
+    expect(stockLocation(generic, "other")).toBe(true);
+    store.place!.machineId = mixer.id;
+    expect(validPlace(store, site)).toBe(false);
+    delete store.place!.machineId;
+    store.place!.materialIds!.push("missing");
+    expect(validPlace(store, site)).toBe(false);
+    store.place!.materialIds![2] = store.place!.materialId!;
+    expect(validPlace(store, site)).toBe(false);
+  });
+  it("preserves existing recipe capacity when editing mixer data", () => {
+    const { site, mixer } = fixture();
+    mixer.recipes = [
+      {
+        productId: "p",
+        stepId: "s",
+        name: "Batch",
+        inputs: [{ name: "Base", amount: 220, unit: "kg" }],
+        phases: [],
+      },
+    ];
+    expect(() =>
+      updateRow(site, mixer, { capacity: { text: "219", status: "measured" } }),
+    ).toThrow(/must fit every existing recipe/);
+    expect(
+      updateRow(site, mixer, { capacity: { text: "220", status: "measured" } })
+        .assets[0].capacity,
+    ).toBe(220);
+  });
+});

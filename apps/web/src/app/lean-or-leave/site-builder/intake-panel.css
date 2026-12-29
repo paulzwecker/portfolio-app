@@ -237,10 +237,15 @@
   text-align: center;
   background: var(--canvas);
 }
+.sb [data-intake-field]:focus {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
 .intake-findings {
   padding: 18px;
 }
 .intake-findings > section > div {
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: 1fr 2fr auto;
   align-items: center;

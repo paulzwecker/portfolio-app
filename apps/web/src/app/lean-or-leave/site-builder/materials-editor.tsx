@@ -17,7 +17,7 @@ import {
   mixerOutputs,
 } from "./materials-resin";
 import { useEffect, useRef, useState } from "react";
-import type { Variable } from "./distribution-catalog";
+import { materialUnitIssue } from "./places";
 import { SourceDistribution } from "./source-distribution";
 import {
   Check,
@@ -91,6 +91,7 @@ export function MaterialDialog({
     inspectionTrigger(site, initial),
   );
   const [unit, setUnit] = useState(initial.unit);
+  const unitIssue = materialUnitIssue(site, { ...initial, unit });
   const [size, setSize] = useState(decimal(initial.quantity));
   const [slotCount, setSlotCount] = useState(
     String(containersPerSlot(initial)),
@@ -300,6 +301,8 @@ export function MaterialDialog({
               Unit
               <input
                 name="unit"
+                data-intake-field="unit"
+                aria-invalid={!!unitIssue}
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 maxLength={20}
@@ -308,6 +311,7 @@ export function MaterialDialog({
               />
             </label>
           </div>
+          {unitIssue && <p role="alert">{unitIssue}</p>}
           <div className="sbm-slot">
             <label>
               Containers per slot
@@ -615,6 +619,7 @@ export function MaterialDialog({
             Storage conditions
             <input
               name="storage"
+              data-intake-field="storage"
               defaultValue={initial.storage}
               placeholder="Temperature, storage area, other requirements"
               maxLength={250}
@@ -744,7 +749,7 @@ export function MaterialsEditor({
 }: {
   site: Site;
   openOrders: (materialId?: string) => void;
-  target?: Variable;
+  target?: { materialId?: string };
   onChange: (site: Site) => void;
 }) {
   const controls = usePortfolioTable(
@@ -753,7 +758,7 @@ export function MaterialsEditor({
     "",
   );
   const [selected, select] = useState<Material>();
-  const [lastTarget, rememberTarget] = useState<Variable>();
+  const [lastTarget, rememberTarget] = useState<typeof target>();
   if (target?.materialId && target !== lastTarget) {
     rememberTarget(target);
     select(site.materials?.find((m) => m.id === target.materialId));

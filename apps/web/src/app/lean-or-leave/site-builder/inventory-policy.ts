@@ -1,6 +1,6 @@
 import { deliveryLeadDays } from "./material-policy";
 import type { Asset, Site } from "./model";
-import { acceptsMaterial } from "./places";
+import { acceptsMaterial, isStore } from "./places";
 import type { WeekProcessRun } from "./week-model";
 
 // Qualification belongs to a material/supplier pair. Previous receipts seed
@@ -57,7 +57,7 @@ export type StockUse = {
 };
 
 export function stockLocation(asset: Asset, material: string) {
-  if (asset.place)
+  if (asset.place && (!isStore(asset.kind) || asset.place.materialId))
     return (
       !asset.place.machineId &&
       !asset.place.replenishment &&

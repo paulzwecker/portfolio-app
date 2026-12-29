@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { type Asset, type Site, type Kind, names, machineKinds } from "./model";
 import { icons } from "./symbols";
+import { startBlockDrag } from "./block-placement";
 
 const groups: [string, Kind[]][] = [
   ["Buildings & roads", ["hall", "wall", "road", "lab"]],
@@ -116,10 +117,7 @@ export function Palette({
                       key={k}
                       aria-pressed={tool === k}
                       draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.effectAllowed = "copy";
-                        e.dataTransfer.setData("application/x-werk", k);
-                      }}
+                      onDragStart={(e) => startBlockDrag(e, k)}
                       onClick={() => onTool(k)}
                     >
                       <Icon size={17} />

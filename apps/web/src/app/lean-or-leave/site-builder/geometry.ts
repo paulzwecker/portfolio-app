@@ -43,6 +43,19 @@ export function place(a: Asset, p: Point, site: Size, grid = 0.1): Asset {
     y: snap(p.y, site.height - a.height),
   };
 }
+// A new block is centred under the pointer. The preview and insertion must
+// agree on both the clamped footprint and the grid-snapped top left corner.
+export function placeAtPoint(a: Asset, p: Point, site: Size, grid: number) {
+  if (p.x < 0 || p.y < 0 || p.x > site.width || p.y > site.height) return;
+  const width = Math.min(a.width, site.width);
+  const height = Math.min(a.height, site.height);
+  return place(
+    { ...a, width, height },
+    { x: p.x - width / 2, y: p.y - height / 2 },
+    site,
+    grid,
+  );
+}
 export function portLocation(asset: Box, port: Port): Point {
   const along = port.offset / 100;
   return {

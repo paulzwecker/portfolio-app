@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V20.11](docs/lean-or-leave/ROADMAP.md#v2011--automatisch-bis-zur-konvergenz) auf [#196](https://github.com/paulzwecker/portfolio-app/pull/196) unterstützt Versuche bis zur Konvergenz. Als Nächstes [das Harz- und Prepregwerk einrichten](docs/lean-or-leave/ROADMAP.md#v21--karte-anlagen-und-materialien), zuerst ohne KI, dann mit Assistenz am selben Modell. Nach jedem Meilenstein bestimmt der [Standortbericht](docs/lean-or-leave/MEILENSTEINE.md) die nächste Priorität.
+**Lean Lab** · [Factory Twin V21.2](docs/lean-or-leave/MEILENSTEINE.md#v212--29-dezember-2026) auf [#196](https://github.com/paulzwecker/portfolio-app/pull/196) führt von der leeren Werkskarte bis zur Materialfreigabe am Mischer. Im lokalen Test bleiben nach beiden Bedienwegen dieselben Verknüpfungen erhalten. Als Nächstes [das erste Mischrezept und den Platzbedarf bei geänderter Gebindegröße prüfen](docs/lean-or-leave/ROADMAP.md#v21--karte-anlagen-und-materialien).
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

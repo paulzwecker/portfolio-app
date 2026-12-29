@@ -11,6 +11,7 @@ import {
 } from "./material-policy";
 import { isMachine, names, shiftName, units, type Site } from "./model";
 import { codedSite } from "./project-model";
+import { isPlace } from "./places";
 
 const editors = {
   equipment: "Equipment",
@@ -175,6 +176,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
         p &&
+          isPlace(a.kind) &&
           "Equipment " + (assets.get(p.machineId ?? "")?.name ?? "unassigned"),
         p &&
           "Material " +

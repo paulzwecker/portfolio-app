@@ -1,3 +1,4 @@
+import { PlantTip } from "./plant-tip";
 import { BacklogPanel } from "./assistant-backlog-panel";
 import {
   useId,
@@ -32,7 +33,7 @@ import {
 } from "lucide-react";
 import type { AssistantProps, ReviewChange } from "./assistant-types";
 import { sketchRequest } from "./assistant-floor-plan";
-import { PreviewExamples } from "./assistant-examples";
+import { PreviewExamples, Starters } from "./assistant-examples";
 import { prepareVsmImage } from "./vsm-assist";
 import "./assistant-drawer.css";
 
@@ -174,6 +175,14 @@ function ReviewBar({
           Decline
         </button>
       </div>
+      {(selected.note || selected.inputError) && !reviewing && (
+        <span
+          className={selected.inputError ? "fta-alert" : "fta-assumption"}
+          role="status"
+        >
+          {selected.inputError ?? selected.note}
+        </span>
+      )}
       {required && !reviewing && !selected.conflict && (
         <button type="button" className="fta-requires" onClick={inspect}>
           <span>Accept {required} first or review all</span>
@@ -190,6 +199,7 @@ function ReviewBar({
           <button
             type="button"
             disabled={busy || changes.some((c) => c.conflict || c.inputError)}
+            className="fta-primary"
             onClick={() => chat.onAccept()}
           >
             Accept all
@@ -216,12 +226,20 @@ function ChangeList({
 }) {
   const active = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    active.current?.scrollIntoView({ block: "nearest" });
+    const button = active.current;
+    if (!button) return;
+    if (button.previousElementSibling?.matches(".sb-tip")) {
+      button.closest(".fta-scroll")?.scrollTo({ top: 0 });
+    } else button.scrollIntoView({ block: "nearest" });
   }, [selected?.id]);
   if (!chat.changes.length)
     return <p className="fta-note">No suggestions awaiting review.</p>;
   return (
     <>
+      <PlantTip step="review" title="Review before applying">
+        Select a change to check it in the editor. Correct the proposed fields
+        there, then accept or decline the change.
+      </PlantTip>
       {chat.changes.map((change) => (
         <button
           type="button"
@@ -243,6 +261,9 @@ function ChangeList({
             <strong>Requires {change.dependsOn.join(", ")}</strong>
           )}
           <span>{change.reason}</span>
+          {change.note && (
+            <strong className="fta-assumption">{change.note}</strong>
+          )}
           {change.impact && <small>{change.impact}</small>}
           {change.inputError && (
             <strong className="fta-alert">{change.inputError}</strong>
@@ -365,32 +386,30 @@ function Thread({
       tabIndex={0}
     >
       <div className="fta-body" key={view}>
-        {chat.preview &&
-          !busy &&
+        {!busy &&
           (view === "Examples" ||
             (view === "Conversation" && !messages.length)) && (
-            <div className="fta-examples">
-              <PreviewExamples emptyMap={chat.emptyMap} onChoose={choose} />
-            </div>
+            <>
+              <Starters chat={chat} onChoose={choose} />
+              {chat.preview ? (
+                <div className="fta-examples">
+                  <PreviewExamples chat={chat} onChoose={choose} />
+                </div>
+              ) : (
+                <div className="fta-starter-help">
+                  {chat.emptyMap
+                    ? "To map a sketch, attach it and choose Use as floor plan."
+                    : "Choose a prompt, then edit it before sending."}{" "}
+                  {!include && "Include plant context to request changes."}
+                  <button type="button" onClick={() => setView("Context")}>
+                    Inspect editable fields <ArrowRight size={14} />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         {view === "Conversation" && (
           <>
-            {!chat.preview && !messages.length && !busy && (
-              <div className="fta-welcome">
-                <strong>What would you like to change?</strong>
-                <p>
-                  {chat.emptyMap
-                    ? "Describe your layout or attach a sketch and choose Use as floor plan. You’ll need one known length. Include plant context to review the proposed objects on your map."
-                    : "Include plant context to add equipment, link a material to a location or assign a qualified operator. Review every suggestion before applying it."}
-                </p>
-                <button type="button" onClick={() => setView("Backlog")}>
-                  Check a process <ArrowRight size={14} />
-                </button>
-                <button type="button" onClick={() => setView("Context")}>
-                  Inspect editable fields <ArrowRight size={14} />
-                </button>
-              </div>
-            )}
             <div role="log" aria-label="Assistant conversation">
               {messages.map((message, i) => (
                 <div key={i} className="fta-message" data-from={message.role}>
@@ -442,7 +461,11 @@ function Thread({
                   </button>
                 )}
                 {!!changes.length && (
-                  <button type="button" onClick={() => setView("Changes")}>
+                  <button
+                    type="button"
+                    className="fta-primary"
+                    onClick={() => setView("Changes")}
+                  >
                     Review changes <ArrowRight size={14} />
                   </button>
                 )}
@@ -455,6 +478,19 @@ function Thread({
             )}
           </>
         )}
+        {view === "Conversation" &&
+          !!messages.length &&
+          !busy &&
+          !changes.length &&
+          !questions.length &&
+          !chat.discussingExperiment &&
+          !chat.experiment &&
+          !!chat.starters.length && (
+            <>
+              <strong>Next steps</strong>
+              <Starters chat={chat} onChoose={choose} />
+            </>
+          )}
         {view === "Changes" && (
           <ChangeList
             chat={chat}
@@ -491,9 +527,9 @@ const expanded = 50;
 const maximum = 90;
 
 export function AssistantDrawer(chat: AssistantProps) {
-  const [open, show] = useState(!!chat.preview && !chat.emptyMap);
+  const [open, show] = useState(!!chat.preview || chat.emptyMap);
   const [lastReveal, revealed] = useState(chat.reveal);
-  const [height, resize] = useState(expanded);
+  const [height, resize] = useState(chat.emptyMap ? compact : expanded);
   const [view, setView] = useState<View>("Conversation");
   const [draft, write] = useState("");
   const [include, share] = useState(!!chat.preview);
@@ -503,6 +539,7 @@ export function AssistantDrawer(chat: AssistantProps) {
   const [error, warn] = useState("");
   const panel = useRef<HTMLElement>(null);
   const drag = useRef<{ y: number; height: number }>(null);
+  const [closing, markClosing] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const launch = useRef<HTMLButtonElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
@@ -554,6 +591,13 @@ export function AssistantDrawer(chat: AssistantProps) {
     return () => observer.disconnect();
   }, [open]);
 
+  // Keep the review open if validation leaves any proposals unresolved.
+  const [hadChanges, rememberChanges] = useState(changes.length > 0);
+  if (hadChanges !== changes.length > 0) {
+    rememberChanges(changes.length > 0);
+    if (!changes.length && view === "Changes") setView("Conversation");
+  }
+
   // An editor highlight can reopen the drawer directly on the selected change.
   if (chat.reveal !== lastReveal) {
     revealed(chat.reveal);
@@ -575,8 +619,23 @@ export function AssistantDrawer(chat: AssistantProps) {
   }
   const review = { ...chat, onSelect: navigate };
   function collapse() {
+    drag.current = null;
+    markClosing(false);
     show(false);
     requestAnimationFrame(() => launch.current?.focus({ preventScroll: true }));
+  }
+  function shouldClose(event: React.PointerEvent<HTMLDivElement>) {
+    // The true minimum also depends on the composer, review bar and screen.
+    // Close only when the pointer travels below the stopped handle.
+    return (
+      !!drag.current &&
+      event.currentTarget.hasPointerCapture(event.pointerId) &&
+      (height === compact ||
+        event.currentTarget.parentElement!.offsetHeight >
+          (window.innerHeight * height) / 100 + 1) &&
+      event.clientY > drag.current.y &&
+      event.clientY > event.currentTarget.getBoundingClientRect().bottom + 32
+    );
   }
   function focus() {
     setView("Conversation");
@@ -588,6 +647,7 @@ export function AssistantDrawer(chat: AssistantProps) {
   }
   async function pick(file?: File) {
     if (chat.preview || !file || busy || preparing) return;
+    if (height === compact) resize(expanded);
     attach(undefined);
     setScale(undefined);
     warn("");
@@ -602,6 +662,7 @@ export function AssistantDrawer(chat: AssistantProps) {
   }
   async function send() {
     if (disabled) return;
+    if (height === compact) resize(expanded);
     setView("Conversation");
     warn("");
     if (await chat.onSend(message, image, include, !!floorPlan)) {
@@ -659,6 +720,13 @@ export function AssistantDrawer(chat: AssistantProps) {
     <aside
       className="fta"
       data-view={view}
+      data-peek={
+        height === compact &&
+        view === "Conversation" &&
+        !chat.messages.length &&
+        !changes.length &&
+        !busy
+      }
       data-busy={busy}
       aria-label="Factory Twin assistant"
       ref={panel}
@@ -675,11 +743,12 @@ export function AssistantDrawer(chat: AssistantProps) {
           aria-label="Resize assistant"
           className="fta-grab"
           aria-orientation="horizontal"
+          data-closing={closing}
           aria-valuemin={compact}
           aria-valuemax={maximum}
           aria-valuenow={height}
           tabIndex={0}
-          title="Drag or press ↑ and ↓ to resize"
+          title="Drag down to close, use ↑ and ↓ to resize, or press Escape"
           onKeyDown={(e) => {
             const next = {
               ArrowUp: height + 5,
@@ -689,7 +758,8 @@ export function AssistantDrawer(chat: AssistantProps) {
             }[e.key];
             if (next !== undefined) {
               e.preventDefault();
-              resize(Math.min(maximum, Math.max(compact, next)));
+              if (next < compact && height === compact) collapse();
+              else resize(Math.min(maximum, Math.max(compact, next)));
             }
           }}
           onPointerDown={(e) => {
@@ -708,11 +778,21 @@ export function AssistantDrawer(chat: AssistantProps) {
               ((from.height + from.y - e.clientY) / window.innerHeight) * 100,
             );
             resize(Math.min(maximum, Math.max(compact, size)));
+            markClosing(shouldClose(e));
+          }}
+          onPointerUp={(e) => {
+            if (shouldClose(e)) {
+              resize(compact);
+              collapse();
+            }
           }}
           onLostPointerCapture={() => {
             drag.current = null;
+            markClosing(false);
           }}
-        />
+        >
+          {closing && <span>Release to close</span>}
+        </div>
         <div className="fta-head">
           <div className="fta-title" title={chat.context}>
             <Sparkles size={17} />
@@ -739,7 +819,12 @@ export function AssistantDrawer(chat: AssistantProps) {
                   key={v}
                   aria-pressed={view === v}
                   aria-label={v}
-                  onClick={() => setView(v)}
+                  data-pending={v === "Changes" && count > 0}
+                  onClick={() => {
+                    if (height === compact && v !== "Conversation")
+                      resize(expanded);
+                    setView(v);
+                  }}
                 >
                   {v}
                   {count > 0 && <span>{count}</span>}
@@ -808,11 +893,16 @@ export function AssistantDrawer(chat: AssistantProps) {
                 run={() => resize(maximum)}
               />
             )}
-            <Tool
+            <button
+              type="button"
+              className="fta-collapse"
               title="Collapse assistant"
-              icon={ChevronDown}
-              run={collapse}
-            />
+              aria-label="Collapse assistant"
+              onClick={collapse}
+            >
+              <ChevronDown size={22} aria-hidden />
+              <span>Collapse</span>
+            </button>
           </div>
         </div>
         {view === "Backlog" ? (
@@ -1133,7 +1223,11 @@ export function AssistantDrawer(chat: AssistantProps) {
                       <button
                         type="button"
                         aria-pressed={view === "Examples"}
-                        disabled={busy}
+                        disabled={
+                          busy ||
+                          !!changes.length ||
+                          !!chat.discussingExperiment
+                        }
                         onClick={() =>
                           setView(
                             view === "Examples" ? "Conversation" : "Examples",

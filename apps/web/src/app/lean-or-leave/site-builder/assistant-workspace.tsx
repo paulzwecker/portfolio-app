@@ -1,3 +1,5 @@
+import { conversationStarters } from "./assistant-starters";
+import { matchExisting } from "./assistant-master-data";
 import { layoutTargets, sketchChanges } from "./assistant-floor-plan";
 import {
   diagnosticQuestion,
@@ -181,6 +183,10 @@ export function AssistantWorkspace({
       ),
     [catalogue, pending, assetId, processFocus, focused],
   );
+  const starters = useMemo(
+    () => conversationStarters(site, targets, assetId, preview),
+    [site, targets, assetId, preview],
+  );
   const marks = useMemo(
     () =>
       pending.map(({ source, previewAsset }, i) => ({
@@ -312,14 +318,14 @@ export function AssistantWorkspace({
         throw Error(
           "Request a layout separately from backlog items and experiments.",
         );
-      const next = reviseProposals(
+      const requested = matchExisting(
         site,
-        catalogue,
-        pending,
+        turn.targets,
         image ? sketchChanges(answer.changes, floorPlan) : answer.changes,
       );
+      const next = reviseProposals(site, catalogue, pending, requested);
       const incoming = next.filter((p) =>
-        answer.changes.some((c) => c.id === p.change.id),
+        requested.some((c) => c.id === p.change.id),
       );
       stage(next);
       if (answer.simulation) {
@@ -529,6 +535,7 @@ export function AssistantWorkspace({
       <AssistantDrawer
         board={reviewBoard.board}
         emptyMap={!site.assets.length}
+        starters={starters}
         experiment={experiment}
         onExperiment={onExperiment}
         discussingExperiment={review}

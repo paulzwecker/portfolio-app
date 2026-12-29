@@ -24,14 +24,15 @@ type Props = {
   onChange: (next: Site) => void;
   onLocate: (asset: Asset) => void;
   onOpen: (tab: number) => void;
+  onFinding: (finding: Finding) => void;
 };
 const targets = ["Plant map", "Processes", "People", "Equipment", "Materials"];
 
 function Findings({
   findings,
   onLocate,
-  onOpen,
-}: { findings: Finding[] } & Pick<Props, "onLocate" | "onOpen">) {
+  onFinding,
+}: { findings: Finding[] } & Pick<Props, "onLocate" | "onFinding">) {
   return (
     <section className="intake-card intake-findings">
       <h3>Model check</h3>
@@ -69,11 +70,7 @@ function Findings({
                     <MapPin size={15} />
                   </button>
                 )}
-                <button
-                  onClick={() =>
-                    tab === 0 && asset ? onLocate(asset) : onOpen(tab)
-                  }
-                >
+                <button onClick={() => onFinding(rows[index])}>
                   {targets[tab]} <ArrowRight size={14} />
                 </button>
               </div>
@@ -264,7 +261,7 @@ function CatalogList({
   );
 }
 
-export function Intake({ site, onChange, onLocate, onOpen }: Props) {
+export function Intake({ site, onChange, onLocate, onOpen, onFinding }: Props) {
   const [section, go] = useState<"asset" | "material" | "check">("asset");
   const [row, edit] = useState<Item>();
   const [upload, importing] = useState(false);
@@ -348,7 +345,7 @@ export function Intake({ site, onChange, onLocate, onOpen }: Props) {
           </button>
         </nav>
         {section === "check" ? (
-          <Findings {...{ findings, onLocate, onOpen }} />
+          <Findings {...{ findings, onLocate, onFinding }} />
         ) : (
           <CatalogList
             key={section}

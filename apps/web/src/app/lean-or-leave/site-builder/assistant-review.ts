@@ -1,3 +1,4 @@
+import { masterDataReview, objectLinks } from "./assistant-master-data";
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
 import {
   stageAssistant,
@@ -44,14 +45,13 @@ function withUnit(target: ChatTarget) {
   return [target.current, target.unit].filter(Boolean).join(" ");
 }
 
-const links = new Set(["machine", "hall", "material", "skills", "assignment"]);
 function linkedIds(change: ChatChange) {
   if ("operations" in change) return graphReferences(change.operations);
   if ("values" in change) return [];
   return [
     ...new Set(
       change.fields
-        .filter((f) => links.has(f.key))
+        .filter((f) => objectLinks.has(f.key))
         .flatMap((f) =>
           f.value
             .split(",")
@@ -98,6 +98,10 @@ export function previewChanges(
       target.assetId && target.kind === "object"
         ? applied.assets.find((a) => a.id === target.assetId)
         : undefined;
+    const material =
+      target.field === "material"
+        ? applied.materials?.find((m) => m.id === target.materialId)
+        : undefined;
     proposals.push({
       source:
         source.create && target.shift
@@ -109,10 +113,7 @@ export function previewChanges(
       result: process ? target.fingerprint : target.current,
       resultId: target.id,
       previewAsset: asset,
-      previewMaterial:
-        target.field === "material"
-          ? applied.materials?.find((m) => m.id === target.materialId)
-          : undefined,
+      previewMaterial: material,
       previewPerson:
         target.field === "operator"
           ? codedSite(applied).people.find(
@@ -132,6 +133,7 @@ export function previewChanges(
         impact: source.create ? target.impact : source.impact,
         reason: change.reason,
         assumption: change.assumption,
+        ...masterDataReview(site, applied, source, change, material, asset),
         kind:
           "values" in change && change.values.length === 0
             ? "remove"
@@ -181,7 +183,7 @@ export function reviewProposals(
   const reviews = proposals.map(
     ({ source, references, review: base, draft }) => {
       const review = draft
-        ? { ...base, edited: true, inputError: draft.error }
+        ? { ...base, edited: true, inputError: draft.error ?? base.inputError }
         : base;
       const changed = [source, ...references].find((t) => {
         const current = live.get(t.id);
@@ -266,7 +268,7 @@ function sameResult(a: Proposal, b?: Proposal) {
 // Re-evaluate the exact selection against the current site. Never restore
 // a copy captured at request time over the planner's later edits.
 export function acceptChanges(site: Site, selected: Proposal[]) {
-  if (selected.some((p) => p.draft?.error))
+  if (selected.some((p) => p.draft?.error || p.review.inputError))
     throw Error("Correct the highlighted entries before accepting.");
   const catalogue = assistantTargets(
     site,
@@ -282,6 +284,10 @@ export function acceptChanges(site: Site, selected: Proposal[]) {
   const changes = selected.map((p) => p.change);
   const applied = stageAssistant(site, changes);
   const check = previewChanges(site, catalogue, changes, applied);
+  if (check.some((p) => p.review.inputError))
+    throw Error(
+      "Check the material units and accept linked corrections together.",
+    );
   if (selected.some((p, i) => !sameResult(p, check[i])))
     throw Error(
       "The preview changed. Check the placement and review linked changes together.",
@@ -301,10 +307,22 @@ export function remainingProposals(
   if (!rest.length) return rest;
   const ids = new Map(
     decided
-      .filter((p) => p.source.create)
+      // An accepted material correction can precede a location that uses
+      // the same persisted ID. Refresh its fingerprint as well as new IDs.
+      .filter(
+        (p) => p.source.create || (accepted && p.source.field === "material"),
+      )
       .map((p) => [p.change.id, p.resultId]),
   );
-  if (!ids.size) return rest;
+  // Even declining an existing link can remove a unit constraint from
+  // another proposal, without consuming a creation slot.
+  if (
+    !ids.size &&
+    !decided.some(
+      (p) => p.source.field === "location" || p.source.field === "material",
+    )
+  )
+    return rest;
   const next = accepted ?? unchanged;
   const current =
     next &&
@@ -321,7 +339,7 @@ export function remainingProposals(
     },
   });
   const rebind = (key: string, value: string) =>
-    links.has(key)
+    objectLinks.has(key)
       ? value
           .split(",")
           .map((part) => ids.get(part.trim()) ?? part.trim())

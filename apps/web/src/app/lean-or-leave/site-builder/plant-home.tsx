@@ -10,11 +10,15 @@ import {
   FolderOpen,
   LockKeyhole,
   Plus,
-  Search,
   X,
   Map,
   PencilRuler,
 } from "lucide-react";
+import {
+  PortfolioTable,
+  usePortfolioTable,
+  type TableColumn,
+} from "@/components/features/portfolio/portfolio-table";
 import { baselineV7Study } from "./baseline-v7";
 import { emptySite } from "./example";
 import { parseProject } from "./storage";
@@ -26,6 +30,7 @@ import {
   type ProjectDocument,
   isInfo,
 } from "./project-model";
+import "./plant-table.css";
 import "./plant-home.css";
 
 export const plantsPath = "/lean-lab/factory-twin/plants";
@@ -250,12 +255,94 @@ function StartPlant({
   );
 }
 
-function SavedPlants({ publishing }: { publishing: boolean }) {
+type PlantRow = {
+  id: string;
+  name: string;
+  type: string;
+  href?: string;
+  revision?: number;
+  updated?: Date;
+};
+
+const columns: TableColumn<PlantRow>[] = [
+  { id: "name", label: "Name", kind: "text", read: (row) => row.name },
+  {
+    id: "type",
+    label: "Type",
+    kind: "category",
+    align: "left",
+    read: (row) => row.type,
+  },
+  {
+    id: "revision",
+    label: "Revision",
+    kind: "number",
+    read: (row) => row.revision?.toString() ?? null,
+  },
+  {
+    id: "updated",
+    label: "Last updated",
+    kind: "date",
+    // The filter uses the same local calendar day as the displayed date.
+    read: (row) => row.updated?.toLocaleDateString("sv-SE") ?? null,
+    sortValue: (row) => row.updated?.toISOString() ?? null,
+  },
+];
+
+function PlantName({
+  row,
+  summary,
+  copy,
+}: {
+  row: PlantRow;
+  summary?: string;
+  copy: () => void;
+}) {
+  const Icon = row.href ? Map : Boxes;
+  const content = (
+    <>
+      <Icon size={18} />
+      <span>
+        <strong>{row.name}</strong>
+        {summary && <small>{summary}</small>}
+      </span>
+      {row.href ? <ChevronRight size={17} /> : <b>Copy</b>}
+    </>
+  );
+  return row.href ? (
+    <a
+      className="ph-open"
+      href={row.href}
+      aria-label={row.name + " " + row.type}
+    >
+      {content}
+    </a>
+  ) : (
+    <button className="ph-open" onClick={copy} aria-label="Copy example plant">
+      {content}
+    </button>
+  );
+}
+
+function SavedPlants({
+  preview,
+  publishing,
+  copy,
+}: {
+  preview: boolean;
+  publishing: boolean;
+  copy: () => void;
+}) {
+  const controls = usePortfolioTable(
+    preview ? "factory-twin:preview-plants" : "factory-twin:plants",
+    columns.map((c) => c.id),
+    "updated",
+  );
   const [rows, set] = useState<ProjectInfo[]>();
   const [error, fail] = useState("");
   const [attempt, retry] = useState(0);
-  const [query, filter] = useState("");
   useEffect(() => {
+    if (preview) return;
     let active = true;
     void listProjects()
       .then((items) => {
@@ -269,27 +356,28 @@ function SavedPlants({ publishing }: { publishing: boolean }) {
     return () => {
       active = false;
     };
-  }, [attempt]);
-  const visible = rows?.filter((p) =>
-    p.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  }, [attempt, preview]);
+  const plants: PlantRow[] = (rows ?? []).map((p) => ({
+    id: p.id,
+    name: p.name,
+    type: projectKinds[p.kind],
+    href: plantsPath + "?project=" + p.id,
+    revision: p.revision,
+    updated: Number.isFinite(Date.parse(p.updated_at))
+      ? new Date(p.updated_at)
+      : undefined,
+  }));
+  plants.push({ id: "example", name: "Prepreg example", type: "Example" });
+  if (!preview && publishing)
+    plants.push({
+      id: "published",
+      name: "The Plant",
+      type: "Publication draft",
+      href: "/lean-lab/factory-twin/plant",
+    });
   return (
     <section className="ph-list" aria-labelledby="ph-saved">
-      <div>
-        <h2 id="ph-saved">Open plant</h2>
-        {!!rows?.length && (
-          <label>
-            <Search size={16} />
-            <input
-              aria-label="Search plants"
-              type="search"
-              value={query}
-              onChange={(e) => filter(e.target.value)}
-              placeholder="Search plants"
-            />
-          </label>
-        )}
-      </div>
+      <h2 id="ph-saved">Open plant</h2>
       {error ? (
         <div role="alert">
           {error}
@@ -302,39 +390,66 @@ function SavedPlants({ publishing }: { publishing: boolean }) {
             Retry
           </button>
         </div>
-      ) : !visible ? (
+      ) : !preview && !rows ? (
         <p role="status">Loading plants…</p>
-      ) : visible.length ? (
-        visible.map((p) => (
-          <a key={p.id} href={plantsPath + "?project=" + p.id}>
-            <Map size={19} />
-            <strong>{p.name}</strong>
-            <span>
-              {projectKinds[p.kind]} · R{p.revision}
-            </span>
-            <time dateTime={p.updated_at}>
-              {new Date(p.updated_at).toLocaleDateString("en-GB", {
-                dateStyle: "medium",
-              })}
-            </time>
-            <ChevronRight size={17} />
-          </a>
-        ))
-      ) : (
-        <p>
-          {rows?.length
-            ? "No plants match your search."
-            : "New plants will appear here as you create them."}
-        </p>
-      )}
-      {publishing && (
-        <a className="ph-draft" href="/lean-lab/factory-twin/plant">
-          <Factory size={19} />
-          <strong>The Plant</strong>
-          <span>Publication draft</span>
-          <ChevronRight size={17} />
-        </a>
-      )}
+      ) : null}
+      <div className="sbt-table">
+        <PortfolioTable
+          controls={controls}
+          columns={columns}
+          rows={plants}
+          pinned="name"
+          groups={[["Plant details", undefined]]}
+          searchLabel="Search plants"
+          searchValues={(row) => columns.map((c) => c.read(row))}
+          tableLabel="Plants"
+          paginationLabel="plants"
+          empty="No plants yet."
+          noMatches="No plants match your filters."
+          mobileSummary
+          renderRow={(row, displayed, compact) => {
+            const date = row.updated?.toLocaleDateString("en-GB", {
+              dateStyle: "medium",
+            });
+            const revision = row.revision ? "R" + row.revision : undefined;
+            return (
+              <tr key={row.id}>
+                {displayed.map(({ id, kind }) => (
+                  <td
+                    key={id}
+                    className={id === "name" && !compact ? "ph-pin" : undefined}
+                    data-align={
+                      kind === "date" || kind === "number" ? "right" : undefined
+                    }
+                  >
+                    {id === "name" ? (
+                      <PlantName
+                        row={row}
+                        copy={copy}
+                        summary={
+                          compact
+                            ? [row.type, revision, date]
+                                .filter(Boolean)
+                                .join(" · ")
+                            : undefined
+                        }
+                      />
+                    ) : id === "type" ? (
+                      row.type
+                    ) : id === "revision" ? (
+                      (revision ?? "—")
+                    ) : row.updated ? (
+                      <time dateTime={row.updated.toISOString()}>{date}</time>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                ))}
+              </tr>
+            );
+          }}
+        />
+      </div>
     </section>
   );
 }
@@ -395,7 +510,11 @@ export function PlantHome(props: StartMode & { publishing?: boolean }) {
             <ArrowRight size={19} />
           </button>
         </div>
-        {!preview && <SavedPlants publishing={publishing} />}
+        <SavedPlants
+          preview={!!preview}
+          publishing={publishing}
+          copy={() => show("example")}
+        />
         {!preview && (
           <a className="ph-archive" href="/lean-or-leave/site-builder">
             <FolderOpen size={16} />

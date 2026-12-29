@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
+import { PlacementTip } from "./plant-tip";
 import { recipeUseKey } from "./recipe-groups";
 import { batchRoutes } from "./batch-routes";
 import { linkedBlocks } from "./werk-process";
 import { Field, Group, display } from "./fields";
-import { isPlace } from "./places";
+import { isPlace, isStore } from "./places";
 import { PlaceAssignment, PlaceEditor, LinkedPlaces } from "./place-editor";
 import {
   ArrowUpRight,
@@ -29,6 +30,7 @@ import { icons } from "./symbols";
 import "./inspector.css";
 
 type InspectorProps = {
+  justPlaced?: boolean;
   onBlock?: (modelId: string, blockId: string) => void;
   site: Site;
   asset?: Asset;
@@ -251,7 +253,11 @@ function MachineLinks({
       ) : product ? (
         <p>{product.name}</p>
       ) : null}
-      <button type="button" className="sbi-add" onClick={editMachine}>
+      <button
+        type="button"
+        className="sbi-add sb-edit-equipment"
+        onClick={editMachine}
+      >
         Edit in Equipment <ArrowUpRight size={14} />
       </button>
       {product ? (
@@ -349,7 +355,7 @@ function AssetFields({
           <Field
             label="Capacity"
             unit={unit}
-            min={1}
+            min={Math.max(1, a.place?.occupied ?? 0)}
             integer
             max={1000000}
             value={a.capacity}
@@ -381,7 +387,7 @@ function AssetFields({
           </button>
         )}
       </Group>
-      {isPlace(a.kind) && (
+      {(isPlace(a.kind) || isStore(a.kind)) && (
         <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
       )}
       {machine && <LinkedPlaces site={site} asset={a} onFind={onFind} />}
@@ -431,7 +437,11 @@ export function Inspector(props: InspectorProps) {
     else onChange({ ...site, name });
   }
   return (
-    <div key={asset?.id ?? "site"} className="sbi-pane">
+    <div
+      key={asset?.id ?? "site"}
+      className="sbi-pane"
+      data-placed={props.justPlaced}
+    >
       <div className="sbi-head">
         <span>
           <Icon size={22} />
@@ -465,6 +475,7 @@ export function Inspector(props: InspectorProps) {
           <X size={18} />
         </button>
       </div>
+      {props.justPlaced && asset && <PlacementTip asset={asset} />}
       {asset ? (
         <AssetFields {...props} asset={asset} />
       ) : (
