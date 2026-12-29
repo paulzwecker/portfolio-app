@@ -24,6 +24,13 @@ test("track available vehicles and lab devices, filter the fleet and reopen the 
   await click("Transport vehicles");
   await click("Add vehicle");
   await field("Vehicle name").fill("Cold shuttle");
+  await expect(type.getByRole("option")).toHaveText([
+    "Walk-behind stacker",
+    "Forklift",
+    "Transport van",
+    "Tugger train",
+    "AGV",
+  ]);
   await type.selectOption("tugger");
   await field("Pallet slots").fill("3");
   await field("Payload (kg)").fill("1600");
@@ -42,8 +49,8 @@ test("track available vehicles and lab devices, filter the fleet and reopen the 
   await expect(
     page.getByText("This vehicle name is already in use."),
   ).toBeVisible();
-  await field("Vehicle name").fill("Pallet jack");
-  await type.selectOption("palletTruck");
+  await field("Vehicle name").fill("Stacker");
+  await type.selectOption("walkieStacker");
   await click("Save");
   await expect(
     page.getByText("1 of 2 available", { exact: true }),
@@ -51,7 +58,7 @@ test("track available vehicles and lab devices, filter the fleet and reopen the 
   const search = field("Search vehicles");
   await search.fill("tugger");
   await expect(button("Cold shuttle · Edit")).toBeVisible();
-  await expect(button("Pallet jack · Edit")).toHaveCount(0);
+  await expect(button("Stacker · Edit")).toHaveCount(0);
   await search.clear();
   if (isMobile) await click("Full table");
   await expect(button("Sort by Speed")).toHaveCount(0);
@@ -70,12 +77,12 @@ test("track available vehicles and lab devices, filter the fleet and reopen the 
   await page.getByRole("checkbox", { name: "Available", exact: true }).check();
   await click("Done");
   await expect(button("Cold shuttle · Edit")).toHaveCount(0);
-  await expect(button("Pallet jack · Edit")).toBeVisible();
+  await expect(button("Stacker · Edit")).toBeVisible();
   await click("Remove Status filter");
-  await click("Pallet jack · Edit");
-  await field("Vehicle name").fill("Pallet jack 2");
+  await click("Stacker · Edit");
+  await field("Vehicle name").fill("Stacker 2");
   await click("Save");
-  await expect(button("Pallet jack 2 · Edit")).toBeVisible();
+  await expect(button("Stacker 2 · Edit")).toBeVisible();
   await click("Lab equipment");
   await click("Add device");
   await field("Device name").fill("Viscometer");
@@ -88,6 +95,10 @@ test("track available vehicles and lab devices, filter the fleet and reopen the 
   await page.waitForURL("/lean-lab/factory-twin/plants");
   const { site } = (await read(id)).document;
   expect(site.vehicles).toHaveLength(2);
+  expect(site.vehicles?.find((r) => r.name === "Stacker 2")).toMatchObject({
+    type: "walkieStacker",
+    status: "available",
+  });
   expect(site.vehicles?.find((r) => r.name === "Cold shuttle")).toMatchObject({
     type: "tugger",
     status: "maintenance",
@@ -111,7 +122,7 @@ test("track available vehicles and lab devices, filter the fleet and reopen the 
   await expect(button("Viscometer 1 · Edit")).toHaveCount(0);
   await click("Transport vehicles");
   await expect(status("Cold shuttle")).toHaveValue("maintenance");
-  await click("Pallet jack 2 · Edit");
+  await click("Stacker 2 · Edit");
   await click("Remove");
   await click("Confirm removal");
   await expect(

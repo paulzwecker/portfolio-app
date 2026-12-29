@@ -18,6 +18,10 @@ test("qualifying F06 for M3 closes the gap in the early shift and persists", asy
   await openModel(page, "People");
   await expect(early).toContainText("23 / 24");
   await skill.click();
+  await expect(skill).toHaveAccessibleName("Team F06 · M3 · In training");
+  await expect(early).toContainText("23 / 24");
+  await skill.click();
+  await expect(skill).toHaveAccessibleName("Team F06 · M3 · Qualified");
   await expect(early).toContainText("24 / 24");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(early).toContainText("23 / 24");
