@@ -21,6 +21,7 @@ import { exampleResources } from "./resource-example";
 import { resolveResources } from "./resource-sources";
 import { validResources } from "./resources";
 import { parseProject } from "./storage";
+import { werkSite } from "./werk-v7";
 import { siteWeek } from "./week-defaults";
 
 const example = (): Site => ({
@@ -415,6 +416,22 @@ describe("People and resource proposals", () => {
       ]),
     ).toThrow();
   });
+});
+
+it("shows both personal rates locally while keeping them out of the follow-up context", () => {
+  const id = "operator:P001";
+  const site = applyAssistant(werkSite(), [edit(id, { absencePct: "6.2" })]);
+  const proposals = preview(
+    site,
+    edit(id, { absencePct: "4.3", shift: "late" }),
+  );
+  expect(proposals[0].review.before).toContain("6.2% absence");
+  expect(proposals[0].review.after).toContain("4.3% absence");
+  const shared = sharedTargets(assistantTargets(site), proposals).find(
+    (t) => t.id === id,
+  );
+  expect(shared?.pending).toContain("late");
+  expect(JSON.stringify(shared)).not.toMatch(/6\.2|4\.3|absencePct/);
 });
 
 it("keeps personal absence private and guards the training list across profile proposals", () => {

@@ -57,6 +57,12 @@ function withUnit(target: ChatTarget) {
   return [target.current, target.unit].filter(Boolean).join(" ");
 }
 
+function absenceLabel(absence: NonNullable<Person["absence"]>) {
+  return absence.kind === "binomial"
+    ? absence.params[0] + "% absence"
+    : "Empirical absence";
+}
+
 // Keep exact IDs for validation and model revisions, but show the same resource
 // names and shift labels as the People matrix in the human-facing diff.
 function displayValue(site: Site, t: ModelTarget) {
@@ -68,6 +74,14 @@ function displayValue(site: Site, t: ModelTarget) {
         t.current.split(" · Lab ")[0] +
         " · " +
         (site.assets.find((a) => a.id === d.labId)?.name ?? "No lab")
+      );
+  }
+  if (t.field === "operator") {
+    const person = codedSite(site).people.find((p) => p.id === t.personId);
+    if (person?.absence)
+      return t.current.replace(
+        "Personal absence override",
+        absenceLabel(person.absence),
       );
   }
   if (t.field === "warehouse" || t.field === "labstaff") {
@@ -87,13 +101,7 @@ function displayValue(site: Site, t: ModelTarget) {
         ...(person.training?.length
           ? ["In training for " + person.training.map(resource).join(", ")]
           : []),
-        ...(person.absence
-          ? [
-              person.absence.kind === "binomial"
-                ? person.absence.params[0] + "% absence"
-                : "Empirical absence",
-            ]
-          : []),
+        ...(person.absence ? [absenceLabel(person.absence)] : []),
         person.skills.length
           ? "Qualified for " + person.skills.map(resource).join(", ")
           : "No qualifications",
@@ -577,7 +585,13 @@ function pendingValue({ change, result }: Proposal) {
       .join(" · ")
       .slice(0, 300);
   const fields = JSON.stringify(
-    Object.fromEntries(change.fields.map((f) => [f.key, f.value])),
+    // A follow-up may refer to other edited fields, but a locally corrected
+    // individual absence rate stays in the private review.
+    Object.fromEntries(
+      change.fields
+        .filter((f) => f.key !== "absencePct")
+        .map((f) => [f.key, f.value]),
+    ),
   );
   return fields.length <= 1200 ? fields : result;
 }
