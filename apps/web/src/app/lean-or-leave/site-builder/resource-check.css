@@ -1,0 +1,113 @@
+.ft-resources {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+.ft-resources summary,
+.ft-resources section,
+.ft-resources footer,
+.ft-resources span,
+.ft-resources strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ft-resources summary,
+.ft-resources section,
+.ft-resources footer {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.ft-resources summary {
+  padding: 10px 13px;
+  cursor: pointer;
+  list-style: none;
+  min-height: 42px;
+}
+.ft-resources summary::-webkit-details-marker {
+  display: none;
+}
+.ft-resources span {
+  color: var(--muted);
+}
+.ft-resources strong {
+  font-weight: 650;
+  color: var(--ink);
+}
+.ft-resources summary > svg {
+  margin-inline-start: auto;
+}
+.ft-resources[open] summary > svg {
+  transform: rotate(180deg);
+}
+.ft-resources summary:is(:hover, :focus-visible),
+.ft-resources button:hover {
+  background: var(--soft);
+  border-radius: 8px;
+}
+.ft-resources summary strong svg,
+.ft-resources button {
+  color: var(--action);
+}
+.ft-resources[data-alert="true"] summary strong svg,
+.ft-resources b {
+  color: var(--signal);
+}
+.ft-resources > div {
+  border-top: 1px solid var(--rule);
+  padding: 10px 13px;
+  display: grid;
+  gap: 7px;
+}
+.ft-resources section strong {
+  min-width: 132px;
+}
+.ft-resources section button,
+.ft-resources footer button {
+  margin-inline-start: auto;
+}
+.ft-resources p {
+  line-height: 1.55;
+}
+.ft-resources button {
+  background: var(--soft);
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-weight: 650;
+  text-align: start;
+}
+.ft-resources footer {
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 650px) {
+  .ft-resources summary {
+    position: relative;
+    gap: 6px 12px;
+    padding-inline-end: 35px;
+  }
+  .ft-resources summary > svg {
+    position: absolute;
+    inset-inline-end: 12px;
+    top: 11px;
+  }
+  .ft-resources summary > b {
+    order: -1;
+  }
+  .ft-resources summary > strong {
+    order: -2;
+  }
+  .ft-resources section,
+  .ft-resources footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ft-resources section button,
+  .ft-resources footer button {
+    margin-inline-start: 0;
+    justify-self: start;
+    min-height: 36px;
+  }
+}

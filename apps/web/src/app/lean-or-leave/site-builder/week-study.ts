@@ -1,3 +1,4 @@
+import { resolveResources, resourceSources } from "./resource-sources";
 import { codedRoster } from "./coded-roster";
 import { roomCapacity } from "./storage-layout";
 import { handoffs } from "./storage-uses";
@@ -34,7 +35,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 12;
+export const STUDY_ENGINE = 13;
 const format = {
   kind: "lean-or-leave-week",
   schema: 7,
@@ -389,9 +390,13 @@ export function validOptions(o: unknown): o is WeekOptions {
         ...flowKeys,
         "fasterAsset",
         "sampleStaff",
+        "plantFleet",
+        "plantStations",
         "freezerOpening",
       ],
     ) &&
+    (o.plantFleet === undefined || typeof o.plantFleet === "boolean") &&
+    (o.plantStations === undefined || typeof o.plantStations === "boolean") &&
     validPlanDistributions(o.uncertainty) &&
     validFlowSettings(o) &&
     (o.fasterAsset === undefined || typeof o.fasterAsset === "string") &&
@@ -426,7 +431,9 @@ export function planningIssue(
     )
   )
     return "A planning rule references a missing product.";
-  const issue = flowSettingsIssue(site, options);
+  const resources = resourceSources(site, options, plan.frozen);
+  if (resources.blocking.length) return resources.blocking[0];
+  const issue = flowSettingsIssue(site, resources.options);
   if (issue) return issue;
   for (const asset of site.assets)
     if (
@@ -494,6 +501,7 @@ export function readStudy(text: string): StudyArchive {
           data.engine === 9 ||
           data.engine === 10 ||
           data.engine === 11 ||
+          data.engine === 12 ||
           data.engine === STUDY_ENGINE))
     )
   )
@@ -538,6 +546,8 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
     throw new Error("Invalid period in the production week file.");
   if (!validOptions(data.options))
     throw new Error("Invalid experiment settings in the production week file.");
+  if (engine < 13 && (data.options.plantFleet || data.options.plantStations))
+    throw new Error("Linked resources require a newer production week file.");
   let site: Site;
   try {
     site = withCodes(parseProject(JSON.stringify(data.site)));
@@ -608,7 +618,7 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   return {
     site,
     plan: data.plan,
-    options: data.options,
+    options: resolveResources(site, data.options, data.plan.frozen),
     ...(data.period ? { period: data.period } : {}),
   };
 }
@@ -616,7 +626,11 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
 // Each plant is pseudonymised separately. Only the comparison explicitly
 // requested at export may include a second plant. No event log or draft history.
 function inputs({ site, plan, options }: WeekStudy) {
-  return { site: withCodes(site), plan, options };
+  return {
+    site: withCodes(site),
+    plan,
+    options: resolveResources(site, options, plan.frozen),
+  };
 }
 
 export function serializeStudy(

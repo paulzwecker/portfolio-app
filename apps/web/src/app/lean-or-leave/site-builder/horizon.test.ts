@@ -24,6 +24,42 @@ function fixture(): WeekStudy {
 }
 
 describe("horizon comparison", () => {
+  it.each([
+    ["plantFleet", "No vehicles available"],
+    ["plantStations", "No devices available"],
+  ] as const)(
+    "keeps %s live only on the unlocked side without a planner",
+    (link, message) => {
+      const baseline = baselineV7Study();
+      delete baseline.site.planner;
+      baseline.plan.orders = baseline.plan.orders.slice(0, 1);
+      baseline.plan.frozen = true;
+      baseline.site.vehicles = [];
+      baseline.site.labDevices = [];
+      baseline.options[link] = true;
+      const variant = structuredClone(baseline);
+      delete variant.plan.frozen;
+      const period = {
+        weeks: 2,
+        backlog: false,
+        repeat: true,
+        continuous: true,
+      };
+      const { plans, adjusted } = projectHorizon({ baseline, variant }, period);
+      expect(plans.map((p) => p.frozen)).toEqual([true, true]);
+      expect(adjusted.map((p) => p.frozen)).toEqual([undefined, undefined]);
+      const forward = compareHorizon({ baseline, variant }, period);
+      expect(forward.a.issues).toEqual([]);
+      expect(forward.b.issues.join(" ")).toContain(message);
+      const reverse = compareHorizon(
+        { baseline: variant, variant: baseline },
+        period,
+      );
+      expect(reverse.a.issues).toEqual(forward.b.issues);
+      expect(reverse.b).toEqual(forward.a);
+    },
+  );
+
   it("uses the variant plan lock and priorities while keeping the same customer demand", () => {
     const baseline = baselineV7Study();
     baseline.site.planner = {

@@ -379,11 +379,89 @@ export function scopeAllowed(
   return permitsMaterial(site, a, usageAt(a, scope), material.id);
 }
 
-export function compatibleRack(site: Site, a: Asset, id: string) {
-  return permitsMaterial(site, sourceAsset(site, a), usageAt(a), id);
+// A load must fit one address, upright. Rotation is possible on the floor.
+// Unconfigured floor points and older projects have no permission fields.
+// Keep missing values distinct from an explicitly empty list of permissions.
+export function storageProfile(site: Site, asset: Asset) {
+  const root = storageConditions(site, asset);
+  const floor = asset.kind !== "rack" && !isRoom(asset);
+  return {
+    box: storageBox(
+      site,
+      asset,
+      asset.kind === "rack" ? { bay: 1, level: 1, slot: 1 } : undefined,
+    ),
+    allowed: floor || !asset.storage ? asset.storage?.allowed : root.allowed,
+    temperatureC: floor ? asset.storage?.temperatureC : root.temperatureC,
+  };
 }
 
-// For a selected location only count the addresses it still controls.
+export function carrierFits(
+  box: ReturnType<typeof storageBox>,
+  { carrier }: Material,
+) {
+  if (!carrier) return true;
+  const within = (mm: number, m: number) => mm <= m * 1000 + 1e-6;
+  const { widthMm: w, depthMm: d, heightMm: h } = carrier;
+  return (
+    within(h, box.height) &&
+    ((within(w, box.width) && within(d, box.depth)) ||
+      (within(d, box.width) && within(w, box.depth)))
+  );
+}
+
+export function conditionsFit(
+  { allowed, temperatureC }: StorageCondition,
+  { hazards, minTemperatureC: min, maxTemperatureC: max }: Material,
+) {
+  return (
+    (temperatureC === undefined ||
+      ((min === undefined || temperatureC >= min) &&
+        (max === undefined || temperatureC <= max))) &&
+    hazards.every((h) =>
+      allowed ? allowed.includes(h) : hazardOptions.some((o) => o === h),
+    )
+  );
+}
+
+// Catalogue, inventory, handoffs and routes use the same sparse partition.
+// A missing floor setting can be flagged separately from an actual mismatch.
+export function visitMaterialSlots(
+  site: Site,
+  asset: Asset,
+  material: Material,
+  visit: (use: StorageUse, count: number) => void,
+  profile = storageProfile(site, asset),
+  byMachine?: Map<string, Set<string>>,
+) {
+  if (!carrierFits(profile.box, material)) return;
+  const eligible = new Map<StorageUse, boolean>();
+  visitRegions(
+    asset,
+    (
+      use,
+      count,
+      allowed = profile.allowed,
+      temperatureC = profile.temperatureC,
+    ) => {
+      if (
+        (use.role === "kanban" && !use.place.materialId) ||
+        !conditionsFit({ allowed, temperatureC }, material)
+      )
+        return;
+      if (!eligible.has(use))
+        eligible.set(
+          use,
+          permitsMaterial(site, asset, use, material.id, byMachine),
+        );
+      if (eligible.get(use)) visit(use, count);
+    },
+    material.minTemperatureC !== undefined ||
+      material.maxTemperatureC !== undefined ||
+      material.hazards.length > 0,
+  );
+}
+
 // A separately configured child is never counted against the parent.
 function countSlots(
   site: Site,
@@ -391,27 +469,10 @@ function countSlots(
   material: Material,
   match: (use: StorageUse) => boolean,
 ) {
-  const hazards = material.hazards.filter((h) =>
-    hazardOptions.some((o) => o === h),
-  );
-  // Buffers have no permission controls. Changing their usage or height
-  // must not introduce a restriction that could not be removed in the UI.
-  const inherited =
-    rack.kind === "buffer" && rack.storage?.allowed === undefined
-      ? hazards
-      : storageConditions(site, rack).allowed;
-  const eligible = new Map<StorageUse, boolean>();
   let total = 0;
-  visitRegions(
-    rack,
-    (use, count, allowed = inherited) => {
-      if (!match(use) || !hazards.every((h) => allowed.includes(h))) return;
-      if (!eligible.has(use))
-        eligible.set(use, permitsMaterial(site, rack, use, material.id));
-      if (eligible.get(use)) total += count;
-    },
-    hazards.length > 0,
-  );
+  visitMaterialSlots(site, rack, material, (use, count) => {
+    if (match(use)) total += count;
+  });
   return total;
 }
 
@@ -437,25 +498,47 @@ export function supplySlots(site: Site, a: Asset, material: Material): number {
     if (racks.length)
       return racks.reduce((sum, r) => sum + supplySlots(site, r, material), 0);
   }
-  // Existing projects had no field for allowed properties.
-  if (!a.storage)
-    return compatibleRack(site, a, material.id) && usageAt(a).role === "random"
-      ? a.capacity
-      : 0;
   return countSlots(site, a, material, (u) => u.role === "random");
 }
 
 export function availableSlots(site: Site, a: Asset, material: Material) {
   if (isRoom(a)) return supplySlots(site, a, material);
-  if (!a.storage) return compatibleRack(site, a, material.id) ? a.capacity : 0;
   return eligibleSlots(site, a, material);
 }
 
 // Keep the physical total on the map. A production route can use only its
 // material's ordinary slots, not a bin reserved for a different purpose.
 export function roomForMaterial(site: Site, room: Asset, material: Material) {
-  if (!isRoom(room) || !room.storage) return room;
-  const capacity = supplySlots(site, room, material);
+  if (!isRoom(room)) return room;
+  // Original routes explicitly move frozen resin to thawing or finished
+  // rolls to dispatch. An ordinary room without settings is still 20 °C.
+  const transition =
+    room.kind === "room" &&
+    !room.storage &&
+    site.products.some((p) =>
+      p.flows?.some((f) => {
+        if (
+          f.kind !== "material" ||
+          f.materialId !== material.id ||
+          !("assetId" in f.to) ||
+          f.to.assetId !== room.id ||
+          !("assetId" in f.from)
+        )
+          return false;
+        const from = f.from.assetId;
+        const kind = site.assets.find((a) => a.id === from)?.kind;
+        return (
+          kind === "freezer" || kind === "slitter" || p.shippingId === room.id
+        );
+      }),
+    );
+  const capacity = supplySlots(
+    site,
+    room,
+    transition
+      ? { ...material, minTemperatureC: undefined, maxTemperatureC: undefined }
+      : material,
+  );
   return capacity === room.capacity ? room : { ...room, capacity };
 }
 

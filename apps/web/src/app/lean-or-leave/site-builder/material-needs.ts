@@ -94,11 +94,12 @@ function purchases(site: Site, plans: WeekPlan[], execution?: WeekOptions) {
       }
     }
   }
+  const ledger = execution
+    ? simulateInventory(site, [...needs.values()], execution)
+    : planInventory(site, [...needs.values()]);
   return {
-    ...(execution
-      ? simulateInventory(site, [...needs.values()], execution)
-      : planInventory(site, [...needs.values()])),
-    issues: [...issues],
+    ...ledger,
+    issues: [...issues, ...ledger.storageIssues],
     inventoryIssues: [...inventoryIssues],
     orders,
   };

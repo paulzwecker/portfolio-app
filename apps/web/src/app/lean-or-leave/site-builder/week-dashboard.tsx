@@ -1,3 +1,10 @@
+import {
+  effectiveDrivers,
+  fleetSettings,
+  stationSettings,
+} from "./resource-capacity";
+import { ResourceCheck } from "./resource-check";
+import { resolveResources, resourceSources } from "./resource-sources";
 import { SimulationWorkspace } from "./simulation-workspace";
 import { OperatingLog } from "./operating-log";
 import { PlannerLog } from "./planner-log";
@@ -108,6 +115,7 @@ type Props = {
   planning?: boolean;
   planLink?: PlanLink;
   openMaterials: () => void;
+  openPeople: () => void;
   historyHost: HTMLDivElement | null;
   confirmDiscard: (apply: () => void) => void;
   onActivePlan: (active: ActivePlan) => void;
@@ -147,6 +155,7 @@ const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 export function WeekDashboard({
   planLink,
   openMaterials,
+  openPeople,
   historyHost,
   onActivePlan,
   confirmDiscard,
@@ -187,7 +196,7 @@ export function WeekDashboard({
   }>();
   const [imported, setImported] = useState<OpenedStudy>();
   const [revision, update] = useState(0);
-  const [error, warn] = useState("");
+  const [warning, warn] = useState("");
   const current = useMemo(() => {
     if (source === "schedule" && copy) return copy.site;
     if (source === "example") return withExampleSources(campusSite());
@@ -245,9 +254,20 @@ export function WeekDashboard({
     [preset?.plan, routes, source],
   );
   const options = useMemo(
-    () => preset?.options ?? presets(current)[0].options,
-    [preset, current],
+    () =>
+      resolveResources(
+        current,
+        preset?.options ?? presets(current)[0].options,
+        plan.frozen,
+      ),
+    [preset, current, plan.frozen],
   );
+  const error =
+    warning === "lockConflict"
+      ? resourceSources(current, options, plan.frozen).blocking.length
+        ? "Resolve the resource conflict before locking the plan."
+        : ""
+      : warning;
   const pin =
     source === "schedule"
       ? copy
@@ -429,6 +449,13 @@ export function WeekDashboard({
     nextPeriod = period,
   ) {
     if (nextPlan === plan && equivalent(options, nextOptions) && preset) return;
+    if (nextPlan.frozen && !plan.frozen) {
+      const problem = resourceSources(current, nextOptions).blocking[0];
+      if (problem) {
+        warn("lockConflict");
+        return;
+      }
+    }
     const label =
       title ??
       (nextPlan !== plan
@@ -441,6 +468,7 @@ export function WeekDashboard({
               options.logistics24 !== nextOptions.logistics24
             ? "shift change"
             : "settings change");
+    warn("");
     apply(
       { plan: nextPlan, options: nextOptions, period: nextPeriod },
       changePlan(history, snapshot, label),
@@ -494,6 +522,7 @@ export function WeekDashboard({
       hasUnsavedImport,
       snapshot: source === "site" ? undefined : current,
       options,
+      frozen: plan.frozen,
       canOpenFleet,
     });
   }, [
@@ -503,6 +532,7 @@ export function WeekDashboard({
     source,
     current,
     options,
+    plan.frozen,
     canOpenFleet,
   ]);
   function explore(trial: WeekStudy, modelId?: string, seed = 1) {
@@ -923,6 +953,16 @@ export function WeekDashboard({
                           : "results"}
                   </button>
                 )}
+              {!stale && (
+                <ResourceCheck
+                  site={current}
+                  options={options}
+                  frozen={plan.frozen}
+                  onChange={(next) => set(plan, next, "resource source")}
+                  openPeople={source === "site" ? openPeople : undefined}
+                  locate={source === "site" ? onLocate : undefined}
+                />
+              )}
               {error && (
                 <p role="alert" className="ww-alert">
                   {error}
@@ -1541,65 +1581,57 @@ function ScheduledWeek({
   }
   function test(event: WeekEvent) {
     const machine = site.assets.find((a) => a.id === event.assetId);
-    let next: Partial<WeekOptions> = {},
+    let next = { ...options },
       why = "Change one setting at a time and check the effect.";
     if (event.kind === "staff") {
-      next = { crewBonus: Math.min(30, options.crewBonus + 1) };
+      next.crewBonus = Math.min(30, options.crewBonus + 1);
       why = "Add one relief operator per shift.";
     } else if (event.label === "Technical stop") {
-      next = {
-        outageAsset: undefined,
-        outageStart: undefined,
-        outageMinutes: undefined,
-      };
+      delete next.outageAsset;
+      delete next.outageStart;
+      delete next.outageMinutes;
       why = "Remove the technical stop from this run.";
     } else if (event.kind === "closed") {
       if (event.service === "logistics" || event.label.includes("Logistics"))
-        next = { logistics24: true };
+        next.logistics24 = true;
       else if (machine?.kind === "lab" || event.label.includes("Lab"))
-        next = { lab24: true };
-      else next = { production24: true };
+        next.lab24 = true;
+      else next.production24 = true;
       why = "Staff the affected shift at the weekend.";
     } else if (event.label === "Driver busy") {
-      next = {
-        drivers: Math.min(200, (options.drivers ?? options.vehicles) + 1),
-      };
+      next.drivers = Math.min(200, effectiveDrivers(options) + 1);
       why = "Add one driver. The vehicle count stays the same.";
     } else if (event.service === "logistics") {
-      next = {
-        vehicles: Math.min(200, options.vehicles + 1),
-        ...(options.dynamicLogistics && {
-          drivers: options.drivers ?? options.vehicles,
-        }),
-      };
+      next = fleetSettings(options, Math.min(200, options.vehicles + 1));
       why = "Test one extra vehicle.";
     } else if (event.label === "Customer pickup window") {
-      next = {
-        pickupHours: Math.max(1, Math.floor((options.pickupHours ?? 1) / 2)),
-      };
+      next.pickupHours = Math.max(
+        1,
+        Math.floor((options.pickupHours ?? 1) / 2),
+      );
       why = "Test a shorter interval between customer pickups.";
     } else if (
       machine?.kind === "room" &&
       !site.products.some((p) => p.shippingId === machine.id)
     ) {
-      next = { thawSlots: (options.thawSlots ?? machine.capacity) + 1 };
+      next.thawSlots = (options.thawSlots ?? machine.capacity) + 1;
       why = "Test one extra thawing slot.";
     } else if (
       machine?.kind === "freezer" &&
       !event.label.includes("Vehicle") &&
       !event.label.includes("Lab")
     ) {
-      next = { freezerSlots: (options.freezerSlots ?? machine.capacity) + 1 };
+      next.freezerSlots = (options.freezerSlots ?? machine.capacity) + 1;
       why = "Test one extra freezer slot.";
     } else if (machine?.kind === "lab" || event.label.includes("Lab")) {
-      next = { labSlots: Math.min(200, options.labSlots + 1) };
+      next = stationSettings(options, Math.min(200, options.labSlots + 1));
       why = "Add a test station up to the lab’s capacity.";
     } else if (event.kind === "blocked" || event.label.includes("Vehicle")) {
-      next = { vehicles: Math.min(200, options.vehicles + 1) };
+      next = fleetSettings(options, Math.min(200, options.vehicles + 1));
       why = "Add another vehicle.";
     } else if (machine && isMachine(machine) && event.kind === "wait") {
       const undo = options.fasterAsset === machine.id;
-      next = { fasterAsset: undo ? undefined : machine.id };
+      next.fasterAsset = undo ? undefined : machine.id;
       why = undo
         ? machine.name + " will use its original recipe time again."
         : "Reduce recipe time only on " +
@@ -1610,7 +1642,7 @@ function ScheduledWeek({
       why: event.lotId + " · " + event.label + " · " + why,
       previous: options,
     });
-    change({ ...options, ...next });
+    change(next);
     navigate(2);
   }
   return (
@@ -1864,6 +1896,7 @@ function ScheduledWeek({
           {tab === 2 && (
             <div className="ww-experiment">
               <WeekSettings
+                frozen={plan.frozen}
                 initialSetting={setting}
                 options={options}
                 onChange={change}

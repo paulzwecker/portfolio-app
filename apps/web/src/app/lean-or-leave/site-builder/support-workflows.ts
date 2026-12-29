@@ -21,6 +21,7 @@ export function workflowGraph(
   key: PlantWorkflow,
   settings: SupportSettings,
   options?: WeekOptions,
+  fleetUnavailable = false,
 ) {
   const graph: ProcessGraph = { groups: [], blocks: [], edges: [] };
   const labels = new Map<string, string>();
@@ -109,7 +110,9 @@ export function workflowGraph(
         "Request vehicle",
         "event",
         options?.dynamicLogistics
-          ? options.vehicles + " shared vehicles"
+          ? fleetUnavailable
+            ? "Shared fleet unavailable"
+            : options.vehicles + " shared vehicles"
           : supply.vehicles + " staging vehicles",
       );
       if (options?.dynamicLogistics)

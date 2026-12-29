@@ -1,3 +1,5 @@
+import { resolveResources } from "./resource-sources";
+import { effectiveDrivers } from "./resource-capacity";
 import {
   effectiveShiftPolicy,
   breakLabels,
@@ -58,6 +60,8 @@ const labels: Record<keyof WeekOptions, string> = {
   dispatchLeadMinutes: "Dispatch buffer (min)",
   receiptDelayHours: "Inbound delay (h)",
   drivers: "Drivers",
+  plantFleet: "Follow plant fleet",
+  plantStations: "Follow lab equipment",
   vehicles: "Vehicles",
   vehicleSlots: "Slots per vehicle",
   returnMinutes: "Empty travel (min)",
@@ -105,6 +109,8 @@ function optionValue(o: WeekOptions, key: keyof WeekOptions) {
       return o.followMachine ? (o.stagingBufferMinutes ?? 0) : undefined;
     case "followMachine":
     case "isolateExpiredRolls":
+    case "plantFleet":
+    case "plantStations":
     case "sampleStaff":
     case "rollBuffers":
     case "dynamicLogistics":
@@ -134,7 +140,7 @@ function optionValue(o: WeekOptions, key: keyof WeekOptions) {
     case "thawSlots":
       return o[key] ?? "Plant map";
     case "drivers":
-      return o.dynamicLogistics ? (o.drivers ?? o.vehicles) : undefined;
+      return o.dynamicLogistics ? effectiveDrivers(o) : undefined;
     case "outageStart":
       return o[key] === undefined ? undefined : clock(o[key]);
     default:
@@ -336,6 +342,8 @@ function plannerInputs({ site, plan }: WeekStudy) {
 // booking list during a move must not make every other operation look edited.
 export function comparisonChanges(input: HorizonInput) {
   const { baseline: a, variant: b } = input;
+  const beforeOptions = resolveResources(a.site, a.options, a.plan.frozen);
+  const afterOptions = resolveResources(b.site, b.options, b.plan.frozen);
   const rows: InputChange[] = [];
   compareTravel(rows, a, b);
   compareShifts(rows, a, b);
@@ -349,8 +357,8 @@ export function comparisonChanges(input: HorizonInput) {
     collect(
       rows,
       labels[key],
-      optionValue(a.options, key),
-      optionValue(b.options, key),
+      optionValue(beforeOptions, key),
+      optionValue(afterOptions, key),
     );
   }
   collect(rows, "Planning rules", intervals(a), intervals(b));

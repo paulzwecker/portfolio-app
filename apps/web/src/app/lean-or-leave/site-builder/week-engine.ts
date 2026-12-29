@@ -1,3 +1,4 @@
+import { resourceSources } from "./resource-sources";
 import { roomCapacity } from "./storage-layout";
 import { handoffs, sourceId } from "./storage-uses";
 import { matchingHandoff } from "./places";
@@ -187,6 +188,8 @@ export function simulatePeriod(
 ): WeekResult {
   if (!plans.length || plans.length > 52)
     throw new RangeError("Select 1 to 52 weeks.");
+  const resources = resourceSources(site, options, plans[0].frozen);
+  options = resources.options;
   const oversized = oversizedPlans(plans);
   if (!validPlanner(site.planner))
     throw Error("Check the production planning settings.");
@@ -227,6 +230,7 @@ export function simulatePeriod(
     peak: Object.create(null),
     setup: 0,
   };
+  result.issues.push(...resources.blocking);
   const problem = flowSettingsIssue(site, options);
   if (problem) result.issues.push(problem);
   const { routes, sales } = weekRoutes(site);

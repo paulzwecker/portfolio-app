@@ -233,8 +233,8 @@ export function RackReservations({
         const capacity = capacityAt(a, scope);
         return slots === capacity ? null : (
           <p key={id} role={slots === 0 ? "alert" : undefined}>
-            {m.name} · {slots} of {capacity} slots allow its material
-            properties.
+            {m.name} · {slots} of {capacity} slots match the carrier and storage
+            requirements.
           </p>
         );
       })}

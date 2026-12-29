@@ -1,10 +1,15 @@
-import { asLocation, usesWithCapacity, sourceAsset } from "./storage-uses";
+import { asLocation, usesWithCapacity } from "./storage-uses";
 import { physicalDrawId, eventDraw } from "./event-draws";
 import { maxReceiptDelayHours } from "./flow-settings";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
 import type { Asset, Material, Site } from "./model";
-import { kanbanRackIssue, openingLimit } from "./inventory-policy";
+import {
+  kanbanRackIssue,
+  openingLimit,
+  storageIssue,
+} from "./inventory-policy";
 import { availableSlots, isRoom, racksIn } from "./storage-layout";
+import { isStore, isPlace } from "./places";
 import type { WeekOptions } from "./week-model";
 
 const DAY = 1440;
@@ -64,7 +69,7 @@ function quantityAt(site: Site, asset: Asset, material: Material) {
   )
     return 0;
   const occupied =
-    isRoom(asset) || sourceAsset(site, asset).storage || asset.kind === "rack"
+    isStore(asset.kind) || isPlace(asset.kind)
       ? Math.min(place.occupied, availableSlots(site, asset, material))
       : place.occupied;
   return (
@@ -144,16 +149,18 @@ export function simulateInventory(
   site: Site,
   requests: Requirement[],
   options?: WeekOptions,
+  trialLocationId?: string,
 ) {
-  return allocate(site, requests, { options });
+  return allocate(site, requests, { options, trialLocationId });
 }
 
 function allocate(
   site: Site,
   requests: Requirement[],
-  execution?: { options?: WeekOptions },
+  execution?: { options?: WeekOptions; trialLocationId?: string },
 ) {
   const policies = new Map(site.inventory?.map((p) => [p.materialId, p]));
+  const conflicts = new Map<string, string>();
   const pools = new Map<string, InventoryLot[]>();
   const lots: InventoryLot[] = [];
   const ids = new Map<string, number>();
@@ -213,7 +220,16 @@ function allocate(
     pools.set(material.id, pool);
     const policy = policies.get(material.id);
     if (policy) {
-      const quantity = openingQuantity(site, material, policy.locationId);
+      // A detached ledger may hold explicit balances without a map.
+      // Never allocate or buy replacement stock for a conflicted plant link.
+      const linked =
+        policy.inventoryId ||
+        site.assets.some((a) => a.id === policy.locationId);
+      const issue = linked && storageIssue(site, policy, material);
+      if (issue) conflicts.set(material.id, issue);
+      const quantity = issue
+        ? 0
+        : openingQuantity(site, material, policy.locationId);
       if (quantity > 0)
         add(material, pool, "stock", quantity, 0, policy.locationId);
       // A late confirmed purchase still belongs to this plan. Keep the shortage
@@ -231,6 +247,13 @@ function allocate(
           JSON.stringify([material.id, "confirmed", order.id]),
         );
       }
+    } else if (execution?.trialLocationId) {
+      // Scope the balance only, retaining the parent, children and machines
+      // needed to resolve the location's conditions and reservations.
+      const id = execution.trialLocationId;
+      const quantity = openingQuantity(site, material, id);
+      if (quantity > 0)
+        add(material, pool, "stock", quantity, 0, id, undefined, id);
     } else {
       for (const a of site.assets) {
         const quantity = atLocation(site, a, material);
@@ -252,6 +275,7 @@ function allocate(
       if (days === undefined || quantity <= 0) return [];
       const policy = policies.get(material.id);
       let pool = inputs(material);
+      if (conflicts.has(material.id)) return [];
       const life = policy?.shelfLifeHours && policy.shelfLifeHours * 60;
       // Use promised dates for planning. Actual expiry is enforced again at
       // issue time after delivery, release queues and production delays.
@@ -339,5 +363,12 @@ function allocate(
       a.material.name.localeCompare(b.material.name, "en"),
   );
   lots.sort((a, b) => a.arrival - b.arrival);
-  return { lines, lots, reservations, available, byInput };
+  return {
+    lines,
+    lots,
+    reservations,
+    available,
+    byInput,
+    storageIssues: [...conflicts.values()],
+  };
 }

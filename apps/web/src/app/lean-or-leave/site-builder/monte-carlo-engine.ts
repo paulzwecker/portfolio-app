@@ -1,8 +1,10 @@
+import { fleetSettings, stationSettings } from "./resource-capacity";
 import {
   compareTrials,
   observeTrial,
   type PairEvidence,
 } from "./trial-diagnostics";
+import { resolveResources } from "./resource-sources";
 import { departmentStaff } from "./department-staff";
 import { bindDraws, bindProcessLog, runOrderId } from "./event-draws";
 import { createDrawLog, type DrawLog } from "./trial-draws";
@@ -87,7 +89,18 @@ export function withGap(study: WeekStudy, gap?: GapTest): WeekStudy {
   return { ...study, plan: { ...plan, rules } };
 }
 
-export function applySetting(study: WeekStudy, setting?: Setting) {
+function resolvedStudy(study: WeekStudy): WeekStudy {
+  const options = resolveResources(
+    study.site,
+    study.options,
+    study.plan.frozen,
+  );
+  return options === study.options ? study : { ...study, options };
+}
+
+export function applySetting(source: WeekStudy, setting?: Setting) {
+  // Resolve the current plant before the variant detaches a tested resource.
+  const study = resolvedStudy(source);
   if (!setting) return study;
   return decisions(setting).reduce<WeekStudy>((s, d) => {
     if ("hours" in d) return withGap(s, d);
@@ -111,6 +124,10 @@ export function applySetting(study: WeekStudy, setting?: Setting) {
         },
       };
     }
+    if (d.key === "vehicles")
+      return { ...s, options: fleetSettings(s.options, d.value) };
+    if (d.key === "labSlots")
+      return { ...s, options: stationSettings(s.options, d.value) };
     if (d.key === "campaign")
       return { ...s, plan: { ...s.plan, campaign: d.value } };
     return { ...s, options: { ...s.options, [d.key]: d.value } };
@@ -373,7 +390,7 @@ function compilePlans(
   gaps: readonly (Setting | undefined)[],
   choices: Choices = {},
 ) {
-  const { baseline } = input;
+  const baseline = resolvedStudy(input.baseline);
   const draws = resolveDraws(experimentRows(input), choices);
   const individual =
     Object.keys(choices).length ||

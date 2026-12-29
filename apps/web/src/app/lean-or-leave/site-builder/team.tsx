@@ -3,7 +3,7 @@ import {
   usePortfolioTable,
   type TableColumn,
 } from "@/components/features/portfolio/portfolio-table";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Variable } from "./distribution-catalog";
 import {
   Check,
@@ -19,17 +19,8 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import {
-  isMachine,
-  names,
-  shiftName,
-  uid,
-  type Asset,
-  type Person,
-  type Shift,
-  type Site,
-} from "./model";
-import { cycleQualification, qualification, staffing } from "./staffing";
+import { shiftName, uid, type Person, type Shift, type Site } from "./model";
+import { cycleQualification, qualification } from "./staffing";
 import {
   useAssistantLocation,
   ObjectPreviews,
@@ -37,27 +28,22 @@ import {
   useRowMarks,
 } from "./assistant-preview";
 import { codedSite } from "./project-model";
-import { departmentStaff } from "./department-staff";
+import {
+  coverageContext,
+  rosterCoverage,
+  shifts,
+  type Role,
+  type Station,
+} from "./team-coverage";
 import "./plant-table.css";
 import { TeamSettings } from "./team-settings";
 import { teamPages, TeamNavigation, type TeamPage } from "./team-navigation";
 import { ResourceInventory } from "./resource-inventory";
 import { StorageHelp } from "./storage-help";
-import {
-  codeFor,
-  resourceStatuses,
-  type ResourceStatus,
-  type TeamKind,
-} from "./resources";
+import { codeFor, resourceStatuses } from "./resources";
 import type { BreakMode } from "./shift-policy";
 import "./team.css";
 
-type Role = TeamKind | "Production";
-type Station = Pick<Asset, "name" | "id" | "crew"> & {
-  group: string;
-  status?: ResourceStatus;
-};
-const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
 const shiftIcons = { Früh: Sunrise, Spät: Sun, Nacht: Moon };
 
 function SkillMark({ state }: { state: ReturnType<typeof qualification> }) {
@@ -362,31 +348,30 @@ export function Team({
   const [lastTarget, rememberTarget] = useState<typeof target>();
   if (target?.shift && target !== lastTarget) {
     rememberTarget(target);
-    select(target.group === "People" ? "settings" : "Production");
+    select(
+      target.group === "Warehouse" || target.group === "Lab"
+        ? target.group
+        : target.group === "People"
+          ? "settings"
+          : "Production",
+    );
     setShift(target.shift);
   }
-  const staff = departmentStaff(site);
-  const summary =
-    page === "Warehouse" || page === "Lab"
-      ? shifts.map((s) => staff[page][s]).join("/") + " early/late/night"
-      : "";
-  const inventory =
-    page === "vehicles"
-      ? site.vehicles
-      : page === "devices"
-        ? site.labDevices
-        : undefined;
+  const role =
+    page === "vehicles" ? "Warehouse" : page === "devices" ? "Lab" : page;
+  const model = useMemo(
+    () => (role === "settings" ? undefined : rosterCoverage(site, role)),
+    [site, role],
+  );
+  const selected =
+    page === "Warehouse" || page === "Lab" || page === "Production"
+      ? shift
+      : undefined;
   useAssistantLocation(
     [
       teamPages[page].label,
-      page === "Production" || summary ? shiftName[shift] + " shift" : "",
-      summary,
-      inventory
-        ? inventory.filter((r) => r.status === "available").length +
-          " of " +
-          inventory.length +
-          " available"
-        : "",
+      selected && shiftName[selected] + " shift",
+      model && role !== "Production" && coverageContext(model, selected),
     ]
       .filter(Boolean)
       .join(" · "),
@@ -420,7 +405,7 @@ export function Team({
         ) : (
           <Roster
             {...{ site, onChange, shift, setShift, coded, select, machineId }}
-            role={page}
+            model={model!}
           />
         )}
       </div>
@@ -430,8 +415,8 @@ export function Team({
 
 function Roster({
   site,
+  model,
   onChange,
-  role,
   shift,
   setShift,
   select,
@@ -440,17 +425,16 @@ function Roster({
 }: {
   site: Site;
   onChange: (s: Site) => void;
-  role: Role;
+  model: ReturnType<typeof rosterCoverage>;
   shift: Shift;
   setShift: (s: Shift) => void;
   select: (page: TeamPage) => void;
   coded: boolean;
   machineId?: string;
 }) {
+  const { role, roster, assumed, machines, coverage } = model;
   const production = role === "Production";
-  const roster = production ? site.people : (site.teams?.[role] ?? []);
-  const starting = !production && !site.teams?.[role];
-  const assumed = starting ? departmentStaff(site)[role] : undefined;
+  const starting = !!assumed;
   const operatorMarks = useRowMarks("operator");
   const operatorCodes =
     production && operatorMarks.size && !coded
@@ -461,21 +445,19 @@ function Roster({
     production && machineId ? "station." + machineId : "",
   );
   const table = useRef<HTMLDivElement>(null);
-  const machines: Station[] = production
-    ? site.assets.filter(isMachine).map((m) => ({ ...m, group: names[m.kind] }))
-    : ((role === "Lab" ? site.labDevices : site.vehicles) ?? []).map((r) => ({
-        ...r,
-        group: role === "Lab" ? "Lab equipment" : "Transport vehicles",
-        crew: r.status === "available" ? 1 : 0,
-      }));
   const resourcePage = role === "Lab" ? "devices" : "vehicles";
-  const coverage = shifts.map((current) => staffing(machines, roster, current));
-  const { people, assigned, required, filled, reserve, available } =
-    coverage[shifts.indexOf(shift)];
-  const gaps = machines.flatMap(({ id, name, crew }) => {
-    const missing = crew - assigned.get(id)!.length;
-    return missing > 0 ? [`${name} (−${missing})`] : [];
-  });
+  const {
+    people,
+    assigned,
+    required,
+    filled,
+    reserve,
+    available,
+    gaps: missing,
+  } = coverage[shifts.indexOf(shift)];
+  const gaps = missing.map(
+    ({ station, missing }) => `${station.name} (−${missing})`,
+  );
   const placement = new Map<string, string>();
   for (const { id, name } of machines) {
     for (const p of assigned.get(id)!) {

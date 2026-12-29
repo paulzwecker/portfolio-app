@@ -106,6 +106,7 @@ export function openExperiment(data: string): MonteRequest {
       doc.engine !== 9 &&
       doc.engine !== 10 &&
       doc.engine !== 11 &&
+      doc.engine !== 12 &&
       doc.engine !== STUDY_ENGINE)
   )
     throw Error("Choose a supported Factory Twin experiment.");

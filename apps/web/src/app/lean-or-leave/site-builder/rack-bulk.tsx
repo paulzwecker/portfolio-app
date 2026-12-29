@@ -13,6 +13,9 @@ import {
 import { RackReservations } from "./rack-reservations";
 import { StorageHelp } from "./storage-help";
 import {
+  carrierFits,
+  conditionsFit,
+  storageProfile,
   hazardOptions,
   storageConditions,
   scopeAllowed,
@@ -44,17 +47,15 @@ export function RackBulk({
     role: uses.some((u) => u.role !== role),
     kanban: uses.some((u) => u.role === "kanban"),
   };
+  const { box } = storageProfile(site, a);
   const conflicts = selection.filter((scope, i) =>
     assignedMaterials(uses[i].place).some((id) => {
       const m = site.materials?.find((m) => m.id === id);
       return (
         !m ||
         !scopeAllowed(site, a, scope, m) ||
-        m.hazards.some(
-          (h) =>
-            hazardOptions.some((v) => v === h) &&
-            !conditions[i].allowed.includes(h),
-        )
+        !carrierFits(box, m) ||
+        !conditionsFit(conditions[i], m)
       );
     }),
   );
@@ -139,8 +140,8 @@ export function RackBulk({
                 : " incompatible slots")
             }
           >
-            Check the equipment, room and material permissions for{" "}
-            {conflicts.map(describeScope).join(", ")}.
+            Check carrier dimensions, temperature, permissions and reservations
+            for {conflicts.map(describeScope).join(", ")}.
           </StorageHelp>
         </div>
       )}

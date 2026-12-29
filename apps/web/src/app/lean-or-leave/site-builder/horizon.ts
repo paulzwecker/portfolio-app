@@ -212,10 +212,14 @@ export function projectHorizon(input: HorizonInput, horizon: PlanningHorizon) {
   if (plans.length !== weeks)
     throw Error("The order backlog does not cover this period.");
   const { orders, invalidBookings } = comparisonOrders(input);
-  // A locked baseline must not suppress reviews in an unlocked variant.
-  const frozen = variant.site.planner
-    ? variant.plan.frozen
-    : baseline.plan.frozen;
+  // The lock controls planner reviews and whether capacity follows People.
+  // Never reuse locked inputs for a variant that needs to check live resources.
+  const frozen =
+    variant.site.planner ||
+    variant.options.plantFleet ||
+    variant.options.plantStations
+      ? variant.plan.frozen
+      : baseline.plan.frozen;
   const identical =
     !invalidBookings.length &&
     !!frozen === !!baseline.plan.frozen &&

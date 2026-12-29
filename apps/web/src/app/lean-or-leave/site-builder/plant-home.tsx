@@ -1,3 +1,4 @@
+import { plantDefaults } from "./resource-sources";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -93,9 +94,10 @@ function StartPlant({
       let doc: ProjectDocument;
       if (mode === "example") {
         const { site, plan, options } = baselineV7Study();
+        const copy = { ...site, ...exampleResources() };
         doc = {
-          site: { ...site, ...exampleResources() },
-          study: { plan, options },
+          site: copy,
+          study: { plan, options: plantDefaults(copy, options) },
         };
       } else if (mode === "import") {
         if (!imported) throw Error("Choose a Factory Twin plant file first.");

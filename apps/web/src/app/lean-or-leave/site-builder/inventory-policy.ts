@@ -1,10 +1,8 @@
 import { handoffs, sourceAsset, sourceScope, usageAt } from "./storage-uses";
 import {
-  eligibleUseSlots,
+  eligibleSlots,
   equipmentMaterials,
   supplySlots,
-  isRoom,
-  racksIn,
   validStorage,
 } from "./storage-layout";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
@@ -70,7 +68,7 @@ export type StockUse = {
   issuedAt?: number;
 };
 
-// A Kanban order refills the entire rack. A partial set of eligible slots is
+// A Kanban order refills an entire bin. A partial set of eligible slots is
 // insufficient even when today's opening balance happens to fit.
 export function kanbanRackIssue(site: Site, a: Asset, material?: Material) {
   if (!a.place?.replenishment) return;
@@ -80,29 +78,28 @@ export function kanbanRackIssue(site: Site, a: Asset, material?: Material) {
     !kanbanConsumers(site, material.id).length
   )
     return "Link the shared Kanban material to a consuming machine.";
-  const rack = sourceAsset(site, a);
-  if (rack.kind !== "rack") return;
-  const scope = sourceScope(a);
+  const source = sourceAsset(site, a);
   if (
     !material ||
-    usageAt(rack, scope).role !== "kanban" ||
-    !validPlace(rack, site)
+    usageAt(source, sourceScope(a)).role !== "kanban" ||
+    !validPlace(source, site)
   )
-    return "Check the Kanban rack's equipment and material links.";
+    return "Check the Kanban location's equipment and material links.";
   if (
-    !validStorage(rack, site) ||
+    !validStorage(source, site) ||
     (a.place.machineId &&
       !equipmentMaterials(site, a.place.machineId).has(material.id)) ||
-    eligibleUseSlots(site, rack, scope, material) !== a.capacity
+    eligibleSlots(site, a, material) !== a.capacity
   )
-    return "Check the rack's room, equipment reservation and storage conditions. Every Kanban slot must accept this material.";
+    return "Check the carrier dimensions, equipment reservation and storage conditions. Every Kanban slot must accept this material.";
 }
 
 export function stockLocation(asset: Asset, material: string, site?: Site) {
   if (site && isStore(asset.kind)) {
     const m = site.materials?.find((m) => m.id === material);
-    if (!m || supplySlots(site, asset, m) <= 0) return false;
-    if (asset.kind === "rack") return true;
+    // A compatible cold room is a valid stock source too. The eligible
+    // slot count already excludes staging, dedicated bins and reservations.
+    return !!m && supplySlots(site, asset, m) > 0;
   }
   if (usageAt(asset).role !== "random" || asset.place?.replenishment)
     return false;
@@ -111,8 +108,8 @@ export function stockLocation(asset: Asset, material: string, site?: Site) {
   return ["room", "rack", "buffer"].includes(asset.kind);
 }
 
-// Existing policies may have an explicit opening balance without a mapped
-// layout. A configured location must respect its eligible physical slots.
+// A detached ledger can hold a balance without a physical layout. Every
+// mapped store has a capacity, even before its first storage settings edit.
 export function openingLimit(
   site: Site,
   asset: Asset | undefined,
@@ -120,14 +117,6 @@ export function openingLimit(
 ) {
   if (!asset || !isStore(asset.kind)) return Infinity;
   const slots = supplySlots(site, asset, material);
-  if (!slots) return 0;
-  if (
-    !asset.storage &&
-    asset.kind !== "buffer" &&
-    !asset.place?.machineId &&
-    !(isRoom(asset) && racksIn(site, asset).length)
-  )
-    return Infinity;
   return slots * material.quantity * containersPerSlot(material);
 }
 
@@ -196,25 +185,48 @@ export function validInventory(site: Site) {
   );
 }
 
+// A mismatched policy stays editable and retains its saved quantities. Both
+// the purchase projection and the calendar must reject the same conflict.
+export function storageIssue(
+  site: Site,
+  policy: InventoryPolicy,
+  material: Material,
+) {
+  const location = site.assets.find((a) => a.id === policy.locationId);
+  if (!location)
+    return material.name + " · Select a compatible material store.";
+  const target = material.name + " · " + location.name;
+  if (!stockLocation(location, material.id, site))
+    return (
+      target +
+      " · No compatible storage slots. Check carrier dimensions, temperature, permissions and reservations."
+    );
+  if (policy.opening !== undefined) {
+    const limit = openingLimit(site, location, material);
+    if (policy.opening > limit + 1e-8)
+      return (
+        target +
+        " · Opening stock exceeds the eligible slots. " +
+        policy.opening +
+        " " +
+        material.unit +
+        " saved, " +
+        Number(limit.toPrecision(12)) +
+        " " +
+        material.unit +
+        " fit."
+      );
+  }
+}
+
 // An incomplete edit may temporarily leave a stale binding. Do not silently
 // fall back to standard checks or discard the user's open orders.
 export function inventoryIssue(site: Site, policy: InventoryPolicy) {
   const material = site.materials?.find((m) => m.id === policy.materialId);
   if (!material || deliveryLeadDays(site, material) === undefined)
     return "Select a purchased material.";
-  const location = site.assets.find((a) => a.id === policy.locationId);
-  if (!location || !stockLocation(location, material.id, site))
-    return material.name + " · Select a compatible material store.";
-  if (
-    policy.opening !== undefined &&
-    policy.opening > openingLimit(site, location, material) + 1e-8
-  )
-    return (
-      material.name +
-      " · Opening stock exceeds the eligible slots in " +
-      location.name +
-      "."
-    );
+  const problem = storageIssue(site, policy, material);
+  if (problem) return problem;
   const bin = handoffs(site).find(
     (a) => a.place?.replenishment && a.place.materialId === material.id,
   );

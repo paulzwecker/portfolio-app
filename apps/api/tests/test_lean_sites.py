@@ -1083,6 +1083,35 @@ def test_private_backlog_round_trip_limits_duplicates_and_public_projection() ->
             LeanDocument.model_validate({**DOCUMENT, "backlog": bad})
 
 
+@pytest.mark.integration
+def test_linked_fleet_reopens_independently_of_the_comparison(owner: TestClient) -> None:
+    vehicle = {"id": "v", "type": "truck", "name": "Truck", "status": "available", "slots": 4}
+    site = {**SITE, "vehicles": [vehicle]}
+    options = {"plantFleet": True, "vehicles": 1, "vehicleSlots": 4, "drivers": 1}
+    baseline = {"site": site, "plan": {}, "options": options}
+    study = {"plan": {}, "options": options, "pinned": baseline}
+    original = {"site": site, "study": study}
+    project = owner.post(PATH, json={**WORK, "document": original}).json()
+    path = f"{PATH}/{project['id']}"
+    checkpoint = {"revision": 1, "name": WORK["name"], "label": "Available", "document": original}
+    assert owner.put(path, json=checkpoint).status_code == 200
+    updated = {"site": {**site, "vehicles": [{**vehicle, "status": "maintenance"}]}, "study": study}
+    save = {"revision": 2, "name": WORK["name"], "document": updated}
+    assert owner.put(path, json=save).status_code == 200
+    assert owner.get(path).json()["document"] == updated
+    assert owner.get(path + "/versions/2").json()["document"] == original
+
+
+def test_plant_capacity_sources_survive_storage_and_public_projection() -> None:
+    options = {"plantFleet": True, "plantStations": True, "drivers": 2}
+    study = {"plan": {"campaign": 2}, "options": options}
+    draft = LeanDocument.model_validate({"site": SITE, "study": study})
+    assert public_twin(draft.model_dump(exclude_unset=True))["study"] == study
+    for key in ("plantFleet", "plantStations"):
+        with pytest.raises(ValueError):
+            public_twin({"site": SITE, "study": {**study, "options": {key: 1}}})
+
+
 def test_private_period_and_baseline_survive_storage_but_never_publication() -> None:
     period = {"weeks": 6, "week": 4, "demand": "repeat"}
     ref = {"site": {**SITE, "name": "Private scenario"}, "plan": {}, "options": {}}

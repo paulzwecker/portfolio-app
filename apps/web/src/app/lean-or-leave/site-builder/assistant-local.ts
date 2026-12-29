@@ -70,9 +70,42 @@ function machine(targets: ChatTarget[], name: string) {
   return match[0];
 }
 
+// The disconnected preview reports the same aggregate coverage as the
+// current People tab. An availability question is not a request to simulate.
+function previewAvailability(message: string, context: string) {
+  if (
+    !/^People(?: \/ |$)/.test(context) ||
+    !/availab|verfüg|verfueg|coverage|besetz|einsatzbereit/i.test(message) ||
+    /experiment|simulat|trial|weeks?|wochen?|compare|vergleiche/i.test(message)
+  )
+    return;
+  const lab =
+    /lab (devices?|equipment|instruments?)|labor[ -]?(gerät|geraet|ausstattung)/i.test(
+      message,
+    );
+  const fleet = /vehicle|fleet|fahrzeug|fuhrpark/i.test(message);
+  if (!lab && !fleet) return;
+  const page = lab ? "Lab equipment" : "Transport vehicles";
+  const team = lab ? "Lab" : "Warehouse";
+  const path = context.slice("People / ".length);
+  if (!path.startsWith(page + " · ") && !path.startsWith(team + " · "))
+    return (
+      "Open People → " +
+      page +
+      " and include plant context to check availability."
+    );
+  return (
+    path +
+    ". Check individual qualifications and assignments in People → " +
+    team +
+    "."
+  );
+}
+
 export function previewReply(input: unknown) {
   const {
     message,
+    context,
     history,
     targets,
     focus,
@@ -80,7 +113,10 @@ export function previewReply(input: unknown) {
     simulation: previous,
   } = assistantRequest(input);
   if (image) throw Error("Image analysis requires the connected assistant.");
-  const instruction = !focus && !previous && previewGuide(message);
+  const instruction =
+    !focus &&
+    !previous &&
+    (previewGuide(message) ?? previewAvailability(message, context));
   if (instruction)
     return assistantReply(
       { reply: instruction, questions: [], changes: [] },

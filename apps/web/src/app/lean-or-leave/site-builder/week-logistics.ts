@@ -1,3 +1,4 @@
+import { effectiveDrivers } from "./resource-capacity";
 import { defaultMaxQueueHours } from "./flow-settings";
 import type { QueuedService, WeekCalendar } from "./week-calendar";
 import type { WeekEvent, WeekItem, WeekLot } from "./week-model";
@@ -116,12 +117,13 @@ export class WeekLogistics {
     private calendar: WeekCalendar,
     workerIds: Set<string>,
   ) {
-    const { vehicles, drivers } = calendar.options;
+    const { vehicles } = calendar.options;
+    const drivers = effectiveDrivers(calendar.options);
     this.vehicles = Array.from({ length: vehicles }, (_, i) => ({
       id: "Vehicle " + (i + 1),
       busy: false,
     }));
-    this.drivers = Array.from({ length: drivers ?? vehicles }, (_, i) => {
+    this.drivers = Array.from({ length: drivers }, (_, i) => {
       let id = "Driver " + (i + 1);
       while (workerIds.has(id)) id += "+";
       return { id, busy: false };

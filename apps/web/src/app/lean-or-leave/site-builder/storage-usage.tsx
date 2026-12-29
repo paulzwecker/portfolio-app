@@ -229,7 +229,7 @@ function Kanban({
             )
           ? "Link this material to a consuming machine in a recipe or material flow before simulating supply."
           : !inherited && eligibleUseSlots(site, a, scope, m) !== capacity
-            ? "Check material permissions for these slots."
+            ? "Check carrier dimensions, temperature and permissions for these slots."
             : !source
               ? "Add a supply room, rack or incoming flow."
               : "";

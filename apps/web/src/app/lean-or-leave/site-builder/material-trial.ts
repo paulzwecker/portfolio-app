@@ -56,7 +56,7 @@ export function materialTrial(
   for (const blocks of pools.values()) {
     const { materialId, to } = blocks[0];
     const material = site.materials?.find((m) => m.id === materialId);
-    if (!material) continue;
+    if (!material || !to) continue;
     const required =
       inputs
         .filter(
@@ -76,12 +76,11 @@ export function materialTrial(
     });
     const scoped: Site = {
       ...site,
-      assets: site.assets.filter((a) => a.id === to),
       inventory: site.inventory?.filter(
         (p) => p.materialId === materialId && p.locationId === to,
       ),
     };
-    const plan = simulateInventory(scoped, requests);
+    const plan = simulateInventory(scoped, requests, undefined, to);
     const count = receiptCounter();
     const policy = scoped.inventory?.[0];
     const incoming = plan.lots.filter((l) => l.source !== "stock");

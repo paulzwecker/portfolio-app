@@ -16,20 +16,36 @@ export function availableFleet(vehicles: Site["vehicles"]) {
   };
 }
 
+// Older shared-fleet plans infer one driver per vehicle. Capture that value
+// before changing the fleet, so an experiment varies only its chosen input.
+export function effectiveDrivers(options: WeekOptions) {
+  return options.drivers ?? options.vehicles;
+}
+
+export function concurrentVehicles(options: WeekOptions) {
+  return options.dynamicLogistics
+    ? Math.min(options.vehicles, effectiveDrivers(options))
+    : options.vehicles;
+}
+
 export function fleetSettings(
   options: WeekOptions,
   vehicles: number,
   vehicleSlots = options.vehicleSlots,
 ): WeekOptions {
-  return {
-    ...options,
-    vehicles,
-    vehicleSlots,
-    // Preserve the effective driver count even when an older plan infers it.
-    ...(options.dynamicLogistics && {
-      drivers: options.drivers ?? options.vehicles,
-    }),
-  };
+  const next = { ...options, vehicles, vehicleSlots };
+  if (options.dynamicLogistics) next.drivers = effectiveDrivers(options);
+  delete next.plantFleet;
+  return next;
+}
+
+export function stationSettings(
+  options: WeekOptions,
+  labSlots: number,
+): WeekOptions {
+  const next = { ...options, labSlots };
+  delete next.plantStations;
+  return next;
 }
 
 export function availableStations({

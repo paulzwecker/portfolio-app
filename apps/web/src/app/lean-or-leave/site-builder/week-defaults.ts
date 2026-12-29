@@ -1,3 +1,4 @@
+import { plantDefaults } from "./resource-sources";
 import {
   isSale,
   WEEK,
@@ -39,9 +40,12 @@ export function emptyPlan(): WeekPlan {
 }
 
 export function siteWeek(site: Site): WeekOptions {
-  return site.weekProfile === "v7"
-    ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
-    : standardWeek();
+  return plantDefaults(
+    site,
+    site.weekProfile === "v7"
+      ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
+      : standardWeek(),
+  );
 }
 
 export function exampleScenario(site: Site) {

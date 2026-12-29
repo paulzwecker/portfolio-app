@@ -68,8 +68,18 @@ describe("shared processes", () => {
   it("propagates a real 20-minute check to two products in one atomic edit, including after reload", () => {
     const { site, def, workflows } = example();
     const first = workflows[0];
-    const materialId = site.materials![0].id;
+    const materialId = "h1";
     const to = site.assets.find((a) => a.kind === "freezer")!.id;
+    const incompatible = ok(
+      bindStep(first.graph, first.graph.groups[0], def, {
+        key: "store",
+        materialId: "base",
+        to,
+      }),
+    );
+    expect(simulateProcess(site, incompatible).issues).toContain(
+      "Put into storage · Material for TK is not approved.",
+    );
     first.graph = ok(
       bindStep(first.graph, first.graph.groups[0], def, {
         key: "store",

@@ -1,3 +1,5 @@
+import { resourceSources } from "./resource-sources";
+import { effectiveDrivers } from "./resource-capacity";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -30,6 +32,7 @@ import "./support.css";
 
 export type FleetView = {
   options?: WeekOptions;
+  frozen?: boolean;
   snapshot?: Site;
   open?: () => void;
 };
@@ -75,11 +78,15 @@ export function PlantWorkflowCanvas({
   const title = plantWorkflows[tab].name;
   const s = supportSettings(site);
   const active = fleet.snapshot ? supportSettings(fleet.snapshot) : s;
-  const shared = fleet.options?.dynamicLogistics ? fleet.options : undefined;
+  const sources = fleet.options?.dynamicLogistics
+    ? resourceSources(fleet.snapshot ?? site, fleet.options, fleet.frozen)
+    : undefined;
+  const shared = sources?.options;
+  const fleetProblem = sources?.fleetLinked ? sources.fleetProblem : undefined;
   const section = s[tab];
   const set = (next: SupportSettings) =>
     onChange(editPlantWorkflows(site, next));
-  const { graph, labels } = workflowGraph(tab, s, fleet.options);
+  const { graph, labels } = workflowGraph(tab, s, shared, !!fleetProblem);
   const selected = graph.blocks.find((block) => block.id === picked);
   const show = (...ids: string[]) => !selected || ids.includes(selected.id);
   function select(id: string) {
@@ -459,9 +466,10 @@ export function PlantWorkflowCanvas({
                     </strong>
                     {active.enabled && (
                       <p>
-                        {shared
-                          ? `Vehicles ${shared.vehicles} · Drivers ${shared.drivers ?? shared.vehicles} · Empty approach ${shared.returnMinutes} min`
-                          : `Staging vehicles ${active.supply.vehicles} · Return ${active.supply.returnMinutes} min`}
+                        {fleetProblem ??
+                          (shared
+                            ? `Vehicles ${shared.vehicles} · Drivers ${effectiveDrivers(shared)} · Empty approach ${shared.returnMinutes} min`
+                            : `Staging vehicles ${active.supply.vehicles} · Return ${active.supply.returnMinutes} min`)}
                         {" · Delivery "}
                         {active.supply.travel} min
                       </p>

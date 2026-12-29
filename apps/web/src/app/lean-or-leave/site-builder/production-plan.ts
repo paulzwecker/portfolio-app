@@ -1,3 +1,4 @@
+import { roomCapacity } from "./storage-layout";
 import type { Site } from "./model";
 import {
   WEEK,
@@ -314,7 +315,7 @@ export function storageReport(
   return site.assets
     .filter((a) => a.kind === "freezer")
     .map((asset) => {
-      const capacity = options.freezerSlots ?? asset.capacity;
+      const capacity = roomCapacity(site, asset, options.freezerSlots);
       const opening = freezerOpening(asset, options);
       const reserved = run.events.filter(
         (e) =>

@@ -348,6 +348,39 @@ describe("rack and buffer handoffs", () => {
     expect(sourceScope(routes[0].outbound)).toEqual({ level: 1 });
     expect(travelLegs(site).some((t) => t.to.includes("::rack:"))).toBe(false);
   });
+  it("reserves the one temperature-compatible position until that load is collected", () => {
+    const { x, y, rack, site, material } = fixture();
+    rack.storage!.overrides = [{ bay: 1, level: 1, slot: 1, temperatureC: 4 }];
+    const cold = { ...material, maxTemperatureC: 4 };
+    site.materials = [cold];
+    const move = (id: string, from: string, to: string): ProcessBlock => ({
+      id,
+      name: id,
+      kind: "transport",
+      from,
+      to,
+      materialId: cold.id,
+      minutes: 5,
+    });
+    const run = () =>
+      simulateProcess(site, {
+        edges: [],
+        groups: [],
+        blocks: [
+          move("first", x.id, rack.id),
+          move("second", x.id, rack.id),
+          move("collect", rack.id, y.id),
+        ],
+      });
+    expect(supplySlots(site, rack, cold)).toBe(1);
+    const trial = run();
+    expect(trial.issues).toEqual([]);
+    expect(trial.steps.find((s) => s.blockId === "second")?.start).toBe(5);
+    rack.storage!.overrides = [];
+    expect(supplySlots(site, rack, cold)).toBe(0);
+    expect(run().issues[0]).toContain("not approved");
+  });
+
   it("keeps transport loads on their own one-slot pickup even when the rest of the rack is free", () => {
     const { x, y, rack, site, material } = fixture();
     rack.storage!.uses = [

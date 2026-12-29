@@ -1,3 +1,4 @@
+import { resolveResources, resourceSources } from "./resource-sources";
 import { routeForOrder } from "./commitment";
 import { runOrderId } from "./event-draws";
 import { linkIssue } from "./inventory-runtime";
@@ -17,7 +18,9 @@ export function currentScenario(site: Site, saved?: Scenario) {
   const plan = saved?.plan ?? emptyPlan();
   return {
     plan,
-    options: saved?.options ?? siteWeek(site),
+    options: saved
+      ? resolveResources(site, saved.options, plan.frozen)
+      : siteWeek(site),
     period: saved?.period ?? initialPeriod(plan),
   };
 }
@@ -31,7 +34,9 @@ export function plantSchedule(
   const { plan, options, period } = scenario;
   const { routes } = planningRoutes(site);
   const routesById = new Map(routes.map((r) => [r.id, r]));
-  const issues = new Set<string>();
+  const issues = new Set<string>(
+    resourceSources(site, options, plan.frozen).blocking,
+  );
   if (plan.orders.length && !routesAvailable(site, scenario, routes))
     issues.add("Check the plan. A route or machine is no longer available.");
   const series = rawPlanningSeries({

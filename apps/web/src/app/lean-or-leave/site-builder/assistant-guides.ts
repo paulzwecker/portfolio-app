@@ -93,14 +93,14 @@ const guides = {
     message:
       "How do I set up warehouse staff and check who can drive each vehicle?",
     reply:
-      "Open People → Warehouse. Convert planned positions to profiles or start a new roster with Add person. Add vehicles in Transport vehicles. Select a shift and click a vehicle cell once to qualify a person or twice to assign them. Only available vehicles count towards coverage.",
+      "Open People → Warehouse. Convert planned positions to profiles or start a new roster with Add person. Add vehicles in Transport vehicles. Select a shift. Click a vehicle cell once to record a qualification and again to assign a person. Only available vehicles count towards coverage. Open Gaps to review missing coverage by shift.",
   },
   labTeam: {
     title: "Staff the lab",
     detail: "Shifts and device skills",
     message: "How do I add lab staff to shifts and assign them to devices?",
     reply:
-      "Open People → Lab. Create profiles from the shift totals or choose Add person for a new roster. Register devices under Lab equipment. Click a device cell once for qualification and again to assign it. Lab process blocks use the number of people on the shift.",
+      "Open People → Lab. Create profiles from the shift totals or choose Add person for a new roster. Register devices under Lab equipment. Click a device cell once for qualification and again to assign it. Open Gaps to review coverage by shift. Lab process blocks still use shift headcounts.",
   },
   fleet: {
     title: "Check vehicle availability",
@@ -108,14 +108,14 @@ const guides = {
     message:
       "How do I track vehicle availability and bring fleet capacity into a plan?",
     reply:
-      "Under Transport vehicles, add one entry per vehicle and set its pallet slots. You can also record payload, speed and refrigeration. Set the status directly in the table. Use available fleet in Plan → Flow settings copies available vehicles and the smallest slot count. Check drivers separately.",
+      "Set each vehicle’s status and pallet slots under Transport vehicles. New plans follow the available fleet and its smallest slot count. In an existing plan, choose Use available fleet in Plan → Flow settings to link both values. Editing either number sets both values for the plan. Check drivers separately. Locked plans keep their settings.",
   },
   devices: {
     title: "Set up lab equipment",
     detail: "Availability and location",
     message: "How do I connect a lab device to a lab on the map?",
     reply:
-      "Choose Add device in Lab equipment. Give it a name and a status. If there is a lab on the plant map, choose it under Lab on map. Plan → Flow settings can take the number of available devices per lab when one common limit fits. Unassigned devices are excluded.",
+      "Choose Add device in Lab equipment, set its status and select Lab on map. Only available devices assigned to a lab count towards its station limit. New plans follow tracked devices. For an existing plan, link the limit in Plan → Flow settings when one value fits all labs. A locked plan keeps its limit.",
   },
   shifts: {
     title: "Check shift settings",

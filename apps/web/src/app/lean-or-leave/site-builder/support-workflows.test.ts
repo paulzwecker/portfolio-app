@@ -73,5 +73,12 @@ describe("plant workflows in the editor", () => {
     });
     expect(plan.labels.get("approach")).toBe("7 min if needed");
     expect(plan.labels.has("return")).toBe(false);
+    const blocked = workflowGraph(
+      "supply",
+      config,
+      { ...standardWeek(), dynamicLogistics: true, plantFleet: true },
+      true,
+    );
+    expect(blocked.labels.get("fleet")).toBe("Shared fleet unavailable");
   });
 });

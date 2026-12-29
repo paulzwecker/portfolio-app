@@ -1,3 +1,4 @@
+import { concurrentVehicles } from "./resource-capacity";
 import { sourceId } from "./storage-uses";
 import { pullWhenReady } from "./week-pull";
 import { travelTime } from "./week-travel";
@@ -70,9 +71,7 @@ export function thawRequest(
   options: WeekOptions,
 ) {
   const dynamic = options.dynamicLogistics;
-  const fleet = dynamic
-    ? Math.min(options.vehicles, options.drivers ?? options.vehicles)
-    : options.vehicles;
+  const fleet = concurrentVehicles(options);
   const waves = Math.ceil(slots / (options.vehicleSlots * fleet));
   const approach = minutes(options.returnMinutes);
   const journey = (travel: number) =>
@@ -108,9 +107,7 @@ export function dispatchWindow(
 ) {
   if (!options.pickupHours)
     return { request: ready, latest: ready, slot: ready };
-  const fleet = options.dynamicLogistics
-    ? Math.min(options.vehicles, options.drivers ?? options.vehicles)
-    : options.vehicles;
+  const fleet = concurrentVehicles(options);
   // A vehicle cannot combine rolls from the freezer and the slitter
   // on a single point-to-point trip.
   const trips = loadsByOrigin.map((n) => Math.ceil(n / options.vehicleSlots));

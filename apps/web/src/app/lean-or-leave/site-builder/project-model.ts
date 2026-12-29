@@ -1,3 +1,4 @@
+import { resolveResources } from "./resource-sources";
 import { readBacklog, type BacklogEntry } from "./backlog-records";
 import type { Period } from "./planning-session";
 import type { WeekStudy } from "./week-study";
@@ -117,7 +118,10 @@ export function normalizeDocument(data: unknown): ProjectDocument {
     !validOptions(v.options)
   )
     throw new Error("Check the weekly plan.");
-  const study: Scenario = { plan: v.plan, options: v.options };
+  const study: Scenario = {
+    plan: v.plan,
+    options: resolveResources(site, v.options, v.plan.frozen),
+  };
   const { period, pinned } = v;
   if (period != null) {
     if (!validPeriod(period)) throw new Error("Check the planning horizon.");
@@ -131,10 +135,11 @@ export function normalizeDocument(data: unknown): ProjectDocument {
       !isRecord(pinned.site)
     )
       throw new Error("Check the pinned comparison.");
+    const pinnedSite = codedSite(parseProject(JSON.stringify(pinned.site)));
     study.pinned = {
-      site: codedSite(parseProject(JSON.stringify(pinned.site))),
+      site: pinnedSite,
       plan: pinned.plan,
-      options: pinned.options,
+      options: resolveResources(pinnedSite, pinned.options, pinned.plan.frozen),
     };
   }
   return { ...doc, study };

@@ -1,4 +1,5 @@
 "use client";
+import { resolveResources } from "./resource-sources";
 import {
   layoutFor,
   syncStorage,
@@ -393,7 +394,7 @@ function Editor({
   });
 
   const [library, open] = useState<{ selected?: ProjectDocument }>();
-  const [{ past, site, future, epoch, backlog, study }, set] =
+  const [{ past, site, future, epoch, backlog, study: savedStudy }, set] =
     useState<Snapshot>(() => ({
       past: [],
       site: planningEvents(first.site),
@@ -402,6 +403,17 @@ function Editor({
       epoch: 0,
       future: [],
     }));
+  const study = useMemo(() => {
+    if (!savedStudy) return;
+    const options = resolveResources(
+      site,
+      savedStudy.options,
+      savedStudy.plan.frozen,
+    );
+    return options === savedStudy.options
+      ? savedStudy
+      : { ...savedStudy, options };
+  }, [site, savedStudy]);
   const saveStudy = useCallback(
     (value?: Scenario | ((old?: Scenario) => Scenario)) => {
       set((s) => ({
@@ -753,7 +765,7 @@ function Editor({
       chooseMachine(item.asset.id);
       focusEquipment((prev) => ({ key: prev.key + 1, cleaning: false }));
     }
-    focusFinding({ ...item });
+    focusFinding({ ...item, group: item.team });
   }
   function openVariable(variable: Variable) {
     const { assetId, productId, stepId, shift, materialId, modelId, blockId } =
@@ -1696,7 +1708,12 @@ function Editor({
                   onMaterials={() => show(4)}
                   onPeople={() => show(2)}
                   fleet={{
-                    options: activePlan?.options ?? study?.options,
+                    options: activePlan?.snapshot
+                      ? activePlan.options
+                      : (study?.options ?? activePlan?.options),
+                    frozen: activePlan?.snapshot
+                      ? activePlan.frozen
+                      : (study?.plan.frozen ?? activePlan?.frozen),
                     snapshot: activePlan?.snapshot,
                     open: canOpenFleet
                       ? () => {
@@ -1848,6 +1865,7 @@ function Editor({
                     confirmDiscard={confirmDiscard}
                     planLink={planLink}
                     openMaterials={() => show(4)}
+                    openPeople={() => show(2)}
                     initialBatch={batch}
                     planning={lastTask === 6}
                     openSimulation={() => show(5)}

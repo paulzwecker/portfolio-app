@@ -1,3 +1,5 @@
+import { resolveResources, resourceSources } from "./resource-sources";
+import { teamCoverageNotes } from "./team-coverage";
 import { processFindings, type BacklogEntry } from "./assistant-backlog";
 import { processId, processModels } from "./assistant-process";
 import { isEntry } from "./backlog-records";
@@ -147,7 +149,8 @@ export function assessReadiness(
   target?: string,
   period?: PlanningHorizon,
 ): Readiness {
-  const { site, plan, options } = study;
+  const { site, plan } = study;
+  const options = resolveResources(site, study.options, plan.frozen);
   const checks: ReadinessCheck[] = [];
   const findings: BacklogEntry[] = [];
   const check = (
@@ -217,6 +220,10 @@ export function assessReadiness(
     check("blocked", "Plan", problem);
     return summary();
   }
+  for (const message of resourceSources(site, options, plan.frozen).differences)
+    check("warning", "Scenario capacity", message);
+  for (const note of teamCoverageNotes(site))
+    check("warning", "Shift coverage", note);
   const demand = study.period?.demand ?? "carry";
   const horizon: PlanningHorizon = period ?? {
     weeks: study.period?.weeks ?? 1,

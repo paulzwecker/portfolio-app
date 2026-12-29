@@ -1,3 +1,4 @@
+import { isRoom } from "./storage-layout";
 import type { Asset } from "./model";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekItem, WeekLot } from "./week-model";
@@ -41,8 +42,8 @@ export function weekStorage(calendar: WeekCalendar) {
     // slot counts. Never overwrite another route's limit on the shared ID.
     const limit =
       sharedHandoff(asset) ||
-      (asset.storage &&
-        (asset.storage.floorSlots !== undefined || asset.capacity === 0))
+      asset.storage?.floorSlots !== undefined ||
+      (isRoom(asset) && asset.capacity === 0)
         ? Math.min(shared, asset.capacity)
         : shared;
     return Math.max(0, limit - occupied(asset));

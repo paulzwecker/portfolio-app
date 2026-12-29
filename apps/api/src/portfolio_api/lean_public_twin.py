@@ -608,7 +608,8 @@ _week_minutes = 7 * 24 * 60
 _horizon = 52 * _week_minutes
 _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
-    "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
+    "plantFleet plantStations labSlots labMinutes coldMinutes freezerSlots freezerOpening "
+    "thawSlots crewBonus fasterAsset "
     "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
     "combineRolls prioritizeOuttime protectColdPickup maxQueueHours "
     "reschedulePickup dispatchLeadMinutes followMachine stagingBufferMinutes isolateExpiredRolls "
@@ -785,6 +786,8 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
     if options.get("travelTimes"):
         _validate_travel_times(site, options["travelTimes"])
     for key in (
+        "plantFleet",
+        "plantStations",
         "dynamicLogistics",
         "rollBuffers",
         "combineRolls",

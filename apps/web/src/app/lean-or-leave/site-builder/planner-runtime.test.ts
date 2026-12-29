@@ -141,9 +141,12 @@ describe("Plant planning and observable disruptions", () => {
     second.routeId = baselineV7Study().plan.orders[2].routeId;
     second.release = 200;
     const graph = site.workflows!.find((w) => w.id === "goods")!.graph;
-    graph.blocks.find((b) => b.flowRole === "inventory")!.materialId =
-      policy.materialId = "agent-h1";
+    const inventory = graph.blocks.find((b) => b.flowRole === "inventory")!;
+    inventory.materialId = policy.materialId = "agent-h1";
     policy.confirmed = [{ id: "H1-PO", quantity: 50, arrival: 120 }];
+    // The hardener needs 2–6 °C, while the original resin store is ambient.
+    expect(run().issues[0]).toMatch(/Hardener H1.*Raw materials.*compatible/);
+    inventory.to = policy.locationId = "K";
     const timely = run();
     expect(timely.lots[0].start).toBe(745);
     expect(timely.planning?.slots[1].revision).toBeUndefined();

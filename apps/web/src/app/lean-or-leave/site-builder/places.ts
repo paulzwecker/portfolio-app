@@ -9,6 +9,8 @@ import {
 import {
   supplySlots,
   eligibleSlots,
+  isRoom,
+  roomForMaterial,
   equipmentMaterials,
   racksIn,
 } from "./storage-layout";
@@ -176,9 +178,7 @@ export function matchingHandoff(
       !handoffAccepts(site, point, material.id)
     )
       continue;
-    const capacity = point.storage
-      ? eligibleSlots(site, point, material)
-      : point.capacity;
+    const capacity = eligibleSlots(site, point, material);
     if (!capacity) continue;
     const score =
       1 +
@@ -202,15 +202,23 @@ export function transferLocation(
   materialId?: string,
   destination = true,
 ) {
-  if ((a.kind !== "rack" && a.kind !== "buffer") || !a.storage)
-    return materialId &&
-      a.place?.materialId &&
-      !acceptsMaterial(a.place, materialId)
-      ? undefined
-      : a;
   const material = materialId
     ? site.materials?.find((m) => m.id === materialId)
     : undefined;
+  if ((a.kind !== "rack" && a.kind !== "buffer") || !a.storage) {
+    if (
+      materialId &&
+      a.place?.materialId &&
+      !acceptsMaterial(a.place, materialId)
+    )
+      return;
+    if (!material || (!isStore(a.kind) && !isPlace(a.kind))) return a;
+    const capacity = isRoom(a)
+      ? roomForMaterial(site, a, material).capacity
+      : eligibleSlots(site, a, material);
+    if (!capacity) return;
+    return capacity === a.capacity ? a : { ...a, capacity };
+  }
   const machine =
     other && site.assets.find((x) => x.id === other && isMachine(x));
   let best: Asset | undefined;

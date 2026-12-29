@@ -1,3 +1,4 @@
+import { effectiveDrivers } from "./resource-capacity";
 import { baselineV7Study } from "./baseline-v7";
 import { currentPlanning } from "./planning-rules";
 import type { Site } from "./model";
@@ -21,7 +22,7 @@ export function exampleSchedule(site: Site, options: WeekOptions): WeekStudy {
       prioritizeOuttime: options.prioritizeOuttime ?? true,
       protectColdPickup: options.protectColdPickup ?? true,
       reschedulePickup: options.reschedulePickup ?? true,
-      drivers: options.drivers ?? options.vehicles,
+      drivers: effectiveDrivers(options),
       slitterStops: options.slitterStops ?? 3,
       pickupHours: options.pickupHours ?? 24,
     },

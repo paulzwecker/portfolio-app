@@ -1,6 +1,7 @@
 import { isPlace, isStore, materialUnitIssue } from "./places";
 import { hasStorageRequirements, materialType } from "./material-policy";
-import { stockLocation } from "./inventory-policy";
+import { stockLocation, inventoryIssue } from "./inventory-policy";
+import { teamCoverageGaps } from "./team-coverage";
 import { quality } from "./intake-provenance";
 import {
   isMachine,
@@ -36,6 +37,8 @@ export type Finding = {
   materialId?: string;
   productId?: string;
   shift?: Shift;
+  team?: "Lab" | "Warehouse";
+  group?: string;
   field?:
     | "unit"
     | "storage"
@@ -99,7 +102,7 @@ function rackFindings(site: Site, stores: Asset[]): Finding[] {
             ...target,
             field: "conditions",
             message:
-              "No slot allows this material’s properties. Review Usage & conditions or choose another rack.",
+              "No slot fits this material. Check carrier dimensions, temperature and permissions under Usage & conditions.",
           });
         }
       }
@@ -318,6 +321,19 @@ export function checkIntake(site: Site) {
         tab: 2,
         shift,
       });
+  }
+
+  findings.push(...teamCoverageGaps(site));
+  for (const policy of site.inventory ?? []) {
+    const message = inventoryIssue(site, policy);
+    if (!message) continue;
+    const asset = site.assets.find((item) => item.id === policy.locationId);
+    findings.push({
+      tab: asset ? 0 : 1,
+      asset,
+      label: "Inventory",
+      message,
+    });
   }
 
   let total = 0,

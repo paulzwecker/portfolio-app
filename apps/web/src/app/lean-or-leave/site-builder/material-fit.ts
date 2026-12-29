@@ -1,19 +1,11 @@
-import type {
-  Asset,
-  Material,
-  MaterialCarrier,
-  Site,
-  StorageUse,
-} from "./model";
+import type { Asset, Material, Site } from "./model";
 import { handoffAccepts, isPlace, isStore } from "./places";
 import {
   hazardOptions,
   isRoom,
-  permitsMaterial,
-  storageBox,
-  storageConditions,
+  storageProfile,
+  visitMaterialSlots,
 } from "./storage-layout";
-import { visitRegions } from "./storage-uses";
 
 type Counts = { slots: number; handoffSlots: number };
 type Matches = Counts & {
@@ -33,16 +25,6 @@ function restrictions(m: Material) {
   return JSON.stringify([[...m.hazards].sort(), min, max, note]);
 }
 
-function fits(box: ReturnType<typeof storageBox>, carrier: MaterialCarrier) {
-  const within = (mm: number, m: number) => mm <= m * 1000 + 1e-6;
-  const { widthMm: w, depthMm: d, heightMm: h } = carrier;
-  return (
-    within(h, box.height) &&
-    ((within(w, box.width) && within(d, box.depth)) ||
-      (within(d, box.width) && within(w, box.depth)))
-  );
-}
-
 function storageIndex(site: Site) {
   const shelved = new Set(
     site.assets
@@ -57,12 +39,7 @@ function storageIndex(site: Site) {
     )
     .map((asset) => ({
       asset,
-      root: storageConditions(site, asset),
-      box: storageBox(
-        site,
-        asset,
-        asset.kind === "rack" ? { bay: 1, level: 1, slot: 1 } : undefined,
-      ),
+      profile: storageProfile(site, asset),
     }));
   return { site, locations, byMachine: new Map<string, Set<string>>() };
 }
@@ -81,45 +58,32 @@ function matches(index: ReturnType<typeof storageIndex>, m: Material): Matches {
   if (m.hazards.some((h) => !hazardOptions.some((v) => v === h)))
     missing.add("Unmapped properties");
 
-  for (const { asset, root, box } of index.locations) {
-    if (
-      (carrier && !fits(box, carrier)) ||
-      (isPlace(asset.kind) && !handoffAccepts(index.site, asset, m.id))
-    )
+  for (const { asset, profile } of index.locations) {
+    if (isPlace(asset.kind) && !handoffAccepts(index.site, asset, m.id))
       continue;
-    // Buffers and older handoff blocks have no default room conditions.
-    const floor = asset.kind === "buffer" || isPlace(asset.kind);
     const unverifiedProperties =
-      floor && m.hazards.length > 0 && asset.storage?.allowed === undefined;
+      m.hazards.length > 0 && profile.allowed === undefined;
     const unverifiedTemperature =
-      floor && checkTemperature && asset.storage?.temperatureC === undefined;
-
+      checkTemperature && profile.temperatureC === undefined;
     const row = { asset, slots: 0, handoffSlots: 0 };
-    const eligible = new Map<StorageUse, boolean>();
-    visitRegions(
+    visitMaterialSlots(
+      index.site,
       asset,
-      (use, count, allowed = root.allowed, temperature = root.temperatureC) => {
-        if (
-          (!unverifiedTemperature && min !== undefined && temperature < min) ||
-          (!unverifiedTemperature && max !== undefined && temperature > max) ||
-          (!unverifiedProperties &&
-            m.hazards.some((h) => !allowed.includes(h))) ||
-          (use.role === "kanban" && !use.place.materialId)
-        )
-          return;
-        if (!eligible.has(use))
-          eligible.set(
-            use,
-            permitsMaterial(index.site, asset, use, m.id, index.byMachine),
+      m,
+      (use, count) => {
+        if (unverifiedProperties)
+          missing.add(
+            asset.kind === "rack" || isRoom(asset)
+              ? "Storage permissions"
+              : "Floor permissions",
           );
-        if (!eligible.get(use)) return;
-        if (unverifiedProperties) missing.add("Floor permissions");
         if (unverifiedTemperature) missing.add("Floor temperature");
         if (unverifiedProperties || unverifiedTemperature) return;
         if (use.role === "random") row.slots += count;
         else row.handoffSlots += count;
       },
-      checkTemperature || m.hazards.length > 0,
+      profile,
+      index.byMachine,
     );
     if (!row.slots && !row.handoffSlots) continue;
     if (carrier && asset.kind !== "rack" && asset.capacity > 1)

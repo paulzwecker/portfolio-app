@@ -3,7 +3,15 @@ import { baselineV7Study } from "./baseline-v7";
 import { legacyCampus } from "./campus";
 import { createAsset } from "./example";
 import type { Asset, Site } from "./model";
-import { kanbanConsumers, kanbanRoute, validPlace } from "./places";
+import {
+  kanbanConsumers,
+  kanbanRoute,
+  transferLocation,
+  validPlace,
+} from "./places";
+import { openingQuantity } from "./inventory-ledger";
+import { parseProject } from "./storage";
+import { eligibleSlots } from "./storage-layout";
 import { netRequirements } from "./procurement-plan";
 import { SAT22, SUN22, WeekCalendar } from "./week-calendar";
 import { standardWeek } from "./week-defaults";
@@ -228,6 +236,61 @@ describe("Consumption-driven Kanban supply", () => {
       { placeId: "KB1", lotId: "lot-0" },
       { placeId: "KB2", lotId: "lot-1" },
     ]);
+  });
+
+  it("checks a standalone Kanban footprint before dispatching stock or refills", () => {
+    function run(width: number) {
+      return sequence({
+        consumption: [10],
+        configure(site, bin) {
+          const material = site.materials!.find((m) => m.id === "add")!;
+          material.carrier = {
+            kind: "euro-pallet",
+            widthMm: 1200,
+            depthMm: 800,
+            heightMm: 1100,
+            grossKg: 420,
+          };
+          material.containersPerSlot = 1;
+          bin.width = width;
+          const loaded = parseProject(JSON.stringify(site));
+          const saved = loaded.assets.find((a) => a.id === bin.id)!;
+          expect(saved.place!.occupied).toBe(2);
+          expect(eligibleSlots(loaded, saved, material)).toBe(
+            width < 0.8 ? 0 : 4,
+          );
+          expect(openingQuantity(loaded, material, saved.id)).toBe(
+            width < 0.8 ? 0 : 20,
+          );
+          expect(!!transferLocation(loaded, saved, "M1", material.id)).toBe(
+            width >= 0.8,
+          );
+        },
+      });
+    }
+    const blocked = run(0.5);
+    expect(blocked.row.issue).toMatch(/carrier dimensions/);
+    expect(blocked.row).toMatchObject({
+      initial: 0,
+      consumed: 0,
+      received: 0,
+      pending: 0,
+    });
+    expect(blocked.report).toMatchObject({
+      signals: 0,
+      trips: 0,
+      deliveries: 0,
+      stockouts: 1,
+    });
+    expect(blocked.work).toHaveLength(0);
+    const allowed = run(0.8);
+    expect(allowed.row.issue).toBeUndefined();
+    expect(allowed.row).toMatchObject({
+      initial: 20,
+      consumed: 10,
+      received: 30,
+      remaining: 40,
+    });
   });
 
   it("suspends active replenishment if the room, any slot or the equipment no longer accepts the material", () => {

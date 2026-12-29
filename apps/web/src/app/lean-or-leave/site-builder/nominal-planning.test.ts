@@ -298,7 +298,7 @@ describe("Planner · one nominal finite-capacity schedule", () => {
     site.inventory = [
       {
         materialId: "agent-h1",
-        locationId: "stock",
+        locationId: "K",
         modelId: "goods",
         groupId: "in",
         releaseId: "done",

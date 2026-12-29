@@ -76,3 +76,39 @@ test("the assistant follows map selection, equipment tabs and saved gaps without
   await expect(input).toHaveValue("Unsent note");
   expect(requests).toEqual([]);
 });
+
+test("available equipment updates setup gaps, shift coverage and the local assistant together", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/lean-lab/factory-twin/plant?view=plant-preview");
+  await button("Copy example plant").click();
+  await button("Create copy").click();
+  await openModel(page, "People");
+  await button("Transport vehicles").click();
+  await page.getByLabel("Status · Forklift 01").selectOption("available");
+  await button("Help with setup gaps").click();
+  const gaps = page.getByRole("region", { name: "Setup gaps" });
+  await gaps
+    .getByRole("button", { name: /Warehouse · Night shift.*Forklift 01/ })
+    .click();
+  await expect(button("Warehouse")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Night\b/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(
+    page.getByText("Coverage gaps · Forklift 01 (−1)"),
+  ).toBeVisible();
+  await button("Lab equipment").click();
+  await page.getByLabel("Status · Test bench A").selectOption("maintenance");
+  await page
+    .getByLabel("Message assistant")
+    .fill("Prüfe die Verfügbarkeit meiner Laborgeräte.");
+  await button("Send message").click();
+  await expect(
+    page.getByRole("log", { name: "Assistant conversation" }),
+  ).toContainText("1 of 2 devices available");
+  await expect(button("Lab equipment")).toHaveAttribute("aria-pressed", "true");
+});

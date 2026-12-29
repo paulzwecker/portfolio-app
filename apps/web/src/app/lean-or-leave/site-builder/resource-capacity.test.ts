@@ -4,7 +4,9 @@ import type { LabDevice, TransportVehicle } from "./resources";
 import {
   availableFleet,
   availableStations,
+  concurrentVehicles,
   fleetSettings,
+  stationSettings,
 } from "./resource-capacity";
 import { standardWeek } from "./week-defaults";
 
@@ -71,6 +73,28 @@ describe("Using model resources in a plan", () => {
       ...standardWeek(),
       vehicles: 5,
     });
+  });
+
+  it("detaches only the source edited in a scenario, keeping the other capacity live", () => {
+    const linked = {
+      ...standardWeek(),
+      dynamicLogistics: true,
+      plantFleet: true,
+      plantStations: true,
+      vehicles: 3,
+      drivers: 2,
+    };
+    const manual = fleetSettings(linked, 4);
+    expect(manual).not.toHaveProperty("plantFleet");
+    expect(manual.plantStations).toBe(true);
+    expect(concurrentVehicles(manual)).toBe(2);
+    expect(concurrentVehicles(fleetSettings(manual, 1))).toBe(1);
+    expect(concurrentVehicles({ ...manual, dynamicLogistics: false })).toBe(4);
+    const stations = stationSettings(linked, 5);
+    expect(stations).not.toHaveProperty("plantStations");
+    expect(stations.plantFleet).toBe(true);
+    expect(stations.labSlots).toBe(5);
+    expect(linked.plantFleet && linked.plantStations).toBe(true);
   });
 
   it("counts assigned devices only and respects the map capacity", () => {

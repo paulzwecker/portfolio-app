@@ -1,3 +1,4 @@
+import { stationSettings } from "./resource-capacity";
 import type { LabWork } from "./model";
 import { exampleInspectionSteps } from "./lab-protocol";
 import type { Workflow } from "./werk-process";
@@ -71,7 +72,7 @@ export function labExample(study: WeekStudy, work?: LabWork): WeekStudy {
   return {
     ...study,
     site: { ...site, workflows: [...workflows, inspection] },
-    options: { ...options, labSlots: Math.min(3, lab.capacity) },
+    options: stationSettings(options, Math.min(3, lab.capacity)),
     plan: {
       ...plan,
       orders: plan.orders.map((o) => ({
