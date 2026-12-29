@@ -240,6 +240,9 @@
 .sbt-sheet table {
   font-size: 13px;
 }
+.sb .sbt-team .sbt-table thead th > div > span {
+  overflow-wrap: break-word;
+}
 .sbt-sheet thead th > div {
   justify-content: center;
 }

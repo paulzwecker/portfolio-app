@@ -359,7 +359,7 @@ export function ResourceInventory({ site, kind, onChange }: Props) {
     );
   const controls = usePortfolioTable(
     "factory-twin:inventory:" + kind,
-    columns.map((c) => c.id),
+    columns.filter((c) => c.id !== "speed" && c.id !== "cold").map((c) => c.id),
     "name",
     "ascending",
   );

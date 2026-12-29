@@ -54,6 +54,18 @@ test("track available vehicles and lab devices, filter the fleet and reopen the 
   await expect(button("Pallet jack · Edit")).toHaveCount(0);
   await search.clear();
   if (isMobile) await click("Full table");
+  await expect(button("Sort by Speed")).toHaveCount(0);
+  await click("Choose columns");
+  await page.getByRole("checkbox", { name: "Speed", exact: true }).check();
+  await page
+    .getByRole("checkbox", { name: "Refrigerated", exact: true })
+    .check();
+  await click("Done");
+  const shuttle = page
+    .getByRole("row")
+    .filter({ has: button("Cold shuttle · Edit") });
+  await expect(shuttle).toContainText("7.5 km/h");
+  await expect(shuttle).toContainText("Yes");
   await click("Filter Status");
   await page.getByRole("checkbox", { name: "Available", exact: true }).check();
   await click("Done");
