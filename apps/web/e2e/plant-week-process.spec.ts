@@ -38,10 +38,7 @@ test("the lab needs its own shift coverage even when production has enough opera
 }) => {
   await setLabOutcome(page, "pass");
   await openModel(page, "People");
-  await page
-    .locator("summary")
-    .filter({ hasText: "Department staffing" })
-    .click();
+  await button(page, "Shift settings").click();
   const early = page.getByLabel("Lab · Early shift", { exact: true });
   await early.fill("0");
   await early.press("Enter");

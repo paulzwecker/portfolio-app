@@ -101,7 +101,14 @@ export function applySetting(study: WeekStudy, setting?: Setting) {
       }
       return {
         ...s,
-        site: { ...s.site, departmentStaff: { ...current, Lab } },
+        // This scenario varies headcount only. Keep the saved roster intact.
+        site: {
+          ...s.site,
+          ...(s.site.teams?.Lab && {
+            teams: { ...s.site.teams, Lab: undefined },
+          }),
+          departmentStaff: { ...current, Lab },
+        },
       };
     }
     if (d.key === "campaign")

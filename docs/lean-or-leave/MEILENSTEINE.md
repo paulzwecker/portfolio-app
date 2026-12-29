@@ -13,6 +13,18 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.4 · 29. Dezember 2026
+
+**Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Unter „People“ stehen die Schichten von Produktion, Lager und Labor nebeneinander im Menü. „Transport vehicles“ und „Lab equipment“ zeigen die Verfügbarkeit. Erst beim Bearbeiten eines Fahrzeugs erscheinen Nutzlast, Geschwindigkeit und Kühlung. Für ein Laborgerät genügen Name und Status. Die Zuordnung zu einem Labor auf der Karte ist optional.
+
+**Bedienprobe ohne Chat.** In einer neuen Beispielkopie unter „People → Warehouse“ die Frühschicht ansehen. Zwei Personen decken beide verfügbaren Fahrzeuge ab. „Transport vehicles → Forklift 01“ auf „Available“ setzen. Nun ist im Lager ein Fahrzeug unbesetzt. Im [Browsertest](../../apps/web/e2e/plant-people.spec.ts) außerdem eine Einteilung zurücknehmen und Schichten, Qualifikationen und die Löschung eines Fahrzeugs im gespeicherten Werk prüfen. Auf dem Smartphone verdeckte die fixierte Schichtauswahl bei offenem Assistenten Zellen. Sie scrollt dann mit.
+
+**Assistenz.** Der [Kontexttest](../../apps/web/e2e/plant-assistant-context.spec.ts) prüft in denselben Ansichten, ob die Hilfe zwischen Team, Inventar und Schichteinstellungen wechselt. Änderungen an der Flotte und die Einteilung führt die Fachkraft in den Tabellen aus. Ein Vorschlag für eine pauschale Stellenzahl darf ein erfasstes Team nicht überschreiben.
+
+**Gegenprobe.** Ein Stapler in Wartung zählt bei der Abdeckung nicht mit. Die Qualifikation bleibt erhalten. Im [Planungstest](../../apps/web/e2e/plant-resource-planning.spec.ts) übernehmen zwei verfügbare Fahrzeuge mit zwei und sechs Plätzen eine gemeinsame Kapazität von je zwei Plätzen. Die Fahrerzahl bleibt bei eins. Ein mobiles Prüfgerät ohne Labor bleibt außerhalb der Prüfplatzberechnung. Gemischte Flotten und einzelne Fahrberechtigungen erfordern für die spätere Disposition eine genauere Zuordnung.
+
+**Prüfumfang und Entscheidung.** Automatisierte Desktop- und Mobilproben mit Chromium, isoliertem PostgreSQL und lokaler Assistenzvorschau. Die Bewertungen aus V21.1 bleiben bis zur Nutzerprobe bestehen. Werksabgleich, Live-KI und Veröffentlichung stehen aus. Die [Abnahme am Rezeptblatt](ROADMAP.md#v21--karte-anlagen-und-materialien) bleibt offen.
+
 ## V21.3 · 29. Dezember 2026
 
 **Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** „Equipment → Recipe library“ führt direkt zum Anlagentyp. Unter „Recipes & BOM“ stehen Stückliste, Ablauf und beim Mischer die Abfüllung getrennt bereit. Standort, technische Kapazität und Besetzung stehen im Kopf. „Equipment details“ bündelt Stammdaten, Freigaben und Wartung. Im Materialstamm öffnen sich Träger, Lageranforderungen, passende Plätze, Lieferung, Prüfplan und Verwendungen einzeln.

@@ -35,7 +35,7 @@ from portfolio_api.lean_chat import (
     chat_about_twin,
     check_backlog_text,
 )
-from portfolio_api.lean_public_twin import public_twin
+from portfolio_api.lean_public_twin import public_twin, resource_records
 from portfolio_api.lean_schema import projects, versions
 from portfolio_api.lean_vsm import VsmRequest, VsmResponse, draft_vsm
 from portfolio_api.settings import Settings
@@ -102,6 +102,11 @@ class _Plant(_Model):
             ):
                 raise ValueError("An operator can only be assigned to qualified equipment")
             codes.add(person.id)
+        # Support rosters have the same privacy boundary as operators, including
+        # pinned scenarios. Reject additional fields rather than storing names.
+        for key, records in resource_records(self.site).items():
+            if self.site[key] != records:
+                raise ValueError("Unexpected team or resource fields")
         # Reject JSON values that PostgreSQL JSONB cannot store.
         serialized = json.dumps(self.model_dump(), allow_nan=False, ensure_ascii=False).encode()
         if b"\\u0000" in serialized:

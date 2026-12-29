@@ -1,3 +1,4 @@
+import { rosterCounts } from "./resources";
 import {
   flowOwners,
   isMachine,
@@ -21,16 +22,23 @@ export function departmentStaff(site: Site): DepartmentStaff {
     Spät: count,
     Nacht: count,
   });
-  return (
-    site.departmentStaff ?? {
-      Planning: allShifts(1),
-      Purchasing: allShifts(1),
-      Warehouse: allShifts(2),
-      Lab: allShifts(2),
-      Quality: allShifts(1),
-      Maintenance: allShifts(1),
-    }
-  );
+  const counts = site.departmentStaff ?? {
+    Planning: allShifts(1),
+    Purchasing: allShifts(1),
+    Warehouse: allShifts(2),
+    Lab: allShifts(2),
+    Quality: allShifts(1),
+    Maintenance: allShifts(1),
+  };
+  // An explicit roster, including an empty one, replaces assumed positions.
+  if (!site.teams) return counts;
+  return {
+    ...counts,
+    ...(site.teams.Lab && { Lab: rosterCounts(site.teams.Lab) }),
+    ...(site.teams.Warehouse && {
+      Warehouse: rosterCounts(site.teams.Warehouse),
+    }),
+  };
 }
 
 export function validDepartmentStaff(value?: DepartmentStaff) {

@@ -87,6 +87,43 @@ const guides = {
     reply:
       "In People, compare the shift roster with the crew size for each machine. Use the skills matrix to mark qualified operators, then assign them. Open Gaps to see which shifts still need qualified operators.",
   },
+  warehouseTeam: {
+    title: "Staff the warehouse",
+    detail: "Shift roster and vehicle skills",
+    message:
+      "How do I set up warehouse staff and check who can drive each vehicle?",
+    reply:
+      "Open People → Warehouse. Convert planned positions to profiles or start a new roster with Add person. Add vehicles in Transport vehicles. Select a shift and click a vehicle cell once to qualify a person or twice to assign them. Only available vehicles count towards coverage.",
+  },
+  labTeam: {
+    title: "Staff the lab",
+    detail: "Shifts and device skills",
+    message: "How do I add lab staff to shifts and assign them to devices?",
+    reply:
+      "Open People → Lab. Create profiles from the shift totals or choose Add person for a new roster. Register devices under Lab equipment. Click a device cell once for qualification and again to assign it. Lab process blocks use the number of people on the shift.",
+  },
+  fleet: {
+    title: "Check vehicle availability",
+    detail: "Capacity and status",
+    message:
+      "How do I track vehicle availability and bring fleet capacity into a plan?",
+    reply:
+      "Under Transport vehicles, add one entry per vehicle and set its pallet slots. You can also record payload, speed and refrigeration. Set the status directly in the table. Use available fleet in Plan → Flow settings copies available vehicles and the smallest slot count. Check drivers separately.",
+  },
+  devices: {
+    title: "Set up lab equipment",
+    detail: "Availability and location",
+    message: "How do I connect a lab device to a lab on the map?",
+    reply:
+      "Choose Add device in Lab equipment. Give it a name and a status. If there is a lab on the plant map, choose it under Lab on map. Plan → Flow settings can take the number of available devices per lab when one common limit fits. Unassigned devices are excluded.",
+  },
+  shifts: {
+    title: "Check shift settings",
+    detail: "Roster counts and breaks",
+    message: "How do I change shift counts and production breaks?",
+    reply:
+      "In Shift settings, edit department totals by shift. A linked number leads to its roster. Add, move or remove people there to change the total. Production breaks and absence are separate settings.",
+  },
   library: {
     title: "Build a base recipe",
     detail: "Materials, steps and machine versions",

@@ -1,3 +1,4 @@
+import { validResources } from "./resources";
 import { validGates } from "./room-gate-geometry";
 import { validStorage } from "./storage-layout";
 import { readBacklog, type BacklogEntry } from "./backlog-records";
@@ -247,6 +248,7 @@ export function validateProject(site: Site) {
   check(validPlanner(site.planner), "Production planning");
   const assets = index(site.assets, "Objects");
   for (const asset of assets.values()) checkAsset(asset, site);
+  check(validResources(site), "Teams, transport vehicles and lab equipment");
   for (const product of index(site.products, "Products").values())
     checkProduct(product, assets, site);
   for (const a of assets.values())

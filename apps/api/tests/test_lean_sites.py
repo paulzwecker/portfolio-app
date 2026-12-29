@@ -846,6 +846,88 @@ def test_twin_planning_fields_round_trip_without_private_extensions() -> None:
             LeanDocument(site={**site, "people": [invalid]})
 
 
+def test_resource_rosters_stay_anonymous_in_plant_baseline_and_public_snapshot() -> None:
+    device = {"id": "test", "name": "Tester", "labId": "lab", "status": "maintenance"}
+    vehicle = {
+        "id": "lift",
+        "name": "Forklift",
+        "status": "available",
+        "type": "forklift",
+        "slots": 2,
+        "payloadKg": 2_500,
+        "speedKmh": 4.5,
+        "refrigerated": False,
+    }
+    worker = {**PERSON, "id": "W002", "name": "W002", "skills": ["lift"], "assignment": "lift"}
+    tech = {**PERSON, "id": "L005", "name": "L005", "skills": ["test"]}
+    site = {
+        **SITE,
+        "assets": [{"kind": "lab", "id": "lab"}],
+        "labDevices": [device],
+        "vehicles": [vehicle],
+        "teams": {"Warehouse": [worker], "Lab": [tech]},
+    }
+    ref = {"site": site, "plan": {}, "options": {}}
+    doc = {"site": site, "study": {"plan": {}, "options": {}, "pinned": ref}}
+    assert LeanDocument.model_validate(doc).model_dump(exclude_unset=True) == doc
+    expected = {"site": site, "study": {"plan": {}, "options": {}}}
+    assert public_twin(doc) == expected
+    assert public_twin(expected) == expected
+    empty = {"site": {**SITE, "teams": {"Lab": []}}}
+    assert public_twin(empty) == empty
+    private = {
+        **site,
+        "vehicles": [{**vehicle, "notes": "private"}],
+        "labDevices": [{**device, "owner": "private"}],
+        "teams": {"Warehouse": [{**worker, "initials": "private"}], "Lab": [tech]},
+    }
+    assert public_twin({"site": private}) == {"site": site}
+    with pytest.raises(ValueError):
+        LeanDocument(site=private)
+    for bad in (
+        {**tech, "name": "Personal name"},
+        {**tech, "id": "W005", "name": "W005"},
+        {**tech, "assignment": "other"},
+        {**tech, "skills": ["lift"]},
+        {**tech, "skills": ["test", "test"]},
+        {**tech, "shift": "other"},
+    ):
+        invalid = {**site, "teams": {"Lab": [bad]}}
+        with pytest.raises(ValueError):
+            LeanDocument(site=invalid)
+        with pytest.raises(ValueError):
+            public_twin({"site": invalid})
+        with pytest.raises(ValueError):
+            LeanDocument(
+                site=site, study={"plan": {}, "options": {}, "pinned": {**ref, "site": invalid}}
+            )
+
+
+def test_resource_inventory_checks_links_limits_and_duplicate_codes() -> None:
+    truck = {"id": "v", "name": "Truck", "status": "available", "type": "truck", "slots": 1}
+    device = {"id": "d", "name": "Tester", "status": "available"}
+    roster = [{**PERSON, "id": f"W{i:03}", "name": f"W{i:03}", "skills": []} for i in range(100)]
+    LeanDocument(site={**SITE, "teams": {"Warehouse": roster[:99]}})
+    invalid: list[dict[str, Any]] = [
+        {"teams": {"Warehouse": roster}},
+        {"teams": {"Warehouse": [roster[0], roster[0]]}},
+        {"teams": {"Planning": []}},
+        {"labDevices": [{**device, "labId": "Confidential"}]},
+        {"labDevices": [device, {**device, "id": "d2", "name": "tester"}]},
+        {"vehicles": [truck, {**truck, "name": "T2"}]},
+        {"vehicles": [{**truck, "slots": True}]},
+        {"vehicles": [{**truck, "slots": 201}]},
+        {"vehicles": [{**truck, "status": "unknown"}]},
+        {"vehicles": [{**truck, "type": "unknown"}]},
+        {"vehicles": [{**truck, "speedKmh": 0}]},
+        {"vehicles": [{**truck, "payloadKg": True}]},
+        {"vehicles": [{**truck, "refrigerated": 1}]},
+    ]
+    for bad in invalid:
+        with pytest.raises(ValueError):
+            LeanDocument(site={**SITE, **bad})
+
+
 def test_flow_reuse_never_discloses_message_recipients() -> None:
     site = {
         **SITE,

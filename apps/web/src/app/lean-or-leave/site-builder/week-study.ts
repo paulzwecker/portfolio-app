@@ -1,3 +1,4 @@
+import { codedRoster } from "./coded-roster";
 import { roomCapacity } from "./storage-layout";
 import { handoffs } from "./storage-uses";
 import { effectiveShiftPolicy } from "./shift-policy";
@@ -163,7 +164,16 @@ function withCodes(site: Site): Site {
     const code = "P" + String(i + 1).padStart(3, "0");
     return { id: code, name: code, skills, shift, assignment };
   });
-  return { ...site, people };
+  if (!site.teams) return { ...site, people };
+  const { Lab, Warehouse } = site.teams;
+  return {
+    ...site,
+    people,
+    teams: {
+      ...(Lab && { Lab: codedRoster(Lab, "L") }),
+      ...(Warehouse && { Warehouse: codedRoster(Warehouse, "W") }),
+    },
+  };
 }
 
 function shape(

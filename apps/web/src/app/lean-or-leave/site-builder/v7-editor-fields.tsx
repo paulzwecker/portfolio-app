@@ -622,7 +622,11 @@ export function BlockFields({
           {staff && (
             <p>
               {owner} staffing · Early {staff.Früh} · Late {staff.Spät} · Night{" "}
-              {staff.Nacht}. Edit in People → Department staffing.
+              {staff.Nacht}. Edit in People →{" "}
+              {(owner === "Warehouse" || owner === "Lab") && site.teams?.[owner]
+                ? owner
+                : "Shift settings"}
+              .
             </p>
           )}
           {(!staff || b.skillId) && (

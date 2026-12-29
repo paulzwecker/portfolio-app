@@ -41,7 +41,10 @@ export function makeDemo(
           height: Math.max(5, snap(a.height, site.height)),
         }))
       : [],
-    people: site.people.length,
+    people:
+      site.people.length +
+      (site.teams?.Warehouse?.length ?? 0) +
+      (site.teams?.Lab?.length ?? 0),
     products: site.products.length,
     materials: site.materials?.length ?? 0,
     quality: intakeSummary(site).percent,

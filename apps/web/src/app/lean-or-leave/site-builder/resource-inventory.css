@@ -1,0 +1,122 @@
+.sbi-resources {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sbi-resources > div {
+  min-width: 0;
+  flex: 1 1 150px;
+}
+.sbi-resources .srk-help > div {
+  font-size: 13px;
+}
+.sbi-resources .srk-help > div button {
+  min-width: 30px;
+  min-height: 30px;
+}
+.sbi-resources .srk-help > div button:is(:hover, [aria-expanded="true"]) {
+  color: var(--action);
+  background: var(--soft);
+}
+.sbi-resources .srk-help p {
+  max-width: 66ch;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 10px;
+  background: var(--inset);
+  border-radius: 8px;
+}
+.sbt-team .sbi-resource-table {
+  flex: none;
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.sbi-resource-cell {
+  display: flex;
+  align-items: center;
+}
+.sbi-resource-cell .sbm-open {
+  min-width: 0;
+  flex: 1;
+}
+.sbi-resource-cell .sbi-resource-status {
+  margin-right: 8px;
+}
+.sbi-resource-table .sbi-resource-status {
+  border-radius: 8px;
+  min-height: 36px;
+  padding: 5px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background-color: var(--canvas);
+}
+.sbi-resource-status[data-status="available"] {
+  color: var(--positive-signal);
+  background-color: color-mix(
+    in srgb,
+    var(--positive-signal) 10%,
+    var(--paper)
+  );
+}
+.sbi-resource-status[data-status="maintenance"] {
+  color: var(--signal);
+  background-color: var(--alert);
+}
+.sbi-resource-status option {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+.sbi-resource-dialog {
+  width: min(96vw, 480px);
+}
+.sbi-resource-dialog .sbm-fields {
+  padding-bottom: 16px;
+}
+.sbi-resource-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.sbi-resource-pair .sbi-refrigerated {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.sbi-refrigerated input[type="checkbox"] {
+  width: 16px;
+  min-height: 16px;
+  flex-shrink: 0;
+}
+.sbi-refrigerated:has(:checked) {
+  color: var(--action);
+}
+@media (max-width: 760px) {
+  .sbt-team .sbi-resources .sbt-primary {
+    width: auto;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .sbi-resource-table .sbi-resource-status {
+    min-height: 40px;
+  }
+}
+.sbi-resource-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: clamp(24px, 6vh, 68px) 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--rule);
+  text-align: center;
+}
+.sbi-resource-empty > svg {
+  color: var(--action);
+}
+.sbi-resource-empty p {
+  margin-bottom: 6px;
+  max-width: 42ch;
+  color: var(--muted);
+}

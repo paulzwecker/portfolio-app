@@ -206,6 +206,12 @@ export function assistantTargets(
 
   const staff = departmentStaff(site);
   for (const department of departments) {
+    // Aggregate proposals must never overwrite individual rosters.
+    if (
+      (department === "Warehouse" || department === "Lab") &&
+      site.teams?.[department]
+    )
+      continue;
     for (const shift of Object.keys(shiftName) as Shift[]) {
       add(
         {
@@ -367,6 +373,8 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
       const staff = departmentStaff(next);
       const team = target.department!,
         shift = target.shift!;
+      if ((team === "Warehouse" || team === "Lab") && next.teams?.[team])
+        throw Error("Edit the shift roster in People.");
       if (staff[team][shift] !== value)
         next = {
           ...next,

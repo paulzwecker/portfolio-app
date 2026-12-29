@@ -130,7 +130,11 @@ const nav = [
     Workflow,
     "Build a product from components, connect its steps and inspect flows at any station.",
   ],
-  ["People", Users, "Assign operators to shifts and spot missing skills."],
+  [
+    "People",
+    Users,
+    "Manage shifts, qualifications, transport vehicles and lab equipment.",
+  ],
   ["Equipment", Cog, "Set recipes and changeover times for each machine."],
   ["Materials", Boxes, "Set packaging, storage limits and quality checks."],
   [

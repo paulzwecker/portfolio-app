@@ -61,7 +61,22 @@ export function conversationStarters(
     ];
   if (section === "Processes")
     return [guide(site.products.length ? "process" : "operations")];
-  if (section === "People") return [guide("crew")];
+  if (section === "People") {
+    switch (location.split(" · ")[0]) {
+      case "Warehouse":
+        return [guide("warehouseTeam"), guide("fleet")];
+      case "Lab":
+        return [guide("labTeam"), guide("devices")];
+      case "Transport vehicles":
+        return [guide("fleet"), guide("warehouseTeam")];
+      case "Lab equipment":
+        return [guide("devices"), guide("labTeam")];
+      case "Shift settings":
+        return [guide("shifts")];
+      default:
+        return [guide("crew")];
+    }
+  }
   if (section === "Plan")
     return [guide(planningRoutes(site).routes.length ? "orders" : "route")];
   if (section === "Simulate") return [guide("simulation")];

@@ -20,6 +20,7 @@ import {
   type TableColumn,
 } from "@/components/features/portfolio/portfolio-table";
 import { baselineV7Study } from "./baseline-v7";
+import { exampleResources } from "./resource-example";
 import { emptySite } from "./example";
 import { parseProject } from "./storage";
 import { createProject, describe, listProjects } from "./project-api";
@@ -92,7 +93,10 @@ function StartPlant({
       let doc: ProjectDocument;
       if (mode === "example") {
         const { site, plan, options } = baselineV7Study();
-        doc = { site, study: { plan, options } };
+        doc = {
+          site: { ...site, ...exampleResources() },
+          study: { plan, options },
+        };
       } else if (mode === "import") {
         if (!imported) throw Error("Choose a Factory Twin plant file first.");
         doc = imported;
@@ -168,8 +172,8 @@ function StartPlant({
         )}
         {mode === "example" && (
           <p>
-            Start with The Plant, including sample products, operators and
-            customer orders.
+            Explore products, teams, transport vehicles, lab equipment and
+            customer orders in a copy of The Plant.
           </p>
         )}
         {(mode !== "import" || imported) && (

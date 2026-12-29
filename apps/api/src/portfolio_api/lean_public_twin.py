@@ -152,9 +152,85 @@ def _shift_policy(value: Any) -> Fields:
 
 
 _strings = _list(_text)
+_roster = _list(_object("id name shift assignment", skills=_strings))
 _position = _object("x y")
 _inputs = _list(_object("materialId name amount unit basis"))
 _phases = _list(_object("name minutes", attendance=_attendance))
+
+
+def resource_records(site: Fields) -> Fields:
+    """Validate shared references and expose only operational fields and anonymous codes."""
+    data = _object(
+        "",
+        teams=_object("", Lab=_roster, Warehouse=_roster),
+        vehicles=_list(_object("id name status type slots payloadKg speedKmh refrigerated")),
+        labDevices=_list(_object("id name status labId")),
+    )(site)
+    if not data:
+        return data
+    labs = {
+        a["id"]
+        for a in site.get("assets", [])
+        if isinstance(a, dict) and a.get("kind") == "lab" and isinstance(a.get("id"), str)
+    }
+    for team, key, prefix in (("Lab", "labDevices", "L"), ("Warehouse", "vehicles", "W")):
+        ids: set[str] = set()
+        names: set[str] = set()
+        for item in data.get(key, []):
+            identifier = _text(item.get("id"))
+            name = _text(item.get("name"))
+            if (
+                not identifier
+                or identifier != identifier.strip()
+                or identifier in ids
+                or not 1 <= len(name) <= 60
+                or name != name.strip()
+                or name.lower() in names
+                or len(ids) >= 200
+                or item.get("status") not in ("available", "maintenance", "unavailable")
+            ):
+                raise ValueError("Invalid resource")
+            ids.add(identifier)
+            names.add(name.lower())
+            if team == "Lab":
+                if "labId" in item and item["labId"] not in labs:
+                    raise ValueError("Unknown laboratory")
+                continue
+            if (
+                item.get("type")
+                not in ("forklift", "palletTruck", "tugger", "truck", "agv", "other")
+                or type(item.get("slots")) is not int
+                or not 1 <= item["slots"] <= 200
+                or type(item.get("refrigerated", False)) is not bool
+            ):
+                raise ValueError("Invalid transport vehicle")
+            for field, limit in (("payloadKg", 1_000_000), ("speedKmh", 200)):
+                if field in item and (
+                    type(item[field]) not in (int, float) or not 0.01 <= item[field] <= limit
+                ):
+                    raise ValueError("Invalid vehicle setting")
+
+        codes: set[str] = set()
+        headcount = {"Früh": 0, "Spät": 0, "Nacht": 0}
+        for person in data.get("teams", {}).get(team, []):
+            code = _text(person.get("id"))
+            shift = _text(person.get("shift"))
+            skills = person.get("skills")
+            if (
+                not re.fullmatch(prefix + r"[0-9]{3,8}", code)
+                or person.get("name") != code
+                or code in codes
+                or shift not in headcount
+                or headcount[shift] >= 99
+                or skills is None
+                or len(set(skills)) != len(skills)
+                or not ids.issuperset(skills)
+                or ("assignment" in person and person["assignment"] not in skills)
+            ):
+                raise ValueError("Invalid anonymous team member or qualification")
+            codes.add(code)
+            headcount[shift] += 1
+    return data
 
 
 def _service_part(source: Any) -> Fields:
@@ -876,13 +952,14 @@ def public_twin(document: Fields) -> Fields:
         assets=_assets,
         materials=_materials,
         products=products,
-        people=_list(_object("id name shift assignment", skills=_strings)),
+        people=_roster,
         workflows=_workflows,
         processComponents=_components,
         support=_support,
         shiftPolicy=_shift_policy,
         planner=_planner,
     )(document["site"])
+    site.update(resource_records(document["site"]))
     kinds = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
     for asset in site.get("assets", []):
         if "gates" in asset:

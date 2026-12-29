@@ -52,6 +52,16 @@ test("the assistant follows map selection, equipment tabs and saved gaps without
   ).toBeVisible();
   await openModel(page, "People");
   await expect(first).toContainText("Check shift coverage");
+  for (const [area, guide] of [
+    ["Lab", "Staff the lab"],
+    ["Lab equipment", "Set up lab equipment"],
+    ["Transport vehicles", "Check vehicle availability"],
+    ["Shift settings", "Check shift settings"],
+    ["Warehouse", "Staff the warehouse"],
+  ]) {
+    await button(area).click();
+    await expect(first).toContainText(guide);
+  }
   await button("Help with setup gaps").click();
   await gaps.getByLabel("Filter setup gaps").fill("night");
   await expect(gaps.getByRole("button")).toHaveCount(1);

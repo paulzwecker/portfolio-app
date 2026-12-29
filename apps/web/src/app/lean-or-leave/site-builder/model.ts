@@ -292,6 +292,9 @@ export function validPlanner(
 }
 
 export type Site = {
+  teams?: Partial<Record<import("./resources").TeamKind, Person[]>>;
+  vehicles?: import("./resources").TransportVehicle[];
+  labDevices?: import("./resources").LabDevice[];
   planner?: ProductionPlanner;
   departmentStaff?: import("./department-staff").DepartmentStaff;
   inventory?: import("./inventory-policy").InventoryPolicy[];
@@ -367,6 +370,13 @@ export function uid(): string {
 export function withoutAsset(site: Site, id: string): Site {
   return syncStorage({
     ...site,
+    ...(site.labDevices?.some((d) => d.labId === id)
+      ? {
+          labDevices: site.labDevices.map((d) =>
+            d.labId === id ? { ...d, labId: undefined } : d,
+          ),
+        }
+      : {}),
     assets: site.assets
       .filter((a) => a.id !== id)
       .map((a) =>

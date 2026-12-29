@@ -2,6 +2,7 @@ import { readBacklog, type BacklogEntry } from "./backlog-records";
 import type { Period } from "./planning-session";
 import type { WeekStudy } from "./week-study";
 import type { Site } from "./model";
+import { codedRoster } from "./coded-roster";
 import { pruneEvidence } from "./intake-provenance";
 import { parseProject } from "./storage";
 import type { WeekPlan, WeekOptions } from "./week-model";
@@ -66,31 +67,18 @@ export function isInfo(v: unknown): v is ProjectInfo {
     typeof v.shared === "boolean"
   );
 }
-// Codes already assigned to an operator stay stable across edits and removals.
-// The system never needs a mapping from these codes to actual people.
 export function codedSite(site: Site): Site {
-  const allowed = (id: string) => /^P[0-9]{3,8}$/.test(id);
-  const taken = new Set(
-    site.people.filter((p) => allowed(p.id)).map((p) => p.id),
-  );
-  let index = 1;
-  const people = site.people.map((p) => {
-    let id = p.id;
-    if (!allowed(id)) {
-      do {
-        id = "P" + String(index++).padStart(3, "0");
-      } while (taken.has(id));
-      taken.add(id);
-    }
-    return {
-      id,
-      name: id,
-      skills: p.skills,
-      shift: p.shift,
-      ...(p.assignment ? { assignment: p.assignment } : {}),
-    };
+  const { Lab, Warehouse } = site.teams ?? {};
+  return pruneEvidence({
+    ...site,
+    people: codedRoster(site.people, "P"),
+    ...(site.teams && {
+      teams: {
+        ...(Lab && { Lab: codedRoster(Lab, "L") }),
+        ...(Warehouse && { Warehouse: codedRoster(Warehouse, "W") }),
+      },
+    }),
   });
-  return pruneEvidence({ ...site, people });
 }
 // Keep outdated plans while the owner repairs a route. Never silently change
 // the order mix or reproduce a study against a different plant.
@@ -183,6 +171,25 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
   compare("Material", a.materials ?? [], b.materials ?? []);
   compare("Product", a.products, b.products);
   compare("People", a.people, b.people);
+  for (const team of ["Lab", "Warehouse"] as const) {
+    const old = a.teams?.[team],
+      next = b.teams?.[team];
+    if (Boolean(old) !== Boolean(next))
+      lines.push(team + (next ? " roster enabled" : " roster removed"));
+    compare(team, old ?? [], next ?? []);
+  }
+  for (const [field, label] of [
+    ["vehicles", "Vehicle"],
+    ["labDevices", "Lab device"],
+  ] as const) {
+    const old = a[field],
+      next = b[field];
+    // An empty register means zero tracked resources. An omitted one leaves
+    // the plant's original scenario assumptions in place.
+    if (!old?.length && !next?.length && Boolean(old) !== Boolean(next))
+      lines.push(label + (next ? " tracking enabled" : " tracking removed"));
+    compare(label, old ?? [], next ?? []);
+  }
   if (!same(a.inventory, b.inventory))
     lines.push("Material supply, supplier checks or purchases changed");
   if (!same(a.departmentStaff, b.departmentStaff))

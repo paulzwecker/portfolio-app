@@ -28,6 +28,12 @@ import { Moment } from "./week-moment";
 import { HANDLING_MINUTES } from "./week-logistics";
 import { weekRoutes } from "./week-routes";
 import { supportSettings } from "./support";
+import { StorageHelp } from "./storage-help";
+import {
+  availableFleet,
+  availableStations,
+  fleetSettings,
+} from "./resource-capacity";
 import "./week-settings.css";
 
 type Props = {
@@ -240,14 +246,7 @@ export function WeekSettings({
             ? "Sampling reserves qualified operators and takes priority over changeovers. Crews can hand off samples at shift change."
             : "Sampling takes time without reserving shift staff."}
         </p>
-        <Field
-          label="Test stations per lab"
-          integer
-          min={1}
-          max={200}
-          value={o.labSlots}
-          save={(labSlots) => set({ labSlots })}
-        />
+        <StationSettings site={site} options={o} onChange={onChange} />
         <p>
           Production tests share these stations. Set incoming capacity in
           Processes → Plant workflows → Receiving.
@@ -312,9 +311,62 @@ export function FlowSettings(
         <div className="wsetting-section">
           <strong>People on shift</strong>
           <BreakStrategy {...props} />
+          {props.site.labDevices && <StationSettings {...props} />}
         </div>
       </Group>
     </div>
+  );
+}
+
+function StationSettings({ site, options, onChange }: Props) {
+  const capacity = availableStations(site);
+  const slots = capacity?.slots;
+  return (
+    <>
+      <Field
+        label="Test stations per lab"
+        integer
+        min={1}
+        max={200}
+        value={options.labSlots}
+        save={(labSlots) => onChange({ ...options, labSlots })}
+      />
+      {capacity && (
+        <div className="wsetting-resource" data-blocked={!slots}>
+          <StorageHelp
+            label={`${capacity.available} of ${capacity.total} lab ${capacity.total === 1 ? "device" : "devices"} available`}
+          >
+            Each available device assigned to a lab counts as one test station.
+            The lab’s capacity on the map still applies. One limit covers all
+            labs.
+          </StorageHelp>
+          {capacity.unassigned > 0 && (
+            <p>{capacity.unassigned} unassigned · excluded</p>
+          )}
+          {!slots ? (
+            <p className="wsetting-caution">
+              {!capacity.available
+                ? "No devices available. The plan still uses its station setting."
+                : capacity.missingLab
+                  ? "Add a lab on the plant map."
+                  : capacity.uncovered
+                    ? "Assign an available device to each lab in People."
+                    : "A single limit cannot represent these lab capacities."}
+            </p>
+          ) : options.labSlots !== slots ? (
+            <button
+              type="button"
+              className="wsetting-clear"
+              onClick={() => onChange({ ...options, labSlots: slots })}
+            >
+              Use {slots} {slots === 1 ? "station" : "stations"} per lab
+            </button>
+          ) : (
+            <p>Limit matches available devices and map capacity.</p>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -326,6 +378,8 @@ function VehicleSettings({
 }: Props & { fleetLink?: number }) {
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
   const services = supportSettings(site);
+  const fleet = availableFleet(site.vehicles);
+  const slots = fleet?.slots;
   const shared = useRef<HTMLInputElement>(null);
   const focused = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -382,12 +436,7 @@ function VehicleSettings({
           min={1}
           max={200}
           value={o.vehicles}
-          save={(vehicles) =>
-            set({
-              vehicles,
-              ...(o.dynamicLogistics && { drivers: o.drivers ?? o.vehicles }),
-            })
-          }
+          save={(vehicles) => onChange(fleetSettings(o, vehicles))}
         />
         <Field
           label="Slots per vehicle"
@@ -398,6 +447,39 @@ function VehicleSettings({
           save={(vehicleSlots) => set({ vehicleSlots })}
         />
       </div>
+      {fleet && (
+        <div className="wsetting-resource" data-blocked={!slots}>
+          <StorageHelp
+            label={`${fleet.available} of ${fleet.total} ${fleet.total === 1 ? "vehicle" : "vehicles"} available`}
+          >
+            Copy the vehicle count and slots from People. Drivers, trip times
+            and cold chain settings stay unchanged.
+          </StorageHelp>
+          {slots ? (
+            <>
+              <p>
+                {slots} {slots === 1 ? "slot" : "slots"} per vehicle
+                {fleet.mixed && " · smallest available capacity"}
+              </p>
+              {(o.vehicles !== fleet.available || o.vehicleSlots !== slots) && (
+                <button
+                  type="button"
+                  className="wsetting-clear"
+                  onClick={() =>
+                    onChange(fleetSettings(o, fleet.available, slots))
+                  }
+                >
+                  Use available fleet
+                </button>
+              )}
+            </>
+          ) : (
+            <p className="wsetting-caution">
+              No vehicles available. The plan still uses its vehicle setting.
+            </p>
+          )}
+        </div>
+      )}
       <Field
         label={o.dynamicLogistics ? "Empty approach" : "Return trip"}
         integer

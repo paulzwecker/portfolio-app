@@ -10,6 +10,7 @@ test("edit both break windows in People and override the strategy only for a pla
     page.getByRole("button", { name, exact: true });
   await page.goto("/lean-lab/factory-twin/plant#planning");
   await openModel(page, "People");
+  await button("Shift settings").click();
   await button("Breaks and relief").click();
   const dialog = page.getByRole("dialog", { name: "Breaks and relief" });
   await expect(dialog).toContainText("Early start 09:00–10:30");
@@ -49,6 +50,7 @@ test("edit both break windows in People and override the strategy only for a pla
     "From model · Random",
   );
   await openModel(page, "People");
+  await button("Shift settings").click();
   await expect(page.getByText(/Plan uses a separate model/)).toBeVisible();
   await button("Breaks and relief").click();
   await expect(dialog.getByLabel("Random seed")).toHaveValue("32");

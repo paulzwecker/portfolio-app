@@ -69,7 +69,7 @@ export function BreakStrategy({
           "Choose a strategy to include shift breaks and walking time. "
         )}
         {options.breakMode && "Plan override. "}
-        Set windows and relief in Model → People.
+        Set windows and relief in Model → People → Shift settings.
       </p>
     </>
   );
