@@ -11,6 +11,7 @@ test("activate a component in Equipment, validate its opening meter and restore 
     page.getByRole("button", { name, exact: true });
   if (isMobile) await page.getByLabel("Select equipment").selectOption("M1");
   else await button("M1").click();
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await page
     .getByText("Components & maintenance", { exact: false })
     .first()

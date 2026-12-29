@@ -1,3 +1,4 @@
+import { materialFitIndex } from "./material-fit";
 import type { Asset, RoomGate, Site, StorageRole, UseScope } from "./model";
 import { targetId, type ChatChange, type ChatTarget } from "./assistant-types";
 import {
@@ -394,4 +395,29 @@ export function storageReview(
       after: areaText(next, a, area, true),
     };
   }
+}
+
+// Counts depend on the whole map, not the material being edited. Attach them
+// only to the confirmed context, outside proposal values and conflict checks.
+export function shareMaterialFit(site: Site, targets: ChatTarget[]) {
+  const byId = new Map(
+    site.materials?.map((m) => [targetId("material", m.id), m]),
+  );
+  const fitFor = materialFitIndex(site);
+  return targets.map((t) => {
+    const m = byId.get(t.id);
+    if (!m || t.pending) return t;
+    const fit = fitFor(m);
+    const summary =
+      fit.slots +
+      " nominal storage slots, " +
+      fit.handoffSlots +
+      " handoff slots, " +
+      fit.peerCount +
+      " other materials with the same requirements" +
+      (fit.missing.length
+        ? " (unchecked: " + fit.missing.join(", ") + ")"
+        : "");
+    return { ...t, impact: (t.impact + " " + summary).slice(0, 600) };
+  });
 }

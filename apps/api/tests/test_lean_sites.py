@@ -453,6 +453,53 @@ def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
         publish("film", 2)
 
 
+def test_public_material_keeps_loaded_dimensions_and_temperature_bounds() -> None:
+    carrier = {
+        "kind": "euro-pallet",
+        "widthMm": 1200,
+        "depthMm": 800,
+        "heightMm": 1050,
+        "grossKg": 850.5,
+    }
+    material = {
+        "id": "resin",
+        "quantity": 200,
+        "unit": "kg",
+        "containersPerSlot": 4,
+        "hazards": ["Toxic", "Water hazardous"],
+        "minTemperatureC": -20,
+        "maxTemperatureC": 0,
+        "carrier": carrier,
+    }
+
+    def publish(**changes: Any) -> dict[str, Any]:
+        row = {**material, "carrier": {**carrier, "private": "omit"}, **changes}
+        return public_twin({"site": {**SITE, "materials": [row, {"id": "legacy"}]}})
+
+    projected = publish()
+    assert projected["site"]["materials"] == [material, {"id": "legacy"}]
+    assert public_twin(projected) == projected
+    invalid_rows: list[dict[str, Any]] = [
+        {"minTemperatureC": 1},
+        {"maxTemperatureC": False},
+        {"maxTemperatureC": 1001},
+        {"containersPerSlot": 5},
+        {"containersPerSlot": True},
+        {"unit": {}},
+        {"quantity": -1},
+        {"carrier": [carrier]},
+        {"carrier": {**carrier, "kind": "other"}},
+        {"carrier": {**carrier, "kind": "ibc"}},
+        {"carrier": {**carrier, "grossKg": 799}},
+        {"carrier": {**carrier, "heightMm": "1000"}},
+        {"carrier": {**carrier, "widthMm": 0}},
+        {"carrier": {**carrier, "depthMm": float("nan")}},
+    ]
+    for invalid in invalid_rows:
+        with pytest.raises(ValueError):
+            publish(**invalid)
+
+
 def test_public_storage_preserves_inheritance_and_only_known_settings() -> None:
     room = {
         "parentId": "hall",

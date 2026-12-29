@@ -2,7 +2,7 @@ import { MaterialPreviews, ObjectPreviews } from "./assistant-preview";
 import { usePortfolioTable } from "@/components/features/portfolio/portfolio-table";
 import { MaterialTable, defaultMaterialColumns } from "./material-table";
 import {
-  containersPerSlot,
+  materialCarrierIssue,
   inspectionTrigger,
   materialType,
   materialTypes,
@@ -16,12 +16,13 @@ import {
   matrixSystems,
   mixerOutputs,
 } from "./materials-resin";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { materialUnitIssue } from "./places";
 import { SourceDistribution } from "./source-distribution";
 import {
-  Check,
-  ChevronRight,
+  ArrowUpRight,
+  Link2,
+  Truck,
   Plus,
   Trash2,
   FlaskConical,
@@ -29,11 +30,12 @@ import {
 } from "lucide-react";
 import {
   blankMaterial,
-  materialUses,
+  materialLinks,
+  releasePaperIssue,
   removeMaterial,
   saveMaterial,
 } from "./materials";
-import type { Inspection, Material, Site } from "./model";
+import type { Inspection, MachineKind, Material, Site } from "./model";
 import {
   byAmount,
   exampleInspection,
@@ -44,7 +46,19 @@ import {
 import { mixerInputIds } from "./support";
 import "./materials.css";
 
-import { hazardOptions as presets } from "./storage-layout";
+import { recipeUseKey } from "./recipe-groups";
+import { StorageHelp } from "./storage-help";
+import {
+  MaterialGroup,
+  MaterialStorage,
+  storageDraft,
+  storageValues,
+} from "./material-storage";
+type MaterialNavigation = {
+  onLocate: (id: string) => void;
+  onOpenRecipe: (assetId: string, key: string) => void;
+  onOpenBase: (kind: MachineKind, key: string) => void;
+};
 const decimal = (n: number) => String(n);
 const normalize = (s: string) => s.trim().toLowerCase();
 
@@ -55,6 +69,10 @@ export function MaterialDialog({
   saveLabel = "Save",
   cancel,
   remove,
+  editing = !!remove,
+  navigation,
+  onPeer,
+  showFit,
 }: {
   site: Site;
   initial: Material;
@@ -62,13 +80,26 @@ export function MaterialDialog({
   saveLabel?: string;
   cancel: () => void;
   remove?: () => void;
+  editing?: boolean;
+  navigation?: MaterialNavigation;
+  onPeer?: (m: Material) => void;
+  showFit?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const uses = remove ? materialUses(site, initial.id) : [];
+  const uses = useMemo(
+    () =>
+      editing
+        ? materialLinks(site, initial.id).sort(
+            (a, b) =>
+              Number(!!(b.base || b.recipe)) - Number(!!(a.base || a.recipe)),
+          )
+        : [],
+    [editing, site, initial.id],
+  );
   const [confirm, ask] = useState(false);
   const [error, fail] = useState("");
-  const [hazards, setHazards] = useState(initial.hazards);
-  const options = [...new Set([...presets, ...initial.hazards])];
+  const [dirty, setDirty] = useState(false);
+  const [draft, update] = useState(() => storageDraft(initial));
   const v6 = site.recipeVersion === 6;
   const resin =
     v6 && (!!initial.resinSystem || mixerOutputs(site).has(initial.id));
@@ -86,19 +117,30 @@ export function MaterialDialog({
     inspectionTrigger(site, initial),
   );
   const [unit, setUnit] = useState(initial.unit);
-  const unitIssue = materialUnitIssue(site, { ...initial, unit });
+  const paperIssue = releasePaperIssue(site, initial.id, unit);
+  const unitIssue = paperIssue ?? materialUnitIssue(site, { ...initial, unit });
   const [size, setSize] = useState(decimal(initial.quantity));
-  const [slotCount, setSlotCount] = useState(
-    String(containersPerSlot(initial)),
-  );
-  const total = Number(size.replace(",", ".")) * Number(slotCount);
+  const storage = storageValues(draft);
+  const preview = {
+    ...initial,
+    ...storage,
+    unit,
+    quantity: Number(size.replace(",", ".")),
+  };
   const [active, setActive] = useState(!!initial.inspection);
   const [frequency, setFrequency] = useState(preset.frequency);
   useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+    const dialog = ref.current;
+    dialog?.showModal();
+    if (showFit)
+      dialog?.querySelector<HTMLElement>("details[open] > summary")?.focus();
+  }, [showFit]);
 
   function submit(form: HTMLFormElement) {
+    if (paperIssue) {
+      form.querySelector<HTMLInputElement>('[name="unit"]')?.focus();
+      return;
+    }
     const data = new FormData(form);
     const text = (key: string) => String(data.get(key) ?? "").trim();
     const number = (key: string) => {
@@ -120,7 +162,7 @@ export function MaterialDialog({
     if (minRest !== undefined && !(minRest >= 0 && minRest <= 1_000_000))
       return fail("The minimum remainder must be between 0 and 1,000,000.");
     const quantity = number("quantity");
-    const slots = number("containersPerSlot");
+    const slots = storage.containersPerSlot;
     const lead = purchased(type) ? number("deliveryLeadDays") : undefined;
     if (!Number.isInteger(slots) || slots < 1 || slots > 1_000_000)
       return fail("Enter a whole number of containers from 1 to 1,000,000.");
@@ -173,24 +215,19 @@ export function MaterialDialog({
           "Check the test method and units in the test plan. Quantities must be positive and times must be whole numbers.",
         );
     }
-    const extra = text("extra")
-      .split(";")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const all = [...hazards, ...extra];
-    if (new Set(all.map(normalize)).size !== all.length)
+    if (new Set(storage.hazards.map(normalize)).size !== storage.hazards.length)
       return fail("Specify each hazard only once.");
+    const carrierIssue = materialCarrierIssue({ ...preview, quantity });
+    if (carrierIssue) return fail(carrierIssue);
     save({
       ...initial,
       name,
       materialType: type,
-      containersPerSlot: slots,
+      ...storage,
       deliveryLeadDays: lead,
       container: text("container"),
       quantity,
       unit: text("unit"),
-      storage: text("storage"),
-      hazards: all,
       thaw,
       warm,
       outtime,
@@ -208,46 +245,56 @@ export function MaterialDialog({
       onKeyDown={(e) => e.stopPropagation()}
     >
       <form
+        onChange={() => {
+          setDirty(true);
+          fail("");
+        }}
+        onInvalidCapture={(e) => {
+          const section = (e.target as HTMLElement).closest("details");
+          if (section) section.open = true;
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (!confirm) submit(e.currentTarget);
         }}
       >
         <header>
-          <h3 id="sbm-label">{remove ? "Edit material" : "Add material"}</h3>
+          <h3 id="sbm-label">{editing ? "Edit material" : "Add material"}</h3>
           <button type="button" aria-label="Close" onClick={cancel}>
             <X size={18} />
           </button>
         </header>
         <div className="sbm-fields">
-          <label>
-            Material name
-            <input
-              name="name"
-              defaultValue={initial.name}
-              maxLength={70}
-              required
-              placeholder="e.g. release paper"
-            />
-          </label>
-          <label>
-            Material type
-            <select
-              value={type}
-              onChange={(e) => {
-                const next = e.target.value as MaterialType;
-                setType(next);
-                if (!active && !initial.inspection)
-                  setTrigger(purchased(next) ? "receipt" : "production");
-              }}
-            >
-              {Object.entries(materialTypes).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="sbm-slot">
+            <label>
+              Material name
+              <input
+                name="name"
+                defaultValue={initial.name}
+                maxLength={70}
+                required
+                placeholder="e.g. release paper"
+              />
+            </label>
+            <label>
+              Material type
+              <select
+                value={type}
+                onChange={(e) => {
+                  const next = e.target.value as MaterialType;
+                  setType(next);
+                  if (!active && !initial.inspection)
+                    setTrigger(purchased(next) ? "receipt" : "production");
+                }}
+              >
+                {Object.entries(materialTypes).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {resin && (
             <div>
               <label>
@@ -265,10 +312,10 @@ export function MaterialDialog({
                   <option key={id} value={id} />
                 ))}
               </datalist>
-              <p>
+              <StorageHelp label="Changeover key">
                 Renaming keeps the same key. Add equipment changeover times for
                 new systems.
-              </p>
+              </StorageHelp>
             </div>
           )}
           <div className="sbm-sizes">
@@ -298,6 +345,7 @@ export function MaterialDialog({
                 name="unit"
                 data-intake-field="unit"
                 aria-invalid={!!unitIssue}
+                aria-describedby={unitIssue ? "sbm-unit-issue" : undefined}
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 maxLength={20}
@@ -306,400 +354,409 @@ export function MaterialDialog({
               />
             </label>
           </div>
-          {unitIssue && <p role="alert">{unitIssue}</p>}
-          <div className="sbm-slot">
-            <label>
-              Containers per slot
-              <input
-                name="containersPerSlot"
-                type="number"
-                min={1}
-                max={1_000_000}
-                step={1}
-                inputMode="numeric"
-                value={slotCount}
-                onChange={(e) => setSlotCount(e.target.value)}
-                required
-              />
-            </label>
-            <output aria-live="polite">
-              {Number.isFinite(total) &&
-              total > 0 &&
-              Number.isInteger(Number(slotCount))
-                ? Number(total.toPrecision(12)).toLocaleString("en-GB", {
-                    maximumSignificantDigits: 12,
-                  }) +
-                  " " +
-                  unit +
-                  " per slot"
-                : "Check slot quantities"}
-            </output>
-          </div>
-          {resin && (
-            <p>
-              These are the storage defaults. A mixer recipe can specify its own
-              packing for the batch.
+          {unitIssue && (
+            <p id="sbm-unit-issue" role="alert">
+              {unitIssue}
             </p>
           )}
-          {purchased(type) && (
-            <div>
-              <label>
-                Delivery lead time (days)
-                <input
-                  name="deliveryLeadDays"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={365}
-                  step={1}
-                  defaultValue={initial.deliveryLeadDays ?? standardLeadDays}
-                  required
-                />
-              </label>
-              <p>
-                Plan delivery this many days before use, only for demand that
-                stock cannot cover.
-              </p>
-            </div>
-          )}
-          {v6 && (
-            <details className="sbm-plan">
-              <summary>
-                <FlaskConical size={16} /> Test plan
-                <span>{active ? "Active" : "Add"}</span>
-                <ChevronRight size={16} />
-              </summary>
-              <label className="sbm-enable">
-                <input
-                  type="checkbox"
-                  checked={active}
-                  onChange={(e) => setActive(e.target.checked)}
-                />
-                Use test plan
-              </label>
-              <p>
-                Set the test requirement here. Processes defines sample
-                transport, notifications and release.
-              </p>
-              {trigger === "production" && linked.length > 0 && (
-                <p>
-                  {linked.length === 1
-                    ? "One linked operation."
-                    : linked.length + " linked operations."}{" "}
-                  {active
-                    ? "The process keeps any overrides."
-                    : "Without a test plan, each sample flow retains its own settings."}
-                </p>
-              )}
-              {active && (
-                <div className="sbm-inspection">
-                  <label>
-                    Test trigger
-                    <select
-                      value={trigger}
-                      onChange={(e) => {
-                        const next = e.target
-                          .value as keyof typeof testTriggers;
-                        if (next === "receipt" && frequency !== "order")
-                          setFrequency("lot");
-                        setTrigger(next);
-                      }}
-                    >
-                      {Object.entries(testTriggers).map(([id, label]) => (
-                        <option key={id} value={id}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="sbm-times">
-                    <label>
-                      People needed for sampling
-                      <input
-                        name="people"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={sampleLimits.people[1]}
-                        required
-                        defaultValue={preset.people}
-                      />
-                    </label>
-                    <div className="sbm-time">
-                      <label>
-                        Sampling (min)
-                        <input
-                          name="sampling"
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={sampleLimits.sampling[1]}
-                          required
-                          value={sampling}
-                          onChange={(event) => setSampling(event.target.value)}
-                        />
-                      </label>
-                      <SourceDistribution
-                        rate="Per test"
-                        label="Sample collection"
-                        nominal={Number(sampling) || preset.sampling}
-                        field="sampling"
-                        sourceField="inspection-sampling"
-                        settings={uncertainty}
-                        save={setUncertainty}
-                      />
-                    </div>
-                    <div className="sbm-time">
-                      <label>
-                        Lab test (min)
-                        <input
-                          name="measurement"
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={sampleLimits.measurement[1]}
-                          required
-                          value={measurement}
-                          onChange={(event) =>
-                            setMeasurement(event.target.value)
-                          }
-                        />
-                      </label>
-                      <SourceDistribution
-                        rate="Per test"
-                        label="Lab measurement"
-                        nominal={Number(measurement) || preset.measurement}
-                        field="measurement"
-                        sourceField="inspection-measurement"
-                        settings={uncertainty}
-                        save={setUncertainty}
-                      />
-                    </div>
-                  </div>
-                  <div className="sbm-sizes">
-                    <label>
-                      Test method
-                      <input
-                        name="method"
-                        maxLength={70}
-                        defaultValue={preset.method}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Sample quantity
-                      <input
-                        name="sampleQuantity"
-                        inputMode="decimal"
-                        defaultValue={decimal(preset.quantity)}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Sample unit
-                      <input
-                        name="sampleUnit"
-                        maxLength={20}
-                        defaultValue={preset.unit}
-                        required
-                      />
-                    </label>
-                  </div>
-                  <div
-                    className={byAmount(frequency) ? "sbm-sizes" : undefined}
-                  >
-                    <label>
-                      Test frequency
-                      <select
-                        value={frequency}
-                        onChange={(e) =>
-                          setFrequency(
-                            e.target.value as Inspection["frequency"],
-                          )
-                        }
-                      >
-                        {Object.entries(frequencies)
-                          .filter(
-                            ([id]) =>
-                              trigger === "production" ||
-                              id === "lot" ||
-                              id === "order",
-                          )
-                          .map(([id, name]) => (
-                            <option key={id} value={id}>
-                              {name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    {byAmount(frequency) && (
-                      <>
-                        <label>
-                          Interval
-                          <input
-                            name="interval"
-                            inputMode="decimal"
-                            defaultValue={
-                              preset.interval ? decimal(preset.interval) : ""
-                            }
-                            required
-                          />
-                        </label>
-                        <label>
-                          Interval unit
-                          <input
-                            name="intervalUnit"
-                            defaultValue={preset.intervalUnit ?? initial.unit}
-                            maxLength={20}
-                            required
-                          />
-                        </label>
-                      </>
-                    )}
-                  </div>
-                  {trigger === "production" && linked.length > 0 && (
-                    <p>
-                      The production week applies test frequency per machine and
-                      material. Sample quantity is for reference only.
-                      {byAmount(frequency) &&
-                        " Quantity intervals restart with each lot. Each roll requires at most one test."}
-                    </p>
-                  )}
-                  {trigger === "receipt" && (
-                    <p>
-                      {incoming
-                        ? "Enable Receiving under Processes → Plant workflows to schedule standard incoming tests for mixer inputs."
-                        : "Receiving currently simulates mixer inputs only. This requirement is saved for planning."}
-                    </p>
-                  )}
-                  {trigger === "production" && !linked.length && (
-                    <p>
-                      Connect a sample flow for this output in Processes to
-                      include the test in the production week.
-                    </p>
-                  )}
-                </div>
-              )}
-            </details>
-          )}
-          {v6 && (
-            <label>
-              Minimum remainder ({initial.spoolLengthM ? "m" : unit})
-              <input
-                name="minRest"
-                inputMode="decimal"
-                defaultValue={
-                  initial.minRest === undefined ? "" : decimal(initial.minRest)
-                }
-                placeholder="Discard smaller remainders"
-              />
-            </label>
-          )}
-          {v6 && normalize(unit) !== "m" && (
-            <label>
-              Length per container (m)
-              <input
-                name="spoolLengthM"
-                inputMode="decimal"
-                placeholder="Optional for rolls or spools"
-                defaultValue={
-                  initial.spoolLengthM === undefined
-                    ? ""
-                    : decimal(initial.spoolLengthM)
-                }
-              />
-            </label>
-          )}
           <label>
-            Storage conditions
+            Storage conditions (notes)
             <input
-              name="storage"
               data-intake-field="storage"
-              defaultValue={initial.storage}
-              placeholder="Temperature, storage area, other requirements"
+              value={draft.storage}
+              onChange={(e) => update({ ...draft, storage: e.target.value })}
+              placeholder="Optional instructions for the warehouse"
               maxLength={250}
             />
           </label>
-          <fieldset>
-            <legend>Hazards</legend>
-            <div className="sbm-chips">
-              {options.map((h) => (
-                <button
-                  type="button"
-                  key={h}
-                  aria-pressed={hazards.includes(h)}
-                  onClick={() =>
-                    setHazards(
-                      hazards.includes(h)
-                        ? hazards.filter((v) => v !== h)
-                        : [...hazards, h],
-                    )
-                  }
-                >
-                  {hazards.includes(h) && <Check size={14} />}
-                  {h}
-                </button>
-              ))}
-            </div>
-            <label>
-              Additional hazards
-              <input
-                name="extra"
-                maxLength={250}
-                placeholder="Separate entries with semicolons"
-              />
-            </label>
-          </fieldset>
-          <div>
-            <div className="sbm-times">
-              <label>
-                Thawing time (h)
-                <input
-                  name="thaw"
-                  inputMode="decimal"
-                  defaultValue={decimal(initial.thaw)}
-                  required
-                />
-              </label>
-              <label>
-                {v6 ? "Preheating time / oven (h)" : "Preheating time (h)"}
-                <input
-                  name="warm"
-                  inputMode="decimal"
-                  defaultValue={decimal(initial.warm)}
-                  required
-                />
-              </label>
-              <label>
-                Outtime (h)
-                <input
-                  name="outtime"
-                  inputMode="decimal"
-                  defaultValue={
-                    initial.outtime === undefined
-                      ? ""
-                      : decimal(initial.outtime)
-                  }
-                  placeholder="Open"
-                />
-              </label>
-            </div>
-            <p>
-              Outtime limits time spent at room temperature. Leave blank if no
-              limit is specified.
-            </p>
+          <div className="sbm-sections">
+            <MaterialStorage
+              initial={initial}
+              draft={draft}
+              update={update}
+              site={site}
+              material={preview}
+              expanded={showFit}
+              dirty={dirty}
+              onLocate={navigation?.onLocate}
+              onPeer={onPeer}
+            />
+            <MaterialGroup
+              icon={Truck}
+              label="Handling & delivery"
+              detail={purchased(type) ? "Purchased" : "In-house"}
+            >
+              <div className="sbm-slot">
+                {v6 && (
+                  <label>
+                    Minimum remainder ({initial.spoolLengthM ? "m" : unit})
+                    <input
+                      name="minRest"
+                      inputMode="decimal"
+                      defaultValue={
+                        initial.minRest === undefined
+                          ? ""
+                          : decimal(initial.minRest)
+                      }
+                      placeholder="Discard smaller remainders"
+                    />
+                  </label>
+                )}
+                {v6 && normalize(unit) !== "m" && (
+                  <label>
+                    Length per container (m)
+                    <input
+                      name="spoolLengthM"
+                      inputMode="decimal"
+                      placeholder="Optional for rolls or spools"
+                      defaultValue={
+                        initial.spoolLengthM === undefined
+                          ? ""
+                          : decimal(initial.spoolLengthM)
+                      }
+                    />
+                  </label>
+                )}
+              </div>{" "}
+              <div>
+                <div className="sbm-times">
+                  <label>
+                    Thawing time (h)
+                    <input
+                      name="thaw"
+                      inputMode="decimal"
+                      defaultValue={decimal(initial.thaw)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    {v6 ? "Preheating time / oven (h)" : "Preheating time (h)"}
+                    <input
+                      name="warm"
+                      inputMode="decimal"
+                      defaultValue={decimal(initial.warm)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Outtime (h)
+                    <input
+                      name="outtime"
+                      inputMode="decimal"
+                      defaultValue={
+                        initial.outtime === undefined
+                          ? ""
+                          : decimal(initial.outtime)
+                      }
+                      placeholder="Open"
+                    />
+                  </label>
+                </div>
+                <StorageHelp label="Outtime limit">
+                  Outtime limits time spent at room temperature. Leave blank if
+                  no limit is specified.
+                </StorageHelp>
+              </div>
+              {purchased(type) && (
+                <div>
+                  <label>
+                    Delivery lead time (days)
+                    <input
+                      name="deliveryLeadDays"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={365}
+                      step={1}
+                      defaultValue={
+                        initial.deliveryLeadDays ?? standardLeadDays
+                      }
+                      required
+                    />
+                  </label>
+                  <StorageHelp label="Delivery timing">
+                    Plan delivery this many days before use, only for demand
+                    that stock cannot cover.
+                  </StorageHelp>
+                </div>
+              )}
+            </MaterialGroup>
+            {v6 && (
+              <MaterialGroup
+                icon={FlaskConical}
+                label="Test plan"
+                detail={active ? testTriggers[trigger] : "Not set"}
+              >
+                <label className="sbm-enable">
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
+                  />
+                  Use test plan
+                </label>
+                <StorageHelp label="Sample workflow">
+                  Set the test requirement here. Processes defines sample
+                  transport, notifications and release.
+                </StorageHelp>
+                {trigger === "production" && linked.length > 0 && (
+                  <p>
+                    {linked.length === 1
+                      ? "One linked operation."
+                      : linked.length + " linked operations."}{" "}
+                    {active
+                      ? "The process keeps any overrides."
+                      : "Without a test plan, each sample flow retains its own settings."}
+                  </p>
+                )}
+                {active && (
+                  <div className="sbm-inspection">
+                    <label>
+                      Test trigger
+                      <select
+                        value={trigger}
+                        onChange={(e) => {
+                          const next = e.target
+                            .value as keyof typeof testTriggers;
+                          if (next === "receipt" && frequency !== "order")
+                            setFrequency("lot");
+                          setTrigger(next);
+                        }}
+                      >
+                        {Object.entries(testTriggers).map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="sbm-times">
+                      <label>
+                        People needed for sampling
+                        <input
+                          name="people"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={sampleLimits.people[1]}
+                          required
+                          defaultValue={preset.people}
+                        />
+                      </label>
+                      <div className="sbm-time">
+                        <label>
+                          Sampling (min)
+                          <input
+                            name="sampling"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={sampleLimits.sampling[1]}
+                            required
+                            value={sampling}
+                            onChange={(event) =>
+                              setSampling(event.target.value)
+                            }
+                          />
+                        </label>
+                        <SourceDistribution
+                          rate="Per test"
+                          label="Sample collection"
+                          nominal={Number(sampling) || preset.sampling}
+                          field="sampling"
+                          sourceField="inspection-sampling"
+                          settings={uncertainty}
+                          save={setUncertainty}
+                        />
+                      </div>
+                      <div className="sbm-time">
+                        <label>
+                          Lab test (min)
+                          <input
+                            name="measurement"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={sampleLimits.measurement[1]}
+                            required
+                            value={measurement}
+                            onChange={(event) =>
+                              setMeasurement(event.target.value)
+                            }
+                          />
+                        </label>
+                        <SourceDistribution
+                          rate="Per test"
+                          label="Lab measurement"
+                          nominal={Number(measurement) || preset.measurement}
+                          field="measurement"
+                          sourceField="inspection-measurement"
+                          settings={uncertainty}
+                          save={setUncertainty}
+                        />
+                      </div>
+                    </div>
+                    <div className="sbm-sizes">
+                      <label>
+                        Test method
+                        <input
+                          name="method"
+                          maxLength={70}
+                          defaultValue={preset.method}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Sample quantity
+                        <input
+                          name="sampleQuantity"
+                          inputMode="decimal"
+                          defaultValue={decimal(preset.quantity)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Sample unit
+                        <input
+                          name="sampleUnit"
+                          maxLength={20}
+                          defaultValue={preset.unit}
+                          required
+                        />
+                      </label>
+                    </div>
+                    <div
+                      className={byAmount(frequency) ? "sbm-sizes" : undefined}
+                    >
+                      <label>
+                        Test frequency
+                        <select
+                          value={frequency}
+                          onChange={(e) =>
+                            setFrequency(
+                              e.target.value as Inspection["frequency"],
+                            )
+                          }
+                        >
+                          {Object.entries(frequencies)
+                            .filter(
+                              ([id]) =>
+                                trigger === "production" ||
+                                id === "lot" ||
+                                id === "order",
+                            )
+                            .map(([id, name]) => (
+                              <option key={id} value={id}>
+                                {name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      {byAmount(frequency) && (
+                        <>
+                          <label>
+                            Interval
+                            <input
+                              name="interval"
+                              inputMode="decimal"
+                              defaultValue={
+                                preset.interval ? decimal(preset.interval) : ""
+                              }
+                              required
+                            />
+                          </label>
+                          <label>
+                            Interval unit
+                            <input
+                              name="intervalUnit"
+                              defaultValue={preset.intervalUnit ?? initial.unit}
+                              maxLength={20}
+                              required
+                            />
+                          </label>
+                        </>
+                      )}
+                    </div>
+                    {trigger === "production" && linked.length > 0 && (
+                      <p>
+                        The production week applies test frequency per machine
+                        and material. Sample quantity is for reference only.
+                        {byAmount(frequency) &&
+                          " Quantity intervals restart with each lot. Each roll requires at most one test."}
+                      </p>
+                    )}
+                    {trigger === "receipt" && (
+                      <p>
+                        {incoming
+                          ? "Enable Receiving under Processes → Plant workflows to schedule standard incoming tests for mixer inputs."
+                          : "Receiving currently simulates mixer inputs only. This requirement is saved for planning."}
+                      </p>
+                    )}
+                    {trigger === "production" && !linked.length && (
+                      <p>
+                        Connect a sample flow for this output in Processes to
+                        include the test in the production week.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </MaterialGroup>
+            )}
+            {uses.length > 0 && (
+              <MaterialGroup
+                icon={Link2}
+                label="Used by"
+                detail={String(uses.length)}
+              >
+                <div className="sbm-links">
+                  {uses.map(({ label, recipe, base, location }, i) => {
+                    const go =
+                      navigation &&
+                      (recipe
+                        ? () =>
+                            navigation.onOpenRecipe(
+                              recipe.assetId,
+                              recipeUseKey(recipe),
+                            )
+                        : base
+                          ? () =>
+                              navigation.onOpenBase(
+                                base.kind,
+                                recipeUseKey(base),
+                              )
+                          : location
+                            ? () => navigation.onLocate(location)
+                            : undefined);
+                    const text = recipe
+                      ? "Machine recipe"
+                      : base
+                        ? "Base recipe"
+                        : location
+                          ? "Map"
+                          : "";
+                    return go ? (
+                      <button
+                        type="button"
+                        key={i}
+                        disabled={dirty}
+                        onClick={go}
+                      >
+                        {base?.name ?? recipe?.name ?? label}
+                        <span>{text}</span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                    ) : (
+                      <div key={i}>{base?.name ?? recipe?.name ?? label}</div>
+                    );
+                  })}
+                </div>
+                {dirty && navigation && (
+                  <p>Save your changes before opening another item.</p>
+                )}
+                {remove && <p>Remove these links before deleting.</p>}
+              </MaterialGroup>
+            )}
           </div>
-          {uses.length > 0 && (
-            <details>
-              <summary>Used by ({uses.length})</summary>
-              <p>Remove these links before deleting.</p>
-              <ul>
-                {uses.map((use, i) => (
-                  <li key={i}>{use}</li>
-                ))}
-              </ul>
-            </details>
-          )}
         </div>
         <footer>
           {confirm && remove ? (
@@ -725,7 +782,11 @@ export function MaterialDialog({
                   <Trash2 size={15} /> Remove
                 </button>
               )}
-              <button type="submit" className="sbm-primary">
+              <button
+                type="submit"
+                className="sbm-primary"
+                disabled={!!paperIssue}
+              >
                 {saveLabel}
               </button>
             </>
@@ -741,7 +802,10 @@ export function MaterialsEditor({
   site,
   openOrders,
   onChange,
-}: {
+  onLocate,
+  onOpenRecipe,
+  onOpenBase,
+}: MaterialNavigation & {
   site: Site;
   openOrders: (materialId?: string) => void;
   target?: { materialId?: string };
@@ -753,10 +817,15 @@ export function MaterialsEditor({
     "",
   );
   const [selected, select] = useState<Material>();
+  const [showFit, expandFit] = useState(false);
+  function open(material?: Material, fit = false) {
+    expandFit(fit);
+    select(material);
+  }
   const [lastTarget, rememberTarget] = useState<typeof target>();
   if (target?.materialId && target !== lastTarget) {
     rememberTarget(target);
-    select(site.materials?.find((m) => m.id === target.materialId));
+    open(site.materials?.find((m) => m.id === target.materialId));
   }
   const [savedId, remember] = useState<string>();
   const deliveryLink = useRef<HTMLButtonElement>(null);
@@ -778,7 +847,7 @@ export function MaterialsEditor({
         <button
           className="sbm-primary"
           data-intake-field="newMaterial"
-          onClick={() => select(blankMaterial())}
+          onClick={() => open(blankMaterial())}
         >
           <Plus size={17} /> Add material
         </button>
@@ -796,14 +865,32 @@ export function MaterialsEditor({
       </button>
       <MaterialPreviews />
       <ObjectPreviews field="material" />
-      <MaterialTable site={site} controls={controls} edit={select} />
-      <p className="sbm-help">
-        Select a material to edit its packaging, storage or test plan. For real
-        materials, refer to the safety data sheets.
-      </p>
+      <MaterialTable site={site} controls={controls} edit={open} />
+      <StorageHelp label="Storage fit">
+        Slot counts reflect the plant layout. They exclude current stock and
+        planned demand. Use the safety data sheet to check requirements for each
+        material.
+      </StorageHelp>
       {selected && (
         <MaterialDialog
+          key={selected.id}
+          showFit={showFit}
           initial={selected}
+          navigation={{
+            onLocate: (id) => {
+              select(undefined);
+              onLocate(id);
+            },
+            onOpenRecipe: (id, key) => {
+              select(undefined);
+              onOpenRecipe(id, key);
+            },
+            onOpenBase: (kind, key) => {
+              select(undefined);
+              onOpenBase(kind, key);
+            },
+          }}
+          onPeer={(peer) => open(peer, true)}
           site={site}
           cancel={() => select(undefined)}
           save={(m) => {
@@ -812,7 +899,9 @@ export function MaterialsEditor({
             select(undefined);
             if (!existing) {
               controls.setFilters({});
-              controls.setSearch(m.name);
+              // Keep small catalogues visible when new materials follow inline
+              // from a recipe. PortfolioTable paginates at 12 rows.
+              controls.setSearch(materials.length >= 12 ? m.name : "");
             }
           }}
           remove={

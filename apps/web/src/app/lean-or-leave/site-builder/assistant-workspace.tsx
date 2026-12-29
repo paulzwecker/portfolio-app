@@ -1,7 +1,11 @@
 import type { Finding } from "./intake-summary";
 import { setupGaps } from "./assistant-gaps";
 import { conversationStarters } from "./assistant-starters";
-import { bindRackSelection, shareStorageFocus } from "./assistant-storage";
+import {
+  bindRackSelection,
+  shareStorageFocus,
+  shareMaterialFit,
+} from "./assistant-storage";
 import { selectionLabel, type RackSelection } from "./rack-selection";
 import { matchExisting } from "./assistant-master-data";
 import { layoutTargets, sketchChanges } from "./assistant-floor-plan";
@@ -122,7 +126,9 @@ export function AssistantWorkspace({
     shown?.source.assetId === assetId &&
     shown?.source.create &&
     shown.source.field === "equipment";
-  const adding = section === "Equipment" && location === "Add equipment";
+  const adding =
+    section === "Equipment" &&
+    (location === "Add equipment" || location.startsWith("Recipe library"));
   // Match MachinesEditor when undo or a declined proposal removed the
   // selection and the editor has fallen back to its first machine.
   const fallback =
@@ -202,30 +208,30 @@ export function AssistantWorkspace({
     () => reviewProposals(catalogue, pending),
     [catalogue, pending],
   );
-  const targets = useMemo(
-    () =>
-      shareStorageFocus(
-        site,
-        sharedTargets(
-          catalogue,
-          pending,
-          activeId,
-          focused ? { modelId: focused.id } : processFocus,
-        ),
-        section === "Plant map" ? activeId : undefined,
-        rackSelection,
-      ),
-    [
+  const targets = useMemo(() => {
+    const shared = sharedTargets(
       catalogue,
       pending,
       activeId,
-      processFocus,
-      focused,
+      focused ? { modelId: focused.id } : processFocus,
+    );
+    if (section === "Materials") return shareMaterialFit(site, shared);
+    return shareStorageFocus(
       site,
-      section,
+      shared,
+      section === "Plant map" ? activeId : undefined,
       rackSelection,
-    ],
-  );
+    );
+  }, [
+    catalogue,
+    pending,
+    activeId,
+    processFocus,
+    focused,
+    site,
+    section,
+    rackSelection,
+  ]);
   const starters = useMemo(
     () =>
       enabled

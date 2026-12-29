@@ -10,7 +10,11 @@ import {
   sharedTargets,
 } from "./assistant-review";
 import { conversationStarters } from "./assistant-starters";
-import { bindRackSelection, shareStorageFocus } from "./assistant-storage";
+import {
+  bindRackSelection,
+  shareStorageFocus,
+  shareMaterialFit,
+} from "./assistant-storage";
 import { targetId, type ObjectChange } from "./assistant-types";
 import { emptySite, createAsset } from "./example";
 import { storageConditions } from "./storage-layout";
@@ -253,4 +257,27 @@ describe("Room and rack assistant proposals", () => {
       expect(() => applyObjects(site, [edit(id, fields)])).toThrow();
     }
   });
+});
+
+it("reports nominal material fit only as context, separately from proposed edits", () => {
+  const site = model();
+  site.assets = site.assets.filter((a) => a.kind === "rack");
+  site.assets[0].capacity = 8;
+  const m = site.materials![0];
+  m.carrier = {
+    kind: "ibc",
+    widthMm: 1000,
+    depthMm: 1000,
+    heightMm: 900,
+    grossKg: 180,
+  };
+  m.minTemperatureC = 15;
+  const targets = sharedTargets(assistantTargets(site), []);
+  const id = targetId("material", m.id);
+  const target = targets.find((t) => t.id === id)!;
+  const shown = shareMaterialFit(site, targets).find((t) => t.id === id)!;
+  expect(shown.current).toContain("180 kg gross");
+  expect(shown.impact).toContain("8 nominal storage slots");
+  expect(target.impact).not.toContain("storage slots");
+  expect(shown.current).toBe(target.current);
 });

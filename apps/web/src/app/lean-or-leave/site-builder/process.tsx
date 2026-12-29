@@ -265,6 +265,7 @@ export function Materials({
   materials,
   note,
   extra,
+  inspect,
   add,
   update,
 }: {
@@ -273,6 +274,7 @@ export function Materials({
   materials?: Material[];
   note?: ReactNode;
   extra?: (index: number) => ReactNode;
+  inspect?: (index: number) => ReactNode;
   add?: ReactNode;
   update: (s: Step) => void;
 }) {
@@ -321,6 +323,7 @@ export function Materials({
                   ))}
                 </select>
               ) : null}
+              {inspect?.(i)}
               {!item.materialId && (
                 <Field
                   label={"Material " + (i + 1)}
@@ -383,10 +386,12 @@ export function Materials({
 
 export function Phases({
   timed,
+  add,
   step,
   update,
 }: {
   timed?: boolean;
+  add?: ReactNode;
   step: Step;
   update: (s: Step) => void;
 }) {
@@ -398,7 +403,11 @@ export function Phases({
   }
   return (
     <>
-      <p className="sbp-note">Sequence per lot · Total time {duration(step)}</p>
+      <p className="sbp-note">
+        {add && !phases.length
+          ? "Choose a phase and set its duration to start the procedure."
+          : "Sequence per lot · Total time " + duration(step)}
+      </p>
       {phases.length > 0 && (
         <details className="sbp-attendance">
           <summary>Staffing by phase</summary>
@@ -500,20 +509,22 @@ export function Phases({
           </IconButton>
         </div>
       ))}
-      <button
-        className="sbp-add"
-        onClick={() =>
-          update({
-            ...step,
-            phases: [
-              ...phases,
-              { name: "Phase " + (phases.length + 1), minutes: 10 },
-            ],
-          })
-        }
-      >
-        <Plus /> Add phase
-      </button>
+      {add ?? (
+        <button
+          className="sbp-add"
+          onClick={() =>
+            update({
+              ...step,
+              phases: [
+                ...phases,
+                { name: "Phase " + (phases.length + 1), minutes: 10 },
+              ],
+            })
+          }
+        >
+          <Plus /> Add phase
+        </button>
+      )}
     </>
   );
 }

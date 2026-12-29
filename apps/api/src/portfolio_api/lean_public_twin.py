@@ -6,6 +6,7 @@ boundary: never copy a draft object wholesale, even inside a recipe or a state.
 
 import json
 import re
+import sys
 from collections.abc import Callable
 from typing import Any
 
@@ -357,17 +358,51 @@ _assets = _list(
         ),
     )
 )
-_materials = _list(
-    _object(
-        "id name container quantity unit storage thaw warm outtime minRest resinSystem "
-        "spoolLengthM materialType containersPerSlot deliveryLeadDays",
-        hazards=_strings,
-        inspection=_object(
-            "method quantity unit trigger frequency interval intervalUnit "
-            "people sampling measurement"
-        ),
-    )
+_material_fields = _object(
+    "id name container quantity unit storage thaw warm outtime minRest resinSystem "
+    "spoolLengthM materialType containersPerSlot deliveryLeadDays minTemperatureC maxTemperatureC",
+    hazards=_strings,
+    carrier=_object("widthMm depthMm heightMm grossKg", kind=_text),
+    inspection=_object(
+        "method quantity unit trigger frequency interval intervalUnit people sampling measurement"
+    ),
 )
+
+
+def _material(source: Any) -> Fields:
+    material = _material_fields(source)
+    minimum = material.get("minTemperatureC", -273.15)
+    maximum = material.get("maxTemperatureC", 1000)
+    if (
+        type(minimum) not in (int, float)
+        or type(maximum) not in (int, float)
+        or not -273.15 <= minimum <= maximum <= 1000
+    ):
+        raise ValueError("Invalid material temperature limits")
+    count = material.get("containersPerSlot", 1)
+    if type(count) is not int or not 1 <= count <= 1_000_000:
+        raise ValueError("Invalid container count")
+    if "carrier" not in material:
+        return material
+    carrier = material["carrier"]
+    limit = {"ibc": 1, "euro-pallet": 4, "custom": 1_000_000}.get(carrier.get("kind"), 0)
+    if count > limit:
+        raise ValueError("Invalid carrier type or container count")
+    for key in ("widthMm", "depthMm", "heightMm", "grossKg"):
+        value = carrier.get(key)
+        bound = 1_000_000_000 if key == "grossKg" else 1_000_000
+        if type(value) not in (int, float) or not 0 < value <= bound:
+            raise ValueError("Invalid loaded carrier")
+    quantity = material.get("quantity", 0)
+    unit = _text(material.get("unit")).strip().lower()
+    if not unit or type(quantity) not in (int, float) or not 0 < quantity <= 1_000_000:
+        raise ValueError("Invalid container contents")
+    if unit == "kg" and carrier["grossKg"] * (1 + sys.float_info.epsilon) < quantity * count:
+        raise ValueError("Gross weight below net contents")
+    return material
+
+
+_materials = _list(_material)
 
 
 def _hold(value: Any) -> bool:

@@ -1,9 +1,12 @@
-import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useId, useState } from "react";
 import {
   ArrowLeft,
   ClipboardCheck,
   BookOpen,
   MapPin,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings2,
   Plus,
   Repeat2,
   Search,
@@ -47,13 +50,27 @@ import {
   qualificationGroups,
   recipeUseKey,
 } from "./recipe-groups";
+import {
+  RecipeLibrary,
+  libraryDraft,
+  type LibraryFocus,
+} from "./recipe-library-editor";
 import { RecipeWorkspace } from "./recipe-workspace";
 import type { Variable } from "./distribution-catalog";
 import { icons } from "./symbols";
 import "./inspector.css";
 import "./machines.css";
 
+const panels = [
+  { key: "recipes", label: "Recipes & BOM", Icon: BookOpen },
+  { key: "changeovers", label: "Changeover matrix", Icon: Repeat2 },
+  { key: "details", label: "Equipment details", Icon: Settings2 },
+] as const;
+type Panel = (typeof panels)[number]["key"];
 type Props = {
+  initialLibrary?: LibraryFocus;
+  initialDetails?: boolean;
+  initialProcedure?: boolean;
   site: Site;
   previous?: Site;
   plan?: WeekPlan;
@@ -443,20 +460,18 @@ function MachineDetails({
   initialRecipe,
   initialCell,
   initialCleaning,
-  matrix,
-  showMatrix,
+  panel,
+  showPanel,
+  openLibrary,
+  initialProcedure,
 }: Props & {
   machine: Machine;
-  matrix: boolean;
-  showMatrix: (value: boolean) => void;
+  panel: Panel;
+  showPanel: (value: Panel) => void;
+  openLibrary: () => void;
 }) {
   const Icon = icons[machine.kind];
   const id = useId();
-  const recipePanel = useRef<HTMLElement>(null);
-  const fromProcess = !!initialRecipe && !!onBackToProcess;
-  useLayoutEffect(() => {
-    if (fromProcess) recipePanel.current?.scrollIntoView({ block: "start" });
-  }, [fromProcess]);
   const edit = (patch: Partial<Asset>) =>
     onChange(replaceAsset(site, machine, { ...machine, ...patch }));
   const mixer = machine.kind === "mixer";
@@ -477,105 +492,14 @@ function MachineDetails({
             </h2>
             <p>
               {hall?.name ?? "Open space"} · {machine.width} × {machine.height}{" "}
-              m
+              m · {qty(machine.capacity)} {units[machine.kind]} · Crew{" "}
+              {machine.crew}
             </p>
           </div>
           <button className="sbma-map" onClick={() => onLocate(machine.id)}>
             <MapPin size={16} /> Go to map
           </button>
         </div>
-        <div className="sbma-fields">
-          <Field
-            label="Equipment name"
-            value={machine.name}
-            taken={site.assets
-              .filter((a) => a.id !== machine.id)
-              .map((a) => a.name)}
-            saveText={(name) => edit({ name })}
-          />
-          <div className="twin-field">
-            <Field
-              label={
-                mixer
-                  ? site.recipeVersion === 6
-                    ? "Maximum batch size"
-                    : "Usable quantity per batch"
-                  : "Rated speed"
-              }
-              value={machine.capacity}
-              min={
-                mixer
-                  ? Math.max(
-                      0.01,
-                      Math.ceil((requiredKg(machine) - 1e-8) * 100) / 100,
-                    )
-                  : 0.01
-              }
-              max={1000000}
-              unit={units[machine.kind]}
-              save={(capacity) => edit({ capacity })}
-            />
-            <FieldPreview id={targetId("capacity", machine.id)} />
-          </div>
-          <Field
-            label="Crew size"
-            min={1}
-            max={30}
-            value={machine.crew}
-            integer
-            save={(crew) => edit({ crew })}
-          />
-        </div>
-        <Maintenance
-          schedulable={machine.kind !== "rewinder"}
-          parts={machine.parts}
-          save={(parts) => edit({ parts })}
-        />
-      </section>
-      <section className="sbma-wide">
-        {site.recipeVersion === 6 ? (
-          machine.kind !== "rewinder" && (
-            <Qualifications
-              site={site}
-              machine={machine}
-              onChange={onChange}
-              previous={previous}
-              plan={plan}
-            />
-          )
-        ) : site.products.length > 6 ? (
-          <details className="sbma-qualifications">
-            <summary>
-              <ClipboardCheck size={18} /> Approved products ·{" "}
-              {
-                site.products.filter((p) =>
-                  p.steps.some((s) => s.machines.includes(machine.id)),
-                ).length
-              }
-            </summary>
-            <Qualifications site={site} machine={machine} onChange={onChange} />
-          </details>
-        ) : (
-          <>
-            <h3>
-              <ClipboardCheck size={18} /> Approved products
-            </h3>
-            <Qualifications site={site} machine={machine} onChange={onChange} />
-          </>
-        )}
-        {!mixer && (
-          <details open={machine.kind === "rewinder"}>
-            <summary>Rework · {reworkCount}</summary>
-            <Qualifications
-              site={site}
-              machine={machine}
-              onChange={onChange}
-              rework
-            />
-          </details>
-        )}
-      </section>
-      <section className="sbma-wide" ref={recipePanel}>
         {onBackToProcess && (
           <button className="sbma-map" type="button" onClick={onBackToProcess}>
             <ArrowLeft size={16} /> Back to process
@@ -586,60 +510,155 @@ function MachineDetails({
           role="tablist"
           aria-label="Equipment settings"
         >
-          {[false, true].map((isMatrix) => {
-            const key = isMatrix ? "changeovers" : "recipes";
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                data-intake-field={isMatrix ? undefined : "recipe"}
-                id={id + key}
-                aria-controls={id + key + "-panel"}
-                tabIndex={matrix === isMatrix ? 0 : -1}
-                aria-selected={matrix === isMatrix}
-                onClick={() => showMatrix(isMatrix)}
-                onKeyDown={(e) => {
-                  if (
-                    !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
-                  )
-                    return;
-                  e.preventDefault();
-                  const next =
-                    e.key === "Home"
-                      ? false
-                      : e.key === "End"
-                        ? true
-                        : !isMatrix;
-                  showMatrix(next);
-                  document
-                    .getElementById(id + (next ? "changeovers" : "recipes"))
-                    ?.focus();
-                }}
-              >
-                {isMatrix ? (
-                  <>
-                    <Repeat2 size={17} />
-                    Changeover matrix
-                  </>
-                ) : (
-                  <>
-                    <BookOpen size={17} />
-                    Recipes &amp; BOM
-                  </>
-                )}
-              </button>
-            );
-          })}
+          {panels.map(({ key, label, Icon }, index) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              data-intake-field={key === "recipes" ? "recipe" : undefined}
+              id={id + key}
+              aria-controls={id + key + "-panel"}
+              tabIndex={panel === key ? 0 : -1}
+              aria-selected={panel === key}
+              onClick={() => showPanel(key)}
+              onKeyDown={(e) => {
+                const n = panels.length;
+                const next =
+                  e.key === "Home"
+                    ? 0
+                    : e.key === "End"
+                      ? n - 1
+                      : e.key === "ArrowLeft"
+                        ? (index + n - 1) % n
+                        : e.key === "ArrowRight"
+                          ? (index + 1) % n
+                          : undefined;
+                if (next === undefined) return;
+                e.preventDefault();
+                showPanel(panels[next].key);
+                document.getElementById(id + panels[next].key)?.focus();
+              }}
+            >
+              <Icon size={17} />
+              {label}
+            </button>
+          ))}
         </div>
         <div
           role="tabpanel"
           className="sbma-panel"
-          hidden={matrix}
+          hidden={panel !== "details"}
+          id={id + "details-panel"}
+          aria-labelledby={id + "details"}
+        >
+          <div className="sbma-fields">
+            <Field
+              label="Equipment name"
+              value={machine.name}
+              taken={site.assets
+                .filter((a) => a.id !== machine.id)
+                .map((a) => a.name)}
+              saveText={(name) => edit({ name })}
+            />
+            <div className="twin-field">
+              <Field
+                label={
+                  mixer
+                    ? site.recipeVersion === 6
+                      ? "Maximum batch size"
+                      : "Usable quantity per batch"
+                    : "Rated speed"
+                }
+                value={machine.capacity}
+                min={
+                  mixer
+                    ? Math.max(
+                        0.01,
+                        Math.ceil((requiredKg(machine) - 1e-8) * 100) / 100,
+                      )
+                    : 0.01
+                }
+                max={1000000}
+                unit={units[machine.kind]}
+                save={(capacity) => edit({ capacity })}
+              />
+              <FieldPreview id={targetId("capacity", machine.id)} />
+            </div>
+            <Field
+              label="Crew size"
+              min={1}
+              max={30}
+              value={machine.crew}
+              integer
+              save={(crew) => edit({ crew })}
+            />
+          </div>
+          <Maintenance
+            schedulable={machine.kind !== "rewinder"}
+            parts={machine.parts}
+            save={(parts) => edit({ parts })}
+          />
+
+          {site.recipeVersion === 6 ? (
+            machine.kind !== "rewinder" && (
+              <Qualifications
+                site={site}
+                machine={machine}
+                onChange={onChange}
+                previous={previous}
+                plan={plan}
+              />
+            )
+          ) : site.products.length > 6 ? (
+            <details className="sbma-qualifications">
+              <summary>
+                <ClipboardCheck size={18} /> Approved products ·{" "}
+                {
+                  site.products.filter((p) =>
+                    p.steps.some((s) => s.machines.includes(machine.id)),
+                  ).length
+                }
+              </summary>
+              <Qualifications
+                site={site}
+                machine={machine}
+                onChange={onChange}
+              />
+            </details>
+          ) : (
+            <>
+              <h3>
+                <ClipboardCheck size={18} /> Approved products
+              </h3>
+              <Qualifications
+                site={site}
+                machine={machine}
+                onChange={onChange}
+              />
+            </>
+          )}
+          {!mixer && (
+            <details open={machine.kind === "rewinder"}>
+              <summary>Rework · {reworkCount}</summary>
+              <Qualifications
+                site={site}
+                machine={machine}
+                onChange={onChange}
+                rework
+              />
+            </details>
+          )}
+        </div>
+        <div
+          role="tabpanel"
+          className="sbma-panel"
+          hidden={panel !== "recipes"}
           id={id + "recipes-panel"}
           aria-labelledby={id + "recipes"}
         >
           <RecipeWorkspace
+            openLibrary={openLibrary}
+            initialProcedure={initialProcedure}
             drafts={drafts}
             initialRecipe={initialRecipe}
             site={site}
@@ -650,7 +669,7 @@ function MachineDetails({
         <div
           role="tabpanel"
           className="sbma-panel"
-          hidden={!matrix}
+          hidden={panel !== "changeovers"}
           id={id + "changeovers-panel"}
           aria-labelledby={id + "changeovers"}
         >
@@ -690,7 +709,12 @@ function EquipmentLink({
     >
       <Icon size={18} />
       <strong>{m.name}</strong>
-      <span>{pending ? "Recipe draft" : names[m.kind]}</span>
+      <span>
+        {pending
+          ? "Recipe draft"
+          : (m.recipes?.length ?? 0) +
+            ((m.recipes?.length ?? 0) === 1 ? " recipe" : " recipes")}
+      </span>
     </button>
   );
 }
@@ -700,9 +724,19 @@ export function MachinesEditor(props: Props) {
   const id = props.machineId ?? machines.find((m) => m.changeovers?.length)?.id;
   const [query, filter] = useState("");
   const [creating, create] = useState(false);
-  const [matrix, showMatrix] = useState(
-    !!props.initialCell || !!props.initialCleaning,
+  const [panel, showPanel] = useState<Panel>(
+    props.initialCell || props.initialCleaning
+      ? "changeovers"
+      : props.initialDetails
+        ? "details"
+        : "recipes",
   );
+  const [collapsed, collapse] = useState(false);
+  const [library, setLibrary] = useState<LibraryFocus | undefined>(
+    props.initialLibrary ??
+      (machines.length || props.machineId ? undefined : { kind: "mixer" }),
+  );
+  const [localRecipe, focus] = useState(props.initialRecipe);
   const machine = machines.find((m) => m.id === id) ?? machines[0];
   const { marks } = useContext(PreviewContext);
   const proposal = marks.find(
@@ -714,26 +748,57 @@ export function MachinesEditor(props: Props) {
   useAssistantLocation(
     creating
       ? "Add equipment"
-      : proposal || !machine
-        ? ""
-        : matrix
-          ? "Changeover matrix"
-          : "Recipes & BOM",
+      : library
+        ? (library.target ? "Choose recipe · " : "Recipe library · ") +
+          names[library.kind]
+        : proposal || !machine
+          ? ""
+          : panels.find((t) => t.key === panel)!.label,
   );
   const matches = machines.filter((m) =>
     (names[m.kind] + " " + m.name)
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
-  function pick(id: string) {
+  function pick(id: string, key?: string) {
+    focus(key);
+    setLibrary(undefined);
+    if (key) showPanel("recipes");
     props.onSelect(id);
     create(false);
   }
   return (
-    <div className="sbma-editor sbi-pane">
+    <div className="sbma-editor sbi-pane" data-collapsed={collapsed}>
       <aside>
         <div className="sbma-heading">
           <h2>Equipment · {machines.length}</h2>
+          <button
+            type="button"
+            className="sbma-map sbma-collapse"
+            aria-label="Collapse equipment list"
+            onClick={() => collapse(true)}
+          >
+            <PanelLeftClose size={17} />
+          </button>
+        </div>
+        <div className="sbma-tools">
+          <button
+            type="button"
+            className="sbma-map"
+            aria-pressed={!!library && !creating}
+            onClick={() => {
+              create(false);
+              setLibrary({
+                kind:
+                  machineKinds.find((k) => props.drafts.get(libraryDraft(k))) ??
+                  machine?.kind ??
+                  "mixer",
+              });
+            }}
+          >
+            <BookOpen size={16} />
+            Recipe library
+          </button>
           <button
             className="sbma-primary"
             data-intake-field="newEquipment"
@@ -759,15 +824,21 @@ export function MachinesEditor(props: Props) {
             <label className="sbi-field">
               <select
                 aria-label="Select equipment"
-                value={proposal ? "" : machine?.id}
+                value={proposal || library ? "" : machine?.id}
                 onChange={(e) => pick(e.currentTarget.value)}
                 disabled={creating}
               >
-                {proposal && (
+                {library ? (
                   <option value="" disabled>
-                    {proposal.previewAsset?.name ?? proposal.review.label} ·
-                    Proposed
+                    Choose equipment
                   </option>
+                ) : (
+                  proposal && (
+                    <option value="" disabled>
+                      {proposal.previewAsset?.name ?? proposal.review.label} ·
+                      Proposed
+                    </option>
+                  )
                 )}
                 {machines.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -780,21 +851,48 @@ export function MachinesEditor(props: Props) {
           </>
         )}
         <div className="sbma-list">
-          {matches.map((m) => (
-            <EquipmentLink
-              key={m.id}
-              machine={m}
-              pressed={!creating && !proposal && m === machine}
-              choose={() => pick(m.id)}
-              pending={!!props.drafts.get(m.id)}
-            />
-          ))}
+          {machineKinds.map((kind) => {
+            const group = matches.filter((m) => m.kind === kind);
+            return group.length ? (
+              <div key={kind}>
+                <h4>
+                  {names[kind]} <span>{group.length}</span>
+                </h4>
+                {group.map((m) => (
+                  <EquipmentLink
+                    key={m.id}
+                    machine={m}
+                    pressed={
+                      !creating && !proposal && !library && m === machine
+                    }
+                    choose={() => pick(m.id)}
+                    pending={!!props.drafts.get(m.id)}
+                  />
+                ))}
+              </div>
+            ) : null;
+          })}
           {!matches.length && query && <p>No matching equipment.</p>}
         </div>
       </aside>
+      {collapsed && (
+        <button
+          className="sbma-map sbma-expand"
+          aria-label="Expand equipment list"
+          onClick={() => collapse(false)}
+        >
+          <PanelLeftOpen size={17} />
+        </button>
+      )}
       <div
         className="sbma-content"
-        key={creating ? "new" : (proposal?.review.id ?? machine?.id)}
+        key={
+          creating
+            ? "new"
+            : library
+              ? "library"
+              : (proposal?.review.id ?? machine?.id)
+        }
       >
         <ObjectPreviews field="equipment" />
         {creating ? (
@@ -804,19 +902,33 @@ export function MachinesEditor(props: Props) {
             add={(asset) => {
               onChange({ ...site, assets: [...site.assets, asset] });
               filter("");
-              showMatrix(false);
+              showPanel("details");
               pick(asset.id);
             }}
+          />
+        ) : library ? (
+          <RecipeLibrary
+            site={site}
+            drafts={props.drafts}
+            onChange={onChange}
+            open={pick}
+            focus={library}
+            changeFocus={setLibrary}
+            back={machine ? () => setLibrary(undefined) : undefined}
           />
         ) : proposal ? null : machine ? (
           <MachineDetails
             {...props}
             machine={machine}
-            matrix={matrix}
-            showMatrix={showMatrix}
+            initialRecipe={localRecipe}
+            panel={panel}
+            showPanel={showPanel}
+            openLibrary={() =>
+              setLibrary({ kind: machine.kind, target: machine.id })
+            }
           />
         ) : (
-          <p>Add the first machine to your plant.</p>
+          <p>Add the first machine to your plant or open the recipe library.</p>
         )}
       </div>
     </div>

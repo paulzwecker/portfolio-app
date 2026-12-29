@@ -81,9 +81,21 @@ export type Inspection = SampleValues & {
   interval?: number;
   intervalUnit?: string;
 };
+// Dimensions and gross mass refer to a complete loaded unit. Material.quantity
+// remains the contents of one container, including on a multi-drum pallet.
+export type MaterialCarrier = {
+  kind: "ibc" | "euro-pallet" | "custom";
+  widthMm: number;
+  depthMm: number;
+  heightMm: number;
+  grossKg: number;
+};
 export type Material = {
   materialType?: "raw" | "wip" | "finished" | "consumable";
   containersPerSlot?: number;
+  carrier?: MaterialCarrier;
+  minTemperatureC?: number;
+  maxTemperatureC?: number;
   deliveryLeadDays?: number;
   minRest?: number;
   resinSystem?: string;

@@ -109,6 +109,7 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
   await openModel(page, "Equipment editor");
   await expect(page.getByRole("heading", { name: "Mixer · M3" })).toBeVisible();
   await button("Create recipe").click();
+  await page.getByRole("tab", { name: "Filling", exact: true }).click();
   await page
     .getByLabel("Packaging after mixing")
     .selectOption({ label: "Drums on pallets" });

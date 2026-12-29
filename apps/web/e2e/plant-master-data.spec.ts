@@ -224,6 +224,7 @@ test("manual and reviewed master data survive reopening with identical mixer lin
       .getByRole("link", { name: name + " Plant", exact: true })
       .click();
     await openModel(page, "Equipment editor");
+    await page.getByRole("tab", { name: "Equipment details" }).click();
     await expect(page.getByText("Approved materials · 1")).toBeVisible();
     const project = await read(id);
     expect(project.document.study).toBeUndefined();

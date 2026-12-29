@@ -1,4 +1,4 @@
-import { materialTypes } from "./material-policy";
+import { materialCarrierIssue, materialTypes } from "./material-policy";
 import {
   initialResinSystem,
   matrixSystems,
@@ -10,7 +10,14 @@ import {
   validInspection,
 } from "./sample-plan";
 import { acceptsMaterial } from "./places";
-import { uid, type Material, type Site, type Step } from "./model";
+import {
+  recipeUses,
+  uid,
+  type Material,
+  type RecipeUse,
+  type Site,
+  type Step,
+} from "./model";
 
 export function blankMaterial(id = uid()): Material {
   return {
@@ -26,19 +33,63 @@ export function blankMaterial(id = uid()): Material {
   };
 }
 
+// This constraint is enforced by validRecipes when a project reopens.
+export function releasePaperIssue(site: Site, id: string, unit: string) {
+  if (unit.trim().toLowerCase() === "m") return;
+  const film = site.assets.find(
+    (a) => a.kind === "film" && a.recipes?.some((r) => r.bottomPaperId === id),
+  );
+  if (film)
+    return (
+      film.name +
+      " uses this material as release paper for the bottom film. Keep the unit in metres (m) or change the paper in Equipment first."
+    );
+}
+
 export function materialUses(site: Site, id: string): string[] {
-  const uses: string[] = [];
+  // Deletion and assistant checks count direct references only. Machine
+  // outputs are inherited from operations, which already hold the ID.
+  return materialLinks(site, id)
+    .filter((u) => !u.indirect)
+    .map((u) => u.label);
+}
+
+type MaterialLink = {
+  label: string;
+  base?: RecipeUse & { kind: Step["kind"]; name: string };
+  indirect?: boolean;
+  recipe?: RecipeUse & { assetId: string; name: string };
+  location?: string;
+};
+
+export function materialLinks(site: Site, id: string): MaterialLink[] {
+  const uses: MaterialLink[] = [];
+  const outputs = new Map<string, Set<string>>();
   if (site.inventory?.some((p) => p.materialId === id))
-    uses.push("Receiving · Linked inventory");
+    uses.push({ label: "Receiving · Linked inventory" });
   const contains = (s: Pick<Step, "inputs">) =>
     s.inputs.some((item) => item.materialId === id);
   for (const p of site.products) {
     for (const f of p.flows ?? [])
       if (f.kind === "material" && f.materialId === id)
-        uses.push(p.name + " · Value stream · " + f.name);
-    for (const s of p.steps)
+        uses.push({ label: p.name + " · Value stream · " + f.name });
+    for (const s of p.steps) {
+      if (s.outputMaterialId === id) {
+        const steps = outputs.get(p.id) ?? new Set<string>();
+        steps.add(s.id);
+        outputs.set(p.id, steps);
+      }
       if (contains(s) || s.outputMaterialId === id)
-        uses.push(p.name + " · " + s.name);
+        uses.push({
+          label: p.name + " · " + s.name,
+          base: {
+            kind: s.kind,
+            productId: p.id,
+            stepId: s.id,
+            name: p.name === s.name ? s.name : p.name + " · " + s.name,
+          },
+        });
+    }
   }
   for (const workflow of [
     ...(site.workflows ?? []),
@@ -46,16 +97,36 @@ export function materialUses(site: Site, id: string): string[] {
   ])
     for (const block of workflow.graph.blocks)
       if (block.materialId === id)
-        uses.push(workflow.name + " · Process block · " + block.name);
+        uses.push({
+          label: workflow.name + " · Process block · " + block.name,
+        });
   for (const a of site.assets) {
     if (
       acceptsMaterial(a.place, id) ||
       a.storage?.uses?.some((u) => acceptsMaterial(u.place, id))
     )
-      uses.push(a.name + " · Material location");
-    for (const r of a.recipes ?? [])
-      if (contains(r) || r.bottomPaperId === id)
-        uses.push(a.name + " · " + r.name);
+      uses.push({ label: a.name + " · Material location", location: a.id });
+    for (const r of a.recipes ?? []) {
+      const input = contains(r) || r.bottomPaperId === id;
+      if (
+        input ||
+        recipeUses(r).some(({ productId, stepId }) =>
+          outputs.get(productId)?.has(stepId),
+        )
+      )
+        uses.push({
+          indirect: !input,
+          label: a.name + " · " + r.name,
+          recipe: {
+            assetId: a.id,
+            productId: r.productId,
+            stepId: r.stepId,
+            name: r.name.endsWith(" · " + a.name)
+              ? r.name
+              : a.name + " · " + r.name,
+          },
+        });
+    }
   }
   return uses;
 }
@@ -159,6 +230,7 @@ export function validMaterials(site: Site): boolean {
       !label(m.unit) ||
       !size(m.quantity) ||
       !m.quantity ||
+      materialCarrierIssue(m) ||
       typeof m.storage !== "string" ||
       !Array.isArray(m.hazards) ||
       !m.hazards.every(label) ||

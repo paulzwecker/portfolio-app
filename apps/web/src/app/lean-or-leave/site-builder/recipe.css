@@ -66,3 +66,189 @@
   padding: 0 6px;
   background: var(--paper);
 }
+.sbr-heading {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+  gap: 8px 14px;
+}
+.sbr-sections,
+.sbr-panel:not([hidden]) {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.sbr-sections {
+  container-type: inline-size;
+}
+.sbr-tabs {
+  display: flex;
+  scroll-margin-top: 8px;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sbr-tabs button[role="tab"] {
+  margin-bottom: -1px;
+  padding: 6px 6px 8px;
+  border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sbr-tabs button[aria-selected="true"] {
+  color: var(--action);
+  border-color: var(--action);
+}
+.sbr-reset {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.sbr-reset summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sbr-reset[open] p {
+  margin: 6px 0;
+}
+.sbr-load {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--canvas);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sbr-load > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.sbr-load strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+.sbr-load b {
+  color: var(--action);
+}
+.sbr-procedure {
+  counter-reset: phase;
+}
+.sbr-fields.sbr-procedure .sbp-row.sbp-phase {
+  grid-template-columns: 24px minmax(0, 1fr) clamp(70px, 17%, 128px) repeat(
+      3,
+      36px
+    );
+  gap: 4px;
+}
+.sbr-procedure .sbp-phase::before {
+  content: "";
+}
+.sbr-procedure .sbp-phase:not(.sbp-label)::before {
+  counter-increment: phase;
+  content: counter(phase);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  text-align: center;
+}
+.sbr-procedure .sbp-label > span:last-child {
+  text-align: right;
+  padding-right: 6px;
+}
+.sbr-procedure .sbp-note {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sbr-add-phase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(64px, 18%) auto;
+  align-items: end;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.sbr-add-phase button {
+  min-height: 38px;
+}
+.sbr-add-phase [role="alert"] {
+  grid-column: 1/-1;
+}
+@container (max-width: 410px) {
+  .sbr-tabs {
+    gap: 4px;
+  }
+  .sbr-tabs button[role="tab"] {
+    flex: 1 1 auto;
+    gap: 5px;
+    padding-inline: 3px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .sbr-fields.sbr-procedure .sbp-row.sbp-phase {
+    grid-template-columns: minmax(0, 1fr) 62px repeat(3, 34px);
+  }
+  .sbr-procedure .sbp-phase::before {
+    display: none;
+  }
+}
+@container (max-width: 315px) {
+  .sbr-tabs svg {
+    display: none;
+  }
+  .sbr-fields.sbr-procedure .sbp-row.sbp-phase {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 36px);
+  }
+  .sbr-procedure .sbp-phase > :first-child,
+  .sbr-add-phase button {
+    grid-column: 1/-1;
+  }
+  .sbr-add-phase {
+    grid-template-columns: minmax(0, 1fr) 68px;
+  }
+}
+.sbr-fields .sbp-material:has(.sbb-inspect) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+}
+.sbr-fields button.sbb-inspect {
+  min-width: 28px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--muted);
+}
+.sbr-fields button.sbb-inspect[aria-expanded="true"] {
+  background: var(--soft);
+  color: var(--action);
+}
+.sbb-detail {
+  grid-column: 1/-1;
+}
+
+@container (min-width: 315px) and (max-width: 410px) {
+  .sbr-sections .sbr-material {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sbr-sections .sbr-fields .sbp-row:not(.sbp-phase) {
+    display: grid;
+    gap: 4px;
+    grid-template-columns: minmax(0, 1fr) 60px 44px 32px;
+  }
+  .sbr-sections .sbr-fields .sbp-row .sbp-material {
+    grid-column: auto;
+  }
+}

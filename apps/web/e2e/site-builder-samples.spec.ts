@@ -9,6 +9,10 @@ test("the visitor edits a shared material inspection and can reset a local excep
     page.getByRole("button", { name, exact: true });
   await openModel(page, "Materials");
   await button("Carbon fibre · Edit").click();
+  await page
+    .locator(".sbm-plan summary")
+    .filter({ hasText: "Handling & delivery" })
+    .click();
   const length = page.getByLabel("Length per container (m)");
   await expect(length).toHaveValue("3500");
   await length.fill("4000");

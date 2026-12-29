@@ -1,5 +1,5 @@
 import { isPlace, isStore, materialUnitIssue } from "./places";
-import { materialType } from "./material-policy";
+import { hasStorageRequirements, materialType } from "./material-policy";
 import { stockLocation } from "./inventory-policy";
 import { quality } from "./intake-provenance";
 import {
@@ -276,7 +276,7 @@ export function checkIntake(site: Site) {
     for (const id of equipmentMaterials(site, machineId)) inputs.add(id);
   for (const m of site.materials ?? []) {
     const target = { label: m.name, materialId: m.id, tab: 4 };
-    if (!m.storage.trim())
+    if (!hasStorageRequirements(m))
       findings.push({
         ...target,
         field: "storage",

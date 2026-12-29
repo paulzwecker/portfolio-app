@@ -1,6 +1,7 @@
 import type {
   Asset,
   Site,
+  StorageCondition,
   StorageSettings,
   StorageUse,
   UseScope,
@@ -46,21 +47,26 @@ export function usageAt(
   );
 }
 
-type Region = { use?: StorageUse; allowed?: string[] };
+type Region = StorageCondition & { use?: StorageUse };
 type Row = Region & { slots: Map<number, Region> };
 type Bay = Region & { levels: Map<number, Row> };
 
 // Partition by explicit exceptions only. Untouched bays, levels and slots
 // each contribute a multiplier, so even a million-slot rack stays sparse.
-// Use and permissions are independent, with identical precedence.
+// Usage, permissions and temperature are independent, with identical precedence.
 export function visitRegions(
   a: Asset,
-  visit: (use: StorageUse, count: number, allowed?: string[]) => void,
-  permissions = false,
+  visit: (
+    use: StorageUse,
+    count: number,
+    allowed?: string[],
+    temperatureC?: number,
+  ) => void,
+  conditions = false,
 ) {
   const root = baseUse(a);
   const uses = a.storage?.uses;
-  const overrides = permissions ? a.storage?.overrides : undefined;
+  const overrides = conditions ? a.storage?.overrides : undefined;
   if (!uses?.length && !overrides?.length) {
     visit(root, a.capacity);
     return;
@@ -86,24 +92,37 @@ export function visitRegions(
   }
   if (Array.isArray(uses)) for (const u of uses) if (u) region(u).use = u;
   if (Array.isArray(overrides))
-    for (const c of overrides) if (c?.allowed) region(c).allowed = c.allowed;
+    for (const c of overrides) {
+      if (!c) continue;
+      const target = region(c);
+      target.allowed = c.allowed;
+      target.temperatureC = c.temperatureC;
+    }
 
   function visitBay(n: number, bay?: Bay) {
     if (!n) return;
     const base = bay?.use ?? root;
     const rows = new Set([...levels.keys(), ...(bay?.levels.keys() ?? [])]);
     const ordinary = layout.levels - rows.size;
-    if (ordinary) visit(base, n * ordinary * layout.slots, bay?.allowed);
+    if (ordinary)
+      visit(base, n * ordinary * layout.slots, bay?.allowed, bay?.temperatureC);
     for (const level of rows) {
       const row = bay?.levels.get(level);
       const across = levels.get(level);
       const use = row?.use ?? across?.use ?? base;
       const allowed = row?.allowed ?? across?.allowed ?? bay?.allowed;
+      const temperatureC =
+        row?.temperatureC ?? across?.temperatureC ?? bay?.temperatureC;
       const rest = layout.slots - (row?.slots.size ?? 0);
-      if (rest) visit(use, n * rest, allowed);
+      if (rest) visit(use, n * rest, allowed, temperatureC);
       if (row)
         for (const slot of row.slots.values())
-          visit(slot.use ?? use, 1, slot.allowed ?? allowed);
+          visit(
+            slot.use ?? use,
+            1,
+            slot.allowed ?? allowed,
+            slot.temperatureC ?? temperatureC,
+          );
     }
   }
   for (const bay of bays.values()) visitBay(1, bay);

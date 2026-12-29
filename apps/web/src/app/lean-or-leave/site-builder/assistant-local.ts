@@ -443,7 +443,7 @@ export function previewReply(input: unknown) {
       return done(
         "Open Equipment, select " +
           guide[2] +
-          " and choose Recipes & BOM. Open an existing recipe or choose New recipe. Check the output material, the input quantities and units, and the cycle time. Review the route approval before planning.",
+          " and choose Recipes & BOM. Choose a base from Recipe library or select New recipe. Pick or create the output and inputs under Bill of materials. Add the timed steps under Procedure. Review the route approval before planning.",
       );
     if (/matrix/i.test(guide[1]))
       return done(

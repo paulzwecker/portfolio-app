@@ -76,3 +76,14 @@
     grid-column: 1 / -1;
   }
 }
+.sbb-controls {
+  display: grid;
+  gap: 14px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 685px) {
+  .sbb-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+}

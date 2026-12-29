@@ -51,6 +51,14 @@ export function conversationStarters(
   const machines = site.assets.filter(isMachine);
   const active = site.assets.find((a) => a.id === assetId);
   const map = section === "Plant map";
+  if (section === "Equipment" && location.startsWith("Recipe library"))
+    return [
+      {
+        ...guide("library"),
+        detail: location.split(" · ")[1] ?? "By equipment type",
+      },
+      guide("material"),
+    ];
   if (section === "Processes")
     return [guide(site.products.length ? "process" : "operations")];
   if (section === "People") return [guide("crew")];
@@ -75,7 +83,7 @@ export function conversationStarters(
   if (section === "Materials") {
     if (sample) return [sampleMaterials, guide("material")];
     return site.materials?.length
-      ? [guide("links"), guide("material")]
+      ? [guide("links"), guide("fit"), guide("material")]
       : [guide("material")];
   }
   const starters: Starter[] = [];
@@ -233,7 +241,12 @@ export function conversationStarters(
     },
   );
   if (section === "Equipment") {
-    const priority = location === "Changeover matrix" ? "matrix" : "recipe";
+    const priority =
+      location === "Changeover matrix"
+        ? "matrix"
+        : location === "Equipment details"
+          ? "details"
+          : "recipe";
     starters.sort(
       (a, b) => Number(b.kind === priority) - Number(a.kind === priority),
     );

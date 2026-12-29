@@ -33,6 +33,7 @@ export function materialType(site: Site, m: Material): MaterialType {
 
 export function containersPerSlot(m: Material) {
   if (m.containersPerSlot !== undefined) return m.containersPerSlot;
+  if (m.carrier) return 1;
   if (m.unit.toLowerCase() === "kg") {
     const container = m.container.toLowerCase();
     if (container === "drum" && m.quantity === 200) return 2;
@@ -45,6 +46,43 @@ export function containersPerSlot(m: Material) {
     if (container === "pail" && m.quantity === 10) return 25;
   }
   return 1;
+}
+
+export function materialCarrierIssue(m: Material): string | undefined {
+  const { carrier, minTemperatureC: min, maxTemperatureC: max } = m;
+  for (const bound of [min, max]) {
+    if (
+      bound !== undefined &&
+      (!Number.isFinite(bound) || bound < -273.15 || bound > 1000)
+    )
+      return "Enter a temperature between −273.15 and 1,000 °C.";
+  }
+  if (min !== undefined && max !== undefined && min > max)
+    return "Minimum temperature cannot exceed the maximum.";
+  if (carrier === undefined) return;
+  if (!carrier || !["ibc", "euro-pallet", "custom"].includes(carrier.kind))
+    return "Choose a carrier type.";
+  const count = containersPerSlot(m);
+  const limit =
+    carrier.kind === "ibc" ? 1 : carrier.kind === "euro-pallet" ? 4 : 1_000_000;
+  if (!Number.isInteger(count) || count < 1 || count > limit)
+    return limit === 1
+      ? "An IBC holds one container."
+      : `Enter 1 to ${limit} containers per carrier.`;
+  if (
+    [carrier.widthMm, carrier.depthMm, carrier.heightMm].some(
+      (n) => !Number.isFinite(n) || n <= 0 || n > 1_000_000,
+    )
+  )
+    return "Enter positive loaded dimensions up to 1,000,000 mm.";
+  const { grossKg } = carrier;
+  if (!Number.isFinite(grossKg) || grossKg <= 0 || grossKg > 1_000_000_000)
+    return "Enter the positive gross weight in kg.";
+  if (
+    m.unit.trim().toLowerCase() === "kg" &&
+    grossKg * (1 + Number.EPSILON) < m.quantity * count
+  )
+    return "Gross weight must include the contents of all containers.";
 }
 
 export function purchased(type: MaterialType) {
@@ -66,4 +104,13 @@ export function inspectionTrigger(site: Site, m: Material) {
   )
     return "production";
   return purchased(materialType(site, m)) ? "receipt" : "production";
+}
+
+export function hasStorageRequirements(m: Material) {
+  return (
+    !!m.storage.trim() ||
+    m.minTemperatureC !== undefined ||
+    m.maxTemperatureC !== undefined ||
+    m.hazards.length > 0
+  );
 }

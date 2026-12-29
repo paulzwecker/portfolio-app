@@ -252,6 +252,19 @@ export function objectTargets(site: Site): ModelTarget[] {
         m.quantity + " " + m.unit + " per " + m.container,
         containersPerSlot(m) + " per slot",
         m.storage && "Storage " + m.storage,
+        m.carrier &&
+          m.carrier.kind +
+            " " +
+            [m.carrier.widthMm, m.carrier.depthMm, m.carrier.heightMm].join(
+              " × ",
+            ) +
+            " mm, " +
+            m.carrier.grossKg +
+            " kg gross",
+        m.minTemperatureC !== undefined && "Min " + m.minTemperatureC + " °C",
+        m.maxTemperatureC !== undefined && "Max " + m.maxTemperatureC + " °C",
+        m.hazards.length > 0 && "Properties " + m.hazards.join(", "),
+
         lead !== undefined && "Lead time " + lead + " days",
         "Thaw " + m.thaw + " h",
         "Preheat " + m.warm + " h",

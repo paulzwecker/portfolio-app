@@ -2,7 +2,6 @@ import { withBom } from "./bom";
 import {
   isMachine,
   recipeUses,
-  uid,
   type Asset,
   type Material,
   type Recipe,
@@ -11,6 +10,8 @@ import {
   type Step,
 } from "./model";
 import { copyRecipe, storedRecipe, validRecipes } from "./recipes";
+import { saveBase } from "./recipe-library";
+
 import { scaledRecipe } from "./recipe-scaling";
 
 export function availableOperations(site: Site, machine: Asset) {
@@ -86,8 +87,10 @@ export function qualifyRecipe(
 }
 
 type Creation = { name: string } & (
-  | { operation: RecipeUse }
-  | { outputId: string; minutes: number; inputs: Step["inputs"] }
+  | { operation: RecipeUse; scale?: boolean }
+  | ({ outputId: string; inputs: Step["inputs"] } & (
+      { minutes: number } | { phases: Step["phases"] }
+    ))
 );
 
 export function createRecipe(site: Site, machine: Asset, draft: Creation) {
@@ -112,34 +115,32 @@ export function createRecipe(site: Site, machine: Asset, draft: Creation) {
       ...step,
       machines: [machine.id],
     });
+    if (draft.scale === false) {
+      const kg = step.inputs.reduce(
+        (sum, i) =>
+          i.unit.trim().toLowerCase() === "kg" ? sum + i.amount : sum,
+        0,
+      );
+      if (machine.kind === "mixer" && kg > machine.capacity + 1e-8)
+        throw new Error(
+          "This batch exceeds the mixer capacity. Reduce the quantities in kg before assigning.",
+        );
+      template.inputs = structuredClone(step.inputs);
+    }
     return finish(site, { ...template, name });
   }
-  const output = site.materials?.find((m) => m.id === draft.outputId);
-  if (!output) throw new Error("Choose an output material.");
-  if (!Number.isFinite(draft.minutes) || draft.minutes <= 0)
-    throw new Error("Enter a positive production time.");
-  // A recipe always belongs to an operation. Create the smallest editable
-  // process for a new product. Its material flows are added in Processes.
-  const id = uid();
-  const step: Step = {
-    id: uid(),
+  const created = saveBase(site, machine.kind, {
+    ...draft,
+    phases:
+      "phases" in draft
+        ? draft.phases
+        : [{ name: "Production", minutes: draft.minutes }],
+  });
+  return createRecipe(created.site, machine, {
     name,
-    kind: machine.kind,
-    outputMaterialId: output.id,
-    inputs: draft.inputs,
-    phases: [{ name: "Production", minutes: draft.minutes }],
-    machines: [machine.id],
-    rework: [],
-  };
-  const product = { id, name, steps: [step], links: [] };
-  const recipe = {
-    name,
-    productId: id,
-    stepId: step.id,
-    inputs: step.inputs,
-    phases: step.phases,
-  };
-  return finish({ ...site, products: [...site.products, product] }, recipe);
+    operation: created.operation,
+    scale: false,
+  });
 }
 
 export function inputFromMaterial(material: Material) {

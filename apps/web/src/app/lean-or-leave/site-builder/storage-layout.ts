@@ -347,11 +347,12 @@ export function reservedFor(a: Asset, material: string) {
 
 // Delivery and pickup assignments describe the equipment's material links.
 // A Kanban can be configured before those links, then follows the known list.
-function permits(
+export function permitsMaterial(
   site: Site,
   a: Asset,
   { role, place }: StorageUse,
   id: string,
+  byMachine?: Map<string, Set<string>>,
 ) {
   const room = parentOf(site, a);
   if (room && !reservedFor(room, id)) return false;
@@ -362,7 +363,10 @@ function permits(
     return false;
   if (!place.machineId || role === "inbound" || role === "outbound")
     return true;
-  const known = equipmentMaterials(site, place.machineId);
+  const known =
+    byMachine?.get(place.machineId) ??
+    equipmentMaterials(site, place.machineId);
+  byMachine?.set(place.machineId, known);
   return known.has(id) || (role === "kanban" && !known.size);
 }
 
@@ -372,11 +376,11 @@ export function scopeAllowed(
   scope: UseScope,
   material: Material,
 ) {
-  return permits(site, a, usageAt(a, scope), material.id);
+  return permitsMaterial(site, a, usageAt(a, scope), material.id);
 }
 
 export function compatibleRack(site: Site, a: Asset, id: string) {
-  return permits(site, sourceAsset(site, a), usageAt(a), id);
+  return permitsMaterial(site, sourceAsset(site, a), usageAt(a), id);
 }
 
 // For a selected location only count the addresses it still controls.
@@ -403,7 +407,7 @@ function countSlots(
     (use, count, allowed = inherited) => {
       if (!match(use) || !hazards.every((h) => allowed.includes(h))) return;
       if (!eligible.has(use))
-        eligible.set(use, permits(site, rack, use, material.id));
+        eligible.set(use, permitsMaterial(site, rack, use, material.id));
       if (eligible.get(use)) total += count;
     },
     hazards.length > 0,

@@ -74,6 +74,7 @@ import { Inspector } from "./inspector";
 import { Palette } from "./palette";
 import { Team } from "./team";
 import { MaterialsEditor } from "./materials-editor";
+import type { LibraryFocus } from "./recipe-library-editor";
 import { MachinesEditor } from "./machines-editor";
 import {
   exampleScenario,
@@ -559,6 +560,8 @@ function Editor({
   }, [visitor]);
   const [initialProduct, focusProduct] = useState<string>();
   const [fromProcess, setFromProcess] = useState(false);
+  const [baseRecipe, focusBase] = useState<LibraryFocus>();
+  const [equipmentView, setEquipmentView] = useState<"details" | "procedure">();
   const [recipeKey, focusRecipe] = useState<string>();
   const [target, focusVariable] = useState<Variable>();
   const [finding, focusFinding] = useState<Finding>();
@@ -656,6 +659,8 @@ function Editor({
       focusEquipment((prev) => ({ ...prev, cleaning: false }));
     focusVariable(undefined);
     focusRecipe(undefined);
+    focusBase(undefined);
+    setEquipmentView(undefined);
     setFromProcess(false);
     expandModel(false);
     go(t);
@@ -677,9 +682,12 @@ function Editor({
     else if (field.field === "equipment" && field.create) {
       chooseMachine(field.assetId);
       show(3);
+      focusEquipment((prev) => ({ key: prev.key + 1, cleaning: false }));
     } else if (field.assetId) {
       show(3);
       chooseMachine(field.assetId);
+      if (field.field === "capacity") setEquipmentView("details");
+      if (field.field === "cycle") setEquipmentView("procedure");
       focusEquipment((prev) => ({
         key: prev.key + 1,
         cleaning: field.field === "resinCleaningCrew",
@@ -1656,6 +1664,7 @@ function Editor({
                       onAddStorage={addStorage}
                       onEquipment={(key) => {
                         show(3);
+                        if (!key) setEquipmentView("details");
                         focusRecipe(key);
                         chooseMachine(asset?.id);
                       }}
@@ -1740,6 +1749,16 @@ function Editor({
             {tab === 3 && (
               <MachinesEditor
                 key={equipmentFocus.key}
+                initialLibrary={baseRecipe}
+                initialDetails={
+                  equipmentView === "details" ||
+                  finding?.field === "approval" ||
+                  target?.group === "Maintenance"
+                }
+                initialProcedure={
+                  equipmentView === "procedure" ||
+                  target?.group === "Production"
+                }
                 initialCleaning={equipmentFocus.cleaning}
                 plan={study?.plan}
                 previous={
@@ -1770,6 +1789,16 @@ function Editor({
                 mode={tab === 4 ? "visible" : "hidden"}
               >
                 <MaterialsEditor
+                  onOpenRecipe={(assetId, key) => {
+                    show(3);
+                    chooseMachine(assetId);
+                    focusRecipe(key);
+                  }}
+                  onLocate={(id) => find(site.assets.find((a) => a.id === id))}
+                  onOpenBase={(kind, key) => {
+                    show(3);
+                    focusBase({ kind, key });
+                  }}
                   target={finding?.materialId ? finding : target}
                   site={site}
                   openOrders={(materialId) =>

@@ -60,7 +60,38 @@ function operators(machines: Asset[]) {
 }
 
 export function campusSite(): Site {
-  return upgradeSite(legacyCampus());
+  const site = upgradeSite(legacyCampus());
+  // Example loads for the demonstration only. Never infer dimensions or
+  // temperature limits from the name of an imported material.
+  for (const material of site.materials ?? []) {
+    if (material.storage === "Freezer") material.maxTemperatureC = -18;
+    if (material.storage === "Dry storage") {
+      material.minTemperatureC = 15;
+      material.maxTemperatureC = 25;
+    }
+    if (material.id === "h4") {
+      material.carrier = {
+        kind: "euro-pallet",
+        widthMm: 1200,
+        depthMm: 800,
+        heightMm: 1100,
+        grossKg: 210,
+      };
+      material.containersPerSlot = 2;
+    }
+    if (material.id.startsWith("agent-")) {
+      material.minTemperatureC = 2;
+      material.maxTemperatureC = 6;
+      material.carrier = {
+        kind: "custom",
+        widthMm: 310,
+        depthMm: 260,
+        heightMm: 470,
+        grossKg: 27,
+      };
+    }
+  }
+  return site;
 }
 
 export function legacyCampus(): Site {

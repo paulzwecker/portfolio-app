@@ -11,17 +11,25 @@ import {
   materialTypes,
   testTriggers,
 } from "./material-policy";
+import { useMemo } from "react";
+import { materialFitIndex, type MaterialFitRow } from "./material-fit";
+import {
+  carrierName,
+  carrierDimensions,
+  temperatureRange,
+} from "./material-storage";
 import type { Material, Site } from "./model";
 import { useRowMarks } from "./assistant-preview";
 import { inspectionFrequency } from "./sample-plan";
 import "./plant-table.css";
 
-function describe(site: Site, m: Material) {
+function describe(site: Site, m: Material, fit: MaterialFitRow) {
   const count = containersPerSlot(m);
   const inspection = m.inspection;
   return {
     m,
     count,
+    fit,
     capacity: Number((count * m.quantity).toPrecision(12)),
     type: materialTypes[materialType(site, m)],
     delivery: deliveryLeadDays(site, m),
@@ -47,13 +55,83 @@ const columns: TableColumn<Row>[] = [
     read: ({ m }) => m.container,
   },
   {
+    id: "carrier",
+    label: "Carrier",
+    kind: "category",
+    align: "left",
+    read: ({ m }) => carrierName(m),
+  },
+  {
+    id: "dimensions",
+    label: "Loaded dimensions",
+    kind: "text",
+    align: "left",
+    read: ({ m }) => carrierDimensions(m) || null,
+  },
+  {
+    id: "grossKg",
+    label: "Gross weight",
+    kind: "number",
+    unit: "kg",
+    read: ({ m }) => m.carrier?.grossKg.toString() ?? null,
+  },
+  {
     id: "count",
     label: "Containers per slot",
     kind: "number",
     read: (r) => String(r.count),
   },
   {
+    id: "hazards",
+    group: "storage",
+    label: "Properties",
+    kind: "category",
+    align: "left",
+    multiple: true,
+    read: ({ m }) => m.hazards.join(" · ") || null,
+  },
+  {
+    id: "slots",
+    group: "storage",
+    label: "Storage slots",
+    kind: "number",
+    title: "Matching locations on the map, independent of stock or plans",
+    read: ({ fit }) => String(fit.slots),
+  },
+  {
+    id: "handoffs",
+    group: "storage",
+    label: "Delivery, pickup & Kanban",
+    kind: "number",
+    read: ({ fit }) => String(fit.handoffSlots),
+  },
+  {
+    id: "checks",
+    group: "storage",
+    label: "Unchecked",
+    kind: "category",
+    align: "left",
+    multiple: true,
+    read: ({ fit }) => fit.missing.join(" · ") || null,
+  },
+  {
+    id: "peers",
+    group: "storage",
+    label: "Same requirements",
+    kind: "number",
+    read: ({ fit }) => String(fit.peerCount),
+  },
+  {
+    id: "temperature",
+    group: "storage",
+    label: "Temperature range",
+    kind: "category",
+    align: "left",
+    read: ({ m }) => temperatureRange(m) || null,
+  },
+  {
     id: "storage",
+    group: "storage",
     label: "Storage",
     kind: "category",
     align: "left",
@@ -61,6 +139,7 @@ const columns: TableColumn<Row>[] = [
   },
   {
     id: "delivery",
+    group: "handling",
     label: "Lead time",
     kind: "number",
     unit: "days",
@@ -68,6 +147,7 @@ const columns: TableColumn<Row>[] = [
   },
   {
     id: "thaw",
+    group: "handling",
     label: "Thaw",
     unit: "h",
     kind: "number",
@@ -75,6 +155,7 @@ const columns: TableColumn<Row>[] = [
   },
   {
     id: "warm",
+    group: "handling",
     label: "Preheat",
     unit: "h",
     kind: "number",
@@ -82,18 +163,11 @@ const columns: TableColumn<Row>[] = [
   },
   {
     id: "outtime",
+    group: "handling",
     label: "Outtime",
     unit: "h",
     kind: "number",
     read: ({ m }) => m.outtime?.toString() ?? null,
-  },
-  {
-    id: "hazards",
-    label: "Hazards",
-    kind: "category",
-    align: "left",
-    multiple: true,
-    read: ({ m }) => m.hazards.join(" · ") || null,
   },
   {
     id: "test",
@@ -124,12 +198,11 @@ export const defaultMaterialColumns = [
   "name",
   "type",
   "container",
+  "carrier",
   "count",
+  "hazards",
+  "slots",
   "storage",
-  "delivery",
-  "thaw",
-  "warm",
-  "outtime",
 ];
 
 function value(row: Row, column: TableColumn<Row>) {
@@ -139,6 +212,14 @@ function value(row: Row, column: TableColumn<Row>) {
     if (column.id === "outtime") return "Open";
     return "—";
   }
+  if (column.id === "carrier" && !row.m.carrier) return <small>{raw}</small>;
+  if (column.id === "carrier" && row.m.carrier)
+    return (
+      <>
+        {raw}
+        <small>{row.m.carrier.grossKg} kg gross</small>
+      </>
+    );
   if (column.id === "container")
     return (
       <>
@@ -169,9 +250,12 @@ export function MaterialTable({
 }: {
   site: Site;
   controls: ReturnType<typeof usePortfolioTable>;
-  edit: (m: Material) => void;
+  edit: (m: Material, showFit?: boolean) => void;
 }) {
-  const rows = (site.materials ?? []).map((m) => describe(site, m));
+  const rows = useMemo(() => {
+    const fitFor = materialFitIndex(site);
+    return (site.materials ?? []).map((m) => describe(site, m, fitFor(m)));
+  }, [site]);
   const marks = useRowMarks("material");
   return (
     <div className="sbt-table sbm-table">
@@ -181,7 +265,9 @@ export function MaterialTable({
         rows={rows}
         pinned="name"
         groups={[
-          ["Material & storage", undefined],
+          ["Material & carrier", undefined],
+          ["Storage fit", "storage"],
+          ["Handling & delivery", "handling"],
           ["Quality checks", "lab"],
         ]}
         searchLabel="Search materials"
@@ -194,13 +280,45 @@ export function MaterialTable({
           row.m.quantity.toString(),
           row.capacity.toString(),
           row.m.spoolLengthM?.toString(),
+          ...row.fit.locations.map(({ asset }) => asset.name),
         ]}
         empty="Add your first material, container and storage conditions."
         noMatches="No materials match your filters."
         mobileSummary
         dense
         renderRow={(row, displayed, compact) => {
-          const { m } = row;
+          const { m, fit } = row;
+          const showHazards =
+            m.hazards.length > 0 &&
+            !displayed.some((column) => column.id === "hazards");
+          const fitDetail = fit.missing.length
+            ? "Partial check"
+            : fit.handoffSlots
+              ? "+" + fit.handoffSlots + " for transfer"
+              : "View locations";
+          const fitButton = (
+            <button
+              type="button"
+              className="sbm-fit"
+              aria-label={"Storage fit · " + m.name}
+              title={
+                fit.slots +
+                (fit.slots === 1 ? " storage slot · " : " storage slots · ") +
+                (fit.missing.length
+                  ? "Unchecked · " + fit.missing.join(" · ")
+                  : "View storage fit")
+              }
+              onClick={(event) => {
+                event.stopPropagation();
+                edit(m, true);
+              }}
+            >
+              {fit.slots.toLocaleString("en-GB")}
+              {compact &&
+                (fit.slots === 1 ? " storage slot" : " storage slots")}
+              <small>{fitDetail}</small>
+            </button>
+          );
           const mark = marks.get(m.id);
           return (
             <tr key={m.id} onClick={() => edit(m)}>
@@ -228,12 +346,17 @@ export function MaterialTable({
                           {m.quantity} {m.unit} per slot
                         </small>
                       )}
+                      {compact && m.carrier && (
+                        <small>
+                          {carrierName(m)} · {m.carrier.grossKg} kg gross
+                        </small>
+                      )}
                       {m.spoolLengthM !== undefined && (
                         <small>
                           {m.spoolLengthM} m per {m.container.toLowerCase()}
                         </small>
                       )}
-                      {m.hazards.length > 0 && (
+                      {showHazards && (
                         <small className="sbm-hazards">
                           {m.hazards.join(" · ")}
                         </small>
@@ -244,13 +367,14 @@ export function MaterialTable({
                         </small>
                       )}
                     </button>
+                    {compact && fitButton}
                   </td>
                 ) : (
                   <td
                     key={c.id}
                     className={c.align === "left" ? "sbm-text" : undefined}
                   >
-                    {value(row, c)}
+                    {c.id === "slots" ? fitButton : value(row, c)}
                   </td>
                 ),
               )}

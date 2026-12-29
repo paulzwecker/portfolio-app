@@ -42,6 +42,14 @@ test("the assistant follows map selection, equipment tabs and saved gaps without
   await page.getByRole("tab", { name: "Changeover matrix" }).click();
   await expect(first).toContainText("Set up changeovers");
   await expect(first).toContainText("M1");
+  await button("Recipe library").click();
+  await button("Film Line").click();
+  await expect(first).toContainText("Build a base recipe");
+  await expect(first).toContainText("Film Line");
+  // A plant-wide gap remains useful, but the contextual chip follows the type.
+  await expect(
+    starters.getByRole("button", { name: /Missing recipe.*M1/ }),
+  ).toBeVisible();
   await openModel(page, "People");
   await expect(first).toContainText("Check shift coverage");
   await button("Help with setup gaps").click();

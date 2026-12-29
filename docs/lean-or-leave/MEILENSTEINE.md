@@ -13,6 +13,18 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.3 · 29. Dezember 2026
+
+**Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** „Equipment → Recipe library“ führt direkt zum Anlagentyp. Unter „Recipes & BOM“ stehen Stückliste, Ablauf und beim Mischer die Abfüllung getrennt bereit. Standort, technische Kapazität und Besetzung stehen im Kopf. „Equipment details“ bündelt Stammdaten, Freigaben und Wartung. Im Materialstamm öffnen sich Träger, Lageranforderungen, passende Plätze, Lieferung, Prüfplan und Verwendungen einzeln.
+
+**Manuelle Bedienfolge im [Browsertest](../../apps/web/e2e/plant-recipe-library.spec.ts).** In einem leeren Werk einen Rohstoff vorab anlegen, einen weiteren und den Ausgang mit IBC im Rezept ergänzen. Ofen, Mischen und Kühlen eintragen. Das Grundrezept vor der ersten Maschine speichern, auf 90 kg anpassen und zweimal zuweisen. Bei Alpha auf 180 kg ändern. Beta bleibt bei 90 kg. „Used by“ springt vom Material zur Vorlage und zur Anlage. Nach dem Wiederöffnen stimmen Mengen und Reihenfolge, es gibt keine Nachfrage. Die erste Hürde war die automatische Materialsuche. Bei kleinen Katalogen bleiben jetzt alle Einträge sichtbar.
+
+**Assistenz.** Der [Kontexttest](../../apps/web/e2e/plant-assistant-context.spec.ts) prüft den Wechsel von M1 zur übergreifenden Bibliothek. Der Assistent erklärt Vorlagen und passende Lagerplätze. Der [Stammdatentest](../../apps/web/e2e/plant-master-data.spec.ts) vergleicht manuelle und vorgeschlagene Materialeinträge nach dem Wiederöffnen. Die automatische Übernahme einer vollständigen Stückliste aus einem Rezeptblatt bleibt als gesonderte Abnahme offen.
+
+**Gegenprobe.** Im [Lagerbeispiel](../../apps/web/e2e/plant-materials.spec.ts) passen vier Fässer zu je 100 kg auf eine Europalette mit 420 kg Bruttogewicht. Ein Platz von acht erlaubt eine der benötigten Eigenschaften nicht. Sieben Plätze passen bei 1.100 mm Höhe, keiner bei 1.600 mm. Die zweite Materialart mit gleichen Einschränkungen könnte dieselben Plätze benötigen. Vor einer gemeinsamen Kapazitätszusage fehlen zeitliche Belegung und Traglasten.
+
+**Prüfumfang und Entscheidung.** Automatisierte Desktop- und Mobilproben mit Chromium, lokalem PostgreSQL und lokaler Assistenzvorschau. Die Bewertungen aus V21.1 bleiben bis zur Nutzerprobe bestehen. Werksabgleich, Live-KI und Veröffentlichung stehen aus. Als Nächstes [die fachliche Korrektur eines unvollständigen Rezeptblatts prüfen](ROADMAP.md#v21--karte-anlagen-und-materialien).
+
 ## V21.2.3 · 29. Dezember 2026
 
 **Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Beim Wechsel zum nächsten Regal ist die Vorderansicht direkt geöffnet. „Entire rack“, eine Feldüberschrift oder eine Ebene beginnen eine Auswahl. Ein Klick auf einen Platz schaltet ihn um. „Clear“ leert die Auswahl. Der Zähler zeigt die Anzahl vor jeder Änderung. Rechts lässt sich die Vorderansicht einklappen und am Seitenrand wieder öffnen. Auf dem Smartphone springt „Edit“ von der Auswahl zu den Einstellungen. „Front view“ führt zurück.

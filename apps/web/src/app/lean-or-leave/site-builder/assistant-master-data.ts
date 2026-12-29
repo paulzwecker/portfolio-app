@@ -1,4 +1,4 @@
-import { materialType } from "./material-policy";
+import { hasStorageRequirements, materialType } from "./material-policy";
 import { materialUnitIssue } from "./places";
 import { usageAt } from "./storage-uses";
 import { targetId, type ChatChange, type ChatTarget } from "./assistant-types";
@@ -116,7 +116,7 @@ export function masterDataReview(
           material.unit +
           ". Check the quantity. No conversion was applied.",
       );
-    if (!material.storage.trim())
+    if (!hasStorageRequirements(material))
       notes.push("Storage conditions are unspecified.");
   }
   if (asset && source.field === "location") {

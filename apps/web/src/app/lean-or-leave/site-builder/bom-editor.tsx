@@ -1,16 +1,18 @@
 import { useState } from "react";
+import { RecipeInputs, RecipeMaterial } from "./recipe-material";
+import { StorageHelp } from "./storage-help";
 import { basisSize, projectBom } from "./bom";
 import { Field } from "./fields";
 import type {
   Asset,
   BomBasis,
+  Material,
   Recipe,
   Site,
   Step,
   WebReference,
 } from "./model";
 import { qty } from "./packaging";
-import { Materials } from "./process";
 import { mixerProjection } from "./process-helpers";
 import "./bom.css";
 
@@ -19,12 +21,20 @@ type Props = {
   recipe: Recipe;
   asset: Asset;
   onChange: (recipe: Recipe) => void;
+  editMaterial?: (material: Material) => void;
+  addInput: (material: Material) => void;
 };
 
 function BatchSize({ asset, recipe, onChange, step }: Props & { step: Step }) {
   const size = mixerProjection(step, [asset])?.baseline;
   if (!size)
-    return <p>Enter all input quantities in kg to calculate the batch size.</p>;
+    return (
+      <p>
+        {recipe.inputs.length
+          ? "Enter all input quantities in kg to calculate the batch size."
+          : "Choose a material to start this batch."}
+      </p>
+    );
   const exceeds = size > asset.capacity + 1e-8;
   return (
     <div className="sbi-card sbb-batch">
@@ -46,13 +56,13 @@ function BatchSize({ asset, recipe, onChange, step }: Props & { step: Step }) {
           }
         />
         <div>
-          Technical capacity<strong>{qty(asset.capacity)} kg</strong>
+          <StorageHelp label="Technical capacity">
+            The mixer sets the upper limit. Changing the batch size scales all
+            ingredients proportionally.
+          </StorageHelp>
+          <strong>{qty(asset.capacity)} kg</strong>
         </div>
       </div>
-      <p>
-        Batch size is the sum of all ingredients. Changing it here scales every
-        quantity proportionally.
-      </p>
       {exceeds && (
         <span role="alert">
           Recipe exceeds capacity by {qty(size - asset.capacity)} kg.
@@ -126,7 +136,7 @@ function RollSettings({
 }
 
 export function BomEditor(props: Props) {
-  const { site, asset, recipe, onChange } = props;
+  const { site, asset, recipe, onChange, editMaterial } = props;
   const [length, preview] = useState<number>();
   const source = site.products
     .find((p) => p.id === recipe.productId)
@@ -163,7 +173,12 @@ export function BomEditor(props: Props) {
   };
   return (
     <div className="sbb-editor">
-      {asset.kind === "mixer" && <BatchSize {...props} step={step} />}
+      {asset.kind === "mixer" && (
+        <div className="sbb-controls">
+          <BatchSize {...props} step={step} />
+          <RecipeMaterial site={site} choose={props.addInput} />
+        </div>
+      )}
       {web && trial && (
         <div className="sbi-card sbb-preview">
           <div className="sbi-pair">
@@ -184,11 +199,11 @@ export function BomEditor(props: Props) {
               )}
             </strong>
           </div>
-          <p>
-            This preview leaves the recipe and weekly plan unchanged. Saved
-            settings are {web.rolls} × {qty(web.lengthM)} m at {qty(web.widthM)}{" "}
-            m width.
-          </p>
+          <StorageHelp
+            label={`Reference run · ${web.rolls} × ${qty(web.lengthM)} m at ${qty(web.widthM)} m width`}
+          >
+            The preview leaves the saved recipe and weekly plan unchanged.
+          </StorageHelp>
           <RollSettings
             web={web}
             save={(next) => {
@@ -199,8 +214,10 @@ export function BomEditor(props: Props) {
         </div>
       )}
       <div className="sbp-process sbr-fields">
-        <Materials
+        <RecipeInputs
           add={false}
+          projected={projected.inputs}
+          editMaterial={editMaterial}
           step={{ ...step, inputs: rows }}
           materials={site.materials}
           note={
@@ -258,6 +275,9 @@ export function BomEditor(props: Props) {
           }}
         />
       </div>
+      {asset.kind !== "mixer" && (
+        <RecipeMaterial site={site} choose={props.addInput} />
+      )}
     </div>
   );
 }

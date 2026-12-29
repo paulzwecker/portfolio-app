@@ -87,13 +87,29 @@ const guides = {
     reply:
       "In People, compare the shift roster with the crew size for each machine. Use the skills matrix to mark qualified operators, then assign them. Open Gaps to see which shifts still need qualified operators.",
   },
+  library: {
+    title: "Build a base recipe",
+    detail: "Materials, steps and machine versions",
+    message:
+      "How do I build a recipe once and adapt it on more than one machine?",
+    reply:
+      "Open Recipe library and choose the equipment type. Choose New recipe, then pick the output or create it here. Add inputs under Bill of materials and timed steps under Procedure. Save the base. Open it and choose a machine and product route. Use on creates a local copy. Edits to this copy only affect that machine.",
+  },
+  fit: {
+    title: "Find matching storage",
+    detail: "Properties and loaded dimensions",
+    message:
+      "How do I find storage slots and other materials with the same requirements?",
+    reply:
+      "Open a material and enter the loaded dimensions under Carrier & load. In Storage requirements, set the temperature limits and select material properties. Storage fit lists matching locations and similar materials. The counts describe nominal slots. Different materials can share the same candidates and current stock is excluded.",
+  },
   material: {
     title: "Set up a material",
     detail: "Container and storage",
     message:
       "How do I add a material and record its package size, unit and storage conditions?",
     reply:
-      "Choose Add material. Enter its type, container, quantity per container, unit and storage conditions. Save it, then select a rack or buffer on Plant map. Set its usage and link the material to the relevant delivery or pickup.",
+      "Choose Add material. Enter its type, container, quantity per container and unit. Add loaded dimensions and gross weight under Carrier & load. Set Storage requirements and inspect Storage fit. Save it, then select a rack or buffer on Plant map. Set its usage and link the material to the relevant delivery or pickup.",
   },
   links: {
     title: "Check material links",

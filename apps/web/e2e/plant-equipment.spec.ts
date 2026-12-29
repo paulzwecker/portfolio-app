@@ -26,7 +26,6 @@ test("Equipment creates a recipe, adds materials and scales an independent copy"
   await button("New recipe").click();
   await field("Recipe name").fill("Trial blend");
   await select("Output material").selectOption("h1");
-  await field("Production time").fill("80");
   await select("Add from materials").selectOption("base");
   await field("Quantity Base resin").fill("99");
   await field("Quantity Base resin").press("Enter");
@@ -52,6 +51,9 @@ test("Equipment creates a recipe, adds materials and scales an independent copy"
     .getByRole("button", { name: "Cancel" })
     .click();
   await expect(field("Quantity Base resin")).toHaveValue("99");
+  await button("Next · Procedure").click();
+  await field("New phase minutes").fill("80");
+  await button("Add phase").click();
   await button("Create recipe").click();
   await expect(field("Fixed batch size")).toHaveValue("100");
   const sourceKey = await select("Recipe for").inputValue();
@@ -83,11 +85,13 @@ test("M1 previews affected orders and explicitly restores original recipes and r
   await openModel(page, "Equipment editor");
   if (isMobile) await page.getByLabel("Select equipment").selectOption("M1");
   else await page.getByRole("button", { name: "M1", exact: true }).click();
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await page.locator(".sbma-qualifications summary").click();
   const resin = page.getByRole("checkbox", { name: /^Resin H1/ });
   const fixed = page.getByLabel("Fixed batch size");
   const modal = page.getByRole("dialog");
   await expect(fixed).toHaveValue("200");
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await resin.click();
   await expect(modal).toContainText("71 → 63");
   await expect(modal).toContainText("A09, A10, A11, A12");
@@ -95,13 +99,16 @@ test("M1 previews affected orders and explicitly restores original recipes and r
   await modal.getByRole("button", { name: "Cancel" }).click();
   await expect(resin).toBeChecked();
   await expect(fixed).toHaveValue("200");
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await resin.click();
   await modal.getByRole("button", { name: "Remove approval" }).click();
   await expect(resin).not.toBeChecked();
   await page.getByRole("button", { name: "Plan", exact: true }).click();
   await expect(page.getByText(/A route or machine is missing/)).toBeVisible();
   await openModel(page, "Equipment editor");
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await page.locator(".sbma-qualifications summary").click();
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await resin.click();
   await expect(modal).toContainText("63 → 71");
   await modal.getByRole("button", { name: "Restore approval" }).click();
