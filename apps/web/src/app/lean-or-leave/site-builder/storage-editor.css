@@ -331,12 +331,12 @@
   min-width: 0;
 }
 @media (min-width: 721px) {
-  .sb-side:has(.sbi-group[open] .srk-picker) {
+  .sb-side:has(.sbi-group .srk-picker) {
     position: relative;
     overflow: visible;
     z-index: 5;
   }
-  .sb-side:has(.sbi-group[open] .srk-picker) .sbi-pane {
+  .sb-side:has(.sbi-group .srk-picker) .sbi-pane {
     max-height: 100%;
     overflow: auto;
     scrollbar-width: thin;
@@ -430,4 +430,53 @@
 }
 .srk-settings .sbi-kanban .sbi-field {
   gap: 4px;
+}
+
+.sbi-pane button.srk-reopen,
+.sbi-pane button.srk-edit {
+  display: none;
+}
+.srk-all {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.sbi-pane .srk-all button {
+  padding-inline: 9px;
+}
+.sbi-pane .srk-all button:disabled {
+  opacity: 0.55;
+}
+@media (min-width: 721px) {
+  .sbi-pane .sbi-group:not([open]) + button.srk-reopen {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    top: 50%;
+    right: 100%;
+    transform: translateY(-50%);
+    height: 52px;
+    width: 38px;
+    z-index: 2;
+    padding: 0;
+    background: var(--paper);
+    color: var(--action);
+    border: 1px solid var(--line);
+    border-right: none;
+    border-radius: 11px 0 0 11px;
+    box-shadow: -4px 3px 12px #11182714;
+  }
+  .sbi-pane
+    .sbi-group:not([open])
+    + button.srk-reopen:is(:hover, :focus-visible) {
+    background: var(--soft);
+  }
+}
+@media (max-width: 720px) {
+  .sbi-pane button.srk-edit {
+    display: flex;
+    color: var(--action);
+    background: var(--soft);
+    min-height: 36px;
+  }
 }

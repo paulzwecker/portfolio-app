@@ -117,6 +117,33 @@ export function StorageFlags({
   );
 }
 
+export function GateOpening({ half }: { half: number }) {
+  return (
+    <>
+      <rect
+        x={-half}
+        y={-5}
+        width={2 * half}
+        height={10}
+        fill="var(--paper)"
+        rx={1}
+      />
+      <path
+        d={"M" + -half + " -6v12M" + half + " -6v12"}
+        stroke="currentColor"
+        strokeWidth={3}
+        strokeLinecap="round"
+      />
+      <path
+        d={"M" + -half + " 0h" + 2 * half}
+        stroke="currentColor"
+        strokeDasharray="3 2"
+        strokeWidth="1.5"
+      />
+    </>
+  );
+}
+
 function item(id: SymbolName) {
   const Icon = glyphs[id];
   return (
@@ -141,6 +168,14 @@ export function StorageMapKey({ onClose }: { onClose: () => void }) {
         Yellow starts at 15 °C. Blue gets darker as the setpoint falls. Racks
         inherit the room settings until you change them.
       </p>
+      <div className="sb-storage-key">
+        <div>
+          <svg width={34} height={22} viewBox="-14 -8 28 16" aria-hidden="true">
+            <GateOpening half={11} />
+          </svg>
+          Room gate
+        </div>
+      </div>
       <strong>Rack and buffer use</strong>
       <div className="sb-storage-key">
         {(["inbound", "outbound", "kanban"] as const).map(item)}

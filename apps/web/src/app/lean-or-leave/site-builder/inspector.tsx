@@ -33,6 +33,7 @@ import { icons } from "./symbols";
 import "./inspector.css";
 
 type InspectorProps = {
+  rack: import("./rack-selection").RackControls;
   finding?: import("./intake-summary").Finding;
   justPlaced?: boolean;
   onBlock?: (modelId: string, blockId: string) => void;
@@ -304,6 +305,7 @@ function AssetFields({
   onFind,
   onAddStorage,
   finding,
+  rack,
   onRemove,
 }: InspectorProps & { asset: Asset }) {
   function edit(patch: Partial<Asset>) {
@@ -312,7 +314,15 @@ function AssetFields({
   const machine = isMachine(a);
   const unit = units[a.kind];
   const storage = isRoom(a) || a.kind === "rack" || a.kind === "buffer";
-  const storageProps = { site, asset: a, onAddStorage, edit, onFind, finding };
+  const storageProps = {
+    site,
+    asset: a,
+    onAddStorage,
+    edit,
+    onFind,
+    finding,
+    rack,
+  };
   return (
     <>
       {machine && (

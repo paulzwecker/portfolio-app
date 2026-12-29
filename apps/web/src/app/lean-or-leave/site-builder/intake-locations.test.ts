@@ -54,7 +54,7 @@ function fixture() {
 }
 
 describe("Mixer master data", () => {
-  it("opens usage gaps on the real rack, preserving the selected level or slot", () => {
+  it("allows shared handoffs and keeps a missing Kanban material tied to its slot", () => {
     const { site, mixer } = fixture();
     const rack = createAsset("rack", site.assets, "r4");
     const buffer = createAsset("buffer", site.assets, "f1");
@@ -68,28 +68,15 @@ describe("Mixer master data", () => {
         {
           ...slot,
           role: "kanban",
-          place: { ...defaultPlace("kanban"), machineId: mixer.id },
+          place: defaultPlace("kanban"),
         },
       ],
     };
     site.assets.push(rack, buffer);
     const gaps = checkIntake(site).findings.filter((f) => f.tab === 0);
-    expect(gaps).toHaveLength(3);
-    expect(gaps).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          asset: rack,
-          scope: { level: 1 },
-          field: "machine",
-        }),
-        expect.objectContaining({
-          asset: rack,
-          scope: slot,
-          field: "material",
-        }),
-        expect.objectContaining({ asset: buffer, field: "machine" }),
-      ]),
-    );
+    expect(gaps).toMatchObject([
+      { asset: rack, scope: slot, field: "material" },
+    ]);
     expect(gaps.every((f) => site.assets.includes(f.asset!))).toBe(true);
     rack.storage.uses![0].place.machineId = mixer.id;
     buffer.place.machineId = mixer.id;
@@ -299,11 +286,15 @@ describe("Mixer master data", () => {
           tab: 0,
           message: expect.stringContaining("compatible storage"),
         }),
-        expect.objectContaining({ asset: delivery, field: "machine" }),
         expect.objectContaining({ asset: pickup, field: "material" }),
         expect.objectContaining({ materialId: resin.id, field: "storage" }),
       ]),
     );
+    expect(
+      checkIntake(site).findings.some(
+        (f) => f.asset === delivery && f.field === "machine",
+      ),
+    ).toBe(false);
     expect(materialUnitIssue(site, filler)).toBeUndefined();
     delivery.place!.machineId = mixer.id;
     expect(checkIntake(site).findings).toContainEqual(

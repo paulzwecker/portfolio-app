@@ -1,6 +1,7 @@
 import { guide } from "./assistant-guides";
 import { machinesWithBaseRecipes } from "./assistant-gaps";
 import { isMachine, type Site } from "./model";
+import { selectionLabel, type RackSelection } from "./rack-selection";
 import { isRoom } from "./storage-layout";
 import { sketchPrompt } from "./assistant-sketch-example";
 import { targetId, type ChatTarget } from "./assistant-types";
@@ -44,6 +45,7 @@ export function conversationStarters(
   preview = false,
   section = "Plant map",
   location = "",
+  rackSelection?: RackSelection,
 ): Starter[] {
   if (targets.some((t) => t.pending)) return [];
   const machines = site.assets.filter(isMachine);
@@ -92,10 +94,49 @@ export function conversationStarters(
           ". Ask for its type, name, capacity and crew before proposing it on the map.",
     });
     if (active?.kind === "hall") starters.unshift(guide("room"));
-    else if (active && isRoom(active)) starters.unshift(guide("rack"));
-    else if (active?.kind === "rack") starters.push(guide("slots"));
-    else if (active?.kind === "buffer") starters.push(guide("buffer"));
-    else if (
+    else if (active && isRoom(active)) {
+      starters.unshift(
+        {
+          kind: "add",
+          title: "Add a gate",
+          detail: active.name,
+          message: "Add a gate to the selected room.",
+        },
+        guide("gate"),
+        guide("rack"),
+      );
+    } else if (active?.kind === "rack" || active?.kind === "buffer") {
+      const rack = active.kind === "rack";
+      const assignments: Starter[] = [];
+      if (!rack || rackSelection?.length) {
+        const area = rack ? "selected slots" : "selected buffer";
+        const detail = rack ? selectionLabel(rackSelection!) : active.name;
+        for (const usage of ["delivery", "pickup"])
+          assignments.push({
+            kind: "details",
+            title: "Shared " + usage,
+            detail,
+            message: "Use the " + area + " for shared " + usage + ".",
+          });
+        if (rack && site.materials?.length) {
+          const material = site.materials.find((m) =>
+            targets.some((t) => t.id === targetId("material", m.id)),
+          );
+          if (material)
+            assignments.push({
+              kind: "materials",
+              title: "Shared Kanban",
+              detail: preview ? material.name : detail,
+              message: preview
+                ? "Use the selected slots for shared Kanban with “" +
+                  material.name +
+                  "”."
+                : "Use the selected slots for shared Kanban. Ask which material to reserve.",
+            });
+        }
+      }
+      starters.unshift(...assignments, guide(rack ? "slots" : "buffer"));
+    } else if (
       active?.kind === "inbound" ||
       active?.kind === "outbound" ||
       active?.kind === "kanban"

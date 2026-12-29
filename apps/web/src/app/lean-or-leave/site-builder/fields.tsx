@@ -9,6 +9,7 @@ type FieldProps = { label: string; title?: boolean } & (
       min: number;
       max: number;
       integer?: boolean;
+      mixed?: boolean;
     }
 );
 
@@ -28,16 +29,18 @@ export function Field(props: FieldProps) {
       : props.taken?.includes(text)
         ? "This name is taken."
         : ""
-    : !/^-?\d+([.,]\d{1,2})?$/.test(text) ||
-        (props.integer && !Number.isInteger(number)) ||
-        number < props.min - 1e-8 ||
-        number > props.max + 1e-8
-      ? (props.integer ? "Whole number" : "Value") +
-        " from " +
-        display(props.min) +
-        " to " +
-        display(props.max)
-      : "";
+    : props.mixed && draft === undefined
+      ? ""
+      : !/^-?\d+([.,]\d{1,2})?$/.test(text) ||
+          (props.integer && !Number.isInteger(number)) ||
+          number < props.min - 1e-8 ||
+          number > props.max + 1e-8
+        ? (props.integer ? "Whole number" : "Value") +
+          " from " +
+          display(props.min) +
+          " to " +
+          display(props.max)
+        : "";
   return (
     <label className={props.title ? "sbi-title" : "sbi-field"}>
       {!props.title && props.label}
@@ -45,14 +48,15 @@ export function Field(props: FieldProps) {
         <input
           aria-label={props.label}
           aria-invalid={!!error}
-          value={draft ?? current}
+          value={draft ?? (numeric && props.mixed ? "" : current)}
+          placeholder={numeric && props.mixed ? "Mixed" : undefined}
           maxLength={numeric ? 12 : 60}
           inputMode={numeric ? (props.integer ? "numeric" : "decimal") : "text"}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onBlur={() => {
             if (draft !== undefined && !error) {
               if (numeric) {
-                if (number !== props.value) props.save(number);
+                if (props.mixed || number !== props.value) props.save(number);
               } else if (text !== props.value) props.saveText(text);
             }
             setDraft(undefined);

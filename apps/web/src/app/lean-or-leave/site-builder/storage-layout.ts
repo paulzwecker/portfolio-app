@@ -288,7 +288,11 @@ export function syncStorage(site: Site): Site {
   return changed ? { ...site, assets } : site;
 }
 
-export function equipmentMaterials(site: Site, id: string) {
+export function equipmentMaterials(
+  site: Site,
+  id: string,
+  direction: "all" | "inputs" = "all",
+) {
   const ids = new Set<string>();
   const add = (value?: string) => {
     if (value) ids.add(value);
@@ -300,7 +304,8 @@ export function equipmentMaterials(site: Site, id: string) {
   }
   for (const m of handoffs(site)) {
     if (
-      (m.kind === "inbound" || m.kind === "outbound") &&
+      (m.kind === "inbound" ||
+        (direction === "all" && m.kind === "outbound")) &&
       m.place?.machineId === id
     ) {
       add(m.place.materialId);
@@ -310,7 +315,7 @@ export function equipmentMaterials(site: Site, id: string) {
   for (const product of site.products) {
     for (const step of product.steps)
       if (step.machines.includes(id) || step.rework.includes(id)) {
-        add(step.outputMaterialId);
+        if (direction === "all") add(step.outputMaterialId);
         const configured = machine?.recipes?.some(
           (r) =>
             (r.productId === product.id && r.stepId === step.id) ||
@@ -323,7 +328,10 @@ export function equipmentMaterials(site: Site, id: string) {
     for (const flow of product.flows ?? [])
       if (
         flow.kind === "material" &&
-        [flow.from, flow.to].some((e) => "assetId" in e && e.assetId === id)
+        (("assetId" in flow.to && flow.to.assetId === id) ||
+          (direction === "all" &&
+            "assetId" in flow.from &&
+            flow.from.assetId === id))
       )
         add(flow.materialId);
   }

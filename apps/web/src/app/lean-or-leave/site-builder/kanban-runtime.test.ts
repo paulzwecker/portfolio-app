@@ -3,7 +3,7 @@ import { baselineV7Study } from "./baseline-v7";
 import { legacyCampus } from "./campus";
 import { createAsset } from "./example";
 import type { Asset, Site } from "./model";
-import { kanbanRoute, validPlace } from "./places";
+import { kanbanConsumers, kanbanRoute, validPlace } from "./places";
 import { netRequirements } from "./procurement-plan";
 import { SAT22, SUN22, WeekCalendar } from "./week-calendar";
 import { standardWeek } from "./week-defaults";
@@ -29,6 +29,7 @@ function enable(
 function sequence({
   occupied = 2,
   level = 1,
+  machineIds,
   consumption = [10, 10, 10],
   slots = 4,
   vehicles = 1,
@@ -44,6 +45,7 @@ function sequence({
   occupied?: number;
   level?: number;
   consumption?: number[];
+  machineIds?: string[];
   slots?: number;
   vehicles?: number;
   until?: number;
@@ -105,7 +107,7 @@ function sequence({
     cal.enqueue({
       lot,
       bookedAt: start,
-      machine,
+      machine: machineIds ? { ...machine, id: machineIds[index] } : machine,
       recipe: {
         productId: "p",
         stepId: "s",
@@ -146,6 +148,88 @@ function sequence({
 }
 
 describe("Consumption-driven Kanban supply", () => {
+  it("reserves shared opening stock once when two mixers dispatch simultaneously", () => {
+    const { report, row, work } = sequence({
+      machineIds: ["M1", "M2"],
+      occupied: 1,
+      level: 0,
+      consumption: [10, 10],
+      configure(site, bin) {
+        delete bin.place!.machineId;
+        bin.kind = "rack";
+        bin.storage = {
+          mode: "kanban",
+          layout: { bays: 2, levels: 1, slots: 2 },
+        };
+        expect(validPlace(bin, site)).toBe(true);
+        expect(kanbanConsumers(site, "add").map((m) => m.id)).toEqual(
+          expect.arrayContaining(["M1", "M2"]),
+        );
+        const second = { ...bin, id: "second" };
+        expect(
+          validPlace(second, { ...site, assets: [...site.assets, second] }),
+        ).toBe(false);
+      },
+    });
+    expect(report.locations).toHaveLength(1);
+    expect(report).toMatchObject({
+      signals: 1,
+      trips: 1,
+      deliveries: 1,
+      stockouts: 1,
+    });
+    expect(work.map((e) => e.start)).toEqual([0, 24]);
+    expect(row).toMatchObject({
+      initial: 10,
+      consumed: 20,
+      received: 40,
+      remaining: 30,
+    });
+  });
+
+  it("suspends shared replenishment when the last consumer disappears, even if a machine still produces the material", () => {
+    const { row, report } = sequence({
+      occupied: 0,
+      consumption: [],
+      configure(site, bin) {
+        delete bin.place!.machineId;
+        const product = site.products[0];
+        const step = {
+          ...product.steps[0],
+          machines: ["M1"],
+          inputs: [],
+          outputMaterialId: "add",
+        };
+        site.products = [{ ...product, steps: [step], flows: [] }];
+        for (const a of site.assets) delete a.recipes;
+        expect(kanbanConsumers(site, "add")).toEqual([]);
+      },
+    });
+    expect(row.issue).toMatch(/consuming machine/);
+    expect(report.signals).toBe(0);
+  });
+
+  it("prefers the machine's own rule without charging the shared balance twice", () => {
+    const { report } = sequence({
+      machineIds: ["M1", "M2"],
+      consumption: [5, 5],
+      configure(site, bin) {
+        delete bin.place!.machineId;
+        const dedicated = enable(site, "KB2");
+        expect(validPlace(bin, site)).toBe(true);
+        expect(validPlace(dedicated, site)).toBe(true);
+      },
+    });
+    expect(report.locations).toMatchObject([
+      { placeId: "KB1", consumed: 5, remaining: 15 },
+      { placeId: "KB2", consumed: 5, remaining: 15 },
+    ]);
+    expect(report.events.filter((e) => e.kind === "consume")).toMatchObject([
+      { placeId: "KB1", lotId: "lot-0" },
+      { placeId: "KB2", lotId: "lot-1" },
+    ]);
+  });
+
   it("suspends active replenishment if the room, any slot or the equipment no longer accepts the material", () => {
     function run(change?: (site: Site, room: Asset, rack: Asset) => void) {
       return sequence({

@@ -341,11 +341,11 @@ export function batchRoutes(
           `For “${material.name}”, set container size in kg and outtime under “Materials”.`,
         );
       } else if (
-        ab.place?.machineId !== first.from.id ||
+        (ab.place?.machineId && ab.place.machineId !== first.from.id) ||
         !handoffAccepts(site, ab, material.id)
       ) {
         issues.add(
-          `On the plant map, assign ${ab.name} to equipment ${first.from.name} and material “${material.name}”.`,
+          `On the plant map, check ${ab.name} for equipment ${first.from.name} and material “${material.name}”.`,
         );
       } else {
         extend([first], material);

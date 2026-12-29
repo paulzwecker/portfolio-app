@@ -368,6 +368,36 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
         assert client.post(PATH, json=request, headers=session()).status_code == 502
 
 
+def test_room_gates_and_shared_assignments_use_supplied_targets(client: TestClient) -> None:
+    targets = [
+        {**OBJECTS[0], "id": "location:room", "current": "G1 West entrance"},
+        {**OBJECTS[0], "id": "location:rack", "impact": "Selected rack · B1L2S1, B1L4S3"},
+        {**OBJECTS[0], "id": "material:base"},
+    ]
+    data = {**INPUT, "targets": targets}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes in [
+            [
+                object_change("location:room", gate="new", gateWall="E", gateWidthM="2"),
+                object_change("location:rack", scope="selected", usage="inbound", machine="none"),
+            ],
+            [
+                object_change("location:room", gate="G1", gatePositionM="6"),
+                object_change(
+                    "location:rack",
+                    scope="L1",
+                    usage="kanban",
+                    material="material:base",
+                    machine="none",
+                ),
+            ],
+        ]:
+            response = {**REPLY, "changes": changes}
+            read.return_value = completion(response)
+            assert client.post(PATH, json=data, headers=session()).json() == response
+
+
 def test_reject_invalid_targets_before_inference(client: TestClient) -> None:
     with patch("portfolio_api.agent_router.build_opener") as opener:
         for invalid in [
@@ -391,6 +421,10 @@ def test_reject_invalid_targets_before_inference(client: TestClient) -> None:
 
 def test_no_implicit_creation_wrong_references_or_private_fields(client: TestClient) -> None:
     malformed = [
+        object_change(POINT, kind="room", name="Store", gate="new", gateWall="bad"),
+        object_change(POINT, kind="room", name="Store", gatePositionM="4"),
+        object_change(POINT, kind="rack", name="Store", scope="all", usage="inbound"),
+        object_change(POINT, kind="rack", name="Store", scope="B1", usage="bad"),
         object_change(POINT, kind="room", name="Store", material="material:base"),
         object_change(POINT, kind="rack", name="Store", material="material:base,material:base"),
         object_change(POINT, kind="rack", name="Store", material="material:base,equipment:M2"),

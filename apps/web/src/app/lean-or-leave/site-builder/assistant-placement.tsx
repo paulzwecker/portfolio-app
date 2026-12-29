@@ -4,6 +4,8 @@ import { useProposalEditor } from "./assistant-edit";
 import { PreviewContext } from "./assistant-preview";
 import { place, project, type Camera, type Size } from "./geometry";
 import { names, units, type Asset, type Site } from "./model";
+import { centreM, gateWalls } from "./room-gate-geometry";
+import { GateSymbol } from "./symbols";
 import { usageAt } from "./storage-uses";
 import "./assistant-placement.css";
 
@@ -36,6 +38,84 @@ export function usePlacement() {
   return { items, current, moving, show, editor, finish };
 }
 type Placement = ReturnType<typeof usePlacement>;
+
+function gateProposal(asset: Asset, form: Editor) {
+  const { gate, gateRemove } = form.values;
+  if (!gate || gateRemove) return;
+  return gate === "new"
+    ? asset.gates?.at(-1)
+    : asset.gates?.[Number(gate.slice(1)) - 1];
+}
+
+function storageOnly(form: Editor) {
+  const v = form.values;
+  return (
+    !form.target.create &&
+    !!(v.gate || v.scope || v.usage || v.temperatureC || v.allowed)
+  );
+}
+
+function StorageProposal({ asset, form }: { asset: Asset; form: Editor }) {
+  const gate = gateProposal(asset, form),
+    v = form.values;
+  if (!gate)
+    return (
+      <span className="sb-proposed-area" title={form.review.after}>
+        {asset.name} · {form.review.after}
+      </span>
+    );
+  return (
+    <>
+      <label className="sb-proposed-name">
+        Gate name
+        <input
+          aria-label="Proposed gate name"
+          maxLength={60}
+          value={v.gateName ?? gate.name}
+          onChange={(event) =>
+            form.edit({ gateName: event.currentTarget.value })
+          }
+        />
+      </label>
+      <label>
+        Wall
+        <select
+          aria-label="Proposed gate wall"
+          value={v.gateWall ?? gate.side}
+          onChange={(event) =>
+            form.edit({ gateWall: event.currentTarget.value })
+          }
+        >
+          {gateWalls.map((side) => (
+            <option key={side}>{side}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Centre (m)
+        <input
+          aria-label="Proposed gate centre"
+          inputMode="decimal"
+          value={v.gatePositionM ?? Number(centreM(asset, gate).toFixed(4))}
+          onChange={(event) =>
+            form.edit({ gatePositionM: event.currentTarget.value })
+          }
+        />
+      </label>
+      <label>
+        Width (m)
+        <input
+          aria-label="Proposed gate width"
+          inputMode="decimal"
+          value={v.gateWidthM ?? gate.widthM}
+          onChange={(event) =>
+            form.edit({ gateWidthM: event.currentTarget.value })
+          }
+        />
+      </label>
+    </>
+  );
+}
 
 export function PlacementBar({
   placement,
@@ -135,6 +215,7 @@ export function PlacementBar({
     );
   }
   const unit = units[a.kind];
+  const storage = storageOnly(form);
   return (
     <section
       className="sb-placement"
@@ -156,46 +237,55 @@ export function PlacementBar({
           <span>Proposal</span>
         </button>
         <fieldset disabled={form.disabled} aria-label="Edit proposed placement">
-          <label className="sb-proposed-name">
-            {names[a.kind]}
-            {handoff && a.storage && " · " + names[role]}
-            <input
-              aria-label="Proposed name"
-              value={v.name ?? a.name}
-              maxLength={160}
-              onChange={(e) => form.edit({ name: e.target.value })}
-            />
-          </label>
-          {numberField("x", "X (m)")}
-          {numberField("y", "Y (m)")}
-          {numberField("width", "Width (m)")}
-          {numberField("height", "Depth (m)")}
-          {unit &&
-            !fixedCapacity &&
-            numberField("capacity", unit === "slots" ? "slots" : unit)}
-          {(handoff || a.kind === "rack") && (
-            <label className="sb-proposed-link">
-              Equipment
-              <select
-                aria-label="Proposed equipment link"
-                value={v.machine ?? "none"}
-                onChange={(event) => form.edit({ machine: event.target.value })}
-              >
-                <option value="none">Unassigned</option>
-                {form.options
-                  .filter((t) => t.field === "equipment")
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          {(handoff || a.kind === "rack" || a.kind === "buffer") && (
+          {storage ? (
+            <StorageProposal form={form} asset={a} />
+          ) : (
             <>
-              {materials.map((_, i) => materialLink(i))}
-              {(!materials.length || showAdd) && materialLink(materials.length)}
+              <label className="sb-proposed-name">
+                {names[a.kind]}
+                {handoff && a.storage && " · " + names[role]}
+                <input
+                  aria-label="Proposed name"
+                  value={v.name ?? a.name}
+                  maxLength={160}
+                  onChange={(e) => form.edit({ name: e.target.value })}
+                />
+              </label>
+              {numberField("x", "X (m)")}
+              {numberField("y", "Y (m)")}
+              {numberField("width", "Width (m)")}
+              {numberField("height", "Depth (m)")}
+              {unit &&
+                !fixedCapacity &&
+                numberField("capacity", unit === "slots" ? "slots" : unit)}
+              {(handoff || a.kind === "rack") && (
+                <label className="sb-proposed-link">
+                  Equipment
+                  <select
+                    aria-label="Proposed equipment link"
+                    value={v.machine ?? "none"}
+                    onChange={(event) =>
+                      form.edit({ machine: event.target.value })
+                    }
+                  >
+                    <option value="none">All equipment</option>
+                    {form.options
+                      .filter((t) => t.field === "equipment")
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {(handoff || a.kind === "rack" || a.kind === "buffer") && (
+                <>
+                  {materials.map((_, i) => materialLink(i))}
+                  {(!materials.length || showAdd) &&
+                    materialLink(materials.length)}
+                </>
+              )}
             </>
           )}
         </fieldset>
@@ -210,10 +300,12 @@ export function PlacementBar({
             <RotateCcw size={15} aria-hidden />
           </button>
         )}
-        <span className="sb-position-hint">
-          <Move size={14} aria-hidden /> Drag{" "}
-          {items.length > 1 ? "an outline" : "the outline"}
-        </span>
+        {!storage && (
+          <span className="sb-position-hint">
+            <Move size={14} aria-hidden /> Drag{" "}
+            {items.length > 1 ? "an outline" : "the outline"}
+          </span>
+        )}
       </div>
       {form.error && <div role="alert">{form.error}</div>}
     </section>
@@ -253,7 +345,8 @@ function FootprintControl({
   const w = asset.width * camera.scale,
     h = asset.height * camera.scale;
   const active = placement.current?.id === id;
-  const interactive = enabled && !form.disabled;
+  const gate = gateProposal(asset, form);
+  const interactive = enabled && !form.disabled && !storageOnly(form);
   const title = "Proposed footprint · " + asset.name;
   const previous =
     !form.target.create && site.assets.find((a) => a.id === asset.id);
@@ -297,6 +390,21 @@ function FootprintControl({
           </text>
         )}
       </g>
+      {gate && (
+        <g
+          className="sb-proposed-gate"
+          transform={`translate(${-x},${-y})`}
+          pointerEvents="none"
+        >
+          <GateSymbol
+            room={asset}
+            gate={gate}
+            c={camera}
+            view={view}
+            active={false}
+          />
+        </g>
+      )}
       {interactive && (
         <rect
           role="button"

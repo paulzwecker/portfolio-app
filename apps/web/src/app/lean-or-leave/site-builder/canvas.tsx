@@ -29,7 +29,15 @@ import { PlantTip } from "./plant-tip";
 import { GroupPanel } from "./map-panel";
 import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
 import "./map-tools.css";
-import { AssetSymbol } from "./symbols";
+import { AssetSymbol, GateSymbol } from "./symbols";
+import { useGateEditor } from "./room-gates";
+import {
+  createGate,
+  gateLocation,
+  horizontalWall,
+  snapGate,
+  validGates,
+} from "./room-gate-geometry";
 import { isRoom } from "./storage-layout";
 import { storageMarker } from "./storage-map";
 import { StorageMapKey } from "./storage-map-key";
@@ -56,6 +64,7 @@ import {
 import {
   isMachine,
   names,
+  uid,
   type Asset,
   type Site,
   type Point,
@@ -87,6 +96,8 @@ type Drag = {
   pan: boolean;
   moved: boolean;
   pending?: Asset;
+  gateId?: string;
+  drawing?: boolean;
   proposal?: string;
   tool?: Kind;
   measure: boolean;
@@ -202,8 +213,15 @@ export function Canvas({
   const { scale } = c;
   const [ports, showPorts] = useState(true);
   const [snap, setSnap] = useState(true);
-  const [hand, setHand] = useState(false);
-  const [measuring, setMeasure] = useState(false);
+  const { editor, show: showGates } = useGateEditor();
+  const drawing =
+    !tool && asset && editor?.drawing && editor.roomId === asset.id
+      ? asset
+      : undefined;
+  const [panMode, setHand] = useState(false);
+  const [measureMode, setMeasure] = useState(false);
+  const hand = panMode && !drawing;
+  const measuring = measureMode && !drawing;
   const [points, mark] = useState<Point[]>([]);
   const [ghost, preview] = useState<Asset>();
   const placement = usePlacement();
@@ -250,6 +268,20 @@ export function Canvas({
     )
     .sort((a, b) => layers(a) - layers(b));
   const grid = snap ? 1 : 0.1;
+  function gateAt(p: Point) {
+    if (!drawing) return;
+    const gate = createGate(drawing, "");
+    if (!gate) return;
+    const candidate = snapGate(drawing, gate, p, grid, true);
+    if (!candidate) return;
+    const centre = gateLocation(drawing, candidate);
+    const horizontal = horizontalWall(candidate.side);
+    const dx = Math.abs(p.x - centre.x),
+      dy = Math.abs(p.y - centre.y);
+    const along = Math.max(0, (horizontal ? dx : dy) - candidate.widthM / 2);
+    if (Math.hypot(along, horizontal ? dy : dx) * scale <= 26) return candidate;
+  }
+  const gatePreview = cursor && gateAt(world(cursor, c, view));
   const step = gridStep(scale) * scale;
   const origin = project({ x: 0, y: 0 }, c, view);
   const center = { x: view.width / 2, y: view.height / 2 };
@@ -297,7 +329,10 @@ export function Canvas({
     const at = local(e);
     touches.current.set(e.pointerId, at);
     const target = e.target as SVGElement;
-    const selected = target.closest("[data-asset]")?.getAttribute("data-asset");
+    const marker = target.closest("[data-gate-room]");
+    const selected =
+      marker?.getAttribute("data-gate-room") ??
+      target.closest("[data-asset]")?.getAttribute("data-asset");
     const proposal =
       e.button === 0
         ? target.closest("[data-proposal]")?.getAttribute("data-proposal")
@@ -314,7 +349,7 @@ export function Canvas({
       return;
     }
     const pan = hand || e.button === 1;
-    if (tool) setCursor(at);
+    if (tool || drawing) setCursor(at);
     if (draft) placement.show(draft);
     drag.current = {
       at,
@@ -322,6 +357,8 @@ export function Canvas({
       a,
       pan,
       proposal: draft?.id,
+      gateId: marker?.getAttribute("data-gate-id") ?? undefined,
+      drawing: !!drawing && !pan,
       resize: target.hasAttribute("data-resize"),
       moved: false,
       tool,
@@ -330,7 +367,7 @@ export function Canvas({
   }
   function motion(e: PointerEvent<SVGSVGElement>) {
     if (!touches.current.has(e.pointerId)) {
-      if (tool && !touches.current.size) setCursor(local(e));
+      if ((tool || drawing) && !touches.current.size) setCursor(local(e));
       return;
     }
     const at = local(e),
@@ -355,7 +392,8 @@ export function Canvas({
       move(cam);
       return;
     }
-    if (d?.tool) setCursor(at);
+    if (d?.tool || d?.drawing) setCursor(at);
+    if (d?.drawing) return;
     if (!d || (!d.moved && distance(d.at, at) < 4)) return;
     d.moved = true;
     const dx = (at.x - d.at.x) / d.c.scale,
@@ -377,6 +415,18 @@ export function Canvas({
       move({ ...d.c, x: d.c.x - dx, y: d.c.y - dy });
       return;
     }
+    if (d.gateId) {
+      const current = a.gates?.find((g) => g.id === d.gateId);
+      const gate = current && snapGate(a, current, world(at, d.c, view), grid);
+      if (gate) {
+        d.pending = {
+          ...a,
+          gates: a.gates?.map((g) => (g.id === gate.id ? gate : g)),
+        };
+        preview(d.pending);
+      }
+      return;
+    }
     const resize = (n: number, max: number) =>
       clamp(
         Math.round(Math.round(n / grid) * grid * 100) / 100,
@@ -390,7 +440,7 @@ export function Canvas({
           height: resize(a.height + dy, site.height - a.y),
         }
       : place(a, { x: a.x + dx, y: a.y + dy }, site, grid);
-    preview(d.pending);
+    if (validGates(d.pending)) preview(d.pending);
   }
   function reveal(p: Point) {
     if (
@@ -413,11 +463,32 @@ export function Canvas({
     }
     if (!d || cancel) return;
     const p = world(local(e), d.c, view);
+    if (d.drawing) {
+      const gate = gateAt(p);
+      if (drawing && gate) {
+        const next = { ...gate, id: uid() };
+        onChange(
+          replaceAsset(site, drawing, {
+            ...drawing,
+            gates: [...(drawing.gates ?? []), next],
+          }),
+        );
+        showGates({ roomId: drawing.id, gateId: next.id });
+        setHand(false);
+        setMeasure(false);
+      }
+      return;
+    }
     if (d.moved) {
       const currentAsset = site.assets.find((item) => item.id === d.a?.id);
       if (d.pending && currentAsset) {
         const { x, y, width, height } = d.pending;
-        const geometry = d.resize ? { width, height } : { x, y };
+        const geometry = d.gateId
+          ? { gates: d.pending.gates }
+          : d.resize
+            ? { width, height }
+            : { x, y };
+        if (d.gateId) showGates({ roomId: currentAsset.id, gateId: d.gateId });
         onChange(
           replaceAsset(site, currentAsset, { ...currentAsset, ...geometry }),
         );
@@ -436,6 +507,7 @@ export function Canvas({
       return;
     }
     if (d.pan) return;
+    if (d.a && d.gateId) showGates({ roomId: d.a.id, gateId: d.gateId });
     if (d.a) selectAsset(d.a, local(e));
     else onPick();
   }
@@ -494,6 +566,7 @@ export function Canvas({
     resetTool();
   }
   function resetTool() {
+    if (editor?.drawing) showGates({ ...editor, drawing: false });
     onAbort();
     setCursor(undefined);
     mark([]);
@@ -650,7 +723,10 @@ export function Canvas({
       <div
         ref={holder}
         className={"sb-surface" + (over ? " sb-over" : "")}
-        data-tool={tool || measuring ? "place" : hand ? "pan" : "move"}
+        data-editing-gates={!!editor}
+        data-tool={
+          tool || measuring || drawing ? "place" : hand ? "pan" : "move"
+        }
         onDragOver={(e) => {
           const kind = draggedBlock(e.dataTransfer);
           if (!kind) return;
@@ -780,6 +856,53 @@ export function Canvas({
                   }
                 />
               ))}
+              {all.map((room) =>
+                room.gates?.map((gate) => (
+                  <GateSymbol
+                    key={gate.id}
+                    room={room}
+                    gate={gate}
+                    c={c}
+                    view={view}
+                    active={
+                      editor?.roomId === room.id &&
+                      gate.id === (editor.gateId ?? room.gates?.[0]?.id)
+                    }
+                    choose={
+                      tool || hand || measuring || drawing
+                        ? undefined
+                        : () => {
+                            selectAsset(
+                              room,
+                              project(gateLocation(room, gate), c, view),
+                            );
+                            showGates({ roomId: room.id, gateId: gate.id });
+                          }
+                    }
+                  />
+                )),
+              )}
+              {drawing && (
+                <rect
+                  {...project(drawing, c, view)}
+                  width={drawing.width * scale}
+                  height={drawing.height * scale}
+                  stroke="var(--orange)"
+                  strokeWidth="3"
+                  strokeDasharray="8 4"
+                  fill="none"
+                  pointerEvents="none"
+                />
+              )}
+              {drawing && gatePreview && (
+                <GateSymbol
+                  room={drawing}
+                  gate={gatePreview}
+                  c={c}
+                  view={view}
+                  active
+                />
+              )}
               <ProposedFootprints
                 placement={placement}
                 site={site}

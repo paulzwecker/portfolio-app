@@ -20,7 +20,24 @@ _Detail = Annotated[str, Field(min_length=1, max_length=600)]
 _LAYOUT = {"name", "kind", "width", "height", "x", "y", "hall", "capacity"}
 _FIELDS = {
     "equipment": _LAYOUT | {"crew"},
-    "location": _LAYOUT | {"machine", "material", "occupied", "incoming", "reorderAt"},
+    "location": _LAYOUT
+    | {
+        "machine",
+        "material",
+        "occupied",
+        "incoming",
+        "reorderAt",
+        "scope",
+        "usage",
+        "temperatureC",
+        "allowed",
+        "gate",
+        "gateName",
+        "gateWall",
+        "gatePositionM",
+        "gateWidthM",
+        "gateRemove",
+    },
     "operator": {"shift", "skills", "assignment"},
     "material": {
         "name",
@@ -476,6 +493,8 @@ class TwinObjectChange(TwinPayload):
             raise ValueError("Unknown type or shift")
         if fields.get("kind") in {"room", "cold", "freezer"} and "material" in fields:
             raise ValueError("Set room conditions and assign materials on racks or handoffs")
+        if category == "location":
+            _check_storage(fields)
         for key, expected in _LINKS.items():
             value = fields.get(key)
             if value is None or (value == "none" and key != "hall"):
@@ -489,6 +508,36 @@ class TwinObjectChange(TwinPayload):
                 ref == self.id or references.get(ref) != expected for ref in ids
             ):
                 raise ValueError("Invalid object link")
+
+
+def _check_storage(fields: dict[str, str]) -> None:
+    scope = fields.get("scope")
+    if scope and not re.fullmatch(
+        r"selected|rack|L[1-9][0-9]*|B[1-9][0-9]*(?:L[1-9][0-9]*(?:S[1-9][0-9]*)?)?", scope
+    ):
+        raise ValueError("Invalid rack area")
+    if "usage" in fields and fields["usage"] not in {"random", "inbound", "outbound", "kanban"}:
+        raise ValueError("Invalid storage usage")
+    if scope and not fields.keys() & {"usage", "machine", "material", "temperatureC", "allowed"}:
+        raise ValueError("No rack change")
+    if scope and fields.keys() & {"occupied", "incoming", "reorderAt"}:
+        raise ValueError("Stock values are separate from rack edits")
+    gate_keys = {key for key in fields if key.startswith("gate")}
+    if not gate_keys:
+        return
+    gate = fields.get("gate", "")
+    if (
+        not re.fullmatch("new|G[1-9][0-9]{0,2}", gate)
+        or fields.get("gateWall", "N") not in {"N", "E", "S", "W"}
+        or (gate != "new" and len(gate_keys) == 1)
+        or (
+            "gateRemove" in fields
+            and (fields["gateRemove"] != "yes" or gate == "new" or len(gate_keys) != 2)
+        )
+        or scope
+        or "usage" in fields
+    ):
+        raise ValueError("Invalid gate change")
 
 
 def check_backlog_text(value: str) -> str:
@@ -725,23 +774,32 @@ qualification or production routing.
 inbound, outbound, kanban, room) on creation. Optional capacity in slots or test stations
 where applicable. For new handoffs, inbound creates a Delivery buffer, outbound a
 Pickup buffer and kanban a Kanban rack. These are usage options in Plant map.
-Use buffer for ordinary floor storage. Inbound, outbound, rack and kanban accept
-machine (one equipment ID). A rack reserved for equipment must use its materials.
-Set room temperature and allowed properties in Storage conditions. Never assign
-materials directly to rooms (including cold and freezer). A room containing racks
-derives its capacity from their slots. Rack layout sets bays, levels and slots.
-For scoped usage or conditions, guide the user to Usage & conditions on a rack.
-Select the rack, bay, level or slot on the left. On the right choose Storage,
-Delivery, Pickup or Kanban, assign equipment and search for materials. A buffer
-has Usage with Storage, Delivery or Pickup. Do not propose layout, role changes
-or individual slot assignments as object fields or replace an existing rack
-to configure one slot.
-For delivery and pickup, equipment determines the materials. Use optional
-reservations to narrow this list. For rack and buffer reservations, material
-takes the complete list of material IDs separated by commas, primary first.
-Preserve existing links unless
-explicitly replacing them. Use none to clear a link. occupied and incoming count
-slots. Only Kanban allows reorderAt and requires a single material per assignment.
+Rooms (including cold and freezer) derive capacity from contained racks. Never assign
+materials directly to rooms. In Gates, choose Draw gate and click a wall, or Add
+gate for automatic placement. Drag it on the map, or adjust the wall, centre and
+width. Propose one gate per room per turn using gate=new (automatic placement)
+or the listed gate reference e.g. gate=G1 for an edit. Optional gateName, gateWall
+(N/E/S/W), gatePositionM (centre in metres
+from left on N/S, top on E/W), gateWidthM in metres. Only on explicit deletion use
+gate=G1 and gateRemove=yes. Gate geometry is for future transport modelling.
+Rack Front view opens automatically on selection. Its edge button reopens it.
+Select Entire rack, a bay or level, then toggle individual slots to add or remove
+them. Usage & conditions on the right applies to the selected area. Use scope=selected
+for the current nonempty selection, including mixed or nonadjacent positions. Never
+silently widen a selection. Otherwise use scope=rack for the whole rack or a
+one-based address B2, L1 (across bays), B2L1, B2L1S3. Do not invent a selection.
+For a buffer omit scope. usage=random (storage), inbound (delivery), outbound
+(pickup) or kanban (rack only). Equipment is optional. machine=none shares delivery
+and pickup first come, first served, or shares Kanban consumables across machines.
+This is valid, never a setup gap. A machine ID restricts materials to that equipment.
+For rack and buffer reservations, material takes the complete list of material IDs
+separated by commas, primary first. Kanban requires one material per assignment.
+Preserve existing links unless explicitly replacing them. Use none to clear a link.
+Rooms and rack areas accept temperatureC and allowed (comma-separated Toxic, Highly
+flammable, Water hazardous, Corrosive, Environmental hazard; none for no permissions).
+Use inherit for a rack condition to restore its parent value. Do not propose rack
+layout changes. occupied and incoming count slots. Only Kanban allows reorderAt.
+Keep these three stock fields separate from scoped edits.
 - equipment and locations allow width, height, x and y in metres. For placement in a
 building, hall references a location ID of kind hall. Omit coordinates for automatic
 placement. Note when defaults will apply without inventing their values or coordinates.

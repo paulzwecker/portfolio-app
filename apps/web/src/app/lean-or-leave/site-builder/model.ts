@@ -30,6 +30,12 @@ export type Port = {
   side: "N" | "E" | "S" | "W";
   offset: number;
 };
+// Gate centres use the same wall-relative percentage as equipment ports.
+// Width is physical, in metres. Gate IDs are scoped to their room.
+export type RoomGate = Pick<Port, "name" | "side" | "offset"> & {
+  id: string;
+  widthM: number;
+};
 export type Point = { x: number; y: number };
 export type Box = Point & { width: number; height: number };
 export type Changeover = {
@@ -150,6 +156,7 @@ export type StorageSettings = StorageCondition & {
 };
 
 export type Asset = Box & {
+  gates?: RoomGate[];
   storage?: StorageSettings;
   uncertainty?: Uncertainty;
   groupId?: string;

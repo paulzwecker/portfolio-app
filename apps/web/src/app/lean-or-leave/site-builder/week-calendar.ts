@@ -6,6 +6,7 @@ import {
   runningRecipe,
   shiftAttendance,
 } from "./event-draws";
+import { weekStorage } from "./week-storage";
 import { KanbanRuntime } from "./kanban-runtime";
 import {
   ShiftCalendar,
@@ -377,6 +378,7 @@ export class WeekCalendar {
   private services: QueuedService[] = [];
   private lastEvent = new Map<string, WeekEvent>();
   held = new Set<string>();
+  readonly storage: ReturnType<typeof weekStorage>;
   readonly support: SupportRuntime;
   readonly maintenance: MaintenanceRuntime;
   readonly kanban: KanbanRuntime;
@@ -396,6 +398,7 @@ export class WeekCalendar {
     private campaigns: Record<string, number> = {},
   ) {
     this.byMaterial = new Map(site.materials?.map((m) => [m.id, m]));
+    this.storage = weekStorage(this);
     this.support = new SupportRuntime(site);
     this.rolls = paperRolls(site.materials ?? []);
     this.workers = site.people.slice();
@@ -835,6 +838,7 @@ export class WeekCalendar {
       // crews from their first minute, e.g. a change with zero setup time.
       if (machine.changeEvents?.resinCleaningCrew !== undefined)
         this.lastStaff = undefined;
+      this.kanban.reserve(machine, recipe);
       this.active.set(id, {
         ...running,
         work: this.shifts
@@ -1244,6 +1248,7 @@ export class WeekCalendar {
       }
       for (const [id, t] of this.active)
         if (!runnable(t)) {
+          this.kanban.unreserve(id);
           this.active.delete(id);
           this.maintenance.released(id, t.lot);
         }

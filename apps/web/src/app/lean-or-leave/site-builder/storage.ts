@@ -1,3 +1,4 @@
+import { validGates } from "./room-gate-geometry";
 import { validStorage } from "./storage-layout";
 import { readBacklog, type BacklogEntry } from "./backlog-records";
 import { validInventory } from "./inventory-policy";
@@ -73,6 +74,7 @@ function checkAsset(a: Asset, site: Site) {
     "Floor plan",
   );
   const machine = isMachine(a);
+  check(validGates(a), "Room gates");
   check(validStorage(a, site), "Room or rack settings");
   check(validPlace(a, site), "Material location");
   check(

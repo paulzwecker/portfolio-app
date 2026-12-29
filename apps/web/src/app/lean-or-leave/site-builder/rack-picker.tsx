@@ -4,7 +4,7 @@ import {
   ArrowUpFromLine,
   SquareKanban,
   Boxes,
-  PanelLeftClose,
+  PanelRightClose,
   Layers3,
 } from "lucide-react";
 import { Field } from "./fields";
@@ -12,6 +12,14 @@ import type { Asset, StorageRole, UseScope, Site } from "./model";
 import { layoutFor, storageConditions } from "./storage-layout";
 import { sameScope, usageAt } from "./storage-uses";
 import { StorageHelp } from "./storage-help";
+
+import {
+  describeScope,
+  type RackSelection,
+  selectedSlot,
+  selectionSlots,
+} from "./rack-selection";
+export { describeScope } from "./rack-selection";
 
 export const roles: Record<StorageRole, string> = {
   random: "Storage",
@@ -26,30 +34,26 @@ export const roleIcons = {
   kanban: SquareKanban,
 };
 
-export function describeScope(x: UseScope) {
-  const name = [
-    x.bay && "Bay " + x.bay,
-    x.level && "Level " + x.level,
-    x.slot && "Slot " + x.slot,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return name || "Entire rack";
-}
 const scopeKey = (x: UseScope) => [x.bay, x.level, x.slot].join("-");
 type Props = {
   site: Site;
   a: Asset;
-  scope: UseScope;
+  selection: RackSelection;
+  toggle: (x: UseScope) => void;
+  clear: () => void;
+  showSelection: () => void;
   select: (x: UseScope) => void;
   close: () => void;
 };
 
 function AddressBook({
   a,
-  scope,
+  selection,
+  toggle,
   select,
-}: Pick<Props, "a" | "scope" | "select">) {
+}: Pick<Props, "a" | "selection" | "toggle" | "select">) {
+  const scope = selection[0] ?? {};
+  const count = selectionSlots(a, selection);
   const l = layoutFor(a);
   const [draft, set] = useState({
     bay: scope.bay ?? 1,
@@ -59,6 +63,7 @@ function AddressBook({
   const bay = Math.min(draft.bay, l.bays),
     level = Math.min(draft.level, l.levels),
     slot = Math.min(draft.slot, l.slots);
+  const address = { bay, level, slot };
   return (
     <div className="srk-direct">
       <div className="srk-address">
@@ -87,23 +92,47 @@ function AddressBook({
           save={(n) => set({ ...draft, slot: n })}
         />
       </div>
-      {(
-        [{ bay }, { level }, { bay, level }, { bay, level, slot }] as UseScope[]
-      ).map((x) => (
+      {([{ bay }, { level }, { bay, level }] as UseScope[]).map((x) => (
         <button
           type="button"
           key={scopeKey(x)}
-          aria-pressed={sameScope(scope, x)}
+          aria-pressed={selection.length === 1 && sameScope(scope, x)}
           onClick={() => select(x)}
         >
           {describeScope(x)}
         </button>
       ))}
+      <button type="button" onClick={() => select(address)}>
+        Only {describeScope(address)}
+      </button>
+      {count > 500 && selection.length === 1 && !scope.slot ? (
+        <small>
+          Select a smaller area or clear this selection to toggle individual
+          slots.
+        </small>
+      ) : (
+        <button type="button" onClick={() => toggle(address)}>
+          {selectedSlot(selection, address)
+            ? "Remove from selection"
+            : "Add to selection"}
+        </button>
+      )}
     </div>
   );
 }
 
-export function RackPicker({ site, a, scope, select, close }: Props) {
+export function RackPicker({
+  site,
+  a,
+  selection,
+  select,
+  toggle,
+  clear,
+  showSelection,
+  close,
+}: Props) {
+  const scope = selection.length === 1 ? selection[0] : {};
+  const count = selectionSlots(a, selection);
   const l = layoutFor(a);
   const sections = new Map<string, UseScope>();
   for (const { bay, level, slot } of [
@@ -117,7 +146,10 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
     l.levels <= 40;
   const column = Math.max(68, l.slots * 36 + 10);
   const root = usageAt(a);
-  const noScope = scope.bay === undefined && scope.level === undefined;
+  const noScope =
+    selection.length === 1 &&
+    scope.bay === undefined &&
+    scope.level === undefined;
   return (
     <section className="srk-picker" aria-label="Rack front view">
       <header>
@@ -130,7 +162,7 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
           className="sb-panel-toggle"
           onClick={close}
         >
-          <PanelLeftClose size={18} />
+          <PanelRightClose size={18} />
         </button>
       </header>
       <div className="srk-pick-body">
@@ -142,7 +174,17 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
           >
             Entire rack
           </button>
-          <span>{a.capacity} slots</span>
+          <span role="status">
+            {count} of {a.capacity} selected
+          </span>
+          <button
+            type="button"
+            aria-label="Clear selection"
+            disabled={!count}
+            onClick={clear}
+          >
+            Clear
+          </button>
         </div>
         {grid ? (
           <div className="srk-grid-scroll">
@@ -181,17 +223,15 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
                         <div className="srk-cells" key={bay}>
                           {Array.from({ length: l.slots }, (_, s) => {
                             const x = { bay, level, slot: s + 1 };
-                            const current =
-                              (!scope.bay || bay === scope.bay) &&
-                              (!scope.level || level === scope.level) &&
-                              (!scope.slot || scope.slot === x.slot);
+                            const current = selectedSlot(selection, x);
                             const { role, place } = usageAt(a, x);
                             const machine = site.assets.find(
                               (m) => m.id === place.machineId,
                             );
                             const details = [
                               roles[role],
-                              machine?.name,
+                              machine?.name ??
+                                (role !== "random" ? "Shared" : ""),
                               place.material,
                               storageConditions(site, a, x).temperatureC +
                                 " °C",
@@ -210,7 +250,7 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
                               <button
                                 type="button"
                                 key={s}
-                                onClick={() => select(x)}
+                                onClick={() => toggle(x)}
                                 aria-pressed={current}
                                 aria-label={name}
                                 data-role={role}
@@ -230,7 +270,17 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
             </div>
           </div>
         ) : (
-          <AddressBook a={a} scope={scope} select={select} />
+          <AddressBook
+            a={a}
+            selection={selection}
+            select={select}
+            toggle={toggle}
+          />
+        )}
+        {count > 0 && (
+          <button type="button" className="srk-edit" onClick={showSelection}>
+            Edit {count} {count === 1 ? "slot" : "slots"}
+          </button>
         )}
         {scope.bay && scope.level && (
           <button
@@ -254,9 +304,10 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
           })}
         </div>
         <StorageHelp label="Select an area">
-          Select a bay above the grid, a level on the left or a single slot. The
-          most specific assignment wins. Settings for a whole level take
-          priority over bay defaults.
+          Choose a rack, bay or level to start a selection. Tap any slot to add
+          or remove it. Clear starts an empty selection. The most specific
+          assignment wins. Settings for a whole level take priority over bay
+          defaults.
         </StorageHelp>
         {(sections.size > 0 ||
           root.role !== "random" ||
@@ -279,7 +330,7 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
                   type="button"
                   key={scopeKey(x)}
                   onClick={() => select(x)}
-                  aria-pressed={sameScope(x, scope)}
+                  aria-pressed={selection.length === 1 && sameScope(x, scope)}
                 >
                   <span data-role={use.role}>
                     <Icon size={15} />
@@ -289,7 +340,8 @@ export function RackPicker({ site, a, scope, select, close }: Props) {
                     <small>
                       {[
                         own && roles[use.role],
-                        own && m?.name,
+                        own &&
+                          (m?.name ?? (use.role !== "random" ? "Shared" : "")),
                         own && use.place.material,
                         condition?.temperatureC !== undefined &&
                           condition.temperatureC + " °C",

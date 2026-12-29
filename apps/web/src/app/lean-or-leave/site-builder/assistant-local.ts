@@ -225,7 +225,32 @@ export function previewReply(input: unknown) {
       });
     } else if (target.kind === "object") {
       const fields: Record<string, string> = JSON.parse(target.pending);
-      if (shift && fields.shift) fields.shift = shifts[shift[1].toLowerCase()];
+      if (fields.gate) {
+        const width = text.match(
+          /^(?:width|breite)?\s*(\d+(?:[.,]\d+)?)\s*m?$/i,
+        );
+        const position = text.match(
+          /^(?:centre|position|mitte)\s+(\d+(?:[.,]\d+)?)\s*m?$/i,
+        );
+        if (width) fields.gateWidthM = width[1];
+        else if (position) fields.gatePositionM = position[1];
+        else if (/^[NESW]$/i.test(text)) fields.gateWall = text.toUpperCase();
+        else
+          return done(
+            "Use “width 3 m”, “centre 6 m” or a wall letter (N, E, S, W).",
+          );
+      } else if (fields.scope || fields.usage) {
+        if (/^(delivery|anlieferung|pickup|abholung)$/i.test(text))
+          fields.usage = /^(delivery|anlieferung)$/i.test(text)
+            ? "inbound"
+            : "outbound";
+        else if (/^(shared|gemeinsam)$/i.test(text)) fields.machine = "none";
+        else
+          return done(
+            "Try “Delivery”, “Pickup” or “Shared” to adjust this proposal.",
+          );
+      } else if (shift && fields.shift)
+        fields.shift = shifts[shift[1].toLowerCase()];
       else if (amount && fields.deliveryLeadDays && /^(tage|days)$/.test(unit))
         fields.deliveryLeadDays = amount;
       else if (amount && fields.quantity && (!unit || unit === "kg"))
@@ -275,6 +300,81 @@ export function previewReply(input: unknown) {
       ]);
     return done(
       "Review the corrected value and its linked objects. Your plant is unchanged.",
+    );
+  }
+
+  const gate = text.match(
+    /^(?:add (?:a )?gate(?: to the selected room)?|(?:neues )?tor(?: hinzufügen)?)(?:\s+([NESW])\s+(\d+(?:[.,]\d+)?)\s*m?\s+(\d+(?:[.,]\d+)?)\s*m?)?$/i,
+  );
+  const move = text.match(
+    /^(?:move gate|tor)\s+G?([1-9]\d?)\s+([NESW])\s+(\d+(?:[.,]\d+)?)\s*m?(?:\s+(\d+(?:[.,]\d+)?)\s*m?)?$/i,
+  );
+  if (gate || move) {
+    const room = targets.find((t) => t.impact.startsWith("Selected room · "));
+    if (!room) throw Error("Select the room on Plant map first.");
+    const side = gate?.[1] ?? move?.[2];
+    const centre = gate?.[2] ?? move?.[3];
+    const width = gate?.[3] ?? move?.[4];
+    add(
+      room.id,
+      {
+        gate: move ? "G" + move[1] : "new",
+        ...(side && { gateWall: side.toUpperCase() }),
+        ...(centre && { gatePositionM: centre }),
+        ...(width && { gateWidthM: width }),
+      },
+      side
+        ? "Check the wall, gate centre and width."
+        : "Automatic placement on a free section of the room wall.",
+    );
+    return done(
+      "Review the gate before accepting. In Discuss, try “width 3 m”, “centre 6 m” or a wall letter (N, E, S, W).",
+    );
+  }
+  const assignment = text.match(
+    /^(?:use the selected (slots|buffer) for )?(?:shared |gemeinsame[rn]? )?(delivery|pickup|kanban|anlieferung|abholung)(?: (?:with|mit) [“"]?(.+?)["”]?)?$/i,
+  );
+  if (assignment) {
+    const target = targets.find((t) =>
+      /^Selected (rack|buffer) · /.test(t.impact),
+    );
+    const rack = target?.impact.startsWith("Selected rack");
+    if (
+      !target ||
+      (assignment[1] && rack !== (assignment[1].toLowerCase() === "slots"))
+    )
+      throw Error("Select a rack area or buffer on Plant map first.");
+    const mode = assignment[2].toLowerCase();
+    const usage =
+      mode === "kanban"
+        ? "kanban"
+        : /^(delivery|anlieferung)$/.test(mode)
+          ? "inbound"
+          : "outbound";
+    if (!rack && usage === "kanban") throw Error("Select a rack for Kanban.");
+    const material = targets.filter(
+      (t) =>
+        t.id.startsWith("material:") &&
+        t.label.toLowerCase() === "material · " + assignment[3]?.toLowerCase(),
+    );
+    if ((usage === "kanban" || assignment[3]) && material.length !== 1)
+      return done(
+        "Choose an existing material by its full name, for example “Shared Kanban with Base resin”.",
+      );
+    add(
+      target.id,
+      {
+        ...(rack && { scope: "selected" }),
+        usage,
+        machine: "none",
+        ...(assignment[3] && { material: material[0].id }),
+      },
+      usage === "kanban"
+        ? "Reserve one material for all equipment."
+        : "Share the handoff first come, first served.",
+    );
+    return done(
+      "Review the proposed assignment. Equipment is optional. Only accepted changes update the plant.",
     );
   }
 

@@ -12,6 +12,7 @@ import {
 import { isMachine, names, shiftName, units, type Site } from "./model";
 import { codedSite } from "./project-model";
 import { usageAt } from "./storage-uses";
+import { storageDetails } from "./assistant-storage";
 import { storageConditions } from "./storage-layout";
 
 const editors = {
@@ -183,7 +184,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
         a.kind === "rack" && parent && "Room " + parent.name,
-        a.storage &&
+        (a.storage || a.kind === "rack") &&
           a.kind !== "buffer" &&
           storageConditions(site, a).temperatureC + " °C",
         a.storage?.layout &&
@@ -194,16 +195,22 @@ export function objectTargets(site: Site): ModelTarget[] {
           ].join(" × ") + " bays/levels/slots",
         a.storage?.floorSlots !== undefined && "Capacity from racks",
         a.storage?.mode && (role === "random" ? "Storage" : names[role]),
-        !!a.storage?.uses?.length &&
-          a.storage.uses.length + " scoped assignments",
-        p &&
-          (role !== "random" || a.kind === "rack") &&
-          "Equipment " + (assets.get(p.machineId ?? "")?.name ?? "unassigned"),
+        storageDetails(site, a),
+        (role !== "random" || a.kind === "rack") &&
+          (p?.machineId
+            ? "Equipment " + assets.get(p.machineId)?.name
+            : role === "inbound" || role === "outbound"
+              ? "Shared · first come, first served"
+              : "All equipment"),
         p &&
           "Material " +
             (materialNames?.join(", ") ||
               p.material ||
-              (fromEquipment ? "from equipment" : "unspecified")),
+              (fromEquipment
+                ? "from equipment"
+                : role === "kanban"
+                  ? "missing"
+                  : "unrestricted")),
         p && p.occupied + " occupied, " + p.incoming + " incoming",
         p?.reorderAt !== undefined && "Reorder at " + p.reorderAt,
       ],
@@ -220,6 +227,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         a.kind,
         hall && hall.id,
         a.storage,
+        a.gates,
         parent?.storage,
         p?.machineId,
         p?.materialId,

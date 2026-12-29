@@ -212,7 +212,10 @@ export function placeAtPoint(
     );
   return withStorageParent(candidate, assets);
 }
-export function portLocation(asset: Box, port: Port): Point {
+export function portLocation(
+  asset: Box,
+  port: Pick<Port, "side" | "offset">,
+): Point {
   const along = port.offset / 100;
   return {
     x:

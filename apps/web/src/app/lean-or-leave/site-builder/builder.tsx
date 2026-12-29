@@ -7,6 +7,9 @@ import {
   racksIn,
 } from "./storage-layout";
 import { useRouter } from "next/navigation";
+import { GateEditorProvider } from "./room-gates";
+import { validGates } from "./room-gate-geometry";
+import { type RackSelection, validSelection } from "./rack-selection";
 import { AssistantWorkspace } from "./assistant-workspace";
 import type { ModelTarget } from "./assistant-model";
 import { useThemeSync } from "@/components/app/theme-selector";
@@ -623,10 +626,19 @@ function Editor({
   const modal = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const asset = site.assets.find((a) => a.id === selected);
+  const [rackChoice, chooseRack] = useState<RackSelection>([{}]);
+  const rackSelection = useMemo(
+    () =>
+      asset?.kind === "rack" && validSelection(asset, rackChoice)
+        ? rackChoice
+        : [{}],
+    [asset, rackChoice],
+  );
   const pick = useCallback(
     (id?: string) => {
       focusFinding(undefined);
       select(id);
+      chooseRack([{}]);
       guidePlacement(undefined);
       const chosen = site.assets.find((a) => a.id === id);
       if (chosen && isMachine(chosen)) chooseMachine(id);
@@ -657,7 +669,7 @@ function Editor({
       openProcess(field.productId, undefined, { modelId: field.modelId });
     } else if (field.field === "location") {
       show(0);
-      pick();
+      if (field.create || selected !== field.assetId) pick();
       const asset =
         previewAsset ?? site.assets.find((a) => a.id === field.assetId);
       if (asset) locate((prev) => ({ key: prev.key + 1, asset }));
@@ -724,7 +736,7 @@ function Editor({
       pick();
       toggle(true);
     }
-    if (item.tab === 0 && item.asset) find(item.asset);
+    if (item.tab === 0 && item.asset) find(item.asset, item.scope);
     if (item.tab === 3 && item.asset) {
       chooseMachine(item.asset.id);
       focusEquipment((prev) => ({ key: prev.key + 1, cleaning: false }));
@@ -749,6 +761,7 @@ function Editor({
   function find(a?: Asset, scope?: import("./model").UseScope) {
     if (!a) return;
     pick(a.id);
+    if (scope && a.kind === "rack") chooseRack([scope]);
     go(0);
     locate((prev) => ({ key: prev.key + 1, asset: a }));
     if (scope && (a.kind === "rack" || a.kind === "buffer"))
@@ -769,6 +782,12 @@ function Editor({
   ) {
     if (next === site) return;
     if (next.assets !== site.assets && !replace) {
+      if (next.assets.some((a) => !validGates(a))) {
+        notify(
+          "Adjust room gates before resizing. Gates must fit without overlapping.",
+        );
+        return;
+      }
       next = syncStorage(next);
       const issue = next.assets.find(
         (a) =>
@@ -911,6 +930,13 @@ function Editor({
               : asset.crew
                 ? "This removes the equipment approvals, recipes and qualifications. Material locations will be unassigned."
                 : "This removes the object from the plant map.") +
+        (site.assets.some(
+          (a) =>
+            a.place?.machineId === asset.id ||
+            a.storage?.uses?.some((u) => u.place.machineId === asset.id),
+        )
+          ? " Its handoffs will be shared and their automatic replenishment will turn off."
+          : "") +
         (recipeDrafts.get(asset.id)
           ? " This also discards its unfinished recipe."
           : "") +
@@ -1482,6 +1508,9 @@ function Editor({
         context={context}
         assetId={tab === 3 && machineId ? machineId : equipment?.id}
         section={section}
+        rackSelection={
+          tab === 0 && asset?.kind === "rack" ? rackSelection : undefined
+        }
         onCommit={(next) => edit(next, false, true)}
         findings={findings}
         onFinding={openFinding}
@@ -1548,7 +1577,7 @@ function Editor({
             inert={modelMenu}
           >
             {tab === 0 && (
-              <>
+              <GateEditorProvider selected={asset?.id}>
                 {palette && (
                   <>
                     <button
@@ -1609,6 +1638,7 @@ function Editor({
                     key={asset?.id ?? "site"}
                   >
                     <Inspector
+                      rack={{ selection: rackSelection, select: chooseRack }}
                       finding={
                         finding?.asset?.id === asset?.id ? finding : undefined
                       }
@@ -1640,7 +1670,7 @@ function Editor({
                     />
                   </aside>
                 )}
-              </>
+              </GateEditorProvider>
             )}
             {opened.process && (
               <Activity mode={tab === 1 ? "visible" : "hidden"}>

@@ -54,6 +54,72 @@ function fixture() {
 }
 
 describe("rack and buffer handoffs", () => {
+  it.each(["inbound", "outbound"] as const)(
+    "prefers a dedicated %s and shares the remaining address among compatible machines",
+    (role) => {
+      const { x, y, rack, site, material } = fixture();
+      const shared = {
+        role,
+        level: 1,
+        place: { ...defaultPlace(role), materialId: material.id },
+      };
+      const dedicated = {
+        role,
+        level: 2,
+        place: { ...defaultPlace(role), machineId: x.id },
+      };
+      rack.storage!.uses = [shared, dedicated];
+      const points = handoffs(site);
+      expect(matchingHandoff(site, points, x.id, material)?.place).toBe(
+        dedicated.place,
+      );
+      expect(matchingHandoff(site, points, y.id, material)?.place).toBe(
+        shared.place,
+      );
+      expect(
+        matchingHandoff(site, points, y.id, { ...material, id: "other" }),
+      ).toBeUndefined();
+      rack.storage!.allowed = [];
+      expect(matchingHandoff(site, points, y.id, material)).toBeUndefined();
+    },
+  );
+
+  it("plans and runs a pickup without an assigned machine while keeping its slot limit", () => {
+    const site = weekExample();
+    const point = site.assets.find((a) => a.id === "AB1")!;
+    point.kind = "buffer";
+    point.storage = { mode: "outbound" };
+    point.capacity = 1;
+    point.place = defaultPlace("outbound");
+    const route = weekRoutes(site).routes.find(
+      (r) => r.upper.outbound.id === point.id,
+    )!;
+    expect(route.upper.outbound.capacity).toBe(1);
+    const result = simulateWeek(
+      site,
+      {
+        campaign: 1,
+        orders: [
+          {
+            id: "A",
+            routeId: route.id,
+            batches: 1,
+            priority: 1,
+            release: 0,
+            due: WEEK,
+          },
+        ],
+      },
+      { ...standardWeek(), production24: true, logistics24: true },
+    );
+    expect(result.issues).toEqual([]);
+    expect(result.lots[0].mixerFree).toBeDefined();
+    expect(result.peak[point.id]).toBe(1);
+    expect(result.lots[0].units.every((u) => u.pickup !== undefined)).toBe(
+      true,
+    );
+  });
+
   it("partitions crossed bays, levels and slots independently of edit order and respects inherited conditions", () => {
     const { x, y, rack, site, material } = fixture();
     const delivery: StorageUse = {

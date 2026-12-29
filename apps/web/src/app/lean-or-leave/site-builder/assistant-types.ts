@@ -1,3 +1,4 @@
+import type { RackSelection } from "./rack-selection";
 import type { Finding } from "./intake-summary";
 import type { conversationStarters } from "./assistant-starters";
 import type { BacklogBoard } from "./assistant-backlog";
@@ -5,7 +6,11 @@ import type { components } from "@portfolio/contracts";
 export type SimulationRequest = components["schemas"]["TwinSimulationRequest"];
 export type ChatTarget = components["schemas"]["TwinChatTarget"];
 export type NumericChange = components["schemas"]["TwinChatChange"];
-export type ObjectChange = components["schemas"]["TwinObjectChange"];
+// Captured locally after validating the reply. Never accept coordinates
+// from a provider as the user's current Front view selection.
+export type ObjectChange = components["schemas"]["TwinObjectChange"] & {
+  rackSelection?: RackSelection;
+};
 export type GraphOperation = components["schemas"]["TwinProcessOperation"];
 export type ProcessChange = components["schemas"]["TwinProcessChange"];
 export type ChatChange = ObjectChange | NumericChange | ProcessChange;

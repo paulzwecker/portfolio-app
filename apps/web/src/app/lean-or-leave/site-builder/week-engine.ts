@@ -35,7 +35,7 @@ import { travelTime } from "./week-travel";
 import { pullWhenReady } from "./week-pull";
 import { bookShipment } from "./week-shipping";
 import type { PickupWindow } from "./week-logistics";
-import { weekStorage } from "./week-storage";
+import { sharedHandoff } from "./week-storage";
 import {
   collectionTime,
   rollFlow,
@@ -286,7 +286,7 @@ export function simulatePeriod(
     end,
     plan.campaigns,
   );
-  const storage = weekStorage(calendar);
+  const storage = calendar.storage;
   const { free, occupy, release } = storage;
   // A roll is in the slitter queue from release until cutting finishes,
   // even when it is on a truck, thawing or stopped on the machine.
@@ -425,16 +425,17 @@ export function simulatePeriod(
       const input =
         matchingHandoff(site, infeed, route.slitter.id, route.rollMaterial) ??
         infeed.find(
-          (a) => !a.storage && a.place?.machineId === route.slitter.id,
+          (a) =>
+            !a.storage &&
+            a.place?.machineId === route.slitter.id &&
+            !a.place.materialId,
         );
       if (input) {
         inputs.set(route, input);
-        result.capacity[input.id] = input.capacity;
-        if (input.place?.occupied)
-          (result.opening ??= Object.create(null))[input.id] =
-            input.place.occupied;
+        storage.registerHandoff(input);
       }
     }
+    if (sharedHandoff(b.outbound)) storage.registerHandoff(b.outbound);
     const processes = scheduleModels.models.get(order);
     let pairOffset = 0;
     for (let i = 0; i < order.batches; i++) {
@@ -1462,6 +1463,17 @@ export function simulatePeriod(
         departed = 0;
       for (let i = 0; i < n; i += per) {
         const group = lot.units.slice(i, i + per);
+        if (inbound && sharedHandoff(from))
+          occupy(
+            lot,
+            from,
+            (releaseSlots) => load(group, releaseSlots),
+            undefined,
+            group.length,
+          );
+        else load(group);
+      }
+      function load(group: typeof lot.units, releaseSlots?: Call) {
         calendar.service(
           lot,
           "logistics",
@@ -1560,6 +1572,7 @@ export function simulatePeriod(
               for (const u of group)
                 if (inbound) u.pickup = now();
                 else u.exit = now();
+              releaseSlots?.();
               departed += group.length;
               if (!inbound) checkAge();
               if (departed !== n) return;
@@ -1695,6 +1708,7 @@ export function simulatePeriod(
         resin: r.resin,
         label: b.mixStep.name,
         begin: () => {
+          calendar.support.consumeMixer(lot);
           lot.reason = "Resin production in progress";
         },
         done: () => {

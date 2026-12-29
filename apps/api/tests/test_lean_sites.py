@@ -565,6 +565,35 @@ def test_public_rack_usage_and_floor_buffers_preserve_assignments_only() -> None
     assert public_twin(result) == result
 
 
+def test_public_room_gates_preserve_geometry_only() -> None:
+    north = {"id": "n", "name": "North", "side": "N", "offset": 25, "widthM": 3}
+    east = {"id": "e", "name": "East", "side": "E", "offset": 50, "widthM": 2}
+    room = {"id": "r", "kind": "cold", "width": 10, "height": 4}
+
+    def publish(*gates: dict[str, Any], kind: str = "cold") -> dict[str, Any]:
+        asset = {**room, "kind": kind, "gates": list(gates)}
+        return public_twin({"site": {**SITE, "assets": [asset]}})
+
+    result = publish({**north, "notes": {"private": True}}, east)
+    assert result["site"]["assets"] == [{**room, "gates": [north, east]}]
+    assert public_twin(result) == result
+    for patch in (
+        {"id": "n"},
+        {"name": "North"},
+        {"name": {"notes": "private"}},
+        {"side": "N", "offset": 34},
+        {"side": "X"},
+        {"offset": 95},
+        {"offset": False},
+        {"widthM": 0},
+        {"widthM": "1"},
+    ):
+        with pytest.raises(ValueError):
+            publish(north, {**east, **patch})
+    with pytest.raises(ValueError):
+        publish(north, kind="rack")
+
+
 def test_public_storage_rejects_malformed_usage_and_addresses() -> None:
     place = {"material": "", "occupied": 0, "incoming": 0}
     level = {"level": 1, "role": "outbound", "place": place}

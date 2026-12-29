@@ -17,6 +17,7 @@ import {
 } from "./storage-layout";
 
 import { usageAt, capacityAt, sameScope } from "./storage-uses";
+import { kanbanConsumers } from "./places";
 import { StorageHelp } from "./storage-help";
 
 export function RackReservations({
@@ -25,7 +26,14 @@ export function RackReservations({
   place,
   scope = {},
   set,
+  mixed,
 }: {
+  mixed?: {
+    machine: boolean;
+    materials: boolean;
+    role: boolean;
+    kanban: boolean;
+  };
   site: Site;
   asset: Asset;
   place: Place;
@@ -39,7 +47,11 @@ export function RackReservations({
   const selected =
     place.materialIds ?? (place.materialId ? [place.materialId] : []);
   const use = usageAt(a, scope);
-  const kanban = use.role === "kanban";
+  const kanban = mixed?.kanban ?? use.role === "kanban";
+  const consumers =
+    kanban && !mixed?.machine && !place.machineId && place.materialId
+      ? kanbanConsumers(site, place.materialId)
+      : [];
   const machineFilter = use.role === "random" || kanban;
   const assigned =
     machineFilter && place.machineId
@@ -68,12 +80,16 @@ export function RackReservations({
   return (
     <div className="srk-reservations">
       {(a.kind === "rack" || use.role !== "random") && (
-        <label className="sbi-field">
-          Assigned equipment
+        <div className="sbi-field">
+          <StorageHelp label="Assigned equipment">
+            Optional. Shared delivery and pickup serve requests in arrival
+            order. Shared Kanban supplies equipment that uses the selected
+            material. Choosing equipment reserves the location for it.
+          </StorageHelp>
           <select
             aria-label="Assigned equipment"
             data-intake-field="machine"
-            value={place.machineId ?? ""}
+            value={mixed?.machine ? "__mixed" : (place.machineId ?? "")}
             onChange={(e) =>
               set({
                 machineId: e.target.value || undefined,
@@ -81,8 +97,19 @@ export function RackReservations({
               })
             }
           >
+            {mixed?.machine && (
+              <option value="__mixed" disabled>
+                Mixed equipment
+              </option>
+            )}
             <option value="">
-              {use.role === "random" ? "All equipment" : "Select equipment"}
+              {mixed?.role
+                ? "Shared"
+                : use.role === "random"
+                  ? "All equipment"
+                  : kanban
+                    ? "Shared · all consumers"
+                    : "Shared · first come, first served"}
             </option>
             {machines.map((m) => (
               <option key={m.id} value={m.id}>
@@ -90,7 +117,10 @@ export function RackReservations({
               </option>
             ))}
           </select>
-        </label>
+          {!!consumers.length && (
+            <small>Consumers · {consumers.map((m) => m.name).join(", ")}</small>
+          )}
+        </div>
       )}
       <div className="sbi-field">
         <StorageHelp label={kanban ? "Kanban material" : "Reserved materials"}>
@@ -99,8 +129,16 @@ export function RackReservations({
             : use.role === "random"
               ? "Leave empty to accept compatible materials. An equipment reservation limits storage to its linked materials."
               : "Leave empty to allow all materials handled by the selected equipment."}{" "}
-          Changing these assignments turns off active replenishment.
+          {mixed
+            ? "Turn off replenishment at individual slots before changing assignments."
+            : "Changing these assignments turns off active replenishment."}
         </StorageHelp>
+        {mixed?.materials && (
+          <small>
+            Mixed materials · choosing a material replaces reservations on
+            selected slots.
+          </small>
+        )}
         <span className="sbi-control">
           <Search size={16} />
           <input
@@ -124,6 +162,11 @@ export function RackReservations({
           />
         </span>
       </div>
+      {mixed?.materials && (
+        <button className="sbi-add" type="button" onClick={() => reserve([])}>
+          Clear selected reservations
+        </button>
+      )}
       {!!selected.length && (
         <div className="srk-tags">
           {selected.map((id) => {
@@ -177,7 +220,7 @@ export function RackReservations({
       </button>
       {selected.map((id) => {
         const m = items.find((x) => x.id === id);
-        if (!m || !sameScope(use, scope)) return null;
+        if (mixed || !m || !sameScope(use, scope)) return null;
         if (!scopeAllowed(site, a, scope, m))
           return (
             <p role="alert" key={id}>

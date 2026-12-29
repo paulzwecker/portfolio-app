@@ -14,7 +14,12 @@ import {
   usageAt,
   capacityAt,
 } from "./storage-uses";
-import { validPlace, kanbanRoute, productionMachine } from "./places";
+import {
+  validPlace,
+  kanbanRoute,
+  productionMachine,
+  kanbanConsumers,
+} from "./places";
 import { containersPerSlot } from "./material-policy";
 import { RackReservations } from "./rack-reservations";
 import { StorageHelp } from "./storage-help";
@@ -212,12 +217,17 @@ function Kanban({
   const supply = p.replenishment;
   const issue = !capacity
     ? "All slots have their own usage."
-    : !m || !productionMachine(machine)
-      ? "Choose one material and production equipment."
+    : !m
+      ? "Choose one Kanban material."
       : other
         ? "Already supplied by " + other.name + "."
-        : !machine || !equipmentMaterials(site, machine.id).has(m.id)
-          ? "Link this material to the equipment before simulating supply."
+        : (
+              p.machineId
+                ? !productionMachine(machine) ||
+                  !equipmentMaterials(site, p.machineId).has(m.id)
+                : !kanbanConsumers(site, m.id).length
+            )
+          ? "Link this material to a consuming machine in a recipe or material flow before simulating supply."
           : !inherited && eligibleUseSlots(site, a, scope, m) !== capacity
             ? "Check material permissions for these slots."
             : !source

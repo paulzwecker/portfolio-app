@@ -1,0 +1,34 @@
+.sbi-gate-fields {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.sbi-pane .sbi-gate-add {
+  border: 1px solid var(--line);
+}
+.sbi-pane .sbi-gate-draw {
+  color: var(--action);
+  background: var(--soft);
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+.sb-gate-marker {
+  color: var(--technical);
+  cursor: grab;
+}
+.sb-gate-marker[data-active="true"],
+.sb-gate-marker:focus-visible {
+  color: var(--action);
+}
+.sb-gate-marker:active {
+  cursor: grabbing;
+}
+.sb-surface[data-tool="place"] .sb-gate-marker {
+  cursor: crosshair;
+}
+/* The floating map controls can cover the top wall above the mobile inspector. */
+@media (max-width: 720px) {
+  .sb-surface[data-editing-gates="true"] .sb-view {
+    display: none;
+  }
+}

@@ -137,7 +137,12 @@ export function masterDataReview(
           ".",
       );
     }
-    for (const id of ids) {
+    const linked = new Set(ids);
+    for (const use of asset.storage?.uses ?? []) {
+      for (const id of use.place.materialIds ?? [use.place.materialId])
+        linked.add(id);
+    }
+    for (const id of linked) {
       const row = next.materials?.find((m) => m.id === id);
       if (row) inputError = materialUnitIssue(next, row);
       if (inputError) break;

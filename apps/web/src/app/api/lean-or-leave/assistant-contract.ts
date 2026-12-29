@@ -48,6 +48,16 @@ const fieldsByEditor = {
     "occupied",
     "incoming",
     "reorderAt",
+    "scope",
+    "usage",
+    "temperatureC",
+    "allowed",
+    "gate",
+    "gateName",
+    "gateWall",
+    "gatePositionM",
+    "gateWidthM",
+    "gateRemove",
   ],
   operator: ["shift", "skills", "assignment"],
   material: [
@@ -151,6 +161,38 @@ export function checkObjectChange(
   if (type && !["raw", "wip", "finished", "consumable"].includes(type))
     throw Error();
   if (shift && !["early", "late", "night"].includes(shift)) throw Error();
+  if (editor === "location") {
+    const scope = keys.get("scope");
+    const usage = keys.get("usage");
+    const gate = keys.get("gate");
+    const gates = [...keys.keys()].filter((k) => k.startsWith("gate"));
+    if (
+      (scope &&
+        (!/^(?:selected|rack|L[1-9]\d*|B[1-9]\d*(?:L[1-9]\d*(?:S[1-9]\d*)?)?)$/.test(
+          scope,
+        ) ||
+          !["usage", "machine", "material", "temperatureC", "allowed"].some(
+            (k) => keys.has(k),
+          ) ||
+          ["occupied", "incoming", "reorderAt"].some((k) => keys.has(k)))) ||
+      (usage && !["random", "inbound", "outbound", "kanban"].includes(usage))
+    )
+      throw Error();
+    if (
+      gates.length &&
+      (!gate ||
+        !/^(?:new|G[1-9]\d{0,2})$/.test(gate) ||
+        !["N", "E", "S", "W"].includes(keys.get("gateWall") ?? "N") ||
+        (gate !== "new" && gates.length === 1) ||
+        (keys.has("gateRemove") &&
+          (keys.get("gateRemove") !== "yes" ||
+            gate === "new" ||
+            gates.length !== 2)) ||
+        scope ||
+        usage)
+    )
+      throw Error();
+  }
   for (const [key, expected] of Object.entries(links)) {
     const value = keys.get(key);
     if (value === undefined || (value === "none" && key !== "hall")) continue;

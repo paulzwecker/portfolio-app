@@ -1,6 +1,8 @@
 import type { Finding } from "./intake-summary";
 import { setupGaps } from "./assistant-gaps";
 import { conversationStarters } from "./assistant-starters";
+import { bindRackSelection, shareStorageFocus } from "./assistant-storage";
+import { selectionLabel, type RackSelection } from "./rack-selection";
 import { matchExisting } from "./assistant-master-data";
 import { layoutTargets, sketchChanges } from "./assistant-floor-plan";
 import {
@@ -66,6 +68,7 @@ type Props = {
   section: string;
   context: string;
   assetId?: string;
+  rackSelection?: RackSelection;
   canUndo: boolean;
   onUndo: () => void;
   onNavigate: (target: ModelTarget, previewAsset?: Asset) => void;
@@ -88,6 +91,7 @@ export function AssistantWorkspace({
   section,
   context: area,
   assetId,
+  rackSelection,
   canUndo,
   onUndo,
   onNavigate,
@@ -131,7 +135,12 @@ export function AssistantWorkspace({
   const activeId = adding ? undefined : (fallback?.id ?? assetId);
   const context = staging
     ? shown.review.label + " (proposed)"
-    : [adding ? section : area, fallback?.name, location]
+    : [
+        adding ? section : area,
+        fallback?.name,
+        location,
+        rackSelection && selectionLabel(rackSelection),
+      ]
         .filter(Boolean)
         .join(" / ")
         .slice(0, 240);
@@ -195,13 +204,27 @@ export function AssistantWorkspace({
   );
   const targets = useMemo(
     () =>
-      sharedTargets(
-        catalogue,
-        pending,
-        activeId,
-        focused ? { modelId: focused.id } : processFocus,
+      shareStorageFocus(
+        site,
+        sharedTargets(
+          catalogue,
+          pending,
+          activeId,
+          focused ? { modelId: focused.id } : processFocus,
+        ),
+        section === "Plant map" ? activeId : undefined,
+        rackSelection,
       ),
-    [catalogue, pending, activeId, processFocus, focused],
+    [
+      catalogue,
+      pending,
+      activeId,
+      processFocus,
+      focused,
+      site,
+      section,
+      rackSelection,
+    ],
   );
   const starters = useMemo(
     () =>
@@ -213,9 +236,19 @@ export function AssistantWorkspace({
             preview,
             section,
             location,
+            rackSelection,
           )
         : [],
-    [enabled, site, targets, activeId, preview, section, location],
+    [
+      enabled,
+      site,
+      targets,
+      activeId,
+      preview,
+      section,
+      location,
+      rackSelection,
+    ],
   );
   const gaps = useMemo(
     () => (enabled ? setupGaps(site, findings, section, activeId) : []),
@@ -352,10 +385,15 @@ export function AssistantWorkspace({
         throw Error(
           "Request a layout separately from backlog items and experiments.",
         );
-      const requested = matchExisting(
-        site,
-        turn.targets,
-        image ? sketchChanges(answer.changes, floorPlan) : answer.changes,
+      const requested = bindRackSelection(
+        matchExisting(
+          site,
+          turn.targets,
+          image ? sketchChanges(answer.changes, floorPlan) : answer.changes,
+        ),
+        activeId,
+        rackSelection,
+        pending.find((p) => p.source.id === discussing)?.change,
       );
       const next = reviseProposals(site, catalogue, pending, requested);
       const incoming = next.filter((p) =>

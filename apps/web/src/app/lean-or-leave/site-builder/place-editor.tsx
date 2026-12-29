@@ -21,6 +21,7 @@ import {
   capacityCheck,
   defaultPlace,
   kanbanRoute,
+  kanbanConsumers,
   materialUnitIssue,
   productionMachine,
 } from "./places";
@@ -68,7 +69,15 @@ function packedBatches(
 }
 
 export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
-  const links = handoffs(site).filter((a) => a.place?.machineId === asset.id);
+  const links = handoffs(site).filter((a) =>
+    a.place?.machineId
+      ? a.place.machineId === asset.id
+      : a.kind !== "kanban" ||
+        (!!a.place?.materialId &&
+          kanbanConsumers(site, a.place.materialId).some(
+            (m) => m.id === asset.id,
+          )),
+  );
   return (
     <Group icon={Boxes} label="Material locations" count={links.length}>
       {!links.length && (
@@ -88,6 +97,7 @@ export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
                 ? a.place.materialIds.length + " Materials"
                 : a.place?.material || "Material unspecified"}{" "}
               · {slots(a.capacity)}
+              {!a.place?.machineId && " · Shared"}
             </small>
           </span>
           <ArrowUpRight size={16} />
@@ -120,7 +130,11 @@ export function PlaceAssignment({
             })
           }
         >
-          <option value="">Unassigned</option>
+          <option value="">
+            {asset.kind === "kanban"
+              ? "Shared · all consumers"
+              : "Shared · first come, first served"}
+          </option>
           {machines.map((x) => (
             <option key={x.id} value={x.id}>
               {x.name} · {names[x.kind]}
@@ -128,7 +142,6 @@ export function PlaceAssignment({
           ))}
         </select>
       </label>
-      {!machines.length && <p>Add equipment to connect this location.</p>}
     </div>
   );
 }
@@ -159,7 +172,12 @@ export function PlaceEditor({
         b.place.machineId === p.machineId &&
         b.place.materialId === p.materialId,
     );
-  const canSupply = m && productionMachine(machine) && source && !other;
+  const hasConsumer =
+    m &&
+    (p.machineId
+      ? productionMachine(machine)
+      : kanbanConsumers(site, m.id).length > 0);
+  const canSupply = hasConsumer && source && !other;
   const mixerPickup =
     a.kind === "outbound" &&
     machine?.kind === "mixer" &&
@@ -361,8 +379,8 @@ export function PlaceEditor({
                 <p>
                   {other
                     ? "Already supplied by " + other.name + "."
-                    : !m || !productionMachine(machine)
-                      ? "Choose a material and a mixer, film line, tape line or slitter."
+                    : !hasConsumer
+                      ? "Choose a material used by production equipment."
                       : "Add a supply room, rack or incoming material flow."}
                 </p>
               )}

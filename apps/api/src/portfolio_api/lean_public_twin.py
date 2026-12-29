@@ -290,12 +290,54 @@ def _storage(source: Any) -> Fields:
     return settings
 
 
+def _validate_gates(asset: Fields) -> None:
+    gates = asset["gates"]
+    if asset.get("kind") not in _ROOM_KINDS or len(gates) > 100:
+        raise ValueError("Invalid room gates")
+    seen_ids: set[str] = set()
+    seen_names: set[str] = set()
+    openings: list[tuple[str, float, float]] = []
+    for gate in gates:
+        key, name, side = gate.get("id", ""), gate.get("name", ""), gate.get("side")
+        width, offset = gate.get("widthM"), gate.get("offset")
+        length = asset.get("width" if side in ("N", "S") else "height", 0)
+        if (
+            not key.strip()
+            or len(key) > 128
+            or key in seen_ids
+            or not name.strip()
+            or len(name) > 60
+            or name.strip() in seen_names
+            or side not in ("N", "E", "S", "W")
+            or type(length) not in (int, float)
+            or not 0.1 <= length <= 1_000_000
+            or type(width) not in (int, float)
+            or not 0.1 <= width <= length + 1e-8
+            or type(offset) not in (int, float)
+            or not 0 <= offset <= 100
+        ):
+            raise ValueError("Invalid room gate")
+        seen_ids.add(key)
+        seen_names.add(name.strip())
+        centre = length * offset / 100
+        start, end = centre - width / 2, centre + width / 2
+        if start < -1e-8 or end > length + 1e-8:
+            raise ValueError("Gate outside room wall")
+        openings.append((side, start, end))
+    ends: dict[str, float] = {}
+    for wall, start, end in sorted(openings):
+        if start < ends.get(wall, 0) - 1e-8:
+            raise ValueError("Overlapping room gates")
+        ends[wall] = end
+
+
 _assets = _list(
     _object(
         "id name kind x y width height crew capacity groupId",
         storage=_storage,
         parts=_list(_service_part),
         ports=_list(_object("name type side offset")),
+        gates=_list(_object("offset widthM", id=_text, name=_text, side=_text)),
         place=_place,
         changeovers=_list(_object("from to people setup cleaning")),
         changeEvents=_object(
@@ -808,6 +850,8 @@ def public_twin(document: Fields) -> Fields:
     )(document["site"])
     kinds = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
     for asset in site.get("assets", []):
+        if "gates" in asset:
+            _validate_gates(asset)
         if "storage" in asset:
             settings = asset["storage"]
             kind = asset.get("kind")

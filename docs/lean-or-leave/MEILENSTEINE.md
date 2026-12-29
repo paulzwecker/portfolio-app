@@ -13,6 +13,18 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.2.3 · 29. Dezember 2026
+
+**Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Beim Wechsel zum nächsten Regal ist die Vorderansicht direkt geöffnet. „Entire rack“, eine Feldüberschrift oder eine Ebene beginnen eine Auswahl. Ein Klick auf einen Platz schaltet ihn um. „Clear“ leert die Auswahl. Der Zähler zeigt die Anzahl vor jeder Änderung. Rechts lässt sich die Vorderansicht einklappen und am Seitenrand wieder öffnen. Auf dem Smartphone springt „Edit“ von der Auswahl zu den Einstellungen. „Front view“ führt zurück.
+
+**Manuelle Probe.** Im [Regaltest](../../apps/web/e2e/plant-storage.spec.ts) hat die unterste Ebene sechs Plätze. Einen Platz abwählen, einen auf Ebene 3 hinzufügen und den sechs markierten Plätzen eine gemeinsame Abholung zuweisen. Der ausgelassene Platz behält die ursprüngliche Nutzung und Temperatur. Im [Tortest](../../apps/web/e2e/plant-gates.spec.ts) über „Gates → Draw gate“ eine Wand antippen, das Tor verschieben, benennen, die Breite anpassen und den gespeicherten Stand erneut öffnen.
+
+**Mit Assistenz.** Die [lokale Vorschau](../../apps/web/e2e/plant-assistant-storage.spec.ts) legt im selben Aufbau ein Tor zur Prüfung vor. Vor der Übernahme wird der Name korrigiert. Zwei getrennte Plätze für „Shared pickup“ markieren, die Auswahl vor der Annahme wechseln und den Vorschlag bestätigen. Nur die beiden ursprünglichen Plätze ändern sich. Die Bearbeitung ohne Chat bleibt jederzeit möglich.
+
+**Gegenprobe.** Wenn zwei Anlagen gleichzeitig denselben Verbrauchsstoff benötigen, darf ein vorhandenes Gebinde nur einmal zugesagt werden. Die gemeinsame Kanbanregel reserviert Bestand und löst den Nachschub aus. Eine anlagenspezifische Regel hat Vorrang. Anlieferung und Abholung ohne feste Anlage berücksichtigen die Reihenfolge der Anfragen. Tore liefern erste Wegpunkte für Transporte. Für belastbare Durchfahrtszeiten fehlen Angaben zu Fahrwegen und Wartezeiten.
+
+**Prüfumfang und Entscheidung.** Lokale Browserproben mit Chromium und isolierter PostgreSQL-Datenbank sowie Tests für gemeinsame Entnahmen und Transporte. Die Assistenzprobe verwendet lokale Antworten. Eine Nutzerprobe im Werk, Live-KI und die Veröffentlichung stehen aus. Die Bewertungen aus V21.1 bleiben bis zur Nutzerprobe bestehen. [V21.3](ROADMAP.md#v21--karte-anlagen-und-materialien) verbindet das erste Mischrezept mit Materialverwaltung und Platzbedarf.
+
 ## V21.2.2 · 29. Dezember 2026
 
 **Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Unter „Storage“ stehen Room, Rack und Buffer. Ein Klick auf das Regal und „Usage & conditions“ öffnet die Vorderansicht. Über L1 lässt sich die unterste Ebene über alle Felder auswählen. Rechts stehen die Einstellungen für die markierte Fläche. Am Smartphone folgen sie unter der Auswahl. „Front view“ führt zum Raster zurück. Die Angaben zu Maßen, Aufbau und Bedingungen sind zunächst eingeklappt. Hinweise stehen am jeweiligen Info-Symbol.

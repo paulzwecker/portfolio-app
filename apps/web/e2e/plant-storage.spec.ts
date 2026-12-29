@@ -48,8 +48,10 @@ test("a building contains rooms with inherited rack settings, local exceptions a
   const toxic = page.getByRole("checkbox", { name: "Toxic" });
   await toxic.check();
   await click("Add rack");
-  await expect(page.locator(".sbi-group[open]")).toHaveCount(0);
-  await section(page, "Usage & conditions");
+  await expect(page.locator(".sbi-group[open]")).toHaveCount(1);
+  await expect(
+    page.getByRole("region", { name: "Rack front view" }),
+  ).toBeVisible();
   const temperature = page.getByLabel("Temperature", { exact: true });
   await expect(temperature).toHaveValue("-18");
   await expect(toxic).toBeChecked();
@@ -63,6 +65,7 @@ test("a building contains rooms with inherited rack settings, local exceptions a
   await enter(page, "Level height", 1.3);
   await expect(page.getByLabel("Height", { exact: true })).toHaveValue("3.9");
   await expect(page.locator(".srk-total")).toContainText("18 slots");
+  await click("Clear selection");
   await click("Bay 2, level 3, slot 1");
   await enter(page, "Temperature", -24);
   await toxic.uncheck();
@@ -70,7 +73,9 @@ test("a building contains rooms with inherited rack settings, local exceptions a
   await section(page, "Storage conditions");
   await enter(page, "Temperature", -15);
   await click("Add rack");
-  await section(page, "Usage & conditions");
+  await expect(
+    page.getByRole("region", { name: "Rack front view" }),
+  ).toBeVisible();
   await expect(temperature).toHaveValue("-15");
   await click("Show RT1");
   await expect(page.locator(".sbi-storage-tree")).toContainText("26 slots");
@@ -93,14 +98,51 @@ test("a building contains rooms with inherited rack settings, local exceptions a
     overrides: [{ bay: 2, level: 3, slot: 1, temperatureC: -24, allowed: [] }],
   });
   await click("Rack · R1");
-  await section(page, "Usage & conditions");
+  await expect(
+    page.getByRole("region", { name: "Rack front view" }),
+  ).toBeVisible();
   await expect(temperature).toHaveValue("-15");
+  await click("Clear selection");
   await click("Bay 2, level 3, slot 1");
   await expect(temperature).toHaveValue("-24");
   await expect(toxic).not.toBeChecked();
   await click("Restore inheritance");
   await expect(temperature).toHaveValue("-15");
   await expect(toxic).toBeChecked();
+  const view = page.getByRole("region", { name: "Rack front view" });
+  const pressed = view.locator(".srk-cells [aria-pressed=true]");
+  await click("Level 1");
+  await expect(pressed).toHaveCount(6);
+  const omit = "Bay 2, level 1, slot 1",
+    add = "Bay 1, level 3, slot 2";
+  await click(omit);
+  await expect(pressed).toHaveCount(5);
+  await click(add);
+  await expect(pressed).toHaveCount(6);
+  await page.getByLabel("Usage", { exact: true }).selectOption("outbound");
+  await expect(view.locator(".srk-cells [data-role=outbound]")).toHaveCount(6);
+  await expect(button(page, omit)).toHaveAttribute("data-role", "random");
+  await expect(button(page, add)).toHaveAttribute("data-role", "outbound");
+  await expect(
+    page.getByLabel("Assigned equipment", { exact: true }),
+  ).toHaveValue("");
+  await enter(page, "Temperature", 3);
+  await expect(
+    view.locator(".srk-cells [aria-pressed=true][title*='3 °C']"),
+  ).toHaveCount(6);
+  await expect(button(page, omit)).toHaveAttribute("title", /-15 °C/);
+  if (await button(page, "Close rack view").isVisible()) {
+    await click("Close rack view");
+    await expect(view).toBeHidden();
+    await click("Open rack view");
+    await expect(pressed).toHaveCount(6);
+    await click("Rack · R2");
+    await expect(view).toBeVisible();
+    await expect(pressed).toHaveCount(8);
+  }
+  await click("Clear selection");
+  await expect(pressed).toHaveCount(0);
+  await expect(page.getByLabel("Usage", { exact: true })).toHaveCount(0);
 });
 test("rack reservations search materials, narrow by machine and keep one active Kanban on duplicate", async ({
   page,
@@ -141,7 +183,9 @@ test("rack reservations search materials, narrow by machine and keep one active 
   await page.waitForURL(/\?project=/);
   const id = new URL(page.url()).searchParams.get("project")!;
   await click("Rack · R1");
-  await section(page, "Usage & conditions");
+  await expect(
+    page.getByRole("region", { name: "Rack front view" }),
+  ).toBeVisible();
   await click("Remove reservation Paper");
   await expect(page.locator(".srk-tags")).toContainText("Paper");
   await expect(page.getByText(/Clear the saved stock values/)).toBeVisible();
@@ -151,7 +195,9 @@ test("rack reservations search materials, narrow by machine and keep one active 
   await search.fill("paper");
   const results = page.locator(".srk-results");
   await expect(results).toHaveText("Paper");
-  await page.getByLabel("Assigned equipment").selectOption("mix");
+  await page
+    .getByLabel("Assigned equipment", { exact: true })
+    .selectOption("mix");
   await expect(results).toContainText("No matching materials");
   await search.fill("res");
   await click("Base resin");
@@ -232,7 +278,9 @@ test("whole delivery levels, two independent Kanban slots and a floor pickup sur
     ["R3", "Y"],
   ]) {
     await click("Rack · " + name);
-    await section(page, "Usage & conditions");
+    await expect(
+      page.getByRole("region", { name: "Rack front view" }),
+    ).toBeVisible();
     const picker = page.getByRole("region", { name: "Rack front view" });
     const pb = (await picker.boundingBox())!,
       side = (await page.locator(".sb-side").boundingBox())!;
@@ -246,6 +294,7 @@ test("whole delivery levels, two independent Kanban slots and a floor pickup sur
       picker.locator("[data-role=inbound][aria-pressed=true]"),
     ).toHaveCount(4);
     await enter(page, "Temperature", 4);
+    await click("Clear selection");
     await click("Bay 2, level 1, slot 1");
     await expect(machine).toHaveValue(equipment);
     await expect(page.getByLabel("Temperature", { exact: true })).toHaveValue(
@@ -254,8 +303,11 @@ test("whole delivery levels, two independent Kanban slots and a floor pickup sur
     await click("Close properties");
   }
   await click("Rack · R4");
-  await section(page, "Usage & conditions");
+  await expect(
+    page.getByRole("region", { name: "Rack front view" }),
+  ).toBeVisible();
   for (const [i, m] of site.materials.entries()) {
+    await click("Clear selection");
     await click("Bay 1, level 1, slot " + (i + 1));
     await usage.selectOption("kanban");
     await machine.selectOption("X");
@@ -263,6 +315,7 @@ test("whole delivery levels, two independent Kanban slots and a floor pickup sur
     await click(m.name);
     await expect(page.locator(".srk-tags")).toHaveText(m.name);
   }
+  await click("Clear selection");
   await click("Bay 1, level 1, slot 1");
   await expect(page.locator(".srk-tags")).toHaveText("Base resin");
   await click("Close properties");
@@ -308,11 +361,15 @@ test("whole delivery levels, two independent Kanban slots and a floor pickup sur
     .getByRole("link", { name: new RegExp(site.name + " Plant") })
     .click();
   await click("Rack · R4");
-  await section(page, "Usage & conditions");
+  await expect(
+    page.getByRole("region", { name: "Rack front view" }),
+  ).toBeVisible();
+  await click("Clear selection");
   await click("Bay 1, level 1, slot 2");
   await expect(page.locator(".srk-tags")).toHaveText("Hardener");
   await click("Inherit usage");
   await expect(usage).toHaveValue("random");
+  await click("Clear selection");
   await click("Bay 1, level 1, slot 1");
   await expect(usage).toHaveValue("kanban");
   await click("Close properties");
@@ -324,6 +381,8 @@ test("whole delivery levels, two independent Kanban slots and a floor pickup sur
   );
   await expect(machine).toBeFocused();
   await machine.selectOption("");
+  await expect(machine.locator("option:checked")).toContainText("Shared");
+  await click("Remove reservation Base resin");
   await click("Close properties");
   if (await button(page, "Open assistant").isVisible())
     await click("Open assistant");
@@ -334,6 +393,9 @@ test("whole delivery levels, two independent Kanban slots and a floor pickup sur
   await expect(page.locator(".srk-selection")).toContainText(
     "Bay 1 · Level 1 · Slot 1",
   );
-  await expect(machine).toBeFocused();
-  await machine.selectOption("X");
+  await expect(
+    page.getByLabel("Search materials", { exact: true }),
+  ).toBeFocused();
+  await click("Base resin");
+  await expect(machine).toHaveValue("");
 });

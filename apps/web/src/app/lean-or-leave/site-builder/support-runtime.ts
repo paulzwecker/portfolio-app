@@ -7,6 +7,7 @@ import type { ResinRoute } from "./batch-routes";
 import type { Asset, Material, Person, Product, Recipe, Site } from "./model";
 import { ReworkSchedule } from "./support-rework";
 import { supportSettings, type SupportSettings } from "./support";
+import { sharedHandoff } from "./week-storage";
 import type { WeekCalendar } from "./week-calendar";
 import { WEEK, type WeekLot } from "./week-model";
 
@@ -98,6 +99,8 @@ export class SupportRuntime {
   private rework?: ReworkSchedule;
   private end = WEEK;
   private calendar?: WeekCalendar;
+  private staged = new WeakMap<WeekLot, Call>();
+  private deliveries?: Asset[];
 
   constructor(private site: Site) {
     const s = (this.settings = supportSettings(site));
@@ -363,6 +366,11 @@ export class SupportRuntime {
     });
   }
 
+  consumeMixer(lot: WeekLot) {
+    this.staged.get(lot)?.();
+    this.staged.delete(lot);
+  }
+
   deliverMixer(
     ready: number,
     requested: number,
@@ -371,18 +379,48 @@ export class SupportRuntime {
     done: (at: number) => void,
   ) {
     const cal = this.calendar!;
-    if (!cal.options.dynamicLogistics || !this.settings.enabled)
-      return done(this.supplyMixer(ready, requested, lot.id));
+    if (!this.settings.enabled) return done(ready);
 
-    const deliveries = handoffs(this.site).filter(
-      (a) => a.kind === "inbound" && a.place?.machineId === mixer.id,
+    const deliveries = (this.deliveries ??= handoffs(this.site).filter(
+      (a) => a.kind === "inbound",
+    ));
+    if (!cal.options.dynamicLogistics && !deliveries.some(sharedHandoff))
+      return done(this.supplyMixer(ready, requested, lot.id));
+    const options = this.mixerInputs(mixRecipe).map((m) =>
+      matchingHandoff(this.site, deliveries, mixer.id, m),
     );
+    // Supply moves a single prepared load. Keep a dedicated destination
+    // ahead of a shared one, regardless of ingredient order.
     const destination =
-      this.mixerInputs(mixRecipe)
-        .map((m) => matchingHandoff(this.site, deliveries, mixer.id, m))
-        .find(Boolean) ??
-      deliveries.find((a) => !a.storage) ??
+      options.find((a) => a?.place?.machineId) ??
+      deliveries.find(
+        (a) =>
+          !a.storage && a.place?.machineId === mixer.id && !a.place.materialId,
+      ) ??
+      options.find(Boolean) ??
       mixer;
+    const stage = (at: number, send: Call) => {
+      if (!sharedHandoff(destination)) return send();
+      cal.storage.registerHandoff(destination);
+      cal.at(Math.max(at, cal.now), () => {
+        if (lot.status !== "open") return;
+        cal.storage.occupy(
+          lot,
+          destination,
+          (release) => {
+            this.staged.set(lot, release);
+            send();
+          },
+          undefined,
+          1,
+        );
+      });
+    };
+    if (!cal.options.dynamicLogistics) {
+      const arrival = this.supplyMixer(ready, requested, lot.id);
+      return stage(arrival, () => done(Math.max(cal.now, arrival)));
+    }
+
     // Accrue the wait up to the horizon, then remove the unused tail on
     // delivery. An order still in the queue at cutoff also has a wait.
     this.totals.ovenWait += Math.max(0, cal.end - requested);
@@ -392,11 +430,13 @@ export class SupportRuntime {
       mixRecipe.inputs.map((i) => i.materialId),
       "stock",
     );
-    this.deliver(from, destination, ready, lot, () => {
-      const arrival = Math.max(cal.now, requested);
-      this.totals.ovenWait -= Math.max(0, cal.end - arrival);
-      done(arrival);
-    });
+    stage(Math.max(ready, cal.now), () =>
+      this.deliver(from, destination, ready, lot, () => {
+        const arrival = Math.max(cal.now, requested);
+        this.totals.ovenWait -= Math.max(0, cal.end - arrival);
+        done(arrival);
+      }),
+    );
   }
 
   private supplyMixer(ready: number, requested: number, lotId: string) {

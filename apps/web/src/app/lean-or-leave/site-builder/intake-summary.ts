@@ -235,14 +235,13 @@ export function checkIntake(site: Site) {
     if (point.kind === "inbound" && point.place?.materialId)
       for (const id of point.place.materialIds ?? [point.place.materialId])
         inputs.add(id);
-    if (!point.place?.machineId)
-      findings.push({
-        ...target,
-        message: "Select Assigned equipment at this handoff point.",
-        field: "machine",
-      });
-    else if (!point.place.materialId) {
-      if (isPlace(asset.kind) || point.kind === "kanban")
+    if (!point.place?.materialId) {
+      // Delivery and pickup can be shared across equipment. Only a
+      // material-specific Kanban bin needs a reservation to be useful.
+      if (
+        point.kind === "kanban" ||
+        (isPlace(asset.kind) && point.place?.machineId)
+      )
         findings.push({
           ...target,
           message: isPlace(asset.kind)
@@ -250,8 +249,9 @@ export function checkIntake(site: Site) {
             : "Search materials and select one material for Kanban.",
           field: "material",
         });
-      else if (point.kind === "inbound") unreserved.add(point.place.machineId);
-    } else if (point.kind === "outbound") {
+      else if (point.kind === "inbound" && point.place?.machineId)
+        unreserved.add(point.place.machineId);
+    } else if (point.kind === "outbound" && point.place.machineId) {
       // Older mixer operations may have no explicit output to compare.
       const machineId = point.place.machineId;
       const outputs = mixerOutputs.get(machineId);

@@ -193,3 +193,16 @@
     display: none;
   }
 }
+.sb-placement-row .sb-proposed-area {
+  display: block;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 600;
+  padding: 6px;
+  max-height: 56px;
+  overflow: auto;
+}
+.sb .sb-proposed-gate .sb-gate-marker {
+  color: var(--mark);
+}

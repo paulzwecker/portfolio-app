@@ -42,6 +42,23 @@ function setup() {
 }
 
 describe("Material receipt ledger", () => {
+  it("prevents a second supply rule for the same material in a shared Kanban bin", () => {
+    const { site, material, policy } = setup();
+    const bin = createAsset("rack", site.assets, "shared");
+    bin.storage = { mode: "kanban" };
+    bin.place = {
+      materialId: material.id,
+      material: material.name,
+      occupied: 1,
+      incoming: 0,
+      reorderAt: 0,
+      replenishment: { unitsPerSlot: 50, leadMinutes: 15 },
+    };
+    const store = createAsset("room", [], policy.locationId);
+    site.assets = [store, bin];
+    expect(inventoryIssue(site, policy)).toMatch(/already supplies.*Kanban/);
+  });
+
   it("counts assigned slots only at the selected location and respects an explicit count", () => {
     const { site, material, request, policy } = setup();
     const shelf = {

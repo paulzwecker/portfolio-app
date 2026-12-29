@@ -1,10 +1,11 @@
+import { gateLocation, horizontalWall } from "./room-gate-geometry";
 import { isRoom, layoutFor } from "./storage-layout";
 import {
   storageFlags,
   temperatureColor,
   type StorageMarker,
 } from "./storage-map";
-import { StorageFlags } from "./storage-map-key";
+import { StorageFlags, GateOpening } from "./storage-map-key";
 import { useAssetMark } from "./assistant-preview";
 import {
   ArrowDownToLine,
@@ -27,7 +28,13 @@ import {
   DoorOpen,
   type LucideIcon,
 } from "lucide-react";
-import { type Asset, type Kind, isMachine, names } from "./model";
+import {
+  type Asset,
+  type Kind,
+  type RoomGate,
+  isMachine,
+  names,
+} from "./model";
 import { type Camera, type Size, portLocation, project } from "./geometry";
 
 export const icons: Record<Kind, LucideIcon> = {
@@ -609,6 +616,76 @@ export function AssetSymbol({
             style={{ cursor: "nwse-resize" }}
           />
         </g>
+      )}
+    </g>
+  );
+}
+
+// Draw after the racks so the opening remains visible on a full room.
+export function GateSymbol({
+  room,
+  gate,
+  c,
+  view,
+  active,
+  choose,
+}: {
+  room: Asset;
+  gate: RoomGate;
+  c: Camera;
+  view: Size;
+  active: boolean;
+  choose?: () => void;
+}) {
+  const { x, y } = project(gateLocation(room, gate), c, view);
+  const half = Math.max(3, (gate.widthM * c.scale) / 2);
+  const hit = Math.max(10, half);
+  const label = room.name + " · " + gate.name + " · " + gate.widthM + " m";
+  return (
+    <g
+      className="sb-gate-marker"
+      data-active={active}
+      transform={
+        "translate(" +
+        x +
+        " " +
+        y +
+        ") rotate(" +
+        (horizontalWall(gate.side) ? 0 : 90) +
+        ")"
+      }
+      data-gate-room={choose && room.id}
+      data-gate-id={choose && gate.id}
+      role={choose ? "button" : undefined}
+      aria-label={choose && label}
+      tabIndex={
+        choose
+          ? x + hit > 0 &&
+            y + hit > 0 &&
+            x - hit < view.width &&
+            y - hit < view.height
+            ? 0
+            : -1
+          : undefined
+      }
+      pointerEvents={choose ? undefined : "none"}
+      onKeyDown={(e) => {
+        if (choose && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          choose();
+        }
+      }}
+    >
+      <title>{label}</title>
+      <rect x={-hit} y={-11} width={2 * hit} height={22} fill="transparent" />
+      <GateOpening half={half} />
+      {active && (
+        <circle
+          r={4.5}
+          fill="var(--orange)"
+          stroke="var(--paper)"
+          strokeWidth="1.5"
+        />
       )}
     </g>
   );

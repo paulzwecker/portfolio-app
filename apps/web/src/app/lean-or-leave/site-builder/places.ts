@@ -6,7 +6,12 @@ import {
   usageAt,
   usesWithCapacity,
 } from "./storage-uses";
-import { supplySlots, eligibleSlots, racksIn } from "./storage-layout";
+import {
+  supplySlots,
+  eligibleSlots,
+  equipmentMaterials,
+  racksIn,
+} from "./storage-layout";
 import {
   isMachine,
   type Asset,
@@ -104,6 +109,16 @@ export function productionMachine(asset?: Asset) {
   return !!asset && isMachine(asset) && asset.kind !== "rewinder";
 }
 
+// Only existing material links qualify a machine. Opening a shared bin must
+// never add its material to every machine's bill of materials.
+export function kanbanConsumers(site: Site, materialId: string): Asset[] {
+  return site.assets.filter(
+    (a) =>
+      productionMachine(a) &&
+      equipmentMaterials(site, a.id, "inputs").has(materialId),
+  );
+}
+
 function validReplenishment(a: Asset, site: Site) {
   const p = a.place;
   const r = p?.replenishment;
@@ -116,7 +131,8 @@ function validReplenishment(a: Asset, site: Site) {
     r.unitsPerSlot <= 1_000_000_000 &&
     count(r.leadMinutes, 10080) &&
     r.leadMinutes > 0 &&
-    site.assets.some((m) => m.id === p?.machineId && productionMachine(m)) &&
+    (p?.machineId === undefined ||
+      site.assets.some((m) => m.id === p.machineId && productionMachine(m))) &&
     !!site.materials?.some((m) => m.id === p?.materialId) &&
     (!a.capacity ||
       !handoffs(site).some(
@@ -134,11 +150,13 @@ export function acceptsMaterial(place: Place | undefined, id: string) {
   return place?.materialId === id || !!place?.materialIds?.includes(id);
 }
 
-// A reservation narrows an equipment handoff. Unreserved rack and floor
-// points serve all inputs/outputs of that machine; legacy links stay explicit.
+// A reservation narrows a handoff. Shared points accept each eligible
+// material, but a Kanban bin always needs its own material.
 export function handoffAccepts(site: Site, point: Asset, materialId: string) {
   if (point.place?.materialId) return acceptsMaterial(point.place, materialId);
-  if (!point.place?.machineId || point.kind === "kanban") return false;
+  if (!point.place || point.kind === "kanban") return false;
+  if (!point.place.machineId)
+    return point.kind === "inbound" || point.kind === "outbound";
   const source = sourceAsset(site, point);
   return source.kind === "rack" || source.kind === "buffer";
 }
@@ -153,7 +171,8 @@ export function matchingHandoff(
   let priority = 0;
   for (const point of points) {
     if (
-      point.place?.machineId !== machineId ||
+      !point.place ||
+      (point.place.machineId && point.place.machineId !== machineId) ||
       !handoffAccepts(site, point, material.id)
     )
       continue;
@@ -164,7 +183,8 @@ export function matchingHandoff(
     const score =
       1 +
       Number(!!point.place.materialId) +
-      (capacity > point.place.occupied ? 2 : 0);
+      (point.place.machineId ? 2 : 0) +
+      (capacity > point.place.occupied ? 4 : 0);
     if (score <= priority) continue;
     selected = capacity === point.capacity ? point : { ...point, capacity };
     priority = score;
@@ -209,7 +229,7 @@ export function transferLocation(
       (exact ? 8 : 0) +
       (place.materialId && materialId ? 4 : 0) +
       (role === "random" ? 0 : 1) +
-      (exact && machineSide ? 2 : 0);
+      (machine && machineSide ? 16 : 0);
     if (score <= priority) continue;
     const location = asLocation(a, use, capacity);
     const eligible = material

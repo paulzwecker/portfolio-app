@@ -38,7 +38,9 @@ import "./recipe.css";
 // linked to this product's pickup flow, never the first recipe ingredient.
 function outputMaterial(site: Site, product: Product, mixer: Asset) {
   const outputs = handoffs(site).filter(
-    (a) => a.kind === "outbound" && a.place?.machineId === mixer.id,
+    (a) =>
+      a.kind === "outbound" &&
+      (!a.place?.machineId || a.place.machineId === mixer.id),
   );
   const ids = new Set<string>();
   for (const flow of product.flows ?? []) {

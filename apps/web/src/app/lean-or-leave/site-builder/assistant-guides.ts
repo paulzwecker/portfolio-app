@@ -17,6 +17,13 @@ const guides = {
     reply:
       "Select the building on Plant map and choose Add room. Drag it into position and check its dimensions under Floor plan. Set the temperature and allowed material properties under Storage conditions. Racks inherit these settings.",
   },
+  gate: {
+    title: "Draw a room gate",
+    detail: "Wall, position and width",
+    message: "How do I draw, move or resize a gate in this room?",
+    reply:
+      "Open Gates in the room settings. Choose Draw gate and click a wall, or use Add gate for an automatic position. Drag the gate along the walls or change its wall, centre position and width in Gates. The centre is measured from the left on horizontal walls or from the top on vertical walls.",
+  },
   rack: {
     title: "Plan a rack",
     detail: "Inside a room",
@@ -31,7 +38,7 @@ const guides = {
     message:
       "How do I set up delivery, pickup or Kanban for individual levels and slots?",
     reply:
-      "Open Usage & conditions. Select the whole rack, a bay, a level or a slot in the diagram on the left. On the right, choose Delivery, Pickup or Kanban under Usage. Assign equipment. Delivery and pickup serve its materials unless you restrict the selection. For Kanban, select one material per assignment.",
+      "Front view opens when you select a rack. Reopen it with the button on the left edge of the settings panel. Select the entire rack, a bay or a level, then click slots to add or remove them. In Usage & conditions choose Delivery, Pickup or Kanban. Leave equipment open for shared delivery and pickup, first come, first served. Kanban needs one material per assignment and can supply several machines.",
   },
   buffer: {
     title: "Set up floor storage",
@@ -39,7 +46,7 @@ const guides = {
     message:
       "How do I set the capacity of this floor buffer and use it for delivery or pickup?",
     reply:
-      "Select the buffer and set its capacity in slots. Open Usage and choose Delivery or Pickup to assign equipment. Search for materials to restrict the buffer to specific inputs or outputs. Choose Storage for ordinary floor space. For Kanban, select a rack or one of its slots instead.",
+      "Select the buffer and set its capacity in slots. Open Usage and choose Delivery or Pickup. Assign a machine only for a dedicated buffer. Shared buffers serve equipment first come, first served. Search for materials to restrict the buffer to specific inputs or outputs. Choose Storage for ordinary floor space. For Kanban, select a rack or one of its slots instead.",
   },
   handoff: {
     title: "Link this location",
@@ -47,7 +54,7 @@ const guides = {
     message:
       "How do I check which machine and materials belong at this handoff?",
     reply:
-      "In Plant map, select this location and check Assigned equipment and Material at location. Add any missing materials in Materials first. Check that the selected materials match the operation.",
+      "In Plant map, select this location and check Assigned equipment and Material at location. An equipment assignment is optional. Shared delivery and pickup work first come, first served. Shared Kanban supplies one material to several machines.",
   },
   equipment: {
     title: "Define equipment",

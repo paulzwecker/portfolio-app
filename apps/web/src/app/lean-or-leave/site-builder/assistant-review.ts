@@ -12,6 +12,7 @@ import {
   type ProcessDraft,
   type ProcessFocus,
 } from "./assistant-process";
+import { storageReview } from "./assistant-storage";
 import { objectResult } from "./assistant-objects";
 import type {
   AssistantMessage,
@@ -83,7 +84,8 @@ export function previewChanges(
     if (
       !source.create &&
       source.current === target.current &&
-      (!process || source.fingerprint === target.fingerprint)
+      ((!process && source.field !== "location") ||
+        source.fingerprint === target.fingerprint)
     )
       continue;
     const references = linkedIds(change).map((id) => {
@@ -138,6 +140,7 @@ export function previewChanges(
             process.operations.length +
             (process.operations.length === 1 ? " edit" : " edits")
           : withUnit(target),
+        ...storageReview(site, applied, change, asset),
         impact: source.create ? target.impact : source.impact,
         reason: change.reason,
         assumption: change.assumption,
@@ -270,7 +273,8 @@ function sameResult(a: Proposal, b?: Proposal) {
       box.y === b.previewAsset.y &&
       box.width === b.previewAsset.width &&
       box.height === b.previewAsset.height &&
-      box.storage?.parentId === b.previewAsset.storage?.parentId)
+      JSON.stringify(box.gates) === JSON.stringify(b.previewAsset.gates) &&
+      JSON.stringify(box.storage) === JSON.stringify(b.previewAsset.storage))
   );
 }
 

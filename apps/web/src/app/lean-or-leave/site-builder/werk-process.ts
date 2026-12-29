@@ -1,4 +1,5 @@
 import { handoffs, sourceId } from "./storage-uses";
+import { matchingHandoff } from "./places";
 import type { Site, Asset, Recipe, Step } from "./model";
 import type {
   ProcessGraph,
@@ -136,10 +137,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     b.lab?.id ??
     site.assets.find((a) => a.kind === "lab")?.id ??
     local("test-bench");
-  const pickup = handoffs(site).find(
-    (a) => a.place?.machineId === f.id && a.kind === "outbound",
-  )?.id;
-  const pick = pickup && sourceId(pickup);
+  const pickups = handoffs(site).filter((a) => a.kind === "outbound");
   blocks.push(
     {
       id: "planned",
@@ -369,6 +367,9 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     material: string,
     label: string,
   ) {
+    const output = site.materials?.find((m) => m.id === material);
+    const pickup = output && matchingHandoff(site, pickups, f.id, output);
+    const pick = pickup && sourceId(pickup.id);
     const off = key + "Off";
     if (pick) {
       move(

@@ -9,7 +9,12 @@ import {
 } from "./storage-layout";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
 import type { Asset, Material, Site } from "./model";
-import { acceptsMaterial, isStore, validPlace } from "./places";
+import {
+  acceptsMaterial,
+  isStore,
+  kanbanConsumers,
+  validPlace,
+} from "./places";
 import type { WeekProcessRun } from "./week-model";
 
 // Qualification belongs to a material/supplier pair. Previous receipts seed
@@ -68,8 +73,15 @@ export type StockUse = {
 // A Kanban order refills the entire rack. A partial set of eligible slots is
 // insufficient even when today's opening balance happens to fit.
 export function kanbanRackIssue(site: Site, a: Asset, material?: Material) {
+  if (!a.place?.replenishment) return;
+  if (
+    !a.place.machineId &&
+    material &&
+    !kanbanConsumers(site, material.id).length
+  )
+    return "Link the shared Kanban material to a consuming machine.";
   const rack = sourceAsset(site, a);
-  if (rack.kind !== "rack" || !a.place?.replenishment) return;
+  if (rack.kind !== "rack") return;
   const scope = sourceScope(a);
   if (
     !material ||
@@ -79,7 +91,8 @@ export function kanbanRackIssue(site: Site, a: Asset, material?: Material) {
     return "Check the Kanban rack's equipment and material links.";
   if (
     !validStorage(rack, site) ||
-    !equipmentMaterials(site, a.place.machineId!).has(material.id) ||
+    (a.place.machineId &&
+      !equipmentMaterials(site, a.place.machineId).has(material.id)) ||
     eligibleUseSlots(site, rack, scope, material) !== a.capacity
   )
     return "Check the rack's room, equipment reservation and storage conditions. Every Kanban slot must accept this material.";
@@ -203,10 +216,7 @@ export function inventoryIssue(site: Site, policy: InventoryPolicy) {
       "."
     );
   const bin = handoffs(site).find(
-    (a) =>
-      a.place?.replenishment &&
-      a.place.machineId &&
-      a.place.materialId === material.id,
+    (a) => a.place?.replenishment && a.place.materialId === material.id,
   );
   if (bin)
     return (

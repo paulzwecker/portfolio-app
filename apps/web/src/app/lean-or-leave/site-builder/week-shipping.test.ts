@@ -5,6 +5,9 @@ import { comparisonChanges } from "./comparison-inputs";
 import { exampleSchedule } from "./example-schedule";
 import { summarizeHorizon } from "./horizon";
 import { planningReport } from "./production-plan";
+import { defaultPlace } from "./places";
+import { defaultSupport } from "./support";
+import { planningRoutes } from "./week-defaults";
 import { WeekCalendar } from "./week-calendar";
 import { simulateWeek } from "./week-engine";
 import { dispatchWindow } from "./week-flow";
@@ -128,6 +131,86 @@ describe("Cold dispatch windows", () => {
       ).toHaveLength(1);
     },
   );
+  it.each([true, false])(
+    "holds one shared delivery slot until the first mixer consumes its load (dynamic=%s)",
+    (dynamicLogistics) => {
+      const { site, options, plan } = baselineV7Study();
+      const routes = ["M1", "M2"].map(
+        (id) =>
+          planningRoutes(site).routes.find((r) => r.upper.mixer.id === id)!
+            .upper,
+      );
+      site.support = defaultSupport();
+      site.support.supply = { vehicles: 2, travel: 1, returnMinutes: 0 };
+      site.support.rework.enabled = false;
+      const point = site.assets.find((a) => a.id === "AN1")!;
+      point.kind = "buffer";
+      point.capacity = 1;
+      point.place = defaultPlace("inbound");
+      point.storage = { mode: "inbound" };
+      site.assets = site.assets.filter((a) => a.id !== "AN2");
+      const result = simulateWeek(site, { ...plan, orders: [] }, options);
+      const cal = new WeekCalendar(
+        site,
+        { ...options, dynamicLogistics, vehicles: 2, drivers: 2 },
+        result,
+        1,
+        150,
+      );
+      const times: number[] = [];
+      for (const route of routes) {
+        const row = lot(route.mixer.id);
+        cal.support.deliverMixer(0, 0, row, route, (at) => {
+          times.push(at);
+          cal.at(at + 15, () => cal.support.consumeMixer(row));
+        });
+      }
+      cal.run();
+      expect(times).toHaveLength(2);
+      expect(times[1]).toBeGreaterThanOrEqual(times[0] + 15);
+      expect(result.peak[point.id]).toBe(1);
+      expect(cal.storage.free({ ...point, kind: "inbound" })).toBe(1);
+    },
+  );
+
+  it.each(["inbound", "outbound"] as const)(
+    "keeps a shared %s queue in arrival order even with bypass enabled",
+    (kind) => {
+      const site = legacyCampus();
+      const options = { ...baselineV7Study().options, bypass: true };
+      const result = simulateWeek(site, { orders: [], campaign: 1 }, options);
+      const point = site.assets.find((a) => a.kind === kind)!;
+      delete point.place!.machineId;
+      point.capacity = 3;
+      point.place!.occupied = 1;
+      const cal = new WeekCalendar(site, options, result, 1, 150);
+      const store = cal.storage;
+      store.registerHandoff(point);
+      const order: string[] = [];
+      function request(id: string, time: number, units: number) {
+        cal.at(time, () =>
+          store.occupy(
+            lot(id),
+            { ...point },
+            (release) => {
+              order.push(id + "@" + cal.now);
+              cal.at(cal.now + 10, release);
+            },
+            undefined,
+            units,
+          ),
+        );
+      }
+      request("first", 0, 1);
+      request("second", 1, 2);
+      request("third", 2, 1);
+      cal.run();
+      expect(order).toEqual(["first@0", "second@10", "third@20"]);
+      expect(result.peak[point.id]).toBe(3);
+      expect(store.free(point)).toBe(2);
+    },
+  );
+
   it("offers a free slot immediately when the larger FIFO head rebooks", () => {
     const site = legacyCampus();
     const options = { ...baselineV7Study().options, bypass: false };

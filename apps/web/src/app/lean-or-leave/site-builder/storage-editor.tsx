@@ -7,7 +7,16 @@ import {
   Warehouse,
   Layers3,
   RotateCcw,
+  PanelRightOpen,
 } from "lucide-react";
+import { RoomGates } from "./room-gates";
+import { RackBulk } from "./rack-bulk";
+import {
+  type RackControls,
+  selectionLabel,
+  selectionSlots,
+  toggleSlot,
+} from "./rack-selection";
 import { Field, Group, display } from "./fields";
 import {
   type Asset,
@@ -34,11 +43,12 @@ import { validPlace } from "./places";
 import { sameScope } from "./storage-uses";
 import { StorageHelp } from "./storage-help";
 import { StorageUsage } from "./storage-usage";
-import { RackPicker, describeScope } from "./rack-picker";
+import { RackPicker } from "./rack-picker";
 import type { Finding } from "./intake-summary";
 import "./storage-editor.css";
 
 type Props = {
+  rack: RackControls;
   site: Site;
   asset: Asset;
   finding?: Finding;
@@ -435,15 +445,12 @@ function Conditions({
 
 function RackSettings(props: Props) {
   const { asset: a, site, finding } = props;
-  const [chosen, select] = useState<UseScope>(finding?.scope ?? {});
-  const [last, remember] = useState(finding);
-  if (last !== finding) {
-    remember(finding);
-    if (finding) select(finding.scope ?? {});
-  }
-  const scope = inLayout(layoutFor(a), chosen) ? chosen : {};
+  const { selection, select } = props.rack;
+  const scope = selection[0] ?? {};
   const dims = storageBox(site, a, scope);
+  const count = selectionSlots(a, selection);
   const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   function showSelection() {
     panel.current?.scrollIntoView({ block: "start", inline: "nearest" });
   }
@@ -453,50 +460,90 @@ function RackSettings(props: Props) {
       ?.querySelector("summary")
       ?.scrollIntoView({ block: "start", inline: "nearest" });
   }
-  function close() {
+  function setOpen(open: boolean) {
     const details = panel.current?.closest("details");
-    if (details) {
-      details.open = false;
-      details.querySelector("summary")?.focus();
-    }
+    if (!details) return;
+    details.open = open;
+    if (open) {
+      details
+        .querySelector<HTMLButtonElement>(".srk-all button")
+        ?.focus({ preventScroll: true });
+      showGrid();
+    } else opener.current?.focus({ preventScroll: true });
+  }
+  function update(next: import("./rack-selection").RackSelection) {
+    select(next);
+    if (window.matchMedia("(min-width: 721px)").matches)
+      requestAnimationFrame(showSelection);
   }
   return (
-    <Group
-      label="Usage & conditions"
-      icon={Box}
-      toggle={(open) => {
-        if (open && !finding?.field) showGrid();
-      }}
-    >
-      <RackPicker
-        site={site}
-        a={a}
-        scope={scope}
-        select={(next) => {
-          select(next);
-          requestAnimationFrame(showSelection);
+    <>
+      <Group
+        label="Usage & conditions"
+        expanded
+        icon={Box}
+        toggle={(open) => {
+          if (
+            open &&
+            !finding?.field &&
+            window.matchMedia("(max-width: 720px)").matches
+          )
+            showGrid();
         }}
-        close={close}
-      />
-      <div ref={panel} className="srk-selection">
-        <strong>{describeScope(scope)}</strong>
-        <button type="button" className="srk-back" onClick={showGrid}>
-          Front view
-        </button>
-        <span>
-          {dims.capacity} {dims.capacity === 1 ? "slot" : "slots"} ·{" "}
-          {[dims.width, dims.depth, dims.height].map(display).join(" × ")} m
-        </span>
-      </div>
-      <div className="srk-settings" key={describeScope(scope)}>
-        <StorageUsage {...props} scope={scope} />
-        <strong className="srk-divider">Storage conditions</strong>
-        <Conditions
-          {...props}
-          address={scope.bay || scope.level ? scope : undefined}
+      >
+        <RackPicker
+          site={site}
+          a={a}
+          selection={selection}
+          select={(x) => update([x])}
+          toggle={(x) => update(toggleSlot(a, selection, x))}
+          clear={() => update([])}
+          showSelection={showSelection}
+          close={() => setOpen(false)}
         />
-      </div>
-    </Group>
+        <div ref={panel} className="srk-selection">
+          <strong>{selectionLabel(selection)}</strong>
+          <button type="button" className="srk-back" onClick={showGrid}>
+            Front view
+          </button>
+          <span>
+            {selection.length === 1
+              ? count +
+                (count === 1 ? " slot" : " slots") +
+                " · " +
+                [dims.width, dims.depth, dims.height].map(display).join(" × ") +
+                " m"
+              : count
+                ? "Changes apply to the selected slots."
+                : "Select slots in the front view to edit them."}
+          </span>
+        </div>
+        <div className="srk-settings" key={JSON.stringify(selection)}>
+          {selection.length === 1 ? (
+            <>
+              <StorageUsage {...props} scope={scope} />
+              <strong className="srk-divider">Storage conditions</strong>
+              <Conditions
+                {...props}
+                address={scope.bay || scope.level ? scope : undefined}
+              />
+            </>
+          ) : (
+            count > 0 && <RackBulk {...props} selection={selection} />
+          )}
+        </div>
+      </Group>
+      <button
+        ref={opener}
+        type="button"
+        className="srk-reopen"
+        aria-label="Open rack view"
+        title="Open rack view"
+        onClick={() => setOpen(true)}
+      >
+        <PanelRightOpen size={19} />
+      </button>
+    </>
   );
 }
 
@@ -525,9 +572,12 @@ export function StorageEditor(props: Props) {
       </Group>
     );
   return (
-    <Group label="Storage conditions" icon={Thermometer}>
-      <Conditions {...props} />
-    </Group>
+    <>
+      <RoomGates asset={a} edit={edit} />
+      <Group label="Storage conditions" icon={Thermometer}>
+        <Conditions {...props} />
+      </Group>
+    </>
   );
 }
 

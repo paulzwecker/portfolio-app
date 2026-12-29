@@ -5,6 +5,7 @@ import {
 import type { ModelTarget } from "./assistant-model";
 import type { ObjectChange } from "./assistant-types";
 import { createLocation } from "./location-creation";
+import { editStorage, rackFields } from "./assistant-storage";
 import { usageAt } from "./storage-uses";
 import {
   buildingSize,
@@ -33,6 +34,7 @@ import { validateProject } from "./storage";
 
 type Edit = {
   source: ModelTarget;
+  rackSelection?: ObjectChange["rackSelection"];
   values: Map<string, string>;
   assumption: boolean;
 };
@@ -226,7 +228,23 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
     );
   if (values.has("capacity") && !parameters(asset).includes("capacity"))
     throw Error("This map object has no capacity.");
-  editPlace(site, asset, values, resolve);
+  if (asset.kind === "buffer" && values.has("usage")) {
+    const mode = values.get("usage");
+    if (mode !== "inbound" && mode !== "outbound" && mode !== "random")
+      throw Error("Choose storage, delivery or pickup for a buffer.");
+    if (asset.place?.replenishment)
+      throw Error("Review active replenishment before changing usage.");
+    asset.storage = { ...asset.storage, mode };
+    asset.place = {
+      ...usageAt(asset).place,
+      ...(mode === "random" && { machineId: undefined }),
+    };
+    values.delete("usage");
+  }
+  if (asset.kind !== "rack" || !rackFields(values))
+    editPlace(site, asset, values, resolve);
+  else if (["occupied", "incoming", "reorderAt"].some((k) => values.has(k)))
+    throw Error("Review stock values separately from rack assignments.");
   const updated = stageRow(site, asset, cells(asset, edit));
   const result = updated.assets.find((a) => a.id === id)!;
   if (!previous && isRoom(result)) result.storage ??= {};
@@ -236,6 +254,7 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
       mode: result.storage?.mode ?? "random",
       layout: layoutFor(result),
     };
+  editStorage(updated, result, values, resolve, edit.rackSelection);
   const autoPlace =
     (!previous || (hall && !contained(result, hall))) &&
     !values.has("x") &&
@@ -336,20 +355,23 @@ export function applyObjectEdits(
     if (!id) throw Error("Review the linked equipment and materials together.");
     return id;
   };
-  const edits = changes.map(({ id, fields, assumption }): Edit => {
-    try {
-      checkObjectChange(id, fields, references);
-    } catch {
-      throw Error(
-        "Check the editor fields and accept linked new objects together.",
-      );
-    }
-    return {
-      source: byId.get(id)!,
-      assumption,
-      values: new Map(fields.map(({ key, value }) => [key, value.trim()])),
-    };
-  });
+  const edits = changes.map(
+    ({ id, fields, assumption, rackSelection }): Edit => {
+      try {
+        checkObjectChange(id, fields, references);
+      } catch {
+        throw Error(
+          "Check the editor fields and accept linked new objects together.",
+        );
+      }
+      return {
+        source: byId.get(id)!,
+        rackSelection,
+        assumption,
+        values: new Map(fields.map(({ key, value }) => [key, value.trim()])),
+      };
+    },
+  );
 
   // Independent of model response order, even a new operator can be
   // assigned to a new machine in a new building in one reviewed action.
