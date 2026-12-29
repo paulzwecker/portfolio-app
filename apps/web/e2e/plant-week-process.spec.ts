@@ -215,7 +215,7 @@ test("a refreshed trial protects a changed horizon on leaving and starting anoth
   await period.selectOption("6");
   await openModel(page, "People");
   await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
-  await click("P001 · F1 · Not qualified");
+  await click("P001 · F1 · Empty");
   await click("Plan");
   await click("Use updated model and reset comparison");
   await click("Leave experiment");

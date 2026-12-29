@@ -163,14 +163,14 @@ export function WeekSettings({
               set({ packaging: e.target.value as WeekOptions["packaging"] })
             }
           >
-            <option value="recipe">Use mixing recipe</option>
+            <option value="recipe">Use plant settings</option>
             <option value="drums">Drums on pallets</option>
             <option value="moulds">Moulds in crates</option>
           </select>
         </label>
         <p>
           {o.packaging === "recipe"
-            ? "If the recipe does not specify packaging, the material’s container size applies."
+            ? "Uses the output material’s pack and containers per slot. Existing recipe overrides take precedence."
             : o.packaging === "drums"
               ? "All lots use a maximum of 80 kg per drum and two drums per pallet."
               : "All lots use a maximum of 250 kg of resin per crate."}

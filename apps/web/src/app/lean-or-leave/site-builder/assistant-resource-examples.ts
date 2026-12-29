@@ -35,6 +35,9 @@ function vehicleType(value: string) {
   const aliases: Record<string, string> = {
     stapler: "forklift",
     gabelstapler: "forklift",
+    handstapler: "walkieStacker",
+    transporter: "van",
+    stacker: "walkieStacker",
     hubwagen: "palletTruck",
     routenzug: "tugger",
     lkw: "truck",
@@ -308,25 +311,53 @@ function workerChange(
       ? matching(targets, ref, ["equipment"])?.id
       : targets.find((t) => t.id === ref)?.id;
   const skills = match[1] === "none" ? [] : match[1].split(/,\s*/).map(resolve);
+  const training =
+    profile.current
+      .match(/ · Training (.+?) · Qualified /)?.[1]
+      .split(/,\s*/)
+      .map(resolve) ?? [];
   const assigned = match[2] === "none" ? undefined : resolve(match[2]);
-  if (skills.includes(undefined) || (match[2] !== "none" && !assigned))
+  if (
+    training.includes(undefined) ||
+    skills.includes(undefined) ||
+    (match[2] !== "none" && !assigned)
+  )
     return clarify(
       "Some references are missing. Can you review the full list in People?",
     );
   const fields: Fields = {};
   if (/^(remove|revoke|entferne|entziehe)/i.test(action)) {
-    if (!skills.includes(station.id))
+    if (!skills.includes(station.id) && !training.includes(station.id))
       return clarify(
         "That skill is already absent. Which qualification should change?",
       );
     fields.skills =
       skills.filter((id) => id !== station.id).join(",") || "none";
+    if (training.includes(station.id))
+      fields.training =
+        training.filter((id) => id !== station.id).join(",") || "none";
     if (assigned === station.id) fields.assignment = "none";
   } else {
-    if (/qualif/i.test(action))
+    if (/qualif/i.test(action)) {
       fields.skills = [...new Set([...skills, station.id])].join(",");
+      if (training.includes(station.id))
+        fields.training =
+          training.filter((id) => id !== station.id).join(",") || "none";
+    }
+    if (/train|lerne/i.test(action)) {
+      if (skills.includes(station.id))
+        return clarify(
+          "This person is already qualified. Check the qualification in People before replacing it with training.",
+        );
+      fields.training = [...new Set([...training, station.id])].join(",");
+    }
     if (/assign|teile|weise/i.test(action)) {
-      if (!fields.skills && !skills.includes(station.id))
+      if (
+        !fields.skills &&
+        !fields.training &&
+        !training.includes(station.id) &&
+        !skills.includes(station.id)
+      )
         return clarify(
           "Has this person been trained? If so, try “Qualify and assign " +
             code +
@@ -337,7 +368,7 @@ function workerChange(
       fields.assignment = station.id;
     }
   }
-  if ((fields.skills?.length ?? 0) > 360)
+  if (Math.max(fields.skills?.length ?? 0, fields.training?.length ?? 0) > 360)
     return clarify("Can you edit this extensive qualification list in People?");
   const item = change(
     profile.id,
@@ -587,13 +618,13 @@ export function previewResources(
     );
   }
   const skill = text.match(
-    /^(qualify and assign|qualify|assign|qualifiziere und teile|qualifiziere|teile|weise|remove qualification for|revoke|entziehe) ([PWL]\d{3,8}) (?:to|for|from|für|an|auf) (.+?)(?: ein| zu)?$/i,
+    /^(train and assign|train|lerne|qualify and assign|qualify|assign|qualifiziere und teile|qualifiziere|teile|weise|remove qualification for|revoke|entziehe) ([PWL]\d{3,8}) (?:to|for|from|für|an|auf) (.+?)(?: ein| zu)?$/i,
   );
   if (skill) return workerChange(targets, skill[2], skill[1], skill[3]);
   const catalogue = catalogueChange(text, targets);
   if (catalogue) return catalogue;
   const addVehicle = text.match(
-    /^(?:add|erstelle|ergänze) (?:(?:a|an|einen|ein) )?(forklift|gabelstapler|stapler|pallet truck|hubwagen|tugger(?: train)?|routenzug|truck|lkw|agv|amr|vehicle|fahrzeug) (.+?) (?:with|mit) (\d+) (?:slots?|(?:stell)?pl[aä]tz(?:e|en)?)$/i,
+    /^(?:add|erstelle|ergänze) (?:(?:a|an|einen|ein) )?(walk-behind stacker|handstapler|stacker|transport van|transporter|van|forklift|gabelstapler|stapler|pallet truck|hubwagen|tugger(?: train)?|routenzug|truck|lkw|agv|amr|vehicle|fahrzeug) (.+?) (?:with|mit) (\d+) (?:slots?|(?:stell)?pl[aä]tz(?:e|en)?)$/i,
   );
   if (addVehicle) {
     const target = slot("vehicle");

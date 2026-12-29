@@ -3,6 +3,7 @@ import { campusSite } from "./campus";
 import { changeTime } from "./changeover-time";
 import {
   axes,
+  matrixAxes,
   readCell,
   validChangeEvents,
   withChangeEvents,
@@ -32,6 +33,34 @@ function example() {
 }
 
 describe("directed V6 matrix", () => {
+  it("includes the full material catalog on blank machines, without creating durations", () => {
+    const { site, mixer, tape } = example();
+    const empty = {
+      ...mixer,
+      changeovers: [],
+      changeEvents: undefined,
+      recipes: [],
+    };
+    site.materials!.push({
+      ...site.materials![0],
+      id: "other",
+      name: "Other output",
+      resinSystem: "H10",
+    });
+    for (const activity of ["setup", "cleaning"] as const) {
+      expect(matrixAxes(site, empty, activity)).toEqual([
+        "H1",
+        "H2",
+        "H3",
+        "H4",
+        "H10",
+      ]);
+      expect(
+        readCell(empty, activity, { from: "H1", to: "H4", people: 2 }),
+      ).toBeUndefined();
+    }
+    expect(matrixAxes(site, tape, "fibre")).not.toContain("H10");
+  });
   it("keeps blank, zero, opposite directions and crews distinct across round trips", () => {
     const { site, mixer } = example();
     const d = { from: "H1", to: "H2", people: 5 };

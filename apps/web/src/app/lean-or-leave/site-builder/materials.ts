@@ -1,5 +1,10 @@
-import { materialCarrierIssue, materialTypes } from "./material-policy";
 import {
+  materialPackIssue,
+  materialTypes,
+  withGrossWeight,
+} from "./material-policy";
+import {
+  updateFilling,
   initialResinSystem,
   matrixSystems,
   mixerOutputs,
@@ -139,6 +144,12 @@ export function removeMaterial(site: Site, id: string): Site {
 // Keep readable names in JSON for compatibility with free-text v1 items.
 // Unit changes describe the container, never rescale the recipe.
 export function saveMaterial(site: Site, m: Material): Site {
+  m = withGrossWeight(m, m.unit);
+  if (m.packVariants)
+    m = {
+      ...m,
+      packVariants: m.packVariants.map((pack) => withGrossWeight(pack, m.unit)),
+    };
   const catalog = site.materials ?? [];
   const previous = catalog.find((old) => old.id === m.id);
   if (!previous) return { ...site, materials: [...catalog, m] };
@@ -153,6 +164,7 @@ export function saveMaterial(site: Site, m: Material): Site {
       resinSystem: initialResinSystem(previous, matrixSystems(site)),
     };
   }
+  site = updateFilling(site, previous, m);
   const materials = catalog.map((old) => (old.id === m.id ? m : old));
   const newPlan = !previous.inspection && m.inspection;
   const detached = previous.inspection && !m.inspection;
@@ -218,19 +230,12 @@ export function validMaterials(site: Site): boolean {
       (m.materialType !== undefined &&
         (typeof m.materialType !== "string" ||
           !Object.hasOwn(materialTypes, m.materialType))) ||
-      (m.containersPerSlot !== undefined &&
-        (!Number.isInteger(m.containersPerSlot) ||
-          m.containersPerSlot < 1 ||
-          m.containersPerSlot > 1_000_000)) ||
       (m.deliveryLeadDays !== undefined &&
         (!Number.isInteger(m.deliveryLeadDays) ||
           m.deliveryLeadDays < 0 ||
           m.deliveryLeadDays > 365)) ||
-      !label(m.container) ||
       !label(m.unit) ||
-      !size(m.quantity) ||
-      !m.quantity ||
-      materialCarrierIssue(m) ||
+      materialPackIssue(m) ||
       typeof m.storage !== "string" ||
       !Array.isArray(m.hazards) ||
       !m.hazards.every(label) ||
@@ -243,8 +248,6 @@ export function validMaterials(site: Site): boolean {
           !label(m.resinSystem) ||
           m.resinSystem.trim() !== m.resinSystem)) ||
       (m.inspection !== undefined && !validInspection(m.inspection)) ||
-      (m.spoolLengthM !== undefined &&
-        (!size(m.spoolLengthM) || !m.spoolLengthM)) ||
       (m.outtime !== undefined && (!size(m.outtime) || !m.outtime))
     )
       return false;

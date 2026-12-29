@@ -40,7 +40,9 @@ test("qualified machines own separate recipes and crew-specific resin transition
   await ingredient.fill("399.5");
   await ingredient.press("Enter");
   await page.getByRole("tab", { name: "Procedure", exact: true }).click();
-  await page.getByText("Staffing by phase", { exact: true }).click();
+  await expect(
+    page.getByText("Staffing by phase", { exact: true }),
+  ).toHaveCount(0);
   const staffing = page.getByLabel(/^Staffing for /).first();
   await staffing.selectOption("continuous");
   await openModel(page, "Materials");

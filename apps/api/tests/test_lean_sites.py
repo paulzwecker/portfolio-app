@@ -1138,3 +1138,93 @@ def test_private_period_and_baseline_survive_storage_but_never_publication() -> 
         LeanDocument.model_validate(
             {"site": SITE, "study": {**study, "pinned": {**ref, "site": unmasked}}}
         )
+
+
+def test_trainee_assignments_and_personal_overrides_have_separate_public_boundaries() -> None:
+    absence = {"kind": "binomial", "origin": "assumption", "params": [7.5], "note": "private"}
+    operator = {**PERSON, "training": ["mixer"], "skills": [], "assignment": "mixer"}
+    trainee = {**operator, "id": "W001", "name": "W001", "training": ["lift"], "assignment": "lift"}
+    team = {"Warehouse": [trainee]}
+    vehicles = [
+        {
+            "id": "lift",
+            "name": "Stacker",
+            "status": "available",
+            "type": "walkieStacker",
+            "slots": 1,
+        },
+        {"id": "van", "name": "Van", "status": "available", "type": "van", "slots": 2},
+    ]
+    site = {
+        **SITE,
+        "assets": [{"id": "mixer", "kind": "mixer"}],
+        "vehicles": vehicles,
+        "people": [{**operator, "absence": absence}],
+        "teams": {"Warehouse": [{**trainee, "absence": absence}]},
+    }
+    doc = LeanDocument(site=site).model_dump(exclude_unset=True)
+    assert doc["site"] == site
+    public = public_twin(doc)
+    assert public["site"]["teams"] == team
+    assert public["site"]["people"] == [operator]
+    assert public["site"]["vehicles"] == vehicles
+    assert public_twin(public) == public
+    for changes in (
+        {"training": ["mixer"], "skills": ["mixer"]},
+        {"training": ["missing"]},
+        {"absence": {**absence, "params": [101]}},
+        {"absence": {**absence, "extra": True}},
+    ):
+        with pytest.raises(ValueError):
+            LeanDocument(site={**site, "people": [{**operator, **changes}]})
+    with pytest.raises(ValueError):
+        LeanDocument(site={**site, "teams": {"Warehouse": [{**trainee, "training": ["van"]}]}})
+
+
+def test_twin_projection_preserves_pack_sets_triggers_and_phase_requirements() -> None:
+    carrier = {
+        "kind": "euro-pallet",
+        "widthMm": 1200,
+        "depthMm": 800,
+        "heightMm": 1100,
+        "tareKg": 25,
+        "grossKg": 205,
+    }
+    pack = {
+        "container": "Roll",
+        "quantity": 3600,
+        "massKg": 180,
+        "twoSigmaPct": 10,
+        "carrier": carrier,
+    }
+    plan = {
+        "triggers": ["receipt", "production", "dispatch", "age"],
+        "shelfLifeDays": 60,
+        "agePercent": 75,
+    }
+    material = {
+        **pack,
+        "id": "paper",
+        "unit": "m",
+        "minRestUnit": "kg",
+        "inspection": plan,
+        "packVariants": [
+            {**pack, "quantity": 5200, "massKg": 260, "carrier": {**carrier, "grossKg": 285}}
+        ],
+    }
+    phase = {"name": "Fill", "minutes": 10, "attendance": "manual", "people": 2}
+    service = {"duration": 45, "elapsed": 20, "requiresStop": False, "requiresCleaning": True}
+    part = {"name": "Drive", "hours": 100, "maintenance": service}
+    auto = {"name": "Wait", "minutes": 10, "people": 0}
+    asset = {"recipes": [{"phases": [phase, auto]}], "parts": [part]}
+    site = {**SITE, "assets": [asset], "materials": [material]}
+    assert public_twin({"site": site}) == {"site": site}
+    for change in (
+        {"carrier": {**carrier, "grossKg": 180}},
+        {"minRestUnit": "l"},
+        {"packVariants": [{**pack, "twoSigmaPct": -5}]},
+        {"inspection": {**plan, "agePercent": 101}},
+        {"inspection": {**plan, "triggers": ["dispatch", "dispatch"]}},
+    ):
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "materials": [{**material, **change}]}})

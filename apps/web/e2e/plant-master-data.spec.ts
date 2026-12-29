@@ -205,14 +205,16 @@ test("manual and reviewed master data survive reopening with identical mixer lin
     const id = await openPlant(page, name);
     if (mode === "Manual") await manual(page);
     else await assisted(page);
-    await followFinding(page, "Select the output material", "Equipment");
-    await expect(page.locator('[data-intake-field="approval"]')).toBeFocused();
+    await openModel(page, "Equipment editor");
+    await page.getByRole("tab", { name: "Equipment details" }).click();
     const capacity = page.getByLabel("Maximum batch size", { exact: true });
     if (mode === "Manual") {
       await capacity.fill("280");
       await capacity.press("Enter");
     }
     await expect(capacity).toHaveValue("280");
+    await followFinding(page, "Select the output material", "Equipment");
+    await expect(page.locator('[data-intake-field="approval"]')).toBeFocused();
     await page
       .getByLabel("Mixer output material")
       .selectOption({ label: "Resin H1 · 80 kg per Drum" });
@@ -224,8 +226,10 @@ test("manual and reviewed master data survive reopening with identical mixer lin
       .getByRole("link", { name: name + " Plant", exact: true })
       .click();
     await openModel(page, "Equipment editor");
-    await page.getByRole("tab", { name: "Equipment details" }).click();
-    await expect(page.getByText("Approved materials · 1")).toBeVisible();
+    await page.getByRole("tab", { name: "Recipes & BOM" }).click();
+    await expect(
+      page.getByLabel("Recipe for").locator("option:checked"),
+    ).toContainText("Resin H1");
     const project = await read(id);
     expect(project.document.study).toBeUndefined();
     runs.push(snapshot(project.document.site));

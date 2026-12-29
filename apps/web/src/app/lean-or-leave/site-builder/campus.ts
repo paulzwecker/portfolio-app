@@ -61,6 +61,10 @@ function operators(machines: Asset[]) {
 
 export function campusSite(): Site {
   const site = upgradeSite(legacyCampus());
+  // Fresh examples use the catalog pack. Do not rewrite imported recipes.
+  for (const asset of site.assets)
+    if (asset.kind === "mixer")
+      for (const recipe of asset.recipes ?? []) delete recipe.packaging;
   // Example loads for the demonstration only. Never infer dimensions or
   // temperature limits from the name of an imported material.
   for (const material of site.materials ?? []) {

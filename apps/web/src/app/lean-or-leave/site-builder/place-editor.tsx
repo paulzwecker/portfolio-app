@@ -43,7 +43,6 @@ function packedBatches(
   material: Material,
 ) {
   return (mixer.recipes ?? []).flatMap((recipe) => {
-    if (!recipe.packaging) return [];
     const product = site.products.find((p) => p.id === recipe.productId);
     if (
       !product?.steps.some(
@@ -62,7 +61,12 @@ function packedBatches(
       return [];
     const kg = mass(recipe.inputs, mixer.capacity);
     if (!kg || kg > mixer.capacity) return [];
-    const packed = packBatch(kg, material.quantity, recipe.packaging);
+    const packed = packBatch(
+      kg,
+      material.quantity,
+      recipe.packaging,
+      containersPerSlot(material),
+    );
     if (packed.slots > 1_000_000) return [];
     return [{ product, recipe, kg, packed }];
   });

@@ -102,7 +102,7 @@ test("drums on pallets and moulds in crates each fit in one pickup", async ({
   await expect(result).toContainText("Tue 10:15");
 });
 
-test("M3 recipe packaging survives reload and sets the pickup demand in the simulation and on AB1", async ({
+test("M3 output material packaging survives reload and sets the pickup demand in the simulation and on AB1", async ({
   page,
 }) => {
   const button = buttons(page);
@@ -110,21 +110,17 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
   await expect(page.getByRole("heading", { name: "Mixer · M3" })).toBeVisible();
   await button("Create recipe").click();
   await page.getByRole("tab", { name: "Filling", exact: true }).click();
-  await page
-    .getByLabel("Packaging after mixing")
-    .selectOption({ label: "Drums on pallets" });
-  const drumsPerPallet = page.getByLabel("Drums per pallet", { exact: true });
-  await drumsPerPallet.fill("3");
-  await drumsPerPallet.press("Enter");
-  await expect(
-    page.getByText("7 Drums on 3 Pallets", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByLabel("Packaging after mixing")).toHaveCount(0);
+  await button("Edit material").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Material name")).toHaveValue("Resin H1");
+  await dialog.getByLabel("Quantity per container").fill("200");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".sbr-load:visible")).toContainText("500 kg · 3 ×");
   await page.reload();
-
   await button("Simulate").click();
   await button("Single batch").click();
-  await expect(button("Drums")).toHaveAttribute("aria-pressed", "true");
-  await expect(drumsPerPallet).toHaveValue("3");
+  await expect(button("Plant default")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("region", { name: "Result" })).toContainText(
     "Tue 09:00",
   );
@@ -133,7 +129,7 @@ test("M3 recipe packaging survives reload and sets the pickup demand in the simu
   await button("Pickup point · AB1").click();
   await button("About Batch packaging").click();
   await expect(page.locator(".srk-help p:visible")).toContainText(
-    "7 Drums on 3 Pallets · 3 slots",
+    "Full batch · 3 containers · 3 slots",
   );
   await expect(page.getByLabel("Next receipt")).toHaveCount(0);
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");

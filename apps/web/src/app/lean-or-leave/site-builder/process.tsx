@@ -1,4 +1,5 @@
 "use client";
+import { StorageHelp } from "./storage-help";
 import { useProcessLocation } from "./assistant-preview";
 import { useProposalEditor } from "./assistant-edit";
 import { processId } from "./assistant-process";
@@ -409,47 +410,11 @@ export function Phases({
           : "Sequence per lot · Total time " + duration(step)}
       </p>
       {phases.length > 0 && (
-        <details className="sbp-attendance">
-          <summary>Staffing by phase</summary>
-          <p>
-            Applies when a break strategy is active. Manual work can pause.
-            Continuous work needs the full crew for the entire phase. Automatic
-            work runs without an operator. Setup and defect cuts still require
-            staff.
-          </p>
-          {phases.map((p, i) => (
-            <label key={i}>
-              {p.name}
-              <select
-                aria-label={"Staffing for " + p.name + " · " + (i + 1)}
-                value={p.attendance ?? ""}
-                onChange={(e) => {
-                  const attendance = e.target.value as typeof p.attendance;
-                  const next = { ...p };
-                  if (attendance) next.attendance = attendance;
-                  else delete next.attendance;
-                  update({ ...step, phases: change(phases, i, next) });
-                }}
-              >
-                <option value="">
-                  {step.kind === "mixer" && isProductionPhase(p)
-                    ? "Mixer policy"
-                    : /^(cleaning|reinigen|reinigung)$/i.test(p.name.trim())
-                      ? "Cleaning policy"
-                      : "Default · Manual"}
-                </option>
-                <option value="manual">Manual · Can pause</option>
-                <option value="continuous">Continuous · Full crew</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </label>
-          ))}
-        </details>
-      )}
-      {phases.length > 0 && (
         <div className="sbp-row sbp-phase sbp-label">
           <span>Phase</span>
           <span>Minutes</span>
+          <span className="sbp-staff-heading">Staffing</span>
+          <span className="sbp-staff-heading">People</span>
         </div>
       )}
       {phases.map((p, i) => (
@@ -484,6 +449,73 @@ export function Phases({
               />
             </>
           )}
+          <label className="sbp-staff">
+            <span>Staffing</span>
+            <select
+              aria-label={"Staffing for " + p.name + " · " + (i + 1)}
+              value={
+                p.attendance ??
+                (p.people === undefined
+                  ? ""
+                  : p.people === 0
+                    ? "automatic"
+                    : "manual")
+              }
+              onChange={(e) => {
+                const attendance = (e.target.value ||
+                  undefined) as typeof p.attendance;
+                const people =
+                  attendance === "automatic"
+                    ? 0
+                    : attendance && p.people
+                      ? p.people
+                      : undefined;
+                update({
+                  ...step,
+                  phases: change(phases, i, { ...p, attendance, people }),
+                });
+              }}
+            >
+              <option value="">
+                {step.kind === "mixer" && isProductionPhase(p)
+                  ? "Mixer policy"
+                  : /^(cleaning|reinigen|reinigung)$/i.test(p.name.trim())
+                    ? "Cleaning policy"
+                    : "Default · Manual"}
+              </option>
+              <option value="manual">Manual</option>
+              <option value="continuous">Continuous</option>
+              <option value="automatic">Automatic</option>
+            </select>
+          </label>
+          <label className="sbp-staff">
+            <span>People</span>
+            <select
+              aria-label={"People for " + p.name + " · " + (i + 1)}
+              value={p.attendance === "automatic" ? 0 : (p.people ?? "")}
+              onChange={(e) => {
+                const people =
+                  e.target.value === "" ? undefined : Number(e.target.value);
+                const attendance =
+                  people === 0
+                    ? "automatic"
+                    : p.attendance === "continuous"
+                      ? "continuous"
+                      : "manual";
+                update({
+                  ...step,
+                  phases: change(phases, i, { ...p, attendance, people }),
+                });
+              }}
+            >
+              <option value="">Crew</option>
+              {Array.from({ length: 31 }, (_, n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
           <IconButton
             title={p.name + " earlier"}
             disabled={i === 0}
@@ -509,6 +541,15 @@ export function Phases({
           </IconButton>
         </div>
       ))}
+      {phases.length > 0 && (
+        <div className="sbp-crew-info">
+          <StorageHelp label="Phase staffing">
+            Crew uses the equipment setting. Zero means automatic. Manual work
+            can pause. Continuous work requires the full crew throughout the
+            phase when breaks are enabled.
+          </StorageHelp>
+        </div>
+      )}
       {add ?? (
         <button
           className="sbp-add"

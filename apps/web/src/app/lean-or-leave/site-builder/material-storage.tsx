@@ -8,18 +8,14 @@ import {
 import { type ReactNode } from "react";
 import type { Material, Site } from "./model";
 import { materialFit } from "./material-fit";
-import { containersPerSlot, materialCarrierIssue } from "./material-policy";
+import { carrierPresets, materialCarrierIssue } from "./material-policy";
+import { numeric, type PackDraft } from "./material-pack-draft";
+import { CarrierFields } from "./material-pack-fields";
 import { StorageHelp } from "./storage-help";
 import { hazardOptions, parentOf } from "./storage-layout";
 
-const carrierTypes = {
-  ibc: "IBC",
-  "euro-pallet": "Euro pallet",
-  custom: "Custom",
-} as const;
-
 export function carrierName(m: Material) {
-  return m.carrier ? carrierTypes[m.carrier.kind] : "Not specified";
+  return m.carrier ? carrierPresets[m.carrier.kind].name : "Not specified";
 }
 
 export function carrierDimensions(m: Material) {
@@ -64,12 +60,6 @@ export function MaterialGroup({
 
 export function storageDraft(m: Material) {
   return {
-    kind: m.carrier?.kind ?? ("" as const),
-    count: String(containersPerSlot(m)),
-    widthMm: String(m.carrier?.widthMm ?? ""),
-    depthMm: String(m.carrier?.depthMm ?? ""),
-    heightMm: String(m.carrier?.heightMm ?? ""),
-    grossKg: String(m.carrier?.grossKg ?? ""),
     min: String(m.minTemperatureC ?? ""),
     max: String(m.maxTemperatureC ?? ""),
     storage: m.storage,
@@ -79,24 +69,9 @@ export function storageDraft(m: Material) {
 }
 type Draft = ReturnType<typeof storageDraft>;
 
-function numeric(raw: string) {
-  const input = raw.trim().replace(",", ".");
-  return /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(input) ? Number(input) : NaN;
-}
-
 export function storageValues(draft: Draft) {
-  const { kind, count, widthMm, depthMm, heightMm, grossKg, min, max } = draft;
+  const { min, max } = draft;
   return {
-    carrier: kind
-      ? {
-          kind,
-          widthMm: numeric(widthMm),
-          depthMm: numeric(depthMm),
-          heightMm: numeric(heightMm),
-          grossKg: numeric(grossKg),
-        }
-      : undefined,
-    containersPerSlot: Number(count),
     storage: draft.storage.trim(),
     minTemperatureC: min.trim() ? numeric(min) : undefined,
     maxTemperatureC: max.trim() ? numeric(max) : undefined,
@@ -250,24 +225,25 @@ function MatchList({
   );
 }
 
-const dimensions = [
-  ["widthMm", "Width (mm)"],
-  ["depthMm", "Depth (mm)"],
-  ["heightMm", "Height (mm)"],
-] as const;
-
 export function MaterialStorage({
+  shared,
+  pack,
+  patchPack,
   draft,
   update,
   initial,
   ...props
 }: {
+  shared?: { count: number; names: string[]; tareKg: number };
+  pack: PackDraft;
+  patchPack: (next: Partial<PackDraft>) => void;
   draft: Draft;
   update: (next: Draft) => void;
   initial: Material;
 } & Parameters<typeof MatchList>[0]) {
   const { material } = props;
-  const { kind, count, hazards } = draft;
+  const { kind, count } = pack;
+  const { hazards } = draft;
   const total = material.quantity * Number(count);
   const amount =
     Number.isFinite(total) && total > 0 && Number.isInteger(Number(count))
@@ -278,7 +254,6 @@ export function MaterialStorage({
         material.unit +
         " per slot"
       : "Check slot quantities";
-  const pallet = kind === "euro-pallet";
   const patch = (change: Partial<Draft>) => update({ ...draft, ...change });
   const propertyCount = material.hazards.length;
   const options = [...new Set([...hazardOptions, ...initial.hazards])];
@@ -297,97 +272,26 @@ export function MaterialStorage({
           kind ? carrierName(material) + " · " + amount : "Add dimensions"
         }
       >
-        <div className="sbm-slot">
-          <label>
-            Load carrier
-            <select
-              value={kind}
-              onChange={(e) => {
-                const next = e.target.value as Draft["kind"];
-                const euro = next === "euro-pallet";
-                patch({
-                  kind: next,
-                  count:
-                    next === "ibc" ||
-                    (euro && ![1, 2, 3, 4].includes(Number(count)))
-                      ? "1"
-                      : count,
-                  widthMm: euro ? "1200" : "",
-                  depthMm: euro ? "800" : "",
-                  heightMm: "",
-                  grossKg: "",
-                });
-              }}
-            >
-              <option value="">Not specified</option>
-              {Object.entries(carrierTypes).map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+        <CarrierFields
+          site={props.site}
+          material={material}
+          pack={pack}
+          patchPack={patchPack}
+        />
+        <output aria-live="polite">{amount}</output>
+        {shared && (
+          <label className="sbm-enable">
+            <input
+              key={JSON.stringify([shared.tareKg, shared.count, shared.names])}
+              type="checkbox"
+              name="shareTare"
+            />
+            Apply the default carrier weight of {shared.tareKg} kg to{" "}
+            {shared.count} other matching{" "}
+            {shared.count === 1 ? "pack" : "packs"} on save (
+            {shared.names.join(", ")}). Heights stay unchanged.
           </label>
-          <label>
-            {pallet ? "Drums per pallet" : "Containers per slot"}
-            {pallet ? (
-              <select
-                value={count}
-                onChange={(e) => patch({ count: e.target.value })}
-              >
-                {[1, 2, 3, 4].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={1_000_000}
-                step={1}
-                required
-                readOnly={kind === "ibc"}
-                value={count}
-                onChange={(e) => patch({ count: e.target.value })}
-              />
-            )}
-          </label>
-        </div>
-        {kind && (
-          <>
-            <StorageHelp label="Loaded dimensions">
-              One loaded carrier occupies one slot. Include the pallet,
-              packaging and any overhang in its dimensions and gross weight.
-            </StorageHelp>
-            <div className="sbm-times">
-              {dimensions.map(([key, label]) => (
-                <label key={key}>
-                  {label}
-                  <input
-                    inputMode="decimal"
-                    required
-                    value={draft[key]}
-                    onChange={(e) => patch({ [key]: e.target.value })}
-                  />
-                </label>
-              ))}
-            </div>
-          </>
         )}
-        <div className="sbm-slot">
-          {kind && (
-            <label>
-              Gross weight (kg)
-              <input
-                inputMode="decimal"
-                required
-                value={draft.grossKg}
-                onChange={(e) => patch({ grossKg: e.target.value })}
-              />
-            </label>
-          )}
-          <output aria-live="polite">{amount}</output>
-        </div>
       </MaterialGroup>
       <MaterialGroup
         icon={Thermometer}

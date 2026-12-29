@@ -1,3 +1,4 @@
+import { exampleInspection } from "./sample-plan";
 import { describe, expect, it } from "vitest";
 import { applyAssistant, assistantTargets } from "./assistant-model";
 import {
@@ -272,4 +273,42 @@ describe("Physical material and storage proposals", () => {
     expect(shelf(expanded).storage?.uses).toEqual(shelf(site).storage?.uses);
     expect(store(expanded).capacity).toBe(40);
   });
+});
+
+it("calculates gross using the edited quantity and applies inspection events together", () => {
+  const site = load();
+  const m = site.materials![0];
+  m.inspection = exampleInspection();
+  const next = applyAssistant(site, [
+    edit("material:" + m.id, {
+      quantity: "90",
+      tareKg: "25",
+      twoSigmaPct: "10",
+      containersPerSlot: "3",
+      testTriggers: "receipt,age,dispatch",
+      agePercent: "75",
+      shelfLifeDays: "60",
+    }),
+  ]);
+  const pack = parseProject(JSON.stringify(next)).materials![0];
+  expect(pack.carrier).toMatchObject({ grossKg: 295, tareKg: 25 });
+  expect(pack.twoSigmaPct).toBe(10);
+  expect(pack.inspection).toMatchObject({
+    triggers: ["receipt", "age", "dispatch"],
+    agePercent: 75,
+    shelfLifeDays: 60,
+  });
+  expect(pack.inspection?.trigger).toBeUndefined();
+  const cases: Record<string, string>[] = [
+    { twoSigmaPct: "100" },
+    { agePercent: "120" },
+    { testTriggers: "invalid" },
+    { tareKg: "-1" },
+    { tareKg: "1", grossKg: "10" },
+  ];
+  for (const invalid of cases) {
+    expect(() =>
+      applyAssistant(site, [edit("material:" + m.id, invalid)]),
+    ).toThrow();
+  }
 });

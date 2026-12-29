@@ -15,29 +15,6 @@
   width: 100%;
   padding: 0;
 }
-.sbr-packaging {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-}
-.sbr-pack-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
-  align-items: start;
-  gap: 8px;
-}
-.sbr-packed {
-  display: grid;
-  gap: 4px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--soft);
-  color: var(--action);
-  font-variant-numeric: tabular-nums;
-}
-.sbr-packed span {
-  font-size: 12px;
-  line-height: 1.5;
-}
 .sbr-uses {
   background: var(--soft);
   border-radius: 9px;
@@ -144,10 +121,9 @@
   counter-reset: phase;
 }
 .sbr-fields.sbr-procedure .sbp-row.sbp-phase {
-  grid-template-columns: 24px minmax(0, 1fr) clamp(70px, 17%, 128px) repeat(
-      3,
-      36px
-    );
+  grid-template-columns:
+    24px minmax(0, 1fr) clamp(70px, 13%, 110px) minmax(132px, 24%)
+    76px repeat(3, 36px);
   gap: 4px;
 }
 .sbr-procedure .sbp-phase::before {
@@ -186,6 +162,28 @@
 .sbr-add-phase [role="alert"] {
   grid-column: 1/-1;
 }
+@container (min-width: 560px) {
+  .sbr-procedure .sbp-row .sbp-staff {
+    grid-area: auto;
+  }
+  .sbr-procedure .sbp-row .sbp-staff span {
+    display: none;
+  }
+  .sbr-procedure .sbp-row .sbp-staff-heading {
+    display: block;
+  }
+}
+@container (max-width: 559.98px) {
+  .sbr-fields.sbr-procedure .sbp-row.sbp-phase {
+    grid-template-columns: 24px minmax(0, 1fr) 70px repeat(3, 36px);
+  }
+  .sbr-procedure .sbp-row .sbp-staff:first-of-type {
+    grid-column: 2 / 4;
+  }
+  .sbr-procedure .sbp-row .sbp-staff:last-of-type {
+    grid-column: 4 / -1;
+  }
+}
 @container (max-width: 410px) {
   .sbr-tabs {
     gap: 4px;
@@ -203,6 +201,12 @@
   .sbr-procedure .sbp-phase::before {
     display: none;
   }
+  .sbr-procedure .sbp-row .sbp-staff:first-of-type {
+    grid-column: 1 / 3;
+  }
+  .sbr-procedure .sbp-row .sbp-staff:last-of-type {
+    grid-column: 3 / -1;
+  }
 }
 @container (max-width: 315px) {
   .sbr-tabs svg {
@@ -210,6 +214,9 @@
   }
   .sbr-fields.sbr-procedure .sbp-row.sbp-phase {
     grid-template-columns: minmax(0, 1fr) repeat(3, 36px);
+  }
+  .sbr-procedure .sbp-row .sbp-staff {
+    grid-row: 3;
   }
   .sbr-procedure .sbp-phase > :first-child,
   .sbr-add-phase button {

@@ -1,3 +1,4 @@
+import { minimumRemainder } from "./material-policy";
 import type { Material, Recipe, Site, Step } from "./model";
 
 export type Remainder = {
@@ -18,7 +19,7 @@ export function recordRest(
     row = { materialId: material.id, unit, kept: 0, scrap: 0 };
     rows.push(row);
   }
-  if (quantity + 1e-8 < (material.minRest ?? 0)) row.scrap += quantity;
+  if (quantity + 1e-8 < minimumRemainder(material, unit)) row.scrap += quantity;
   else row.kept += quantity;
 }
 

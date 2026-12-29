@@ -7,8 +7,11 @@
 .sb button.sb-panel-toggle:hover {
   background: color-mix(in srgb, var(--action) 17%, var(--paper));
 }
-.sb .fta-launch button .lucide-panel-bottom-open {
-  color: var(--action);
+.sb .fta-launch button .lucide-panel-bottom-open,
+.sb .fta button.sb-panel-toggle {
+  --action: var(--proposal);
+  --soft: var(--proposal-tint);
+  color: var(--proposal);
 }
 @media (max-width: 900px) {
   /* The empty map keeps its palette above the canvas. */
@@ -54,7 +57,7 @@
   height: 17px;
   margin-right: 5px;
   vertical-align: text-bottom;
-  background-color: var(--action);
+  background-color: var(--twin-action);
   mask: var(--sb-disclosure) center / contain no-repeat;
 }
 /* Existing toolbar-style summaries place the disclosure at the end. */

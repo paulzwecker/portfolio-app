@@ -1,3 +1,4 @@
+import { productionTestEnabled, validTriggers } from "./inspection-triggers";
 import { validLabWork } from "./lab-protocol";
 import type { WeekStudy } from "./week-study";
 import { setDistribution } from "./distribution-keys";
@@ -112,10 +113,7 @@ export function validInspection(plan: Inspection) {
     text(plan.method) &&
     text(plan.unit) &&
     size(plan.quantity) &&
-    (plan.trigger === undefined ||
-      plan.trigger === "production" ||
-      (plan.trigger === "receipt" &&
-        (plan.frequency === "lot" || plan.frequency === "order"))) &&
+    validTriggers(plan) &&
     typeof plan.frequency === "string" &&
     Object.hasOwn(frequencies, plan.frequency) &&
     (byAmount(plan.frequency)
@@ -184,7 +182,7 @@ export function resolvedSample(site: Site, step: Step): SamplePlan | undefined {
 // Keep the stored workflow editable and valid even while a material is tested
 // only at receipt. Execution and generated flows use this active view.
 export function activeProductionSample(site: Site, step: Step) {
-  if (sampleMaterial(site, step)?.inspection?.trigger === "receipt") return;
+  if (!productionTestEnabled(sampleMaterial(site, step)?.inspection)) return;
   return resolvedSample(site, step);
 }
 

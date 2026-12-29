@@ -477,6 +477,20 @@ def test_material_and_storage_fields_conversions_removals_and_single_control(
             object_change("create:warehouse:1", profiles="yes"),
             object_change("create:labstaff:1", profiles="yes"),
         ],
+        [
+            object_change("vehicle:V", vehicleType="walkieStacker"),
+            object_change(
+                "warehouse:W001", training="vehicle:V", assignment="vehicle:V", absencePct="3.5"
+            ),
+            object_change(
+                "material:base",
+                tareKg="25",
+                twoSigmaPct="10",
+                testTriggers="receipt,age",
+                agePercent="70",
+                shelfLifeDays="50",
+            ),
+        ],
         [object_change(key, remove="yes") for key in removable],
         [object_change("control:C1", value="clear")],
         [object_change("control:C99999999", value="yes")],
@@ -520,6 +534,11 @@ def test_reject_cross_role_links_unsafe_removals_and_invalid_control_values(
         object_change("warehouse:W001", name="private"),
         object_change("labstaff:L001", name="private"),
         object_change("warehouse:W001", assignment="device:D"),
+        object_change("warehouse:W001", training="device:D"),
+        object_change("warehouse:W001", absencePct="101"),
+        object_change("material:base", tareKg="-1"),
+        object_change("material:base", twoSigmaPct="100"),
+        object_change("material:base", testTriggers="dispatch,age,age"),
         object_change("labstaff:L001", skills="vehicle:V"),
         object_change("labstaff:L001", skills="device:D,device:D"),
         object_change("warehouse:W001", skills="create:vehicle:1"),

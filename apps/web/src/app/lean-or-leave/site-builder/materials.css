@@ -35,9 +35,9 @@
 }
 .sbm > header h2 span {
   padding: 3px 8px;
-  color: var(--action);
+  color: var(--muted);
   border-radius: 12px;
-  background: var(--soft);
+  background: var(--canvas);
   font-size: 13px;
 }
 .sbm > header button,
@@ -166,7 +166,7 @@
   text-align: left;
 }
 .sbm-table small.sbm-test {
-  color: var(--action);
+  color: var(--muted-foreground);
 }
 .sbm-table small.sbm-hazards {
   color: var(--signal);
@@ -350,10 +350,10 @@
   display: none;
 }
 .sbm-plan > summary:hover {
-  background: var(--soft);
+  background: var(--twin-action-soft);
 }
 .sbm-plan > summary svg {
-  color: var(--action);
+  color: var(--muted);
   flex-shrink: 0;
 }
 .sbm-plan > summary span {
@@ -398,6 +398,28 @@
   color: var(--action);
   background: var(--soft);
   border-radius: 6px;
+}
+.sbm-uses .sbm-links {
+  max-height: 65dvh;
+  border: none;
+}
+.sbm-table .sbm-uses-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--twin-action);
+  min-height: 34px;
+  min-width: 40px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.sbm-table .sbm-uses-link:hover {
+  background: var(--twin-action-soft);
+}
+.sbm-fields .sbm-triggers {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .sbm-links {
   max-height: 190px;
@@ -505,4 +527,51 @@
 .sbm-inspection p {
   margin: 0;
   font-size: 12px;
+}
+
+.sbm-pack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.sbm-pack strong {
+  align-self: center;
+  font-size: 13px;
+}
+.sbm-pack > p,
+.sbm-pack > label,
+.sbm-pack > label + .sbm-pack-actions {
+  grid-column: 1 / -1;
+}
+.sbm-pack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sbm-pack button:not(.sbm-delete) {
+  color: var(--twin-action);
+  background: var(--twin-action-soft);
+}
+.sbm-fields .sbm-pack-note {
+  background: var(--twin-action-soft);
+  color: var(--twin-action);
+}
+.sbm-fields output.sbm-pack-note {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  font-size: 14px;
+}
+
+@media (max-width: 490px) {
+  .sbm-pack-actions {
+    gap: 5px;
+  }
+  .sbm-pack-actions button {
+    gap: 4px;
+    padding: 0 7px;
+    font-size: 13px;
+  }
 }

@@ -680,8 +680,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.sbl-routes {
-  margin: 14px 12px 0;
+.sbma-editor .sbr-methods .sbma-map[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--twin-action);
+}
+.sbl-expanded .sbr-uses {
+  margin-block: 4px;
 }
 @media (max-width: 520px) {
   .sbma-panel > .sbr-actions:first-child {

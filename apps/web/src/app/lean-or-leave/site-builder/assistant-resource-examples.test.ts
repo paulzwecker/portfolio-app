@@ -455,3 +455,24 @@ describe("Production breaks in the local preview", () => {
     ]);
   });
 });
+
+it("pins a trainee without making them qualified and allows later promotion", () => {
+  const site = apply(plant(), "Train and assign W002 to Forklift 01");
+  const person = site.teams!.Warehouse!.find((p) => p.id === "W002")!;
+  expect(person.training).toEqual(["lift"]);
+  expect(person.assignment).toBe("lift");
+  expect(person.skills).toEqual(["shuttle"]);
+  const next = apply(site, "Qualify W002 for Forklift 01");
+  const ready = next.teams!.Warehouse!.find((p) => p.id === "W002")!;
+  expect(ready.training).toBeUndefined();
+  expect(ready.skills).toEqual(["shuttle", "lift"]);
+  expect(ready.assignment).toBe("lift");
+  expect(
+    apply(site, "Erstelle einen Handstapler Test mit 2 Plätzen").vehicles?.at(
+      -1,
+    )?.type,
+  ).toBe("walkieStacker");
+  expect(
+    apply(site, "Add a transport van V5 with 2 slots").vehicles?.at(-1)?.type,
+  ).toBe("van");
+});

@@ -12,6 +12,7 @@ export const objectLinks = new Set([
   "hall",
   "material",
   "skills",
+  "training",
   "assignment",
 ]);
 const normalized = (name: string) => name.trim().normalize("NFC").toLowerCase();

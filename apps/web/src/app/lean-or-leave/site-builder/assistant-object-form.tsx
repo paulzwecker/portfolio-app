@@ -1,9 +1,18 @@
 import { useLayoutEffect, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 import { useProposalEditor } from "./assistant-edit";
-import { materialTypes, purchased, type MaterialType } from "./material-policy";
+import {
+  testTriggers,
+  materialTypes,
+  purchased,
+  type MaterialType,
+} from "./material-policy";
 import { machineKinds, names, shiftName, units } from "./model";
-import { vehicleTypes, resourceStatuses } from "./resources";
+import {
+  vehicleDescriptions,
+  vehicleTypes,
+  resourceStatuses,
+} from "./resources";
 import "./assistant-object-form.css";
 
 type Editor = NonNullable<ReturnType<typeof useProposalEditor>>;
@@ -24,6 +33,7 @@ function entry(
     "minTemperatureC",
     "maxTemperatureC",
     "spoolLengthM",
+    "twoSigmaPct",
   ].includes(key);
   return (
     <label>
@@ -170,7 +180,57 @@ function Material({ form }: { form: Editor }) {
         {entry(form, "quantity", "Quantity per container")}
         {entry(form, "unit", "Unit", "text")}
         {entry(form, "containersPerSlot", "Containers per slot", "numeric")}
+        {values.unit?.toLowerCase() !== "kg" &&
+          entry(form, "massKg", "Net mass per container", "decimal", "kg")}
+        {entry(form, "twoSigmaPct", "Normal spread (2σ)", "decimal", "%")}
       </div>
+      {form.material?.inspection && (
+        <details>
+          <summary>Test triggers</summary>
+          <div className="twin-controls">
+            {Object.entries(testTriggers).map(([id, label]) => {
+              const events = new Set(
+                (values.testTriggers ?? "")
+                  .split(",")
+                  .map((key) => key.trim())
+                  .filter(Boolean),
+              );
+              return (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    checked={events.has(id)}
+                    onChange={(e) => {
+                      if (e.target.checked) events.add(id);
+                      else events.delete(id);
+                      edit({
+                        testTriggers: [...events].join(","),
+                        ...(!events.has("age") && {
+                          agePercent: undefined,
+                          shelfLifeDays: undefined,
+                        }),
+                      });
+                    }}
+                  />
+                  {label}
+                </label>
+              );
+            })}
+            {values.testTriggers?.includes("age") && (
+              <>
+                {entry(
+                  form,
+                  "shelfLifeDays",
+                  "Maximum shelf life",
+                  "decimal",
+                  "days",
+                )}
+                {entry(form, "agePercent", "Test at", "decimal", "%")}
+              </>
+            )}
+          </div>
+        </details>
+      )}
       <details>
         <summary>Load carrier</summary>
         <div className="twin-controls">
@@ -189,6 +249,7 @@ function Material({ form }: { form: Editor }) {
                         depthMm: undefined,
                         heightMm: undefined,
                         grossKg: undefined,
+                        tareKg: undefined,
                       }
                     : { carrierType },
                 );
@@ -205,7 +266,9 @@ function Material({ form }: { form: Editor }) {
               {entry(form, "widthMm", "Width", "decimal", "mm")}
               {entry(form, "depthMm", "Depth", "decimal", "mm")}
               {entry(form, "heightMm", "Height", "decimal", "mm")}
-              {entry(form, "grossKg", "Gross weight", "decimal", "kg")}
+              {values.grossKg && values.tareKg === undefined
+                ? entry(form, "grossKg", "Gross weight", "decimal", "kg")
+                : entry(form, "tareKg", "Empty carrier", "decimal", "kg")}
             </>
           )}
           {entry(form, "spoolLengthM", "Spool length", "decimal", "m")}
@@ -235,7 +298,10 @@ function Material({ form }: { form: Editor }) {
             "minRest",
             "Minimum remainder",
             "decimal",
-            form.material?.spoolLengthM ? "m" : values.unit,
+            values.minRestUnit ??
+              (values.spoolLengthM && values.spoolLengthM !== "none"
+                ? "m"
+                : values.unit),
           )}
           {entry(form, "thaw", "Thawing time", "decimal", "h")}
           {entry(form, "warm", "Preheating time", "decimal", "h")}
@@ -275,11 +341,17 @@ function Resource({ form }: { form: Editor }) {
               value={values.vehicleType}
               onChange={(e) => edit({ vehicleType: e.currentTarget.value })}
             >
-              {Object.entries(vehicleTypes).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
+              {Object.entries(vehicleTypes)
+                .filter(
+                  ([id]) =>
+                    Object.hasOwn(vehicleDescriptions, id) ||
+                    id === values.vehicleType,
+                )
+                .map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
             </select>
           </label>
           {entry(form, "slots", "Slots", "numeric")}
@@ -333,13 +405,23 @@ function Operator({ form }: { form: Editor }) {
     (values.skills || "none").split(",").map((id) => id.trim()),
   );
   skills.delete("none");
+  const training = new Set(
+    (values.training || "none").split(",").map((key) => key.trim()),
+  );
+  training.delete("none");
   const assigned = values.assignment || "none";
   function qualify(id: string, checked: boolean) {
-    if (checked) skills.add(id);
-    else skills.delete(id);
+    if (checked) {
+      skills.add(id);
+      training.delete(id);
+    } else skills.delete(id);
     // Match the People editor when clearing an assigned skill.
     edit({
       skills: [...skills].join(",") || "none",
+      ...(values.training &&
+        values.training !== "none" && {
+          training: [...training].join(",") || "none",
+        }),
       ...(!checked && assigned === id && { assignment: "none" }),
     });
   }
@@ -369,7 +451,7 @@ function Operator({ form }: { form: Editor }) {
           >
             <option value="none">Unassigned</option>
             {machines
-              .filter(({ id }) => skills.has(id))
+              .filter(({ id }) => skills.has(id) || training.has(id))
               .map(({ id, label }) => (
                 <option key={id} value={id}>
                   {label}
@@ -402,11 +484,55 @@ function Operator({ form }: { form: Editor }) {
           </label>
         ))}
       </div>
-      <p>
-        {kind === "equipment"
-          ? "Only qualified operators can be assigned to a machine."
-          : "Select a qualification to enable the matching assignment."}
-      </p>
+      <details open={training.size > 0 || undefined}>
+        <summary>In training</summary>
+        <div className="twin-skills" role="group" aria-label="In training">
+          {machines.map(({ id, label }) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                aria-label={"Training for " + label}
+                checked={training.has(id)}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    training.add(id);
+                    skills.delete(id);
+                  } else training.delete(id);
+                  edit({
+                    training: [...training].join(",") || "none",
+                    skills: [...skills].join(",") || "none",
+                    ...(!e.target.checked &&
+                      assigned === id && { assignment: "none" }),
+                  });
+                }}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        <p>Assigned trainees need a qualified colleague.</p>
+      </details>
+      <details>
+        <summary>Absence override</summary>
+        <div className="twin-controls">
+          <label>
+            Absence probability (%)
+            <input
+              aria-label="Proposed absence probability"
+              inputMode="decimal"
+              value={
+                values.absencePct === "inherit" ? "" : (values.absencePct ?? "")
+              }
+              onChange={(e) =>
+                edit({ absencePct: e.currentTarget.value || "inherit" })
+              }
+            />
+          </label>
+          <button type="button" onClick={() => edit({ absencePct: "inherit" })}>
+            Use team default
+          </button>
+        </div>
+      </details>
     </>
   );
 }

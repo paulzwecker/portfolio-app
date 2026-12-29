@@ -1,3 +1,4 @@
+import { containersPerSlot } from "./material-policy";
 import { resourceSources } from "./resource-sources";
 import { roomCapacity } from "./storage-layout";
 import { handoffs, sourceId } from "./storage-uses";
@@ -94,8 +95,13 @@ function materialDemand(
         : mouldPacking;
   // An explicit recipe (or experiment override) defines its load units.
   // Otherwise use the material's declared number of containers per slot.
-  const slotKg = b.material.quantity * (b.material.containersPerSlot ?? 1);
-  const packed = packBatch(b.kg, slotKg, size);
+  const slotKg = b.material.quantity * containersPerSlot(b.material);
+  const packed = packBatch(
+    b.kg,
+    b.material.quantity,
+    size,
+    containersPerSlot(b.material),
+  );
   const sale = isSale(route);
   const width = sale ? opt.width : (route.tapeRecipe.web?.widthM ?? opt.width);
   const {
@@ -115,7 +121,7 @@ function materialDemand(
       !size && slotKg !== b.material.quantity
         ? packed.slots +
           " slots · up to " +
-          b.material.containersPerSlot +
+          containersPerSlot(b.material) +
           " containers each"
         : packed.summary,
     units: [],
@@ -1157,6 +1163,7 @@ export function simulatePeriod(
       flow.supply(
         tape,
         slitter,
+        route.slitRecipe,
         mother,
         route.rollMaterial,
         travel,
@@ -1387,6 +1394,7 @@ export function simulatePeriod(
                 flow.supply(
                   film,
                   tape,
+                  r.tapeRecipe,
                   roll,
                   material,
                   timings?.transfer[stage] ?? r.filmMove,
@@ -1510,6 +1518,7 @@ export function simulatePeriod(
                     {
                       lot,
                       machine: r.upper.film,
+                      recipe: r.upper.filmRecipe,
                       target: resinTarget,
                       requestAt: resinRequest,
                     },

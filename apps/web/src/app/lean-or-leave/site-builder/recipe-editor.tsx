@@ -1,4 +1,5 @@
-import { handoffs, sourceAsset } from "./storage-uses";
+import { containersPerSlot } from "./material-policy";
+import { outputMaterial } from "./materials-resin";
 import { Copy, RotateCcw } from "lucide-react";
 import { FieldPreview } from "./assistant-preview";
 import { targetId } from "./assistant-model";
@@ -14,154 +15,70 @@ import {
   compatibleRecipes,
   asUse,
   recipeGroups,
-  separateRecipe,
   recipeUseKey,
 } from "./recipe-groups";
 import { bindRecipe, isProductionPhase } from "./model";
 import { Field } from "./fields";
 import { SourceDistribution } from "./source-distribution";
-import type {
-  Asset,
-  Material,
-  Packaging,
-  Product,
-  Recipe,
-  Site,
-  Step,
-} from "./model";
-import { drumPacking, mouldPacking, packBatch, qty } from "./packaging";
+import type { Asset, Material, Packaging, Recipe, Site, Step } from "./model";
+import { packBatch, qty } from "./packaging";
 import { ProcedureEditor, RecipeTabs, type RecipeTab } from "./recipe-tabs";
 import { StorageHelp } from "./storage-help";
 import { mixerProjection } from "./process-helpers";
-import { handoffAccepts } from "./places";
 import { copyRecipe, timedRecipe, webLength } from "./recipes";
 import "./recipe.css";
 
-// A mixer can make different resins. Use only a catalog material explicitly
-// linked to this product's pickup flow, never the first recipe ingredient.
-function outputMaterial(site: Site, product: Product, mixer: Asset) {
-  const outputs = handoffs(site).filter(
-    (a) =>
-      a.kind === "outbound" &&
-      (!a.place?.machineId || a.place.machineId === mixer.id),
-  );
-  const ids = new Set<string>();
-  for (const flow of product.flows ?? []) {
-    const pickupId = "assetId" in flow.to ? flow.to.assetId : undefined;
-    if (
-      flow.kind === "material" &&
-      flow.materialId &&
-      "assetId" in flow.from &&
-      flow.from.assetId === mixer.id &&
-      "assetId" in flow.to &&
-      outputs.some(
-        (a) =>
-          sourceAsset(site, a).id === pickupId &&
-          handoffAccepts(site, a, flow.materialId!),
-      )
-    )
-      ids.add(flow.materialId);
-  }
-  if (ids.size === 1)
-    return site.materials?.find(
-      (m) => ids.has(m.id) && m.unit.trim().toLowerCase() === "kg",
-    );
-}
-
-function PackagingEditor({
+function Filling({
   kg,
-  packaging,
   material,
   edit,
-  save,
+  legacy,
+  reset,
 }: {
   kg?: number;
-  packaging?: Packaging;
   material?: Material;
   edit?: (material: Material) => void;
-  save: (packaging?: Packaging) => void;
+  legacy?: Packaging;
+  reset: () => void;
 }) {
-  const packed =
-    kg && packaging
-      ? packBatch(kg, material?.quantity ?? kg, packaging)
-      : undefined;
+  const differs =
+    legacy &&
+    (!material ||
+      (legacy.kind === "drums"
+        ? legacy.kgPerDrum !== material.quantity ||
+          legacy.drumsPerPallet !== containersPerSlot(material)
+        : legacy.kgPerBox !== material.quantity ||
+          containersPerSlot(material) !== 1));
   return (
-    <div className="sbi-card sbr-packaging">
-      <label className="sbi-field">
-        Packaging after mixing
-        <select
-          value={packaging?.kind ?? "standard"}
-          onChange={(e) => {
-            const kind = e.target.value;
-            save(
-              kind === "drums"
-                ? { ...drumPacking }
-                : kind === "moulds"
-                  ? { ...mouldPacking }
-                  : undefined,
-            );
-          }}
-        >
-          <option value="standard">Use material master</option>
-          <option value="drums">Drums on pallets</option>
-          <option value="moulds">Moulds in crates</option>
-        </select>
-      </label>
-      {packaging?.kind === "drums" && (
-        <div className="sbr-pack-fields">
-          <Field
-            label="Max. per drum"
-            value={packaging.kgPerDrum}
-            unit="kg"
-            min={0.01}
-            max={1_000_000}
-            save={(kgPerDrum) => save({ ...packaging, kgPerDrum })}
-          />
-          <Field
-            label="Drums per pallet"
-            value={packaging.drumsPerPallet}
-            integer
-            min={1}
-            max={1_000_000}
-            save={(drumsPerPallet) => save({ ...packaging, drumsPerPallet })}
-          />
-        </div>
-      )}
-      {packaging?.kind === "moulds" && (
-        <Field
-          label="Max. resin per crate (net)"
-          value={packaging.kgPerBox}
-          unit="kg"
-          min={0.01}
-          max={1_000_000}
-          save={(kgPerBox) => save({ ...packaging, kgPerBox })}
-        />
-      )}
-      {!packaging && material && (
+    <>
+      {material ? (
         <MaterialLoad
           material={material}
           unit="kg"
           amount={kg}
           edit={edit && (() => edit(material))}
         />
+      ) : (
+        <p>
+          Choose an output material in Processes to edit its filling details.
+        </p>
       )}
-      <div aria-live="polite">
-        {packed ? (
-          <div className="sbr-packed">
-            <strong>{packed.summary}</strong>
-            <span>{packed.detail}</span>
-          </div>
-        ) : (
-          (!kg || !material) && (
-            <p>
-              {kg
-                ? "Choose an output in kg in Processes or specify the packaging here."
-                : "Enter every recipe quantity in kg to preview."}
-            </p>
-          )
-        )}
-      </div>
-    </div>
+      {differs && legacy && (
+        <div className="sbi-card">
+          <strong>Saved recipe override</strong>
+          <p>
+            {kg && packBatch(kg, material?.quantity ?? kg, legacy).detail} This
+            recipe uses its original filling settings until you change the
+            material packaging or switch to the material settings.
+          </p>
+          {material && (
+            <button className="sbma-map" type="button" onClick={reset}>
+              Use material settings
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -295,52 +212,11 @@ export function RecipeEditor({
       </div>
       {recipe ? (
         <>
-          {modern && current.uses.length > 1 ? (
-            <details className="sbr-uses">
-              <summary>
-                {current.uses.length} operations use this recipe
-              </summary>
-              <p>
-                Changes apply to all listed operations on {asset.name}. Detach
-                an operation to customise its recipe.
-              </p>
-              {current.uses.map((u) => (
-                <div key={recipeUseKey(asUse(u))}>
-                  <span>
-                    {u.product.name} · {u.step.name}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={
-                      "Detach operation · " +
-                      u.product.name +
-                      " · " +
-                      u.step.name
-                    }
-                    onClick={() => {
-                      select(recipeUseKey(asUse(u)));
-                      onChange(
-                        separateRecipe(
-                          recipes,
-                          recipe,
-                          asUse(u),
-                          u.step.name + " · " + asset.name,
-                        ),
-                      );
-                    }}
-                  >
-                    Detach
-                  </button>
-                </div>
-              ))}
-            </details>
-          ) : (
-            !modern && (
-              <p>
-                This recipe only applies to {asset.name}. Changes to the base
-                recipe won’t carry over.
-              </p>
-            )
+          {!modern && (
+            <p>
+              This recipe only applies to {asset.name}. Changes to the base
+              recipe won’t carry over.
+            </p>
           )}
           <RecipeTabs
             key={asset.id + current.key}
@@ -511,7 +387,7 @@ export function RecipeEditor({
             }
             filling={
               asset.kind === "mixer" && (
-                <PackagingEditor
+                <Filling
                   key={"packing-" + asset.id + current.key}
                   kg={batch?.baseline}
                   material={
@@ -522,8 +398,8 @@ export function RecipeEditor({
                       : outputMaterial(site, product, asset)
                   }
                   edit={editMaterial && edit}
-                  packaging={recipe.packaging}
-                  save={(packaging) => save({ ...recipe, packaging })}
+                  legacy={recipe.packaging}
+                  reset={() => save({ ...recipe, packaging: undefined })}
                 />
               )
             }
@@ -600,16 +476,8 @@ export function RecipeEditor({
                 “{existing.name}” · Use this recipe too
               </button>
             ))}
-          {modern && current.uses.length > 1 && (
-            <p>
-              This recipe applies to {current.uses.length} operations on this
-              machine.
-            </p>
-          )}
           <p>
             Give {asset.name} its own copy of the bill of materials and phases.
-            {asset.kind === "mixer" &&
-              " Then choose whether to fill drums or moulds."}
           </p>
           <button
             type="button"

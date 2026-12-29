@@ -12,7 +12,7 @@ import {
   Moon,
   Pencil,
   Pin,
-  PinOff,
+  GraduationCap,
   Sun,
   Sunrise,
   Trash2,
@@ -36,7 +36,7 @@ import {
   type Station,
 } from "./team-coverage";
 import "./plant-table.css";
-import { TeamSettings } from "./team-settings";
+import { PersonAbsence, TeamSettings } from "./team-settings";
 import { teamPages, TeamNavigation, type TeamPage } from "./team-navigation";
 import { ResourceInventory } from "./resource-inventory";
 import { StorageHelp } from "./storage-help";
@@ -50,12 +50,14 @@ function SkillMark({ state }: { state: ReturnType<typeof qualification> }) {
   return (
     <i
       aria-hidden="true"
-      className={`sbt-mark ${state === "Assigned" ? "sbt-assigned" : state === "Qualified" ? "sbt-skilled" : ""}`}
+      className={`sbt-mark ${state === "Assigned" ? "sbt-assigned" : state === "Qualified" ? "sbt-skilled" : state === "In training" ? "sbt-training" : ""}`}
     >
       {state === "Assigned" ? (
         <Pin />
       ) : state === "Qualified" ? (
         <Check />
+      ) : state === "In training" ? (
+        <GraduationCap />
       ) : null}
     </i>
   );
@@ -77,19 +79,20 @@ function SkillControl({
     asset.status && asset.status !== "available"
       ? resourceStatuses[asset.status]
       : "";
-  const action =
-    state === "Assigned"
-      ? "Remove assignment and qualification"
-      : state === "Qualified"
-        ? "Assign to this station"
-        : "Add qualification";
-  const primary = useRef<HTMLButtonElement>(null);
-  const cycle = (
+  const trainee = state === "Assigned" && person.training?.includes(asset.id);
+  const action = {
+    Empty: "Start training",
+    "In training": "Mark as qualified",
+    Qualified: "Assign to this station",
+    Assigned: trainee
+      ? "Remove assignment and training"
+      : "Remove assignment and qualification",
+  }[state];
+  return (
     <button
-      ref={primary}
       type="button"
-      aria-label={`${person.name} · ${asset.name} · ${state}`}
-      aria-pressed={state !== "Not qualified"}
+      aria-label={`${person.name} · ${asset.name} · ${state}${trainee ? " · In training" : ""}`}
+      aria-pressed={state !== "Empty"}
       title={
         offline
           ? offline + " · " + action + " (excluded from coverage)"
@@ -101,54 +104,26 @@ function SkillControl({
       {showName && asset.name + (offline ? " · " + offline : "")}
     </button>
   );
-  if (showName) return cycle;
-  return (
-    <div className="sbt-cell">
-      {cycle}
-      {state === "Assigned" && (
-        <button
-          type="button"
-          title="Unassign, keep skill"
-          aria-label={`Unassign, keep skill · ${person.name} · ${asset.name}`}
-          onClick={() => {
-            primary.current?.focus();
-            update({ ...person, assignment: undefined });
-          }}
-        >
-          <PinOff size={16} aria-hidden />
-        </button>
-      )}
-    </div>
-  );
 }
 
-function Legend({ showRelease = false }: { showRelease?: boolean }) {
+function Legend() {
   return (
     <div className="sbt-legend">
       <b>Click to cycle</b>
-      <span>
-        <SkillMark state="Qualified" />
-        Qualified
-      </span>
-      <span>
-        <SkillMark state="Assigned" />
-        Assigned
-      </span>
-      <span>
-        <SkillMark state="Not qualified" />
-        Clear assignment and skill
-      </span>
-      {showRelease && (
-        <span>
-          <PinOff size={15} aria-hidden />
-          Unassign, keep skill
-        </span>
+      {(["Empty", "In training", "Qualified", "Assigned"] as const).map(
+        (state) => (
+          <span key={state}>
+            <SkillMark state={state} />
+            {state}
+          </span>
+        ),
       )}
     </div>
   );
 }
 
 function Profile({
+  site,
   coded,
   role,
   roster,
@@ -160,6 +135,7 @@ function Profile({
   remove,
   cancel,
 }: {
+  site: Site;
   coded: boolean;
   initial: Person;
   machines: Station[];
@@ -259,6 +235,12 @@ function Profile({
                 This shift already has 99 people. Choose another shift.
               </p>
             )}
+            <PersonAbsence
+              site={site}
+              role={role}
+              person={person}
+              save={(absence) => setPerson({ ...person, absence })}
+            />
             {machines.length > 0 && (
               <fieldset>
                 <legend>Qualifications and assignment</legend>
@@ -274,16 +256,39 @@ function Profile({
                     />
                   ))}
                 </div>
-                {person.assignment && (
-                  <button
-                    type="button"
-                    className="sbt-release"
-                    onClick={() =>
-                      setPerson({ ...person, assignment: undefined })
+                <label className="sbt-assignment">
+                  Assignment
+                  <select
+                    value={person.assignment ?? ""}
+                    onChange={(e) =>
+                      setPerson({
+                        ...person,
+                        assignment: e.currentTarget.value || undefined,
+                      })
                     }
                   >
-                    Unassign and keep skills
-                  </button>
+                    <option value="">Unassigned</option>
+                    {machines
+                      .filter(
+                        ({ id }) =>
+                          person.skills.includes(id) ||
+                          person.training?.includes(id),
+                      )
+                      .map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name} ·{" "}
+                          {person.training?.includes(id)
+                            ? "In training"
+                            : "Qualified"}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {!!person.training?.length && (
+                  <p className="sbt-note">
+                    Trainees can assist a qualified operator. They cannot cover
+                    a position alone.
+                  </p>
                 )}
               </fieldset>
             )}
@@ -471,6 +476,9 @@ function Roster({
     available,
     gaps: missing,
   } = coverage[shifts.indexOf(shift)];
+  const trainees = reserve.filter(
+    (p) => p.assignment && p.training?.includes(p.assignment),
+  ).length;
   const gaps = missing.map(
     ({ station, missing }) => `${station.name} (−${missing})`,
   );
@@ -483,7 +491,9 @@ function Roster({
   for (const p of reserve) {
     placement.set(
       p.id,
-      "Reserve · " + machines.find((a) => a.id === p.assignment)?.name,
+      (p.assignment && p.training?.includes(p.assignment)
+        ? "Assigned trainee · "
+        : "Reserve · ") + machines.find((a) => a.id === p.assignment)?.name,
     );
   }
   for (const p of people) {
@@ -514,7 +524,13 @@ function Roster({
       title: `${m.group} · ${assigned.get(m.id)!.length} of ${m.crew} roles covered`,
       read: (p) => qualification(p, m.id),
       sortValue: (p) =>
-        p.assignment === m.id ? "1" : p.skills.includes(m.id) ? "2" : "3",
+        p.assignment === m.id
+          ? "1"
+          : p.skills.includes(m.id)
+            ? "2"
+            : p.training?.includes(m.id)
+              ? "3"
+              : "4",
     })),
   ];
   const controls = usePortfolioTable(
@@ -695,8 +711,15 @@ function Roster({
                 {available.length > 0 && (
                   <span> · {available.length} unassigned</span>
                 )}
-                {reserve.length > 0 && (
-                  <span> · {reserve.length} in reserve</span>
+                {reserve.length > trainees && (
+                  <span> · {reserve.length - trainees} in reserve</span>
+                )}
+                {trainees > 0 && (
+                  <span>
+                    {" "}
+                    · {trainees} assigned{" "}
+                    {trainees === 1 ? "trainee" : "trainees"}
+                  </span>
                 )}
               </div>
             </div>
@@ -705,14 +728,16 @@ function Roster({
             <div className="sbt-key">
               <StorageHelp label="Skills matrix">
                 <span>
-                  Click once to qualify, again to assign and a third time to
-                  clear both. Each person can be assigned to one station.{" "}
+                  Click a cell to cycle through the four states. In the profile,
+                  assign a trainee to assist a qualified operator. Trainees
+                  cannot cover a position alone. Each person can be assigned to
+                  one station.{" "}
                   {production
                     ? "Coverage includes qualified people before breaks."
                     : "Coverage assumes one qualified person per available resource. Process blocks use total headcount by shift. Assignments to unavailable resources are saved and excluded from coverage."}
                 </span>
               </StorageHelp>
-              <Legend showRelease />
+              <Legend />
               {visibleStations.length > 0 && (
                 <label>
                   Show first
@@ -757,7 +782,9 @@ function Roster({
               searchValues={(p) => [
                 p.name,
                 placement.get(p.id) ?? "Unassigned",
-                ...p.skills.map((id) => station.get("station." + id)?.name),
+                ...[...p.skills, ...(p.training ?? [])].map(
+                  (id) => station.get("station." + id)?.name,
+                ),
               ]}
               tableLabel={`Qualifications for the ${shiftName[shift]} shift`}
               paginationLabel="people"
@@ -814,7 +841,7 @@ function Roster({
       )}
       {profile && (
         <Profile
-          {...{ coded, role, roster, starting }}
+          {...{ site, coded, role, roster, starting }}
           initial={profile}
           machines={machines}
           exists={roster.some(({ id }) => id === profile.id)}

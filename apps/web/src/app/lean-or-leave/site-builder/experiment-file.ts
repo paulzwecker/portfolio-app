@@ -8,6 +8,7 @@ import {
 } from "./monte-carlo";
 import {
   parseStudy,
+  isWorkforceKey,
   serializeStudy,
   MAX_STUDY_BYTES,
   STUDY_ENGINE,
@@ -107,6 +108,7 @@ export function openExperiment(data: string): MonteRequest {
       doc.engine !== 10 &&
       doc.engine !== 11 &&
       doc.engine !== 12 &&
+      doc.engine !== 13 &&
       doc.engine !== STUDY_ENGINE)
   )
     throw Error("Choose a supported Factory Twin experiment.");
@@ -176,6 +178,8 @@ export function openExperiment(data: string): MonteRequest {
   const input = { baseline: read(doc.baseline), variant: read(doc.variant) };
   if (typeof p.poolCheck === "string") poolRule(input.baseline, p.poolCheck);
   const form = f as MonteForm;
+  if (doc.engine < 14 && Object.keys(form.choices).some(isWorkforceKey))
+    throw Error("Workforce overrides require a newer experiment file.");
   const rows = experimentRows(input);
   if (
     doc.engine < 11 &&

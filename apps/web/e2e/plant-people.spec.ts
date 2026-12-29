@@ -17,6 +17,8 @@ test("People filters the matrix and cycles each skill through a single shift ass
   const cell = people.getByRole("button", { name: /^P001 · F1 · / });
   await expect(cell).toHaveAttribute("aria-pressed", "false");
   await cell.click();
+  await expect(cell).toHaveAccessibleName("P001 · F1 · In training");
+  await cell.click();
   await expect(cell).toHaveAccessibleName("P001 · F1 · Qualified");
   await cell.click();
   await expect(cell).toHaveAccessibleName("P001 · F1 · Assigned");
@@ -24,11 +26,6 @@ test("People filters the matrix and cycles each skill through a single shift ass
     "Remove assignment and qualification",
   );
   await expect(people.getByText("Assigned · F1")).toBeVisible();
-  await button("Unassign, keep skill · P001 · F1").click();
-  await expect(cell).toHaveAccessibleName("P001 · F1 · Qualified");
-  await expect(people.getByText("Assigned · F1")).toHaveCount(0);
-  await cell.click();
-  await expect(cell).toHaveAccessibleName("P001 · F1 · Assigned");
 
   await search.clear();
   await button("Sort by F1").click();
@@ -51,6 +48,54 @@ test("People filters the matrix and cycles each skill through a single shift ass
   await expect(people.getByText("No people match your filters.")).toBeVisible();
   await button("Reset all filters").click();
   await expect(cell).toHaveAttribute("aria-pressed", "false");
+});
+
+test("assigns trainees in profiles and restores inherited absence rates", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const edit = async (label: string, value: string) => {
+    await button("Distribution · " + label).click();
+    await page.getByLabel("Absence probability", { exact: true }).fill(value);
+    await button("Save distribution").click();
+  };
+  await page.goto("/lean-lab/factory-twin/plant");
+  await openModel(page, "People");
+  await button("Shift settings").click();
+  await edit("Early shift absence", "12");
+  await page.getByLabel("Early shift teams and people").click();
+  await expect(page.getByText("From shift · 12%")).toHaveCount(3);
+  await edit("Production absence · Early", "8");
+  await button("Open Production · Early shift").click();
+  await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
+  await button("P001 · Edit profile and shift").click();
+  const profile = page.getByRole("dialog", {
+    name: "Edit person · Production",
+  });
+  await expect(profile.getByText("From Production · 8%")).toBeVisible();
+  await edit("Personal absence", "0");
+  await expect(profile.getByText("Personal · 0%")).toBeVisible();
+  await profile.getByRole("button", { name: "P001 · F1 · Empty" }).click();
+  await profile
+    .getByRole("combobox", { name: "Assignment", exact: true })
+    .selectOption({ label: "F1 · In training" });
+  await button("Save").click();
+  await expect(button("P001 · F1 · Assigned · In training")).toBeVisible();
+  await expect(page.getByText("Assigned trainee · F1")).toBeVisible();
+  await button("Shift settings").click();
+  await page.getByLabel("Early shift teams and people").click();
+  await button("Distribution · P001 absence").click();
+  await button("Use Production").click();
+  await expect(button("Distribution · P001 absence")).toHaveCount(0);
+  await button("Distribution · Production absence · Early").click();
+  await button("Use shift default").click();
+  await expect(page.getByText("From shift · 12%")).toHaveCount(3);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("staff two independent teams, change shifts, check qualifications and persist the roster", async ({
@@ -80,9 +125,24 @@ test("staff two independent teams, change shifts, check qualifications and persi
   await click("Transport vehicles");
   await click("Add vehicle");
   await field("Vehicle name").fill("FL1");
+  const types = page.getByRole("combobox", {
+    name: "Vehicle type",
+    exact: true,
+  });
+  await expect(types.locator("option")).toHaveText([
+    "Walk-behind stacker",
+    "Forklift",
+    "Transport van",
+    "Tugger train",
+    "AGV",
+  ]);
+  await types.selectOption("van");
+  await expect(page.getByText(/5 km/)).toBeVisible();
+  await types.selectOption("forklift");
   await click("Save");
   await click("Warehouse");
-  await click("W001 · FL1 · Not qualified");
+  await click("W001 · FL1 · Empty");
+  await click("W001 · FL1 · In training");
   await click("W001 · FL1 · Qualified");
   await expect(button("W001 · FL1 · Assigned")).toBeVisible();
   await click("Transport vehicles");
@@ -97,7 +157,8 @@ test("staff two independent teams, change shifts, check qualifications and persi
   await click("Lab");
   await click("Add person");
   await expect(field("Team code")).toHaveValue("L001");
-  await click("L001 · Gauge · Not qualified");
+  await click("L001 · Gauge · Empty");
+  await click("L001 · Gauge · In training");
   await click("Save");
   await expect(button("L001 · Gauge · Qualified")).toBeVisible();
   await click("Shift settings");
@@ -160,7 +221,7 @@ test("example copy shows staff and availability, plus a reversible assignment", 
   await button("Lab").click();
   await expect(button("L001 · Test bench A · Assigned")).toBeVisible();
   await button("L001 · Test bench A · Assigned").click();
-  await expect(button("L001 · Test bench A · Not qualified")).toBeVisible();
+  await expect(button("L001 · Test bench A · Empty")).toBeVisible();
   await button("Undo").click();
   await expect(button("L001 · Test bench A · Assigned")).toBeVisible();
   expect(

@@ -84,6 +84,16 @@ function displayValue(site: Site, t: ModelTarget) {
         person.assignment
           ? "Assigned to " + resource(person.assignment)
           : "Unassigned",
+        ...(person.training?.length
+          ? ["In training for " + person.training.map(resource).join(", ")]
+          : []),
+        ...(person.absence
+          ? [
+              person.absence.kind === "binomial"
+                ? person.absence.params[0] + "% absence"
+                : "Empirical absence",
+            ]
+          : []),
         person.skills.length
           ? "Qualified for " + person.skills.map(resource).join(", ")
           : "No qualifications",

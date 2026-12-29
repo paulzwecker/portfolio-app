@@ -95,10 +95,13 @@ export function resourceTargets(site: Site): ModelTarget[] {
       const refs = p.skills.map((id) => targetId(field, id));
       const assigned = p.assignment ? targetId(field, p.assignment) : "none";
       const identity = rosterRevision(people![i].id);
-      for (const id of p.skills) {
+      for (const id of [...p.skills, ...(p.training ?? [])]) {
         const used = links.get(id) ?? [];
         used.push({
-          code: p.id + (p.assignment === id ? " assigned" : ""),
+          code:
+            p.id +
+            (p.training?.includes(id) ? " training" : "") +
+            (p.assignment === id ? " assigned" : ""),
           identity,
         });
         links.set(id, used);
@@ -118,6 +121,13 @@ export function resourceTargets(site: Site): ModelTarget[] {
         current: [
           p.id,
           shiftName[p.shift],
+          ...(p.absence ? ["Personal absence override"] : []),
+          ...(p.training?.length
+            ? [
+                "Training " +
+                  p.training.map((id) => targetId(field, id)).join(","),
+              ]
+            : []),
           "Qualified " + summary,
           "Assigned " + (assigned.length > 180 ? "see People" : assigned),
         ].join(" · "),
@@ -137,6 +147,8 @@ export function resourceTargets(site: Site): ModelTarget[] {
           identity,
           p.shift,
           p.skills,
+          p.training,
+          p.absence,
           p.assignment,
           names,
         ]),
@@ -240,19 +252,7 @@ function changePerson(
     if (!selected) throw Error("Select an early, late or night shift.");
     person.shift = selected;
   }
-  const skills = values.get("skills");
-  if (skills !== undefined)
-    person.skills =
-      skills === "none"
-        ? []
-        : skills.split(",").map((key) => resolve(key.trim()));
-  const assignment = values.get("assignment");
-  if (assignment !== undefined)
-    person.assignment = assignment === "none" ? undefined : resolve(assignment);
-  if (person.assignment && !person.skills.includes(person.assignment))
-    throw Error(
-      "An assignment requires the corresponding qualification. Review both in People.",
-    );
+  editQualifications(person, values, resolve);
   return save(
     previous
       ? roster.map((p) => (p === previous ? person : p))
@@ -354,4 +354,41 @@ export function editResource(
       : old?.refrigerated,
   };
   return { ...site, vehicles: upsert(site.vehicles, vehicle) };
+}
+
+// An assignment pins a person to a station. It must not grant a skill.
+export function editQualifications(
+  person: Person,
+  values: Map<string, string>,
+  resolve: (key: string) => string,
+) {
+  for (const field of ["skills", "training"] as const) {
+    const list = values.get(field);
+    if (list === undefined) continue;
+    const ids =
+      list === "none" ? [] : list.split(",").map((key) => resolve(key.trim()));
+    if (!ids.length && field === "training") delete person.training;
+    else person[field] = ids;
+  }
+  const assignment = values.get("assignment");
+  if (assignment !== undefined)
+    person.assignment = assignment === "none" ? undefined : resolve(assignment);
+  if (person.training?.some((id) => person.skills.includes(id)))
+    throw Error("Choose either In training or Qualified for each station.");
+  if (
+    person.assignment &&
+    !person.skills.includes(person.assignment) &&
+    !person.training?.includes(person.assignment)
+  )
+    throw Error(
+      "An assignment requires the corresponding qualification or training. Review both in People.",
+    );
+  const absence = values.get("absencePct");
+  if (absence === "inherit") delete person.absence;
+  else if (absence !== undefined)
+    person.absence = {
+      kind: "binomial",
+      origin: "assumption",
+      params: [Number(absence.replace(",", "."))],
+    };
 }

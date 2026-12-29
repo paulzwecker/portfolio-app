@@ -1,4 +1,5 @@
-import type { Asset, Changeover, Recipe } from "./model";
+import type { Asset, Changeover, Recipe, Site } from "./model";
+import { mixerOutputs, resinSystem } from "./materials-resin";
 import { cellField, setDistribution } from "./distribution-keys";
 
 function validSystem(value: unknown): value is string {
@@ -266,6 +267,20 @@ export function axes(asset: Asset, activity: Activity): string[] {
     ? (asset.recipes ?? []).map(fibreId).filter((v): v is string => !!v)
     : (asset.changeovers ?? []).flatMap((r) => [r.from, r.to]);
   return [...new Set([...existing, ...extra.flatMap((r) => [r.from, r.to])])];
+}
+
+// All output resins are available even on an empty machine. Keep older,
+// unlinked measurements visible without inventing entries for missing pairs.
+export function matrixAxes(site: Site, asset: Asset, activity: Activity) {
+  const keys = axes(asset, activity);
+  if (activity === "fibre") return keys;
+  const outputs = mixerOutputs(site);
+  const systems = new Set(keys);
+  for (const m of site.materials ?? [])
+    if (m.resinSystem || outputs.has(m.id)) systems.add(resinSystem(m));
+  return [...systems].sort((a, b) =>
+    a.localeCompare(b, "en", { numeric: true }),
+  );
 }
 
 // Extra handling is assumed to be within the recipe's existing time budget.

@@ -60,9 +60,9 @@ _FIELDS = {
         "heightM",
         "parent",
     },
-    "operator": {"shift", "skills", "assignment"},
-    "warehouse": {"shift", "skills", "assignment"},
-    "labstaff": {"shift", "skills", "assignment"},
+    "operator": {"shift", "skills", "training", "assignment", "absencePct"},
+    "warehouse": {"shift", "skills", "training", "assignment", "absencePct"},
+    "labstaff": {"shift", "skills", "training", "assignment", "absencePct"},
     "vehicle": {"name", "vehicleType", "status", "slots", "payloadKg", "speedKmh", "refrigerated"},
     "device": {"name", "status", "lab"},
     "material": {
@@ -83,6 +83,13 @@ _FIELDS = {
         "depthMm",
         "heightMm",
         "grossKg",
+        "tareKg",
+        "massKg",
+        "twoSigmaPct",
+        "minRestUnit",
+        "testTriggers",
+        "shelfLifeDays",
+        "agePercent",
         "minTemperatureC",
         "maxTemperatureC",
         "hazards",
@@ -565,14 +572,25 @@ class TwinObjectChange(TwinPayload):
         if category in {"vehicle", "device"}:
             _check_resource(fields)
         qualification = _QUALIFICATIONS.get(category)
-        links = {"skills": qualification, "assignment": qualification} if qualification else _LINKS
+        if (
+            qualification
+            and "absencePct" in fields
+            and fields["absencePct"] != "inherit"
+            and not 0 <= _decimal(fields["absencePct"]) <= 100
+        ):
+            raise ValueError("Invalid absence rate")
+        links = (
+            {"skills": qualification, "training": qualification, "assignment": qualification}
+            if qualification
+            else _LINKS
+        )
         for key, expected in links.items():
             value = fields.get(key)
             if value is None or (value == "none" and key != "hall"):
                 continue
             ids = (
                 [part.strip() for part in value.split(",")]
-                if key in {"skills", "material"}
+                if key in {"skills", "training", "material"}
                 else [value]
             )
             if len(set(ids)) != len(ids) or any(
@@ -586,7 +604,16 @@ def _check_resource(fields: dict[str, str]) -> None:
         len(fields.get("name", "")) > 60
         or fields.get("status", "available") not in {"available", "maintenance", "unavailable"}
         or fields.get("vehicleType", "other")
-        not in {"forklift", "palletTruck", "tugger", "truck", "agv", "other"}
+        not in {
+            "walkieStacker",
+            "van",
+            "forklift",
+            "palletTruck",
+            "tugger",
+            "truck",
+            "agv",
+            "other",
+        }
         or fields.get("refrigerated", "no") not in {"yes", "no"}
     ):
         raise ValueError("Invalid resource details")
@@ -623,11 +650,34 @@ def _check_breaks(fields: dict[str, str]) -> None:
 def _check_material(fields: dict[str, str]) -> None:
     carrier = fields.get("carrierType")
     dimensions = {"widthMm", "depthMm", "heightMm", "grossKg"}
+    if "tareKg" in fields and (
+        "grossKg" in fields
+        or carrier == "none"
+        or not 0 <= _decimal(fields["tareKg"]) <= 1_000_000_000
+    ):
+        raise ValueError("Invalid carrier tare")
+    if (
+        "twoSigmaPct" in fields
+        and fields["twoSigmaPct"] != "none"
+        and not 0 < _decimal(fields["twoSigmaPct"]) < 100
+    ):
+        raise ValueError("Invalid pack spread")
+    if "testTriggers" in fields:
+        events = [key.strip() for key in fields["testTriggers"].split(",")]
+        if len(set(events)) != len(events) or set(events) - {
+            "receipt",
+            "production",
+            "dispatch",
+            "age",
+        }:
+            raise ValueError("Invalid test triggers")
+    if "agePercent" in fields and not 0 < _decimal(fields["agePercent"]) <= 100:
+        raise ValueError("Invalid shelf life threshold")
     if (carrier and carrier not in {"ibc", "euro-pallet", "custom", "none"}) or (
         carrier == "none" and dimensions.intersection(fields)
     ):
         raise ValueError("Invalid carrier")
-    for key in dimensions | {"spoolLengthM"}:
+    for key in dimensions | {"spoolLengthM", "shelfLifeDays", "massKg"}:
         raw = fields.get(key)
         if raw is None or (key == "spoolLengthM" and raw == "none"):
             continue
@@ -969,7 +1019,12 @@ placement. Note when defaults will apply without inventing their values or coord
 (raw, wip, finished, consumable), storage, containersPerSlot, deliveryLeadDays (purchased
 only), minRest (minimum remainder in the material unit or metres for spools), thaw,
 warm and outtime (hours). For a new carrier specify carrierType (ibc, euro-pallet,
-custom), loaded widthMm, depthMm, heightMm and grossKg including contents. An IBC
+custom), loaded widthMm, depthMm, heightMm and tareKg for the empty carrier.
+Gross is calculated from tare and net mass. Specify massKg per container for non-kg
+units. For the main pack, twoSigmaPct sets the relative normal spread at two sigma
+or none for fixed. minRestUnit must be supported by all packs. Set testTriggers on
+an existing inspection as a complete comma-separated list (receipt, production,
+dispatch, age). For age provide shelfLifeDays and agePercent. An IBC
 has one container, a Euro pallet 1 to 4. Use carrierType=none to remove the carrier.
 minTemperatureC and maxTemperatureC are storage limits. spoolLengthM is metres per
 spool. Use none to clear any of these three. hazards is a complete comma-separated
@@ -978,7 +1033,7 @@ or none to clear. Check package units against connected equipment and existing
 uses. Mixer inputs and outputs need kg. Flag conflicting units, ask for the correct
 quantity and unit and never convert implicitly. Ask for missing data. Mark any requested
 estimate or default as an assumption and identify unverified fields in the reason.
-- vehicle requires name, vehicleType (forklift, palletTruck, tugger, truck, agv, other),
+- vehicle requires name, vehicleType (walkieStacker, forklift, van, tugger, agv),
 status (available, maintenance, unavailable) and slots (1 to 200 pallet positions) on
 creation. Optional payloadKg (0.01 to 1000000), speedKmh (0.01 to 200), each at most
 two decimals or none to clear, and refrigerated (yes or no). Keep drivers separate.
@@ -990,8 +1045,12 @@ characters. Status updates affect linked draft capacity, not fixed or locked pla
 (L codes) is laboratory personnel. Never include personal names or infer identities.
 Create with shift (early, late, night). skills replaces the complete list of
 comma-separated target IDs. Preserve existing skills on additions. For operator use
-equipment IDs, warehouse vehicle IDs, labstaff device IDs. assignment is one
-qualified ID of that same type. Use none to explicitly clear skills or assignment.
+equipment IDs, warehouse vehicle IDs, labstaff device IDs. training is a separate
+complete list in the same format as skills. An ID can occur in only one list.
+assignment is one ID from either list. A trainee cannot cover a station alone.
+Never promote a trainee implicitly. Use none to clear a list or assignment.
+absencePct is a personal absence probability (0 to 100), or inherit to restore
+the role default. Only override on explicit request. Do not infer absence rates.
 Example: when asked to qualify and assign a new warehouse worker for the early
 shift to an explicitly identified vehicle, send shift=early, skills=vehicle:V1
 and assignment=vehicle:V1 using the actual supplied vehicle target ID.

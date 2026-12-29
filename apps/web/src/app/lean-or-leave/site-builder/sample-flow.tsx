@@ -1,3 +1,4 @@
+import { productionTestEnabled } from "./inspection-triggers";
 import {
   ArrowDown,
   Check,
@@ -43,11 +44,11 @@ export function SampleFlow({
   const labs = site.assets.filter((a) => a.kind === "lab");
   const material = sampleMaterial(site, step);
   const inspection = material?.inspection;
-  if (inspection?.trigger === "receipt")
+  if (!productionTestEnabled(inspection))
     return (
       <p className="sbp-note">
-        This material is tested after receipt. To use the production sample
-        flow, change the test trigger in Materials.
+        To use this sample flow, select After production under Test plan in
+        Materials.
       </p>
     );
   const plan = resolvedSample(site, step);

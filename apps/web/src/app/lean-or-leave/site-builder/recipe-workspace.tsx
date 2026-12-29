@@ -58,7 +58,7 @@ export function NewRecipe({
   finish: (result: { site: Site; operation: RecipeUse }) => void;
 }) {
   const saved = drafts.get(draftId);
-  const { name, output, inputs, phases, materials, base } =
+  const { name, output, inputs, phases, materials, base, siblings } =
     saved ?? emptyRecipe;
   const [discard, ask] = useState(false);
   const [tab, select] = useState<RecipeTab>("bom");
@@ -92,7 +92,7 @@ export function NewRecipe({
       );
       const data = { name, outputId: output, inputs, phases };
       const next = used.reduce(saveMaterial, site);
-      if (!machine) return finish(saveBase(next, kind, data, base));
+      if (!machine) return finish(saveBase(next, kind, data, base, siblings));
       const result = createRecipe(next, machine, data);
       if (!validMaterials(result.site))
         throw new Error(
@@ -335,35 +335,64 @@ export function RecipeWorkspace({
   }
   const [selected, select] = useState(initialRecipe);
   if (mode) {
-    if (mode === "new")
-      return (
-        <NewRecipe
-          kind={machine.kind}
-          site={site}
-          machine={machine}
-          draftId={machine.id}
-          drafts={drafts}
-          cancel={close}
-          finish={({ site, operation }) => {
-            select(recipeUseKey(operation));
-            close();
-            onChange(site);
-          }}
-        />
-      );
-
     return (
-      <Qualify
-        site={site}
-        machine={machine}
-        drafts={drafts}
-        cancel={close}
-        finish={({ site, recipe }) => {
-          select(recipeUseKey(recipe));
-          close();
-          onChange(site);
-        }}
-      />
+      <>
+        <div
+          className="sbr-actions sbr-methods"
+          role="group"
+          aria-label="Recipe source"
+        >
+          <button
+            type="button"
+            className="sbma-map"
+            aria-pressed={mode === "new"}
+            onClick={() => setMode("new")}
+          >
+            <Plus size={15} />
+            From scratch
+          </button>
+          <button type="button" className="sbma-map" onClick={openLibrary}>
+            <BookOpen size={15} />
+            Use {names[machine.kind].toLowerCase()} recipe
+          </button>
+          <button
+            type="button"
+            className="sbma-map"
+            aria-pressed={mode === "qualify"}
+            onClick={() => setMode("qualify")}
+          >
+            <Copy size={15} />
+            Qualify recipe
+          </button>
+        </div>
+        {mode === "new" ? (
+          <NewRecipe
+            kind={machine.kind}
+            site={site}
+            machine={machine}
+            draftId={machine.id}
+            drafts={drafts}
+            cancel={close}
+            finish={({ site, operation }) => {
+              select(recipeUseKey(operation));
+              close();
+              onChange(site);
+            }}
+          />
+        ) : (
+          <Qualify
+            site={site}
+            machine={machine}
+            drafts={drafts}
+            cancel={close}
+            finish={({ site, recipe }) => {
+              select(recipeUseKey(recipe));
+              close();
+              onChange(site);
+            }}
+          />
+        )}
+      </>
     );
   }
   return (
@@ -377,20 +406,6 @@ export function RecipeWorkspace({
           <Plus size={16} />
           {pending ? "Resume draft" : "New recipe"}
         </button>
-        <button type="button" className="sbma-map" onClick={openLibrary}>
-          <BookOpen size={15} />
-          Use {names[machine.kind].toLowerCase()} recipe
-        </button>
-        {transferableRecipes(site, machine).length > 0 && (
-          <button
-            type="button"
-            className="sbma-map"
-            onClick={() => setMode("qualify")}
-          >
-            <Copy size={15} />
-            Qualify recipe
-          </button>
-        )}
       </div>
       <RecipeEditor
         site={site}

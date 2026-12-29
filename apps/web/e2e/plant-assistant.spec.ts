@@ -88,10 +88,10 @@ test("a conversation and an image move across editors without silently editing t
   await click(page, "Questions");
   await expect(page.getByText("Gilt das auch für H2?")).toBeVisible();
   await click(page, "Next change");
-  const cleaning = page.getByLabel("Resin change cleaning crew");
-  await expect(cleaning).toHaveValue("");
+  await expect(page.getByLabel("Resin change cleaning crew")).toHaveCount(0);
+  await expect(page.getByLabel("Changeover crew")).toBeVisible();
   await expect(page.getByLabel("Change type", { exact: true })).toHaveValue(
-    "deep",
+    "cleaning",
   );
   await click(page, "Next change");
   await expect(

@@ -10,6 +10,7 @@ import {
   removeResource,
   resourceStatuses,
   vehicleTypes,
+  vehicleDescriptions,
   type LabDevice,
   type ResourceStatus,
   type TeamKind,
@@ -59,13 +60,16 @@ function ResourceDialog({
   const [confirm, ask] = useState(false);
   const [error, fail] = useState("");
   const vehicle = current && "type" in current ? current : undefined;
+  const [type, setType] = useState<TransportVehicle["type"]>(
+    vehicle?.type ?? "forklift",
+  );
   const fleet = kind === "Warehouse";
   const label = fleet ? "vehicle" : "device";
   const labs = site.assets.filter((a) => a.kind === "lab");
   const linked =
     current &&
     site.teams?.[kind]?.filter(
-      (p) => p.skills.includes(current.id) || p.assignment === current.id,
+      (p) => p.skills.includes(current.id) || p.training?.includes(current.id),
     ).length;
   useEffect(() => {
     ref.current?.showModal();
@@ -112,7 +116,7 @@ function ResourceDialog({
       );
     save({
       ...base,
-      type: text("type") as TransportVehicle["type"],
+      type,
       slots: Number(text("slots")),
       payloadKg,
       speedKmh,
@@ -159,13 +163,22 @@ function ResourceDialog({
                   Vehicle type
                   <select
                     name="type"
-                    defaultValue={vehicle?.type ?? "forklift"}
+                    value={type}
+                    onChange={(e) =>
+                      setType(e.currentTarget.value as TransportVehicle["type"])
+                    }
                   >
-                    {Object.entries(vehicleTypes).map(([key, title]) => (
-                      <option key={key} value={key}>
-                        {title}
-                      </option>
-                    ))}
+                    {Object.entries(vehicleTypes)
+                      .filter(
+                        ([id]) =>
+                          Object.hasOwn(vehicleDescriptions, id) ||
+                          id === vehicle?.type,
+                      )
+                      .map(([key, title]) => (
+                        <option key={key} value={key}>
+                          {title}
+                        </option>
+                      ))}
                   </select>
                 </label>
               ) : (
@@ -200,6 +213,15 @@ function ResourceDialog({
             </div>
             {fleet && (
               <>
+                {type in vehicleDescriptions && (
+                  <p className="sbt-note">
+                    {
+                      vehicleDescriptions[
+                        type as keyof typeof vehicleDescriptions
+                      ]
+                    }
+                  </p>
+                )}
                 <div className="sbi-resource-pair">
                   <label>
                     Pallet slots
@@ -253,8 +275,8 @@ function ResourceDialog({
             </p>
             {!!linked && (
               <p>
-                This also clears linked skills and assignments for {linked}{" "}
-                {linked === 1 ? "person" : "people"}.
+                This also clears linked skills, training and assignments for{" "}
+                {linked} {linked === 1 ? "person" : "people"}.
               </p>
             )}
           </div>
@@ -409,7 +431,7 @@ export function ResourceInventory({ site, kind, onChange }: Props) {
           <h2>{title}</h2>
           <p>
             {fleet
-              ? "Add a forklift, pallet truck or other vehicle to track its capacity and availability."
+              ? "Track the capacity and availability of stackers, forklifts, vans, tugger trains and AGVs."
               : "Track each device’s availability and optionally link it to a lab on the map."}
           </p>
           {add}

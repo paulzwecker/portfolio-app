@@ -1,3 +1,4 @@
+import { testsAt } from "./inspection-triggers";
 import { resourceSources } from "./resource-sources";
 import { effectiveDrivers } from "./resource-capacity";
 import { useState } from "react";
@@ -128,9 +129,7 @@ export function PlantWorkflowCanvas({
   const materials = site.materials ?? [];
   const incoming = materials.filter(
     (m) =>
-      inputIds.has(m.id) &&
-      m.inspection &&
-      m.inspection.trigger !== "production",
+      inputIds.has(m.id) && m.inspection && testsAt(m.inspection, "receipt"),
   );
   const hot = materials.filter((m) => inputIds.has(m.id) && m.warm > 0);
   const spools = materials.filter((m) => m.spoolLengthM);

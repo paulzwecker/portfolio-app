@@ -40,10 +40,12 @@ test("a typed recipe can start without machines, mix existing and inline materia
     ["Width (mm)", "1200"],
     ["Depth (mm)", "1000"],
     ["Height (mm)", "1150"],
-    ["Gross weight (kg)", "250"],
+    ["Quantity per container", "190"],
   ]) {
     await field(name).fill(value);
   }
+  await expect(field("Carrier weight (kg)")).toHaveValue("60");
+  await expect(field("Gross weight (kg)")).toHaveText("250 kg gross");
   await button("Add to recipe").click();
   await page
     .getByRole("combobox", { name: "Add from materials", exact: true })
@@ -81,6 +83,7 @@ test("a typed recipe can start without machines, mix existing and inline materia
     await field("Equipment name").fill(name);
     await button("Add").click();
     await tab("Recipes & BOM").click();
+    await button("New recipe").click();
     await button("Use mixer recipe").click();
     await base.click();
     await button("Use on " + name).click();
@@ -88,14 +91,11 @@ test("a typed recipe can start without machines, mix existing and inline materia
     if (name === "Alpha") await fill("Fixed batch size", "180");
   }
   await openModel(page, "Materials");
-  await button("Raw A · Edit").click();
-  const usedBy = page.locator("summary").filter({ hasText: "Used by" });
-  await usedBy.click();
+  await button("Used by · Raw A").click();
   await page.getByRole("button", { name: /Alpha.*Machine recipe/ }).click();
   await expect(field("Fixed batch size")).toHaveValue("180");
   await openModel(page, "Materials");
-  await button("Output A · Edit").click();
-  await usedBy.click();
+  await button("Used by · Output A").click();
   await page.getByRole("button", { name: /Blend A.*Base recipe/ }).click();
   await expect(base).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("85 kg", { exact: true })).toBeVisible();
@@ -105,6 +105,7 @@ test("a typed recipe can start without machines, mix existing and inline materia
       .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
   await page.getByRole("link", { name: "My plants", exact: true }).click();
+  await page.waitForURL("/lean-lab/factory-twin/plants");
   const project = await read(id);
   const { site } = project.document;
   expect(site.products).toHaveLength(1);
@@ -112,7 +113,7 @@ test("a typed recipe can start without machines, mix existing and inline materia
   expect(site.materials).toHaveLength(3);
   expect(
     site.materials?.find((m) => m.name === "Output A")?.carrier,
-  ).toMatchObject({ kind: "ibc", heightMm: 1150, grossKg: 250 });
+  ).toMatchObject({ kind: "ibc", heightMm: 1150, tareKg: 60, grossKg: 250 });
   for (const name of ["Alpha", "Beta"]) {
     const recipe = site.assets.find((a) => a.name === name)!.recipes![0];
     expect(recipe.phases.map((p) => p.name)).toEqual([

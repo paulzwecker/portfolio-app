@@ -2,8 +2,10 @@ import { MaterialPreviews, ObjectPreviews } from "./assistant-preview";
 import { usePortfolioTable } from "@/components/features/portfolio/portfolio-table";
 import { MaterialTable, defaultMaterialColumns } from "./material-table";
 import {
-  materialCarrierIssue,
-  inspectionTrigger,
+  materialPackIssue,
+  packIssue,
+  remainderUnit,
+  remainderUnits,
   materialType,
   materialTypes,
   purchased,
@@ -18,10 +20,17 @@ import {
 } from "./materials-resin";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { materialUnitIssue } from "./places";
+import {
+  materialPacks,
+  packInUnit,
+  packValues,
+  sharedTareUpdate,
+  type PackDraft,
+} from "./material-pack-draft";
+import { PackChooser, PackVariation } from "./material-pack-fields";
 import { SourceDistribution } from "./source-distribution";
 import {
   ArrowUpRight,
-  Link2,
   Truck,
   Plus,
   Trash2,
@@ -46,6 +55,7 @@ import {
 import { mixerInputIds } from "./support";
 import "./materials.css";
 
+import { inspectionAgeDays, inspectionEvents } from "./inspection-triggers";
 import { recipeUseKey } from "./recipe-groups";
 import { StorageHelp } from "./storage-help";
 import {
@@ -76,7 +86,7 @@ export function MaterialDialog({
 }: {
   site: Site;
   initial: Material;
-  save: (value: Material) => void;
+  save: (value: Material, sharedSite?: Site) => void;
   saveLabel?: string;
   cancel: () => void;
   remove?: () => void;
@@ -87,13 +97,7 @@ export function MaterialDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const uses = useMemo(
-    () =>
-      editing
-        ? materialLinks(site, initial.id).sort(
-            (a, b) =>
-              Number(!!(b.base || b.recipe)) - Number(!!(a.base || a.recipe)),
-          )
-        : [],
+    () => (editing ? materialLinks(site, initial.id) : []),
     [editing, site, initial.id],
   );
   const [confirm, ask] = useState(false);
@@ -113,20 +117,45 @@ export function MaterialDialog({
   const [sampling, setSampling] = useState(String(preset.sampling));
   const [measurement, setMeasurement] = useState(String(preset.measurement));
   const [type, setType] = useState(() => materialType(site, initial));
-  const [trigger, setTrigger] = useState(() =>
-    inspectionTrigger(site, initial),
-  );
+  const [events, setEvents] = useState(() => inspectionEvents(site, initial));
+  const [days, setDays] = useState(String(preset.shelfLifeDays ?? ""));
+  const [threshold, setThreshold] = useState(String(preset.agePercent ?? ""));
+  const when = inspectionAgeDays({
+    shelfLifeDays: Number(days),
+    agePercent: Number(threshold),
+  });
+  const production = events.includes("production");
+  const receipt = events.includes("receipt");
   const [unit, setUnit] = useState(initial.unit);
   const paperIssue = releasePaperIssue(site, initial.id, unit);
   const unitIssue = paperIssue ?? materialUnitIssue(site, { ...initial, unit });
-  const [size, setSize] = useState(decimal(initial.quantity));
+  const [draftPacks, setPacks] = useState(() => materialPacks(initial));
+  const packs = draftPacks.map((p) => packInUnit(p, unit));
+  const [selectedPack, selectPack] = useState(0);
+  const pack = packs[selectedPack];
+  const patchPack = (next: Partial<PackDraft>) =>
+    setPacks(
+      packs.map((p, index) => (index === selectedPack ? { ...p, ...next } : p)),
+    );
+  const values = packs.map((p) => packValues(p, unit));
   const storage = storageValues(draft);
-  const preview = {
+  const material = {
     ...initial,
     ...storage,
-    unit,
-    quantity: Number(size.replace(",", ".")),
+    ...values[0],
+    unit: unit.trim(),
+    packVariants: values.length > 1 ? values.slice(1) : undefined,
   };
+  const preview = { ...material, ...values[selectedPack] };
+  const shared = navigation && sharedTareUpdate(site, initial, material);
+  const [restUnit, setRestUnit] = useState(() =>
+    initial.minRest === undefined ? undefined : remainderUnit(initial),
+  );
+  const units = remainderUnits(material);
+  const requestedUnit = restUnit ?? remainderUnit(material);
+  const chosenUnit = units.find(
+    (u) => normalize(u) === normalize(requestedUnit),
+  );
   const [active, setActive] = useState(!!initial.inspection);
   const [frequency, setFrequency] = useState(preset.frequency);
   useEffect(() => {
@@ -161,11 +190,7 @@ export function MaterialDialog({
     const minRest = text("minRest") ? number("minRest") : undefined;
     if (minRest !== undefined && !(minRest >= 0 && minRest <= 1_000_000))
       return fail("The minimum remainder must be between 0 and 1,000,000.");
-    const quantity = number("quantity");
-    const slots = storage.containersPerSlot;
     const lead = purchased(type) ? number("deliveryLeadDays") : undefined;
-    if (!Number.isInteger(slots) || slots < 1 || slots > 1_000_000)
-      return fail("Enter a whole number of containers from 1 to 1,000,000.");
     if (
       lead !== undefined &&
       (!Number.isInteger(lead) || lead < 0 || lead > 365)
@@ -174,8 +199,6 @@ export function MaterialDialog({
     const thaw = number("thaw");
     const warm = number("warm");
     const outtime = text("outtime") ? number("outtime") : undefined;
-    if (!(quantity > 0 && quantity <= 1_000_000))
-      return fail("Enter a quantity greater than 0 and up to 1,000,000.");
     if (![thaw, warm].every((v) => v >= 0 && v <= 1_000_000))
       return fail(
         "Thawing and preheating times must be between 0 and 1,000,000 hours.",
@@ -184,20 +207,19 @@ export function MaterialDialog({
       return fail(
         "Leave outtime blank or enter a positive duration up to 1,000,000 hours.",
       );
-    const spoolLengthM = text("spoolLengthM")
-      ? number("spoolLengthM")
-      : undefined;
-    if (
-      spoolLengthM !== undefined &&
-      !(spoolLengthM > 0 && spoolLengthM <= 1_000_000)
-    )
-      return fail(
-        "Enter a positive length up to 1,000,000 m or leave it blank.",
-      );
     let inspection: Inspection | undefined;
     if (v6 && active) {
+      if (!events.length) return fail("Select at least one test trigger.");
+      const first = events[0];
       inspection = {
-        trigger,
+        ...(events.length === 1 &&
+        (first === "production" || first === "receipt")
+          ? { trigger: first }
+          : { triggers: events }),
+        ...(events.includes("age") && {
+          shelfLifeDays: Number(days),
+          agePercent: Number(threshold),
+        }),
         method: text("method"),
         quantity: number("sampleQuantity"),
         unit: text("sampleUnit"),
@@ -217,23 +239,31 @@ export function MaterialDialog({
     }
     if (new Set(storage.hazards.map(normalize)).size !== storage.hazards.length)
       return fail("Specify each hazard only once.");
-    const carrierIssue = materialCarrierIssue({ ...preview, quantity });
-    if (carrierIssue) return fail(carrierIssue);
-    save({
-      ...initial,
-      name,
-      materialType: type,
-      ...storage,
-      deliveryLeadDays: lead,
-      container: text("container"),
-      quantity,
-      unit: text("unit"),
-      thaw,
-      warm,
-      outtime,
-      ...(v6 ? { spoolLengthM, inspection, minRest } : {}),
-      ...(resin ? { resinSystem: text("resinSystem") } : {}),
-    });
+    const minRestUnit = minRest === undefined ? undefined : requestedUnit;
+    const change = data.has("shareTare") ? shared : undefined;
+    const finalPack = change
+      ? { ...material, packVariants: change.packVariants }
+      : material;
+    const issue = materialPackIssue({ ...finalPack, minRestUnit });
+    if (issue) {
+      const badPack = values.findIndex((p) => packIssue(p, unit));
+      if (badPack >= 0) selectPack(badPack);
+      return fail(issue);
+    }
+    save(
+      {
+        ...finalPack,
+        name,
+        materialType: type,
+        deliveryLeadDays: lead,
+        thaw,
+        warm,
+        outtime,
+        ...(v6 ? { inspection, minRest, minRestUnit } : {}),
+        ...(resin ? { resinSystem: text("resinSystem") } : {}),
+      },
+      change?.site,
+    );
   }
 
   return (
@@ -284,7 +314,7 @@ export function MaterialDialog({
                   const next = e.target.value as MaterialType;
                   setType(next);
                   if (!active && !initial.inspection)
-                    setTrigger(purchased(next) ? "receipt" : "production");
+                    setEvents([purchased(next) ? "receipt" : "production"]);
                 }}
               >
                 {Object.entries(materialTypes).map(([id, label]) => (
@@ -318,12 +348,24 @@ export function MaterialDialog({
               </StorageHelp>
             </div>
           )}
+          <PackChooser
+            packs={packs}
+            active={selectedPack}
+            unit={unit}
+            select={selectPack}
+            update={(next) => {
+              setPacks(next);
+              setDirty(true);
+              fail("");
+            }}
+          />
           <div className="sbm-sizes">
             <label>
               Container
               <input
                 name="container"
-                defaultValue={initial.container}
+                value={pack.container}
+                onChange={(e) => patchPack({ container: e.target.value })}
                 maxLength={70}
                 required
                 placeholder="e.g. roll"
@@ -334,8 +376,8 @@ export function MaterialDialog({
               <input
                 name="quantity"
                 inputMode="decimal"
-                value={size}
-                onChange={(e) => setSize(e.target.value)}
+                value={pack.quantity}
+                onChange={(e) => patchPack({ quantity: e.target.value })}
                 required
               />
             </label>
@@ -371,6 +413,9 @@ export function MaterialDialog({
           </label>
           <div className="sbm-sections">
             <MaterialStorage
+              shared={shared}
+              pack={pack}
+              patchPack={patchPack}
               initial={initial}
               draft={draft}
               update={update}
@@ -386,38 +431,56 @@ export function MaterialDialog({
               label="Handling & delivery"
               detail={purchased(type) ? "Purchased" : "In-house"}
             >
-              <div className="sbm-slot">
-                {v6 && (
-                  <label>
-                    Minimum remainder ({initial.spoolLengthM ? "m" : unit})
-                    <input
-                      name="minRest"
-                      inputMode="decimal"
-                      defaultValue={
-                        initial.minRest === undefined
-                          ? ""
-                          : decimal(initial.minRest)
-                      }
-                      placeholder="Discard smaller remainders"
-                    />
-                  </label>
-                )}
-                {v6 && normalize(unit) !== "m" && (
-                  <label>
-                    Length per container (m)
-                    <input
-                      name="spoolLengthM"
-                      inputMode="decimal"
-                      placeholder="Optional for rolls or spools"
-                      defaultValue={
-                        initial.spoolLengthM === undefined
-                          ? ""
-                          : decimal(initial.spoolLengthM)
-                      }
-                    />
-                  </label>
-                )}
-              </div>{" "}
+              <PackVariation
+                pack={pack}
+                patchPack={patchPack}
+                material={preview}
+              />
+              {v6 && (
+                <>
+                  <div className="sbm-slot">
+                    <label>
+                      Minimum remainder
+                      <input
+                        name="minRest"
+                        inputMode="decimal"
+                        onChange={(e) => {
+                          if (e.target.value.trim() && !restUnit)
+                            setRestUnit(chosenUnit);
+                        }}
+                        defaultValue={
+                          initial.minRest === undefined
+                            ? ""
+                            : decimal(initial.minRest)
+                        }
+                        placeholder="No minimum"
+                      />
+                    </label>
+                    <label>
+                      Remainder unit
+                      <select
+                        value={chosenUnit ?? requestedUnit}
+                        onChange={(e) => setRestUnit(e.target.value)}
+                      >
+                        {!chosenUnit && (
+                          <option disabled value={requestedUnit}>
+                            {requestedUnit} · incomplete
+                          </option>
+                        )}
+                        {units.map((u) => (
+                          <option key={u}>{u}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <StorageHelp label="Usable remainders">
+                    The threshold applies to every pack. To choose between kg
+                    and m, enter both mass and length for each pack. The
+                    simulation converts the threshold using the default pack’s
+                    mass and length.
+                  </StorageHelp>
+                </>
+              )}
               <div>
                 <div className="sbm-times">
                   <label>
@@ -485,7 +548,13 @@ export function MaterialDialog({
               <MaterialGroup
                 icon={FlaskConical}
                 label="Test plan"
-                detail={active ? testTriggers[trigger] : "Not set"}
+                detail={
+                  active
+                    ? events.length === 1
+                      ? testTriggers[events[0]]
+                      : events.length + " triggers"
+                    : "Not set"
+                }
               >
                 <label className="sbm-enable">
                   <input
@@ -496,40 +565,92 @@ export function MaterialDialog({
                   Use test plan
                 </label>
                 <StorageHelp label="Sample workflow">
-                  Set the test requirement here. Processes defines sample
-                  transport, notifications and release.
+                  The same method applies at every selected event. Receiving
+                  covers mixer inputs. After production requires a sample flow
+                  in Processes. Dispatch and shelf-life checks are saved for
+                  planning.
+                  {production &&
+                    linked.length > 0 &&
+                    " Linked operations keep their overrides. Production counts tests per machine and material."}
+                  {production &&
+                    byAmount(frequency) &&
+                    " Quantity intervals restart with each lot. Each roll requires at most one test."}
+                  {receipt &&
+                    incoming &&
+                    " Enable Receiving under Processes → Plant workflows to schedule incoming tests."}
                 </StorageHelp>
-                {trigger === "production" && linked.length > 0 && (
-                  <p>
-                    {linked.length === 1
-                      ? "One linked operation."
-                      : linked.length + " linked operations."}{" "}
-                    {active
-                      ? "The process keeps any overrides."
-                      : "Without a test plan, each sample flow retains its own settings."}
-                  </p>
-                )}
                 {active && (
                   <div className="sbm-inspection">
-                    <label>
-                      Test trigger
-                      <select
-                        value={trigger}
-                        onChange={(e) => {
-                          const next = e.target
-                            .value as keyof typeof testTriggers;
-                          if (next === "receipt" && frequency !== "order")
-                            setFrequency("lot");
-                          setTrigger(next);
-                        }}
-                      >
-                        {Object.entries(testTriggers).map(([id, label]) => (
-                          <option key={id} value={id}>
-                            {label}
-                          </option>
+                    <fieldset>
+                      <legend>Test triggers</legend>
+                      <div className="sbm-chips sbm-triggers">
+                        {(
+                          Object.keys(
+                            testTriggers,
+                          ) as (keyof typeof testTriggers)[]
+                        ).map((id) => (
+                          <label key={id}>
+                            <input
+                              type="checkbox"
+                              checked={events.includes(id)}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...events, id]
+                                  : events.filter((x) => x !== id);
+                                if (
+                                  (next.includes("receipt") ||
+                                    !next.includes("production")) &&
+                                  frequency !== "order"
+                                )
+                                  setFrequency("lot");
+                                setEvents(next);
+                              }}
+                            />
+                            {testTriggers[id]}
+                          </label>
                         ))}
-                      </select>
-                    </label>
+                      </div>
+                      {!events.length && (
+                        <p role="alert">
+                          Select at least one event or turn off the test plan.
+                        </p>
+                      )}
+                      {events.includes("age") && (
+                        <div className="sbm-slot">
+                          <label>
+                            Maximum shelf life (days)
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.000001"
+                              max="1000000"
+                              required
+                              value={days}
+                              onChange={(e) => setDays(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            Test at (% of shelf life)
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.000001"
+                              max="100"
+                              required
+                              value={threshold}
+                              onChange={(e) => setThreshold(e.target.value)}
+                            />
+                          </label>
+                          {when !== undefined &&
+                            when > 0 &&
+                            Number(threshold) <= 100 && (
+                              <output>
+                                Test after {Number(when.toPrecision(8))} days
+                              </output>
+                            )}
+                        </div>
+                      )}
+                    </fieldset>
                     <div className="sbm-times">
                       <label>
                         People needed for sampling
@@ -641,7 +762,7 @@ export function MaterialDialog({
                           {Object.entries(frequencies)
                             .filter(
                               ([id]) =>
-                                trigger === "production" ||
+                                (production && !receipt) ||
                                 id === "lot" ||
                                 id === "order",
                             )
@@ -677,83 +798,8 @@ export function MaterialDialog({
                         </>
                       )}
                     </div>
-                    {trigger === "production" && linked.length > 0 && (
-                      <p>
-                        The production week applies test frequency per machine
-                        and material. Sample quantity is for reference only.
-                        {byAmount(frequency) &&
-                          " Quantity intervals restart with each lot. Each roll requires at most one test."}
-                      </p>
-                    )}
-                    {trigger === "receipt" && (
-                      <p>
-                        {incoming
-                          ? "Enable Receiving under Processes → Plant workflows to schedule standard incoming tests for mixer inputs."
-                          : "Receiving currently simulates mixer inputs only. This requirement is saved for planning."}
-                      </p>
-                    )}
-                    {trigger === "production" && !linked.length && (
-                      <p>
-                        Connect a sample flow for this output in Processes to
-                        include the test in the production week.
-                      </p>
-                    )}
                   </div>
                 )}
-              </MaterialGroup>
-            )}
-            {uses.length > 0 && (
-              <MaterialGroup
-                icon={Link2}
-                label="Used by"
-                detail={String(uses.length)}
-              >
-                <div className="sbm-links">
-                  {uses.map(({ label, recipe, base, location }, i) => {
-                    const go =
-                      navigation &&
-                      (recipe
-                        ? () =>
-                            navigation.onOpenRecipe(
-                              recipe.assetId,
-                              recipeUseKey(recipe),
-                            )
-                        : base
-                          ? () =>
-                              navigation.onOpenBase(
-                                base.kind,
-                                recipeUseKey(base),
-                              )
-                          : location
-                            ? () => navigation.onLocate(location)
-                            : undefined);
-                    const text = recipe
-                      ? "Machine recipe"
-                      : base
-                        ? "Base recipe"
-                        : location
-                          ? "Map"
-                          : "";
-                    return go ? (
-                      <button
-                        type="button"
-                        key={i}
-                        disabled={dirty}
-                        onClick={go}
-                      >
-                        {base?.name ?? recipe?.name ?? label}
-                        <span>{text}</span>
-                        <ArrowUpRight size={14} />
-                      </button>
-                    ) : (
-                      <div key={i}>{base?.name ?? recipe?.name ?? label}</div>
-                    );
-                  })}
-                </div>
-                {dirty && navigation && (
-                  <p>Save your changes before opening another item.</p>
-                )}
-                {remove && <p>Remove these links before deleting.</p>}
               </MaterialGroup>
             )}
           </div>
@@ -777,6 +823,11 @@ export function MaterialDialog({
                   type="button"
                   className="sbm-delete"
                   disabled={!!uses.length}
+                  title={
+                    uses.length
+                      ? "Remove all links in the Used by column first"
+                      : undefined
+                  }
                   onClick={() => ask(true)}
                 >
                   <Trash2 size={15} /> Remove
@@ -797,17 +848,89 @@ export function MaterialDialog({
   );
 }
 
+function MaterialUses({
+  site,
+  material,
+  navigation,
+  close,
+}: {
+  site: Site;
+  material: Material;
+  navigation: MaterialNavigation;
+  close: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const uses = materialLinks(site, material.id).sort(
+    (a, b) => Number(!!(b.base || b.recipe)) - Number(!!(a.base || a.recipe)),
+  );
+  return (
+    <dialog
+      className="sbm-dialog sbm-uses"
+      aria-labelledby="sbm-uses-title"
+      ref={ref}
+      onCancel={close}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <header>
+        <h3 id="sbm-uses-title">
+          {material.name} · Used by {uses.length}
+        </h3>
+        <button type="button" aria-label="Close" onClick={close}>
+          <X size={18} />
+        </button>
+      </header>
+      <div className="sbm-links">
+        {uses.map(({ label, recipe, base, location }, i) => {
+          const go = recipe
+            ? () =>
+                navigation.onOpenRecipe(recipe.assetId, recipeUseKey(recipe))
+            : base
+              ? () => navigation.onOpenBase(base.kind, recipeUseKey(base))
+              : location
+                ? () => navigation.onLocate(location)
+                : undefined;
+          const text = recipe
+            ? "Machine recipe"
+            : base
+              ? "Base recipe"
+              : location
+                ? "Map"
+                : "";
+          return go ? (
+            <button
+              type="button"
+              key={i}
+
+              onClick={() => {
+                close();
+                go();
+              }}
+            >
+              {base?.name ?? recipe?.name ?? label}
+              <span>{text}</span>
+              <ArrowUpRight size={14} />
+            </button>
+          ) : (
+            <div key={i}>{base?.name ?? recipe?.name ?? label}</div>
+          );
+        })}
+      </div>
+    </dialog>
+  );
+}
+
 export function MaterialsEditor({
   target,
   site,
-  openOrders,
   onChange,
   onLocate,
   onOpenRecipe,
   onOpenBase,
 }: MaterialNavigation & {
   site: Site;
-  openOrders: (materialId?: string) => void;
   target?: { materialId?: string };
   onChange: (site: Site) => void;
 }) {
@@ -827,16 +950,8 @@ export function MaterialsEditor({
     rememberTarget(target);
     open(site.materials?.find((m) => m.id === target.materialId));
   }
-  const [savedId, remember] = useState<string>();
-  const deliveryLink = useRef<HTMLButtonElement>(null);
-  const returning = useRef(false);
-  useEffect(() => {
-    // The Materials activity resumes here after a trip to the order book.
-    if (returning.current) deliveryLink.current?.focus();
-    returning.current = false;
-  }, []);
+  const [references, showReferences] = useState<Material>();
   const materials = site.materials ?? [];
-  const saved = materials.find((m) => m.id === savedId);
   const existing = materials.some((m) => m.id === selected?.id);
   return (
     <section className="sbm" aria-label="Material editor">
@@ -852,25 +967,22 @@ export function MaterialsEditor({
           <Plus size={17} /> Add material
         </button>
       </header>
-      <button
-        ref={deliveryLink}
-        className="sb-delivery-link"
-        aria-label="View delivery plan in Orders →"
-        onClick={() => {
-          returning.current = true;
-          openOrders(saved?.id);
-        }}
-      >
-        View delivery plan in Orders{saved && " · " + saved.name} →
-      </button>
       <MaterialPreviews />
       <ObjectPreviews field="material" />
-      <MaterialTable site={site} controls={controls} edit={open} />
-      <StorageHelp label="Storage fit">
-        Slot counts reflect the plant layout. They exclude current stock and
-        planned demand. Use the safety data sheet to check requirements for each
-        material.
-      </StorageHelp>
+      <MaterialTable
+        site={site}
+        controls={controls}
+        edit={open}
+        showUses={showReferences}
+      />
+      {references && (
+        <MaterialUses
+          material={references}
+          site={site}
+          close={() => showReferences(undefined)}
+          navigation={{ onLocate, onOpenRecipe, onOpenBase }}
+        />
+      )}
       {selected && (
         <MaterialDialog
           key={selected.id}
@@ -893,9 +1005,8 @@ export function MaterialsEditor({
           onPeer={(peer) => open(peer, true)}
           site={site}
           cancel={() => select(undefined)}
-          save={(m) => {
-            onChange(saveMaterial(site, m));
-            remember(purchased(materialType(site, m)) ? m.id : undefined);
+          save={(m, sharedSite) => {
+            onChange(saveMaterial(sharedSite ?? site, m));
             select(undefined);
             if (!existing) {
               controls.setFilters({});

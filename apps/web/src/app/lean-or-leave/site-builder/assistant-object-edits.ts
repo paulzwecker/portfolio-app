@@ -27,14 +27,19 @@ import {
   editStorageLayout,
 } from "./assistant-physical";
 import {
-  materialCarrierIssue,
+  materialPackIssue,
   materialType,
   purchased,
   type MaterialType,
 } from "./material-policy";
 import { blankMaterial, removeMaterial } from "./materials";
+import { validInspection } from "./sample-plan";
 import { withoutAsset } from "./model";
-import { editResource, isResourceField } from "./assistant-resources";
+import {
+  editQualifications,
+  editResource,
+  isResourceField,
+} from "./assistant-resources";
 import { objectLinks } from "./assistant-master-data";
 import {
   shiftName,
@@ -118,12 +123,39 @@ function editMaterial(site: Site, edit: Edit) {
     if (type) delete item.deliveryLeadDays;
   }
   editMaterialStorage(item, values);
+  if (
+    ["testTriggers", "shelfLifeDays", "agePercent"].some((k) => values.has(k))
+  ) {
+    if (!item.inspection)
+      throw Error(
+        "Create the test method and sampling details in Materials first.",
+      );
+    const plan = { ...item.inspection };
+    if (values.has("testTriggers")) {
+      plan.triggers = values
+        .get("testTriggers")!
+        .split(",")
+        .map((key) => key.trim()) as typeof plan.triggers;
+      delete plan.trigger;
+      if (!plan.triggers?.includes("age")) {
+        delete plan.shelfLifeDays;
+        delete plan.agePercent;
+      }
+    }
+    for (const key of ["shelfLifeDays", "agePercent"] as const) {
+      const raw = values.get(key);
+      if (raw !== undefined) plan[key] = number(raw);
+    }
+    if (!validInspection(plan))
+      throw Error(
+        "Check test frequency, shelf life and threshold in the test plan.",
+      );
+    item.inspection = plan;
+  }
   const updated = stageRow(site, item, cells(item, edit));
   // Validate the full load against the final contents, including any unit or
   // quantity change proposed at the same time.
-  const issue = materialCarrierIssue(
-    updated.materials!.find((m) => m.id === id)!,
-  );
+  const issue = materialPackIssue(updated.materials!.find((m) => m.id === id)!);
   if (issue) throw Error(issue);
   return updated;
 }
@@ -384,19 +416,7 @@ function editOperator(site: Site, { source, values }: Edit, resolve: Resolve) {
     person.shift = (Object.keys(shiftName) as Shift[]).find(
       (k) => shiftName[k].toLowerCase() === shift,
     )!;
-  const skills = values.get("skills");
-  if (skills)
-    person.skills =
-      skills === "none"
-        ? []
-        : skills.split(",").map((key) => resolve(key.trim()));
-  const assignment = values.get("assignment");
-  if (assignment)
-    person.assignment = assignment === "none" ? undefined : resolve(assignment);
-  if (person.assignment && !person.skills.includes(person.assignment))
-    throw Error(
-      "An assignment requires the corresponding qualification. Review both in People.",
-    );
+  editQualifications(person, values, resolve);
   return {
     ...site,
     people: previous

@@ -62,14 +62,15 @@ import "./inspector.css";
 import "./machines.css";
 
 const panels = [
+  { key: "details", label: "Equipment details", Icon: Settings2 },
   { key: "recipes", label: "Recipes & BOM", Icon: BookOpen },
   { key: "changeovers", label: "Changeover matrix", Icon: Repeat2 },
-  { key: "details", label: "Equipment details", Icon: Settings2 },
 ] as const;
 type Panel = (typeof panels)[number]["key"];
 type Props = {
   initialLibrary?: LibraryFocus;
   initialDetails?: boolean;
+  initialApproval?: boolean;
   initialProcedure?: boolean;
   site: Site;
   previous?: Site;
@@ -201,7 +202,8 @@ function Qualifications({
     return (
       <details className="sbma-qualifications" open={mixer && !count}>
         <summary data-intake-field="approval">
-          <ClipboardCheck size={18} /> Approved materials · {count}
+          <ClipboardCheck size={18} /> Machine assignments · {machine.name} ·{" "}
+          {count}
         </summary>
         {!groups.length && !available.length && (
           <p>
@@ -450,8 +452,6 @@ function Qualifications({
 
 function MachineDetails({
   site,
-  previous,
-  plan,
   drafts,
   machine,
   onChange,
@@ -599,44 +599,35 @@ function MachineDetails({
             save={(parts) => edit({ parts })}
           />
 
-          {site.recipeVersion === 6 ? (
-            machine.kind !== "rewinder" && (
-              <Qualifications
-                site={site}
-                machine={machine}
-                onChange={onChange}
-                previous={previous}
-                plan={plan}
-              />
-            )
-          ) : site.products.length > 6 ? (
-            <details className="sbma-qualifications">
-              <summary>
-                <ClipboardCheck size={18} /> Approved products ·{" "}
-                {
-                  site.products.filter((p) =>
-                    p.steps.some((s) => s.machines.includes(machine.id)),
-                  ).length
-                }
-              </summary>
-              <Qualifications
-                site={site}
-                machine={machine}
-                onChange={onChange}
-              />
-            </details>
-          ) : (
-            <>
-              <h3>
-                <ClipboardCheck size={18} /> Approved products
-              </h3>
-              <Qualifications
-                site={site}
-                machine={machine}
-                onChange={onChange}
-              />
-            </>
-          )}
+          {site.recipeVersion !== 6 &&
+            (site.products.length > 6 ? (
+              <details className="sbma-qualifications">
+                <summary>
+                  <ClipboardCheck size={18} /> Approved products ·{" "}
+                  {
+                    site.products.filter((p) =>
+                      p.steps.some((s) => s.machines.includes(machine.id)),
+                    ).length
+                  }
+                </summary>
+                <Qualifications
+                  site={site}
+                  machine={machine}
+                  onChange={onChange}
+                />
+              </details>
+            ) : (
+              <>
+                <h3>
+                  <ClipboardCheck size={18} /> Approved products
+                </h3>
+                <Qualifications
+                  site={site}
+                  machine={machine}
+                  onChange={onChange}
+                />
+              </>
+            ))}
           {!mixer && (
             <details open={machine.kind === "rewinder"}>
               <summary>Rework · {reworkCount}</summary>
@@ -732,12 +723,16 @@ export function MachinesEditor(props: Props) {
         : "recipes",
   );
   const [collapsed, collapse] = useState(false);
+  const machine = machines.find((m) => m.id === id) ?? machines[0];
   const [library, setLibrary] = useState<LibraryFocus | undefined>(
     props.initialLibrary ??
-      (machines.length || props.machineId ? undefined : { kind: "mixer" }),
+      (props.initialApproval && machine
+        ? { kind: machine.kind, target: machine.id }
+        : machines.length || props.machineId
+          ? undefined
+          : { kind: "mixer" }),
   );
   const [localRecipe, focus] = useState(props.initialRecipe);
-  const machine = machines.find((m) => m.id === id) ?? machines[0];
   const { marks } = useContext(PreviewContext);
   const proposal = marks.find(
     ({ target }) =>
@@ -913,6 +908,20 @@ export function MachinesEditor(props: Props) {
             onChange={onChange}
             open={pick}
             focus={library}
+            assignments={
+              site.recipeVersion === 6 &&
+              machine?.kind !== "rewinder" &&
+              library.target === machine?.id &&
+              machine ? (
+                <Qualifications
+                  site={site}
+                  machine={machine}
+                  onChange={onChange}
+                  previous={props.previous}
+                  plan={props.plan}
+                />
+              ) : undefined
+            }
             changeFocus={setLibrary}
             back={machine ? () => setLibrary(undefined) : undefined}
           />

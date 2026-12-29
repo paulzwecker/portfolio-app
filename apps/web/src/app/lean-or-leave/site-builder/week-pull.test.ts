@@ -74,6 +74,27 @@ function fixture(
 }
 
 describe("Withdraw against the observed machine queue", () => {
+  it("uses the first recipe phase to forecast a withdrawal with a reduced crew", () => {
+    const { cal, machine, lot } = fixture({}, ["Früh"]);
+    machine.crew = 2;
+    const recipe = { phases: [{ name: "Load", minutes: 10, people: 1 }] };
+    expect(cal.machineReadyAt(machine)).toBe(Infinity);
+    expect(cal.machineReadyAt(machine, 10, recipe)).toBe(10);
+    const departures: number[] = [];
+    pullWhenReady(
+      cal,
+      { lot, machine, recipe, target: 50, requestAt: (at) => at - 10 },
+      () => departures.push(cal.now),
+    );
+    cal.run();
+    expect(departures).toEqual([40]);
+    const empty = fixture({}, []);
+    expect(
+      empty.cal.machineReadyAt(empty.machine, 12, {
+        phases: [{ name: "Run", minutes: 5, attendance: "automatic" }],
+      }),
+    ).toBe(12);
+  });
   it("rechecks the remaining workload and never counts a future booking as a reservation", () => {
     const { cal, work, pull, departures, finished, holds } = fixture();
     work("running", 130);

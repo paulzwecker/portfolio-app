@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V21.4](docs/lean-or-leave/MEILENSTEINE.md#v214--29-dezember-2026) auf [#196](https://github.com/paulzwecker/portfolio-app/pull/196) zeigt die Schichtbesetzung für Produktion, Lager und Labor. Fahrzeuge und Laborgeräte lassen sich erfassen und auf verfügbare, qualifizierte Besetzung prüfen. Als Nächstes [die Korrektur eines unvollständigen Rezeptblatts prüfen](docs/lean-or-leave/ROADMAP.md#v21--karte-anlagen-und-materialien).
+**Lean Lab** · [Factory Twin V21.7](docs/lean-or-leave/MEILENSTEINE.md#v217--30-dezember-2026) auf [#196](https://github.com/paulzwecker/portfolio-app/pull/196) verbindet Rezeptphasen mit der Schichtbesetzung und die Abfüllung mit den Gebinden im Materialstamm. Als Nächstes [die Korrektur eines unvollständigen Rezeptblatts prüfen](docs/lean-or-leave/ROADMAP.md#v21--karte-anlagen-und-materialien).
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

@@ -6,6 +6,8 @@ import {
 } from "./trial-diagnostics";
 import { resolveResources } from "./resource-sources";
 import { departmentStaff } from "./department-staff";
+import { codedRoster } from "./coded-roster";
+import { codeFor } from "./resources";
 import { bindDraws, bindProcessLog, runOrderId } from "./event-draws";
 import { createDrawLog, type DrawLog } from "./trial-draws";
 import {
@@ -107,18 +109,31 @@ export function applySetting(source: WeekStudy, setting?: Setting) {
     if (d.key === "labStaff") {
       const current = departmentStaff(s.site);
       const Lab = { ...current.Lab };
+      const roster = s.site.teams?.Lab;
+      const extended = roster && [...roster];
+      const codes = new Set(
+        roster && codedRoster(roster, "L").map((p) => p.id),
+      );
       for (const shift of labCoverage(d.value)) {
         if (Lab[shift] >= 99)
           throw Error("Extra Lab staff would exceed 99 people on a shift.");
         Lab[shift]++;
+        if (extended) {
+          let n = 1;
+          while (codes.has(codeFor("Lab", n))) n++;
+          const id = codeFor("Lab", n);
+          codes.add(id);
+          extended.push({ id, name: id, shift, skills: [] });
+        }
       }
       return {
         ...s,
-        // This scenario varies headcount only. Keep the saved roster intact.
+        // Extra positions inherit the team rate. Keep personal overrides
+        // on the existing roster without mutating the saved plant.
         site: {
           ...s.site,
-          ...(s.site.teams?.Lab && {
-            teams: { ...s.site.teams, Lab: undefined },
+          ...(extended && {
+            teams: { ...s.site.teams, Lab: extended },
           }),
           departmentStaff: { ...current, Lab },
         },

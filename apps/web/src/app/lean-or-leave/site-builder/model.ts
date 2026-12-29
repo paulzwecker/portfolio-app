@@ -22,7 +22,12 @@ export type Part = {
   name: string;
   hours: number;
   // Elapsed operating hours at the start of the plan, service time in minutes.
-  maintenance?: { duration: number; elapsed: number };
+  maintenance?: {
+    duration: number;
+    elapsed: number;
+    requiresStop?: boolean;
+    requiresCleaning?: boolean;
+  };
 };
 export type Port = {
   name: string;
@@ -71,9 +76,14 @@ type SampleValues = Pick<SamplePlan, "people" | "sampling" | "measurement">;
 // Only process-specific deviations are stored next to the transport and messages.
 export type SampleWorkflow = Omit<SamplePlan, keyof SampleValues> &
   Partial<SampleValues>;
+export type InspectionTrigger = "receipt" | "production" | "dispatch" | "age";
 export type Inspection = SampleValues & {
   uncertainty?: Uncertainty;
+  // A legacy single-event plan and an event set are mutually exclusive.
   trigger?: "receipt" | "production";
+  triggers?: InspectionTrigger[];
+  shelfLifeDays?: number;
+  agePercent?: number;
   method: string;
   quantity: number;
   unit: string;
@@ -88,24 +98,35 @@ export type MaterialCarrier = {
   widthMm: number;
   depthMm: number;
   heightMm: number;
+  // Older loads have only a measured gross weight. With tare it is derived.
   grossKg: number;
+  tareKg?: number;
 };
-export type Material = {
-  materialType?: "raw" | "wip" | "finished" | "consumable";
+export type MaterialPack = {
+  container: string;
+  quantity: number;
+  // Quantity already holds the nominal mass for kg and length for m.
+  massKg?: number;
+  spoolLengthM?: number;
+  // Normal variation around the nominal contents. Omitted means fixed.
+  twoSigmaPct?: number;
   containersPerSlot?: number;
   carrier?: MaterialCarrier;
+};
+// The existing top-level pack remains the default for plans and simulations.
+export type Material = MaterialPack & {
+  materialType?: "raw" | "wip" | "finished" | "consumable";
+  packVariants?: MaterialPack[];
   minTemperatureC?: number;
   maxTemperatureC?: number;
   deliveryLeadDays?: number;
   minRest?: number;
+  minRestUnit?: string;
   resinSystem?: string;
-  spoolLengthM?: number;
   inspection?: Inspection;
   provenance?: import("./intake-provenance").Provenance;
   id: string;
   name: string;
-  container: string;
-  quantity: number;
   unit: string;
   storage: string;
   hazards: string[];
@@ -186,7 +207,15 @@ export type Asset = Box & {
   ports: Port[];
 };
 export type PhaseAttendance = "automatic" | "manual" | "continuous";
-export function validAttendance(value: unknown) {
+export function validAttendance(value: unknown, people?: number) {
+  if (
+    people !== undefined &&
+    (!Number.isInteger(people) ||
+      people < 0 ||
+      people > 30 ||
+      (value !== undefined && (value === "automatic") !== (people === 0)))
+  )
+    return false;
   return (
     value === undefined ||
     value === "automatic" ||
@@ -208,7 +237,13 @@ export type Step = {
     unit: string;
     basis?: BomBasis;
   }[];
-  phases: { name: string; minutes: number; attendance?: PhaseAttendance }[];
+  phases: {
+    name: string;
+    minutes: number;
+    attendance?: PhaseAttendance;
+    // Unspecified manual staffing follows the machine crew.
+    people?: number;
+  }[];
   rework: string[];
   position?: Point;
   sample?: SampleWorkflow;
@@ -260,6 +295,8 @@ export type Person = {
   name: string;
   shift: Shift;
   skills: string[];
+  training?: string[];
+  absence?: import("./distribution").Distribution;
   assignment?: string;
 };
 // A single plant policy governs all orders. Derived schedules and observed
@@ -443,6 +480,7 @@ export function withoutAsset(site: Site, id: string): Site {
       ...p,
       ...(p.assignment === id ? { assignment: undefined } : {}),
       skills: p.skills.filter((m) => m !== id),
+      ...(p.training && { training: p.training.filter((m) => m !== id) }),
     })),
   });
 }

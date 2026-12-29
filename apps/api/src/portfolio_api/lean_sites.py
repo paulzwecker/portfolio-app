@@ -35,7 +35,7 @@ from portfolio_api.lean_chat import (
     chat_about_twin,
     check_backlog_text,
 )
-from portfolio_api.lean_public_twin import public_twin, resource_records
+from portfolio_api.lean_public_twin import public_twin, resource_records, validate_absence
 from portfolio_api.lean_schema import projects, versions
 from portfolio_api.lean_vsm import VsmRequest, VsmResponse, draft_vsm
 from portfolio_api.settings import Settings
@@ -64,7 +64,14 @@ class _Operator(_Model):
     name: str
     shift: Literal["Früh", "Spät", "Nacht"]
     skills: list[str]
+    training: list[str] = Field(default_factory=list)
+    absence: dict[str, Any] | None = None
     assignment: str | None = None
+
+    @field_validator("absence")
+    @classmethod
+    def check_absence(cls, value: Any) -> dict[str, Any]:
+        return validate_absence(value)
 
 
 class _Plant(_Model):
@@ -97,14 +104,22 @@ class _Plant(_Model):
             person = _Operator.model_validate(row)
             if person.name != person.id or person.id in codes:
                 raise ValueError("Anonymous operator codes required")
-            if "assignment" in row and (
-                person.assignment not in person.skills or person.assignment not in machines
+            training = set(person.training)
+            if (
+                not training <= machines
+                or len(training) != len(person.training)
+                or training.intersection(person.skills)
             ):
-                raise ValueError("An operator can only be assigned to qualified equipment")
+                raise ValueError("Invalid training assignment")
+            if "assignment" in row and (
+                person.assignment not in person.skills + person.training
+                or person.assignment not in machines
+            ):
+                raise ValueError("Assign operators to qualified equipment or equipment in training")
             codes.add(person.id)
         # Support rosters have the same privacy boundary as operators, including
         # pinned scenarios. Reject additional fields rather than storing names.
-        for key, records in resource_records(self.site).items():
+        for key, records in resource_records(self.site, private=True).items():
             if self.site[key] != records:
                 raise ValueError("Unexpected team or resource fields")
         # Reject JSON values that PostgreSQL JSONB cannot store.

@@ -6,6 +6,7 @@ import { basesFor, groupBases, saveBase } from "./recipe-library";
 import { createRecipe, inputFromMaterial } from "./recipe-creation";
 import { parseProject } from "./storage";
 import { storedRecipe } from "./recipes";
+import { recipeUses } from "./model";
 import { emptySite } from "./example";
 
 const raw = {
@@ -132,7 +133,62 @@ describe("Recipe library", () => {
       /local recipe/,
     );
   });
-  it("summarises repeated routes but preserves each selectable operation", () => {
+  it("keeps the same output on every route when editing and installing a grouped base", () => {
+    const site = campusSite();
+    const group = groupBases(basesFor(site, "mixer")).find(
+      ([row]) => row.step.outputMaterialId === "h1",
+    )!;
+    const [first, ...others] = group;
+    const phases = [
+      { name: "Test", minutes: 25, people: 2, attendance: "manual" as const },
+    ];
+    const draft = {
+      name: first.step.name,
+      outputId: "h1",
+      inputs: first.step.inputs,
+      phases,
+    };
+    const updated = structuredClone(
+      saveBase(site, "mixer", draft, first, others).site,
+    );
+    const machine = updated.assets.find((a) => a.id === "M1")!;
+    const original = machine.recipes![0];
+    expect(original.phases).not.toEqual(phases);
+    machine.recipes = machine.recipes!.filter((r) => r !== original);
+    const links = updated.products.map((p) => p.links);
+    const copy = createRecipe(updated, machine, {
+      operation: original,
+      name: draft.name,
+      shared: true,
+      scale: false,
+    });
+    expect(copy.recipe.phases).toEqual(phases);
+    expect(recipeUses(copy.recipe)).toHaveLength(4);
+    expect(copy.site.products.map((p) => p.links)).toEqual(links);
+    expect(parseProject(JSON.stringify(copy.site))).toEqual(copy.site);
+    const changed = structuredClone(site);
+    changed.products.find((p) => p.id === others[0].product.id)!.steps[0].name =
+      "Other";
+    expect(() => saveBase(changed, "mixer", draft, first, others)).toThrow(
+      /changed/,
+    );
+  });
+  it("rejects fractional, out-of-range and contradictory crew sizes", () => {
+    const site = saveMaterial(saveMaterial(campusSite(), raw), output);
+    for (const people of [-1, 1.5, 31, 0]) {
+      expect(() =>
+        saveBase(site, "mixer", {
+          ...formula,
+          phases: [{ ...formula.phases[1], people }],
+        }),
+      ).toThrow(/Procedure/);
+    }
+    const phase = site.assets.find((a) => a.kind === "mixer")!.recipes![0]
+      .phases[0];
+    Object.assign(phase, { attendance: "automatic", people: 1 });
+    expect(() => parseProject(JSON.stringify(site))).toThrow();
+  });
+  it("summarises repeated routes but preserves each operation identity", () => {
     const all = basesFor(campusSite(), "mixer");
     const groups = groupBases(all);
     expect(groups.length).toBeLessThan(all.length);

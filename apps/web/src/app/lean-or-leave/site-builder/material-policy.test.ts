@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inspectionAgeDays, testsAt } from "./inspection-triggers";
 import { campusSite } from "./campus";
 import {
   containersPerSlot,
@@ -133,6 +134,36 @@ describe("Material policies", () => {
     test.frequency = "order";
     expect(run()).toHaveLength(2);
     test.trigger = "receipt";
+    expect(run()).toHaveLength(0);
+    delete test.trigger;
+    test.triggers = ["receipt", "production", "dispatch", "age"];
+    test.agePercent = 75;
+    test.shelfLifeDays = 60;
+    expect(run()).toHaveLength(2);
+    expect(testsAt(test, "receipt")).toBe(true);
+    expect(inspectionAgeDays(test)).toBe(45);
+    expect(validInspection(test)).toBe(true);
+    expect(
+      parseProject(JSON.stringify(site)).materials?.some(
+        (m) => m.inspection?.triggers?.length === 4,
+      ),
+    ).toBe(true);
+    for (const invalid of [
+      { agePercent: 0 },
+      { agePercent: 101 },
+      { shelfLifeDays: -1 },
+      { triggers: ["age", "age"] },
+      { trigger: "receipt" },
+      { triggers: [] },
+      { triggers: ["unknown"] },
+      { triggers: ["production"] },
+    ]) {
+      expect(validInspection({ ...test, ...invalid } as typeof test)).toBe(
+        false,
+      );
+    }
+    test.triggers = ["age", "dispatch"];
+    expect(testsAt(test, "receipt")).toBe(false);
     expect(run()).toHaveLength(0);
   });
 

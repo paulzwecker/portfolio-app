@@ -15,6 +15,7 @@ import {
   type BreakWindow,
   type ShiftPolicy,
 } from "./shift-policy";
+import { StorageHelp } from "./storage-help";
 import "./shift-settings.css";
 
 const modes = breakModes.map((mode) => (
@@ -233,12 +234,11 @@ export function BreakEditor({
           </button>
         </div>
         {toggle("Apply to all shifts in this model", "enabled")}
-        {!policy.enabled && (
-          <p>
-            These rules are saved for trials. Choose a strategy in the plan to
-            use them.
-          </p>
-        )}
+        <StorageHelp label="Strategy">
+          {breakHints[policy.mode]} Only random timing uses the seed. When model
+          breaks are off, choose a strategy in the plan to try these saved
+          rules.
+        </StorageHelp>
         <div className="sbt-break-fields">
           <label>
             Default strategy
@@ -259,12 +259,11 @@ export function BreakEditor({
             onChange={(seed) => set({ seed })}
           />
         </div>
-        <p>{breakHints[policy.mode]} Only random timing uses the seed.</p>
-        <p>
-          Both breaks are required. Enter whole minutes from shift start. Each
-          break must finish by minute {shiftMinutes}. The preview follows the
-          selected shift.
-        </p>
+        <StorageHelp label="Breaks · minutes from shift start">
+          Enter whole minutes for both breaks. Earliest and latest are start
+          times. Each break must finish by minute {shiftMinutes}. Clock times
+          reflect the selected shift.
+        </StorageHelp>
         <WindowInputs
           label="Regular"
           value={policy.regular}
@@ -277,6 +276,11 @@ export function BreakEditor({
           shift={shift}
           change={(flexible) => set({ flexible })}
         />
+        <StorageHelp label="Coverage and handovers">
+          Handover reserves the incoming operator for a briefing, including at
+          shift changes. Unattended mixing applies to the mixer’s Production
+          phase unless a recipe phase overrides it.
+        </StorageHelp>
         <div className="sbt-break-fields">
           <Minutes
             label="Walk between stations (min)"
@@ -289,17 +293,9 @@ export function BreakEditor({
             onChange={(handoverMinutes) => set({ handoverMinutes })}
           />
         </div>
-        <p>
-          Handover reserves the incoming operator for a briefing, including at
-          shift changes.
-        </p>
         {toggle("Allow qualified relief during a shift", "relief")}
         {toggle("Allow setup and cleaning to pause", "interruptSetup")}
         {toggle("Allow unattended mixing by default", "autonomousMixing")}
-        <p>
-          The mixing default applies to the mixer’s Production phase. Individual
-          recipe phases can override it.
-        </p>
         <div className="sbt-break-actions">
           {!valid && (
             <p role="alert">

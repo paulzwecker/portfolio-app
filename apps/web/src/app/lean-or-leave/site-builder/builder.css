@@ -2,6 +2,10 @@
 @import "./panel-controls.css";
 .sb,
 .sb-loading {
+  /* Orange identifies the active workspace. Teal is reserved for commands.
+     Assistant proposals and destructive actions keep their own signals. */
+  --twin-action: light-dark(#006a67, #72dfd2);
+  --twin-action-soft: light-dark(#e0f5f1, #193d40);
   --mono: ui-monospace, Consolas, monospace;
   position: relative;
   display: flex;
@@ -44,7 +48,7 @@
 }
 .sb :where(button, select, summary, input, a, [tabindex]):focus-visible,
 .sb button[data-source-field]:focus {
-  outline: 2px solid var(--action);
+  outline: 2px solid var(--twin-action);
   outline-offset: 2px;
 }
 .sb :where(button):disabled {
@@ -57,6 +61,36 @@
 .sb :where(svg) {
   display: block;
   flex-shrink: 0;
+}
+/* Shared buttons also occur in dialogs and embedded recipe forms. Set the
+   local tokens on controls, never on a wrapper containing navigation. */
+.sb
+  :is(
+    .sbma-primary,
+    .sbma-map:not([aria-pressed="true"]),
+    .sbm-primary,
+    .sbt-primary,
+    .sbt-convert,
+    .sbt-from-roster,
+    .sbt-collapse,
+    .ph-editor-bar a,
+    .ph-editor-bar button:not([aria-pressed="true"]),
+    .sbi-add,
+    .sbp-add,
+    .sbp-primary,
+    .sb-week-start button,
+    .sb-place,
+    .sb-dialog > div button,
+    .sb-panel-toggle,
+    .srk-help button,
+    .sbm-fit,
+    .sbm-links button,
+    .sbt-start p button,
+    .sb-zoom button,
+    .sb-view button:not([aria-pressed="true"])
+  ) {
+  --action: var(--twin-action);
+  --soft: var(--twin-action-soft);
 }
 .sb-content {
   display: flex;
@@ -1133,8 +1167,7 @@
   border-right: 1px solid var(--line);
   overflow: auto;
 }
-.sb-model-tools button,
-.sb-delivery-link {
+.sb-model-tools button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1165,12 +1198,6 @@
   min-height: 39px;
   gap: 7px;
   justify-content: center;
-}
-.sb-delivery-link {
-  color: var(--action);
-  padding: 7px 0;
-  font-size: 13px;
-  align-self: start;
 }
 @media (max-width: 720px) {
   .sb-workspace {

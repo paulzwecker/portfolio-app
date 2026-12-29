@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { comparisonChanges } from "./comparison-inputs";
 import { departmentStaff, departments } from "./department-staff";
-import { staffKey } from "./distribution-keys";
+import { personalKey, staffKey } from "./distribution-keys";
 import { bindDraws } from "./event-draws";
+import { distributionCatalog } from "./distribution-catalog";
+import { profilesFromPositions } from "./resources";
 import { differences, normalizeDocument } from "./project-model";
 import {
   simulateProcess,
@@ -115,6 +117,67 @@ describe("Department staffing", () => {
     model.blocks[0].value = "1";
     expect(simulateProcess(site, model, { extraPeople: 4 }).duration).toBe(15);
   });
+
+  it.each(["Lab", "Warehouse"] as const)(
+    "applies personal, team and shift absence in order to %s process work",
+    (owner) => {
+      const site = weekExample();
+      const absent = {
+        kind: "binomial" as const,
+        origin: "assumption" as const,
+        params: [100],
+      };
+      const present = { ...absent, params: [0] };
+      const team = profilesFromPositions(owner, { Früh: 1, Spät: 1, Nacht: 1 });
+      const plan: WeekPlan = {
+        campaign: 1,
+        orders: [
+          {
+            id: "A",
+            routeId: "",
+            batches: 1,
+            release: 0,
+            priority: 1,
+            due: 1200,
+            process: { modelId: "jobs", stage: "delivery", releaseId: "job" },
+          },
+        ],
+      };
+      site.workflows = [
+        { id: "jobs", name: "Jobs", graph: graph(job("job", { owner })) },
+      ];
+      const run = () => {
+        const values = Object.fromEntries(
+          distributionCatalog(site).flatMap((v) =>
+            v.value ? [[v.id, v.value]] : [],
+          ),
+        );
+        bindDraws(site, 5, values);
+        return simulateWeek(site, plan, standardWeek()).lots[0].end;
+      };
+      site.uncertainty = { [staffKey("Früh")]: absent };
+      expect(run()).toBe(490);
+      site.teams = { [owner]: team };
+      expect(run()).toBe(490);
+      const defaults = structuredClone(site);
+      site.uncertainty[staffKey("Früh", owner)] = present;
+      expect(differences({ site: defaults }, { site })).toContain(
+        "Shift or team absence changed",
+      );
+      expect(run()).toBe(10);
+      team[0].absence = absent;
+      expect(
+        distributionCatalog(site).find(
+          (v) => v.id === personalKey(owner, team[0].id),
+        )?.value,
+      ).toEqual(absent);
+      expect(run()).toBe(490);
+      team[0].absence = undefined;
+      expect(run()).toBe(10);
+      delete site.uncertainty[staffKey("Früh", owner)];
+      expect(run()).toBe(490);
+    },
+  );
 
   it("uses one staffed calendar across weekly lots even with operator absence and breaks", () => {
     const site = weekExample();

@@ -16,6 +16,17 @@ test("activate a component in Equipment, validate its opening meter and restore 
     .getByText("Components & maintenance", { exact: false })
     .first()
     .click();
+  await expect(page.getByText(/^Approved materials/)).toHaveCount(0);
+  const table = page.getByRole("table", { name: "Components", exact: true });
+  await expect(table).toBeVisible();
+  await button("Sort by Component").click();
+  await expect(table.getByRole("columnheader").first()).toHaveAttribute(
+    "aria-sort",
+    "ascending",
+  );
+  const search = page.getByRole("searchbox", { name: "Search components" });
+  await search.fill("Agitator");
+  await expect(table.locator("tbody tr")).toHaveCount(1);
   const enable = page.getByRole("checkbox", {
     name: "Schedule maintenance for Agitator",
   });
@@ -25,6 +36,13 @@ test("activate a component in Equipment, validate its opening meter and restore 
   await expect(hours).toHaveCount(0);
   await enable.check();
   await expect(minutes).toHaveValue("60");
+  const stop = page.getByLabel("Stop required for Agitator");
+  const clean = page.getByLabel("Clean first for Agitator");
+  await expect(stop).toBeChecked();
+  await expect(clean).not.toBeChecked();
+  await stop.uncheck();
+  await clean.check();
+  await search.clear();
   await minutes.fill("45");
   await minutes.press("Enter");
   await hours.fill("501");
@@ -39,6 +57,8 @@ test("activate a component in Equipment, validate its opening meter and restore 
   await expect(hours).toHaveCount(0);
   await button("Undo").click();
   await expect(enable).toBeChecked();
+  await expect(stop).not.toBeChecked();
+  await expect(clean).toBeChecked();
   await expect(hours).toHaveValue("500");
   await expect(minutes).toHaveValue("45");
   expect(

@@ -1,4 +1,4 @@
-import { validResources } from "./resources";
+import { validResources, validSkills } from "./resources";
 import { validGates } from "./room-gate-geometry";
 import { validStorage } from "./storage-layout";
 import { readBacklog, type BacklogEntry } from "./backlog-records";
@@ -108,7 +108,18 @@ function checkAsset(a: Asset, site: Site) {
           (machine &&
             a.kind !== "rewinder" &&
             !!service &&
-            Object.keys(service).length === 2 &&
+            Object.keys(service).every((key) =>
+              [
+                "elapsed",
+                "duration",
+                "requiresStop",
+                "requiresCleaning",
+              ].includes(key),
+            ) &&
+            (service.requiresStop === undefined ||
+              typeof service.requiresStop === "boolean") &&
+            (service.requiresCleaning === undefined ||
+              typeof service.requiresCleaning === "boolean") &&
             Number.isInteger(service.elapsed) &&
             inRange(service.elapsed, 0, p.hours) &&
             Number.isInteger(service.duration) &&
@@ -176,7 +187,7 @@ function checkProduct(
             label(p?.name) &&
             Number.isFinite(p.minutes) &&
             p.minutes > 0 &&
-            validAttendance(p.attendance),
+            validAttendance(p.attendance, p.people),
         ),
       "Phases",
     );
@@ -323,16 +334,11 @@ export function validateProject(site: Site) {
   for (const person of index(site.people, "People").values()) {
     check(["Früh", "Spät", "Nacht"].includes(person.shift), "Shift");
     check(
-      refs(person.skills, (id) => {
+      validSkills(person, (id) => {
         const asset = assets.get(id);
         return !!asset && isMachine(asset);
       }),
-      "Qualifications",
-    );
-    check(
-      person.assignment === undefined ||
-        person.skills.includes(person.assignment),
-      "Assigned equipment",
+      "Qualifications / Assigned equipment",
     );
   }
   check(validUncertainty(site), "Distributions and origins");

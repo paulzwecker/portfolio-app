@@ -1,3 +1,4 @@
+import { testsAt } from "./inspection-triggers";
 import { uid, type Product, type Site } from "./model";
 import { duplicateProduct } from "./process-helpers";
 import { productGraph } from "./process-library";
@@ -44,7 +45,7 @@ function prepregGraph(site: Site, route: WeekRoute): ProcessGraph {
   const checks = (site.materials ?? []).flatMap((material) =>
     ingredients.has(material.id) &&
     material.inspection &&
-    material.inspection.trigger !== "production"
+    testsAt(material.inspection, "receipt")
       ? [{ id: material.id, name: material.name, plan: material.inspection }]
       : [],
   );

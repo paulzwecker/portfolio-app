@@ -11,6 +11,7 @@ import {
   deliveryLeadDays,
   materialType,
   materialTypes,
+  remainderUnit,
 } from "./material-policy";
 import { isMachine, names, shiftName, units, type Site } from "./model";
 import { codedSite } from "./project-model";
@@ -290,11 +291,26 @@ export function objectTargets(site: Site): ModelTarget[] {
         "Preheat " + m.warm + " h",
         m.outtime !== undefined && "Outtime " + m.outtime + " h",
         m.spoolLengthM !== undefined && "Spool " + m.spoolLengthM + " m",
+        m.carrier?.tareKg !== undefined && m.carrier.tareKg + " kg tare",
+        m.massKg !== undefined && m.massKg + " kg net per container",
+        m.twoSigmaPct !== undefined && "±" + m.twoSigmaPct + "% at 2σ",
+        m.packVariants?.length
+          ? m.packVariants.length + " additional packs"
+          : undefined,
+        m.inspection &&
+          "Tests " +
+            (m.inspection.triggers?.join(",") ??
+              m.inspection.trigger ??
+              "inherited") +
+            (m.inspection.agePercent
+              ? " at " +
+                m.inspection.agePercent +
+                "% of " +
+                m.inspection.shelfLifeDays +
+                " days"
+              : ""),
         m.minRest !== undefined &&
-          "Minimum remainder " +
-            m.minRest +
-            " " +
-            (m.spoolLengthM ? "m" : m.unit),
+          "Minimum remainder " + m.minRest + " " + remainderUnit(m),
       ],
       uses.length
         ? uses.length +
@@ -304,6 +320,10 @@ export function objectTargets(site: Site): ModelTarget[] {
         m.materialType,
         uses.length,
         m.inspection,
+        m.packVariants,
+        m.massKg,
+        m.minRestUnit,
+        m.twoSigmaPct,
         m.resinSystem,
         m.carrier,
         m.hazards,
@@ -321,12 +341,23 @@ export function objectTargets(site: Site): ModelTarget[] {
       p.id,
       [
         shiftName[p.shift],
+        p.absence && "Personal absence override",
+        p.training?.length
+          ? "Training " +
+            p.training.map((id) => assets.get(id)?.name).join(", ")
+          : undefined,
         "Qualified " +
           (p.skills.map((id) => assets.get(id)?.name).join(", ") || "none"),
         "Assigned " + (assets.get(p.assignment ?? "")?.name ?? "none"),
       ],
-      "Production only. Assignment reserves one qualified operator on this shift.",
-      [rosterRevision(site.people[i].id), p.skills, p.assignment],
+      "Production only. Trainees require qualified supervision.",
+      [
+        rosterRevision(site.people[i].id),
+        p.skills,
+        p.training,
+        p.assignment,
+        p.absence,
+      ],
       p.shift,
     );
   }

@@ -1,4 +1,4 @@
-import type { Asset } from "./model";
+import type { Asset, Recipe } from "./model";
 import type { WeekCalendar } from "./week-calendar";
 import { stopped } from "./week-isolation";
 import type { WeekLot } from "./week-model";
@@ -6,6 +6,7 @@ import type { WeekLot } from "./week-model";
 type Pull = {
   lot: WeekLot;
   machine: Asset;
+  recipe?: Pick<Recipe, "phases">;
   target: number | undefined;
   requestAt: (ready: number) => number;
   itemId?: string;
@@ -16,14 +17,14 @@ type Pull = {
 // machine availability, without moving the production booking itself.
 export function pullWhenReady(
   calendar: WeekCalendar,
-  { lot, machine, target, requestAt, itemId }: Pull,
+  { lot, machine, recipe, target, requestAt, itemId }: Pull,
   begin: () => void,
 ) {
   function check() {
     if (lot.status !== "open" || stopped(lot, itemId)) return;
     if (!calendar.options.followMachine) return begin();
     const now = calendar.now;
-    const forecast = calendar.machineReadyAt(machine, target);
+    const forecast = calendar.machineReadyAt(machine, target, recipe);
     const buffer = calendar.options.stagingBufferMinutes ?? 0;
     const request = Number.isFinite(forecast)
       ? requestAt(Math.max(target ?? 0, forecast - buffer))

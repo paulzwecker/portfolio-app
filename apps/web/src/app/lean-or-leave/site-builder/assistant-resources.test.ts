@@ -416,3 +416,42 @@ describe("People and resource proposals", () => {
     ).toThrow();
   });
 });
+
+it("keeps personal absence private and guards the training list across profile proposals", () => {
+  const site = example();
+  const next = applyAssistant(site, [
+    edit("warehouse:W002", {
+      training: "vehicle:lift",
+      assignment: "vehicle:lift",
+      absencePct: "6.2",
+    }),
+  ]);
+  const p = next.teams!.Warehouse!.find((p) => p.id === "W002")!;
+  expect(p.absence?.params).toEqual([6.2]);
+  expect(p.training).toEqual(["lift"]);
+  expect(p.skills).not.toContain("lift");
+  const targets = sharedTargets(
+    assistantTargets(next),
+    [],
+    undefined,
+    undefined,
+    "Warehouse",
+  );
+  expect(targets.find((t) => t.id === "warehouse:W002")?.current).not.toContain(
+    "6.2",
+  );
+  expect(() =>
+    applyAssistant(next, [edit("warehouse:W002", { skills: "vehicle:lift" })]),
+  ).toThrow();
+  expect(() =>
+    applyAssistant(next, [
+      edit("warehouse:W002", { training: "device:bench-a" }),
+    ]),
+  ).toThrow();
+  const reset = applyAssistant(next, [
+    edit("warehouse:W002", { absencePct: "inherit" }),
+  ]);
+  expect(
+    reset.teams!.Warehouse!.find((p) => p.id === "W002")?.absence,
+  ).toBeUndefined();
+});

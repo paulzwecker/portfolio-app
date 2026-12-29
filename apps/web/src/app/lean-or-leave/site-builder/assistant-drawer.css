@@ -9,6 +9,8 @@
   --fta-glass: color-mix(in srgb, var(--paper) 86%, transparent);
   --fta-shadow: 0 -7px 30px #15233816, 0 -1px 5px #1523380a;
   --fta-inset: 18px;
+  --action: var(--proposal);
+  --soft: var(--proposal-tint);
 }
 .fta-launch,
 .fta-launch button,

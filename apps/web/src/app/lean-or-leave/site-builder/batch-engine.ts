@@ -1,3 +1,4 @@
+import { containersPerSlot } from "./material-policy";
 import type { BatchRoute } from "./batch-routes";
 import { packBatch, validPackaging } from "./packaging";
 import type { Packaging } from "./model";
@@ -200,7 +201,12 @@ export function simulateBatch(
 ): BatchResult {
   const opt = { ...defaultsFor(route), ...patch };
   const { mixer, outbound, freezer, thaw, film, material, kg, demand } = route;
-  const packing = packBatch(kg, material.quantity, opt.packaging);
+  const packing = packBatch(
+    kg,
+    material.quantity,
+    opt.packaging,
+    containersPerSlot(material),
+  );
   const { containers, slots: required } = packing;
   const limit = (material.outtime ?? 0) * 60;
   const events: BatchEvent[] = [];
@@ -449,9 +455,13 @@ export function simulateBatch(
           ? n === 1
             ? " crate"
             : " crates"
-          : n === 1
-            ? " container"
-            : " containers") +
+          : containersPerSlot(material) > 1
+            ? n === 1
+              ? " slot"
+              : " slots"
+            : n === 1
+              ? " container"
+              : " containers") +
       " · " +
       outbound.name +
       " → " +

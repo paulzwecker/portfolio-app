@@ -1,5 +1,6 @@
 import { withBom } from "./bom";
 import {
+  bindRecipe,
   isMachine,
   recipeUses,
   type Asset,
@@ -10,7 +11,7 @@ import {
   type Step,
 } from "./model";
 import { copyRecipe, storedRecipe, validRecipes } from "./recipes";
-import { saveBase } from "./recipe-library";
+import { basesFor, groupBases, saveBase } from "./recipe-library";
 
 import { scaledRecipe } from "./recipe-scaling";
 
@@ -87,7 +88,7 @@ export function qualifyRecipe(
 }
 
 type Creation = { name: string } & (
-  | { operation: RecipeUse; scale?: boolean }
+  | { operation: RecipeUse; scale?: boolean; shared?: boolean }
   | ({ outputId: string; inputs: Step["inputs"] } & (
       { minutes: number } | { phases: Step["phases"] }
     ))
@@ -126,6 +127,17 @@ export function createRecipe(site: Site, machine: Asset, draft: Creation) {
           "This batch exceeds the mixer capacity. Reduce the quantities in kg before assigning.",
         );
       template.inputs = structuredClone(step.inputs);
+    }
+    if (draft.shared && site.recipeVersion === 6) {
+      const group = groupBases(basesFor(site, step.kind)).find((items) =>
+        items.some((item) => item.step === step),
+      )!;
+      const uses = group.flatMap(({ product, step }) =>
+        storedRecipe(machine, product.id, step.id)
+          ? []
+          : [{ productId: product.id, stepId: step.id }],
+      );
+      return finish(site, bindRecipe({ ...template, name }, uses));
     }
     return finish(site, { ...template, name });
   }

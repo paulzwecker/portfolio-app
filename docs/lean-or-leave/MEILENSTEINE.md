@@ -13,6 +13,18 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.7 · 30. Dezember 2026
+
+**Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Orange markiert die Auswahl, Türkis die Aktionen und Violett die Assistenz. Auf kleinen Bildschirmen stehen Besetzung und Personenzahl direkt unter dem Arbeitsschritt. Im Materialstamm führt „Used by“ zurück zu Rezepten und Lagerorten.
+
+**Bedienprobe ohne Chat.** Unter [„Filling“](../../apps/web/e2e/plant-equipment.spec.ts) den Materialeditor öffnen und das gemeinsame Gebinde auf 70 kg setzen. M1 benötigt für 100 kg zwei Behälter, M2 für 200 kg drei. Unter [„People“](../../apps/web/e2e/plant-people.spec.ts) die Frühschicht auf 12 %, die Produktion auf 8 % und ein Profil auf 0 % setzen. Die persönliche Ausnahme zurücknehmen und den geerbten Wert prüfen. Eine Person in Einarbeitung lässt sich über „Assignment“ im Profil einteilen.
+
+**Mit Assistenz.** Im [Vergleich beider Wege](../../apps/web/e2e/plant-assistant-parity.spec.ts) denselben Stapler verfügbar machen und eine qualifizierte Lagerkraft für die Frühschicht ergänzen. Nach Freigabe und Wiederöffnen stimmen beide Kopien überein. Für die neuen Felder prüfen Modelltests unter anderem die Zuweisung einer Person in Einarbeitung, die Rückkehr zum geerbten Abwesenheitswert und mehrere Prüfereignisse. Komplexe Gebindevarianten werden im Materialeditor gepflegt.
+
+**Gegenprobe.** Eine eingeteilte Person in Einarbeitung kann die Anlage allein nicht besetzen. Ein zusätzlicher Prüfanlass bei Anlieferung muss die Prüfung nach der Produktion erhalten. Für drei bestellte Rollenlängen bleiben Streuung und Ladehöhe getrennt. Bei 60 Tagen Haltbarkeit und 75 % zeigt der Editor den Test nach 45 Tagen an.
+
+**Prüfumfang und Entscheidung.** Automatisierte Chromium-Tests auf Desktop und Mobilgeräten, lokale API mit PostgreSQL und kontrollierte Chatantworten. Keine neue Nutzerstudie, Modellgüteprüfung oder Kalibrierung mit Betriebsdaten. Die Reifegrade bleiben unverändert. Die Vereinfachung der drei Editoren hatte Vorrang. Der Rezeptblattvergleich folgt in V21.8. Die zufällige Gebindewahl und die Terminierung von Versand- und Alterstests bleiben offen.
+
 ## V21.6 · 29. Dezember 2026
 
 **Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Der Assistent kann Schichten, Qualifikationen, Einteilungen, Fahrzeuge und Laborgeräte gemeinsam zur Prüfung vorlegen. Dazu kommen Pausenregeln, Trägermaße und Lagereigenschaften von Materialien sowie die Zuordnung und Aufteilung von Regalen. Einzeln ausgewählte Eingabefelder im offenen Editor ergänzen diese Bearbeitungswege.

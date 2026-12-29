@@ -4,13 +4,20 @@ type Station = Pick<Asset, "id" | "crew">;
 
 export function qualification(person: Person, station: string) {
   if (person.assignment === station) return "Assigned";
-  return person.skills.includes(station) ? "Qualified" : "Not qualified";
+  if (person.skills.includes(station)) return "Qualified";
+  return person.training?.includes(station) ? "In training" : "Empty";
 }
 
 export function cycleQualification(person: Person, station: string): Person {
   switch (qualification(person, station)) {
-    case "Not qualified":
-      return { ...person, skills: [...person.skills, station] };
+    case "Empty":
+      return { ...person, training: [...(person.training ?? []), station] };
+    case "In training":
+      return {
+        ...person,
+        training: person.training?.filter((id) => id !== station),
+        skills: [...person.skills, station],
+      };
     case "Qualified":
       // A person can be assigned to only one machine per shift. Moving
       // them leaves their qualification on the previous machine intact.
@@ -20,6 +27,7 @@ export function cycleQualification(person: Person, station: string): Person {
         ...person,
         assignment: undefined,
         skills: person.skills.filter((id) => id !== station),
+        training: person.training?.filter((id) => id !== station),
       };
   }
 }
@@ -27,6 +35,7 @@ export function cycleQualification(person: Person, station: string): Person {
 export function canStaff(person: Person, skill: string, station = skill) {
   return (
     (!person.assignment || person.assignment === station) &&
+    !person.training?.includes(station) &&
     person.skills.includes(skill)
   );
 }

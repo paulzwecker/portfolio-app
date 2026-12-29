@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -11,9 +11,9 @@ import {
   Search,
 } from "lucide-react";
 import {
+  recipeUses,
   machineKinds,
   names,
-  type Asset,
   type MachineKind,
   type Site,
 } from "./model";
@@ -21,7 +21,12 @@ import { qty } from "./packaging";
 import { mixerProjection } from "./process-helpers";
 import { createRecipe } from "./recipe-creation";
 import { type RecipeDrafts } from "./recipe-drafts";
-import { asUse, outputLabel, recipeUseKey } from "./recipe-groups";
+import {
+  asUse,
+  outputLabel,
+  recipeUseKey,
+  separateRecipe,
+} from "./recipe-groups";
 import {
   basesFor,
   groupBases,
@@ -29,6 +34,7 @@ import {
   type Base,
 } from "./recipe-library";
 import { NewRecipe } from "./recipe-workspace";
+import { replaceAsset } from "./geometry";
 import { storedRecipe } from "./recipes";
 import { icons } from "./symbols";
 
@@ -46,38 +52,63 @@ export function libraryDraft(kind: MachineKind) {
 function Assignment({
   site,
   base,
+  group,
   target,
   onChange,
   open,
   edit,
 }: Context & {
   base: Base;
+  group: Base[];
   target?: string;
   edit?: () => void;
 }) {
-  const { step, product, key } = base;
+  const { step } = base;
   const [error, warn] = useState("");
   const [selected, select] = useState("");
   const [scale, resize] = useState(false);
   const machines = site.assets.filter((a) => a.kind === step.kind);
-  const local = (a: Asset) => storedRecipe(a, product.id, step.id);
-  const versions = machines.filter(local);
   const available = machines.filter(
-    (a) => !local(a) && (!target || a.id === target),
+    (a) =>
+      (!target || a.id === target) &&
+      group.some(({ product, step }) => !storedRecipe(a, product.id, step.id)),
   );
   const machine = available.find((a) => a.id === selected) ?? available[0];
+  const missing = machine
+    ? group.filter(
+        ({ product, step }) => !storedRecipe(machine, product.id, step.id),
+      )
+    : [];
+  // A local version can serve other compatible bases, e.g. both film sides.
+  const operations = new Map(
+    basesFor(site, step.kind).map((row) => [row.key, row]),
+  );
+  const groupKeys = new Set(group.map((row) => row.key));
+  const versions = machines.flatMap((machine) =>
+    (machine.recipes ?? []).flatMap((recipe) => {
+      const uses = recipeUses(recipe).flatMap(
+        (use) => operations.get(recipeUseKey(use)) ?? [],
+      );
+      return uses.some((row) => groupKeys.has(row.key))
+        ? [{ machine, recipe, uses }]
+        : [];
+    }),
+  );
   const batch = mixerProjection(step, [])?.baseline;
   const mustScale = !!machine && !!batch && batch > machine.capacity + 1e-8;
-  const inherited = inheritsBase(site, base);
+  const inherited = [
+    ...new Set(group.flatMap((row) => inheritsBase(site, row))),
+  ];
   function assign() {
     try {
       const built = createRecipe(site, machine, {
-        operation: asUse(base),
+        operation: asUse(missing[0]),
+        shared: group.length > 1,
         name: step.name,
         scale: mustScale || scale,
       });
       onChange(built.site);
-      open(machine.id, key);
+      open(machine.id, recipeUseKey(built.recipe));
     } catch (e) {
       warn(
         e instanceof Error ? e.message : "Review the recipe before assigning.",
@@ -107,7 +138,12 @@ function Assignment({
               <span>
                 {n + 1}. {p.name}
               </span>
-              <b>{qty(p.minutes)} min</b>
+              <b>
+                {qty(p.minutes)} min
+                {p.people !== undefined
+                  ? " · " + p.people + (p.people === 1 ? " person" : " people")
+                  : ""}
+              </b>
             </div>
           ))}
         </div>
@@ -120,15 +156,61 @@ function Assignment({
           </button>
         )}
         {versions.length > 0 && <small>Machine versions</small>}
-        {versions.map((a) => (
-          <button
-            key={a.id}
-            onClick={() => open(a.id, recipeUseKey(local(a)!))}
-          >
-            {a.name}
-            <ArrowUpRight size={14} />
-          </button>
-        ))}
+        {versions.map(({ machine, recipe, uses }) => {
+          const key = recipeUseKey(recipe);
+          return (
+            <div key={machine.id + key}>
+              <button onClick={() => open(machine.id, key)}>
+                {machine.name}
+                {versions.filter((v) => v.machine === machine).length > 1 &&
+                  " · " + recipe.name}
+                <ArrowUpRight size={14} />
+              </button>
+              {uses.length > 1 && (
+                <details className="sbr-uses">
+                  <summary>
+                    {machine.name} · {uses.length} operations
+                  </summary>
+                  {uses.map((item) => (
+                    <div key={item.key}>
+                      <span>
+                        {item.product.name} · {item.step.name}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={
+                          "Detach operation · " +
+                          item.product.name +
+                          " · " +
+                          item.step.name +
+                          " · " +
+                          machine.name
+                        }
+                        onClick={() => {
+                          const recipes = separateRecipe(
+                            machine.recipes ?? [],
+                            recipe,
+                            asUse(item),
+                            item.step.name + " · " + machine.name,
+                          );
+                          onChange(
+                            replaceAsset(site, machine, {
+                              ...machine,
+                              recipes,
+                            }),
+                          );
+                          open(machine.id, item.key);
+                        }}
+                      >
+                        Detach
+                      </button>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </div>
+          );
+        })}
       </div>
       {inherited.length > 0 && (
         <small>
@@ -182,7 +264,11 @@ function Assignment({
             </small>
           )}
           <small>
-            Approves this operation and opens an independent copy. Supply routes
+            Approves{" "}
+            {missing.length === 1
+              ? "this operation"
+              : missing.length + " operations for this output"}{" "}
+            and opens an independent copy. Existing copies and supply routes
             stay unchanged.
           </small>
         </div>
@@ -201,11 +287,13 @@ export function RecipeLibrary({
   focus,
   changeFocus,
   back,
+  assignments,
   ...props
 }: Context & {
   focus: LibraryFocus;
   changeFocus: (focus: LibraryFocus) => void;
   back?: () => void;
+  assignments?: ReactNode;
 }) {
   const { kind, key, target } = focus;
   const { site, drafts } = props;
@@ -215,17 +303,21 @@ export function RecipeLibrary({
   const [editing, edit] = useState(false);
   const pinned = site.assets.find((a) => a.id === target && a.kind === kind);
   const all = basesFor(site, kind);
-  const rows = all
-    .filter((row) =>
-      [
-        row.step.name,
-        row.product.name,
-        outputLabel(site, row.step),
-        ...row.step.inputs.map((i) => i.name),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+  const groups =
+    site.recipeVersion === 6 ? groupBases(all) : all.map((row) => [row]);
+  const rows = groups
+    .filter((group) =>
+      group.some((row) =>
+        [
+          row.step.name,
+          row.product.name,
+          outputLabel(site, row.step),
+          ...row.step.inputs.map((i) => i.name),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
+      ),
     )
     .reverse();
   function close() {
@@ -321,6 +413,7 @@ export function RecipeLibrary({
                   : "New " + names[kind].toLowerCase() + " recipe"}
               </button>
             </div>
+            {assignments}
             {!rows.length && (
               <p>
                 {all.length
@@ -329,7 +422,7 @@ export function RecipeLibrary({
               </p>
             )}
             <div className="sbl-rows">
-              {groupBases(rows).map((group) => {
+              {rows.map((group) => {
                 const row =
                   group.find((item) => item.key === key) ??
                   (pinned &&
@@ -366,8 +459,9 @@ export function RecipeLibrary({
                           {[
                             output !== step.name ? output : "",
                             group.length > 1
-                              ? group.length + " product routes"
-                              : product.name !== step.name
+                              ? group.length + " operations"
+                              : !step.outputMaterialId &&
+                                  product.name !== step.name
                                 ? product.name
                                 : "",
                           ]
@@ -397,36 +491,12 @@ export function RecipeLibrary({
                       </span>
                       <ChevronDown size={16} />
                     </button>
-                    {active && group.length > 1 && (
-                      <label className="sbi-field sbl-routes">
-                        Product route
-                        <select
-                          value={row.key}
-                          onChange={(e) =>
-                            changeFocus({ ...focus, key: e.target.value })
-                          }
-                        >
-                          {group.map((item) => (
-                            <option key={item.key} value={item.key}>
-                              {item.product.name}
-                              {pinned &&
-                              storedRecipe(
-                                pinned,
-                                item.product.id,
-                                item.step.id,
-                              )
-                                ? " · On " + pinned.name
-                                : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
                     {active && (
                       <Assignment
                         key={row.key}
                         {...props}
                         base={row}
+                        group={group}
                         target={pinned?.id}
                         edit={
                           pending
@@ -436,6 +506,9 @@ export function RecipeLibrary({
                                   name: step.name,
                                   output: step.outputMaterialId,
                                   base: structuredClone(row),
+                                  siblings: structuredClone(
+                                    group.filter((item) => item !== row),
+                                  ),
                                   inputs: step.inputs,
                                   phases: step.phases,
                                 });

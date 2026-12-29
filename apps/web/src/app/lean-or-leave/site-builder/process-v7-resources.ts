@@ -15,6 +15,7 @@ import {
   type Department,
 } from "./department-staff";
 import { canStaff } from "./staffing";
+import { departmentAttendance } from "./event-draws";
 import { acceptsMaterial, transferLocation } from "./places";
 import { conditionsFit, storageProfile, eligibleSlots } from "./storage-layout";
 import { asLocation, visitRegions } from "./storage-uses";
@@ -229,6 +230,11 @@ export function processResources(
   );
   const staff = new Map(site.people.map((p) => [p.id, p]));
   const positions = departmentStaff(site);
+  const attendance = {
+    Warehouse: departmentAttendance(site, "Warehouse", positions.Warehouse),
+    Lab: departmentAttendance(site, "Lab", positions.Lab),
+  };
+  let shiftStart = -1;
   const teams = new Map<Department, string[]>();
   const departmentIds = new Set<string>();
   const synthetic = new Set<string>();
@@ -252,12 +258,19 @@ export function processResources(
   function team(owner: Department) {
     const cached = teams.get(owner);
     if (cached) return cached;
-    const ids = Array.from({ length: positions[owner][shift] }, (_, i) => {
-      let id = owner + " · " + shiftName[shift] + " " + (i + 1);
-      while (staff.has(id)) id += "+";
-      departmentIds.add(id);
-      return id;
-    });
+    const present =
+      shiftStart >= 0 && (owner === "Warehouse" || owner === "Lab")
+        ? attendance[owner]?.(shiftStart)
+        : undefined;
+    const ids = Array.from(
+      { length: present?.length ?? positions[owner][shift] },
+      (_, i) => {
+        let id = owner + " · " + shiftName[shift] + " " + (i + 1);
+        while (staff.has(id)) id += "+";
+        departmentIds.add(id);
+        return id;
+      },
+    );
     teams.set(owner, ids);
     return ids;
   }
@@ -494,9 +507,13 @@ export function processResources(
     team: Person[],
     currentShift: Shift,
     retainCrew = false,
+    at = -1,
   ) {
-    if (!retainCrew) occupied.clear();
-    if (currentShift !== shift) {
+    if (!retainCrew) {
+      occupied.clear();
+      shiftStart = at;
+    }
+    if (!retainCrew || currentShift !== shift) {
       shift = currentShift;
       teams.clear();
       departmentIds.clear();

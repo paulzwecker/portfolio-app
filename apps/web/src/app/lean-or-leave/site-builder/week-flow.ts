@@ -5,7 +5,7 @@ import { travelTime } from "./week-travel";
 import { SAT22, SUN22, minutes, type WeekCalendar } from "./week-calendar";
 import { HANDLING_MINUTES, type PickupWindow } from "./week-logistics";
 import { defaultPickupEarlyHours, defaultPickupHour } from "./flow-settings";
-import type { Asset, Material } from "./model";
+import type { Asset, Material, Recipe } from "./model";
 import {
   WEEK,
   type WeekItem,
@@ -275,6 +275,7 @@ export function rollFlow(
   function supply(
     from: Asset,
     to: Asset,
+    recipe: Recipe,
     row: WeekItem,
     material: Material,
     travel: number,
@@ -307,6 +308,7 @@ export function rollFlow(
       const forecast = calendar.machineReadyAt(
         to,
         Math.max(target ?? 0, arrival),
+        recipe,
       );
       const putAway =
         travelTime(options, from, freezer, travel) +
@@ -328,7 +330,7 @@ export function rollFlow(
         if (!active()) return;
         pullWhenReady(
           calendar,
-          { lot, machine: to, target, requestAt, itemId: row.id },
+          { lot, machine: to, recipe, target, requestAt, itemId: row.id },
           () => {
             storage.occupy(
               lot,

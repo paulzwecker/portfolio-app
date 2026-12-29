@@ -126,7 +126,7 @@
   color: var(--ink);
 }
 .sbt-shifts svg {
-  color: var(--action);
+  color: var(--muted);
 }
 .sbt-meter,
 .sbt-meter span {
@@ -168,8 +168,7 @@
   background: var(--paper);
 }
 .sbt-key,
-.sbt-key label,
-.sbt-cell {
+.sbt-key label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -224,10 +223,13 @@
   height: 15px;
   border-radius: 4px;
 }
-.sbt-skilled {
+.sbt-shifts [aria-pressed="true"] svg {
   color: var(--action);
-  background: var(--soft);
-  border-color: var(--action);
+}
+.sbt-skilled {
+  color: var(--ink);
+  background: var(--inset);
+  border-color: var(--rule);
 }
 .sbt-assigned {
   color: var(--paper);
@@ -267,18 +269,8 @@
   width: 100%;
   min-height: 46px;
 }
-.sbt-cell {
-  gap: 0;
-}
-.sbt-sheet .sbt-cell button {
+.sbt-sheet tbody td button {
   min-width: 36px;
-}
-.sbt-sheet .sbt-cell button + button {
-  color: var(--muted-foreground);
-}
-.sbt-sheet .sbt-cell button + button:hover {
-  color: var(--action);
-  background: var(--paper);
 }
 .sbt-sheet tbody th button {
   justify-content: space-between;
@@ -354,8 +346,16 @@
   gap: 8px;
   padding: 8px 0;
 }
-.sbt-profile .sbt-release {
-  color: var(--action);
+.sbt-profile .sbt-assignment {
+  margin: 12px 0 4px;
+}
+.sbt-profile .sbt-assignment select {
+  min-width: 0;
+}
+.sbt-training {
+  color: var(--twin-action);
+  background: var(--twin-action-soft);
+  border: 1px dashed currentColor;
 }
 .sbt-skills {
   display: grid;
@@ -429,7 +429,7 @@
     min-height: 40px;
     font-size: 16px;
   }
-  .sbt-sheet .sbt-cell button {
+  .sbt-sheet tbody td button {
     min-width: 44px;
   }
   .sbt-legend span {
@@ -565,9 +565,34 @@
   gap: 12px;
   min-width: 0;
 }
-.sbt-absence {
-  padding-top: 12px;
+.sbt-shift-absence {
+  min-width: 0;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
+}
+.sbt-absence > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sbt-shift-absence summary,
+.sbt-team .sbt-shift-absence .sbt-open-team {
+  font-size: 13px;
+  color: var(--twin-action);
+  font-weight: 600;
+  min-height: 32px;
+  line-height: 32px;
+  cursor: pointer;
+}
+.sbt-shift-absence section {
+  margin: 4px 0;
+  padding: 8px 12px 4px;
+  border-radius: 8px;
+  background: var(--canvas);
+}
+.sbt-shift-absence section .sbt-absence + .sbt-absence {
+  margin: 4px 0 0 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
 }
 .sbt-start {
   font-size: 14px;
@@ -720,7 +745,9 @@
     width: 15px;
   }
   .sbt-key .sbt-legend {
-    display: none;
+    order: 1;
+    flex-basis: 100%;
+    font-size: 12px;
   }
   .sbt-key label {
     width: auto;

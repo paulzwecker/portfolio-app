@@ -428,7 +428,7 @@ export function machineCapacity(
   }
   if (run.maintenance)
     for (const order of run.maintenance.orders)
-      if (order.queued !== undefined)
+      if (order.queued !== undefined && order.requiresStop !== false)
         close(order.assetId, order.queued, order.end ?? run.maintenance.cutoff);
 
   // Capacity measures one station at a time. Sweep overlapping absences

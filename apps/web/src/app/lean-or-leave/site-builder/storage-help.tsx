@@ -22,6 +22,7 @@ export function StorageHelp({
           onClick={() => show(!open)}
           onKeyDown={(e) => {
             if (e.key === "Escape" && open) {
+              e.preventDefault();
               e.stopPropagation();
               show(false);
             }

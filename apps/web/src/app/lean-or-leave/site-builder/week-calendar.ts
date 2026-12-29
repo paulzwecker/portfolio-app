@@ -1,3 +1,4 @@
+import { minimumRemainder } from "./material-policy";
 import { fitsMixerSlot } from "./nominal-mixer";
 import { MaintenanceRuntime } from "./maintenance-runtime";
 import {
@@ -12,7 +13,11 @@ import {
   ShiftCalendar,
   type ShiftAssignment as Assignment,
 } from "./shift-calendar";
-import { effectiveShiftPolicy, type ShiftPolicy } from "./shift-policy";
+import {
+  phaseStaffing,
+  effectiveShiftPolicy,
+  type ShiftPolicy,
+} from "./shift-policy";
 import type { PhaseAttendance } from "./model";
 import { WeekLogistics, type Load, type Transport } from "./week-logistics";
 import { defaultDefectMinutes } from "./flow-settings";
@@ -23,7 +28,6 @@ import { recordRest } from "./material-balance";
 import {
   isMachine,
   isProductionPhase,
-  isRoutineCleaning,
   type Asset,
   type LabWork,
   type Site,
@@ -75,6 +79,7 @@ type Active = Task &
       stopIndex?: number;
       phase?: string;
       attendance?: PhaseAttendance;
+      people?: number;
     }[];
     setup: number;
     resinCleaning?: ReturnType<typeof changeTime>["resinCleaning"];
@@ -134,10 +139,12 @@ function workSegments(task: Task, options: WeekOptions): Active["work"] {
 function staffedSegments(
   task: Task,
   options: WeekOptions,
-  policy: ShiftPolicy,
+  policy?: ShiftPolicy,
 ) {
   const work = workSegments(task, options);
   const phases = task.recipe.phases;
+  if (!policy && !phases.some((p) => p.people !== undefined || p.attendance))
+    return work;
   const total = phases.reduce((v, p) => v + p.minutes, 0);
   if (!total) return work;
   const duration = work.reduce((v, p) => v + (p.stopIndex ? 0 : p.left), 0);
@@ -158,19 +165,17 @@ function staffedSegments(
           ? duration
           : Math.round((duration * nominal) / total);
       const n = Math.min(left, end - elapsed);
-      const automatic =
-        policy.autonomousMixing &&
-        task.machine.kind === "mixer" &&
-        isProductionPhase(phase);
-      const cleaning = isRoutineCleaning(phase);
-      const attendance =
-        phase.attendance ??
-        (automatic
-          ? "automatic"
-          : cleaning && !policy.interruptSetup
-            ? "continuous"
-            : "manual");
-      if (n > 0) segments.push({ left: n, phase: phase.name, attendance });
+      const { attendance, people } = phaseStaffing(phase, task.machine, policy);
+      if (n > 0)
+        segments.push({
+          left: n,
+          phase: phase.name,
+          attendance,
+          people:
+            attendance === "automatic" || phase.people !== undefined
+              ? people
+              : undefined,
+        });
       left -= n;
       elapsed += n;
       if (elapsed >= end && index < phases.length - 1)
@@ -303,24 +308,53 @@ export class WeekCalendar {
   // Work already on the machine and jobs with released inputs can push
   // a booking back. Future bookings do not reserve the machine. Only the
   // current changeover is known, so queued setups are observed on recheck.
-  machineReadyAt(machine: Asset, target = this.now): number {
+  machineReadyAt(
+    machine: Asset,
+    target = this.now,
+    recipe?: Pick<Recipe, "phases">,
+  ): number {
     if (!Number.isFinite(target)) return Infinity;
     const { id, crew } = machine;
     const active = this.active.get(id);
-    let work =
-      active && runnable(active)
-        ? active.work.reduce((n, part) => n + part.left, active.setup)
-        : 0;
+    // Forecast each remaining segment using its own staffing requirement.
+    // Copy durations so calculating a pull can never advance the actual job.
+    const queue: { left: number; people: number }[] = [];
+    const append = (minutes: number, people = crew) => {
+      if (minutes <= 0) return;
+      const previous = queue.at(-1);
+      if (previous?.people === people) previous.left += minutes;
+      else queue.push({ left: minutes, people });
+    };
+    if (active && runnable(active)) {
+      const cleaning = Math.min(
+        active.setup,
+        active.resinCleaning?.minutes ?? 0,
+      );
+      append(active.setup - cleaning);
+      append(cleaning, active.resinCleaning?.people);
+      for (const part of active.work) append(part.left, part.people);
+    }
     for (const task of this.queued.get(id) ?? []) {
       if (runnable(task))
-        for (const part of workSegments(task, this.options)) work += part.left;
+        for (const part of staffedSegments(
+          task,
+          this.options,
+          this.shifts?.policy,
+        ))
+          append(part.left, part.people);
     }
-
+    const first = recipe?.phases.find((p) => p.minutes > 0);
+    const startCrew = first
+      ? phaseStaffing(first, machine, this.shifts?.policy).people
+      : crew;
+    let index = 0;
     // Forecast against the shift roster without claiming shared workers.
     // Actual dispatch still arbitrates competing stations and sampling.
-    const available = (team: Site["people"], shift: Shift) =>
-      team.filter((p) => p.shift === shift && canStaff(p, id)).length >= crew;
-    if (!shifts.some((shift) => available(this.workers, shift)))
+    const available = (team: Site["people"], shift: Shift, need: number) =>
+      need === 0 ||
+      team.filter((p) => p.shift === shift && canStaff(p, id)).length >= need;
+    const peak = queue.reduce((n, part) => Math.max(n, part.people), startCrew);
+    if (!shifts.some((shift) => available(this.workers, shift, peak)))
       return Infinity;
     const stop =
       this.options.outageAsset === id && this.options.outageMinutes
@@ -331,6 +365,7 @@ export class WeekCalendar {
     if (this.held.has(id) && next !== undefined && Number.isFinite(next))
       at = Math.max(at, next);
     for (;;) {
+      const work = queue[index];
       if (!work) at = Math.max(at, target);
       if (this.technicalStop(id, at)) {
         at = stop + this.options.outageMinutes!;
@@ -346,14 +381,21 @@ export class WeekCalendar {
       }
       // Future absences are unknown at the time of this forecast.
       const team = at < shiftEnd(this.now) ? this.rosterAt(at) : this.workers;
-      if (!available(this.support.workersForShift(team, at), shiftAt(at))) {
+      if (
+        !available(
+          this.support.workersForShift(team, at),
+          shiftAt(at),
+          work?.people ?? startCrew,
+        )
+      ) {
         at = shiftEnd(at);
         continue;
       }
       if (!work) return at;
       const until = Math.min(shiftEnd(at), at < stop ? stop : Infinity);
-      const used = Math.min(work, until - at);
-      work -= used;
+      const used = Math.min(work.left, until - at);
+      work.left -= used;
+      if (!work.left) index++;
       at += used;
     }
   }
@@ -836,14 +878,11 @@ export class WeekCalendar {
             };
       // Consecutive jobs may keep the same asset IDs but require different
       // crews from their first minute, e.g. a change with zero setup time.
-      if (machine.changeEvents?.resinCleaningCrew !== undefined)
-        this.lastStaff = undefined;
+      this.lastStaff = undefined;
       this.kanban.reserve(machine, recipe);
       this.active.set(id, {
         ...running,
-        work: this.shifts
-          ? staffedSegments(running, options, this.shifts.policy)
-          : workSegments(running, options),
+        work: staffedSegments(running, options, this.shifts?.policy),
         setup: 0,
         started: false,
         processing: false,
@@ -870,7 +909,11 @@ export class WeekCalendar {
         cleaning || !resinCleaning || !setup
           ? setup
           : setup - resinCleaning.minutes,
-      people: cleaning ? resinCleaning.people : t.machine.crew,
+      people: cleaning
+        ? resinCleaning.people
+        : setup
+          ? t.machine.crew
+          : (t.work[0].people ?? t.machine.crew),
       cleaning,
     };
   }
@@ -1012,7 +1055,8 @@ export class WeekCalendar {
         continue;
       }
       const count =
-        t.machine.changeEvents?.resinCleaningCrew !== undefined
+        t.machine.changeEvents?.resinCleaningCrew !== undefined ||
+        t.work[0].people !== undefined
           ? this.changeSegment(t).people
           : t.machine.crew;
       if (!extend(t.machine, count)) {
@@ -1060,7 +1104,7 @@ export class WeekCalendar {
         const stock = change.next.paper;
         if (stock && this.result.remainders) {
           const material = this.byMaterial.get(stock.id);
-          if (material && stock.left + 1e-8 < (material.minRest ?? 0)) {
+          if (material && stock.left + 1e-8 < minimumRemainder(material, "m")) {
             recordRest(this.result.remainders, material, stock.left, "m");
             stock.left = 0;
           }
@@ -1166,8 +1210,9 @@ export class WeekCalendar {
         t.setup -= until - this.now;
         if (!t.setup) t.held = false;
         if (
-          t.resinCleaning &&
-          (!t.setup || t.setup === t.resinCleaning.minutes)
+          (t.resinCleaning &&
+            (!t.setup || t.setup === t.resinCleaning.minutes)) ||
+          (!t.setup && t.work[0].people !== undefined)
         ) {
           // A changed headcount is a planned team change, even in a shift
           // that forbids spontaneous relief during production.
@@ -1181,8 +1226,13 @@ export class WeekCalendar {
           this.maintenance.worked(id, t.lot, this.now, until);
         t.work[0].left -= until - this.now;
         if (!t.work[0].left) {
-          t.work.shift();
+          const previous = t.work.shift()!;
           t.held = false;
+          // A planned headcount change allows new workers even without relief.
+          if (previous.people !== t.work[0]?.people) {
+            this.lastStaff = undefined;
+            t.workedAt = undefined;
+          }
         }
       }
     }
@@ -1288,7 +1338,8 @@ export class WeekCalendar {
     // A service owns its machine and technician, independent of the order
     // that reached the interval. Keep the reservation out of customer lead time.
     this.result.maintenance?.orders.forEach((order, index) => {
-      if (order.start === undefined) return;
+      // Online work appears in the technician log, never as a machine closure.
+      if (order.start === undefined || order.requiresStop === false) return;
       this.result.events.push({
         assetId: order.assetId,
         lotId: "Maintenance " + (index + 1),

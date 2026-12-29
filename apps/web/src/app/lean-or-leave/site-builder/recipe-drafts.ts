@@ -7,6 +7,7 @@ export type RecipeDraft = {
   output: string;
   phases: Step["phases"];
   base?: Base;
+  siblings?: Base[];
   inputs: Step["inputs"];
   materials: Material[];
 };

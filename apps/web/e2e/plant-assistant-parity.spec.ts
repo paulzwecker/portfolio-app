@@ -50,7 +50,7 @@ test("the same forklift and staffed early shift reach a reopened plan from Peopl
   });
   async function run(assisted: boolean) {
     await page.goto("/lean-lab/factory-twin/plants");
-    await click("Copy example plant");
+    await page.getByRole("button", { name: /^Explore example/ }).click();
     await page
       .getByLabel("Plant name", { exact: true })
       .fill((assisted ? "Reviewed" : "Direct") + " shift" + suffix);
@@ -81,7 +81,8 @@ test("the same forklift and staffed early shift reach a reopened plan from Peopl
       await status.selectOption("available");
       await click("Warehouse");
       await click("Add person");
-      await click("W007 · Forklift 01 · Not qualified");
+      await click("W007 · Forklift 01 · Empty");
+      await click("W007 · Forklift 01 · In training");
       await click("W007 · Forklift 01 · Qualified");
       await click("Save");
     }

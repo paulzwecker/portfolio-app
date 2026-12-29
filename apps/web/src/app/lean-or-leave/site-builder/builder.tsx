@@ -1781,10 +1781,9 @@ function Editor({
               <MachinesEditor
                 key={equipmentFocus.key}
                 initialLibrary={baseRecipe}
+                initialApproval={finding?.field === "approval"}
                 initialDetails={
-                  equipmentView === "details" ||
-                  finding?.field === "approval" ||
-                  target?.group === "Maintenance"
+                  equipmentView === "details" || target?.group === "Maintenance"
                 }
                 initialProcedure={
                   equipmentView === "procedure" ||
@@ -1832,9 +1831,6 @@ function Editor({
                   }}
                   target={finding?.materialId ? finding : target}
                   site={site}
-                  openOrders={(materialId) =>
-                    openLivePlan("orders", undefined, materialId)
-                  }
                   onChange={edit}
                 />
               </Activity>

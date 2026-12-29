@@ -2,12 +2,23 @@ import type { Person, Shift, Site } from "./model";
 
 export type TeamKind = "Warehouse" | "Lab";
 export const vehicleTypes = {
+  walkieStacker: "Walk-behind stacker",
   forklift: "Forklift",
-  palletTruck: "Pallet truck",
+  van: "Transport van",
   tugger: "Tugger train",
+  agv: "AGV",
+  // Existing projects can retain a type outside the new vehicle palette.
+  palletTruck: "Pallet truck",
   truck: "Truck",
-  agv: "AGV / AMR",
   other: "Other",
+};
+export const vehicleDescriptions = {
+  walkieStacker:
+    "An operator walks alongside the stacker to move and lift pallets.",
+  forklift: "The operator steers from a cab and lifts pallets with the forks.",
+  van: "Transfer material between sites, for example to a warehouse 5 km away.",
+  tugger: "A towing vehicle pulls a train of loaded carts.",
+  agv: "An automated guided vehicle follows a designated route.",
 };
 export const resourceStatuses = {
   available: "Available",
@@ -61,10 +72,13 @@ export function removeResource(site: Site, kind: TeamKind, id: string): Site {
         teams: {
           ...site.teams,
           [kind]: team.map((p) =>
-            p.skills.includes(id)
+            p.skills.includes(id) || p.training?.includes(id)
               ? {
                   ...p,
                   skills: p.skills.filter((s) => s !== id),
+                  ...(p.training && {
+                    training: p.training.filter((s) => s !== id),
+                  }),
                   ...(p.assignment === id ? { assignment: undefined } : {}),
                 }
               : p,
@@ -111,6 +125,17 @@ function vehicle(v: TransportVehicle) {
   );
 }
 
+export function validSkills(person: Person, valid: (id: string) => boolean) {
+  const { skills, training = [], assignment } = person;
+  if (!Array.isArray(skills) || !Array.isArray(training)) return false;
+  const references = [...skills, ...training];
+  return (
+    references.every(valid) &&
+    references.length === new Set(references).size &&
+    (assignment === undefined || references.includes(assignment))
+  );
+}
+
 // Keep qualifications scoped to the team's inventory. Taking a resource out
 // of service retains the skill. Deleting it also removes the reference.
 function validTeam<T extends Resource>(
@@ -143,16 +168,21 @@ function validTeam<T extends Resource>(
   const members = new Set<string>();
   for (const p of team) {
     if (
-      !row(p, ["id", "name", "skills", "shift", "assignment"]) ||
+      !row(p, [
+        "id",
+        "name",
+        "skills",
+        "training",
+        "absence",
+        "shift",
+        "assignment",
+      ]) ||
       !clean(p.id) ||
       members.has(p.id) ||
       !clean(p.name) ||
       p.name.length > 60 ||
       !["Früh", "Spät", "Nacht"].includes(p.shift) ||
-      !Array.isArray(p.skills) ||
-      !p.skills.every((id: string) => ids.has(id)) ||
-      p.skills.length !== new Set(p.skills).size ||
-      (p.assignment !== undefined && !p.skills.includes(p.assignment))
+      !validSkills(p, (id) => ids.has(id))
     )
       return false;
     members.add(p.id);

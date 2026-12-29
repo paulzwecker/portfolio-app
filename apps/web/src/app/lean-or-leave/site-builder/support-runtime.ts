@@ -1,3 +1,5 @@
+import { minimumRemainder } from "./material-policy";
+import { testsAt } from "./inspection-triggers";
 import { handoffs, sourceId } from "./storage-uses";
 import { matchingHandoff } from "./places";
 import { recordRest } from "./material-balance";
@@ -180,7 +182,7 @@ export class SupportRuntime {
   private receipt(m: Material, at: number, lotId: string, orderId: string) {
     const s = this.settings.intake;
     const plan = m.inspection;
-    if (!s.enabled || !plan || plan.trigger === "production") return at;
+    if (!s.enabled || !plan || !testsAt(plan, "receipt")) return at;
     const orderKey =
       plan.frequency === "order" ? JSON.stringify([m.id, orderId]) : undefined;
     if (orderKey) {
@@ -574,7 +576,7 @@ export class SupportRuntime {
       } else ready = Math.max(ready, this.dispatch(end, lotId));
     }
     let left = Math.max(0, remaining + loads * spool - length);
-    if (left + 1e-8 < (material?.minRest ?? 0)) {
+    if (left + 1e-8 < (material ? minimumRemainder(material, "m") : 0)) {
       this.fibreRest(id, left);
       left = 0;
     }

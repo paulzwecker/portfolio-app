@@ -75,9 +75,9 @@ const fieldsByEditor = {
     "heightM",
     "parent",
   ],
-  operator: ["shift", "skills", "assignment"],
-  warehouse: ["shift", "skills", "assignment"],
-  labstaff: ["shift", "skills", "assignment"],
+  operator: ["shift", "skills", "training", "assignment", "absencePct"],
+  warehouse: ["shift", "skills", "training", "assignment", "absencePct"],
+  labstaff: ["shift", "skills", "training", "assignment", "absencePct"],
   vehicle: [
     "name",
     "vehicleType",
@@ -106,6 +106,13 @@ const fieldsByEditor = {
     "depthMm",
     "heightMm",
     "grossKg",
+    "tareKg",
+    "massKg",
+    "minRestUnit",
+    "twoSigmaPct",
+    "testTriggers",
+    "shelfLifeDays",
+    "agePercent",
     "minTemperatureC",
     "maxTemperatureC",
     "hazards",
@@ -189,9 +196,16 @@ function checkResource(values: Map<string, string>) {
     (name && name.length > 60) ||
     (status && !["available", "maintenance", "unavailable"].includes(status)) ||
     (type &&
-      !["forklift", "palletTruck", "tugger", "truck", "agv", "other"].includes(
-        type,
-      )) ||
+      ![
+        "walkieStacker",
+        "van",
+        "forklift",
+        "palletTruck",
+        "tugger",
+        "truck",
+        "agv",
+        "other",
+      ].includes(type)) ||
     (refrigerated && !["yes", "no"].includes(refrigerated)) ||
     (slots &&
       (!/^\d+$/.test(slots) || Number(slots) < 1 || Number(slots) > 200))
@@ -239,7 +253,38 @@ function checkMaterial(values: Map<string, string>) {
     (carrier === "none" && dimensions.some((key) => values.has(key)))
   )
     throw Error();
-  for (const key of [...dimensions, "spoolLengthM"]) {
+  if (values.has("tareKg")) {
+    const n = decimal(values.get("tareKg")!);
+    if (carrier === "none" || values.has("grossKg") || n < 0 || n > 1e9)
+      throw Error();
+  }
+  const spread = values.get("twoSigmaPct");
+  if (
+    spread &&
+    spread !== "none" &&
+    !(decimal(spread) > 0 && decimal(spread) < 100)
+  )
+    throw Error();
+  const events = values
+    .get("testTriggers")
+    ?.split(",")
+    .map((key) => key.trim());
+  if (
+    events &&
+    (new Set(events).size !== events.length ||
+      events.some(
+        (e) => !["receipt", "production", "dispatch", "age"].includes(e),
+      ))
+  )
+    throw Error();
+  const age = values.get("agePercent");
+  if (age && !(decimal(age) > 0 && decimal(age) <= 100)) throw Error();
+  for (const key of [
+    ...dimensions,
+    "spoolLengthM",
+    "shelfLifeDays",
+    "massKg",
+  ]) {
     const raw = values.get(key);
     if (!raw || (key === "spoolLengthM" && raw === "none")) continue;
     const value = decimal(raw);
@@ -383,14 +428,25 @@ export function checkObjectChange(
   const qualification = Object.hasOwn(qualifications, editor)
     ? qualifications[editor as keyof typeof qualifications]
     : undefined;
+  const absence = keys.get("absencePct");
+  if (
+    absence &&
+    absence !== "inherit" &&
+    !(decimal(absence) >= 0 && decimal(absence) <= 100)
+  )
+    throw Error();
   const referencesByField = qualification
-    ? { skills: qualification, assignment: qualification }
+    ? {
+        skills: qualification,
+        training: qualification,
+        assignment: qualification,
+      }
     : links;
   for (const [key, expected] of Object.entries(referencesByField)) {
     const value = keys.get(key);
     if (value === undefined || (value === "none" && key !== "hall")) continue;
     const ids =
-      key === "skills" || key === "material"
+      key === "skills" || key === "training" || key === "material"
         ? value.split(",").map((i) => i.trim())
         : [value];
     if (

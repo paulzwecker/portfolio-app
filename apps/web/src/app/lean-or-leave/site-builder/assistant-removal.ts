@@ -43,7 +43,9 @@ export function removalImpact(site: Site, t: ModelTarget) {
     ["components", asset?.parts.length],
     [
       "operator qualifications",
-      site.people.filter((p) => p.skills.includes(id)).length,
+      site.people.filter(
+        (p) => p.skills.includes(id) || p.training?.includes(id),
+      ).length,
     ],
     ["assignments", site.people.filter((p) => p.assignment === id).length],
     ["lab device links", site.labDevices?.filter((d) => d.labId === id).length],

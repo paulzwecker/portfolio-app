@@ -7,7 +7,11 @@ import {
 import { departmentStaff } from "./department-staff";
 import { withoutAsset, type Site } from "./model";
 import { simulateProcess } from "./process-v7";
-import { removeResource, validResources } from "./resources";
+import {
+  removeResource,
+  validResources,
+  vehicleDescriptions,
+} from "./resources";
 import { exampleResources } from "./resource-example";
 import { parseProject } from "./storage";
 import { baselineV7Study } from "./baseline-v7";
@@ -61,6 +65,63 @@ describe("Team rosters and equipment", () => {
     expect(departmentStaff(base.site).Lab.Früh).toBe(2);
     expect(trial.site.teams?.Warehouse).toEqual(base.site.teams?.Warehouse);
     expect(base.site.teams?.Lab).toHaveLength(6);
+  });
+  it("preserves training and personal rates through coded archives and clears links on removal", () => {
+    const s = example();
+    const p = s.teams!.Warehouse![0];
+    p.skills = ["lift"];
+    p.training = ["train"];
+    p.absence = { kind: "binomial", origin: "assumption", params: [25] };
+    const production = s.people[0];
+    const station = production.skills[0];
+    production.skills = [];
+    production.training = [station];
+    production.assignment = station;
+    production.absence = p.absence;
+    const saved = parseStudy(serializeStudy(baselineV7Study(s))).site;
+    expect(saved.people[0]).toMatchObject({
+      training: [station],
+      assignment: station,
+      absence: p.absence,
+    });
+    expect(saved.teams!.Warehouse![0]).toMatchObject({
+      training: ["train"],
+      assignment: "train",
+      absence: p.absence,
+    });
+    expect(withoutAsset(saved, station).people[0]).toMatchObject({
+      training: [],
+      assignment: undefined,
+    });
+    expect(
+      removeResource(saved, "Warehouse", "train").teams!.Warehouse![0],
+    ).toMatchObject({ training: [], assignment: undefined, skills: ["lift"] });
+    for (const training of [["train", "train"], ["lift"], ["missing"], null]) {
+      const bad = { ...s, teams: { Warehouse: [{ ...p, training }] } };
+      expect(() => parseProject(JSON.stringify(bad))).toThrow();
+    }
+    production.training = ["missing"];
+    expect(() => parseProject(JSON.stringify(s))).toThrow(/Qualifications/);
+  });
+  it("offers five vehicle types while preserving saved legacy inventory", () => {
+    const s = example();
+    expect(Object.keys(vehicleDescriptions)).toEqual([
+      "walkieStacker",
+      "forklift",
+      "van",
+      "tugger",
+      "agv",
+    ]);
+    for (const type of [
+      ...Object.keys(vehicleDescriptions),
+      "truck",
+      "palletTruck",
+      "other",
+    ]) {
+      const item = { ...s.vehicles![0], type };
+      const next = { ...s, vehicles: [item, ...s.vehicles!.slice(1)] };
+      expect(parseProject(JSON.stringify(next)).vehicles![0].type).toBe(type);
+    }
   });
   it("removes dependent qualifications on disposal and only detaches a device if the lab disappears", () => {
     const s = example();

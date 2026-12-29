@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Person, PhaseAttendance } from "./model";
+import type { Person, PhaseAttendance, Step } from "./model";
 import { defaultShiftPolicy, type ShiftPolicy } from "./shift-policy";
 import { WeekCalendar } from "./week-calendar";
 import { standardWeek } from "./week-defaults";
@@ -11,6 +11,8 @@ function operation({
   start = 170,
   minutes = 20,
   attendance,
+  phases,
+  followup,
   policy = {},
   replacement,
 }: {
@@ -18,6 +20,8 @@ function operation({
   start?: number;
   minutes?: number;
   attendance?: PhaseAttendance;
+  phases?: Step["phases"];
+  followup?: Step["phases"];
   policy?: Partial<ShiftPolicy>;
   replacement?: Person;
 } = {}) {
@@ -49,7 +53,7 @@ function operation({
     status: "open" as const,
     reason: "",
   };
-  cal.enqueue({
+  const job = {
     lot,
     bookedAt: start,
     machine,
@@ -58,27 +62,74 @@ function operation({
       stepId: "s",
       name: "operate",
       inputs: [],
-      phases: [{ name, minutes, attendance }],
+      phases: phases ?? [{ name, minutes, attendance }],
     },
     resin: "r",
     priority: 1,
     begin: () => {},
     done: () => {},
     label: "Mix",
-  });
+  };
+  cal.enqueue(job);
+  if (followup)
+    cal.enqueue({ ...job, recipe: { ...job.recipe, phases: followup } });
   cal.run();
   const work = result.events.filter((e) => e.kind === "work");
   const wait = result.events
     .filter((e) => e.kind === "staff")
     .reduce((sum, e) => sum + e.end - e.start, 0);
   const report = result.shifts!;
-  const pauses = report.events.filter(
+  const pauses = report?.events.filter(
     (e) => e.kind === "regular" || e.kind === "flexible",
   );
   return { work, wait, report, pauses };
 }
 
 describe("Operator attendance at the same mixer and break window", () => {
+  it.each([true, false])(
+    "changes phase crew without altering machine crew (breaks %s)",
+    (enabled) => {
+      const settings = {
+        start: 5,
+        policy: { enabled, relief: false, handoverMinutes: 0 },
+        phases: [
+          { name: "Load", minutes: 5, people: 1 },
+          { name: "Fill", minutes: 10, people: 2 },
+          { name: "Heat", minutes: 15, people: 0 },
+          { name: "Check", minutes: 5 },
+        ],
+      };
+      const { work, wait } = operation({
+        ...settings,
+        replacement: { id: "B", name: "Two", shift: "Früh", skills: ["M1"] },
+      });
+      expect(wait).toBe(0);
+      expect(
+        work.map(({ crew, start, end }) => [crew?.length, start, end]),
+      ).toEqual([
+        [1, 5, 10],
+        [2, 10, 20],
+        [0, 20, 35],
+        [1, 35, 40],
+      ]);
+      expect(operation(settings).wait).toBeGreaterThan(0);
+    },
+  );
+  it("rechecks staff when a new operation starts without setup", () => {
+    const next = (people: number) =>
+      operation({
+        start: 5,
+        minutes: 5,
+        policy: { enabled: false },
+        followup: [{ name: "Fill", minutes: 5, people }],
+      });
+    expect(next(0).work).toMatchObject([
+      { start: 5, end: 10, crew: ["A"] },
+      { start: 10, end: 15, crew: [] },
+    ]);
+    expect(next(2).work).toHaveLength(1);
+    expect(next(2).wait).toBeGreaterThan(0);
+  });
   it("continues autonomous mixing through the same break that pauses cleaning", () => {
     const mixing = operation({ name: "Production" });
     const cleaning = operation();

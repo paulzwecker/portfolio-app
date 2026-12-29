@@ -39,6 +39,7 @@ export function saveBase(
   kind: MachineKind,
   draft: Formula,
   original?: Base,
+  siblings: Base[] = [],
 ) {
   const name = draft.name.trim();
   if (!name) throw new Error("Enter a recipe name.");
@@ -51,7 +52,7 @@ export function saveBase(
         !p.name.trim() ||
         !Number.isFinite(p.minutes) ||
         p.minutes <= 0 ||
-        !validAttendance(p.attendance),
+        !validAttendance(p.attendance, p.people),
     )
   )
     throw new Error("Add at least one timed step under Procedure.");
@@ -65,59 +66,65 @@ export function saveBase(
     )
   )
     throw new Error("Check the quantities and units in the bill of materials.");
-  const base =
-    original && basesFor(site, kind).find((row) => row.key === original.key);
-  if (
-    original &&
-    (!base || JSON.stringify(base.step) !== JSON.stringify(original.step))
-  )
-    throw new Error(
-      "The base changed while you were editing. Reopen it to review the latest version.",
-    );
-  if (base && base.step.outputMaterialId !== draft.outputId)
-    throw new Error("Create a new recipe to change the output material.");
-  if (base && inheritsBase(site, base).length)
-    throw new Error(
-      "Create a local recipe for each approved machine before editing this base.",
-    );
-  const step: Step = {
-    ...base?.step,
-    id: base?.step.id ?? uid(),
+  // Update every captured source together. Route identities and local
+  // machine copies are independent of this shared recipe definition.
+  const selected = new Set<Step>();
+  if (original) {
+    const current = new Map(basesFor(site, kind).map((row) => [row.key, row]));
+    for (const snapshot of [original, ...siblings]) {
+      const row = current.get(snapshot.key);
+      if (!row || JSON.stringify(row.step) !== JSON.stringify(snapshot.step))
+        throw new Error(
+          "The base changed while you were editing. Reopen it to review the latest version.",
+        );
+      if (row.step.outputMaterialId !== draft.outputId)
+        throw new Error("Create a new recipe to change the output material.");
+      if (inheritsBase(site, row).length)
+        throw new Error(
+          "Create a local recipe for each approved machine before editing this base.",
+        );
+      selected.add(row.step);
+    }
+  }
+  const id = original?.product.id ?? uid();
+  const stepId = original?.step.id ?? uid();
+  const update = (step?: Step): Step => ({
+    ...step,
+    id: step?.id ?? stepId,
     kind,
     name,
     outputMaterialId: output.id,
     inputs: structuredClone(draft.inputs),
     phases: structuredClone(draft.phases),
-    machines: base?.step.machines ?? [],
-    rework: base?.step.rework ?? [],
-  };
-  const id = base?.product.id ?? uid();
+    machines: step?.machines ?? [],
+    rework: step?.rework ?? [],
+  });
   const next = {
     ...site,
-    products: base
+    products: original
       ? site.products.map((p) =>
-          p !== base.product
+          !p.steps.some((step) => selected.has(step))
             ? p
             : {
                 ...p,
-                steps: p.steps.map((s) => (s === base.step ? step : s)),
+                steps: p.steps.map((s) => (selected.has(s) ? update(s) : s)),
                 name:
-                  p.steps.length === 1 && p.name === base.step.name
+                  p.steps.length === 1 && p.name === p.steps[0].name
                     ? name
                     : p.name,
               },
         )
-      : [...site.products, { id, name, steps: [step], links: [] }],
+      : [...site.products, { id, name, steps: [update()], links: [] }],
   };
   if (!validMaterials(next))
     throw new Error(
       "The material catalog changed. Check for duplicate names and reselect any renamed or missing materials.",
     );
-  return { site: next, operation: { productId: id, stepId: step.id } };
+  return { site: next, operation: { productId: id, stepId } };
 }
 
-// Keep repeated production routes out of the overview. Each route is still
-// selected explicitly for approval, so no unrelated product gains a machine.
+// Group only equivalent formulas with the same explicit output. A legacy
+// template without an output ID remains attached to its own operation.
 export function groupBases(rows: Base[]) {
   const groups = new Map<string, Base[]>();
   for (const row of rows) {
@@ -125,7 +132,7 @@ export function groupBases(rows: Base[]) {
     const id = JSON.stringify([
       kind,
       name,
-      outputMaterialId,
+      outputMaterialId ?? row.key,
       inputs,
       phases,
       bottom,

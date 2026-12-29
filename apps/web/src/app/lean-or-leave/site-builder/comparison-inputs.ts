@@ -292,7 +292,9 @@ function equipmentInputs(site: Site) {
       const { parts, place } = asset;
       const entries = parts.map(({ name, hours, maintenance }, index) => {
         const rule = maintenance
-          ? `${maintenance.elapsed} h elapsed · ${maintenance.duration} min service`
+          ? `${maintenance.elapsed} h elapsed · ${maintenance.duration} min service` +
+            (maintenance.requiresStop === false ? " · no stop" : "") +
+            (maintenance.requiresCleaning ? " · clean first" : "")
           : "Reference only";
         return [
           `Component ${index + 1}`,

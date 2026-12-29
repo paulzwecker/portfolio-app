@@ -85,7 +85,7 @@ const guides = {
     message:
       "How do I check shift coverage and close gaps in machine qualifications?",
     reply:
-      "In People, compare the shift roster with the crew size for each machine. Use the skills matrix to mark qualified operators, then assign them. Open Gaps to see which shifts still need qualified operators. In chat, try “Add an operator on early shift.”",
+      "In People, compare the shift roster with the crew size for each machine. In the matrix, click through In training, Qualified, Assigned and Empty. Open a profile to assign a trainee alongside a qualified operator. Open Gaps to see which shifts still need qualified operators. In chat, try “Add an operator on early shift.”",
   },
   warehouseTeam: {
     title: "Staff the warehouse",
@@ -93,14 +93,14 @@ const guides = {
     message:
       "How do I set up warehouse staff and check who can drive each vehicle?",
     reply:
-      "Open People → Warehouse. Convert planned positions to profiles or start a new roster with Add person. Add vehicles in Transport vehicles. Select a shift. Click a vehicle cell once to record a qualification and again to assign a person. Only available vehicles count towards coverage. Open Gaps to review missing coverage by shift. To update a profile, use its code and an exact vehicle name, for example “Qualify W002 for Forklift 01.”",
+      "Open People → Warehouse. Convert planned positions to profiles or start a new roster with Add person. Add vehicles in Transport vehicles. Select a shift. Click a cell for In training, again for Qualified and once more for Assigned. Assign trainees in their profile. Only available vehicles count towards coverage. Open Gaps to review missing coverage by shift. To update a profile, use its code and an exact vehicle name, for example “Qualify W002 for Forklift 01.”",
   },
   labTeam: {
     title: "Staff the lab",
     detail: "Shifts and device skills",
     message: "How do I add lab staff to shifts and assign them to devices?",
     reply:
-      "Open People → Lab. Create profiles from the shift totals or choose Add person for a new roster. Register devices under Lab equipment. Click a device cell once for qualification and again to assign it. Open Gaps to review coverage by shift. Lab process blocks still use shift headcounts. Try “Add a lab technician on night shift.”",
+      "Open People → Lab. Create profiles from the shift totals or choose Add person for a new roster. Register devices under Lab equipment. A cell cycles through In training, Qualified, Assigned and Empty. Trainees need a qualified colleague. Open Gaps to review coverage by shift. Lab process blocks still use shift headcounts. Try “Add a lab technician on night shift.”",
   },
   fleet: {
     title: "Check vehicle availability",
@@ -122,7 +122,7 @@ const guides = {
     detail: "Roster counts and breaks",
     message: "How do I change shift counts and production breaks?",
     reply:
-      "In Shift settings, edit department totals by shift. A linked number leads to its roster. Add, move or remove people there to change the total. Production breaks and absence are separate settings. Try “Set Planning early shift to 2.”",
+      "In Shift settings, edit department totals by shift. A linked number leads to its roster. Add, move or remove people there to change the total. Open the shift under Absence to override the rate for Production, Warehouse or Lab. Individual profiles override team settings. Try “Set Planning early shift to 2.”",
   },
   library: {
     title: "Build a base recipe",
@@ -130,7 +130,7 @@ const guides = {
     message:
       "How do I build a recipe once and adapt it on more than one machine?",
     reply:
-      "Open Recipe library and choose the equipment type. Choose New recipe, then pick the output or create it here. Add inputs under Bill of materials and timed steps under Procedure. Save the base. Open it and choose a machine and product route. Use on creates a local copy. Edits to this copy only affect that machine.",
+      "Open Recipe library and choose the equipment type. Choose New recipe, then pick the output or create it here. Add inputs under Bill of materials and timed steps under Procedure. Save the base. On a machine, choose Recipes & BOM → New recipe and select a base recipe for its equipment type. Use on creates a local copy. Edits to this copy only affect that machine.",
   },
   fit: {
     title: "Find matching storage",
@@ -146,7 +146,7 @@ const guides = {
     message:
       "How do I add a material and record its package size, unit and storage conditions?",
     reply:
-      "Choose Add material. Enter its type, container, quantity per container and unit. Add loaded dimensions and gross weight under Carrier & load. Set Storage requirements and inspect Storage fit. Save it, then select a rack or buffer on Plant map. Set its usage and link the material to the relevant delivery or pickup.",
+      "Choose Add material. Enter its type, container, quantity per container and unit. In Carrier & load, enter the empty carrier weight and loaded height. Gross weight follows the net contents. Add other pack sizes with their supplier variation. Set Storage requirements and inspect Storage fit. Save it, then select a rack or buffer on Plant map. Set its usage and link the material to the relevant delivery or pickup.",
   },
   links: {
     title: "Check material links",
@@ -154,7 +154,7 @@ const guides = {
     message:
       "How can I check the material catalogue for inconsistent units and missing storage assignments?",
     reply:
-      "Open Gaps to find unit and storage issues. In Materials, verify quantity and unit against the container label. On Plant map, check room conditions, rack reservations and the delivery and pickup assignments for the same material.",
+      "Open Gaps to find unit and storage issues. In Materials, verify quantity and unit against the container label. Select the Used by count to open linked recipes and locations. On Plant map, check room conditions, rack reservations and the delivery and pickup assignments for the same material.",
   },
   route: {
     title: "Check production routes",

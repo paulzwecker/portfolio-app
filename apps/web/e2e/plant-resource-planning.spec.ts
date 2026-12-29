@@ -76,7 +76,7 @@ test("linked capacities reach Plan and Simulate, survive reopen, and block an em
       .getByRole("button", { name, exact: true })
       .click();
   await page.goto("/lean-lab/factory-twin/plants");
-  await button("Copy example plant").click();
+  await page.getByRole("button", { name: /^Explore example/ }).click();
   await page
     .getByLabel("Plant name", { exact: true })
     .fill("Capacity link" + suffix);

@@ -183,11 +183,26 @@ describe("Monte Carlo source fields", () => {
     expect(
       distributionCatalog(model).find((v) => v.id === failure)?.inactive,
     ).toBe("Test on receipt");
+    delete material.inspection!.trigger;
+    material.inspection!.triggers = ["receipt", "production"];
+    expect(
+      distributionCatalog(model).find((v) => v.id === failure)?.inactive,
+    ).toBeUndefined();
+    material.inspection!.triggers = ["dispatch"];
+    expect(
+      distributionCatalog(model).find((v) => v.id === failure)?.inactive,
+    ).toBe("No production test");
+    expect(
+      distributionCatalog(model).find((v) => v.id === materialLab)?.inactive,
+    ).toBe("No receiving or production test");
   });
   it("keeps a speed profile per machine recipe and one absence profile per shift, without changing plant defaults", () => {
     const site = werkSite();
     const original = JSON.stringify(site);
     expect(distributionCatalog(site).every((x) => !x.value)).toBe(true);
+    expect(
+      distributionCatalog(site).filter((x) => x.domain === "absence"),
+    ).toHaveLength(3);
     expect(JSON.stringify(site)).toEqual(original);
     const id = staffKey("Früh");
     site.uncertainty = setDistribution(
@@ -228,6 +243,21 @@ describe("Monte Carlo source fields", () => {
     expect(site.uncertainty).toBeUndefined();
     expect(old?.[id]?.kind).toBe("binomial");
   });
+  it("validates absence rates for every team and person", () => {
+    const site = werkSite();
+    site.uncertainty = {
+      [staffKey("Nacht", "Warehouse")]: { ...measured, params: [0, 100] },
+    };
+    expect(validUncertainty(site)).toBe(true);
+    site.people[0].absence = { ...measured, params: [101] };
+    expect(() => parseProject(JSON.stringify(site))).toThrow(/Distributions/);
+    site.people[0].absence = defaultDistribution("time", 5);
+    expect(validUncertainty(site)).toBe(false);
+    site.people[0].absence = defaultDistribution("absence", 0);
+    site.uncertainty[staffKey("Spät", "Lab")] = defaultDistribution("time", 10);
+    expect(validUncertainty(site)).toBe(false);
+  });
+
   it("prevents a removed component from retargeting another part's archived experiment", () => {
     const site = werkSite();
     const machine = site.assets.find((a) => a.id === "M1")!;

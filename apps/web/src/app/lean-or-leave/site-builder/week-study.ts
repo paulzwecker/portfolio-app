@@ -35,7 +35,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 13;
+export const STUDY_ENGINE = 14;
 const format = {
   kind: "lean-or-leave-week",
   schema: 7,
@@ -161,10 +161,7 @@ function validRecord(
 // Crew names and their IDs are not needed to reproduce dispatch. Keep roster
 // order, qualifications, assignments and shifts. Plant and process free text is retained.
 function withCodes(site: Site): Site {
-  const people = site.people.map(({ skills, shift, assignment }, i) => {
-    const code = "P" + String(i + 1).padStart(3, "0");
-    return { id: code, name: code, skills, shift, assignment };
-  });
+  const people = codedRoster(site.people, "P");
   if (!site.teams) return { ...site, people };
   const { Lab, Warehouse } = site.teams;
   return {
@@ -502,6 +499,7 @@ export function readStudy(text: string): StudyArchive {
           data.engine === 10 ||
           data.engine === 11 ||
           data.engine === 12 ||
+          data.engine === 13 ||
           data.engine === STUDY_ENGINE))
     )
   )
@@ -541,6 +539,46 @@ export function parseStudy(text: string): WeekStudy {
   return readStudy(text).study;
 }
 
+export function isWorkforceKey(key: string) {
+  if (key.startsWith('["person",')) return true;
+  if (!key.startsWith('["staff",')) return false;
+  try {
+    return JSON.parse(key).length === 3;
+  } catch {
+    return false;
+  }
+}
+function requiresEngine14(site: Site) {
+  const phaseCrew = (phase: { people?: number }) => phase.people !== undefined;
+  return (
+    site.assets.some(
+      (a) =>
+        a.parts.some(
+          ({ maintenance }) =>
+            maintenance?.requiresStop !== undefined ||
+            maintenance?.requiresCleaning !== undefined,
+        ) || a.recipes?.some((recipe) => recipe.phases.some(phaseCrew)),
+    ) ||
+    site.products.some((p) =>
+      p.steps.some((step) => step.phases.some(phaseCrew)),
+    ) ||
+    site.materials?.some(
+      (m) =>
+        m.inspection?.triggers ||
+        m.packVariants ||
+        m.massKg !== undefined ||
+        m.twoSigmaPct !== undefined ||
+        m.carrier?.tareKg !== undefined ||
+        m.minRestUnit !== undefined,
+    ) ||
+    [site.people, ...Object.values(site.teams ?? {})].some((roster) =>
+      roster.some((person) => person.training || person.absence),
+    ) ||
+    Object.keys(site.uncertainty ?? {}).some(isWorkforceKey) ||
+    site.vehicles?.some((v) => v.type === "walkieStacker" || v.type === "van")
+  );
+}
+
 function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   if (data.period !== undefined && !validPeriod(data.period))
     throw new Error("Invalid period in the production week file.");
@@ -554,6 +592,10 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   } catch {
     throw new Error("The plant model in this production week file is invalid.");
   }
+  if (engine < 14 && requiresEngine14(site))
+    throw new Error(
+      "Phase staffing, maintenance conditions, new material settings and workforce rules require a newer production week file.",
+    );
   if (
     engine < 12 &&
     site.products.some((p) =>

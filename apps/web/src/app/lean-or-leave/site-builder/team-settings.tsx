@@ -2,15 +2,17 @@ import { ArrowUpRight } from "lucide-react";
 import { FieldPreview } from "./assistant-preview";
 import { departmentTargetId } from "./assistant-model";
 import { departmentStaff, departments } from "./department-staff";
-import { shiftName, type Site, type Shift } from "./model";
-import type { TeamKind } from "./resources";
+import { shiftName, type Person, type Site, type Shift } from "./model";
 import { StorageHelp } from "./storage-help";
 import { BreakEditor, ShiftSettings } from "./shift-settings";
 import { useState } from "react";
 import { useProposalEditor } from "./assistant-edit";
 import { policyValues } from "./assistant-breaks";
-import { staffKey } from "./distribution-keys";
-import { SourceDistribution } from "./source-distribution";
+import { personalKey, setDistribution, staffKey } from "./distribution-keys";
+import { DistributionEditor } from "./distribution-editor";
+import { codedRoster, rosterPrefix } from "./coded-roster";
+import { type Distribution } from "./distribution";
+import type { Role } from "./team-coverage";
 import type { BreakMode } from "./shift-policy";
 const shifts = Object.keys(shiftName) as Shift[];
 function DepartmentSettings({
@@ -19,7 +21,7 @@ function DepartmentSettings({
   open,
 }: {
   site: Site;
-  open: (team: TeamKind, shift: Shift) => void;
+  open: (team: Role, shift: Shift) => void;
   onChange: (site: Site) => void;
 }) {
   const staff = departmentStaff(site);
@@ -170,6 +172,162 @@ function ProposedBreaks({ shift }: { shift: Shift }) {
   );
 }
 
+function rate(d?: Distribution) {
+  return d?.kind === "empirical"
+    ? "Empirical · " +
+        d.params.length +
+        (d.params.length === 1 ? " rate" : " rates")
+    : (d?.params[0] ?? 0) + "%";
+}
+
+export function PersonAbsence({
+  site,
+  role,
+  person,
+  save,
+  code,
+}: {
+  site: Site;
+  role: Role;
+  person: Person;
+  save: (absence?: Distribution) => void;
+  code?: string;
+}) {
+  const roleRate = site.uncertainty?.[staffKey(person.shift, role)];
+  const inherited = roleRate ?? site.uncertainty?.[staffKey(person.shift)];
+  const source = roleRate ? role : shiftName[person.shift] + " shift";
+  return (
+    <div className="sbt-row sbt-absence">
+      <div>
+        <strong>{code ? person.name : "Personal absence"}</strong>
+        <p>
+          {person.absence ? "Personal" : "From " + source} ·{" "}
+          {rate(person.absence ?? inherited)}
+        </p>
+      </div>
+      <DistributionEditor
+        label={code ? code + " absence" : "Personal absence"}
+        sourceField={code && personalKey(role, code)}
+        domain="absence"
+        nominal={0}
+        unit="%"
+        value={person.absence}
+        inherited={inherited}
+        resetLabel={"Use " + source}
+        onChange={save}
+        compact={!!code}
+      />
+    </div>
+  );
+}
+
+function ShiftAbsence({
+  site,
+  shift,
+  onChange,
+  open,
+}: {
+  site: Site;
+  shift: Shift;
+  onChange: (site: Site) => void;
+  open: (role: Role, shift: Shift) => void;
+}) {
+  const label = shiftName[shift] + " shift";
+  const defaultRate = site.uncertainty?.[staffKey(shift)];
+  const roles = (["Production", "Warehouse", "Lab"] as const).map((role) => {
+    const team =
+      role === "Production" ? site.people : (site.teams?.[role] ?? []);
+    const codes = codedRoster(team, rosterPrefix[role]);
+    const people = team.flatMap((p, index) =>
+      p.shift === shift && p.absence ? [{ p, code: codes[index].id }] : [],
+    );
+    return { role, team, people };
+  });
+  const overrides = roles.reduce(
+    (count, { role, people }) =>
+      count +
+      people.length +
+      Number(!!site.uncertainty?.[staffKey(shift, role)]),
+    0,
+  );
+  function editor(role?: Role) {
+    const field = staffKey(shift, role);
+    const value = site.uncertainty?.[field];
+    return (
+      <div className="sbt-row sbt-absence">
+        <div>
+          <strong>{role ?? label + " absence"}</strong>
+          <p>
+            {role && !value ? "From shift · " : ""}
+            {rate(value ?? defaultRate)}
+          </p>
+        </div>
+        <DistributionEditor
+          label={
+            role ? role + " absence · " + shiftName[shift] : label + " absence"
+          }
+          sourceField={field}
+          domain="absence"
+          nominal={0}
+          unit="%"
+          value={value}
+          inherited={role ? defaultRate : undefined}
+          resetLabel={role ? "Use shift default" : undefined}
+          compact={!!role}
+          onChange={(d) =>
+            onChange({
+              ...site,
+              uncertainty: setDistribution(site.uncertainty, field, d),
+            })
+          }
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="sbt-shift-absence">
+      {editor()}
+      <details>
+        <summary aria-label={label + " teams and people"}>
+          Teams and people
+          {overrides > 0 &&
+            " · " + overrides + (overrides === 1 ? " override" : " overrides")}
+        </summary>
+        {roles.map(({ role, team, people }) => (
+          <section key={role}>
+            {editor(role)}
+            {people.map(({ p, code }) => (
+              <PersonAbsence
+                key={code}
+                {...{ site, role, code }}
+                person={p}
+                save={(absence) => {
+                  const next = team.map((row) =>
+                    row === p ? { ...p, absence } : row,
+                  );
+                  onChange(
+                    role === "Production"
+                      ? { ...site, people: next }
+                      : { ...site, teams: { ...site.teams, [role]: next } },
+                  );
+                }}
+              />
+            ))}
+            <button
+              type="button"
+              className="sbt-open-team"
+              aria-label={"Open " + role + " · " + label}
+              onClick={() => open(role, shift)}
+            >
+              Edit profiles <ArrowUpRight size={14} />
+            </button>
+          </section>
+        ))}
+      </details>
+    </div>
+  );
+}
+
 export function TeamSettings({
   site,
   onChange,
@@ -180,7 +338,7 @@ export function TeamSettings({
 }: {
   site: Site;
   onChange: (site: Site) => void;
-  open: (team: TeamKind, shift: Shift) => void;
+  open: (team: Role, shift: Shift) => void;
   planCopy: boolean;
   planMode?: BreakMode;
   shift: Shift;
@@ -193,25 +351,18 @@ export function TeamSettings({
         <DepartmentSettings {...{ site, onChange, open }} />
         <section>
           <StorageHelp label="Production operators">
-            Breaks and absence apply to production. Warehouse and lab shifts use
-            their own headcounts.
+            Break and relief rules apply to production operators across all
+            shifts.
           </StorageHelp>
           <ShiftSettings {...{ site, onChange, planCopy, planMode, shift }} />
+          <StorageHelp label="Absence by shift">
+            In Monte Carlo trials, each team inherits the shift default. A
+            personal distribution in a profile takes priority over both and
+            follows that person across shifts. Remove an override to inherit
+            again.
+          </StorageHelp>
           {shifts.map((shift) => (
-            <div key={shift} className="sbt-row sbt-absence">
-              <strong>{shiftName[shift]} shift absence</strong>
-              <SourceDistribution
-                rate="Per person and shift"
-                label={shiftName[shift] + " shift absence"}
-                field={staffKey(shift)}
-                nominal={0}
-                unit="%"
-                domain="absence"
-                compact={false}
-                settings={site.uncertainty}
-                save={(uncertainty) => onChange({ ...site, uncertainty })}
-              />
-            </div>
+            <ShiftAbsence key={shift} {...{ site, shift, onChange, open }} />
           ))}
         </section>
       </div>

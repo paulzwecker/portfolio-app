@@ -174,8 +174,20 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
         "minTemperatureC",
         "maxTemperatureC",
         "spoolLengthM",
+        "massKg",
+        "minRestUnit",
+        "twoSigmaPct",
       ] as const)
         if (material[k] != null) values[k] = String(material[k]);
+      if (material.inspection) {
+        const { triggers, trigger, shelfLifeDays, agePercent } =
+          material.inspection;
+        values.testTriggers = triggers?.join(",") ?? trigger ?? "";
+        if (shelfLifeDays) values.shelfLifeDays = String(shelfLifeDays);
+        if (agePercent) values.agePercent = String(agePercent);
+      }
+      if (material.carrier?.tareKg !== undefined)
+        values.tareKg = String(material.carrier.tareKg);
       values.hazards = material.hazards.join(", ");
       values.carrierType = material.carrier?.kind ?? "none";
       if (material.carrier)
@@ -200,6 +212,9 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
     if (person) {
       values.shift = shiftName[person.shift].toLowerCase();
       values.assignment = link(person.assignment);
+      values.training = person.training?.map(link).join(",") || "none";
+      if (person.absence?.kind === "binomial")
+        values.absencePct = String(person.absence.params[0]);
       values.skills = person.skills.map(link).join(",") || "none";
     }
     for (const f of change.fields) values[f.key] = f.value;

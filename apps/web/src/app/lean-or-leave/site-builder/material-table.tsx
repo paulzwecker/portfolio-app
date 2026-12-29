@@ -6,11 +6,13 @@ import {
 import {
   containersPerSlot,
   deliveryLeadDays,
-  inspectionTrigger,
   materialType,
   materialTypes,
   testTriggers,
 } from "./material-policy";
+import { materialLinks } from "./materials";
+import { inspectionEvents } from "./inspection-triggers";
+import { ArrowUpRight } from "lucide-react";
 import { useMemo } from "react";
 import { materialFitIndex, type MaterialFitRow } from "./material-fit";
 import {
@@ -33,13 +35,24 @@ function describe(site: Site, m: Material, fit: MaterialFitRow) {
     capacity: Number((count * m.quantity).toPrecision(12)),
     type: materialTypes[materialType(site, m)],
     delivery: deliveryLeadDays(site, m),
-    test: inspection ? testTriggers[inspectionTrigger(site, m)] : null,
+    uses: materialLinks(site, m.id).length,
+    test: inspection
+      ? inspectionEvents(site, m)
+          .map((event) => testTriggers[event])
+          .join(" · ")
+      : null,
     frequency: inspection ? inspectionFrequency(inspection) : null,
   };
 }
 type Row = ReturnType<typeof describe>;
 const columns: TableColumn<Row>[] = [
   { id: "name", label: "Material", kind: "text", read: ({ m }) => m.name },
+  {
+    id: "uses",
+    label: "Used by",
+    kind: "number",
+    read: (r) => String(r.uses),
+  },
   {
     id: "type",
     label: "Material type",
@@ -172,6 +185,7 @@ const columns: TableColumn<Row>[] = [
   {
     id: "test",
     label: "Test trigger",
+    multiple: true,
     kind: "category",
     align: "left",
     group: "lab",
@@ -197,6 +211,7 @@ const columns: TableColumn<Row>[] = [
 export const defaultMaterialColumns = [
   "name",
   "type",
+  "uses",
   "container",
   "carrier",
   "count",
@@ -226,6 +241,9 @@ function value(row: Row, column: TableColumn<Row>) {
         {raw}
         <small>
           {row.m.quantity} {row.m.unit} each
+          {row.m.packVariants?.length
+            ? " · +" + row.m.packVariants.length + " more"
+            : ""}
         </small>
       </>
     );
@@ -247,9 +265,11 @@ export function MaterialTable({
   site,
   controls,
   edit,
+  showUses,
 }: {
   site: Site;
   controls: ReturnType<typeof usePortfolioTable>;
+  showUses: (m: Material) => void;
   edit: (m: Material, showFit?: boolean) => void;
 }) {
   const rows = useMemo(() => {
@@ -280,6 +300,11 @@ export function MaterialTable({
           row.m.quantity.toString(),
           row.capacity.toString(),
           row.m.spoolLengthM?.toString(),
+          ...(row.m.packVariants ?? []).flatMap((p) => [
+            p.container,
+            p.quantity.toString(),
+            p.spoolLengthM?.toString(),
+          ]),
           ...row.fit.locations.map(({ asset }) => asset.name),
         ]}
         empty="Add your first material, container and storage conditions."
@@ -318,6 +343,23 @@ export function MaterialTable({
                 (fit.slots === 1 ? " storage slot" : " storage slots")}
               <small>{fitDetail}</small>
             </button>
+          );
+          const useButton = row.uses ? (
+            <button
+              className="sbm-uses-link"
+              type="button"
+              aria-label={"Used by · " + m.name}
+              title="Open linked recipes, locations and workflows"
+              onClick={(e) => {
+                e.stopPropagation();
+                showUses(m);
+              }}
+            >
+              {compact && "Used by "}
+              {row.uses} <ArrowUpRight size={14} />
+            </button>
+          ) : compact ? null : (
+            "0"
           );
           const mark = marks.get(m.id);
           return (
@@ -367,6 +409,7 @@ export function MaterialTable({
                         </small>
                       )}
                     </button>
+                    {compact && useButton}
                     {compact && fitButton}
                   </td>
                 ) : (
@@ -374,7 +417,11 @@ export function MaterialTable({
                     key={c.id}
                     className={c.align === "left" ? "sbm-text" : undefined}
                   >
-                    {c.id === "slots" ? fitButton : value(row, c)}
+                    {c.id === "slots"
+                      ? fitButton
+                      : c.id === "uses"
+                        ? useButton
+                        : value(row, c)}
                   </td>
                 ),
               )}

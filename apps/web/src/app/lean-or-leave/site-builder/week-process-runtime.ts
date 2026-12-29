@@ -485,7 +485,12 @@ export class WeekProcesses {
     const shift = Math.floor(now / shiftMinutes);
     if (this.shift !== shift) {
       this.shift = shift;
-      this.pool.changeShift(this.cal.processTeam(), this.cal.currentShift);
+      this.pool.changeShift(
+        this.cal.processTeam(),
+        this.cal.currentShift,
+        false,
+        now,
+      );
       for (const slot of this.slots.values()) {
         slot.crew = [];
         // The new shift may take over even with in-shift relief disabled.

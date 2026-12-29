@@ -1,5 +1,5 @@
 import { contained } from "./geometry";
-import { containersPerSlot } from "./material-policy";
+import { carrierPresets, containersPerSlot } from "./material-policy";
 import type { Asset, Material, MaterialCarrier, Site } from "./model";
 import {
   hazardOptions,
@@ -24,6 +24,12 @@ export function editMaterialStorage(item: Material, fields: Fields) {
     if (value !== undefined)
       item[key] = value === "none" ? undefined : decimal(value);
   }
+  if (fields.has("massKg")) item.massKg = decimal(fields.get("massKg")!);
+  if (fields.has("minRestUnit")) item.minRestUnit = fields.get("minRestUnit");
+  if (fields.has("twoSigmaPct")) {
+    const spread = fields.get("twoSigmaPct")!;
+    item.twoSigmaPct = spread === "none" ? undefined : decimal(spread);
+  }
   const hazards = fields.get("hazards");
   if (hazards !== undefined) {
     // Match the exact catalogue spelling used by storage compatibility.
@@ -44,7 +50,12 @@ export function editMaterialStorage(item: Material, fields: Fields) {
   const kind = fields.get("carrierType") as
     MaterialCarrier["kind"] | "none" | undefined;
   const dimensions = ["widthMm", "depthMm", "heightMm", "grossKg"] as const;
-  if (!kind && !dimensions.some((key) => fields.has(key))) return;
+  if (
+    !kind &&
+    !fields.has("tareKg") &&
+    !dimensions.some((key) => fields.has(key))
+  )
+    return;
   const count = containersPerSlot(item);
   if (kind === "none") {
     item.containersPerSlot = count;
@@ -70,12 +81,35 @@ export function editMaterialStorage(item: Material, fields: Fields) {
       );
     return value;
   };
+  const preset = carrierPresets[type];
+  if (old?.tareKg !== undefined && fields.has("grossKg"))
+    throw Error(
+      "Set the empty carrier weight. Gross weight follows the material quantity.",
+    );
+  const tare = fields.get("tareKg");
+  const tareKg =
+    tare !== undefined
+      ? decimal(tare)
+      : old
+        ? old.tareKg
+        : fields.has("grossKg")
+          ? undefined
+          : preset.tareKg;
   item.carrier = {
     kind: type,
-    widthMm: measure("widthMm", pallet ? 1200 : undefined),
-    depthMm: measure("depthMm", pallet ? 800 : undefined),
+    widthMm: measure(
+      "widthMm",
+      fields.has("grossKg") && !pallet ? undefined : preset.widthMm,
+    ),
+    depthMm: measure(
+      "depthMm",
+      fields.has("grossKg") && !pallet ? undefined : preset.depthMm,
+    ),
     heightMm: measure("heightMm"),
-    grossKg: measure("grossKg"),
+    // saveMaterial derives gross after stageRow applies the final unit and quantity.
+    ...(tareKg === undefined
+      ? { grossKg: measure("grossKg") }
+      : { tareKg, grossKg: 0 }),
   };
 }
 

@@ -5,6 +5,7 @@ boundary: never copy a draft object wholesale, even inside a recipe or a state.
 """
 
 import json
+import math
 import re
 import sys
 from collections.abc import Callable
@@ -152,17 +153,63 @@ def _shift_policy(value: Any) -> Fields:
 
 
 _strings = _list(_text)
-_roster = _list(_object("id name shift assignment", skills=_strings))
+
+
+def validate_absence(source: Any) -> Fields:
+    # Private simulation input. The public roster deliberately excludes it.
+    if not isinstance(source, dict) or set(source) - {"kind", "origin", "params", "note"}:
+        raise ValueError("Invalid absence settings")
+    values = source.get("params")
+    if (
+        source.get("kind") not in ("binomial", "empirical")
+        or source.get("origin") not in ("assumption", "expert", "measured", "fitted")
+        or not isinstance(source.get("note", ""), str)
+        or len(source.get("note", "")) > 200
+        or not isinstance(values, list)
+        or not 1 <= len(values) <= (1 if source["kind"] == "binomial" else 2048)
+        or any(type(n) not in (int, float) or not 0 <= n <= 100 for n in values)
+    ):
+        raise ValueError("Invalid absence settings")
+    return source
+
+
+_worker = _object("id name shift assignment", skills=_strings, training=_strings)
+_roster = _list(_worker)
+
+
+def _private_member(source: Any) -> Fields:
+    member = _worker(source)
+    if "absence" in source:
+        member["absence"] = validate_absence(source["absence"])
+    return member
+
+
 _position = _object("x y")
 _inputs = _list(_object("materialId name amount unit basis"))
-_phases = _list(_object("name minutes", attendance=_attendance))
 
 
-def resource_records(site: Fields) -> Fields:
+def _phase(source: Any) -> Fields:
+    phase = _object("name minutes people", attendance=_attendance)(source)
+    if "people" in phase:
+        count = phase["people"]
+        if (
+            type(count) is not int
+            or not 0 <= count <= 30
+            or ("attendance" in phase and (phase["attendance"] == "automatic") != (count == 0))
+        ):
+            raise ValueError("Invalid phase staffing")
+    return phase
+
+
+_phases = _list(_phase)
+
+
+def resource_records(site: Fields, *, private: bool = False) -> Fields:
     """Validate shared references and expose only operational fields and anonymous codes."""
+    roster = _list(_private_member) if private else _roster
     data = _object(
         "",
-        teams=_object("", Lab=_roster, Warehouse=_roster),
+        teams=_object("", Lab=roster, Warehouse=roster),
         vehicles=_list(_object("id name status type slots payloadKg speedKmh refrigerated")),
         labDevices=_list(_object("id name status labId")),
     )(site)
@@ -198,7 +245,16 @@ def resource_records(site: Fields) -> Fields:
                 continue
             if (
                 item.get("type")
-                not in ("forklift", "palletTruck", "tugger", "truck", "agv", "other")
+                not in (
+                    "walkieStacker",
+                    "van",
+                    "forklift",
+                    "palletTruck",
+                    "tugger",
+                    "truck",
+                    "agv",
+                    "other",
+                )
                 or type(item.get("slots")) is not int
                 or not 1 <= item["slots"] <= 200
                 or type(item.get("refrigerated", False)) is not bool
@@ -216,6 +272,7 @@ def resource_records(site: Fields) -> Fields:
             code = _text(person.get("id"))
             shift = _text(person.get("shift"))
             skills = person.get("skills")
+            training = person.get("training", [])
             if (
                 not re.fullmatch(prefix + r"[0-9]{3,8}", code)
                 or person.get("name") != code
@@ -223,9 +280,9 @@ def resource_records(site: Fields) -> Fields:
                 or shift not in headcount
                 or headcount[shift] >= 99
                 or skills is None
-                or len(set(skills)) != len(skills)
-                or not ids.issuperset(skills)
-                or ("assignment" in person and person["assignment"] not in skills)
+                or len(set(skills + training)) != len(skills + training)
+                or not ids.issuperset(skills + training)
+                or ("assignment" in person and person["assignment"] not in skills + training)
             ):
                 raise ValueError("Invalid anonymous team member or qualification")
             codes.add(code)
@@ -234,7 +291,9 @@ def resource_records(site: Fields) -> Fields:
 
 
 def _service_part(source: Any) -> Fields:
-    part = _object("name hours", maintenance=_object("duration elapsed"))(source)
+    part = _object(
+        "name hours", maintenance=_object("duration elapsed requiresStop requiresCleaning")
+    )(source)
     if "maintenance" in part:
         service = part["maintenance"]
         hours, duration, elapsed = (
@@ -250,6 +309,10 @@ def _service_part(source: Any) -> Fields:
             or not 1 <= duration <= 10_080
             or type(elapsed) is not int
             or not 0 <= elapsed <= hours
+            or any(
+                type(service.get(k, False)) is not bool
+                for k in ("requiresStop", "requiresCleaning")
+            )
         ):
             raise ValueError("Invalid maintenance settings")
     return part
@@ -434,14 +497,43 @@ _assets = _list(
         ),
     )
 )
+_carrier = _object("widthMm depthMm heightMm grossKg tareKg", kind=_text)
+_pack = _object(
+    "container quantity containersPerSlot spoolLengthM massKg twoSigmaPct", carrier=_carrier
+)
+
+
+def _inspection(source: Any) -> Fields:
+    plan = _object(
+        "method quantity unit trigger frequency interval intervalUnit people sampling measurement "
+        "shelfLifeDays agePercent",
+        triggers=_strings,
+    )(source)
+    events = plan.get("triggers", [])
+    if "triggers" in plan and (
+        "trigger" in plan
+        or not events
+        or len(set(events)) != len(events)
+        or set(events) - {"receipt", "production", "dispatch", "age"}
+    ):
+        raise ValueError("Invalid test triggers")
+    for key, bound in (("shelfLifeDays", 1_000_000), ("agePercent", 100)):
+        if "age" in events:
+            if type(plan.get(key)) not in (float, int) or not 0 < plan[key] <= bound:
+                raise ValueError("Invalid shelf life")
+        elif key in plan:
+            raise ValueError("Missing shelf life trigger")
+    return plan
+
+
 _material_fields = _object(
     "id name container quantity unit storage thaw warm outtime minRest resinSystem "
-    "spoolLengthM materialType containersPerSlot deliveryLeadDays minTemperatureC maxTemperatureC",
+    "spoolLengthM materialType containersPerSlot deliveryLeadDays minTemperatureC maxTemperatureC "
+    "minRestUnit massKg twoSigmaPct",
     hazards=_strings,
-    carrier=_object("widthMm depthMm heightMm grossKg", kind=_text),
-    inspection=_object(
-        "method quantity unit trigger frequency interval intervalUnit people sampling measurement"
-    ),
+    carrier=_carrier,
+    packVariants=_list(_pack),
+    inspection=_inspection,
 )
 
 
@@ -455,11 +547,47 @@ def _material(source: Any) -> Fields:
         or not -273.15 <= minimum <= maximum <= 1000
     ):
         raise ValueError("Invalid material temperature limits")
+    variants = material.get("packVariants", [])
+    if len(variants) > 100:
+        raise ValueError("Too many packaging variants")
+    for variant in variants:
+        if (
+            not _text(variant.get("container")).strip()
+            or type(variant.get("quantity")) not in (float, int)
+            or not 0 < variant["quantity"] <= 1_000_000
+        ):
+            raise ValueError("Invalid additional pack")
+        _check_load({**variant, "unit": material.get("unit")})
+    _check_load(material)
+    if "minRestUnit" in material:
+        unit = _text(material["unit"]).strip().lower() if "unit" in material else ""
+        remainder = _text(material["minRestUnit"]).strip().lower()
+        field = {"kg": "massKg", "m": "spoolLengthM"}.get(remainder)
+        if not unit or (
+            unit != remainder
+            and (not field or any(field not in pack for pack in [material, *variants]))
+        ):
+            raise ValueError("Incompatible minimum remainder unit")
+    return material
+
+
+def _check_load(material: Fields) -> None:
+    if "twoSigmaPct" in material and (
+        type(material["twoSigmaPct"]) not in (int, float) or not 0 < material["twoSigmaPct"] < 100
+    ):
+        raise ValueError("Invalid pack distribution")
+    if "massKg" in material and _text(material.get("unit")).strip().lower() == "kg":
+        raise ValueError("Duplicate net mass")
+    for key in ("massKg", "spoolLengthM"):
+        if key in material and (
+            type(material[key]) not in (int, float) or not 0 < material[key] <= 1_000_000
+        ):
+            raise ValueError("Invalid pack size")
     count = material.get("containersPerSlot", 1)
     if type(count) is not int or not 1 <= count <= 1_000_000:
         raise ValueError("Invalid container count")
     if "carrier" not in material:
-        return material
+        return
     carrier = material["carrier"]
     limit = {"ibc": 1, "euro-pallet": 4, "custom": 1_000_000}.get(carrier.get("kind"), 0)
     if count > limit:
@@ -475,7 +603,16 @@ def _material(source: Any) -> Fields:
         raise ValueError("Invalid container contents")
     if unit == "kg" and carrier["grossKg"] * (1 + sys.float_info.epsilon) < quantity * count:
         raise ValueError("Gross weight below net contents")
-    return material
+    if "tareKg" in carrier:
+        tare = carrier["tareKg"]
+        net = quantity if unit == "kg" else material.get("massKg")
+        if (
+            type(tare) not in (float, int)
+            or not 0 <= tare <= 1_000_000_000
+            or net is None
+            or not math.isclose(carrier["grossKg"], tare + count * net, rel_tol=1e-10)
+        ):
+            raise ValueError("Invalid carrier tare or gross weight")
 
 
 _materials = _list(_material)
