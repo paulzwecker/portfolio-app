@@ -88,9 +88,6 @@
   color: var(--muted);
   font-weight: 500;
 }
-.cl-results details[open] summary svg {
-  transform: rotate(90deg);
-}
 .cl-results p {
   padding: 0 12px 9px;
 }

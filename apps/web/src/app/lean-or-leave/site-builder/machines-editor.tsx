@@ -13,6 +13,7 @@ import {
   ObjectPreviews,
   PreviewContext,
   useAssetMark,
+  useAssistantLocation,
 } from "./assistant-preview";
 import { targetId } from "./assistant-model";
 import { ChangeoverEditor } from "./changeover-editor";
@@ -592,6 +593,7 @@ function MachineDetails({
                 key={key}
                 type="button"
                 role="tab"
+                data-intake-field={isMatrix ? undefined : "recipe"}
                 id={id + key}
                 aria-controls={id + key + "-panel"}
                 tabIndex={matrix === isMatrix ? 0 : -1}
@@ -709,6 +711,15 @@ export function MachinesEditor(props: Props) {
       target.create &&
       target.assetId === props.machineId,
   );
+  useAssistantLocation(
+    creating
+      ? "Add equipment"
+      : proposal || !machine
+        ? ""
+        : matrix
+          ? "Changeover matrix"
+          : "Recipes & BOM",
+  );
   const matches = machines.filter((m) =>
     (names[m.kind] + " " + m.name)
       .toLowerCase()
@@ -725,6 +736,7 @@ export function MachinesEditor(props: Props) {
           <h2>Equipment · {machines.length}</h2>
           <button
             className="sbma-primary"
+            data-intake-field="newEquipment"
             type="button"
             onClick={() => create(true)}
             disabled={creating}

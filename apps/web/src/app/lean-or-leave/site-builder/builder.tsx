@@ -1,4 +1,11 @@
 "use client";
+import {
+  layoutFor,
+  syncStorage,
+  validStorage,
+  isRoom,
+  racksIn,
+} from "./storage-layout";
 import { useRouter } from "next/navigation";
 import { AssistantWorkspace } from "./assistant-workspace";
 import type { ModelTarget } from "./assistant-model";
@@ -54,9 +61,10 @@ import {
   withoutAsset,
   isMachine,
 } from "./model";
+import { validPlace } from "./places";
 import { createAsset, emptySite } from "./example";
 import { campusSite } from "./campus";
-import { freeCopyPosition, placeAtPoint } from "./geometry";
+import { freeCopyPosition, placeAtPoint, placeInside } from "./geometry";
 import { readLocalDraft, saveProject, parseProject } from "./storage";
 import { Canvas } from "./canvas";
 import { Inspector } from "./inspector";
@@ -87,7 +95,7 @@ import {
   type Scenario,
 } from "./project-model";
 import { Intake } from "./intake-panel";
-import { intakeSummary, type Finding } from "./intake-summary";
+import { checkIntake, type Finding } from "./intake-summary";
 import { withExampleSources, pruneEvidence } from "./intake-provenance";
 type ModelChange = {
   study?: Scenario;
@@ -419,7 +427,10 @@ function Editor({
     window.location.assign(plantsPath);
   }, [leaving, cloud.dirty, cloud.busy, cloud.error]);
   if (leaving && cloud.error) returnHome(false);
-  const progress = useMemo(() => intakeSummary(site).percent, [site]);
+  const {
+    summary: { percent: progress },
+    findings,
+  } = useMemo(() => checkIntake(site), [site]);
   const [trial, setTrial] = useState<ProcessTrial>();
   const [workflow, focusFlow] = useState<WorkflowFocus | undefined>(() =>
     ["#prozesse", "#processes"].includes(window.location.hash) ? {} : undefined,
@@ -704,6 +715,21 @@ function Editor({
     if (productId) focusProduct(productId);
     resetProcess((k) => k + 1);
   }
+  function openFinding(item: Finding) {
+    if (item.tab === 1 && (item.productId || item.asset))
+      openProcess(item.productId, item.asset?.id);
+    else show(item.tab);
+    if (item.tab === 0 && !item.asset) {
+      pick();
+      toggle(true);
+    }
+    if (item.tab === 0 && item.asset) find(item.asset);
+    if (item.tab === 3 && item.asset) {
+      chooseMachine(item.asset.id);
+      focusEquipment((prev) => ({ key: prev.key + 1, cleaning: false }));
+    }
+    focusFinding({ ...item });
+  }
   function openVariable(variable: Variable) {
     const { assetId, productId, stepId, shift, materialId, modelId, blockId } =
       variable;
@@ -732,6 +758,25 @@ function Editor({
     nextStudy?: Scenario,
   ) {
     if (next === site) return;
+    if (next.assets !== site.assets && !replace) {
+      next = syncStorage(next);
+      const issue = next.assets.find(
+        (a) =>
+          a.storage &&
+          (!validStorage(a, next) ||
+            !validPlace(a, next) ||
+            a.capacity > 1_000_000 ||
+            (a.place?.occupied ?? 0) > a.capacity ||
+            (a.place?.reorderAt ?? -1) >= a.capacity),
+      );
+      if (issue) {
+        notify(
+          issue.name +
+            " · Check the parent, dimensions, occupied slots and reorder level before continuing.",
+        );
+        return;
+      }
+    }
     next = replace ? planningEvents(next) : refreshRouteDefaults(site, next);
     set((s) => ({
       past: [
@@ -849,11 +894,13 @@ function Editor({
       description:
         (asset.kind === "hall"
           ? "This removes the building outline. Equipment and walls stay on the map."
-          : asset.kind === "lab"
-            ? "Assigned sample flows will have no destination lab."
-            : asset.crew
-              ? "This removes the equipment approvals, recipes and qualifications. Material locations will be unassigned."
-              : "This removes the object from the plant map.") +
+          : isRoom(asset) && racksIn(site, asset).length
+            ? "The racks stay on the map. They will lose the room’s inherited settings."
+            : asset.kind === "lab"
+              ? "Assigned sample flows will have no destination lab."
+              : asset.crew
+                ? "This removes the equipment approvals, recipes and qualifications. Material locations will be unassigned."
+                : "This removes the object from the plant map.") +
         (recipeDrafts.get(asset.id)
           ? " This also discards its unfinished recipe."
           : "") +
@@ -878,6 +925,12 @@ function Editor({
     const { id, name } = createAsset(asset.kind, site.assets);
     const copy = {
       ...free,
+      place: free.place && {
+        ...free.place,
+        replenishment: undefined,
+        occupied: 0,
+        incoming: 0,
+      },
       id,
       name,
       recipes: undefined,
@@ -889,12 +942,42 @@ function Editor({
     find(copy);
     guidePlacement(copy);
   }
+  function addStorage(parent: Asset) {
+    const kind = parent.kind === "hall" ? "room" : "rack";
+    const item = placeInside(site, createAsset(kind, site.assets), parent);
+    if (!item) {
+      notify(
+        "No free space inside " +
+          parent.name +
+          ". Resize it or move another object.",
+      );
+      return;
+    }
+    prepareStorage(item);
+    edit({ ...site, assets: [...site.assets, item] });
+    find(item);
+    guidePlacement(item);
+  }
+  function prepareStorage(item: Asset) {
+    if (isRoom(item)) item.storage ??= {};
+    if (item.kind === "rack")
+      item.storage = {
+        ...item.storage,
+        mode: "random",
+        layout: layoutFor(item),
+      };
+  }
   function insert(kind: Kind, p: Point, grid: number) {
     const item = placeAtPoint(createAsset(kind, site.assets), p, site, grid);
     if (!item) {
-      notify("Place the object inside the plant boundary.");
+      notify(
+        ["hall", "rack", "room", "cold", "freezer"].includes(kind)
+          ? "Check the plant boundary and leave room for the new block."
+          : "Place the object inside the plant boundary.",
+      );
       return;
     }
+    prepareStorage(item);
     edit({ ...site, assets: [...site.assets, item] });
     pick(item.id);
     guidePlacement(item);
@@ -1376,6 +1459,8 @@ function Editor({
         assetId={tab === 3 && machineId ? machineId : equipment?.id}
         section={section}
         onCommit={(next) => edit(next, false, true)}
+        findings={findings}
+        onFinding={openFinding}
         onNavigate={visitSuggestion}
         onProcess={(modelId, productId, blockId) =>
           openProcess(productId, undefined, { modelId, blockId })
@@ -1511,6 +1596,7 @@ function Editor({
                       onDuplicate={duplicate}
                       onFind={find}
                       onRemove={remove}
+                      onAddStorage={addStorage}
                       onEquipment={(key) => {
                         show(3);
                         focusRecipe(key);
@@ -1584,7 +1670,7 @@ function Editor({
             {opened.people && (
               <Activity key={epoch} mode={tab === 2 ? "visible" : "hidden"}>
                 <Team
-                  target={target}
+                  target={finding?.shift ? finding : target}
                   planCopy={!!activePlan?.snapshot}
                   planMode={(activePlan?.options ?? study?.options)?.breakMode}
                   machineId={machineId}
@@ -1641,13 +1727,7 @@ function Editor({
                 site={site}
                 onChange={edit}
                 onLocate={find}
-                onFinding={(item) => {
-                  show(item.tab);
-                  if (item.tab === 0 && item.asset) find(item.asset);
-                  if (item.tab === 3 && item.asset)
-                    chooseMachine(item.asset.id);
-                  focusFinding(item);
-                }}
+                onFinding={openFinding}
                 onOpen={show}
               />
             )}

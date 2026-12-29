@@ -98,8 +98,8 @@ test("records a material with distinct handling times and assigns it to a Kanban
     page.getByRole("row").filter({ has: button("Test material · Edit") }),
   ).toContainText("Toxic");
   await openModel(page, "Plant map");
-  if (await button("Add object").isVisible())
-    await button("Add object").click();
+  if (await button("Open Blocks").isVisible())
+    await button("Open Blocks").click();
   await button("Objects").click();
   await page.getByRole("button", { name: /^Kanban Kanban/ }).click();
   await page

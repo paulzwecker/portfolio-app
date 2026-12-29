@@ -104,8 +104,7 @@
   .sb-content[data-blank="true"] > .sb-backdrop,
   .sb-content[data-blank="true"]
     .sb-palette
-    :is(footer, .sb-parts h3, .sb-parts svg:last-child),
-  .sb-content[data-blank="true"]:has(.sb-palette) .sb-add-float {
+    :is(footer, .sb-parts h3, .sb-parts svg:last-child) {
     display: none;
   }
   .sb-content[data-blank="true"] .sb-palette {

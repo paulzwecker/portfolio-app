@@ -455,13 +455,6 @@
   color: var(--muted);
   font-weight: 480;
 }
-.pp-lot summary b::before {
-  content: "＋ ";
-  color: var(--action);
-}
-.pp-lot[open] summary b::before {
-  content: "− ";
-}
 @container (max-width:900px) {
   .pp .pp-machine {
     grid-template-columns: repeat(4, minmax(0, 1fr));

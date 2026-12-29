@@ -3,7 +3,12 @@ import { applyAssistant, assistantTargets } from "./assistant-model";
 import { applyObjects, objectResult, objectTargets } from "./assistant-objects";
 import { targetId, type ObjectChange } from "./assistant-types";
 import { emptySite, createAsset } from "./example";
-import { contained } from "./geometry";
+import { contained, placeAtPoint } from "./geometry";
+import {
+  previewChanges,
+  reviewProposals,
+  acceptChanges,
+} from "./assistant-review";
 import { evidence, record } from "./intake-provenance";
 import { machineKinds, type Site } from "./model";
 import { qualification, staffing } from "./staffing";
@@ -303,6 +308,20 @@ describe("Factory Twin assistant master data", () => {
     expect(next.assets.slice(-5).every((a) => !a.recipes?.length)).toBe(true);
   });
 
+  it("assigns racks to equipment without inventing compatible materials", () => {
+    const result = applyObjects(emptySite(), [
+      mixer,
+      edit(location, { kind: "rack", name: "Rack", machine }),
+    ]);
+    const rack = result.assets.find((a) => a.kind === "rack")!;
+    expect(rack.place?.machineId).toBe(
+      result.assets.find((a) => a.kind === "mixer")!.id,
+    );
+    expect(rack.place?.materialId).toBeUndefined();
+    expect(rack.storage?.mode).toBe("random");
+    expect(parseProject(JSON.stringify(result))).toEqual(result);
+  });
+
   it("rejects unsafe batches atomically and guards the same lower capacity limit as the numerical editor", () => {
     const site = werkSite();
     const original = structuredClone(site);
@@ -322,7 +341,7 @@ describe("Factory Twin assistant master data", () => {
         name: "Building",
         capacity: "3",
       }),
-      edit("create:location:1", { kind: "rack", name: "Rack", machine }),
+      edit("create:location:1", { kind: "room", name: "Room", machine }),
       edit("create:location:1", {
         kind: "inbound",
         name: "New",
@@ -376,5 +395,69 @@ describe("Factory Twin assistant master data", () => {
         edit(machine, { kind: "mixer", name: "M4", hall: "location:lab" }),
       ]),
     ).toThrow();
+  });
+});
+
+describe("Assisted placement and storage", () => {
+  it("uses the same building default as the map and honors explicit measurements", () => {
+    const site = { ...emptySite(), width: 80, height: 60 };
+    const expected = placeAtPoint(
+      createAsset("hall", []),
+      { x: 40, y: 30 },
+      site,
+      1,
+    )!;
+    const add = (size: Record<string, string>) =>
+      applyObjects(site, [
+        edit(building, { name: "North", kind: "hall", ...size }),
+      ]).assets[0];
+    expect(add({})).toMatchObject({
+      width: expected.width,
+      height: expected.height,
+    });
+    const wide = add({ width: "60" });
+    expect(wide.width).toBe(60);
+    expect(wide.width * wide.height).toBeLessThanOrEqual((80 * 60) / 8);
+    expect(add({ width: "60", height: "55" })).toMatchObject({
+      width: 60,
+      height: 55,
+    });
+  });
+  it("recognises racks drawn within a room, validates the parent and detects a changed temperature", () => {
+    const site = emptySite();
+    const shelf = edit(building, {
+      name: "Shelf 1",
+      kind: "rack",
+      x: "5",
+      y: "5",
+    });
+    const room = edit(location, {
+      name: "Store 1",
+      kind: "room",
+      x: "1",
+      y: "1",
+    });
+    const batch = previewChanges(site, assistantTargets(site), [shelf, room]);
+    expect(batch[0].review.dependsOn).toContain("Location · Store 1");
+    expect(batch[0].review.after).toContain("Room Store 1");
+    expect(() => acceptChanges(site, [batch[0]])).toThrow();
+    const next = acceptChanges(site, batch);
+    const [store, rack] = next.assets;
+    expect(rack.storage?.parentId).toBe(store.id);
+    expect(store.capacity).toBe(rack.capacity);
+    expect(parseProject(JSON.stringify(next))).toEqual(next);
+    const proposals = previewChanges(next, assistantTargets(next), [
+      edit(targetId("location", rack.id), { name: "A1" }),
+    ]);
+    const changed = {
+      ...next,
+      assets: [
+        { ...store, storage: { ...store.storage, temperatureC: -18 } },
+        rack,
+      ],
+    };
+    expect(
+      reviewProposals(assistantTargets(changed), proposals)[0].conflict,
+    ).toBeTruthy();
   });
 });

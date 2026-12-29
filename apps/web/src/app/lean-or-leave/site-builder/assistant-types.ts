@@ -1,3 +1,4 @@
+import type { Finding } from "./intake-summary";
 import type { conversationStarters } from "./assistant-starters";
 import type { BacklogBoard } from "./assistant-backlog";
 import type { components } from "@portfolio/contracts";
@@ -43,6 +44,9 @@ export type AssistantProps = {
   preview?: boolean;
   emptyMap: boolean;
   starters: ReturnType<typeof conversationStarters>;
+  gaps: Finding[];
+  onFinding: (item: Finding) => void;
+  section: string;
   context: string;
   onMap?: (notes: string, image: string) => void;
   reveal?: { id: string };

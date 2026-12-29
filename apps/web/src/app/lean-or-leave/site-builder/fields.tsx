@@ -28,7 +28,7 @@ export function Field(props: FieldProps) {
       : props.taken?.includes(text)
         ? "This name is taken."
         : ""
-    : !/^\d+([.,]\d{1,2})?$/.test(text) ||
+    : !/^-?\d+([.,]\d{1,2})?$/.test(text) ||
         (props.integer && !Number.isInteger(number)) ||
         number < props.min - 1e-8 ||
         number > props.max + 1e-8

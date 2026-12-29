@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import {
   CalendarCheck,
-  ChevronDown,
+  PanelTopOpen,
+  PanelTopClose,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -123,7 +124,7 @@ export function PlannerLog({ site, run, inspect }: Props) {
           onClick={() => toggle(!expanded)}
         >
           {expanded ? "Close planning log" : "Review planning decisions"}
-          <ChevronDown size={16} />
+          {expanded ? <PanelTopClose size={16} /> : <PanelTopOpen size={16} />}
         </button>
       </div>
       {expanded && (

@@ -1,3 +1,4 @@
+import { previewGuide } from "./assistant-guides";
 import { sampleAnchors, sampleMaterialsRequest } from "./assistant-starters";
 import { sketchExample } from "./assistant-sketch-example";
 import {
@@ -79,6 +80,12 @@ export function previewReply(input: unknown) {
     simulation: previous,
   } = assistantRequest(input);
   if (image) throw Error("Image analysis requires the connected assistant.");
+  const instruction = !focus && !previous && previewGuide(message);
+  if (instruction)
+    return assistantReply(
+      { reply: instruction, questions: [], changes: [] },
+      targets,
+    );
   const text = message.trim().replace(/[.!]$/, "").trim();
   if (
     !focus &&

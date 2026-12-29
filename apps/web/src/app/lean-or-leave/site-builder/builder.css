@@ -1,4 +1,5 @@
 @import "../lean-theme.css";
+@import "./panel-controls.css";
 .sb,
 .sb-loading {
   --mono: ui-monospace, Consolas, monospace;
@@ -225,6 +226,9 @@
   height: 54px;
   flex-shrink: 0;
 }
+.sb-tabs .sb-panel-toggle {
+  margin-left: auto;
+}
 .sb-tabs > button:not(.sb-icon) {
   height: 100%;
   border-bottom: 2px solid transparent;
@@ -389,8 +393,7 @@
   outline-offset: -3px;
 }
 .sb-zoom,
-.sb-view,
-.sb-add-float {
+.sb-view {
   position: absolute;
   background: var(--paper);
   border: 1px solid var(--line);
@@ -597,8 +600,7 @@
   background: var(--action);
   color: var(--paper);
 }
-.sb-mobile,
-.sb-add-float {
+.sb-mobile {
   display: none;
 }
 @media (max-width: 1120px) {
@@ -617,6 +619,10 @@
   }
   .sb-palette {
     width: 188px;
+  }
+  .sb-tabs {
+    gap: 12px;
+    padding-inline: 10px;
   }
   .sb-side {
     width: 292px;
@@ -740,21 +746,6 @@
   .sb-place svg {
     display: none;
   }
-  .sb-toggle {
-    display: none;
-  }
-  .sb-add-float {
-    display: grid;
-    place-items: center;
-    left: 12px;
-    bottom: 12px;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    color: var(--on-orange);
-    background: var(--orange);
-    border: 0;
-  }
   .sb-view {
     left: 12px;
     top: 10px;
@@ -765,7 +756,7 @@
   }
   .sb-scale {
     bottom: 22px;
-    left: 69px;
+    left: 12px;
     flex-direction: column;
     font-size: 10px;
     gap: 2px;

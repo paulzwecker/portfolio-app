@@ -30,9 +30,6 @@
   padding: 7px 12px;
   border-radius: 8px;
 }
-.ft-oplog button[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
 .ft-oplog p,
 .ft-oplog article span {
   display: block;

@@ -1,3 +1,4 @@
+import { syncStorage } from "./storage-layout";
 import { scaledQualifications } from "./recipe-scaling";
 
 export type MachineKind = "mixer" | "film" | "tape" | "slitter" | "rewinder";
@@ -129,7 +130,23 @@ export type Recipe = {
   inputs: Step["inputs"];
   phases: Step["phases"];
 };
+export type StorageCondition = {
+  temperatureC?: number;
+  allowed?: string[];
+};
+export type StorageAddress = { bay: number; level?: number; slot?: number };
+export type StorageSettings = StorageCondition & {
+  parentId?: string;
+  heightM?: number;
+  mode?: "random" | "kanban";
+  layout?: { bays: number; levels: number; slots: number };
+  overrides?: (StorageAddress & StorageCondition)[];
+  // Retain a standalone room's original floor capacity when shelving is added.
+  floorSlots?: number;
+};
+
 export type Asset = Box & {
+  storage?: StorageSettings;
   uncertainty?: Uncertainty;
   groupId?: string;
   provenance?: import("./intake-provenance").Provenance;
@@ -281,7 +298,7 @@ export const names: Record<Kind, string> = {
   road: "Road",
   freezer: "Freezer",
   cold: "Cold room",
-  room: "Room temperature",
+  room: "Room",
   rack: "Rack",
   buffer: "Buffer",
   lab: "Lab",
@@ -325,21 +342,23 @@ export function uid(): string {
   );
 }
 export function withoutAsset(site: Site, id: string): Site {
-  return {
+  return syncStorage({
     ...site,
     assets: site.assets
       .filter((a) => a.id !== id)
       .map((a) =>
-        a.place?.machineId === id
-          ? {
-              ...a,
-              place: {
-                ...a.place,
-                machineId: undefined,
-                replenishment: undefined,
-              },
-            }
-          : a,
+        a.storage?.parentId === id
+          ? { ...a, storage: { ...a.storage, parentId: undefined } }
+          : a.place?.machineId === id
+            ? {
+                ...a,
+                place: {
+                  ...a.place,
+                  machineId: undefined,
+                  replenishment: undefined,
+                },
+              }
+            : a,
       ),
     products: site.products.map((p) => ({
       ...p,
@@ -370,7 +389,7 @@ export function withoutAsset(site: Site, id: string): Site {
       ...(p.assignment === id ? { assignment: undefined } : {}),
       skills: p.skills.filter((m) => m !== id),
     })),
-  };
+  });
 }
 
 export function recipeUses(r: Recipe): RecipeUse[] {

@@ -5,8 +5,9 @@ import {
   Boxes,
   ArrowUpRight,
   FlaskConical,
-  ChevronsUpDown,
-  ChevronRight,
+  PanelTopClose,
+  PanelTopOpen,
+  PanelLeftClose,
   Component,
   Database,
   Factory,
@@ -14,7 +15,6 @@ import {
   Link2,
   Plus,
   Search,
-  X,
 } from "lucide-react";
 import {
   COMPONENT_DRAG,
@@ -161,14 +161,16 @@ export function ComponentLibrary({
             onClick={() => setBrowse(!browse)}
             aria-expanded={browse}
           >
-            <ChevronsUpDown /> {browse ? "Compact" : "Browse"}
+            {browse ? <PanelTopClose /> : <PanelTopOpen />}{" "}
+            {browse ? "Compact" : "Browse"}
           </button>
           <button
             type="button"
+            className="sb-panel-toggle"
             aria-label="Close component library"
             onClick={onClose}
           >
-            <X size={17} />
+            <PanelLeftClose size={18} aria-hidden />
           </button>
         </strong>
         <p>{description}</p>
@@ -194,7 +196,7 @@ export function ComponentLibrary({
         {onWorkflow && workflows.length > 0 && (
           <details className="cl-workflows" open>
             <summary>
-              <ChevronRight size={15} /> Plant workflows
+              Plant workflows
               <span>{workflows.length}</span>
             </summary>
             <div className="cl-items" data-simple="true">
@@ -274,7 +276,6 @@ function Category({
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <ChevronRight size={15} />
         {name}
         <span>{matches.length}</span>
       </summary>

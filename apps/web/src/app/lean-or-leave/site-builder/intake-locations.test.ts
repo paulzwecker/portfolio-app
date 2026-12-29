@@ -54,6 +54,60 @@ function fixture() {
 }
 
 describe("Mixer master data", () => {
+  it("points incompatible secondary rack reservations to the responsible rule", () => {
+    const { site, store, mixer, base, filler } = fixture();
+    const rack = createAsset("rack", site.assets);
+    rack.storage = {
+      parentId: store.id,
+      layout: { bays: 2, levels: 2, slots: 2 },
+    };
+    rack.place = {
+      ...defaultPlace("rack"),
+      materialId: base.id,
+      material: base.name,
+      materialIds: [base.id, filler.id],
+    };
+    site.assets.push(rack);
+    const issues = () =>
+      checkIntake(site).findings.filter((f) => f.asset === rack);
+    expect(issues()).toEqual([]);
+    delete store.place!.materialIds;
+    expect(issues()).toMatchObject([
+      {
+        tab: 0,
+        field: "material",
+        label: rack.name + " · " + filler.name,
+        message: expect.stringContaining(store.name),
+      },
+    ]);
+    store.place!.materialIds = [base.id, filler.id];
+    const other = createAsset("mixer", site.assets);
+    site.assets.push(other);
+    rack.place.machineId = other.id;
+    expect(issues().map((i) => i.field)).toEqual(["machine", "machine"]);
+    rack.place.machineId = mixer.id;
+    expect(issues()).toEqual([]);
+    filler.hazards = ["Toxic"];
+    expect(issues()).toMatchObject([
+      {
+        tab: 0,
+        field: "conditions",
+        label: rack.name + " · " + filler.name,
+        message: expect.stringContaining("No slot"),
+      },
+    ]);
+    rack.storage.overrides = [
+      { bay: 1, level: 2, slot: 1, allowed: ["Toxic"] },
+    ];
+    expect(issues()).toEqual([]);
+    delete rack.storage.overrides;
+    store.storage = { allowed: ["Toxic"] };
+    expect(issues()).toEqual([]);
+    rack.storage.allowed = [];
+    expect(issues()[0].field).toBe("conditions");
+    delete rack.place.materialIds;
+    expect(issues()).toEqual([]);
+  });
   it("checks each pickup material against the linked mixer's approved outputs", () => {
     const { site, mixer, base, resin } = fixture();
     const wrong = previewMixerOutput(site, mixer, base.id).next;

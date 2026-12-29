@@ -15,10 +15,6 @@
   background: var(--soft);
 }
 
-.sbp-section > button[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
-
 .sbp-section > div {
   padding: 14px 0;
 }

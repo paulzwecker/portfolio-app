@@ -1,6 +1,13 @@
-import { deliveryLeadDays } from "./material-policy";
-import type { Asset, Site } from "./model";
-import { acceptsMaterial, isStore } from "./places";
+import {
+  kanbanRack,
+  availableSlots,
+  isRoom,
+  racksIn,
+  validStorage,
+} from "./storage-layout";
+import { containersPerSlot, deliveryLeadDays } from "./material-policy";
+import type { Asset, Material, Site } from "./model";
+import { acceptsMaterial, isStore, validPlace } from "./places";
 import type { WeekProcessRun } from "./week-model";
 
 // Qualification belongs to a material/supplier pair. Previous receipts seed
@@ -56,14 +63,49 @@ export type StockUse = {
   issuedAt?: number;
 };
 
-export function stockLocation(asset: Asset, material: string) {
+// A Kanban order refills the entire rack. A partial set of eligible slots is
+// insufficient even when today's opening balance happens to fit.
+export function kanbanRackIssue(site: Site, a: Asset, material?: Material) {
+  if (a.kind !== "rack" || !a.place?.replenishment) return;
+  if (!material || !kanbanRack(a) || !validPlace(a, site))
+    return "Check the Kanban rack's equipment and material links.";
+  if (
+    !validStorage(a, site) ||
+    availableSlots(site, a, material) !== a.capacity
+  )
+    return "Check the rack's room, equipment reservation and storage conditions. Every Kanban slot must accept this material.";
+}
+
+export function stockLocation(asset: Asset, material: string, site?: Site) {
+  if (kanbanRack(asset) || asset.place?.replenishment) return false;
+  if (site && (asset.kind === "rack" || isRoom(asset))) {
+    const m = site.materials?.find((m) => m.id === material);
+    if (!m || availableSlots(site, asset, m) <= 0) return false;
+    if (asset.kind === "rack") return true;
+  }
   if (asset.place && (!isStore(asset.kind) || asset.place.materialId))
-    return (
-      !asset.place.machineId &&
-      !asset.place.replenishment &&
-      acceptsMaterial(asset.place, material)
-    );
+    return !asset.place.machineId && acceptsMaterial(asset.place, material);
   return ["room", "rack", "buffer"].includes(asset.kind);
+}
+
+// Existing policies may have an explicit opening balance without a mapped
+// layout. A configured location must respect its eligible physical slots.
+export function openingLimit(
+  site: Site,
+  asset: Asset | undefined,
+  material: Material,
+) {
+  if (!asset || (!isRoom(asset) && asset.kind !== "rack")) return Infinity;
+  if (kanbanRack(asset)) return 0;
+  const slots = availableSlots(site, asset, material);
+  if (!slots) return 0;
+  if (
+    !asset.storage &&
+    !asset.place?.machineId &&
+    !(isRoom(asset) && racksIn(site, asset).length)
+  )
+    return Infinity;
+  return slots * material.quantity * containersPerSlot(material);
 }
 
 export function validPolicy(p: InventoryPolicy) {
@@ -137,12 +179,19 @@ export function inventoryIssue(site: Site, policy: InventoryPolicy) {
   const material = site.materials?.find((m) => m.id === policy.materialId);
   if (!material || deliveryLeadDays(site, material) === undefined)
     return "Select a purchased material.";
-  if (
-    !site.assets.some(
-      (a) => a.id === policy.locationId && stockLocation(a, material.id),
-    )
-  )
+  const location = site.assets.find((a) => a.id === policy.locationId);
+  if (!location || !stockLocation(location, material.id, site))
     return material.name + " · Select a compatible material store.";
+  if (
+    policy.opening !== undefined &&
+    policy.opening > openingLimit(site, location, material) + 1e-8
+  )
+    return (
+      material.name +
+      " · Opening stock exceeds the eligible slots in " +
+      location.name +
+      "."
+    );
   const bin = site.assets.find(
     (a) =>
       a.place?.replenishment &&

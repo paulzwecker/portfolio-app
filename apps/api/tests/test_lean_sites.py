@@ -453,6 +453,61 @@ def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
         publish("film", 2)
 
 
+def test_public_storage_preserves_inheritance_and_only_known_settings() -> None:
+    room = {
+        "parentId": "hall",
+        "heightM": 4.5,
+        "floorSlots": 10,
+        "temperatureC": -18,
+        "allowed": ["Toxic", "Highly flammable"],
+    }
+    rack: dict[str, Any] = {
+        "parentId": "room",
+        "heightM": 3,
+        "mode": "kanban",
+        "layout": {"bays": 2, "levels": 3, "slots": 4},
+        "overrides": [
+            {"bay": 1, "temperatureC": -10},
+            {"bay": 1, "level": 2, "allowed": []},
+            {"bay": 1, "level": 2, "slot": 3, "allowed": ["Toxic"]},
+        ],
+    }
+
+    def publish(**changes: Any) -> dict[str, Any]:
+        storage = {
+            **rack,
+            "layout": {**rack["layout"], "notes": "Private"},
+            "overrides": [{**item, "source": "Private"} for item in rack["overrides"]],
+            "draft": "Private",
+            **changes,
+        }
+        assets = [
+            {"id": "hall", "kind": "hall"},
+            {"id": "room", "kind": "room", "capacity": 24, "storage": {**room, "notes": "Private"}},
+            {"id": "rack", "kind": "rack", "capacity": 24, "storage": storage},
+        ]
+        return public_twin({"site": {**SITE, "assets": assets}})
+
+    result = publish()
+    assert result["site"]["assets"][1]["storage"] == room
+    assert result["site"]["assets"][2]["storage"] == rack
+    assert public_twin(result) == result
+    for invalid in (
+        {"parentId": "Private"},
+        {"parentId": "hall"},
+        {"mode": "Private"},
+        {"heightM": True},
+        {"temperatureC": "Private"},
+        {"layout": {"bays": 2, "levels": True, "slots": 4}},
+        {"allowed": ["Private"]},
+        {"overrides": [{"bay": 1, "allowed": ["Private"]}]},
+        {"overrides": [{"bay": 1, "level": 4, "temperatureC": -10}]},
+        {"overrides": [{"bay": 1, "slot": 3, "temperatureC": -10}]},
+    ):
+        with pytest.raises(ValueError):
+            publish(**invalid)
+
+
 def test_twin_projection_is_recursive_and_preserves_simulation_inputs() -> None:
     private = {"provenance": {"source": "Secret"}, "notes": "Secret", "futureField": "Secret"}
     endpoint = {"role": "Secret"}

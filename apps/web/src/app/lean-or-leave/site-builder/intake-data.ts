@@ -1,4 +1,5 @@
 import { createAsset } from "./example";
+import { syncStoragePositions } from "./geometry";
 import { blankMaterial, saveMaterial } from "./materials";
 import { names, type Kind, type Site } from "./model";
 import { validPlace } from "./places";
@@ -53,8 +54,32 @@ function parse(f: Parameter, raw: string) {
   return n;
 }
 
-// Absolute coordinates in the table affect only the explicitly edited objects.
+// Absolute coordinates only move the edited objects. Resolve storage links
+// against the final coordinates, even if a rack precedes its room in a file.
+function finishRows(site: Site, next: Site) {
+  if (site.assets === next.assets) return next;
+  const before = new Map(site.assets.map((a) => [a.id, a]));
+  const moved = new Set<string>();
+  for (const a of next.assets) {
+    const old = before.get(a.id);
+    if (
+      !old ||
+      old.x !== a.x ||
+      old.y !== a.y ||
+      old.width !== a.width ||
+      old.height !== a.height
+    )
+      moved.add(a.id);
+  }
+  return syncStoragePositions(next, moved);
+}
+
 export function updateRow(site: Site, old: Item, cells: Edits): Site {
+  return finishRows(site, stageRow(site, old, cells));
+}
+
+// Bulk imports and assistant reviews each resolve placement once per batch.
+export function stageRow(site: Site, old: Item, cells: Edits): Site {
   const next = { ...old };
   const keys = parameters(next);
   for (const f of keys) {
@@ -114,6 +139,15 @@ export function updateRow(site: Site, old: Item, cells: Edits): Site {
     next.capacity + 1e-8 < requiredKg(next)
   )
     throw new Error("The new capacity must fit every existing recipe.");
+  if (
+    cells.capacity &&
+    (next.storage?.layout || next.storage?.floorSlots !== undefined) &&
+    "kind" in old &&
+    next.capacity !== old.capacity
+  )
+    throw Error(
+      "The capacity is calculated from rack slots. Edit the rack layout on the plant map.",
+    );
   if (!validPlace(next, site))
     throw new Error(
       "Check capacity, occupancy and reorder level for this location.",
@@ -225,7 +259,10 @@ export function prepareImport(
         (item) => key(item.name) === key(name),
       );
       if (matches.length > 1) throw new Error(name + " is ambiguous.");
-      const kind = enumKey<Kind>(names, get("Type"));
+      const kind =
+        key(get("Type")) === "room temperature"
+          ? "room"
+          : enumKey<Kind>(names, get("Type"));
       const previous = matches[0];
       if (
         catalog === "asset" &&
@@ -274,7 +311,7 @@ export function prepareImport(
       }
       // SQL JSON object key order is not stable. Compare values and evidence.
       const changed = Object.keys(edits).length > 0;
-      if (changed) next = updateRow(next, row, edits);
+      if (changed) next = stageRow(next, row, edits);
       if (status && changed)
         notes.push(statusLabels[status] + (source ? " · " + source : ""));
       result.lines.push({
@@ -292,6 +329,7 @@ export function prepareImport(
       );
     }
   }
-  if (!result.errors.length) result.next = parseProject(JSON.stringify(next));
+  if (!result.errors.length)
+    result.next = parseProject(JSON.stringify(finishRows(site, next)));
   return result;
 }

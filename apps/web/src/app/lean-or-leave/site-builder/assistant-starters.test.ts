@@ -1,3 +1,5 @@
+import { setupGaps } from "./assistant-gaps";
+import { checkIntake } from "./intake-summary";
 import { describe, expect, it } from "vitest";
 import { previewReply } from "./assistant-local";
 import { conversationStarters } from "./assistant-starters";
@@ -62,6 +64,7 @@ describe("Contextual assistant prompts", () => {
     site.assets.push(createAsset("hall", [], "hall"));
     expect(suggestions(site).map((s) => s.title)).toEqual([
       "Add first machine",
+      "Plan a room",
     ]);
     const next = reviseProposals(
       site,
@@ -280,4 +283,133 @@ describe("Master data proposals", () => {
       ]),
     ).toThrow(/one material/);
   });
+});
+
+describe("Current editor and local setup gaps", () => {
+  it("uses the current machine, tab and catalogue without pre-filling private text", () => {
+    const site = werkSite();
+    const mixer = createAsset("mixer", site.assets, "new-mixer");
+    mixer.name = "Confidential line";
+    site.assets.push(mixer);
+    const selection = targets(site);
+    const forTab = (tab: string) =>
+      conversationStarters(site, selection, mixer.id, false, "Equipment", tab);
+    expect(forTab("Recipes & BOM")[0]).toMatchObject({
+      kind: "recipe",
+      detail: mixer.name,
+    });
+    expect(forTab("Changeover matrix")[0]).toMatchObject({
+      kind: "matrix",
+      detail: mixer.name,
+    });
+    expect(forTab("Add equipment")[0].title).toBe("Define equipment");
+    expect(
+      forTab("Recipes & BOM")
+        .map((p) => p.message)
+        .join(" "),
+    ).not.toContain(mixer.name);
+    expect(
+      conversationStarters(site, selection, undefined, false, "Plant map").map(
+        (p) => p.kind,
+      ),
+    ).toContain("add");
+    expect(
+      conversationStarters(site, selection, undefined, false, "Plant map").map(
+        (p) => p.kind,
+      ),
+    ).not.toContain("recipe");
+    const findings = checkIntake(site).findings;
+    const gaps = setupGaps(site, findings, "Plant map");
+    expect(
+      gaps.find((g) => g.field === "recipe" && g.asset?.id === mixer.id),
+    ).toMatchObject({ label: mixer.name, tab: 3 });
+    expect(setupGaps(site, findings, "Equipment", mixer.id)[0]).toMatchObject({
+      field: "recipe",
+      label: mixer.name,
+    });
+    expect(setupGaps(site, findings, "People")[0].tab).toBe(2);
+    expect(
+      setupGaps(site, findings, "Plant map").some(
+        (g) => g.asset?.id === "M2" && g.field === "recipe",
+      ),
+    ).toBe(false);
+  });
+  it("only flags missing recipes when there is no usable process template", () => {
+    const site = sketch();
+    const mixer = site.assets.find((a) => a.kind === "mixer")!;
+    expect(setupGaps(site, [], "Plant map")[0]).toMatchObject({
+      field: "recipe",
+      asset: mixer,
+    });
+    const ready = werkSite();
+    const definition = ready.products
+      .flatMap((p) => p.steps)
+      .find(
+        (step) =>
+          step.machines.length && step.inputs.length && step.phases.length,
+      )!;
+    const machine = ready.assets.find((a) => a.id === definition.machines[0])!;
+    delete machine.recipes;
+    expect(
+      suggestions(ready, machine.id).find((p) => p.kind === "recipe")?.title,
+    ).toBe("Review recipes");
+    expect(
+      setupGaps(ready, [], "Plant map").some((g) => g.asset === machine),
+    ).toBe(false);
+  });
+  it("always gives a map extension and the selected building, room or rack topic", () => {
+    const site = emptySite();
+    for (const [kind, title] of [
+      ["hall", "Plan a room"],
+      ["room", "Plan a rack"],
+      ["rack", "Check rack setup"],
+    ] as const) {
+      const asset = createAsset(kind, site.assets);
+      site.assets.push(asset);
+      const starters = conversationStarters(
+        site,
+        targets(site),
+        asset.id,
+        true,
+      );
+      const prompt = starters.find((s) => s.title === title)!;
+      expect(prompt).toBeDefined();
+      expect(starters.some((s) => s.kind === "add")).toBe(true);
+      expect(
+        previewReply({
+          message: prompt.message,
+          targets: targets(site),
+          history: [],
+          context: "Plant map",
+        }).changes,
+      ).toEqual([]);
+    }
+  });
+  it.each(["Processes", "Materials", "People", "Plan", "Simulate", "Intake"])(
+    "keeps %s help usable offline",
+    (section) => {
+      for (const site of [emptySite(), werkSite()]) {
+        const current = targets(site);
+        const starters = conversationStarters(
+          site,
+          current,
+          undefined,
+          true,
+          section,
+        );
+        expect(starters.length).toBeGreaterThan(0);
+        for (const row of starters) {
+          expect(row.kind).not.toBe("add");
+          const response = previewReply({
+            message: row.message,
+            targets: current,
+            context: section,
+            history: [],
+          });
+          expect(response.changes).toEqual([]);
+          expect(response.reply.length).toBeGreaterThan(30);
+        }
+      }
+    },
+  );
 });

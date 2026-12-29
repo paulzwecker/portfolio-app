@@ -114,20 +114,25 @@ async function manual(page: Page) {
   await expect(page.locator(".sb-drawing image")).toHaveCount(1);
   const parts = {
     hall: "Building",
-    room: "Room temperature",
-    freezer: "Freezer",
+    room: "Room",
+    freezer: "Room",
     mixer: "Mixer",
     inbound: "Delivery point",
     outbound: "Pickup point",
   };
   for (const a of sampleSketch) {
     const blocks = page.getByRole("complementary", { name: "Map objects" });
-    if (!(await blocks.isVisible())) await click(page, "Add object");
+    if (!(await blocks.isVisible())) await click(page, "Open Blocks");
     await blocks
       .getByRole("button", { name: parts[a.kind], exact: true })
       .click();
     await click(page, "Place at centre");
     if (a.kind !== "mixer") await field(page, "Label", a.name);
+    if (a.kind === "freezer")
+      await page
+        .getByRole("combobox", { name: "Room use", exact: true })
+        .selectOption("freezer");
+    if (a.kind === "freezer") await field(page, "Capacity", "18");
     await field(page, "Width", String(a.width));
     await field(page, "Depth", String(a.height));
     await field(page, "Position X", String(a.kind === "freezer" ? 86 : a.x));

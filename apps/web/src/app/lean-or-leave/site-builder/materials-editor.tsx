@@ -44,12 +44,7 @@ import {
 import { mixerInputIds } from "./support";
 import "./materials.css";
 
-const presets = [
-  "Highly flammable",
-  "Toxic",
-  "Corrosive",
-  "Environmental hazard",
-];
+import { hazardOptions as presets } from "./storage-layout";
 const decimal = (n: number) => String(n);
 const normalize = (s: string) => s.trim().toLowerCase();
 
@@ -780,7 +775,11 @@ export function MaterialsEditor({
         <h2>
           Material master <span>{materials.length}</span>
         </h2>
-        <button className="sbm-primary" onClick={() => select(blankMaterial())}>
+        <button
+          className="sbm-primary"
+          data-intake-field="newMaterial"
+          onClick={() => select(blankMaterial())}
+        >
           <Plus size={17} /> Add material
         </button>
       </header>

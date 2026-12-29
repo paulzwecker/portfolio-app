@@ -5,8 +5,14 @@ import {
 import type { ModelTarget } from "./assistant-model";
 import type { ObjectChange } from "./assistant-types";
 import { createAsset } from "./example";
-import { contained, replaceAsset } from "./geometry";
-import { updateRow, type Edits } from "./intake-data";
+import {
+  buildingSize,
+  contained,
+  replaceAsset,
+  withStorageParent,
+} from "./geometry";
+import { isRoom, layoutFor, kanbanRack, syncStorage } from "./storage-layout";
+import { stageRow, type Edits } from "./intake-data";
 import { parameters, readValue, record, type Item } from "./intake-provenance";
 import { stockLocation } from "./inventory-policy";
 import { positionMachine } from "./machines";
@@ -92,7 +98,7 @@ function editMaterial(site: Site, edit: Edit) {
       );
     if (type) delete item.deliveryLeadDays;
   }
-  return updateRow(site, item, cells(item, edit));
+  return stageRow(site, item, cells(item, edit));
 }
 
 function editPlace(
@@ -112,11 +118,11 @@ function editPlace(
   const store = isStore(asset.kind);
   if (
     (!isPlace(asset.kind) && !store) ||
-    (store && values.has("machine")) ||
-    (asset.kind !== "kanban" && values.has("reorderAt"))
+    (store && asset.kind !== "rack" && values.has("machine")) ||
+    (asset.kind !== "kanban" && !kanbanRack(asset) && values.has("reorderAt"))
   )
     throw Error(
-      "Link materials to storage or handoff points. Equipment links require a handoff or Kanban. Only Kanban has a reorder level.",
+      "Link materials to storage or handoff points. Equipment links require a handoff, rack or Kanban. Only Kanban has a reorder level.",
     );
   const p = { ...(asset.place ?? defaultPlace(asset.kind)) };
   const machine = values.get("machine"),
@@ -128,7 +134,7 @@ function editPlace(
       material === "none"
         ? []
         : material.split(",").map((ref) => resolve(ref.trim()));
-    if (ids.length > 1 && asset.kind === "kanban")
+    if (ids.length > 1 && (asset.kind === "kanban" || kanbanRack(asset)))
       throw Error("Select just one material for a Kanban bin.");
     if (ids.some((id) => !site.materials?.some((m) => m.id === id)))
       throw Error("Review the linked materials.");
@@ -149,10 +155,18 @@ function editPlace(
     if (value !== undefined) p[key] = number(value);
   }
   asset.place =
-    store && !p.materialId && !p.occupied && !p.incoming ? undefined : p;
+    store &&
+    !p.materialId &&
+    !p.machineId &&
+    p.reorderAt === undefined &&
+    !p.occupied &&
+    !p.incoming
+      ? undefined
+      : p;
   if (
     site.inventory?.some(
-      (p) => p.locationId === asset.id && !stockLocation(asset, p.materialId),
+      (p) =>
+        p.locationId === asset.id && !stockLocation(asset, p.materialId, site),
     )
   )
     throw Error(
@@ -175,6 +189,17 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   const asset = previous
     ? { ...previous }
     : createAsset(values.get("kind") as Kind, site.assets, id);
+  if (!previous && asset.kind === "hall") {
+    Object.assign(
+      asset,
+      buildingSize(site, asset, {
+        width: values.has("width") ? number(values.get("width")!) : undefined,
+        height: values.has("height")
+          ? number(values.get("height")!)
+          : undefined,
+      }),
+    );
+  }
   const hallRef = values.get("hall");
   const hall = hallRef
     ? site.assets.find((a) => a.id === resolve(hallRef))
@@ -188,8 +213,15 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   if (values.has("capacity") && !parameters(asset).includes("capacity"))
     throw Error("This map object has no capacity.");
   editPlace(site, asset, values, resolve);
-  const updated = updateRow(site, asset, cells(asset, edit));
+  const updated = stageRow(site, asset, cells(asset, edit));
   const result = updated.assets.find((a) => a.id === id)!;
+  if (!previous && isRoom(result)) result.storage ??= {};
+  if (!previous && result.kind === "rack")
+    result.storage = {
+      ...result.storage,
+      mode: "random",
+      layout: layoutFor(result),
+    };
   const autoPlace =
     (!previous || (hall && !contained(result, hall))) &&
     !values.has("x") &&
@@ -203,6 +235,9 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   if (!geometryChanged) return updated;
   if (
     previous?.groupId ||
+    (previous &&
+      isRoom(previous) &&
+      site.assets.some((a) => a.storage?.parentId === id)) ||
     (previous?.kind === "hall" &&
       site.assets.some((a) => a.id !== id && contained(a, previous)))
   )
@@ -212,23 +247,28 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   const others = previous
     ? { ...site, assets: site.assets.filter((a) => a.id !== id) }
     : site;
-  const next = autoPlace ? positionMachine(others, result, hall) : result;
+  const position = autoPlace ? positionMachine(others, result, hall) : result;
+  const next = position && withStorageParent(position, others.assets);
   if (
     !next ||
     (hall && !contained(next, hall)) ||
     others.assets.some(
-      (a) => (next.kind === "hall" || a.kind !== "hall") && overlaps(next, a),
+      (a) =>
+        (next.kind === "hall" || a.kind !== "hall") &&
+        a.id !== next.storage?.parentId &&
+        overlaps(next, a),
     )
   )
     throw Error(
       "Choose an unoccupied position inside the site and selected building.",
     );
   if (next === result) return updated;
-  for (const key of ["x", "y"] as const)
-    next.provenance = record(next, key, {
-      status: "estimated",
-      source: "Automatic placement on the plant map",
-    });
+  if (autoPlace)
+    for (const key of ["x", "y"] as const)
+      next.provenance = record(next, key, {
+        status: "estimated",
+        source: "Automatic placement on the plant map",
+      });
   return replaceAsset(updated, result, next);
 }
 
@@ -299,19 +339,15 @@ export function applyObjectEdits(
 
   // Independent of model response order, even a new operator can be
   // assigned to a new machine in a new building in one reviewed action.
-  const rank = (e: Edit) =>
-    e.source.field === "material"
-      ? 0
-      : e.values.get("kind") === "hall" ||
-          site.assets.some(
-            (a) => a.id === e.source.assetId && a.kind === "hall",
-          )
-        ? 1
-        : e.source.field === "equipment"
-          ? 2
-          : e.source.field === "location"
-            ? 3
-            : 4;
+  const rank = (e: Edit) => {
+    if (e.source.field === "material") return 0;
+    if (e.source.field === "equipment") return 2;
+    if (e.source.field !== "location") return 5;
+    const kind =
+      e.values.get("kind") ??
+      site.assets.find((a) => a.id === e.source.assetId)?.kind;
+    return kind === "hall" ? 1 : kind === "rack" ? 4 : 3;
+  };
   let next = site;
   for (const edit of edits.sort(
     (a, b) => rank(a) - rank(b) || a.source.id.localeCompare(b.source.id),
@@ -327,6 +363,7 @@ export function applyObjectEdits(
         next = editMap(next, edit, resolve);
     }
   }
+  next = syncStorage(next);
   validateProject(next);
   return next;
 }

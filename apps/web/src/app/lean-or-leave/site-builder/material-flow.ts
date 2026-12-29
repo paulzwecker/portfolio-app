@@ -103,7 +103,10 @@ function storeFor(
   material: Material,
 ) {
   const policy = site.inventory?.find((p) => p.materialId === material.id);
-  if (policy) return policy.locationId;
+  if (policy)
+    return site.assets.find(
+      (a) => a.id === policy.locationId && stockLocation(a, material.id, site),
+    )?.id;
   const flow = product?.flows?.find(
     (f) =>
       f.kind === "material" &&
@@ -114,16 +117,20 @@ function storeFor(
           "assetId" in f.from &&
           a.id === f.from.assetId &&
           isStore(a.kind) &&
-          stockLocation(a, material.id),
+          stockLocation(a, material.id, site),
       ),
   );
   if (flow && "assetId" in flow.from) return flow.from.assetId;
   // Prefer a mapped store over the first generic room on the floor plan.
   const mapped = site.assets.find(
-    (a) => isStore(a.kind) && acceptsMaterial(a.place, material.id),
+    (a) =>
+      isStore(a.kind) &&
+      acceptsMaterial(a.place, material.id) &&
+      stockLocation(a, material.id, site),
   );
   return (
-    mapped?.id ?? site.assets.find((a) => stockLocation(a, material.id))?.id
+    mapped?.id ??
+    site.assets.find((a) => stockLocation(a, material.id, site))?.id
   );
 }
 

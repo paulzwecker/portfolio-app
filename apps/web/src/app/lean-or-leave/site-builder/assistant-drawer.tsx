@@ -12,18 +12,18 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Crosshair,
   ImagePlus,
   LoaderCircle,
+  ListChecks,
   Maximize2,
   MessageSquare,
   Minimize2,
   PanelBottom,
   PanelBottomOpen,
+  PanelBottomClose,
   Sparkles,
   Square,
   Trash2,
@@ -33,12 +33,18 @@ import {
 } from "lucide-react";
 import type { AssistantProps, ReviewChange } from "./assistant-types";
 import { sketchRequest } from "./assistant-floor-plan";
-import { PreviewExamples, Starters } from "./assistant-examples";
+import { PreviewExamples, Starters, SetupGaps } from "./assistant-examples";
 import { prepareVsmImage } from "./vsm-assist";
 import "./assistant-drawer.css";
 
 type View =
-  "Conversation" | "Changes" | "Questions" | "Backlog" | "Context" | "Examples";
+  | "Gaps"
+  | "Conversation"
+  | "Changes"
+  | "Questions"
+  | "Backlog"
+  | "Context"
+  | "Examples";
 const views = ["Conversation", "Changes", "Questions", "Backlog"] as const;
 const action = { add: "New", edit: "Changed", remove: "Remove" };
 
@@ -361,6 +367,7 @@ function Thread({
   setView,
   include,
   choose,
+  gaps,
 }: {
   chat: AssistantProps;
   ask: (index: number) => void;
@@ -368,6 +375,7 @@ function Thread({
   setView: (view: View) => void;
   include: boolean;
   choose: (message: string) => void;
+  gaps: () => void;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const { messages, questions, changes, busy } = chat;
@@ -376,7 +384,7 @@ function Thread({
     const s = scroll.current;
     if (s && view !== "Changes")
       s.scrollTop = view === "Conversation" && latest ? s.scrollHeight : 0;
-  }, [view, latest, busy, questions.length, changes.length]);
+  }, [view, latest, busy, questions.length, changes.length, chat.context]);
   return (
     <div
       className="fta-scroll"
@@ -390,14 +398,16 @@ function Thread({
           (view === "Examples" ||
             (view === "Conversation" && !messages.length)) && (
             <>
-              <Starters chat={chat} onChoose={choose} />
+              <Starters chat={chat} onChoose={choose} gaps={gaps} />
               {chat.preview ? (
-                <div className="fta-examples">
-                  <PreviewExamples chat={chat} onChoose={choose} />
-                </div>
+                (view === "Examples" || chat.section === "Plant map") && (
+                  <div className="fta-examples">
+                    <PreviewExamples chat={chat} onChoose={choose} />
+                  </div>
+                )
               ) : (
                 <div className="fta-starter-help">
-                  {chat.emptyMap
+                  {chat.emptyMap && chat.section === "Plant map"
                     ? "To map a sketch, attach it and choose Use as floor plan."
                     : "Choose a prompt, then edit it before sending."}{" "}
                   {!include && "Include plant context to request changes."}
@@ -488,7 +498,7 @@ function Thread({
           !!chat.starters.length && (
             <>
               <strong>Next steps</strong>
-              <Starters chat={chat} onChoose={choose} />
+              <Starters chat={chat} onChoose={choose} gaps={gaps} />
             </>
           )}
         {view === "Changes" && (
@@ -560,7 +570,10 @@ export function AssistantDrawer(chat: AssistantProps) {
           (questions.length === 1 ? " question" : " questions")
         : chat.error
           ? "Action needed"
-          : "";
+          : chat.gaps.length
+            ? chat.gaps.length +
+              (chat.gaps.length === 1 ? " setup gap" : " setup gaps")
+            : "";
   const prompt =
     (answer !== undefined && questions.length > 1
       ? "Answer to question " + (answer + 1) + "\n"
@@ -637,6 +650,10 @@ export function AssistantDrawer(chat: AssistantProps) {
       event.clientY > event.currentTarget.getBoundingClientRect().bottom + 32
     );
   }
+  function showGaps() {
+    if (height === compact) resize(expanded);
+    setView("Gaps");
+  }
   function focus() {
     setView("Conversation");
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
@@ -711,7 +728,7 @@ export function AssistantDrawer(chat: AssistantProps) {
               {status}
             </span>
           )}
-          <ChevronUp size={16} />
+          <PanelBottomOpen size={18} aria-hidden />
         </button>
       </aside>
     );
@@ -835,6 +852,19 @@ export function AssistantDrawer(chat: AssistantProps) {
           <div className="fta-tools">
             <button
               type="button"
+              className="fta-gaps-tool"
+              aria-label="Help with setup gaps"
+              title={"Help with setup gaps · " + chat.gaps.length}
+              aria-pressed={view === "Gaps"}
+              onClick={() =>
+                view === "Gaps" ? setView("Conversation") : showGaps()
+              }
+            >
+              <ListChecks size={16} aria-hidden />
+              <span>Gaps · {chat.gaps.length}</span>
+            </button>
+            <button
+              type="button"
               aria-label="Follow assistant"
               title="Follow suggestions in the editor"
               aria-pressed={chat.follow}
@@ -895,17 +925,28 @@ export function AssistantDrawer(chat: AssistantProps) {
             )}
             <button
               type="button"
-              className="fta-collapse"
+              className="fta-collapse sb-panel-toggle"
               title="Collapse assistant"
               aria-label="Collapse assistant"
               onClick={collapse}
             >
-              <ChevronDown size={22} aria-hidden />
+              <PanelBottomClose size={22} aria-hidden />
               <span>Collapse</span>
             </button>
           </div>
         </div>
-        {view === "Backlog" ? (
+        {view === "Gaps" ? (
+          <SetupGaps
+            chat={{
+              ...chat,
+              onFinding: (item) => {
+                chat.onFinding(item);
+                setView("Conversation");
+                resize(compact);
+              },
+            }}
+          />
+        ) : view === "Backlog" ? (
           <BacklogPanel
             board={{
               ...board,
@@ -967,6 +1008,7 @@ export function AssistantDrawer(chat: AssistantProps) {
               setView={setView}
               include={include}
               ask={ask}
+              gaps={showGaps}
               choose={(message) => {
                 if (busy) return;
                 if (chat.discussing || chat.discussingExperiment)

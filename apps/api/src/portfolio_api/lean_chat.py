@@ -698,7 +698,9 @@ right and down from the top left of the site to the top left of its footprint, w
 and height, all in metres. Stay inside the map bounds in the creation target. Put halls
 first. Include hall references for objects inside each building. Use room for ambient
 storage and freezer for frozen storage. Link inbound and outbound points to the exact
-equipment slot via machine. Keep footprints disjoint except for containment in halls.
+equipment slot via machine. Keep footprints disjoint except for containment in halls
+and for racks fully inside a room. A new building without dimensions uses at most
+one eighth of the site area. Preserve explicitly supplied measurements.
 Mark measured-from-image geometry as an assumption and explain the reference used.
 Omit unlabelled capacities and staffing. Do not invent routes, demand or material stock.
 
@@ -719,11 +721,17 @@ Optional crew and capacity (kg for mixers, m/min otherwise). No automatic recipe
 qualification or production routing.
 - location requires name and kind (hall, wall, road, freezer, cold, rack, buffer, lab,
 inbound, outbound, kanban, room) on creation. Optional capacity in slots or test stations
-where applicable. Only inbound, outbound and kanban take a machine (one equipment ID).
+where applicable. Inbound, outbound, rack and kanban take a machine (one equipment ID).
+An assigned rack accepts only materials linked to that machine. Use Room in Blocks,
+or Add room in the building and Add rack in the room. Refer the user to Rack layout
+for bays, levels, slots and rack type, and Storage conditions for room use, temperature,
+allowed properties and overrides. Do not propose these as object fields. A room with
+racks derives its capacity from them. Change occupied slots on the individual racks.
 For inbound, outbound, room, rack, buffer, cold or freezer, material takes the complete
 comma-separated list of material IDs, primary first. Preserve existing links unless
 explicitly replacing them. Kanban takes a single material. Use none to explicitly clear
-a link. occupied and incoming count slots. Only kanban allows reorderAt.
+a link. occupied and incoming count slots. Only kanban and an existing Kanban rack
+allow reorderAt. A Kanban rack takes a single material.
 - equipment and locations allow width, height, x and y in metres. For placement in a
 building, hall references a location ID of kind hall. Omit coordinates for automatic
 placement. Note when defaults will apply without inventing their values or coordinates.

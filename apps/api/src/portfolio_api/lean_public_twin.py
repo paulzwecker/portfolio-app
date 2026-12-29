@@ -192,9 +192,62 @@ def _replenishment(source: Any) -> Fields:
     return rule
 
 
+_ROOM_KINDS = ("room", "cold", "freezer")
+_STORAGE_HAZARDS = {
+    "Toxic",
+    "Highly flammable",
+    "Water hazardous",
+    "Corrosive",
+    "Environmental hazard",
+}
+
+
+def _storage(source: Any) -> Fields:
+    # Keep sparse overrides sparse. An omitted condition inherits from its parent,
+    # while an explicit empty list disallows every listed hazard.
+    settings = _object(
+        "heightM temperatureC mode floorSlots",
+        parentId=_text,
+        allowed=_strings,
+        layout=_object("bays levels slots"),
+        overrides=_list(_object("bay level slot temperatureC", allowed=_strings)),
+    )(source)
+    if settings.get("mode", "random") not in ("random", "kanban"):
+        raise ValueError("Invalid rack mode")
+    height = settings.get("heightM", 6)
+    if type(height) not in (int, float) or not 0.1 <= height <= 1000:
+        raise ValueError("Invalid storage height")
+    floor = settings.get("floorSlots", 1)
+    if type(floor) is not int or not 1 <= floor <= 1_000_000:
+        raise ValueError("Invalid room capacity")
+    layout = settings.get("layout", {})
+    if "layout" in settings and (
+        len(layout) != 3
+        or any(type(n) is not int or not 1 <= n <= 1_000_000 for n in layout.values())
+    ):
+        raise ValueError("Invalid rack layout")
+    for row in [settings, *settings.get("overrides", [])]:
+        temperature = row.get("temperatureC", 20)
+        if type(temperature) not in (int, float) or not -273.15 <= temperature <= 1000:
+            raise ValueError("Invalid storage temperature")
+        allowed = row.get("allowed", [])
+        if not set(allowed) <= _STORAGE_HAZARDS or len(set(allowed)) != len(allowed):
+            raise ValueError("Invalid storage hazards")
+    for item in settings.get("overrides", []):
+        if "bay" not in item or ("slot" in item and "level" not in item):
+            raise ValueError("Incomplete rack address")
+        for field in ("bay", "level", "slot"):
+            if field in item:
+                n = item[field]
+                if type(n) is not int or not 1 <= n <= layout.get(field + "s", 0):
+                    raise ValueError("Invalid rack address")
+    return settings
+
+
 _assets = _list(
     _object(
         "id name kind x y width height crew capacity groupId",
+        storage=_storage,
         parts=_list(_service_part),
         ports=_list(_object("name type side offset")),
         place=_object(
@@ -711,7 +764,20 @@ def public_twin(document: Fields) -> Fields:
         shiftPolicy=_shift_policy,
         planner=_planner,
     )(document["site"])
+    kinds = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
     for asset in site.get("assets", []):
+        if "storage" in asset:
+            settings = asset["storage"]
+            rack = asset.get("kind") == "rack"
+            if not rack and asset.get("kind") not in _ROOM_KINDS:
+                raise ValueError("Invalid storage location")
+            parents = _ROOM_KINDS if rack else ("hall",)
+            if "parentId" in settings and kinds.get(settings["parentId"]) not in parents:
+                raise ValueError("Invalid storage parent")
+            if (rack and "floorSlots" in settings) or (
+                not rack and {"layout", "overrides", "mode"}.intersection(settings)
+            ):
+                raise ValueError("Invalid storage settings")
         events = asset.get("changeEvents", {})
         if "resinCleaningCrew" in events:
             crew = events["resinCleaningCrew"]
@@ -719,7 +785,7 @@ def public_twin(document: Fields) -> Fields:
                 raise ValueError("Invalid resin cleaning crew")
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
-    asset_ids = {a["id"] for a in site.get("assets", []) if "id" in a}
+    asset_ids = set(kinds)
     material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
     for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})

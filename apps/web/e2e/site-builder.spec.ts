@@ -81,7 +81,7 @@ test("place a wall, remove it and restore the model", async ({
   const canvas = page.locator(".sb-drawing");
   await expect(canvas).toBeVisible();
   if (!isMobile) await button("Close properties").click();
-  if (isMobile) await button("Add object").tap();
+  if (isMobile) await button("Open Blocks").tap();
   const box = await canvas.boundingBox();
   const position = {
     x: Math.round(box!.width * 0.42),

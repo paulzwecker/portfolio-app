@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Wrench } from "lucide-react";
+import { PanelTopOpen, PanelTopClose, Wrench } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import type { WeekResult } from "./week-model";
 import type { Site } from "./model";
@@ -103,7 +103,7 @@ export function OperatingLog({ run, site, inspect }: Props) {
           onClick={() => toggle(!expanded)}
         >
           {expanded ? "Close operations" : "Review operations"}{" "}
-          <ChevronDown size={16} />
+          {expanded ? <PanelTopClose size={16} /> : <PanelTopOpen size={16} />}
         </button>
       </div>
       {expanded && (

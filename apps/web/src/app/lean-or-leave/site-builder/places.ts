@@ -1,4 +1,10 @@
 import {
+  kanbanRack,
+  availableSlots,
+  compatibleRack,
+  racksIn,
+} from "./storage-layout";
+import {
   isMachine,
   type Asset,
   type Kind,
@@ -30,8 +36,24 @@ export function defaultPlace(kind: Kind): Place {
 // When a map has no supply flow, use its goods store and show the choice.
 export function kanbanRoute(site: Site, bin: Asset) {
   const material = bin.place?.materialId;
+  const m = site.materials?.find((m) => m.id === material);
+  const permitted = (a: Asset) => {
+    if (kanbanRack(a) || a.id === bin.id) return false;
+    if (!isStore(a.kind) || !material)
+      return !a.place?.materialId || !isStore(a.kind);
+    if (m && availableSlots(site, a, m) <= 0) return false;
+    if (a.kind === "rack") return compatibleRack(site, a, material);
+    const racks = racksIn(site, a);
+    return (
+      (!a.place?.materialId || acceptsMaterial(a.place, material)) &&
+      (!racks.length || racks.some(permitted))
+    );
+  };
   const mapped = (a: Asset) =>
-    !!material && isStore(a.kind) && acceptsMaterial(a.place, material);
+    !!material &&
+    isStore(a.kind) &&
+    acceptsMaterial(a.place, material) &&
+    permitted(a);
   let supplier: Asset | undefined;
   let store: Asset | undefined;
   for (const product of site.products) {
@@ -45,11 +67,7 @@ export function kanbanRoute(site: Site, bin: Asset) {
       const from = flow.from.assetId;
       if (from === bin.id) continue;
       const source = site.assets.find((a) => a.id === from);
-      if (
-        !source ||
-        (isStore(source.kind) && source.place?.materialId && !mapped(source))
-      )
-        continue;
+      if (!source || !permitted(source)) continue;
       if (source.kind === "room") {
         const to = flow.to.assetId;
         if (site.assets.some((a) => a.id === to && a.kind === "inbound"))
@@ -64,8 +82,12 @@ export function kanbanRoute(site: Site, bin: Asset) {
     supplier ??
     site.assets.find(mapped) ??
     store ??
-    site.assets.find((a) => a.kind === "rack" && !a.place?.materialId) ??
-    site.assets.find((a) => a.kind === "room" && !a.place?.materialId);
+    site.assets.find(
+      (a) => a.kind === "rack" && !a.place?.materialId && permitted(a),
+    ) ??
+    site.assets.find(
+      (a) => a.kind === "room" && !a.place?.materialId && permitted(a),
+    );
   return { source, minutes: undefined };
 }
 
@@ -79,7 +101,7 @@ function validReplenishment(a: Asset, site: Site) {
   if (r === undefined) return true;
   return (
     !!r &&
-    a.kind === "kanban" &&
+    (a.kind === "kanban" || kanbanRack(a)) &&
     Number.isFinite(r.unitsPerSlot) &&
     r.unitsPerSlot > 0 &&
     r.unitsPerSlot <= 1_000_000_000 &&
@@ -135,14 +157,18 @@ function count(n: number, max = 1_000_000) {
 }
 export function validPlace(a: Asset, site: Site) {
   const p = a.place;
-  if (p === undefined) return a.kind !== "inbound" && a.kind !== "outbound";
+  if (p === undefined)
+    return !kanbanRack(a) && a.kind !== "inbound" && a.kind !== "outbound";
   return (
-    (isPlace(a.kind) || (isStore(a.kind) && p?.machineId === undefined)) &&
+    (isPlace(a.kind) ||
+      a.kind === "rack" ||
+      (isStore(a.kind) && p?.machineId === undefined)) &&
     validReplenishment(a, site) &&
     !!p &&
     typeof p.material === "string" &&
     (p.materialIds === undefined ||
       (a.kind !== "kanban" &&
+        !kanbanRack(a) &&
         Array.isArray(p.materialIds) &&
         !!p.materialId &&
         p.materialIds[0] === p.materialId &&
@@ -152,7 +178,7 @@ export function validPlace(a: Asset, site: Site) {
         ))) &&
     count(p.occupied, a.capacity) &&
     count(p.incoming) &&
-    (a.kind === "kanban"
+    (a.kind === "kanban" || kanbanRack(a)
       ? p.reorderAt !== undefined && count(p.reorderAt, a.capacity - 1)
       : p.reorderAt === undefined) &&
     (p.machineId === undefined ||

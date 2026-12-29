@@ -157,7 +157,7 @@
 }
 .fta-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   width: 100%;
   margin: 0 auto;
   padding: 0 var(--fta-inset) 7px;
@@ -627,7 +627,13 @@
   .fta-tools {
     gap: 0;
   }
+  .fta-title b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
+.fta[data-view="Gaps"] .fta-pane,
 .fta[data-view="Backlog"] .fta-pane {
   height: var(--fta-size);
 }
@@ -741,6 +747,11 @@
 }
 .fta :is(.fta-links, .fta-bar) button.fta-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--proposal) 80%, var(--ink));
+}
+@media (max-width: 1200px) {
+  .fta-gaps-tool span {
+    display: none;
+  }
 }
 @media (min-width: 981px) and (max-width: 1120px) {
   .fta-collapse span {

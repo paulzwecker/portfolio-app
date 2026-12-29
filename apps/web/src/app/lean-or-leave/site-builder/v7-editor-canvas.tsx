@@ -12,9 +12,9 @@ import {
   Layers,
   Link2,
   Mail,
-  Minus,
+  PanelTopClose,
   Move,
-  Plus,
+  PanelTopOpen,
   Settings2,
   Truck,
   type LucideIcon,
@@ -448,7 +448,7 @@ export function V7Canvas({
           toggleInline(item.id);
         }}
       >
-        {open ? <Minus /> : <Plus />}
+        {open ? <PanelTopClose /> : <PanelTopOpen />}
       </button>
     );
   if (ghost) points.set(ghost.key, ghost.point);

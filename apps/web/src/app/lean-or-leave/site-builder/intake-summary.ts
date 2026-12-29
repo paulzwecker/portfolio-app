@@ -2,7 +2,19 @@ import { acceptsMaterial, isPlace, isStore, materialUnitIssue } from "./places";
 import { materialType } from "./material-policy";
 import { stockLocation } from "./inventory-policy";
 import { quality } from "./intake-provenance";
-import { isMachine, shiftName, type Asset, type Site } from "./model";
+import {
+  isMachine,
+  shiftName,
+  type Asset,
+  type Site,
+  type Shift,
+} from "./model";
+import {
+  compatibleRack,
+  eligibleSlots,
+  parentOf,
+  reservedFor,
+} from "./storage-layout";
 import { staffing } from "./staffing";
 import { planningRoutes } from "./week-defaults";
 
@@ -12,9 +24,70 @@ export type Finding = {
   tab: number;
   asset?: Asset;
   materialId?: string;
+  productId?: string;
+  shift?: Shift;
   field?:
-    "unit" | "storage" | "machine" | "material" | "additional" | "approval";
+    | "unit"
+    | "storage"
+    | "machine"
+    | "material"
+    | "additional"
+    | "approval"
+    | "conditions"
+    | "newEquipment"
+    | "newMaterial"
+    | "newProduct"
+    | "recipe";
 };
+
+export const findingEditors = [
+  "Plant map",
+  "Processes",
+  "People",
+  "Equipment",
+  "Materials",
+];
+
+function rackFindings(site: Site, stores: Asset[]): Finding[] {
+  const findings: Finding[] = [];
+  const materials = new Map(site.materials?.map((m) => [m.id, m]));
+  for (const asset of stores) {
+    if (asset.kind !== "rack" || !asset.place?.materialId) continue;
+    for (const id of asset.place.materialIds ?? [asset.place.materialId]) {
+      const m = materials.get(id);
+      if (!m) continue;
+      const target = { tab: 0, asset, label: asset.name + " · " + m.name };
+      if (!compatibleRack(site, asset, id)) {
+        const room = parentOf(site, asset);
+        if (room && !reservedFor(room, id)) {
+          findings.push({
+            ...target,
+            field: "material",
+            message:
+              "This reservation conflicts with the materials allowed in " +
+              room.name +
+              ". Review the room or remove the reservation.",
+          });
+        } else {
+          findings.push({
+            ...target,
+            field: "machine",
+            message:
+              "The assigned equipment does not use this material. Check the equipment assignment or remove the reservation.",
+          });
+        }
+      } else if (eligibleSlots(site, asset, m) === 0) {
+        findings.push({
+          ...target,
+          field: "conditions",
+          message:
+            "No slot allows this material’s properties. Review Storage conditions and any overrides, or choose another rack.",
+        });
+      }
+    }
+  }
+  return findings;
+}
 
 export function checkIntake(site: Site) {
   const findings: Finding[] = [];
@@ -22,11 +95,26 @@ export function checkIntake(site: Site) {
     findings.push({ label, message, tab, asset });
   const machines = site.assets.filter(isMachine);
   if (!machines.length)
-    issue("Equipment", "Add your first production machine.", 3);
+    findings.push({
+      label: "Equipment",
+      message: "Add your first production machine.",
+      tab: 3,
+      field: "newEquipment",
+    });
   if (!site.materials?.length)
-    issue("Materials", "Add at least one material with a container.", 4);
+    findings.push({
+      label: "Materials",
+      message: "Add at least one material with a container.",
+      tab: 4,
+      field: "newMaterial",
+    });
   if (!site.products.length)
-    issue("Processes", "Add a product with operations.", 1);
+    findings.push({
+      label: "Processes",
+      message: "Add a product with operations.",
+      tab: 1,
+      field: "newProduct",
+    });
 
   const stores = site.assets.filter((a) => isStore(a.kind));
   const supplied = new Set<string>();
@@ -34,6 +122,8 @@ export function checkIntake(site: Site) {
   const assigned = new Set<string>();
   const mixerOutputs = new Map<string, Set<string>>();
   for (const p of site.products) {
+    const processIssue = (label: string, message: string) =>
+      findings.push({ label, message, tab: 1, productId: p.id });
     for (const f of p.flows ?? []) {
       if (f.kind !== "material") continue;
       for (const end of [f.from, f.to])
@@ -41,14 +131,13 @@ export function checkIntake(site: Site) {
       if (f.materialId && "assetId" in f.from) {
         const { assetId } = f.from;
         const from = stores.find((a) => a.id === assetId);
-        if (from && stockLocation(from, f.materialId))
+        if (from && stockLocation(from, f.materialId, site))
           supplied.add(f.materialId);
       }
       if (!f.materialId)
-        issue(
+        processIssue(
           p.name + " · " + f.name,
           "The material flow is missing an entry in the material master.",
-          1,
         );
     }
     for (const step of p.steps) {
@@ -64,26 +153,27 @@ export function checkIntake(site: Site) {
           mixerOutputs.set(id, outputs);
         }
       const label = p.name + " · " + step.name;
-      if (!step.machines.length) issue(label, "No equipment approved.", 1);
+      if (!step.machines.length) processIssue(label, "No equipment approved.");
       if (!step.inputs.length || !step.phases.length)
-        issue(
+        processIssue(
           label,
           "The operation needs a bill of materials or process phases.",
-          1,
         );
       else if (step.inputs.some((input) => !input.materialId))
-        issue(label, "The bill of materials contains unlinked materials.", 1);
+        processIssue(
+          label,
+          "The bill of materials contains unlinked materials.",
+        );
     }
     for (const link of p.links)
       if (!link.pairs.length) {
         const name = (id: string) => p.steps.find((s) => s.id === id)?.name;
-        issue(
+        processIssue(
           p.name,
           name(link.from) +
             " → " +
             name(link.to) +
             " has no approved equipment pair.",
-          1,
         );
       }
   }
@@ -110,13 +200,16 @@ export function checkIntake(site: Site) {
         machine,
       );
     if (machine.recipes?.some((r) => !r.inputs.length || !r.phases.length))
-      issue(
-        machine.name,
-        "The equipment recipe needs a bill of materials or process phases.",
-        3,
-        machine,
-      );
+      findings.push({
+        label: machine.name,
+        message:
+          "The equipment recipe needs a bill of materials or process phases.",
+        tab: 3,
+        asset: machine,
+        field: "recipe",
+      });
   }
+  findings.push(...rackFindings(site, stores));
   const handoffs = site.assets.filter((a) => isPlace(a.kind));
   for (const asset of handoffs) {
     if (!asset.place?.machineId)
@@ -180,7 +273,7 @@ export function checkIntake(site: Site) {
         (p) =>
           p.materialId === m.id &&
           site.assets.some(
-            (a) => a.id === p.locationId && stockLocation(a, m.id),
+            (a) => a.id === p.locationId && stockLocation(a, m.id, site),
           ),
       )
     ) {
@@ -210,15 +303,17 @@ export function checkIntake(site: Site) {
   for (const shift of ["Früh", "Spät", "Nacht"] as const) {
     const s = staffing(machines, site.people, shift);
     if (s.filled < s.required)
-      issue(
-        shiftName[shift] + " shift",
-        "Full staffing requires another " +
+      findings.push({
+        label: shiftName[shift] + " shift",
+        message:
+          "Full staffing requires another " +
           (s.required - s.filled) +
           " of " +
           s.required +
           " qualified operators.",
-        2,
-      );
+        tab: 2,
+        shift,
+      });
   }
 
   let total = 0,

@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Check,
-  ChevronDown,
+  PanelTopOpen,
+  PanelTopClose,
   Download,
   ListChecks,
   LocateFixed,
@@ -444,7 +445,11 @@ export function BacklogPanel({ board }: { board: BacklogBoard }) {
                           aria-controls={active ? detailsId : undefined}
                           onClick={() => toggle(row.id)}
                         >
-                          <ChevronDown size={14} />
+                          {active ? (
+                            <PanelTopClose size={14} />
+                          ) : (
+                            <PanelTopOpen size={14} />
+                          )}
                           {row.component}
                         </button>
                         <small data-type={row.kind}>{kinds[row.kind]}</small>

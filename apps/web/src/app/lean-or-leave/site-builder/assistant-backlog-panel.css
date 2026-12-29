@@ -113,14 +113,12 @@
 }
 .ftb-row button svg {
   color: var(--muted);
-  transform: rotate(-90deg);
   margin-top: 2px;
 }
 .ftb-row[data-active="true"] {
   background: var(--soft);
 }
 .ftb-row[data-active="true"] button svg {
-  transform: none;
   color: var(--action);
 }
 .ftb-row [data-type],

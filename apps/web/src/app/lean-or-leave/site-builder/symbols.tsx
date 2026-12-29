@@ -1,3 +1,9 @@
+import {
+  isRoom,
+  layoutFor,
+  kanbanRack,
+  roomTemperature,
+} from "./storage-layout";
 import { useAssetMark } from "./assistant-preview";
 import {
   ArrowDownToLine,
@@ -13,11 +19,11 @@ import {
   Scissors,
   Spool,
   ThermometerSnowflake,
-  Archive,
+  Grid2x2,
   SquareKanban,
   PackageOpen,
   Blend,
-  Thermometer,
+  DoorOpen,
   type LucideIcon,
 } from "lucide-react";
 import { type Asset, type Kind, isMachine, names } from "./model";
@@ -33,11 +39,11 @@ export const icons: Record<Kind, LucideIcon> = {
   slitter: Scissors,
   rewinder: Spool,
   freezer: ThermometerSnowflake,
-  room: Thermometer,
+  room: DoorOpen,
   cold: Refrigerator,
   lab: FlaskConical,
   buffer: PackageOpen,
-  rack: Archive,
+  rack: Grid2x2,
   inbound: ArrowDownToLine,
   outbound: ArrowUpFromLine,
   kanban: SquareKanban,
@@ -166,7 +172,12 @@ export function AssetSymbol({
   const [bg, ink, outline] = marker(a, active);
   const Icon = icons[overviewKind ?? a.kind] ?? Boxes;
   const show = w > 29 && h > 36;
-  const slots = a.place ? a.place.occupied + "/" + a.capacity : "";
+  const nestedRoom = isRoom(a) && a.storage?.floorSlots !== undefined;
+  const slots =
+    a.place && !nestedRoom ? a.place.occupied + "/" + a.capacity : "";
+  const bayCount = a.kind === "rack" ? layoutFor(a).bays : 0;
+  const roomLabel =
+    a.name + " · " + roomTemperature(a) + " °C · " + a.capacity + " slots";
   const label =
     a.place && h >= 20 && w > (a.name.length + slots.length + 2) * 7
       ? a.name + " · " + slots
@@ -223,13 +234,15 @@ export function AssetSymbol({
           " × " +
           a.height +
           " m" +
-          (a.place
-            ? " · " +
-              (a.place.material || "Material unspecified") +
-              " · " +
-              slots +
-              " occupied"
-            : "")}
+          (nestedRoom
+            ? " · " + a.capacity + " slots"
+            : a.place
+              ? " · " +
+                (a.place.material || "Material unspecified") +
+                " · " +
+                slots +
+                " occupied"
+              : "")}
       </title>
       {hall ? (
         <g>
@@ -335,6 +348,73 @@ export function AssetSymbol({
                 </text>
               ))}
             </>
+          )}
+        </g>
+      ) : nestedRoom ? (
+        <g>
+          <rect
+            width={w}
+            height={h}
+            rx={4}
+            fill={bg}
+            fillOpacity={active ? 0.22 : 0.12}
+            stroke={outline}
+            strokeWidth={sw}
+          />
+          {w > 32 && h > 22 && (
+            <text
+              x={7}
+              y={h - 7}
+              fill="var(--ink)"
+              fontWeight="650"
+              fontSize={12}
+            >
+              {w > roomLabel.length * 7 + 14
+                ? roomLabel
+                : a.name.slice(0, Math.floor((w - 14) / 7))}
+            </text>
+          )}
+        </g>
+      ) : a.kind === "rack" && a.storage ? (
+        <g>
+          <rect
+            width={w}
+            height={h}
+            fill={active ? bg : kanbanRack(a) ? "#ccf3e7" : "#dfebfe"}
+            stroke={active ? outline : kanbanRack(a) ? "#348271" : "#738eb2"}
+            strokeWidth={sw}
+            rx={Math.min(3, h / 5)}
+          />
+          {w / bayCount >= 9 &&
+            h > 9 &&
+            Array.from({ length: Math.min(bayCount, 120) }, (_, i) => (
+              <rect
+                key={i}
+                x={(i * w) / bayCount + 2}
+                y={3}
+                width={w / bayCount - 4}
+                height={h - 6}
+                fill="none"
+                stroke={active ? ink : "#46607a"}
+                strokeOpacity=".4"
+                rx={1.5}
+              />
+            ))}
+          {showName && (
+            <text
+              x={w / 2}
+              y={h / 2 + font / 3}
+              fontSize={font}
+              fontWeight="700"
+              fill={active ? ink : "#20354c"}
+              textAnchor="middle"
+              stroke={active ? bg : kanbanRack(a) ? "#ccf3e7" : "#dfebfe"}
+              strokeWidth={3}
+              paintOrder="stroke"
+            >
+              {kanbanRack(a) && w > label.length * 8 + 54 ? "Kanban · " : ""}
+              {label}
+            </text>
           )}
         </g>
       ) : road || wall ? (

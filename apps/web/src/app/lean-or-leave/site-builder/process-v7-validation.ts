@@ -428,7 +428,7 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
       if (!material || deliveryLeadDays(site, material) === undefined)
         issues.push(b.name + " · Select a raw material or consumable.");
       const place = assets.get(b.to ?? "");
-      if (!place || !stockLocation(place, b.materialId ?? ""))
+      if (!place || !stockLocation(place, b.materialId ?? "", site))
         issues.push(b.name + " · Choose a storage location for this material.");
     }
     if (b.flowRole === "reorder" && !int(Number(b.value ?? "0"), 1_000_000_000))

@@ -1,3 +1,5 @@
+import type { Finding } from "./intake-summary";
+import { setupGaps } from "./assistant-gaps";
 import { conversationStarters } from "./assistant-starters";
 import { matchExisting } from "./assistant-master-data";
 import { layoutTargets, sketchChanges } from "./assistant-floor-plan";
@@ -47,10 +49,12 @@ import {
   type Proposal,
 } from "./assistant-review";
 import type { AssistantProps } from "./assistant-types";
-import type { Site, Asset } from "./model";
+import { isMachine, type Site, type Asset } from "./model";
 
 type Props = {
   enabled: boolean;
+  findings: Finding[];
+  onFinding: (finding: Finding) => void;
   backlog?: BacklogEntry[];
   onExperiment: () => void;
   onBacklog: (items: BacklogEntry[]) => void;
@@ -71,6 +75,8 @@ type Props = {
 
 export function AssistantWorkspace({
   enabled,
+  findings,
+  onFinding,
   backlog,
   onBacklog,
   onExperiment,
@@ -112,9 +118,23 @@ export function AssistantWorkspace({
     shown?.source.assetId === assetId &&
     shown?.source.create &&
     shown.source.field === "equipment";
+  const adding = section === "Equipment" && location === "Add equipment";
+  // Match MachinesEditor when undo or a declined proposal removed the
+  // selection and the editor has fallen back to its first machine.
+  const fallback =
+    section === "Equipment" &&
+    !adding &&
+    !staging &&
+    !site.assets.some((a) => a.id === assetId)
+      ? site.assets.find(isMachine)
+      : undefined;
+  const activeId = adding ? undefined : (fallback?.id ?? assetId);
   const context = staging
     ? shown.review.label + " (proposed)"
-    : [area, location].filter(Boolean).join(" / ").slice(0, 240);
+    : [adding ? section : area, fallback?.name, location]
+        .filter(Boolean)
+        .join(" / ")
+        .slice(0, 240);
   const view = useRef({ site, context, follow });
   useLayoutEffect(() => {
     view.current = { site, context, follow };
@@ -178,14 +198,28 @@ export function AssistantWorkspace({
       sharedTargets(
         catalogue,
         pending,
-        assetId,
+        activeId,
         focused ? { modelId: focused.id } : processFocus,
       ),
-    [catalogue, pending, assetId, processFocus, focused],
+    [catalogue, pending, activeId, processFocus, focused],
   );
   const starters = useMemo(
-    () => conversationStarters(site, targets, assetId, preview),
-    [site, targets, assetId, preview],
+    () =>
+      enabled
+        ? conversationStarters(
+            site,
+            targets,
+            activeId,
+            preview,
+            section,
+            location,
+          )
+        : [],
+    [enabled, site, targets, activeId, preview, section, location],
+  );
+  const gaps = useMemo(
+    () => (enabled ? setupGaps(site, findings, section, activeId) : []),
+    [enabled, site, findings, section, activeId],
   );
   const marks = useMemo(
     () =>
@@ -536,6 +570,12 @@ export function AssistantWorkspace({
         board={reviewBoard.board}
         emptyMap={!site.assets.length}
         starters={starters}
+        section={section}
+        gaps={gaps}
+        onFinding={(item) => {
+          locate(undefined);
+          onFinding(item);
+        }}
         experiment={experiment}
         onExperiment={onExperiment}
         discussingExperiment={review}

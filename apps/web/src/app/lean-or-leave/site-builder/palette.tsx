@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   Search,
   GripVertical,
-  X,
+  PanelLeftClose,
   ArrowUpRight,
   MousePointer2,
 } from "lucide-react";
@@ -14,7 +14,7 @@ const groups: [string, Kind[]][] = [
   ["Buildings & roads", ["hall", "wall", "road", "lab"]],
   ["Production", machineKinds],
   ["Material locations", ["inbound", "outbound", "kanban"]],
-  ["Storage", ["freezer", "cold", "room", "rack", "buffer"]],
+  ["Storage", ["room", "rack", "buffer", "freezer", "cold"]],
 ];
 
 export function Palette({
@@ -34,11 +34,40 @@ export function Palette({
 }) {
   const [objects, select] = useState(false);
   const [search, filter] = useState("");
-  const match = (s: string) =>
-    s.toLowerCase().includes(search.trim().toLowerCase());
-  const list = site.assets.filter((a) =>
-    match(a.name + " " + names[a.kind] + " " + (a.place?.material ?? "")),
-  );
+  const query = search.trim().toLowerCase();
+  const match = (s: string) => s.toLowerCase().includes(query);
+  const materials = new Map(site.materials?.map((m) => [m.id, m.name]));
+  const labels = (asset: Asset) => {
+    const place = asset.place;
+    const reserved = place?.materialIds
+      ?.map((id) => materials.get(id))
+      .filter(Boolean)
+      .join(", ");
+    return [names[asset.kind], reserved || place?.material]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  const assets = new Map<Kind, Asset[]>();
+  if (objects) {
+    for (const asset of site.assets) {
+      if (!match(asset.name + " " + labels(asset))) continue;
+      const rows = assets.get(asset.kind) ?? [];
+      rows.push(asset);
+      assets.set(asset.kind, rows);
+    }
+  }
+  // Old plants still contain dedicated freezers and cold rooms. New rooms
+  // have configurable conditions, so only one room tile is needed in Blocks.
+  const sections = groups
+    .map(([group, kinds]) => ({
+      group,
+      kinds: kinds.filter((k) =>
+        objects
+          ? assets.has(k)
+          : k !== "cold" && k !== "freezer" && match(names[k]),
+      ),
+    }))
+    .filter((g) => g.kinds.length);
   return (
     <aside className="sb-palette" aria-label="Map objects">
       <div className="sb-tabs">
@@ -61,11 +90,14 @@ export function Palette({
           Objects
         </button>
         <button
-          className="sb-icon sb-mobile"
+          type="button"
+          className="sb-icon sb-panel-toggle"
           onClick={onClose}
-          aria-label="Close palette"
+          aria-expanded="true"
+          aria-label="Close Blocks"
+          title="Close Blocks"
         >
-          <X size={16} />
+          <PanelLeftClose size={18} aria-hidden />
         </button>
       </div>
       <label className="sb-search">
@@ -78,62 +110,45 @@ export function Palette({
         />
       </label>
       <div className="sb-parts">
-        {objects ? (
-          list.length ? (
-            list.map((a) => {
-              const Icon = icons[a.kind];
+        {sections.map(({ group, kinds }) => (
+          <div key={group} role="group" aria-label={group}>
+            <h3>{group}</h3>
+            {kinds.map((kind) => {
+              const Icon = icons[kind];
+              if (objects)
+                return assets.get(kind)?.map((asset) => (
+                  <button
+                    key={asset.id}
+                    onClick={() => onFind(asset)}
+                    aria-pressed={active === asset.id}
+                  >
+                    <Icon size={17} />
+                    <span>
+                      {asset.name}
+                      <small>{labels(asset)}</small>
+                    </span>
+                    <ArrowUpRight size={14} />
+                  </button>
+                ));
               return (
                 <button
-                  key={a.id}
-                  onClick={() => onFind(a)}
-                  aria-pressed={active === a.id}
+                  key={kind}
+                  aria-pressed={tool === kind}
+                  draggable
+                  onDragStart={(e) => startBlockDrag(e, kind)}
+                  onClick={() => onTool(kind)}
                 >
                   <Icon size={17} />
-                  <span>
-                    {a.name}
-                    <small>
-                      {names[a.kind]}
-                      {a.place?.material && " · " + a.place.material}
-                    </small>
-                  </span>
-                  <ArrowUpRight size={14} />
+                  <span>{names[kind]}</span>
+                  <GripVertical size={15} />
                 </button>
               );
-            })
-          ) : (
-            <p>No object found</p>
-          )
-        ) : (
-          groups.map(([group, kinds]) => {
-            const found = kinds.filter((k) => match(names[k]));
-            if (!found.length) return null;
-            return (
-              <div key={group}>
-                <h3>{group}</h3>
-                {found.map((k) => {
-                  const Icon = icons[k];
-                  return (
-                    <button
-                      key={k}
-                      aria-pressed={tool === k}
-                      draggable
-                      onDragStart={(e) => startBlockDrag(e, k)}
-                      onClick={() => onTool(k)}
-                    >
-                      <Icon size={17} />
-                      <span>{names[k]}</span>
-                      <GripVertical size={15} />
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })
+            })}
+          </div>
+        ))}
+        {!sections.length && (
+          <p>{objects ? "No object found" : "No block found"}</p>
         )}
-        {!objects &&
-          !groups.some(([, ks]) => ks.some((k) => match(names[k]))) && (
-            <p>No block found</p>
-          )}
       </div>
       <footer>
         <MousePointer2 size={15} />

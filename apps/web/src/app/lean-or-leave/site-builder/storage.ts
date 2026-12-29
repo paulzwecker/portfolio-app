@@ -1,3 +1,4 @@
+import { validStorage } from "./storage-layout";
 import { readBacklog, type BacklogEntry } from "./backlog-records";
 import { validInventory } from "./inventory-policy";
 import { validDepartmentStaff } from "./department-staff";
@@ -72,6 +73,7 @@ function checkAsset(a: Asset, site: Site) {
     "Floor plan",
   );
   const machine = isMachine(a);
+  check(validStorage(a, site), "Room or rack settings");
   check(validPlace(a, site), "Material location");
   check(
     a.changeovers === undefined || (machine && validChangeovers(a.changeovers)),

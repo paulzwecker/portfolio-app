@@ -33,7 +33,7 @@ const templates: Record<Kind, Template> = {
   freezer: [19, 13, 18, 0, "TK"],
   cold: [14, 13, 6, 0, "K"],
   room: [17, 13, 8, 0, "RT"],
-  rack: [7, 11, 8, 0, "R"],
+  rack: [5.4, 1.2, 8, 0, "R"],
   buffer: [7, 11, 6, 0, "P"],
   inbound: [12, 7, 4, 0, "AN"],
   outbound: [12, 7, 4, 0, "AB"],
@@ -268,7 +268,7 @@ export function exampleSite(): Site {
   for (const [index, y] of [38, 63].entries()) {
     const number = index + 1;
     inner("F" + number, "film", 6, y);
-    inner("R" + number, "rack", 32, y);
+    inner("R" + number, "rack", 32, y, 7, 11);
     inner("T" + number, "tape", 45, y, 29);
     inner("P" + number, "buffer", 80, y);
     inner("S" + number, "slitter", 93, y, 17);

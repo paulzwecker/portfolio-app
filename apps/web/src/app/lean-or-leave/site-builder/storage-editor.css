@@ -1,0 +1,205 @@
+.sbi-storage-tree,
+.srk-reservations,
+.srk-exceptions {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+}
+.sbi-storage-tree {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--soft) 42%, var(--paper));
+}
+.sbi-storage-tree .sbi-row {
+  justify-content: space-between;
+  align-items: end;
+}
+.sbi-storage-tree .sbi-row strong {
+  align-self: center;
+}
+.sbi-pane .sbi-storage-tree .sbi-add {
+  width: auto;
+  flex: 0 0 auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding-inline: 10px;
+}
+.sbi-storage-tree p,
+.srk-reservations p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sbi-nested,
+.srk-results,
+.srk-exceptions {
+  overflow-y: auto;
+  max-height: 160px;
+  scrollbar-width: thin;
+}
+.sbi-nested button,
+.srk-results button,
+.srk-exceptions button {
+  justify-content: flex-start;
+  display: flex;
+  width: 100%;
+  text-align: left;
+}
+.sbi-nested button span,
+.srk-results button span {
+  flex: 1;
+}
+.sbi-nested button small,
+.srk-exceptions button span {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+}
+.srk-results {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+}
+.srk-results button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--action);
+}
+.srk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.sbi-pane .srk-tags button {
+  min-height: 30px;
+  max-width: 100%;
+  padding-inline: 10px;
+  border-radius: 20px;
+  white-space: normal;
+}
+.srk-tags button svg {
+  flex: none;
+}
+.srk-total,
+.srk-tabs,
+.srk-address {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.srk-total {
+  justify-content: space-between;
+  background: var(--inset);
+  padding: 10px 12px;
+  border-radius: 9px;
+}
+.srk-total b {
+  color: var(--action);
+}
+.srk-tabs {
+  background: var(--inset);
+  padding: 3px;
+  border-radius: 11px;
+  gap: 0;
+}
+.srk-tabs button,
+.srk-address label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.srk-tabs button {
+  padding: 0 3px;
+  color: var(--muted);
+}
+.srk-tabs button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--action);
+  box-shadow: 0 1px 3px #16233418;
+}
+.srk-rack {
+  display: flex;
+  gap: 2px;
+  padding: 6px 6px 3px;
+  border-bottom: 3px solid var(--muted);
+}
+.srk-bay {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  border-inline: 2px solid var(--muted);
+  padding-inline: 3px;
+}
+.srk-bay > div {
+  display: flex;
+  gap: 2px;
+  border-bottom: 2px solid var(--muted);
+  padding-bottom: 2px;
+}
+.sbi-pane .srk-bay button {
+  min-width: 0;
+  min-height: 22px;
+  flex: 1;
+  padding: 0;
+  border-radius: 3px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  position: relative;
+}
+.sbi-pane .srk-bay button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--action);
+}
+.sbi-pane .srk-bay button:hover {
+  background: var(--orange);
+}
+.srk-bay button[data-custom="true"]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--action);
+}
+.srk-measure {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.srk-measure b {
+  color: var(--ink);
+}
+.srk-permissions {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.srk-permissions legend {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.srk-permissions label {
+  display: flex;
+  gap: 9px;
+  min-height: 32px;
+  align-items: center;
+  cursor: pointer;
+}
+.srk-permissions input {
+  margin: 0;
+  accent-color: var(--action);
+  width: 16px;
+  height: 16px;
+}
+.srk-exceptions {
+  gap: 1px;
+}
+.srk-exceptions b {
+  font-size: 12px;
+  color: var(--muted);
+}

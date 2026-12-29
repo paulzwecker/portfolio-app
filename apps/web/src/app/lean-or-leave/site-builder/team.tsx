@@ -389,7 +389,7 @@ export function Team({
   onChange,
 }: {
   planCopy?: boolean;
-  target?: Variable;
+  target?: Pick<Variable, "shift">;
   planMode?: BreakMode;
   coded?: boolean;
   machineId?: string;
@@ -409,7 +409,7 @@ export function Team({
     rememberFocus(active);
     if (focus.target.shift) setShift(focus.target.shift);
   }
-  const [lastTarget, rememberTarget] = useState<Variable>();
+  const [lastTarget, rememberTarget] = useState<typeof target>();
   if (target?.shift && target !== lastTarget) {
     rememberTarget(target);
     setShift(target.shift);

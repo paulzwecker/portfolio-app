@@ -280,10 +280,6 @@
 .sb-stage .sb-strip .sb-icon span {
   display: none;
 }
-.sb-stage .sb-strip .sb-toggle[aria-pressed="false"] {
-  color: var(--action);
-  background: var(--soft);
-}
 .sb-stage .sb-view,
 .sb-stage .sb-zoom {
   box-shadow:
@@ -325,14 +321,14 @@
   fill: #983519;
   stroke: var(--orange);
 }
-@container plant-map (min-width: 610px) {
-  .sb-stage .sb-strip .sb-toggle[aria-pressed="false"] {
+@container plant-map (min-width: 385px) {
+  .sb-stage .sb-strip .sb-toggle {
     width: auto;
     font-size: 13px;
     font-weight: 650;
     gap: 5px;
-    padding-inline: 10px;
-    margin-right: 8px;
+    padding-inline: 7px;
+    margin-right: 2px;
   }
   .sb-stage .sb-strip .sb-toggle span {
     display: inline;
@@ -356,6 +352,6 @@
   }
   .sb-stage .sb-scale {
     bottom: 20px;
-    left: 64px;
+    left: 12px;
   }
 }

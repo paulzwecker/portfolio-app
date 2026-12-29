@@ -14,7 +14,7 @@ import {
 import { isMachine, names, units, type Asset, type Site } from "./model";
 import { icons } from "./symbols";
 import { display } from "./fields";
-import { checkIntake, type Finding } from "./intake-summary";
+import { checkIntake, findingEditors, type Finding } from "./intake-summary";
 import { quality, type Item } from "./intake-provenance";
 import { EditItem, ImportItems } from "./intake-dialogs";
 import "./intake-panel.css";
@@ -26,7 +26,6 @@ type Props = {
   onOpen: (tab: number) => void;
   onFinding: (finding: Finding) => void;
 };
-const targets = ["Plant map", "Processes", "People", "Equipment", "Materials"];
 
 function Findings({
   findings,
@@ -71,7 +70,7 @@ function Findings({
                   </button>
                 )}
                 <button onClick={() => onFinding(rows[index])}>
-                  {targets[tab]} <ArrowRight size={14} />
+                  {findingEditors[tab]} <ArrowRight size={14} />
                 </button>
               </div>
             </div>

@@ -64,7 +64,7 @@ test("the placement outline matches the saved footprint and the first mixer expl
 
   await button("Close properties").click();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  if (!(await mixer.isVisible())) await button("Add object").click();
+  if (!(await mixer.isVisible())) await button("Open Blocks").click();
   await mixer.click();
   await button("Place at centre").click();
   await expect(map.locator("[data-asset]")).toHaveCount(2);

@@ -221,7 +221,7 @@ function BindingEditor(
   const hasGate = !!checkedRule(model, scope);
   const canAddGate = !!scope && !hasGate && !!addInspectionGate(model, scope);
   const mat = materials.find((m) => m.id === id);
-  const places = site.assets.filter((a) => stockLocation(a, id));
+  const places = site.assets.filter((a) => stockLocation(a, id, site));
   const destination = places.find((a) => a.id === target);
   const conflict = site.inventory?.find(
     (p) => p !== active && p.materialId === id,
@@ -374,7 +374,8 @@ function BindingEditor(
                   if (
                     !places.some(
                       (a) =>
-                        a.id === target && stockLocation(a, e.target.value),
+                        a.id === target &&
+                        stockLocation(a, e.target.value, site),
                     )
                   )
                     locate("");

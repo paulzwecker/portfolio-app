@@ -1,9 +1,14 @@
+import { guide } from "./assistant-guides";
+import { machinesWithBaseRecipes } from "./assistant-gaps";
 import { isMachine, type Site } from "./model";
+import { isRoom } from "./storage-layout";
 import { sketchPrompt } from "./assistant-sketch-example";
 import { targetId, type ChatTarget } from "./assistant-types";
+import { planningRoutes } from "./week-defaults";
 
 type Starter = {
-  kind: "add" | "details" | "recipe" | "matrix" | "sketch" | "materials";
+  kind:
+    "guide" | "add" | "details" | "recipe" | "matrix" | "sketch" | "materials";
   title: string;
   detail?: string;
   message: string;
@@ -23,7 +28,9 @@ export function sampleAnchors(targets: ChatTarget[]) {
     return matches.length === 1 ? matches[0].id : undefined;
   }
   const mixer = find("Equipment · M1", "Mixer");
-  const store = find("Location · Raw store", "Room temperature");
+  const store =
+    find("Location · Raw store", "Room") ??
+    find("Location · Raw store", "Room temperature");
   const delivery = find("Location · M1 delivery", "Delivery point");
   const pickup = find("Location · M1 pickup", "Pickup point");
   if (mixer && store && delivery && pickup)
@@ -35,28 +42,76 @@ export function conversationStarters(
   targets: ChatTarget[],
   assetId?: string,
   preview = false,
-) {
+  section = "Plant map",
+  location = "",
+): Starter[] {
   if (targets.some((t) => t.pending)) return [];
   const machines = site.assets.filter(isMachine);
-  const selected = machines.find((a) => a.id === assetId);
-  const machine =
-    selected ?? machines.findLast((a) => !a.recipes?.length) ?? machines.at(-1);
-  const used = new Set(site.assets.map((a) => a.name.trim().toLowerCase()));
-  let n = 1;
-  while (used.has("m" + n)) n++;
-  const starters: Starter[] = [
-    {
+  const active = site.assets.find((a) => a.id === assetId);
+  const map = section === "Plant map";
+  if (section === "Processes")
+    return [guide(site.products.length ? "process" : "operations")];
+  if (section === "People") return [guide("crew")];
+  if (section === "Plan")
+    return [guide(planningRoutes(site).routes.length ? "orders" : "route")];
+  if (section === "Simulate") return [guide("simulation")];
+  if (section === "Intake") return [guide("data")];
+  if (
+    section === "Equipment" &&
+    (location === "Add equipment" || !machines.length)
+  )
+    return [guide("equipment")];
+  const selected = active && isMachine(active) ? active : undefined;
+  const machine = selected ?? (machines.length === 1 ? machines[0] : undefined);
+  const sample = preview && !site.materials?.length && sampleAnchors(targets);
+  const sampleMaterials: Starter = {
+    kind: "materials",
+    title: "Try sample materials",
+    detail: "Two inputs and a resin",
+    message: sampleMaterialsRequest,
+  };
+  if (section === "Materials") {
+    if (sample) return [sampleMaterials, guide("material")];
+    return site.materials?.length
+      ? [guide("links"), guide("material")]
+      : [guide("material")];
+  }
+  const starters: Starter[] = [];
+  if (map) {
+    const used = new Set(site.assets.map((a) => a.name.trim().toLowerCase()));
+    let n = 1;
+    while (used.has("m" + n)) n++;
+    starters.push({
       kind: "add",
-      title: machine ? "Add another machine" : "Add first machine",
+      title: machines.length ? "Add another machine" : "Add first machine",
       detail: preview ? "Mixer M" + n : "Capacity and crew",
       message: preview
         ? "Add mixer M" + n + "."
         : "Help me add " +
-          (machine ? "another machine" : "my first machine") +
+          (machines.length ? "another machine" : "my first machine") +
           ". Ask for its type, name, capacity and crew before proposing it on the map.",
-    },
-  ];
-  if (!machine) {
+    });
+    if (active?.kind === "hall") starters.unshift(guide("room"));
+    else if (active && isRoom(active)) starters.unshift(guide("rack"));
+    else if (active?.kind === "rack") starters.push(guide("slots"));
+    else if (
+      active?.kind === "inbound" ||
+      active?.kind === "outbound" ||
+      active?.kind === "kanban"
+    )
+      starters.push(guide("handoff"));
+    else if (site.assets.length && !active && !machine) {
+      starters.push(
+        guide(
+          site.assets.some(isRoom)
+            ? "rack"
+            : site.assets.some((a) => a.kind === "hall")
+              ? "room"
+              : "building",
+        ),
+      );
+    }
+    if (sample) starters.push(sampleMaterials);
     if (!site.assets.length)
       starters.push({
         kind: "sketch",
@@ -66,26 +121,23 @@ export function conversationStarters(
           ? sketchPrompt
           : "Help me map a floor plan. What reference length and layout details do you need?",
       });
-    return starters;
   }
+  // A multi-machine map needs a real selection before offering to edit
+  // a specific machine. Never silently choose the last one on the map.
+  if (!machine || (map && active && !selected)) return starters;
   if (
     preview &&
     !targets.some((t) => t.id === targetId("equipment", machine.id))
   )
-    return starters;
+    return starters.length ? starters : [guide("equipment")];
   // Connected starters never insert local names or model values into a
   // message. The current selection is part of the opt-in plant context.
   const subject = preview
     ? "“" + machine.name + "”"
     : selected
       ? "the selected machine"
-      : machines.length === 1
-        ? "the only machine"
-        : "a machine of my choice";
-  const detail =
-    preview || selected || machines.length === 1
-      ? machine.name
-      : "Choose equipment";
+      : "the only machine";
+  const detail = machine.name;
   starters.push({
     kind: "details",
     title: "Check equipment details",
@@ -96,33 +148,21 @@ export function conversationStarters(
         subject +
         ". Ask me for missing data before proposing changes.",
   });
-  const sample =
-    preview &&
-    machine.name === "M1" &&
-    !site.materials?.length &&
-    sampleAnchors(targets);
-  if (sample || (!preview && machine.kind === "mixer")) {
-    const materials: Starter = {
+  if (!preview && machine.kind === "mixer") {
+    starters.push({
       kind: "materials",
-      title: sample
-        ? "Try sample materials"
-        : site.materials?.length
-          ? "Check material links"
-          : "Set up materials",
-      detail: sample
-        ? "Two inputs and one resin"
-        : "Storage, delivery and pickup",
-      message: sample
-        ? sampleMaterialsRequest
-        : "Help me link the raw materials and output resin for " +
-          subject +
-          " to storage, delivery and pickup. Reuse existing entries. Ask about missing package sizes, units and storage conditions.",
-    };
-    // Keep the guided continuation visible on narrow preview screens.
-    if (sample) starters.unshift(materials);
-    else starters.push(materials);
+      title: site.materials?.length
+        ? "Check material links"
+        : "Set up materials",
+      detail: "Storage, delivery and pickup",
+      message:
+        "Help me link the raw materials and output resin for " +
+        subject +
+        " to storage, delivery and pickup. Reuse existing entries. Ask about missing package sizes, units and storage conditions.",
+    });
   }
-  const recipes = !!machine.recipes?.length;
+  const recipes =
+    !!machine.recipes?.length || machinesWithBaseRecipes(site).has(machine.id);
   const matrix = !!(
     machine.changeovers?.length || machine.changeEvents?.times.length
   );
@@ -150,5 +190,12 @@ export function conversationStarters(
         "?",
     },
   );
+  if (section === "Equipment") {
+    const priority = location === "Changeover matrix" ? "matrix" : "recipe";
+    starters.sort(
+      (a, b) => Number(b.kind === priority) - Number(a.kind === priority),
+    );
+    if (sample && machine.name === "M1") starters.push(sampleMaterials);
+  }
   return starters;
 }

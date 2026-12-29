@@ -98,6 +98,14 @@ export function previewChanges(
       target.assetId && target.kind === "object"
         ? applied.assets.find((a) => a.id === target.assetId)
         : undefined;
+    // A placed rack inherits its room, even if a floor plan supplied only
+    // coordinates. Keep that parent in the review's dependency checks.
+    if (asset?.storage?.parentId) {
+      const parent = catalogue.find(
+        (t) => t.field === "location" && t.assetId === asset.storage?.parentId,
+      );
+      if (parent && !references.includes(parent)) references.push(parent);
+    }
     const material =
       target.field === "material"
         ? applied.materials?.find((m) => m.id === target.materialId)
@@ -261,7 +269,8 @@ function sameResult(a: Proposal, b?: Proposal) {
       box.x === b.previewAsset.x &&
       box.y === b.previewAsset.y &&
       box.width === b.previewAsset.width &&
-      box.height === b.previewAsset.height)
+      box.height === b.previewAsset.height &&
+      box.storage?.parentId === b.previewAsset.storage?.parentId)
   );
 }
 

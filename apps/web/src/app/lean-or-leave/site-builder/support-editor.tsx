@@ -3,9 +3,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Link2,
-  PanelRight,
+  PanelRightOpen,
+  PanelRightClose,
   Plus,
-  X,
 } from "lucide-react";
 import { Field } from "./fields";
 import { InventoryLinks } from "./inventory-inspector";
@@ -168,11 +168,11 @@ export function PlantWorkflowCanvas({
         <div className="ve-controls">
           <button
             type="button"
-            className="ve-button"
+            className="ve-button sb-panel-toggle"
             onClick={() => (details ? closeDetails() : select(""))}
             aria-expanded={details}
           >
-            <PanelRight />
+            {details ? <PanelRightClose /> : <PanelRightOpen />}
             {details ? "Diagram" : "Settings"}
           </button>
         </div>
@@ -217,9 +217,10 @@ export function PlantWorkflowCanvas({
               <button
                 type="button"
                 onClick={closeDetails}
+                className="sb-panel-toggle"
                 aria-label="Close workflow properties"
               >
-                <X />
+                <PanelRightClose />
               </button>
             </div>
             {selected && (

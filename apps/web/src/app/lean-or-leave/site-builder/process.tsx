@@ -15,6 +15,9 @@ import {
   GitBranch,
   Link2,
   MapPin,
+  PanelRightClose,
+  PanelTopOpen,
+  PanelTopClose,
   Pencil,
   Plus,
   Trash2,
@@ -1038,7 +1041,11 @@ export function Process({
             Start with a blank canvas and connect equipment, material and
             messages.
           </p>
-          <button className="sbp-primary" onClick={() => setPanel("new")}>
+          <button
+            className="sbp-primary"
+            data-intake-field="newProduct"
+            onClick={() => setPanel("new")}
+          >
             <Plus />
             New product
           </button>
@@ -1173,6 +1180,7 @@ export function Process({
         )}
         <button
           aria-label="New product"
+          data-intake-field="newProduct"
           title="New product"
           onClick={() => setPanel("new")}
         >
@@ -1357,7 +1365,7 @@ export function Process({
                   {names[step.kind]} · {product.name}
                 </span>
                 <IconButton title="Back to flowchart" onClick={closeOperation}>
-                  <X />
+                  <PanelRightClose />
                 </IconButton>
               </div>
               <div className="sbp-name">
@@ -1430,7 +1438,11 @@ export function Process({
                           }
                         >
                           {section}
-                          <ArrowRight aria-hidden />
+                          {expanded ? (
+                            <PanelTopClose aria-hidden />
+                          ) : (
+                            <PanelTopOpen aria-hidden />
+                          )}
                         </button>
                         <div id={id} hidden={!expanded}>
                           {expanded && section === "Equipment" && (

@@ -20,7 +20,7 @@ import {
   Waypoints,
   Hand,
   X,
-  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
@@ -29,6 +29,7 @@ import { GroupPanel } from "./map-panel";
 import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
 import "./map-tools.css";
 import { AssetSymbol } from "./symbols";
+import { isRoom } from "./storage-layout";
 import { BlockPreview, draggedBlock } from "./block-placement";
 import {
   PlacementBar,
@@ -88,7 +89,15 @@ type Drag = {
   measure: boolean;
 };
 const layers = (a: Asset) =>
-  a.kind === "hall" ? 0 : a.kind === "road" ? 1 : a.kind === "wall" ? 2 : 3;
+  a.kind === "hall"
+    ? 0
+    : a.kind === "road"
+      ? 1
+      : a.kind === "wall"
+        ? 2
+        : isRoom(a)
+          ? 3
+          : 4;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const metric = (n: number) =>
   n.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " m";
@@ -126,7 +135,12 @@ function frame(view: Size, site: Site, focus?: Asset, inspect = true) {
     const mobile = window.innerWidth <= 720;
     const scale = Math.min(
       c.scale,
-      view.width / 125,
+      view.width /
+        (focus.kind === "rack"
+          ? 22
+          : isRoom(focus) && focus.storage
+            ? 32
+            : 125),
       (view.height * (mobile ? 0.25 : 0.48)) / focus.height,
     );
     return {
@@ -509,22 +523,19 @@ export function Canvas({
         />
       )}
       <div className="sb-strip">
-        <button
-          className="sb-icon sb-toggle"
-          aria-label={palette ? "Hide objects" : "Add object"}
-          title={palette ? "Hide objects" : "Add or locate objects"}
-          aria-pressed={palette}
-          onClick={onPalette}
-        >
-          {palette ? (
-            <PanelLeftClose size={18} />
-          ) : (
-            <>
-              <Plus size={17} />
-              <span>Blocks</span>
-            </>
-          )}
-        </button>
+        {!palette && (
+          <button
+            type="button"
+            className="sb-icon sb-toggle sb-panel-toggle"
+            aria-label="Open Blocks"
+            title="Open Blocks"
+            aria-expanded="false"
+            onClick={onPalette}
+          >
+            <PanelLeftOpen size={18} aria-hidden />
+            <span>Blocks</span>
+          </button>
+        )}
         <button
           className="sb-place"
           onClick={onSite}
@@ -842,11 +853,12 @@ export function Canvas({
               data-short={view.height < 214}
             >
               <PlantTip step="start" title="Start your plant map">
+                {palette ? "Pick a building or machine from " : "Open "}
+                <b>Blocks</b>
                 {palette
-                  ? "Pick a building or machine from "
-                  : "Use the plus button to open "}
-                <b>Blocks</b>. Place it on the map or describe your plant to the
-                assistant below.
+                  ? " and place it on the map"
+                  : " to place a building or machine"}
+                , or describe your plant to the assistant below.
               </PlantTip>
               <button onClick={() => onTool("hall")}>
                 <Plus size={16} aria-hidden /> Place a building
@@ -988,13 +1000,6 @@ export function Canvas({
             <Plus size={17} />
           </button>
         </div>
-        <button
-          className="sb-add-float"
-          onClick={onPalette}
-          aria-label="Add object"
-        >
-          <Plus size={22} />
-        </button>
       </div>
       <div className="sb-status">
         {tinyHalls.length > 0 && tinyHalls.length === halls.length ? (

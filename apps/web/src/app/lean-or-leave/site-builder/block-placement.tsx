@@ -7,7 +7,7 @@ import {
   type Camera,
   type Size,
 } from "./geometry";
-import { names, type Kind, type Point } from "./model";
+import { names, type Kind, type Point, type Site } from "./model";
 
 const prefix = "application/x-werk-";
 
@@ -37,7 +37,7 @@ export function BlockPreview({
   point: Point;
   camera: Camera;
   view: Size;
-  site: Size;
+  site: Site;
   grid: number;
 }) {
   const a = placeAtPoint(createAsset(kind, [], "preview"), point, site, grid);
@@ -45,7 +45,17 @@ export function BlockPreview({
   const { x, y } = project(a, camera, view);
   const width = a.width * camera.scale;
   const height = a.height * camera.scale;
-  const label = names[kind] + " · " + a.width + " × " + a.height + " m";
+  const parent =
+    a.storage?.parentId &&
+    site.assets.find((item) => item.id === a.storage?.parentId);
+  const label =
+    names[kind] +
+    " · " +
+    a.width +
+    " × " +
+    a.height +
+    " m" +
+    (parent ? " · " + parent.name.slice(0, 20) : "");
   const edge = Math.min(view.width / 2, label.length * 3.6);
   return (
     <g

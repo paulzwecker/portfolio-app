@@ -1,4 +1,9 @@
-import { ChevronDown, ChevronRight, TimerOff } from "lucide-react";
+import {
+  PanelTopOpen,
+  PanelTopClose,
+  ChevronRight,
+  TimerOff,
+} from "lucide-react";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { qty } from "./packaging";
 import { tapeOutput } from "./week-isolation";
@@ -92,7 +97,7 @@ export function OuttimeReview({
             : rows.length +
               (rows.length === 1 ? " expired lot" : " expired lots")}
         </span>
-        <ChevronDown size={16} />
+        {shown ? <PanelTopClose size={16} /> : <PanelTopOpen size={16} />}
       </button>
       {shown && (
         <>

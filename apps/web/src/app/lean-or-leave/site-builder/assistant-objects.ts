@@ -12,6 +12,7 @@ import {
 import { isMachine, names, shiftName, units, type Site } from "./model";
 import { codedSite } from "./project-model";
 import { isPlace } from "./places";
+import { storageConditions } from "./storage-layout";
 
 const editors = {
   equipment: "Equipment",
@@ -156,6 +157,9 @@ export function objectTargets(site: Site): ModelTarget[] {
   for (const a of site.assets) {
     const p = a.place;
     const hall = a.kind !== "hall" && halls.find((h) => contained(a, h));
+    const parent = a.storage?.parentId
+      ? assets.get(a.storage.parentId)
+      : undefined;
     const machine = isMachine(a);
     const products = machine
       ? site.products.filter((product) =>
@@ -175,8 +179,19 @@ export function objectTargets(site: Site): ModelTarget[] {
         machine && a.crew + (a.crew === 1 ? " person" : " people"),
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
+        a.kind === "rack" && parent && "Room " + parent.name,
+        a.storage && storageConditions(site, a).temperatureC + " °C",
+        a.storage?.layout &&
+          [
+            a.storage.layout.bays,
+            a.storage.layout.levels,
+            a.storage.layout.slots,
+          ].join(" × ") + " bays/levels/slots",
+        a.storage?.floorSlots !== undefined && "Capacity from racks",
+        a.storage?.mode &&
+          (a.storage.mode === "kanban" ? "Kanban rack" : "Random storage"),
         p &&
-          isPlace(a.kind) &&
+          (isPlace(a.kind) || a.kind === "rack") &&
           "Equipment " + (assets.get(p.machineId ?? "")?.name ?? "unassigned"),
         p &&
           "Material " +
@@ -196,6 +211,8 @@ export function objectTargets(site: Site): ModelTarget[] {
       [
         a.kind,
         hall && hall.id,
+        a.storage,
+        parent?.storage,
         p?.machineId,
         p?.materialId,
         p?.materialIds,

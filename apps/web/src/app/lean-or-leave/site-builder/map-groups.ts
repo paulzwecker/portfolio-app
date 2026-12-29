@@ -1,4 +1,10 @@
-import { assembly, envelope, freeCopyPosition } from "./geometry";
+import {
+  assembly,
+  envelope,
+  freeCopyPosition,
+  withStorageParent,
+} from "./geometry";
+import { syncStorage } from "./storage-layout";
 import { uid, type Asset, type Endpoint, type Site } from "./model";
 
 export function withGroup(site: Site, selection: string[]) {
@@ -77,7 +83,7 @@ export function copySelection(
   const names = new Set(site.assets.map((a) => a.name));
   const groupId = primary.size > 1 ? uid() : undefined;
   const subgroups = new Map<string, string>();
-  const copies = members.map((a): Asset => {
+  const placed = members.map((a): Asset => {
     const copy = structuredClone(a);
     copy.id = ids.get(a.id)!;
     for (let i = 2; names.has(copy.name); i++) copy.name = a.name + " · " + i;
@@ -102,12 +108,14 @@ export function copySelection(
     }
     return copy;
   });
+  const assets = [...site.assets, ...placed];
+  const copies = placed.map((copy) => withStorageParent(copy, assets));
   return {
     copies,
-    site: {
+    site: syncStorage({
       ...site,
       assets: [...site.assets, ...copies],
       products: processes ? copyRoutes(site, ids) : site.products,
-    },
+    }),
   };
 }

@@ -1,3 +1,4 @@
+import { kanbanRackIssue } from "./inventory-policy";
 import type { Asset, Recipe, Site } from "./model";
 import { kanbanRoute } from "./places";
 import type { WeekCalendar } from "./week-calendar";
@@ -85,16 +86,17 @@ export class KanbanRuntime {
   ) {
     for (const asset of site.assets) {
       const p = asset.place;
-      if (!p?.replenishment || !p.machineId || !p.materialId) continue;
+      if (!p?.replenishment) continue;
       const { unitsPerSlot, leadMinutes } = p.replenishment;
       const material = site.materials?.find((m) => m.id === p.materialId);
-      const { source } = kanbanRoute(site, asset);
-      const initial = p.occupied * unitsPerSlot;
+      const issue = kanbanRackIssue(site, asset, material);
+      const source = issue ? undefined : kanbanRoute(site, asset).source;
+      const initial = issue ? 0 : p.occupied * unitsPerSlot;
       const row: KanbanBalance = {
         placeId: asset.id,
         sourceId: source?.id,
-        machineId: p.machineId,
-        materialId: p.materialId,
+        machineId: p.machineId ?? "",
+        materialId: p.materialId ?? "",
         name: asset.name,
         unit: material?.unit ?? "",
         unitsPerSlot,
@@ -106,14 +108,16 @@ export class KanbanRuntime {
         received: 0,
         pending: 0,
       };
-      if (!source)
+      if (issue) row.issue = issue;
+      else if (!source)
         row.issue = "Add a supply room, rack or incoming material flow";
       this.report.locations.push(row);
+      if (!p.machineId || !p.materialId) continue;
       const bins = this.bins.get(p.machineId) ?? [];
       bins.push({ row, source, minutes: leadMinutes });
       this.bins.set(p.machineId, bins);
     }
-    if (this.bins.size) cal.result.kanban = this.report;
+    if (this.report.locations.length) cal.result.kanban = this.report;
   }
   start() {
     for (const bins of this.bins.values())
@@ -274,9 +278,9 @@ export class KanbanRuntime {
       const { row } = bin;
       const { amount, mismatch } = demand(row, recipe);
       if (amount <= 0) continue;
-      if (mismatch) row.issue = "Recipe and stock units differ";
+      if (mismatch) row.issue ??= "Recipe and stock units differ";
       else if (amount > row.capacity + epsilon)
-        row.issue = "Recipe demand exceeds location capacity";
+        row.issue ??= "Recipe demand exceeds location capacity";
       if (!mismatch && amount <= row.remaining + epsilon) {
         const waiting = blocked.shortages.get(row.placeId);
         if (waiting) {

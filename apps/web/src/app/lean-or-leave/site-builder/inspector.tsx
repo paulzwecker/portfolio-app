@@ -1,3 +1,5 @@
+import { StorageTree, StorageEditor, StorageHeight } from "./storage-editor";
+import { isRoom } from "./storage-layout";
 import { useMemo, useState } from "react";
 import { PlacementTip } from "./plant-tip";
 import { recipeUseKey } from "./recipe-groups";
@@ -14,7 +16,7 @@ import {
   Plus,
   RotateCw,
   Trash2,
-  X,
+  PanelRightClose,
   Ruler,
 } from "lucide-react";
 import {
@@ -37,6 +39,7 @@ type InspectorProps = {
   onChange: (site: Site) => void;
   onClose: () => void;
   onRemove: () => void;
+  onAddStorage: (a: Asset) => void;
   onEquipment: (recipe?: string) => void;
   activeProduct?: string;
   onProcess: (productId: string) => void;
@@ -297,6 +300,7 @@ function AssetFields({
   onEquipment,
   onDuplicate,
   onFind,
+  onAddStorage,
   onRemove,
 }: InspectorProps & { asset: Asset }) {
   function edit(patch: Partial<Asset>) {
@@ -304,6 +308,8 @@ function AssetFields({
   }
   const machine = isMachine(a);
   const unit = units[a.kind];
+  const storage = isRoom(a) || a.kind === "rack";
+  const storageProps = { site, asset: a, onAddStorage, edit, onFind };
   return (
     <>
       {machine && (
@@ -316,6 +322,7 @@ function AssetFields({
           onBatch={onBatch}
         />
       )}
+      {(a.kind === "hall" || storage) && <StorageTree {...storageProps} />}
       {isPlace(a.kind) && (
         <PlaceAssignment
           site={site}
@@ -351,17 +358,22 @@ function AssetFields({
         <button type="button" className="sbi-add" onClick={() => onFind(a)}>
           <MapPinned size={15} aria-hidden /> Centre on map
         </button>
-        {unit && !machine && !isPlace(a.kind) && (
-          <Field
-            label="Capacity"
-            unit={unit}
-            min={Math.max(1, a.place?.occupied ?? 0)}
-            integer
-            max={1000000}
-            value={a.capacity}
-            save={(capacity) => edit({ capacity })}
-          />
-        )}
+        {storage && <StorageHeight site={site} asset={a} edit={edit} />}
+        {unit &&
+          !machine &&
+          !isPlace(a.kind) &&
+          a.kind !== "rack" &&
+          a.storage?.floorSlots === undefined && (
+            <Field
+              label="Capacity"
+              unit={unit}
+              min={Math.max(1, a.place?.occupied ?? 0)}
+              integer
+              max={1000000}
+              value={a.capacity}
+              save={(capacity) => edit({ capacity })}
+            />
+          )}
         {a.kind === "hall" && (
           <p>
             Moving a building also moves its contents. Resizing changes the
@@ -387,6 +399,7 @@ function AssetFields({
           </button>
         )}
       </Group>
+      {storage && <StorageEditor {...storageProps} />}
       {(isPlace(a.kind) || isStore(a.kind)) && (
         <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
       )}
@@ -471,8 +484,13 @@ export function Inspector(props: InspectorProps) {
             />
           )}
         </div>
-        <button type="button" aria-label="Close properties" onClick={onClose}>
-          <X size={18} />
+        <button
+          type="button"
+          className="sb-panel-toggle sb-properties-close"
+          aria-label="Close properties"
+          onClick={onClose}
+        >
+          <PanelRightClose size={18} aria-hidden />
         </button>
       </div>
       {props.justPlaced && asset && <PlacementTip asset={asset} />}

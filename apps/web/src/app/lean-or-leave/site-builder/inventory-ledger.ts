@@ -2,6 +2,8 @@ import { physicalDrawId, eventDraw } from "./event-draws";
 import { maxReceiptDelayHours } from "./flow-settings";
 import { containersPerSlot, deliveryLeadDays } from "./material-policy";
 import type { Asset, Material, Site } from "./model";
+import { kanbanRackIssue, openingLimit } from "./inventory-policy";
+import { availableSlots, isRoom, kanbanRack, racksIn } from "./storage-layout";
 import type { WeekOptions } from "./week-model";
 
 const DAY = 1440;
@@ -32,17 +34,23 @@ export type Requirement = {
   uses: { operation: string; amount: number }[];
 };
 
-function atLocation(asset: Asset, material: Material) {
+function atLocation(site: Site, asset: Asset, material: Material) {
   const place = asset.place;
   // Occupied is a slot count. Mixed locations have no allocation by material.
   if (
     !place ||
     place.materialId !== material.id ||
-    (place.materialIds?.length ?? 0) > 1
+    (place.materialIds?.length ?? 0) > 1 ||
+    (isRoom(asset) && racksIn(site, asset).length > 0) ||
+    kanbanRackIssue(site, asset, material)
   )
     return 0;
+  const occupied =
+    isRoom(asset) || asset.kind === "rack"
+      ? Math.min(place.occupied, availableSlots(site, asset, material))
+      : place.occupied;
   return (
-    place.occupied *
+    occupied *
     (place.replenishment?.unitsPerSlot ??
       material.quantity * containersPerSlot(material))
   );
@@ -55,12 +63,28 @@ export function openingQuantity(
 ) {
   const policy = site.inventory?.find((p) => p.materialId === material.id);
   const target = locationId ?? policy?.locationId;
-  if (policy?.opening !== undefined && policy.locationId === target)
-    return policy.opening;
-  return site.assets.reduce(
-    (sum, a) => sum + (target && a.id !== target ? 0 : atLocation(a, material)),
-    0,
-  );
+  if (target) {
+    const asset = site.assets.find((a) => a.id === target);
+    if (policy?.locationId === target) {
+      if (asset && kanbanRack(asset)) return 0;
+      if (policy.opening !== undefined)
+        return Math.min(policy.opening, openingLimit(site, asset, material));
+    }
+    if (!asset) return 0;
+    if (isRoom(asset)) {
+      // A room is one supply location. Its racks replace the floor count,
+      // and the Kanban destinations have their own balances.
+      const racks = racksIn(site, asset);
+      if (racks.length)
+        return racks.reduce(
+          (sum, rack) =>
+            sum + (kanbanRack(rack) ? 0 : atLocation(site, rack, material)),
+          0,
+        );
+    }
+    return atLocation(site, asset, material);
+  }
+  return site.assets.reduce((sum, a) => sum + atLocation(site, a, material), 0);
 }
 
 export function receiptDelayMinutes(
@@ -193,7 +217,7 @@ function allocate(
       }
     } else {
       for (const a of site.assets) {
-        const quantity = atLocation(a, material);
+        const quantity = atLocation(site, a, material);
         if (quantity > 0)
           add(material, pool, "stock", quantity, 0, a.id, undefined, a.id);
       }

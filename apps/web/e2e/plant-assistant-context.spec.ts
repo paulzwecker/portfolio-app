@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+import { openModel } from "./plant-navigation";
+
+test("the assistant follows map selection, equipment tabs and saved gaps without changing the draft", async ({
+  page,
+}) => {
+  test.setTimeout(75_000);
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/lean-or-leave/")) requests.push(r.url());
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const starters = page.getByRole("region", {
+    name: "Suggested conversations",
+  });
+  const first = starters.getByRole("button").first();
+  await page.goto("/lean-lab/factory-twin/plant?view=plant-preview");
+  await page.getByRole("button", { name: /Create new plant/ }).click();
+  await page.getByLabel("Plant name").fill("Live context");
+  await button("Create plant").click();
+  await expect(first).toContainText("Add first machine");
+  await first.click();
+  await button("Send message").click();
+  await expect(button("Accept")).toBeEnabled();
+  await button("Help with setup gaps").click();
+  const gaps = page.getByRole("region", { name: "Setup gaps" });
+  await expect(gaps).toContainText("Add your first production machine");
+  await expect(gaps).not.toContainText("No recipe yet");
+  await button("Conversation").click();
+  await button("Accept").click();
+  await openModel(page, "Plant map");
+  await expect(first).toContainText("Add another machine");
+  const input = page.getByLabel("Message assistant");
+  await input.fill("Unsent note");
+  await starters.getByRole("button", { name: /Missing recipe.*M1/ }).click();
+  await gaps.getByRole("button", { name: /M1.*No recipe yet/ }).click();
+  await expect(page.getByRole("tab", { name: "Recipes & BOM" })).toBeFocused();
+  await expect(first).toContainText("Set up a recipe");
+  await expect(first).toContainText("M1");
+  await expect(input).toHaveValue("Unsent note");
+  await page.getByRole("tab", { name: "Changeover matrix" }).click();
+  await expect(first).toContainText("Set up changeovers");
+  await expect(first).toContainText("M1");
+  await openModel(page, "People");
+  await expect(first).toContainText("Check shift coverage");
+  await button("Help with setup gaps").click();
+  await gaps.getByLabel("Filter setup gaps").fill("night");
+  await expect(gaps.getByRole("button")).toHaveCount(1);
+  await gaps.getByRole("button", { name: /Night shift/ }).click();
+  await expect(
+    page
+      .getByRole("group", { name: "Select shift" })
+      .getByRole("button", { name: /^Night\b/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await openModel(page, "Materials");
+  await expect(first).toContainText("Set up a material");
+  await expect(input).toHaveValue("Unsent note");
+  expect(requests).toEqual([]);
+});

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { legacyCampus } from "./campus";
+import { createAsset } from "./example";
 import type { Asset, Site } from "./model";
 import { kanbanRoute, validPlace } from "./places";
 import { netRequirements } from "./procurement-plan";
@@ -38,6 +39,7 @@ function sequence({
   sourceUnit = "kg",
   cancelAt,
   held = false,
+  configure,
 }: {
   occupied?: number;
   level?: number;
@@ -51,6 +53,7 @@ function sequence({
   sourceUnit?: string;
   cancelAt?: number;
   held?: boolean;
+  configure?: (site: Site, bin: Asset) => void;
 } = {}) {
   const site = legacyCampus();
   const options = {
@@ -64,6 +67,7 @@ function sequence({
   };
   const result = simulateWeek(site, { orders: [], campaign: 1 }, options);
   const a = enable(site, "KB1", occupied, level);
+  configure?.(site, a);
   if (duplicate) {
     const base = structuredClone(a);
     base.id = base.name = "KB-Base";
@@ -142,6 +146,75 @@ function sequence({
 }
 
 describe("Consumption-driven Kanban supply", () => {
+  it("suspends active replenishment if the room, any slot or the equipment no longer accepts the material", () => {
+    function run(change?: (site: Site, room: Asset, rack: Asset) => void) {
+      return sequence({
+        occupied: 1,
+        consumption: [10],
+        configure(site, rack) {
+          const room = createAsset("room", site.assets);
+          Object.assign(room, {
+            x: rack.x,
+            y: rack.y,
+            width: rack.width,
+            height: rack.height,
+            capacity: rack.capacity,
+            storage: { allowed: ["Toxic"], floorSlots: 8 },
+          });
+          site.assets.push(room);
+          site.materials!.find((m) => m.id === "add")!.hazards = ["Toxic"];
+          rack.kind = "rack";
+          rack.storage = {
+            parentId: room.id,
+            mode: "kanban",
+            layout: { bays: 2, levels: 1, slots: 2 },
+          };
+          change?.(site, room, rack);
+        },
+      });
+    }
+    const valid = run();
+    expect(valid.row.issue).toBeUndefined();
+    expect(valid.report.signals).toBe(1);
+    expect(valid.row.consumed).toBe(10);
+    for (const result of [
+      run((_, room) => {
+        room.storage!.allowed = [];
+      }),
+      run((_, room) => {
+        room.place = {
+          material: "Other",
+          materialId: "base",
+          occupied: 0,
+          incoming: 0,
+        };
+      }),
+      run((_, __, rack) => {
+        rack.storage!.overrides = [{ bay: 1, level: 1, slot: 1, allowed: [] }];
+      }),
+      run((site) => {
+        site.products = [];
+        for (const a of site.assets) {
+          if (a.id === "M1") a.recipes = [];
+          if (a.kind === "inbound" || a.kind === "outbound") delete a.place;
+        }
+      }),
+    ]) {
+      expect(result.row.issue).toMatch(/Kanban/);
+      expect(result.row).toMatchObject({
+        initial: 0,
+        consumed: 0,
+        received: 0,
+      });
+      expect(result.report).toMatchObject({
+        signals: 0,
+        trips: 0,
+        deliveries: 0,
+        stockouts: 1,
+      });
+      expect(result.work).toHaveLength(0);
+    }
+  });
   it("ends the stock wait at delivery when another process has taken the machine", () => {
     for (const dynamic of [true, false]) {
       const { report, events, work } = sequence({
