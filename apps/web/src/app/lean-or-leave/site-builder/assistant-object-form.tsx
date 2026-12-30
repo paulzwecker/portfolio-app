@@ -1,3 +1,5 @@
+import { byAmount, frequencies } from "./sample-plan";
+import type { Inspection } from "./model";
 import { useLayoutEffect, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 import { useProposalEditor } from "./assistant-edit";
@@ -106,6 +108,53 @@ function Equipment({ form }: { form: Editor }) {
         {entry(form, "width", "Width", "decimal", "m")}
         {entry(form, "height", "Height", "decimal", "m")}
       </div>
+      {values.component && values.removeComponent !== "yes" && (
+        <fieldset>
+          <legend>Maintenance · {values.component}</legend>
+          <div className="twin-controls">
+            {entry(
+              form,
+              "intervalHours",
+              "Maintenance interval",
+              "decimal",
+              "h",
+            )}
+            {values.serviceMinutes && values.serviceMinutes !== "none" && (
+              <>
+                {entry(
+                  form,
+                  "serviceMinutes",
+                  "Service duration",
+                  "numeric",
+                  "min",
+                )}
+                {entry(
+                  form,
+                  "elapsedHours",
+                  "Hours since service",
+                  "numeric",
+                  "h",
+                )}
+                {(["stopRequired", "cleanFirst"] as const).map((key) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={values[key] === "yes"}
+                      onChange={(e) =>
+                        edit({ [key]: e.currentTarget.checked ? "yes" : "no" })
+                      }
+                    />
+                    {key === "stopRequired" ? "Stop required" : "Clean first"}
+                  </label>
+                ))}
+              </>
+            )}
+            {values.serviceMinutes === "none" && (
+              <span>Service schedule removed</span>
+            )}
+          </div>
+        </fieldset>
+      )}
       <details>
         <summary>
           Position on plant map · {values.x} m, {values.y} m
@@ -149,45 +198,97 @@ function Equipment({ form }: { form: Editor }) {
 function Material({ form }: { form: Editor }) {
   const { values, edit } = form;
   const type = values.materialType as MaterialType;
+  if (values.packRemove || values.testRemove || values.packDefault)
+    return <p>{form.review.after}</p>;
   return (
     <>
       <div className="twin-controls">
-        {entry(form, "name", "Material name", "text")}
-        <label>
-          Material type
-          <select
-            aria-label="Proposed material type"
-            value={type}
-            onChange={(e) => {
-              const materialType = e.currentTarget.value as MaterialType;
-              edit(
-                purchased(materialType)
-                  ? { materialType }
-                  : { materialType, deliveryLeadDays: undefined },
-              );
-            }}
-          >
-            {Object.entries(materialTypes).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {purchased(type) &&
-          entry(form, "deliveryLeadDays", "Lead time", "decimal", "days")}
+        {values.pack ? (
+          <strong>
+            {values.pack === "new" ? "New pack" : values.pack} · {values.name}
+          </strong>
+        ) : (
+          <>
+            {entry(form, "name", "Material name", "text")}
+            <label>
+              Material type
+              <select
+                aria-label="Proposed material type"
+                value={type}
+                onChange={(e) => {
+                  const materialType = e.currentTarget.value as MaterialType;
+                  edit(
+                    purchased(materialType)
+                      ? { materialType }
+                      : { materialType, deliveryLeadDays: undefined },
+                  );
+                }}
+              >
+                {Object.entries(materialTypes).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {purchased(type) &&
+              entry(form, "deliveryLeadDays", "Lead time", "decimal", "days")}
+          </>
+        )}
         {entry(form, "container", "Container", "text")}
-        {entry(form, "quantity", "Quantity per container")}
-        {entry(form, "unit", "Unit", "text")}
+        {entry(
+          form,
+          "quantity",
+          "Quantity per container",
+          "decimal",
+          values.pack ? values.unit : undefined,
+        )}
+        {!values.pack && entry(form, "unit", "Unit", "text")}
         {entry(form, "containersPerSlot", "Containers per slot", "numeric")}
         {values.unit?.toLowerCase() !== "kg" &&
           entry(form, "massKg", "Net mass per container", "decimal", "kg")}
         {entry(form, "twoSigmaPct", "Normal spread (2σ)", "decimal", "%")}
       </div>
-      {form.material?.inspection && (
+      {!values.pack && form.material?.inspection && (
         <details>
-          <summary>Test triggers</summary>
+          <summary>Test plan · {values.testMethod}</summary>
           <div className="twin-controls">
+            {entry(form, "testMethod", "Test method", "text")}
+            {entry(form, "samplePeople", "People for sampling", "numeric")}
+            {entry(form, "samplingMinutes", "Sampling", "numeric", "min")}
+            {entry(form, "labMinutes", "Lab test", "numeric", "min")}
+            {entry(form, "sampleQuantity", "Sample quantity")}
+            {entry(form, "sampleUnit", "Sample unit", "text")}
+            <label>
+              Test frequency
+              <select
+                aria-label="Proposed test frequency"
+                value={values.testFrequency}
+                onChange={(e) => {
+                  const testFrequency = e.currentTarget
+                    .value as Inspection["frequency"];
+                  edit({
+                    testFrequency,
+                    ...(!byAmount(testFrequency) && {
+                      testInterval: undefined,
+                      testIntervalUnit: undefined,
+                    }),
+                  });
+                }}
+              >
+                {Object.entries(frequencies).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {byAmount(values.testFrequency as Inspection["frequency"]) && (
+              <>
+                {entry(form, "testInterval", "Test interval")}
+                {entry(form, "testIntervalUnit", "Interval unit", "text")}
+              </>
+            )}
             {Object.entries(testTriggers).map(([id, label]) => {
               const events = new Set(
                 (values.testTriggers ?? "")
@@ -274,40 +375,42 @@ function Material({ form }: { form: Editor }) {
           {entry(form, "spoolLengthM", "Spool length", "decimal", "m")}
         </div>
       </details>
-      <details>
-        <summary>Storage and preparation</summary>
-        <div className="twin-controls">
-          {entry(form, "storage", "Storage", "text")}
-          {entry(
-            form,
-            "minTemperatureC",
-            "Minimum temperature",
-            "decimal",
-            "°C",
-          )}
-          {entry(
-            form,
-            "maxTemperatureC",
-            "Maximum temperature",
-            "decimal",
-            "°C",
-          )}
-          {entry(form, "hazards", "Hazards (comma separated)", "text")}
-          {entry(
-            form,
-            "minRest",
-            "Minimum remainder",
-            "decimal",
-            values.minRestUnit ??
-              (values.spoolLengthM && values.spoolLengthM !== "none"
-                ? "m"
-                : values.unit),
-          )}
-          {entry(form, "thaw", "Thawing time", "decimal", "h")}
-          {entry(form, "warm", "Preheating time", "decimal", "h")}
-          {entry(form, "outtime", "Outtime", "decimal", "h")}
-        </div>
-      </details>
+      {!values.pack && (
+        <details>
+          <summary>Storage and preparation</summary>
+          <div className="twin-controls">
+            {entry(form, "storage", "Storage", "text")}
+            {entry(
+              form,
+              "minTemperatureC",
+              "Minimum temperature",
+              "decimal",
+              "°C",
+            )}
+            {entry(
+              form,
+              "maxTemperatureC",
+              "Maximum temperature",
+              "decimal",
+              "°C",
+            )}
+            {entry(form, "hazards", "Hazards (comma separated)", "text")}
+            {entry(
+              form,
+              "minRest",
+              "Minimum remainder",
+              "decimal",
+              values.minRestUnit ??
+                (values.spoolLengthM && values.spoolLengthM !== "none"
+                  ? "m"
+                  : values.unit),
+            )}
+            {entry(form, "thaw", "Thawing time", "decimal", "h")}
+            {entry(form, "warm", "Preheating time", "decimal", "h")}
+            {entry(form, "outtime", "Outtime", "decimal", "h")}
+          </div>
+        </details>
+      )}
     </>
   );
 }
@@ -519,7 +622,8 @@ function Operator({ form }: { form: Editor }) {
             Absence probability (%)
             <input
               aria-label="Proposed absence probability"
-              inputMode="decimal"
+              title="One percentage or several observed percentages separated by semicolons, e.g. 0;5;8.5"
+              inputMode="text"
               value={
                 values.absencePct === "inherit" ? "" : (values.absencePct ?? "")
               }

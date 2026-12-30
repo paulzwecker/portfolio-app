@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**30. Dezember 2026 · V21.7 im Review. Nächster Test mit einem Rezeptblatt.** Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
+**30. Dezember 2026 · V21.7 mit Rezeptblatt geprüft. Nächster Test mit einer realen Schicht.** Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
 **Zwei Wege für jede Aufgabe.** Zuerst muss die Aufgabe ohne KI-Dienst auffindbar, ausführbar und korrigierbar sein. Dann liefert der Assistent aus der Beschreibung oder Wertstromkarte einen prüfbaren Entwurf. Die Fachkraft ergänzt fehlende Daten, ändert einen Vorschlag von Hand und arbeitet bei einem Ausfall direkt weiter. Bei gleichen bestätigten Eingaben müssen beide Wege dieselben Verknüpfungen, Prüfhinweise und fachlichen Ergebnisse liefern. Nach jedem Meilenstein [Stand vergleichen und Reihenfolge begründen](MEILENSTEINE.md).
 
@@ -25,7 +25,7 @@
 | **V21.6 · Schichtänderungen per Chat** | Stapler reaktivieren und eine qualifizierte Person für die Frühschicht hinzufügen. Team, Flotte und verknüpfte Kapazität nach dem Wiederöffnen vergleichen.                                                                                     | Vorschläge für Fahrzeug und Profil in „People“ korrigieren. Manuelle Konflikte erkennen und die Übernahme als Ganzes rückgängig machen.                    |
 | **V21.7 · Vom Rezept zur Schicht**     | Zwei Mischer mit demselben Gebinde prüfen. Personalbedarf je Phase wählen, eine Person in Einarbeitung einteilen und die persönliche Abwesenheitsregel auf den Teamwert zurücksetzen.                                                           | Profil und Prüfereignisse im Vorschlag kontrollieren. Die Stückzahl in „Filling“ nach einer Änderung am Material überprüfen.                               |
 
-**Nächste Abnahme für V21.8.** Aufbauend auf der [Rezeptbibliothek](MEILENSTEINE.md#v213--29-dezember-2026) dasselbe Mischrezept einmal direkt und einmal aus einem Rezeptblatt mit einer fehlenden Zuordnung erstellen. Fehlende Angaben im Editor ergänzen. Beide Wege müssen nach dem Wiederöffnen dieselben Materialkennungen, Mengen und Zeiten ergeben. Eine Änderung der Gebindegröße zurücknehmen und den Platzbedarf erneut vergleichen. Im Werk entstehen dabei keine Kundenaufträge.
+**[V21.7 abgeschlossen](MEILENSTEINE.md#v217-abschluss--30-dezember-2026).** Die vorgezogene Rezeptblattprobe vergleicht beide Erstellungswege nach einer fehlenden Materialzuordnung. Als Nächstes eine reale Schicht mit einer bewusst fehlenden Lagerqualifikation prüfen. Die visuelle Erkennung eines echten Rezeptblatts braucht noch einen freigegebenen Praxistest.
 
 ### V22 · Menschen und Prozesse
 

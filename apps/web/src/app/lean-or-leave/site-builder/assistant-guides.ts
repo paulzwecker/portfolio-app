@@ -122,7 +122,7 @@ const guides = {
     detail: "Roster counts and breaks",
     message: "How do I change shift counts and production breaks?",
     reply:
-      "In Shift settings, edit department totals by shift. A linked number leads to its roster. Add, move or remove people there to change the total. Open the shift under Absence to override the rate for Production, Warehouse or Lab. Individual profiles override team settings. Try “Set Planning early shift to 2.”",
+      "In Shift settings, edit department totals by shift. A linked number leads to its roster. Add, move or remove people there to change the total. Open the shift under Absence to override the rate for Production, Warehouse or Lab. Individual profiles override team settings. Try “Set absence for Warehouse early shift to 5%” or “Set Planning early shift to 2.”",
   },
   library: {
     title: "Build a base recipe",

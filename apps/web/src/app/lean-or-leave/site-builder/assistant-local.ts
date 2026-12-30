@@ -1,3 +1,4 @@
+import { previewPack } from "./assistant-pack-examples";
 import { previewResources } from "./assistant-resource-examples";
 import { previewGuide } from "./assistant-guides";
 import { sampleAnchors, sampleMaterialsRequest } from "./assistant-starters";
@@ -170,6 +171,7 @@ export function previewReply(input: unknown) {
   if (!previous) {
     const result =
       previewControl(message, targets, focus) ??
+      (!focus ? previewPack(message, targets) : undefined) ??
       previewResources(message, targets, focus);
     if (result) return assistantReply(result, targets, focus);
   }
@@ -536,7 +538,7 @@ export function previewReply(input: unknown) {
       return done(
         "Open Equipment, select " +
           guide[2] +
-          " and choose Recipes & BOM. Choose a base from Recipe library or select New recipe. Pick or create the output and inputs under Bill of materials. Add the timed steps under Procedure. Review the route approval before planning.",
+          " and choose Recipes & BOM. Choose a base from Recipe library or select New recipe. Pick or create the output and inputs under Bill of materials. Add the timed steps under Procedure. To change one step, focus People, choose Use field and ask “Set field to 2”. Review the route approval before planning.",
       );
     if (/matrix/i.test(guide[1]))
       return done(
@@ -548,7 +550,12 @@ export function previewReply(input: unknown) {
       equipment.current +
         ". " +
         equipment.impact +
-        " In Equipment, verify the rated capacity and crew against your records before approving a route.",
+        " In Equipment, verify the rated capacity and crew against your records before approving a route." +
+        (equipment.current.includes(" · Rewinder · ")
+          ? ""
+          : " For maintenance, use the exact component name, for example “Service Drive on " +
+            guide[2] +
+            " every 500 hours for 45 minutes”."),
     );
   }
 

@@ -123,7 +123,9 @@ function DepartmentSettings({
 function ProposedBreaks({ shift }: { shift: Shift }) {
   const form = useProposalEditor("breaks:policy");
   const [editing, setEditing] = useState(false);
-  if (!form?.breaks) return null;
+  if (!form) return null;
+  const absence = form.values.absenceShift;
+  if (!form.breaks && !absence) return null;
   const { review } = form;
   return (
     <section
@@ -135,7 +137,7 @@ function ProposedBreaks({ shift }: { shift: Shift }) {
     >
       <div className="twin-form-head">
         <button type="button" onClick={form.reveal}>
-          Proposal · Breaks and relief
+          Proposal · {absence ? "Shift settings" : "Breaks and relief"}
         </button>
         {form.changed && (
           <button type="button" onClick={form.reset} disabled={form.disabled}>
@@ -149,14 +151,73 @@ function ProposedBreaks({ shift }: { shift: Shift }) {
       {(review.conflict || review.inputError) && (
         <p role="alert">{review.conflict ?? review.inputError}</p>
       )}
-      <button
-        type="button"
-        disabled={form.disabled}
-        onClick={() => setEditing(true)}
-      >
-        Edit proposed rules
-      </button>
-      {editing && !form.disabled && (
+      {absence && (
+        <div className="twin-controls">
+          <label>
+            Shift
+            <select
+              aria-label="Proposed absence shift"
+              value={absence}
+              onChange={(e) =>
+                form.edit({ absenceShift: e.currentTarget.value })
+              }
+              disabled={form.disabled}
+            >
+              {shifts.map((s) => (
+                <option key={s} value={shiftName[s].toLowerCase()}>
+                  {shiftName[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Team
+            <select
+              aria-label="Proposed absence team"
+              value={form.values.absenceTeam}
+              onChange={(e) =>
+                form.edit({ absenceTeam: e.currentTarget.value })
+              }
+              disabled={form.disabled}
+            >
+              <option value="all">Shift default</option>
+              {["Production", "Warehouse", "Lab"].map((role) => (
+                <option key={role}>{role}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Absence (%)
+            <input
+              aria-label="Proposed absence rate"
+              title="One percentage or several observed percentages separated by semicolons, e.g. 0;5;8.5"
+              inputMode="text"
+              disabled={form.disabled}
+              value={
+                form.values.absencePct === "inherit"
+                  ? ""
+                  : form.values.absencePct
+              }
+              placeholder={
+                form.values.absenceTeam === "all" ? "Off" : "From shift"
+              }
+              onChange={(e) =>
+                form.edit({ absencePct: e.currentTarget.value || "inherit" })
+              }
+            />
+          </label>
+        </div>
+      )}
+      {form.breaks && (
+        <button
+          type="button"
+          disabled={form.disabled}
+          onClick={() => setEditing(true)}
+        >
+          Edit proposed rules
+        </button>
+      )}
+      {editing && !form.disabled && form.breaks && (
         <BreakEditor
           proposal
           initial={form.breaks}

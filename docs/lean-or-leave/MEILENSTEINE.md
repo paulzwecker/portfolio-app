@@ -13,6 +13,44 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.7 Abschluss · 30. Dezember 2026
+
+**Ergebnis.** Auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196) führen der direkte und der unterstützte Weg zum selben Mischrezept. Die zusätzliche Rezeptblattprobe aus der Roadmap ist Teil dieses Abschlusses. Die Freigabe durch den Menschen bleibt sichtbar. Ein Entwurf allein ändert keine bestätigten Werksdaten.
+
+**Aufgabe zum Nachstellen.** In einem leeren Werk die Materialien „Base“, „Private hardener“ und „Resin B“ in kg anlegen. Unter „Equipment → Recipe library → New mixer recipe“ 90 kg Basis und 10 kg Härter wählen, 30 Minuten mischen und das Ergebnis speichern. Danach denselben Vorgang über „Recipe sheet“ beginnen. Für die lokale Vorschau diese Zeilen in „Recipe sheet text“ einfügen und „Review locally“ wählen.
+
+```text
+recipe;Reviewed blend
+output;Resin B
+input;Base;90;kg
+input;?;10;kg
+phase;Mix;30
+```
+
+**Erste Hürde und Korrektur.** Der zweite Rohstoff ist unbekannt. „Use draft“ bleibt gesperrt, bis die Fachkraft einen passenden Härter auswählt oder im Entwurf neu anlegt. Die Auswahl erfolgt lokal. Eine falsche Einheit verhindert die Zuordnung. Nach „Create recipe“ und erneutem Laden vergleicht der [Browserfall](../../apps/web/e2e/plant-recipe-sheet.spec.ts) Ein- und Ausgangskennungen, Mengen, Einheiten, Schritte und Dauer. Drei Materialstämme bleiben drei. Im Chatversuch stammt die Übertragung aus einer kontrollierten Modellantwort. Die Erkennungsqualität echter Fotos bleibt offen.
+
+| Bereich                                                                                          | Direkter Weg                                                     | Mit Assistenz und Gegenprobe                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Werkskarte](../../apps/web/e2e/plant-assistant-storage.spec.ts)                                 | Raumtor zeichnen, Regalplätze und Material auswählen             | Ein Tor und die Abholung auf der Karte prüfen. Eine geteilte Übergabe braucht keine feste Anlage.                                                                                  |
+| [Rezepte und Wartung](../../apps/web/e2e/plant-assistant-v21.spec.ts)                            | Personal je Phase und Bauteil in der Wartungstabelle pflegen     | „Use field“ am Schritt wählen. Automatik setzt die Personenzahl auf null. Ein Wartungsvorschlag lässt sich vor der Übernahme von 35 auf 55 Minuten korrigieren.                    |
+| [Personal und Ressourcen](../../apps/web/e2e/plant-assistant-parity.spec.ts)                     | Stapler reaktivieren und eine qualifizierte Lagerkraft einteilen | Beide Änderungen prüfen. Die gespeicherte Planquelle bleibt dieselbe. Personen in Einarbeitung schließen die Besetzungslücke allein nicht.                                         |
+| [Schichtregeln](../../apps/web/src/app/lean-or-leave/site-builder/assistant-maintenance.test.ts) | Schichtvorgabe für Team oder Person übersteuern                  | Wahrscheinlichkeit oder Beobachtungsreihe vorgeben. Die speziellste Ebene gewinnt, auch bei 0 %. Persönliche Werte werden nicht automatisch im nächsten Werkskontext mitgeschickt. |
+| [Material und Prüfplan](../../apps/web/e2e/plant-assistant-packs.spec.ts)                        | Alternative Gebinde anlegen und mehrere Prüfereignisse wählen    | Ein weiteres Gebinde prüfen, anpassen und bestätigen. Das Standardgebinde bleibt erhalten. Die Altersprüfung bei 75 % von 60 Tagen liegt bei Tag 45.                               |
+| [Plan und Versuch](../../apps/web/e2e/plant-resource-planning.spec.ts)                           | Fahrzeuge und Laborgeräte in „People“ pflegen                    | Die verknüpfte Kapazität nach dem Wiederöffnen prüfen. Festgeschriebene Versuche behalten ihren Stand.                                                                             |
+
+**Reifegrad.** Subjektive Einschätzung gegenüber der letzten dokumentierten Bewertung. Die Zahlen beschreiben die fachliche Nutzbarkeit. Sie sind keine Testabdeckung. Für die übrigen Bereiche gelten die bisherigen Bewertungen weiter.
+
+| Bereich                            | Bisher | Jetzt | Beleg und verbleibende Grenze                                                                                                 |
+| ---------------------------------- | -----: | ----: | ----------------------------------------------------------------------------------------------------------------------------- |
+| Werksstruktur und Stammdaten       |   88 % |  90 % | Gemeinsame Materialkennungen über Rezept, Abfüllung und Lager hinweg. Noch keine Kalibrierung mit echtem Bestand.             |
+| Anlagen, Rezepte und Wechselzeiten |   80 % |  85 % | Geprüfte Zuordnung eines fehlenden Rohstoffs und lokaler Vergleich der Schritte. Keine Feldstudie mit echten Chargenblättern. |
+| Personal und Qualifikationen       |   75 % |  80 % | Einarbeitung und Einteilung getrennt, Abwesenheiten je Team und Person. Der Produktivitätsbeitrag von Lernenden bleibt offen. |
+| KI-gestützte Modellierung          |   60 % |  65 % | Korrigierbare Vorschläge bis hin zu Bauteil und Gebinde. Sprachverständnis und Fotoqualität im Betrieb bleiben ungeprüft.     |
+| Visualisierung und Bedienbarkeit   |   50 % |  55 % | Desktop und schmale Ansicht geprüft. Der Weg über „Use field“ muss sich noch in einer Nutzerprobe ohne Einweisung bewähren.   |
+| Modellvalidierung und Kalibrierung |   15 % |  15 % | Automatisierte Vergleiche belegen Konsistenz. Ein Abgleich mit real gemessenen Schichtdaten steht aus.                        |
+
+**Nächste Abnahme.** In V22 eine reale Frühschicht mit Bereitstellung, Mischen, Probe, Abfüllung und Übergabe nachbauen. Als Gegenprobe die qualifizierte Lagerkraft entziehen. Die Bereitstellung muss trotz freier Produktionskräfte warten. Wartezeit und Auslöser am selben Los mit dem Schichtprotokoll vergleichen. Die Gebindestreuung, Auslösung von Alters- und Versandprüfungen und Zufallseinflüsse auf die reale Transportzeit bleiben getrennte Aufgaben.
+
 ## V21.7 · 30. Dezember 2026
 
 **Stand auf [PR #196](https://github.com/paulzwecker/portfolio-app/pull/196).** Orange markiert die Auswahl, Türkis die Aktionen und Violett die Assistenz. Auf kleinen Bildschirmen stehen Besetzung und Personenzahl direkt unter dem Arbeitsschritt. Im Materialstamm führt „Used by“ zurück zu Rezepten und Lagerorten.

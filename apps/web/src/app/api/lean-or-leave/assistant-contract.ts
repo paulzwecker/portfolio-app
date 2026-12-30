@@ -49,9 +49,43 @@ const breakMinutes = [
   "handoverMinutes",
 ];
 const breakDurations = ["regularDuration", "flexibleDuration"];
+const packFields = [
+  "pack",
+  "packRemove",
+  "packDefault",
+  "container",
+  "quantity",
+  "containersPerSlot",
+  "carrierType",
+  "widthMm",
+  "depthMm",
+  "heightMm",
+  "grossKg",
+  "tareKg",
+  "massKg",
+  "twoSigmaPct",
+  "spoolLengthM",
+];
+const serviceFields = [
+  "component",
+  "intervalHours",
+  "serviceMinutes",
+  "elapsedHours",
+  "stopRequired",
+  "cleanFirst",
+  "removeComponent",
+];
+const absenceFields = ["absenceShift", "absenceTeam", "absencePct"];
 const fieldsByEditor = {
-  breaks: [...breakFlags, ...breakMinutes, ...breakDurations, "seed", "mode"],
-  equipment: [...layout, "crew"],
+  breaks: [
+    ...breakFlags,
+    ...breakMinutes,
+    ...breakDurations,
+    "seed",
+    "mode",
+    ...absenceFields,
+  ],
+  equipment: [...layout, "crew", ...serviceFields],
   location: [
     ...layout,
     "machine",
@@ -91,32 +125,31 @@ const fieldsByEditor = {
   material: [
     "name",
     "materialType",
-    "container",
-    "quantity",
     "unit",
     "storage",
-    "containersPerSlot",
     "deliveryLeadDays",
     "minRest",
     "thaw",
     "warm",
     "outtime",
-    "carrierType",
-    "widthMm",
-    "depthMm",
-    "heightMm",
-    "grossKg",
-    "tareKg",
-    "massKg",
     "minRestUnit",
-    "twoSigmaPct",
+    ...packFields,
+    "testMethod",
+    "sampleUnit",
+    "sampleQuantity",
+    "testFrequency",
+    "testInterval",
+    "testIntervalUnit",
+    "samplePeople",
+    "samplingMinutes",
+    "labMinutes",
+    "testRemove",
     "testTriggers",
     "shelfLifeDays",
     "agePercent",
     "minTemperatureC",
     "maxTemperatureC",
     "hazards",
-    "spoolLengthM",
   ],
   control: ["value"],
 };
@@ -229,8 +262,57 @@ function decimal(raw: string) {
   return Number(raw.replace(",", "."));
 }
 
+function checkMaintenance(values: Map<string, string>, creating: boolean) {
+  if (!serviceFields.some((k) => values.has(k))) return;
+  const name = values.get("component");
+  if (!name || name.length > 160) throw Error();
+  if (values.has("removeComponent")) {
+    if (
+      creating ||
+      values.size !== 2 ||
+      values.get("removeComponent") !== "yes"
+    )
+      throw Error();
+    return;
+  }
+  const interval = values.get("intervalHours");
+  if (interval && !(decimal(interval) >= 1 && decimal(interval) <= 1000000))
+    throw Error();
+  const elapsed = values.get("elapsedHours"),
+    duration = values.get("serviceMinutes");
+  if (elapsed && (!/^\d+$/.test(elapsed) || Number(elapsed) > 1000000))
+    throw Error();
+  if (
+    duration &&
+    duration !== "none" &&
+    (!/^\d+$/.test(duration) ||
+      Number(duration) < 1 ||
+      Number(duration) > 10080)
+  )
+    throw Error();
+  for (const key of ["stopRequired", "cleanFirst"]) {
+    if (values.has(key) && !["yes", "no"].includes(values.get(key)!))
+      throw Error();
+  }
+  if (
+    duration === "none" &&
+    (elapsed || values.has("stopRequired") || values.has("cleanFirst"))
+  )
+    throw Error();
+}
+
 function checkBreaks(values: Map<string, string>) {
+  if (
+    absenceFields.some((k) => values.has(k)) &&
+    (!["early", "late", "night"].includes(values.get("absenceShift") ?? "") ||
+      !["all", "Production", "Warehouse", "Lab"].includes(
+        values.get("absenceTeam") ?? "",
+      ) ||
+      !values.has("absencePct"))
+  )
+    throw Error();
   for (const [key, raw] of values) {
+    if (absenceFields.includes(key)) continue;
     if (key === "mode") {
       if (!["fixed", "staggered", "random", "adaptive"].includes(raw))
         throw Error();
@@ -245,7 +327,60 @@ function checkBreaks(values: Map<string, string>) {
   }
 }
 
-function checkMaterial(values: Map<string, string>) {
+function checkMaterial(values: Map<string, string>, creating: boolean) {
+  const pack = values.get("pack");
+  if (
+    pack &&
+    (creating ||
+      values.size < 2 ||
+      [...values.keys()].some((key) => !packFields.includes(key)) ||
+      (pack === "new"
+        ? !values.has("quantity")
+        : !/^P(?:[2-9]|[1-9]\d|10[01])$/.test(pack)))
+  )
+    throw Error();
+  for (const key of ["packDefault", "packRemove"]) {
+    if (
+      values.has(key) &&
+      (!pack ||
+        pack === "new" ||
+        values.get(key) !== "yes" ||
+        values.size !== 2)
+    )
+      throw Error();
+  }
+  if (
+    values.has("testRemove") &&
+    (creating || values.size !== 1 || values.get("testRemove") !== "yes")
+  )
+    throw Error();
+  const frequency = values.get("testFrequency");
+  if (
+    frequency &&
+    !["lot", "order", "roll", "amount", "lotOrAmount"].includes(frequency)
+  )
+    throw Error();
+  for (const key of [
+    "samplePeople",
+    "samplingMinutes",
+    "labMinutes",
+    "sampleQuantity",
+    "testInterval",
+  ]) {
+    const raw = values.get(key);
+    if (!raw) continue;
+    if (
+      key !== "sampleQuantity" &&
+      key !== "testInterval" &&
+      !/^\d+$/.test(raw)
+    )
+      throw Error();
+    if (!(
+      decimal(raw) > 0 &&
+      decimal(raw) <= (key === "samplePeople" ? 30 : 1000000)
+    ))
+      throw Error();
+  }
   const carrier = values.get("carrierType");
   const dimensions = ["widthMm", "depthMm", "heightMm", "grossKg"];
   if (
@@ -390,7 +525,8 @@ export function checkObjectChange(
     if (id !== "breaks:policy") throw Error();
     checkBreaks(keys);
   }
-  if (editor === "material") checkMaterial(keys);
+  if (editor === "material") checkMaterial(keys, id.startsWith("create:"));
+  if (editor === "equipment") checkMaintenance(keys, id.startsWith("create:"));
   if (editor === "location") {
     checkRackSize(keys);
     const scope = keys.get("scope");
@@ -432,7 +568,12 @@ export function checkObjectChange(
   if (
     absence &&
     absence !== "inherit" &&
-    !(decimal(absence) >= 0 && decimal(absence) <= 100)
+    absence
+      .split(";")
+      .some(
+        (rate) =>
+          !/^\d+(?:[.,]\d+)?$/.test(rate.trim()) || decimal(rate.trim()) > 100,
+      )
   )
     throw Error();
   const referencesByField = qualification
@@ -956,6 +1097,11 @@ export function assistantRequest(input: unknown): Input {
     throw Error();
   const ids = new Set(targets.map((t) => t.id));
   if (
+    (context === "Recipe sheet transcription" &&
+      (history.length ||
+        targets.length ||
+        focus != null ||
+        input.simulation != null)) ||
     ids.size !== targets.length ||
     (focus != null && (!text(focus, 180) || !ids.has(focus)))
   )
@@ -1094,6 +1240,18 @@ export function assistantReply(
       if (
         item.id.startsWith("control:") &&
         (changes.length !== 1 || item.assumption)
+      )
+        throw Error();
+      if (
+        item.assumption &&
+        Array.isArray(item.fields) &&
+        item.fields.some(
+          (f: unknown) =>
+            only(f, "key", "value") &&
+            ["packRemove", "testRemove", "removeComponent"].includes(
+              String(f.key),
+            ),
+        )
       )
         throw Error();
       if (removed.has(item.id)) {

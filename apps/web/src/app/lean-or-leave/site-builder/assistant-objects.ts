@@ -1,3 +1,6 @@
+import { inspectionEvents } from "./inspection-triggers";
+import { packContext } from "./assistant-packs";
+import { maintenanceSummary } from "./assistant-maintenance";
 import { codedRoster, rosterRevision } from "./coded-roster";
 import { breaksTarget } from "./assistant-breaks";
 import { resourceTargets } from "./assistant-resources";
@@ -137,7 +140,13 @@ export function objectTargets(site: Site): ModelTarget[] {
   ) {
     const key = targetId(field, id);
     const label = editors[field] + " · " + name;
-    const current = [name, ...parts].filter(Boolean).join(" · ");
+    const full = [name, ...parts].filter(Boolean).join(" · ");
+    // Long lists of allowed packs must not hide their material. The full
+    // fingerprint still guards all values and the review shows the exact pack.
+    const current =
+      field === "material" && full.length > 1200
+        ? full.slice(0, 1198) + " …"
+        : full;
     // A clipped current value could hide an assignment or reference change.
     if (key.length > 180 || label.length > 240 || current.length > 1200) return;
     targets.push({
@@ -154,7 +163,7 @@ export function objectTargets(site: Site): ModelTarget[] {
       current,
       unit: "",
       impact: impact.length > 600 ? impact.slice(0, 596) + " …" : impact,
-      fingerprint: JSON.stringify([current, impact, dependencies]),
+      fingerprint: JSON.stringify([full, impact, dependencies]),
     });
   }
 
@@ -187,6 +196,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         machine && a.crew + (a.crew === 1 ? " person" : " people"),
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
+        machine && maintenanceSummary(a.parts),
         (isRoom(a) || a.kind === "rack") &&
           "Height " + heightOf(site, a) + " m",
         (isRoom(a) || a.kind === "rack") &&
@@ -272,6 +282,17 @@ export function objectTargets(site: Site): ModelTarget[] {
         materialTypes[materialType(site, m)],
         m.quantity + " " + m.unit + " per " + m.container,
         containersPerSlot(m) + " per slot",
+        m.inspection &&
+          "Tests " +
+            inspectionEvents(site, m).join(",") +
+            (m.inspection.agePercent
+              ? " at " +
+                m.inspection.agePercent +
+                "% of " +
+                m.inspection.shelfLifeDays +
+                " days"
+              : ""),
+        packContext(m),
         m.storage && "Storage " + m.storage,
         m.carrier &&
           m.carrier.kind +
@@ -294,21 +315,6 @@ export function objectTargets(site: Site): ModelTarget[] {
         m.carrier?.tareKg !== undefined && m.carrier.tareKg + " kg tare",
         m.massKg !== undefined && m.massKg + " kg net per container",
         m.twoSigmaPct !== undefined && "±" + m.twoSigmaPct + "% at 2σ",
-        m.packVariants?.length
-          ? m.packVariants.length + " additional packs"
-          : undefined,
-        m.inspection &&
-          "Tests " +
-            (m.inspection.triggers?.join(",") ??
-              m.inspection.trigger ??
-              "inherited") +
-            (m.inspection.agePercent
-              ? " at " +
-                m.inspection.agePercent +
-                "% of " +
-                m.inspection.shelfLifeDays +
-                " days"
-              : ""),
         m.minRest !== undefined &&
           "Minimum remainder " + m.minRest + " " + remainderUnit(m),
       ],

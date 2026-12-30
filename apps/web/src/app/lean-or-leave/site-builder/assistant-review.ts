@@ -1,3 +1,5 @@
+import { breaksTarget, localAbsenceRates } from "./assistant-breaks";
+import { componentReview } from "./assistant-maintenance";
 import { removalImpact } from "./assistant-removal";
 import { masterDataReview, objectLinks } from "./assistant-master-data";
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
@@ -58,9 +60,7 @@ function withUnit(target: ChatTarget) {
 }
 
 function absenceLabel(absence: NonNullable<Person["absence"]>) {
-  return absence.kind === "binomial"
-    ? absence.params[0] + "% absence"
-    : "Empirical absence";
+  return localAbsenceRates(absence) + " absence";
 }
 
 // Keep exact IDs for validation and model revisions, but show the same resource
@@ -111,6 +111,15 @@ function displayValue(site: Site, t: ModelTarget) {
   return withUnit(t);
 }
 
+function shiftReview(site: Site, applied: Site) {
+  const old = breaksTarget(site, true).current.split(" · ");
+  const next = breaksTarget(applied, true).current.split(" · ");
+  return {
+    before: old.filter((v, i) => next[i] !== v).join(" · "),
+    after: next.filter((v, i) => old[i] !== v).join(" · "),
+  };
+}
+
 function linkedIds(change: ChatChange) {
   if ("operations" in change) return graphReferences(change.operations);
   if ("values" in change) return [];
@@ -154,6 +163,8 @@ export function previewChanges(
       ((!process &&
         ![
           "operator",
+          "equipment",
+          "breaks",
           "warehouse",
           "labstaff",
           "location",
@@ -182,6 +193,23 @@ export function previewChanges(
       target.assetId && target.kind === "object"
         ? applied.assets.find((a) => a.id === target.assetId)
         : undefined;
+    const component =
+      "fields" in change &&
+      change.fields.find((f) => f.key === "component")?.value.trim();
+    const componentOnly =
+      component &&
+      "fields" in change &&
+      change.fields.every((f) =>
+        [
+          "component",
+          "serviceMinutes",
+          "intervalHours",
+          "stopRequired",
+          "cleanFirst",
+          "elapsedHours",
+          "removeComponent",
+        ].includes(f.key),
+      );
     // A placed rack inherits its room, even if a floor plan supplied only
     // coordinates. Keep that parent in the review's dependency checks.
     if (asset?.storage?.parentId) {
@@ -237,16 +265,18 @@ export function previewChanges(
             (process.operations.length === 1 ? " edit" : " edits")
           : displayValue(applied, target),
         ...storageReview(site, applied, change, asset),
-        ...(source.field === "breaks" && {
-          before: source.current
-            .split(" · ")
-            .filter((v, i) => target.current.split(" · ")[i] !== v)
-            .join(" · "),
-          after: target.current
-            .split(" · ")
-            .filter((v, i) => source.current.split(" · ")[i] !== v)
-            .join(" · "),
+        ...(component && {
+          before:
+            (componentOnly ? "" : source.current + " · ") +
+            componentReview(
+              site.assets.find((a) => a.id === source.assetId),
+              component,
+            ),
+          after:
+            (componentOnly ? "" : target.current + " · ") +
+            componentReview(asset, component),
         }),
+        ...(source.field === "breaks" && shiftReview(site, applied)),
         impact: removing
           ? removalImpact(site, source)
           : source.create
@@ -589,7 +619,7 @@ function pendingValue({ change, result }: Proposal) {
     // individual absence rate stays in the private review.
     Object.fromEntries(
       change.fields
-        .filter((f) => f.key !== "absencePct")
+        .filter((f) => f.key !== "absencePct" || change.id === "breaks:policy")
         .map((f) => [f.key, f.value]),
     ),
   );

@@ -1,3 +1,5 @@
+import { packReview } from "./assistant-packs";
+import { inspectionSummary } from "./assistant-inspection";
 import { hasStorageRequirements, materialType } from "./material-policy";
 import { materialUnitIssue } from "./places";
 import { usageAt } from "./storage-uses";
@@ -123,16 +125,50 @@ export function masterDataReview(
 ) {
   const notes: string[] = [];
   let inputError: string | undefined;
+  let details: { before: string; after: string } | undefined;
   if (material) {
     inputError = materialUnitIssue(next, material);
     const old = site.materials?.find((m) => m.id === material.id);
+    if ("fields" in change) {
+      const fields = new Map(
+        change.fields.map(({ key, value }) => [key, value.trim()]),
+      );
+      if (old && fields.has("pack"))
+        details = packReview(old, material, fields);
+      if (old?.inspection && fields.has("testRemove"))
+        details = {
+          before: inspectionSummary(old.inspection),
+          after: "Remove test plan · Keep the material",
+        };
+      else if (
+        material.inspection &&
+        JSON.stringify(material.inspection) !== JSON.stringify(old?.inspection)
+      ) {
+        const after = "Test plan · " + inspectionSummary(material.inspection);
+        if (
+          old &&
+          [...fields.keys()].every((key) =>
+            /^(test|sample|sampling|labMinutes|shelfLifeDays|agePercent)/.test(
+              key,
+            ),
+          )
+        ) {
+          details = {
+            before: old.inspection
+              ? inspectionSummary(old.inspection)
+              : "No test plan",
+            after,
+          };
+        } else notes.push(after);
+      }
+    }
     if (old && old.unit !== material.unit)
       notes.push(
         "Unit changed from " +
           old.unit +
           " to " +
           material.unit +
-          ". Check the quantity. No conversion was applied.",
+          ". Check quantities for every allowed pack.",
       );
     if (!hasStorageRequirements(material))
       notes.push("Storage conditions are unspecified.");
@@ -182,5 +218,5 @@ export function masterDataReview(
     notes.push(
       "These values are estimates. Check them against the source before accepting.",
     );
-  return { inputError, note: notes.join(" ") || undefined };
+  return { ...details, inputError, note: notes.join(" ") || undefined };
 }

@@ -444,6 +444,66 @@ export function previewResources(
     .trim()
     .replace(/^(?:please|bitte)\s+/i, "");
   if (!text || text.includes("?")) return;
+  const rate = text.match(
+    /^(?:set|setze) (?:die )?(?:absence|abwesenheit|krankheitsquote) (?:for |für )?(?:(production|produktion|warehouse|lager|lab|labor) )?(early|late|night|früh|spät|nacht|[pwl]\d{3,8})(?: shift|schicht)? (?:to|auf) (\d+(?:[.,]\d+)?(?:\s*;\s*\d+(?:[.,]\d+)?)*\s*%|inherit|standard)$/i,
+  );
+  if (rate && !focus) {
+    const [, role, scope, value] = rate;
+    const absencePct = /^\d/.test(value)
+      ? value.replace(/\s*%$/, "").replaceAll(",", ".").replace(/\s/g, "")
+      : "inherit";
+    if (absencePct.split(";").some((v) => Number(v) > 100))
+      return clarify("Choose an absence percentage between 0 and 100.");
+    if (/^[pwl]\d/i.test(scope)) {
+      const id = teamId(scope) + ":" + scope.toUpperCase();
+      if (role || !targets.some((t) => t.id === id))
+        return clarify(workerQuestion);
+      return propose(
+        change(id, { absencePct }, "Review this personal exception in People."),
+      );
+    }
+    if (!targets.some((t) => t.id === "breaks:policy"))
+      return clarify("Can you include the shift settings from People?");
+    const absenceTeam = !role
+      ? "all"
+      : /^prod/i.test(role)
+        ? "Production"
+        : /^lab/i.test(role)
+          ? "Lab"
+          : "Warehouse";
+    return propose(
+      change(
+        "breaks:policy",
+        { absenceShift: shift(scope), absenceTeam, absencePct },
+        "More specific absence rules still take priority.",
+      ),
+    );
+  }
+  const service = text.match(
+    /^(?:service|warte) (.+?) (?:on|an) (.+?) (?:every|alle) (\d+) (?:hours?|stunden|h) (?:for|für) (\d+) (?:minutes?|minuten|min)$/i,
+  );
+  if (service && !focus) {
+    const [, component, machine, intervalHours, serviceMinutes] = service;
+    const target = matching(targets, machine, ["equipment"]);
+    if (!target)
+      return clarify("Which machine? Use the exact name from Equipment.");
+    if (
+      Number(intervalHours) < 1 ||
+      Number(intervalHours) > 1000000 ||
+      Number(serviceMinutes) < 1 ||
+      Number(serviceMinutes) > 10080
+    )
+      return clarify(
+        "Choose an interval of 1–1,000,000 hours and a duration of 1–10,080 minutes.",
+      );
+    return propose(
+      change(
+        target.id,
+        { component, intervalHours, serviceMinutes },
+        "Review the service interval, duration and downtime in Equipment.",
+      ),
+    );
+  }
   const policy = breakPolicy(text, targets, focus);
   if (policy) return policy;
   if (focus) {

@@ -5,6 +5,7 @@ import {
 import type { ModelTarget } from "./assistant-model";
 import type { ObjectChange } from "./assistant-types";
 import { assertRemovalSafe } from "./assistant-removal";
+import { editMaintenance } from "./assistant-maintenance";
 import { editBreaks } from "./assistant-breaks";
 import { createLocation } from "./location-creation";
 import { editStorage, rackFields } from "./assistant-storage";
@@ -33,7 +34,8 @@ import {
   type MaterialType,
 } from "./material-policy";
 import { blankMaterial, removeMaterial } from "./materials";
-import { validInspection } from "./sample-plan";
+import { editInspection } from "./assistant-inspection";
+import { additionalPack, switchPackUnit } from "./assistant-packs";
 import { withoutAsset } from "./model";
 import {
   editQualifications,
@@ -102,6 +104,8 @@ function editMaterial(site: Site, edit: Edit) {
   const id = source.materialId!;
   const previous = site.materials?.find((m) => m.id === id);
   const item = previous ? { ...previous } : blankMaterial(id);
+  if (values.has("pack")) return additionalPack(site, item, values);
+  if (previous && values.has("unit")) switchPackUnit(item, values.get("unit")!);
   const type = values.get("materialType") as MaterialType | undefined;
   if (type) item.materialType = type;
   for (const key of [
@@ -123,35 +127,7 @@ function editMaterial(site: Site, edit: Edit) {
     if (type) delete item.deliveryLeadDays;
   }
   editMaterialStorage(item, values);
-  if (
-    ["testTriggers", "shelfLifeDays", "agePercent"].some((k) => values.has(k))
-  ) {
-    if (!item.inspection)
-      throw Error(
-        "Create the test method and sampling details in Materials first.",
-      );
-    const plan = { ...item.inspection };
-    if (values.has("testTriggers")) {
-      plan.triggers = values
-        .get("testTriggers")!
-        .split(",")
-        .map((key) => key.trim()) as typeof plan.triggers;
-      delete plan.trigger;
-      if (!plan.triggers?.includes("age")) {
-        delete plan.shelfLifeDays;
-        delete plan.agePercent;
-      }
-    }
-    for (const key of ["shelfLifeDays", "agePercent"] as const) {
-      const raw = values.get(key);
-      if (raw !== undefined) plan[key] = number(raw);
-    }
-    if (!validInspection(plan))
-      throw Error(
-        "Check test frequency, shelf life and threshold in the test plan.",
-      );
-    item.inspection = plan;
-  }
+  editInspection(item, values);
   const updated = stageRow(site, item, cells(item, edit));
   // Validate the full load against the final contents, including any unit or
   // quantity change proposed at the same time.
@@ -272,6 +248,7 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
       }),
     );
   }
+  if (source.field === "equipment") editMaintenance(asset, values);
   const hallRef = values.get("hall");
   const hall = hallRef
     ? site.assets.find((a) => a.id === resolve(hallRef))

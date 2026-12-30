@@ -491,6 +491,7 @@ def test_material_and_storage_fields_conversions_removals_and_single_control(
                 shelfLifeDays="50",
             ),
         ],
+        [object_change("warehouse:W001", absencePct="0;5;5;8.5")],
         [object_change(key, remove="yes") for key in removable],
         [object_change("control:C1", value="clear")],
         [object_change("control:C99999999", value="yes")],
@@ -536,6 +537,8 @@ def test_reject_cross_role_links_unsafe_removals_and_invalid_control_values(
         object_change("warehouse:W001", assignment="device:D"),
         object_change("warehouse:W001", training="device:D"),
         object_change("warehouse:W001", absencePct="101"),
+        object_change("warehouse:W001", absencePct="0;6;101"),
+        object_change("warehouse:W001", absencePct="0;;10"),
         object_change("material:base", tareKg="-1"),
         object_change("material:base", twoSigmaPct="100"),
         object_change("material:base", testTriggers="dispatch,age,age"),
@@ -1018,3 +1021,90 @@ def test_process_contract_rejects_out_of_scope_or_malformed_operations(client: T
             result = client.post(PATH, json=data, headers=session())
             assert result.status_code == 502, change
             assert result.json() == {"detail": "Factory Twin chat failed"}
+
+
+def test_recipe_sheet_has_no_plant_context_or_edit_permission(client: TestClient) -> None:
+    sheet = {**INPUT, "context": "Recipe sheet transcription", "history": [], "targets": []}
+    reply = {
+        "reply": "recipe\tResin\noutput\tH1\ninput\t?\t30\tkg\nphase\tMix\t4",
+        "questions": [],
+        "changes": [],
+    }
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        for fields in ({"history": [TURN]}, {"targets": [CAPACITY]}):
+            assert client.post(PATH, json={**sheet, **fields}, headers=session()).status_code == 422
+        send.assert_not_called()
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=sheet, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "Transcribe a single recipe" in prompt
+        for reply_fields in ({"questions": ["Unrelated"]}, {"changes": [CHANGE]}):
+            read.return_value = completion({**reply, **reply_fields})
+            assert client.post(PATH, json=sheet, headers=session()).status_code == 502
+
+
+def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
+    mat, eq, shift = "material:base", "equipment:M2", "breaks:policy"
+    request = {**INPUT, "targets": [{**OBJECTS[0], "id": k} for k in (mat, eq, shift)]}
+    valid = [
+        object_change(
+            mat, pack="new", quantity="5200", massKg="260", twoSigmaPct="10", heightMm="1150"
+        ),
+        object_change(mat, pack="P2", packDefault="yes"),
+        object_change(mat, pack="P101", packRemove="yes"),
+        object_change(
+            mat,
+            testTriggers="receipt,age",
+            agePercent="75",
+            shelfLifeDays="60",
+            testMethod="Lab",
+            sampleUnit="kg",
+            sampleQuantity="0.5",
+            samplePeople="1",
+            samplingMinutes="5",
+            labMinutes="15",
+            testFrequency="lot",
+        ),
+        object_change(mat, testRemove="yes"),
+        object_change(
+            eq,
+            component="Drive",
+            intervalHours="120",
+            serviceMinutes="30",
+            elapsedHours="0",
+            stopRequired="yes",
+            cleanFirst="no",
+        ),
+        object_change(eq, component="Drive", removeComponent="yes"),
+        object_change(shift, absenceShift="early", absenceTeam="Warehouse", absencePct="0"),
+        object_change(
+            shift, absenceShift="late", absenceTeam="all", absencePct="inherit", relief="yes"
+        ),
+    ]
+    invalid = [
+        object_change(mat, pack="new", heightMm="900"),
+        object_change(mat, pack="P2", name="Cross scope"),
+        object_change(mat, pack="P1", packRemove="yes"),
+        object_change(mat, pack="P102", quantity="1"),
+        object_change(mat, pack="P2", packDefault="yes", packRemove="yes"),
+        object_change(mat, testRemove="yes", sampleUnit="m"),
+        object_change(mat, samplePeople="1.5"),
+        object_change(mat, testFrequency="invalid"),
+        object_change(mat, testInterval="-1"),
+        object_change(eq, serviceMinutes="40"),
+        object_change(eq, component="Drive", serviceMinutes="10081"),
+        object_change(eq, component="Drive", serviceMinutes="none", cleanFirst="yes"),
+        object_change(shift, absenceTeam="Lab", absencePct="2"),
+        object_change(shift, absenceShift="early", absenceTeam="Lab", absencePct="101"),
+        *[{**valid[i], "assumption": True} for i in (2, 4, 6)],
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes, code in [(valid, 200), (invalid, 502)]:
+            for change in changes:
+                read.return_value = completion({**REPLY, "changes": [change]})
+                assert client.post(PATH, json=request, headers=session()).status_code == code, (
+                    change
+                )

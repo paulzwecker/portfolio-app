@@ -340,6 +340,12 @@ Die [Lagerprüfung](../../apps/web/src/app/lean-or-leave/site-builder/material-f
 
 **Prüfung.** Ein Material kann für denselben Prüfablauf mehrere [Auslöser](../../apps/web/src/app/lean-or-leave/site-builder/inspection-triggers.ts) speichern. Wareneingang und Produktionsende greifen in den vorhandenen Abläufen. Vor Versand und nach einem Anteil der Haltbarkeit sind im Modell hinterlegt. Die Simulation plant diese beiden Ereignisse noch nicht ein.
 
+### Prüfung von Rezeptblättern und Vorschlägen in V21.7
+
+Der [Rezepteditor](../../apps/web/src/app/lean-or-leave/site-builder/recipe-sheet-panel.tsx) unterstützt lokale Tabellenzeilen mit Tabulatoren oder Semikolon. Erst „Send sheet to assistant“ übermittelt den eingegebenen Text oder das gewählte Bild zur Transkription. Der [Chatvertrag](../../apps/api/src/portfolio_api/lean_chat.py) trennt diese Aufgabe von Werksänderungen. Verlauf, Anlagenkatalog, simulierte Aufträge und Bearbeitungsziele bleiben außen vor. Zurück kommen Textzeilen. Die [lokale Prüfung](../../apps/web/src/app/lean-or-leave/site-builder/recipe-sheet.ts) löst Namen und Einheiten gegen den aktuellen Materialstamm auf. Unklare Treffer bleiben vor „Use draft“ offen. Erst das Speichern des Rezepts übernimmt neue Materialien.
+
+„Use field“ bindet einen Vorschlag an ein ausdrücklich ausgewähltes Eingabefeld. Für Wartung, Abwesenheiten, Gebinde und Prüfpläne gibt es zusätzlich strukturierte Vorschläge. Eine Gebindeänderung benennt genau eine Alternative. Die bestehende Werkversion schützt vor Übernahme nach zwischenzeitlichen Änderungen. Personenbezogene Abwesenheitsquoten bleiben in der lokalen Vorschau. Wer selbst Angaben in einen Chat schreibt, übermittelt diesen Nachrichtentext.
+
 ### Private Projekte und Varianten
 
 „Werke & Varianten“ legt über die [Webschnittstelle](../../apps/web/src/app/api/lean-or-leave/%5B...path%5D/route.ts) und [FastAPI](../../apps/api/src/portfolio_api/lean_sites.py) Einträge in PostgreSQL an. Das Schema `lean_or_leave` enthält `projects` und `versions`. Nur der angemeldete Eigentümer hat Zugriff auf seine Werke. Jedes Projekt hat eine Kennung, eine Werkzuordnung, gegebenenfalls ein Elternprojekt, eine Revisionsnummer und einen eigenständigen JSONB-Stand aus Karte und optionalem Wochenversuch. Versionen sind unveränderlich. Änderungen an einer Kopie laufen unabhängig vom Original.

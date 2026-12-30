@@ -1,3 +1,5 @@
+import { inspectionEvents } from "./inspection-triggers";
+import { testFields } from "./assistant-inspection";
 import { heightOf, isRoom } from "./storage-layout";
 import { createContext, useContext } from "react";
 import type { ProcessDraft } from "./assistant-process";
@@ -99,7 +101,7 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
   const {
     change,
     previewAsset: asset,
-    previewMaterial: material,
+    previewMaterial: original,
     previewPerson: person,
     previewResource: resource,
   } = p;
@@ -130,6 +132,22 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
         "y",
       ] as const)
         values[k] = String(asset[k]);
+      const component = change.fields.find((f) => f.key === "component")?.value;
+      if (component) {
+        const part = asset.parts.find(
+          (p) =>
+            p.name.trim().normalize("NFC").toLowerCase() ===
+            component.trim().normalize("NFC").toLowerCase(),
+        );
+        if (part) values.intervalHours = String(part.hours);
+        const service = part?.maintenance;
+        if (service) {
+          values.serviceMinutes = String(service.duration);
+          values.elapsedHours = String(service.elapsed);
+          values.stopRequired = service.requiresStop === false ? "no" : "yes";
+          values.cleanFirst = service.requiresCleaning ? "yes" : "no";
+        }
+      }
       if (asset.kind === "rack" || isRoom(asset))
         values.heightM = String(heightOf(site, asset));
       if (asset.storage) {
@@ -160,7 +178,25 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
           if (place[k] != null) values[k] = String(place[k]);
       }
     }
-    if (material) {
+    if (original) {
+      const key = change.fields.find((f) => f.key === "pack")?.value;
+      const selected =
+        key === "new"
+          ? original.packVariants?.at(-1)
+          : key
+            ? original.packVariants?.[Number(key.slice(1)) - 2]
+            : undefined;
+      const material = selected
+        ? {
+            ...original,
+            ...selected,
+            massKg: selected.massKg,
+            spoolLengthM: selected.spoolLengthM,
+            twoSigmaPct: selected.twoSigmaPct,
+            carrier: selected.carrier,
+            containersPerSlot: selected.containersPerSlot ?? 1,
+          }
+        : original;
       for (const k of [
         "name",
         "container",
@@ -179,13 +215,10 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
         "twoSigmaPct",
       ] as const)
         if (material[k] != null) values[k] = String(material[k]);
-      if (material.inspection) {
-        const { triggers, trigger, shelfLifeDays, agePercent } =
-          material.inspection;
-        values.testTriggers = triggers?.join(",") ?? trigger ?? "";
-        if (shelfLifeDays) values.shelfLifeDays = String(shelfLifeDays);
-        if (agePercent) values.agePercent = String(agePercent);
-      }
+      if (material.inspection)
+        Object.assign(values, testFields(material.inspection), {
+          testTriggers: inspectionEvents(site, material).join(","),
+        });
       if (material.carrier?.tareKg !== undefined)
         values.tareKg = String(material.carrier.tareKg);
       values.hazards = material.hazards.join(", ");
@@ -213,8 +246,7 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
       values.shift = shiftName[person.shift].toLowerCase();
       values.assignment = link(person.assignment);
       values.training = person.training?.map(link).join(",") || "none";
-      if (person.absence?.kind === "binomial")
-        values.absencePct = String(person.absence.params[0]);
+      if (person.absence) values.absencePct = person.absence.params.join(";");
       values.skills = person.skills.map(link).join(",") || "none";
     }
     for (const f of change.fields) values[f.key] = f.value;

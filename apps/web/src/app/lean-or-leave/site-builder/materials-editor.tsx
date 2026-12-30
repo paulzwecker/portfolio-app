@@ -77,6 +77,7 @@ export function MaterialDialog({
   initial,
   save,
   saveLabel = "Save",
+  fixedUnit = false,
   cancel,
   remove,
   editing = !!remove,
@@ -88,6 +89,7 @@ export function MaterialDialog({
   initial: Material;
   save: (value: Material, sharedSite?: Site) => void;
   saveLabel?: string;
+  fixedUnit?: boolean;
   cancel: () => void;
   remove?: () => void;
   editing?: boolean;
@@ -385,6 +387,7 @@ export function MaterialDialog({
               Unit
               <input
                 name="unit"
+                readOnly={fixedUnit}
                 data-intake-field="unit"
                 aria-invalid={!!unitIssue}
                 aria-describedby={unitIssue ? "sbm-unit-issue" : undefined}

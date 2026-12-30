@@ -712,7 +712,8 @@ function Editor({
     } else if (field.assetId) {
       show(3);
       chooseMachine(field.assetId);
-      if (field.field === "capacity") setEquipmentView("details");
+      if (field.field === "capacity" || field.field === "equipment")
+        setEquipmentView("details");
       if (field.field === "cycle") setEquipmentView("procedure");
       focusEquipment((prev) => ({
         key: prev.key + 1,

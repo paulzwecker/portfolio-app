@@ -25,6 +25,7 @@ import {
   type RecipeDrafts,
   type RecipeDraft,
 } from "./recipe-drafts";
+import { RecipeSheetPanel } from "./recipe-sheet-panel";
 import { RecipeEditor } from "./recipe-editor";
 import { saveBase } from "./recipe-library";
 import { RecipeTabs, ProcedureEditor, type RecipeTab } from "./recipe-tabs";
@@ -60,6 +61,7 @@ export function NewRecipe({
   const saved = drafts.get(draftId);
   const { name, output, inputs, phases, materials, base, siblings } =
     saved ?? emptyRecipe;
+  const [sheet, showSheet] = useState(false);
   const [discard, ask] = useState(false);
   const [tab, select] = useState<RecipeTab>("bom");
   const [error, warn] = useState("");
@@ -103,6 +105,17 @@ export function NewRecipe({
       warn(e instanceof Error ? e.message : "Check the recipe values.");
     }
   }
+  if (sheet && !saved)
+    return (
+      <RecipeSheetPanel
+        site={site}
+        cancel={() => showSheet(false)}
+        apply={(draft) => {
+          update(draft);
+          showSheet(false);
+        }}
+      />
+    );
   const location = machine?.name ?? names[kind] + " library";
   const canAdvance = tab === "bom" && !phases.length;
   return (
@@ -111,6 +124,16 @@ export function NewRecipe({
         <h3>
           {base ? "Edit base recipe" : "New recipe"} · {location}
         </h3>
+        {!saved && (
+          <button
+            className="sbma-map"
+            type="button"
+            onClick={() => showSheet(true)}
+          >
+            <BookOpen size={15} />
+            Recipe sheet
+          </button>
+        )}
         <small>
           {inputs.length} inputs · {phases.length} steps ·{" "}
           {qty(phases.reduce((v, p) => v + p.minutes, 0))} min

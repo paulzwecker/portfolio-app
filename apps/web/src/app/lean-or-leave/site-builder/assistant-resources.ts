@@ -1,3 +1,4 @@
+import { proposedAbsence } from "./assistant-breaks";
 import type { ModelTarget } from "./assistant-model";
 import { targetId } from "./assistant-types";
 import { codedRoster, rosterRevision } from "./coded-roster";
@@ -384,11 +385,9 @@ export function editQualifications(
       "An assignment requires the corresponding qualification or training. Review both in People.",
     );
   const absence = values.get("absencePct");
-  if (absence === "inherit") delete person.absence;
-  else if (absence !== undefined)
-    person.absence = {
-      kind: "binomial",
-      origin: "assumption",
-      params: [Number(absence.replace(",", "."))],
-    };
+  if (absence !== undefined) {
+    const next = proposedAbsence(absence);
+    if (next) person.absence = next;
+    else delete person.absence;
+  }
 }
