@@ -1,3 +1,4 @@
+import { nextDutyChange, onDuty } from "./shift-model";
 import { changeTime, paperRolls, type LastRun } from "./changeover-time";
 import { departmentStaff } from "./department-staff";
 import type { Asset, ProductionPlanner, Recipe, Site } from "./model";
@@ -36,14 +37,26 @@ export function nominalDuration(
 type Work = { minutes: number; people: number };
 type Change = ReturnType<typeof changeTime>;
 
-function workWindows(available: number[]) {
+function workWindows(
+  available: number[],
+  rotation?: { site: Site; qualified: Site["people"]; bonus: number },
+) {
   const covers = (people: number) => available.some((n) => n >= people);
+  const until = (at: number) =>
+    rotation
+      ? nextDutyChange(rotation.site, at)
+      : (Math.floor(at / shiftMinutes) + 1) * shiftMinutes;
+  const count = (at: number) =>
+    rotation
+      ? rotation.qualified.filter((p) => onDuty(rotation.site, p, at)).length +
+        rotation.bonus
+      : available[Math.floor(at / shiftMinutes) % available.length];
   const next = (at: number, people: number) => {
     if (!Number.isSafeInteger(at) || at < 0 || !covers(people)) return at;
-    let shift = Math.floor(at / shiftMinutes);
-    while (available[shift % available.length] < people) {
-      at = ++shift * shiftMinutes;
-    }
+    // 12 weeks cover every combination of cycles up to four weeks.
+    const limit = at + 12 * WEEK;
+    for (let cursor = at; cursor < limit; cursor = until(cursor))
+      if (count(cursor) >= people) return cursor;
     return at;
   };
   function reserve(at: number, work: Work[]) {
@@ -59,7 +72,8 @@ function workWindows(available: number[]) {
       let left = minutes;
       while (left > 0) {
         at = next(at, people);
-        const used = Math.min(left, shiftMinutes - (at % shiftMinutes));
+        if (rotation && count(at) < people) return;
+        const used = Math.min(left, until(at) - at);
         const end = at + used;
         const previous = slots.at(-1);
         if (previous?.end === at) previous.end = end;
@@ -90,12 +104,17 @@ export function mixerWindows(
   options: WeekOptions,
   recipe: Recipe,
 ) {
-  const available = shifts.map(
-    (shift) =>
-      site.people.filter((p) => p.shift === shift && canStaff(p, machine.id))
-        .length + options.crewBonus,
-  );
-  const windows = workWindows(available);
+  const qualified = site.people.filter((p) => canStaff(p, machine.id));
+  const rotation = qualified.some((p) => p.rotation)
+    ? { site, qualified, bonus: options.crewBonus }
+    : undefined;
+  const available = rotation
+    ? [qualified.length + options.crewBonus]
+    : shifts.map(
+        (shift) =>
+          qualified.filter((p) => p.shift === shift).length + options.crewBonus,
+      );
+  const windows = workWindows(available, rotation);
   const duration = nominalDuration(recipe, machine.id, options);
   const total = recipe.phases.reduce((sum, p) => sum + p.minutes, 0);
   const policy = effectiveShiftPolicy(site, options);
@@ -117,7 +136,7 @@ export function mixerWindows(
   if (!phases.length) phases.push({ minutes: duration, people: machine.crew });
   const first = phases[0].people;
   const deep = machine.changeEvents?.resinCleaningCrew;
-  const always = Math.min(...available);
+  const always = rotation ? options.crewBonus : Math.min(...available);
   if (
     always >= machine.crew &&
     always >= (deep ?? 0) &&
@@ -152,14 +171,15 @@ export function mixerWindows(
         ...(cleaning ? [cleaning] : []),
         ...phases,
       ];
-      if (work.some((part) => !windows.covers(part.people)))
+      if (work.every((part) => part.people <= always)) return {};
+      const slices = windows.reserve(at, work);
+      if (!slices)
         return {
           conflict:
             machine.name +
             " · No shift has enough qualified production staff. The displayed times are unstaffed.",
         };
-      if (work.every((part) => part.people <= always)) return {};
-      return { slices: windows.reserve(at, work) };
+      return { slices };
     },
   };
 }

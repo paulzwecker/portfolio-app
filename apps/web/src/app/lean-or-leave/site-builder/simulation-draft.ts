@@ -113,6 +113,13 @@ export function capacityIssue(form: MonteForm, study: WeekStudy) {
   try {
     const { gaps } = parseForm(form);
     const staff = departmentStaff(study.site).Lab;
+    if (
+      gaps.some(
+        (s) =>
+          (study.site.teams?.Lab?.length ?? 0) + staffedShifts(s).length > 297,
+      )
+    )
+      return "Extra Lab staff would exceed the 297-profile limit.";
     if (gaps.some((s) => staffedShifts(s).some((k) => staff[k] >= 99)))
       return "One of these shifts already has 99 Lab staff.";
     for (const axis of [form, ...form.extra]) {

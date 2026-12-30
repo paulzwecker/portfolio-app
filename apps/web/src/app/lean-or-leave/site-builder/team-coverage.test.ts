@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { previewReply } from "./assistant-local";
 import { emptySite } from "./example";
+import { shiftTemplate, assignTeam } from "./shift-model";
 import { exampleResources } from "./resource-example";
 import {
   coverageContext,
+  coverageAt,
   rosterCoverage,
   teamCoverageGaps,
   teamCoverageNotes,
@@ -50,6 +52,34 @@ describe("Team coverage from the current plant", () => {
     operator.assignment = undefined;
     expect(teamCoverageGaps(site)).toEqual([]);
     expect(teamCoverageNotes(site)).toEqual([]);
+  });
+
+  it("checks Monday shift starts without counting a day worker before 09:00 or changing the roster", () => {
+    const model = shiftTemplate("8/5", "day");
+    const site = { ...example(), shiftModels: [model] };
+    const warehouse = site.teams!.Warehouse!;
+    const worker = assignTeam(warehouse[0], model, 0);
+    warehouse[0] = worker;
+    const report = rosterCoverage(site, "Warehouse");
+    expect(
+      report.coverage.map((row) => row.people.some((p) => p.id === worker.id)),
+    ).toEqual([false, true, false]);
+    expect(report.coverage[0].filled).toBe(1);
+    expect(teamCoverageGaps(site)[0].message).toContain("First Monday");
+    expect(coverageContext(report)).toContain("First Monday");
+    const snapshot = (at: number) =>
+      coverageContext(report, "Früh", {
+        at,
+        row: coverageAt(site, report.machines, report.roster, at),
+      });
+    expect(snapshot(179)).toContain(
+      "Mon 08:59 · 2 of 3 vehicles available · 1 on duty · 1/2 covered",
+    );
+    expect(snapshot(180)).toContain(
+      "Mon 09:00 · 2 of 3 vehicles available · 2 on duty · 2/2 covered",
+    );
+    expect(snapshot(180)).not.toContain(worker.name);
+    expect(worker.shift).toBe("Früh");
   });
 
   it("distinguishes assumption-only sites, empty rosters, and zero available resources", () => {

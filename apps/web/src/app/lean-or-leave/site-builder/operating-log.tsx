@@ -167,6 +167,7 @@ export function OperatingLog({ run, site, inspect }: Props) {
                   </div>
                   <div>
                     {duration(o.duration)} planned
+                    {o.staff > 1 && " · " + o.staff + " staff required"}
                     {o.requiresStop === false && " · No stop"}
                     {o.requiresCleaning && " · Clean first"}
                     {lotLink(o.lotId, o.due, o.assetId)}

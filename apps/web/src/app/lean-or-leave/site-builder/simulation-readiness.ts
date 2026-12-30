@@ -1,3 +1,4 @@
+import { nextDutyChange, onDuty } from "./shift-model";
 import { resolveResources, resourceSources } from "./resource-sources";
 import { teamCoverageNotes } from "./team-coverage";
 import { processFindings, type BacklogEntry } from "./assistant-backlog";
@@ -454,12 +455,30 @@ export function assessReadiness(
           "No linked, timed task draws on the Lab team for these orders.",
           "Which Lab activity or handover needs people, and what releases the order?",
         );
-      const team = departmentStaff(site).Lab;
-      check(
-        team.Früh && team.Spät && team.Nacht ? "ok" : "warning",
-        "Shift coverage",
-        `Early ${team.Früh} · Late ${team.Spät} · Night ${team.Nacht} · ${options.labSlots} station slots per lab at most. Shared test stations can separately constrain throughput.`,
-      );
+      const lab = site.teams?.Lab;
+      const capacity = `${options.labSlots} station slots per lab at most. Shared test stations can separately constrain throughput.`;
+      if (lab?.some((p) => p.rotation)) {
+        const end = weeks * WEEK;
+        let staffed = 0;
+        for (let at = warmupWeeks * WEEK; at < end;) {
+          const until = Math.min(end, nextDutyChange(site, at));
+          if (lab.some((p) => onDuty(site, p, at))) staffed += until - at;
+          at = until;
+        }
+        const duration = end - warmupWeeks * WEEK;
+        check(
+          staffed === duration ? "ok" : "warning",
+          "Shift coverage",
+          `At least one Lab person scheduled for ${Number((staffed / 60).toFixed(2))} of ${duration / 60} measured hours · ${capacity}`,
+        );
+      } else {
+        const team = departmentStaff(site).Lab;
+        check(
+          team.Früh && team.Spät && team.Nacht ? "ok" : "warning",
+          "Shift coverage",
+          `Early ${team.Früh} · Late ${team.Spät} · Night ${team.Nacht} · ${capacity}`,
+        );
+      }
     }
     const sample = gaps.find((g) => g.rule.startsWith("sample:"));
     if (sample || linkedWork) {

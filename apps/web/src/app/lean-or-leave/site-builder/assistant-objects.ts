@@ -1,3 +1,4 @@
+import { shiftLabel, rotationTargets } from "./assistant-rotation";
 import { inspectionEvents } from "./inspection-triggers";
 import { packContext } from "./assistant-packs";
 import { maintenanceSummary } from "./assistant-maintenance";
@@ -137,6 +138,7 @@ export function objectTargets(site: Site): ModelTarget[] {
     impact: string,
     dependencies: unknown,
     shift?: ModelTarget["shift"],
+    links?: string[],
   ) {
     const key = targetId(field, id);
     const label = editors[field] + " · " + name;
@@ -156,6 +158,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         removalRevision: removalRevision(site),
       }),
       ...(shift && { shift }),
+      ...(links && { links }),
       field,
       kind: "object",
       configured: true,
@@ -269,6 +272,23 @@ export function objectTargets(site: Site): ModelTarget[] {
           r.inputs.map((i) => [i.materialId, i.amount, i.unit]),
         ),
       ],
+      undefined,
+      machine
+        ? undefined
+        : [
+            ...(parent ? [targetId("location", parent.id)] : []),
+            ...[p, ...(a.storage?.uses ?? []).map((u) => u.place)].flatMap(
+              (place) => [
+                ...(place?.machineId
+                  ? [targetId("equipment", place.machineId)]
+                  : []),
+                ...(
+                  place?.materialIds ??
+                  (place?.materialId ? [place.materialId] : [])
+                ).map((id) => targetId("material", id)),
+              ],
+            ),
+          ],
     );
   }
   for (const m of site.materials ?? []) {
@@ -339,14 +359,18 @@ export function objectTargets(site: Site): ModelTarget[] {
       ],
     );
   }
-  targets.push(breaksTarget(site), ...resourceTargets(site));
+  targets.push(
+    breaksTarget(site),
+    ...rotationTargets(site),
+    ...resourceTargets(site),
+  );
   for (const [i, p] of people.entries()) {
     add(
       "operator",
       p.id,
       p.id,
       [
-        shiftName[p.shift],
+        shiftLabel(site, p),
         p.absence && "Personal absence override",
         p.training?.length
           ? "Training " +
@@ -363,8 +387,17 @@ export function objectTargets(site: Site): ModelTarget[] {
         p.training,
         p.assignment,
         p.absence,
+        p.rotation,
+        p.rotation &&
+          site.shiftModels?.find((m) => m.id === p.rotation?.modelId),
       ],
       p.shift,
+      [
+        ...[...p.skills, ...(p.training ?? [])].map((id) =>
+          targetId("equipment", id),
+        ),
+        ...(p.rotation ? [targetId("rotation", p.rotation.modelId)] : []),
+      ],
     );
   }
   return targets;
@@ -448,7 +481,9 @@ export function objectResult(
     };
   }
   const id =
-    source.assetId ?? source.materialId ?? personId ?? source.resourceId;
+    source.field === "rotation"
+      ? source.modelId
+      : (source.assetId ?? source.materialId ?? personId ?? source.resourceId);
   if (!id) throw Error("The referenced object is no longer available.");
   const key = targetId(source.field, id);
   const result = preview.find((t) => t.id === key);

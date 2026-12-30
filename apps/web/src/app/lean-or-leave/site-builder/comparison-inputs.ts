@@ -1,3 +1,6 @@
+import { codedRoster, rosterPrefix } from "./coded-roster";
+import { dayCodes, dutyHours, teamLetter, weekdays } from "./shift-model";
+import type { Role } from "./team-coverage";
 import { resolveResources } from "./resource-sources";
 import { effectiveDrivers } from "./resource-capacity";
 import {
@@ -294,7 +297,12 @@ function equipmentInputs(site: Site) {
         const rule = maintenance
           ? `${maintenance.elapsed} h elapsed · ${maintenance.duration} min service` +
             (maintenance.requiresStop === false ? " · no stop" : "") +
-            (maintenance.requiresCleaning ? " · clean first" : "")
+            (maintenance.requiresCleaning ? " · clean first" : "") +
+            (maintenance.staff ? " · " + maintenance.staff + " staff" : "") +
+            (maintenance.lastService
+              ? " · last service " + maintenance.lastService
+              : "") +
+            (maintenance.scheduled === false ? " · unscheduled" : "")
           : "Reference only";
         return [
           `Component ${index + 1}`,
@@ -319,6 +327,95 @@ function equipmentInputs(site: Site) {
       ];
     }),
   );
+}
+
+// Match models by their stable IDs, but never render imported names, private
+// roster IDs or distribution values in a comparison. The same model keeps its
+// display number when the variant inserts, removes or reorders models.
+function compareStaffing(rows: InputChange[], a: Site, b: Site) {
+  const labels = new Map<string, string>();
+  for (const site of [a, b])
+    for (const m of site.shiftModels ?? [])
+      if (!labels.has(m.id))
+        labels.set(m.id, "Shift model " + (labels.size + 1));
+
+  function inputs(site: Site) {
+    const rates = new Map<string, string>();
+    const schedules = Object.fromEntries(
+      (site.shiftModels ?? []).map((m) => {
+        const label = labels.get(m.id)!;
+        for (const [role, rate] of Object.entries(m.absence ?? {}))
+          rates.set(label + role, JSON.stringify([rate.kind, rate.params]));
+        const shifts = m.duties.map((d, index) => [
+          "Shift " + (index + 1),
+          {
+            Hours: dutyHours(d),
+            ...Object.fromEntries(
+              weekdays.map((day, i) => [
+                day,
+                dayCodes[d.days[i] as keyof typeof dayCodes],
+              ]),
+            ),
+          },
+        ]);
+        return [
+          label,
+          {
+            Teams: m.teams,
+            Rotation: m.cadence,
+            "First team": teamLetter(m.offset),
+            Reverse: m.reverse,
+            "Sunday night starts next week": m.sundayNight,
+            ...Object.fromEntries(shifts),
+          },
+        ];
+      }),
+    );
+    const roster = (role: Role) => {
+      const people =
+        role === "Production" ? site.people : (site.teams?.[role] ?? []);
+      return Object.fromEntries(
+        codedRoster(people, rosterPrefix[role]).map((p) => {
+          if (p.absence)
+            rates.set(p.id, JSON.stringify([p.absence.kind, p.absence.params]));
+          return [
+            p.id,
+            {
+              Shift: p.rotation
+                ? labels.get(p.rotation.modelId) +
+                  " · Team " +
+                  teamLetter(p.rotation.team)
+                : shiftName[p.shift],
+              Assignment: p.assignment,
+              Skills: p.skills,
+              Training: p.training,
+            },
+          ];
+        }),
+      );
+    };
+    return {
+      staff: {
+        ...schedules,
+        Production: roster("Production"),
+        Warehouse: roster("Warehouse"),
+        Lab: roster("Lab"),
+      },
+      rates,
+    };
+  }
+  const left = inputs(a),
+    right = inputs(b);
+  collect(rows, "Staffing", left.staff, right.staff);
+  if (
+    left.rates.size !== right.rates.size ||
+    [...left.rates].some(([key, value]) => right.rates.get(key) !== value)
+  )
+    rows.push({
+      name: "Absence assumptions",
+      before: "Baseline",
+      after: "Changed",
+    });
 }
 
 function plannerInputs({ site, plan }: WeekStudy) {
@@ -386,10 +483,10 @@ export function comparisonChanges(input: HorizonInput) {
     JSON.stringify(a.plan.commitments) !== JSON.stringify(b.plan.commitments) ||
     a.plan.seed !== b.plan.seed;
   collect(rows, "Equipment", equipmentInputs(a.site), equipmentInputs(b.site));
+  compareStaffing(rows, a.site, b.site);
   for (const key of [
     "products",
     "materials",
-    "people",
     "workflows",
     "processComponents",
   ] as const) {
@@ -403,7 +500,15 @@ export function comparisonChanges(input: HorizonInput) {
   collect(rows, "Support", a.site.support, b.site.support);
   const initial = departmentStaff(a.site);
   const changed = departmentStaff(b.site);
-  for (const owner of departments)
+  for (const owner of departments) {
+    // The fallback band of a rotating profile does not describe its duties.
+    if (
+      (owner === "Warehouse" || owner === "Lab") &&
+      [a.site, b.site].some((site) =>
+        site.teams?.[owner]?.some((p) => p.rotation),
+      )
+    )
+      continue;
     for (const shift of Object.keys(shiftName) as Shift[])
       collect(
         rows,
@@ -411,5 +516,6 @@ export function comparisonChanges(input: HorizonInput) {
         initial[owner][shift],
         changed[owner][shift],
       );
+  }
   return { rows, excluded };
 }

@@ -19,14 +19,14 @@
   margin: 0;
 }
 .sbt-row,
-.sbt-legend,
-.sbt-legend span,
+.sbt-skill-key,
+.sbt-skill-key span,
 .sbt-check,
 .sbt-team
   button:not(
     :where(.sbt-table *, .sbm-dialog *, .srk-help button, .sbt-start p button)
   ),
-.sbt-shifts button > span:first-child {
+.sbt-shifts .sbt-shift-select > span:first-child {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -96,8 +96,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
-.sbt-team .sbt-shifts button {
+.sbt-shift-card {
+  position: relative;
+  min-width: 0;
+}
+.sbt-team .sbt-shifts .sbt-shift-select {
   display: block;
+  width: 100%;
+  height: 100%;
   text-align: left;
   border: 1px solid var(--line);
   padding: 12px 16px;
@@ -105,10 +111,10 @@
   font-size: 13px;
   font-weight: 500;
 }
-.sbt-shifts button:hover {
+.sbt-shifts .sbt-shift-select:hover {
   border-color: var(--action);
 }
-.sbt-shifts button[aria-pressed="true"] {
+.sbt-shifts .sbt-shift-select[aria-pressed="true"] {
   background: var(--soft);
   border-color: var(--action);
   box-shadow: inset 0 0 0 1px var(--action);
@@ -167,6 +173,207 @@
   color: var(--ink);
   background: var(--paper);
 }
+.sbt-person {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+.sbt-person button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.sbt-person .lucide-pencil {
+  flex: none;
+}
+.sb .sbt-sheet [role="region"] {
+  scroll-padding-left: 182px;
+}
+.sbt-sheet .sbt-shift-picker,
+.sbt-coverage-time :is(select, input) {
+  padding: 4px 6px;
+  min-height: 32px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.sbt-sheet .sbt-shift-picker {
+  width: clamp(150px, 12vw, 194px);
+  margin: 4px 6px;
+  font-size: 12px;
+}
+.sbt-shift-card .ft-dist-trigger {
+  position: absolute;
+  right: 10px;
+  bottom: 11px;
+}
+@media (min-width: 761px) {
+  .sbt-shift-card:has(.sbt-meter) .ft-dist-trigger {
+    bottom: 21px;
+  }
+}
+.sb
+  .sbt-team
+  :is(.sbt-shift-card, .sbt-person, .sbt-model-cards)
+  button.ft-dist-trigger {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  flex: none;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--ink) 50%, transparent);
+  background: transparent;
+  border-color: transparent;
+  border-radius: 6px;
+}
+.sb
+  .sbt-team
+  :is(.sbt-shift-card, .sbt-person, .sbt-model-cards)
+  button.ft-dist-trigger:is([data-set="true"], :hover),
+.sbt-team .sbt-title-actions .sbt-model-link,
+.sbt-team .sbt-snapshot button {
+  color: var(--twin-action);
+  background: var(--twin-action-soft);
+}
+.sb
+  .sbt-team
+  :is(.sbt-shift-card, .sbt-person, .sbt-model-cards)
+  .ft-dist-trigger
+  svg {
+  color: inherit;
+}
+.sbt-team .sbt-title-actions .sbt-model-link,
+.sbt-team .sbt-snapshot button {
+  padding: 0 12px;
+  font-size: 13px;
+}
+.sbt-snapshot,
+.sbt-coverage-time,
+.sbt-title-actions {
+  flex-wrap: wrap;
+}
+.sbt-coverage-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.sbt-model-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(248px, 84%), 1fr);
+  gap: 10px;
+  overflow: auto;
+  padding-bottom: 2px;
+}
+.sbt-model-cards section {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  min-width: 0;
+}
+.sbt-model-cards section[data-active="true"] {
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.sbt-model-heading,
+.sbt-model-teams,
+.sbt-model-teams > div {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  min-width: 0;
+}
+.sbt-model-heading button:first-child,
+.sbt-model-teams > div,
+.sbt-model-teams button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.sbt-team .sbt-model-heading button:first-child {
+  min-height: 32px;
+  padding: 0 6px;
+}
+.sbt-model-heading button span {
+  margin-right: auto;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sbt-model-heading svg {
+  flex: none;
+}
+.sbt-team .sbt-model-teams button:first-child {
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+  min-height: 46px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: var(--canvas);
+}
+.sbt-model-teams button span {
+  font-size: 11px;
+  font-weight: 500;
+}
+.sbt-model-teams button b {
+  font-size: 14px;
+}
+.sbt-team .sbt-model-cards button[aria-pressed]:hover {
+  color: var(--twin-action);
+  background: var(--twin-action-soft);
+}
+.sbt-team .sbt-model-cards button[aria-pressed="true"]:first-child,
+.sbt-team .sbt-snapshot button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--action);
+}
+@media (max-width: 760px) {
+  .sb .sbt-sheet [role="region"] {
+    scroll-padding-left: 134px;
+  }
+  .sbt-snapshot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr) minmax(
+        118px,
+        1.25fr
+      );
+  }
+  .sbt-coverage-time {
+    display: contents;
+  }
+  .sbt-coverage-time strong {
+    grid-column: span 2;
+  }
+  .sbt-team .sbt-snapshot button {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    min-height: 32px;
+    padding: 0 8px;
+  }
+  .sbt-coverage-time :is(input, select) {
+    width: 100%;
+    min-width: 0;
+  }
+  .sbt-person .lucide-pencil {
+    display: none;
+  }
+  .sbt-shift-card .ft-dist-trigger {
+    right: 2px;
+    top: 3px;
+    bottom: auto;
+  }
+  .sbt-shift-card .sbt-shift-select > span:first-child {
+    min-height: 22px;
+  }
+}
 .sbt-key,
 .sbt-key label {
   display: flex;
@@ -193,15 +400,11 @@
   border-radius: 7px;
   font-weight: 500;
 }
-.sbt-legend {
+.sbt-skill-key {
   color: var(--muted);
   font-size: 13px;
   flex-wrap: wrap;
   gap: 14px;
-}
-.sbt-legend b {
-  font-weight: 600;
-  color: var(--ink);
 }
 .sbt-mark {
   display: inline-grid;
@@ -218,7 +421,7 @@
   height: 80%;
   stroke-width: 3;
 }
-.sbt-legend .sbt-mark {
+.sbt-skill-key .sbt-mark {
   width: 15px;
   height: 15px;
   border-radius: 4px;
@@ -256,7 +459,7 @@
   left: 0;
   z-index: 1;
   background: var(--paper);
-  min-width: 115px;
+  min-width: 152px;
   max-width: 182px;
 }
 .sbt-sheet table tr > th:first-child {
@@ -342,10 +545,6 @@
   padding: 0;
   border: 0;
 }
-.sbt-profile .sbt-legend {
-  gap: 8px;
-  padding: 8px 0;
-}
 .sbt-profile .sbt-assignment {
   margin: 12px 0 4px;
 }
@@ -383,6 +582,7 @@
   .sbt-team > .sbt-row .sbt-primary {
     padding: 0 10px;
   }
+  .sbt-shifts .sbt-shift-select svg,
   .sbt-shifts b span,
   .sbt-shifts small {
     display: none;
@@ -399,14 +599,14 @@
     z-index: 3;
     background: var(--paper);
     box-shadow:
-      0 -8px 0 8px var(--paper),
+      0 -6px 0 6px var(--paper),
       0 0 0 6px var(--paper);
   }
-  .sbt-team .sbt-shifts button {
+  .sbt-team .sbt-shifts .sbt-shift-select {
     padding: 8px;
     font-size: 11px;
   }
-  .sbt-shifts button > span:first-child {
+  .sbt-shifts .sbt-shift-select > span:first-child {
     gap: 4px;
   }
   .sbt-shifts strong {
@@ -417,7 +617,7 @@
   .sbt-check p {
     font-size: 12px;
   }
-  .sbt-legend {
+  .sbt-skill-key {
     gap: 6px 12px;
   }
   .sbt-key label {
@@ -432,12 +632,12 @@
   .sbt-sheet tbody td button {
     min-width: 44px;
   }
-  .sbt-legend span {
+  .sbt-skill-key span {
     gap: 4px;
   }
   .sbt-sheet table tbody th {
-    min-width: 95px;
-    max-width: 115px;
+    min-width: 122px;
+    max-width: 134px;
   }
   .sbt-sheet tbody th button {
     padding: 5px 7px;
@@ -653,9 +853,6 @@
 .sbt-key label {
   margin-left: auto;
 }
-.sbt-key .sbt-legend b {
-  display: none;
-}
 .sbt-team .sbt-check {
   font-size: 13px;
   align-items: center;
@@ -682,13 +879,13 @@
 .sbt-departments td input {
   font-size: 14px;
 }
-.sbt-team .sbt-shifts button strong {
+.sbt-team .sbt-shifts .sbt-shift-select strong {
   font-size: 20px;
 }
-.sbt-shifts button[aria-pressed="true"] .sbt-meter span {
+.sbt-shifts .sbt-shift-select[aria-pressed="true"] .sbt-meter span {
   background: var(--action);
 }
-.sbt-shifts button .sbt-meter span {
+.sbt-shifts .sbt-shift-select .sbt-meter span {
   background: var(--muted);
 }
 @media (min-width: 861px) {
@@ -744,7 +941,7 @@
   .sbt-nav svg {
     width: 15px;
   }
-  .sbt-key .sbt-legend {
+  .sbt-key .sbt-skill-key {
     order: 1;
     flex-basis: 100%;
     font-size: 12px;
@@ -760,7 +957,7 @@
   .sbt-key {
     gap: 5px 10px;
   }
-  .sbt-team .sbt-shifts button strong {
+  .sbt-team .sbt-shifts .sbt-shift-select strong {
     font-size: 16px;
   }
   .sbt-team .sbt-from-roster {
@@ -782,7 +979,7 @@
     max-width: 125px;
     font-size: 13px;
   }
-  .sbt-team .sbt-shifts button {
+  .sbt-team .sbt-shifts .sbt-shift-select {
     padding-inline: 7px;
   }
 }

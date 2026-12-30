@@ -39,6 +39,9 @@ export const outcomeKey = (
 export const staffKey = (shift: Shift, role?: Role) =>
   JSON.stringify(role ? ["staff", shift, role] : ["staff", shift]);
 
+export const rotationKey = (id: string, role: Role) =>
+  JSON.stringify(["rotation", id, role]);
+
 // Personal overrides travel with a profile when it changes shifts. Only
 // pseudonymous roster codes belong in the experiment catalogue.
 export const personalKey = (role: Role, code: string) =>

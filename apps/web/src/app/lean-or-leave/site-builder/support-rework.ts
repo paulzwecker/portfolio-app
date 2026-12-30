@@ -1,3 +1,4 @@
+import { dutyWindow, rosterAt } from "./shift-model";
 import { productionTestEnabled } from "./inspection-triggers";
 import type { Asset, Material, Person, Site, Step } from "./model";
 import type { SupportSettings } from "./support";
@@ -116,8 +117,16 @@ export class ReworkSchedule {
       const start = i * SHIFT;
       if (!options.production24 && calendar.weekend(start)) continue;
       const shift = shifts[i % 3];
-      const onDuty = calendar.rosterAt(start);
-      const present = onDuty === workers ? undefined : new Set(onDuty);
+      // Rework books an entire fixed block. A partial overlap with a
+      // rotating duty cannot be counted as eight hours of coverage.
+      const fullBlock = (p: Person) =>
+        !p.rotation ||
+        (dutyWindow(site, p, start)?.end ?? start) >= start + SHIFT;
+      const scheduled = calendar.rosterAt(start);
+      const onDuty =
+        scheduled === workers ? workers : scheduled.filter(fullBlock);
+      const present =
+        onDuty === workers ? undefined : new Set(onDuty.map((p) => p.id));
       const stations = [...machines.values()].filter(
         (m) => (i + 3 - config.firstShift) % 3 < shiftCounts.get(m.id)!,
       );
@@ -129,7 +138,11 @@ export class ReworkSchedule {
         const nominal =
           onDuty === workers
             ? assigned
-            : staffing(stations, workers, shift).assigned;
+            : staffing(
+                stations,
+                rosterAt(site, workers, start).filter(fullBlock),
+                shift,
+              ).assigned;
         for (const station of stations) {
           if (nominal.get(station.id)!.length !== station.crew)
             planShortage = true;
@@ -174,7 +187,7 @@ export class ReworkSchedule {
       totals.freePersonHours +=
         (cross.filter(
           (p) =>
-            p.shift === shift && (!present || present.has(p)) && !ids.has(p.id),
+            (present ? present.has(p.id) : p.shift === shift) && !ids.has(p.id),
         ).length *
           personMinutes) /
         60;

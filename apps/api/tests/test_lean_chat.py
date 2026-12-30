@@ -347,6 +347,8 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
         assert client.post(PATH, json=data, headers=session()).json() == response
         payload = json.loads(send.call_args.args[0].data)
         schema = payload["response_format"]["json_schema"]["schema"]
+        operation = schema["$defs"]["TwinProcessOperation"]
+        assert operation["properties"]["fields"]["maxItems"] == 20
         assert {t["$ref"] for t in schema["properties"]["changes"]["items"]["anyOf"]} == {
             "#/$defs/TwinObjectChange",
             "#/$defs/TwinChatChange",
@@ -405,7 +407,7 @@ def test_resource_edits_use_anonymous_role_specific_links_and_allow_forward_crea
         payload = json.loads(send.call_args.args[0].data)
         schema = payload["response_format"]["json_schema"]["schema"]["$defs"]
         assert schema["TwinObjectChange"]["properties"]["fields"]["maxItems"] == 30
-        assert schema["TwinProcessOperation"]["properties"]["fields"]["maxItems"] == 20
+        assert "TwinProcessOperation" not in schema and "TwinChatChange" not in schema
         prompt = payload["messages"][0]["content"]
         for guidance in ["profiles=yes", "remove=yes", "carrierType", "control:C", "slotsPerLevel"]:
             assert guidance in prompt
@@ -1074,6 +1076,9 @@ def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
             intervalHours="120",
             serviceMinutes="30",
             elapsedHours="0",
+            lastService="2024-02-29",
+            serviceStaff="3",
+            scheduleService="no",
             stopRequired="yes",
             cleanFirst="no",
         ),
@@ -1095,6 +1100,11 @@ def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
         object_change(mat, testInterval="-1"),
         object_change(eq, serviceMinutes="40"),
         object_change(eq, component="Drive", serviceMinutes="10081"),
+        object_change(eq, component="Drive", lastService="2025-02-29"),
+        object_change(eq, component="Drive", lastService="20250512"),
+        object_change(eq, component="Drive", serviceStaff="0"),
+        object_change(eq, component="Drive", serviceStaff="1.5"),
+        object_change(eq, component="Drive", scheduleService="maybe"),
         object_change(eq, component="Drive", serviceMinutes="none", cleanFirst="yes"),
         object_change(shift, absenceTeam="Lab", absencePct="2"),
         object_change(shift, absenceShift="early", absenceTeam="Lab", absencePct="101"),
@@ -1108,3 +1118,133 @@ def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
                 assert client.post(PATH, json=request, headers=session()).status_code == code, (
                     change
                 )
+
+
+def test_assistant_rotation_targets_and_team_references() -> None:
+    from portfolio_api.lean_chat import TwinObjectChange
+
+    def verify(key: str, **values: str) -> None:
+        change = TwinObjectChange.model_validate(
+            {
+                "id": key,
+                "fields": [{"key": k, "value": v} for k, v in values.items()],
+                "reason": "Operator roster",
+                "assumption": False,
+            }
+        )
+        change.verify_fields({"rotation:continuous": "rotation"})
+
+    verify("create:rotation:1", template="24/7", name="Continuous")
+    verify(
+        "rotation:continuous", duty1="06:00-14:00 RRRRRX-", absenceTeam="Production", absencePct="3"
+    )
+    for key in ["operator:P001", "labstaff:L001", "warehouse:W001"]:
+        verify(key, shift="rotation:continuous/D")
+        with pytest.raises(ValueError):
+            verify(key, shift="rotation:missing/A")
+    with pytest.raises(ValueError):
+        verify("rotation:continuous", duty1="25:00-14:00 ----")
+    with pytest.raises(ValueError):
+        verify("rotation:continuous", absenceTeam="Lab", absencePct="120")
+
+
+def test_saved_lookup_never_selects_project_or_coexists_with_edits(client: TestClient) -> None:
+    lookup = {
+        "topic": "people",
+        "search": None,
+        "exact": False,
+        "skills": ["F1", "F2"],
+        "shift": "early",
+        "role": "production",
+        "hazard": None,
+        "kind": None,
+    }
+    value = {**INPUT, "image": None, "allowLookup": True, "message": "Who is qualified for both?"}
+    answer: dict[str, Any] = {
+        "reply": "Query the current saved revision.",
+        "questions": [],
+        "changes": [],
+        "lookup": lookup,
+    }
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(answer)
+        result = client.post(PATH, json=value, headers=session())
+        assert result.status_code == 200 and result.json() == answer
+        payload = json.loads(send.call_args.args[0].data)
+        schema = payload["response_format"]["json_schema"]["schema"]
+        assert set(schema["$defs"]["TwinLookupFilter"]["required"]) == set(lookup)
+        assert "project_id" not in str(payload)
+        assert (
+            client.post(PATH, json={**value, "allowLookup": False}, headers=session()).status_code
+            == 502
+        )
+        invalid: list[dict[str, Any]] = [
+            {"lookup": {**lookup, "project_id": str(uuid4())}},
+            {"lookup": {**lookup, "skills": ["x"] * 11}},
+            {"lookup": {**lookup, "topic": "materials"}},
+            {"changes": [CHANGE]},
+        ]
+        for changes in invalid:
+            read.return_value = completion({**answer, **changes})
+            assert client.post(PATH, json=value, headers=session()).status_code == 502
+        assert (
+            client.post(PATH, json={**value, "image": IMAGE}, headers=session()).status_code == 422
+        )
+        assert send.call_count == 6
+
+
+def test_private_transport_diagnostics_do_not_repeat_provider_text(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    from email.message import Message
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        for error, tag in [
+            (TimeoutError("secret-token"), "timeout"),
+            (
+                HTTPError(
+                    "private-url",
+                    401,
+                    "secret-token",
+                    Message(),
+                    BytesIO(b'{"error":{"message":"Missing scopes: secret-token"}}'),
+                ),
+                "provider-access",
+            ),
+            (
+                HTTPError(
+                    "private-url",
+                    401,
+                    "secret-token",
+                    Message(),
+                    BytesIO(b'{"error":{"message":"API key has expired: secret-token"}}'),
+                ),
+                "provider-access",
+            ),
+            (
+                HTTPError(
+                    "private-url",
+                    400,
+                    "secret-token",
+                    Message(),
+                    BytesIO(b'{"error":{"code":"invalid_json_schema","message":"secret-token"}}'),
+                ),
+                "provider",
+            ),
+            (ValueError("secret-token"), "invalid-reply"),
+        ]:
+            send.side_effect = error
+            result = client.post(PATH, json=INPUT, headers=session())
+            assert result.headers["X-Twin-Error"] == tag
+            assert result.status_code == 502
+            assert "secret-token" not in result.text + caplog.text
+            assert "private-url" not in result.text + caplog.text
+        assert send.call_count == 5
+        assert "upstream_status=401 fault=missing_scope" in caplog.text
+        assert "upstream_status=401 fault=expired_api_key" in caplog.text
+        assert "upstream_status=400 fault=invalid_json_schema" in caplog.text

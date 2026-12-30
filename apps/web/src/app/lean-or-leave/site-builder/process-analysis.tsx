@@ -1,3 +1,5 @@
+import { trialAt, trialTime } from "./department-staff";
+import { rosterAt } from "./shift-model";
 import {
   trialFields,
   trialFacts,
@@ -69,7 +71,13 @@ export function ProcessAnalysis({
     site.products.find((p) => p.id === (options?.productId ?? base)) ??
     site.products[0];
   const shift = options?.shift ?? "Früh";
-  const roster = site.people.filter((p) => p.shift === shift).length;
+  const roster = rosterAt(site, site.people, trialAt[shift]).length;
+  const rotating = [site.people, site.teams?.Lab, site.teams?.Warehouse].some(
+    (group) => group?.some((p) => p.rotation),
+  );
+  const when = rotating
+    ? "on duty at " + trialTime(shift)
+    : "on the " + shiftName[shift].toLowerCase() + " shift";
   const maxTeam = Math.min(roster, 30);
   const limit = Math.min(maxTeam, options?.crewLimit ?? 4);
   const fields = useMemo(() => (item ? trialFields(item.graph) : []), [item]);
@@ -240,18 +248,18 @@ export function ProcessAnalysis({
                     <strong>
                       {limit} of {roster}
                     </strong>{" "}
-                    production operators on the {shiftName[shift].toLowerCase()}{" "}
-                    shift can work at once.
+                    production operators {when} can work at once.
                   </>
                 ) : (
                   <>
-                    No production operators on the{" "}
-                    {shiftName[shift].toLowerCase()} shift. Add operators in
-                    People for production work.
+                    No production operators {when}. Choose another team or check
+                    the schedule in People.
                   </>
                 )}{" "}
-                Other departments use their own staffing from People. This trial
-                uses one shift throughout.
+                Other departments use their own staffing from People.{" "}
+                {rotating
+                  ? "This trial uses the selected roster from the first Monday throughout."
+                  : "This trial uses one shift throughout."}
               </p>
             </div>
             <div className="ps-tools">
@@ -263,7 +271,9 @@ export function ProcessAnalysis({
                 >
                   {(Object.keys(shiftName) as Shift[]).map((s) => (
                     <option key={s} value={s}>
-                      {shiftName[s]} shift
+                      {rotating
+                        ? "Monday · " + trialTime(s)
+                        : shiftName[s] + " shift"}
                     </option>
                   ))}
                 </select>

@@ -35,7 +35,13 @@ from portfolio_api.lean_chat import (
     chat_about_twin,
     check_backlog_text,
 )
-from portfolio_api.lean_public_twin import public_twin, resource_records, validate_absence
+from portfolio_api.lean_lookup import TwinLookupRequest, TwinLookupResult, lookup_twin
+from portfolio_api.lean_public_twin import (
+    public_twin,
+    resource_records,
+    validate_absence,
+    validate_shift_models,
+)
 from portfolio_api.lean_schema import projects, versions
 from portfolio_api.lean_vsm import VsmRequest, VsmResponse, draft_vsm
 from portfolio_api.settings import Settings
@@ -65,6 +71,7 @@ class _Operator(_Model):
     shift: Literal["Früh", "Spät", "Nacht"]
     skills: list[str]
     training: list[str] = Field(default_factory=list)
+    rotation: dict[str, Any] | None = None
     absence: dict[str, Any] | None = None
     assignment: str | None = None
 
@@ -122,6 +129,7 @@ class _Plant(_Model):
         for key, records in resource_records(self.site, private=True).items():
             if self.site[key] != records:
                 raise ValueError("Unexpected team or resource fields")
+        validate_shift_models(self.site)
         # Reject JSON values that PostgreSQL JSONB cannot store.
         serialized = json.dumps(self.model_dump(), allow_nan=False, ensure_ascii=False).encode()
         if b"\\u0000" in serialized:
@@ -334,9 +342,9 @@ router = APIRouter(prefix=PREFIX, tags=["Lean or Leave"], route_class=_PrivateRo
 
 
 @contextmanager
-def _transaction(request: Request) -> Iterator[Connection]:
+def _transaction(request: Request, *, read_only: bool = False) -> Iterator[Connection]:
     engine: Engine | None = request.app.state.database_engine
-    if request.method != "GET" and request.url.path != DEMO_PATH:
+    if not read_only and request.method != "GET" and request.url.path != DEMO_PATH:
         engine = getattr(request.app.state, "lean_writer", engine)
     if engine is None:
         raise HTTPException(503, "Site storage unavailable")
@@ -725,3 +733,11 @@ def propose_process(request: Request, value: VsmRequest) -> VsmResponse:
 @router.post("/assistant/chat")
 def discuss_twin(request: Request, value: TwinChatRequest) -> TwinChatResponse:
     return chat_about_twin(value, _review_settings(request))
+
+
+@router.post("/assistant/lookup")
+def lookup_saved_plant(request: Request, value: TwinLookupRequest) -> TwinLookupResult:
+    """Get matching saved records only, using the authenticated owner's read connection."""
+    _review_settings(request)
+    with _transaction(request, read_only=True) as conn:
+        return lookup_twin(conn, _project(request, value.project_id), value)

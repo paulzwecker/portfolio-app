@@ -13,7 +13,8 @@ test("People filters the matrix and cycles each skill through a single shift ass
   const search = people.getByRole("searchbox", { name: "Filter people" });
   await search.fill("P001");
   await people.getByLabel("Show machine first").selectOption({ label: "F1" });
-  await expect(people.getByRole("columnheader").nth(1)).toContainText("F1");
+  await expect(people.getByRole("columnheader").nth(1)).toContainText("Skills");
+  await expect(people.getByRole("columnheader").nth(2)).toContainText("F1");
   const cell = people.getByRole("button", { name: /^P001 · F1 · / });
   await expect(cell).toHaveAttribute("aria-pressed", "false");
   await cell.click();
@@ -66,16 +67,31 @@ test("assigns trainees in profiles and restores inherited absence rates", async 
   await edit("Early shift absence", "12");
   await page.getByLabel("Early shift teams and people").click();
   await expect(page.getByText("From shift · 12%")).toHaveCount(3);
-  await edit("Production absence · Early", "8");
   await button("Open Production · Early shift").click();
+  const shift = button("Distribution · Production absence · Early");
+  await expect(shift).toHaveAttribute("data-set", "false");
+  await edit("Production absence · Early", "8");
+  await expect(shift).toHaveAttribute("data-set", "true");
   await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
+  const personal = button("Distribution · P001 absence");
+  await expect(personal).toHaveAttribute("data-set", "false");
+  await personal.click();
+  await expect(page.getByText("From Production · 8%")).toBeVisible();
+  await page.getByLabel("Absence probability", { exact: true }).fill("0");
+  await button("Save distribution").click();
+  await expect(personal).toHaveAttribute("data-set", "true");
   await button("P001 · Edit profile and shift").click();
   const profile = page.getByRole("dialog", {
     name: "Edit person · Production",
   });
-  await expect(profile.getByText("From Production · 8%")).toBeVisible();
-  await edit("Personal absence", "0");
-  await expect(profile.getByText("Personal · 0%")).toBeVisible();
+  await expect(
+    profile.getByRole("button", { name: /^Distribution/ }),
+  ).toHaveCount(0);
+  const hint = profile.getByText(/Click to cycle/);
+  await expect(hint).toBeHidden();
+  await button("About Qualifications and assignment").click();
+  await expect(hint).toBeVisible();
+  await button("About Qualifications and assignment").click();
   await profile.getByRole("button", { name: "P001 · F1 · Empty" }).click();
   await profile
     .getByRole("combobox", { name: "Assignment", exact: true })

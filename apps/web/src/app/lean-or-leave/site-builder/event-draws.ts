@@ -13,11 +13,18 @@ import {
   speedKey,
   staffKey,
   personalKey,
+  rotationKey,
 } from "./distribution-keys";
 import type { Person, Recipe, SamplePlan, Shift, Site, Step } from "./model";
 import { mixerCycle, timedRecipe, withMixerCycle } from "./recipe-scaling";
 import { sampleLimits, sampleMaterial } from "./sample-plan";
 import { shiftMinutes } from "./shift-policy";
+import {
+  dutyWindow,
+  legacyShiftAt,
+  nextDutyChange,
+  rosterAt,
+} from "./shift-model";
 import { weeklyOrderId } from "./week-model";
 
 // The MC worker supplies a distinct site snapshot per run. Runtime state never
@@ -231,7 +238,17 @@ export function shiftAttendance(
 ) {
   const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
   const run = runs.get(site);
-  if (!run) return;
+  const rotates = team.some((p) => p.rotation);
+  const roster = new Map<number, Person[]>();
+  const scheduled = rotates
+    ? (at: number) => {
+        const until = nextDutyChange(site, at);
+        const active = roster.get(until) ?? rosterAt(site, team, at);
+        roster.set(until, active);
+        return active;
+      }
+    : undefined;
+  if (!run) return scheduled;
   const keys = shifts.map((s) => {
     const roleKey = staffKey(s, role);
     // A configured override excluded by an experiment's Fixed mode is
@@ -247,16 +264,18 @@ export function shiftAttendance(
       if (p.absence) individual.set(p, personalKey(role, codes[i].id));
     });
   }
-  if (!individual.size && !keys.some((key) => run.values[key])) return;
-  const teams = shifts.map((s) => team.filter((p) => p.shift === s));
-  const roster = new Map<number, Person[]>();
-  return (at: number) => {
-    const index = Math.floor(at / shiftMinutes);
-    const cached = roster.get(index);
-    if (cached) return cached;
-    const shift = index % 3;
-    const key = keys[shift];
-    const current = teams[shift];
+  const overrides = new Map<string, string>();
+  for (const model of site.shiftModels ?? []) {
+    const key = rotationKey(model.id, role);
+    if (model.absence?.[role] || run.values[key]) overrides.set(model.id, key);
+  }
+  if (
+    !individual.size &&
+    ![...keys, ...overrides.values()].some((key) => run.values[key])
+  )
+    return scheduled;
+
+  const sample = (index: number, current: Person[], key: string) => {
     const missing = new Set<Person>();
     const inherited = current.filter((person) => {
       const own = individual.get(person);
@@ -306,9 +325,58 @@ export function shiftAttendance(
         if (eventDraw(site, key, JSON.stringify(event))) missing.add(person);
       });
     }
-    const available = current.filter((p) => !missing.has(p));
-    roster.set(index, available);
-    return available;
+    return current.filter((p) => !missing.has(p));
+  };
+  if (!rotates) {
+    const teams = shifts.map((s) => team.filter((p) => p.shift === s));
+    return (at: number) => {
+      const index = Math.floor(at / shiftMinutes);
+      const cached = roster.get(index);
+      if (cached) return cached;
+      const shift = shifts.indexOf(legacyShiftAt(at));
+      const available = sample(index, teams[shift], keys[shift]);
+      roster.set(index, available);
+      return available;
+    };
+  }
+  // One draw per actual duty. A 09–17 member keeps the same result at
+  // 14:00, even while the fixed-shift roster changes around them.
+  const draws = new Map<number, Set<Person>>();
+  function attending(start: number) {
+    const cached = draws.get(start);
+    if (cached) return cached;
+    // Sample all co-starters, even if the first query comes later in the
+    // day after some of them have gone home. Never resample a shorter duty.
+    const groups = new Map<string, Person[]>();
+    for (const p of team) {
+      if (dutyWindow(site, p, start)?.start !== start) continue;
+      const key =
+        (p.rotation && overrides.get(p.rotation.modelId)) ??
+        keys[shifts.indexOf(legacyShiftAt(start))];
+      const members = groups.get(key) ?? [];
+      members.push(p);
+      groups.set(key, members);
+    }
+    const present = new Set<Person>();
+    for (const [key, members] of groups)
+      for (const p of sample(start / shiftMinutes, members, key))
+        present.add(p);
+    draws.set(start, present);
+    return present;
+  }
+  return (at: number) => {
+    const until = nextDutyChange(site, at);
+    const cached = roster.get(until);
+    if (cached) return cached;
+    const shift = legacyShiftAt(at);
+    const active = team
+      .filter((p) => {
+        const duty = dutyWindow(site, p, at);
+        return duty && attending(duty.start).has(p);
+      })
+      .map((p) => (p.shift === shift ? p : { ...p, shift }));
+    roster.set(until, active);
+    return active;
   };
 }
 
@@ -317,7 +385,7 @@ export function departmentAttendance(
   role: TeamKind,
   positions: Record<Shift, number>,
 ) {
-  if (!runs.has(site)) return;
+  if (!runs.has(site) && !site.teams?.[role]?.some((p) => p.rotation)) return;
   const team = site.teams?.[role] ?? profilesFromPositions(role, positions);
   return shiftAttendance(site, team, role);
 }

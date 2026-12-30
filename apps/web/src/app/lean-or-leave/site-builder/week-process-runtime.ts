@@ -14,7 +14,6 @@ import type { ProcessBlock, ProcessResource } from "./process-v7";
 import { reachedHold } from "./process-ports";
 import { processResources } from "./process-v7-resources";
 import { createScheduledProcess, simulateProcess } from "./process-v7-runtime";
-import { shiftMinutes } from "./shift-policy";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot, WeekProcessRun } from "./week-model";
 import type { ProcessSchedule, ScheduledProcess } from "./week-process";
@@ -131,9 +130,7 @@ export class WeekProcesses {
       const until = Math.min(
         0,
         arrivals[i]?.at ?? Infinity,
-        this.jobs.size
-          ? (Math.floor(this.cal.now / shiftMinutes) + 1) * shiftMinutes
-          : Infinity,
+        this.jobs.size ? this.cal.dutyEnd : Infinity,
         this.jobs.size ? this.next : Infinity,
       );
       this.workUntil(until);
@@ -482,20 +479,22 @@ export class WeekProcesses {
     if (!this.jobs.size) return;
     const { now, end } = this.cal;
     const shifts = now < 0 ? undefined : this.cal.shifts;
-    const shift = Math.floor(now / shiftMinutes);
+    const shift = this.cal.dutyEnd;
     if (this.shift !== shift) {
       this.shift = shift;
-      this.pool.changeShift(
-        this.cal.processTeam(),
-        this.cal.currentShift,
-        false,
-        now,
-      );
-      for (const slot of this.slots.values()) {
-        slot.crew = [];
-        // The new shift may take over even with in-shift relief disabled.
-        // Keep the last actual crew to charge the incoming handover.
-        slot.workedInShift = false;
+      const available = this.cal.processTeam();
+      this.pool.changeShift(available, this.cal.currentShift, false, now);
+      const present = new Set(available.map((p) => p.id));
+      for (const [block, slot] of this.slots) {
+        // A second team starting or ending its day must not force a
+        // handover for operators still working on another schedule.
+        slot.crew =
+          this.pool.ownerOf(block) === "Production"
+            ? slot.crew.filter((id) => present.has(id))
+            : [];
+        for (const id of slot.crew) this.pool.occupied.set(id, block);
+        // An outgoing operator can be replaced even when relief is off.
+        if (slot.crew.length < slot.count) slot.workedInShift = false;
       }
     } else if (shifts) {
       // Only the person starting a break leaves. Other crew and incoming

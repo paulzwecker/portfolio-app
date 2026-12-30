@@ -1,3 +1,4 @@
+import { rosterAt, nextDutyChange } from "./shift-model";
 import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
 import { plannedPurchases } from "./procurement-plan";
@@ -380,10 +381,15 @@ export function machineCapacity(
   if (run.shifts) {
     for (const event of run.shifts.events) {
       if (event.kind === "conflict" || !clip(event)) continue;
-      const start = Math.floor(event.start / shiftMinutes) * shiftMinutes;
-      const absences = byShift.get(start) ?? [];
-      absences.push(event);
-      byShift.set(start, absences);
+      for (
+        let start = Math.floor(event.start / shiftMinutes) * shiftMinutes;
+        start < event.end;
+        start += shiftMinutes
+      ) {
+        const absences = byShift.get(start) ?? [];
+        absences.push(event);
+        byShift.set(start, absences);
+      }
     }
     for (const event of run.events) {
       if (
@@ -440,9 +446,10 @@ export function machineCapacity(
     start: number,
     count: number,
     eligible: (id: string) => boolean,
+    end = start + shiftMinutes,
   ) {
-    const end = start + shiftMinutes;
-    if (!byShift.has(start) && !autonomous.has(start) && !closures.has(start))
+    const band = Math.floor(start / shiftMinutes) * shiftMinutes;
+    if (!byShift.has(band) && !autonomous.has(band) && !closures.has(band))
       return count >= asset.crew ? clip({ start, end }) : 0;
     const deltas = new Map<number, { crew: number; locks: number }>();
     function add(interval: Interval, key: "crew" | "locks", change: number) {
@@ -457,11 +464,11 @@ export function machineCapacity(
       at(first, change);
       at(last, -change);
     }
-    for (const absence of byShift.get(start) ?? [])
+    for (const absence of byShift.get(band) ?? [])
       if (eligible(absence.personId)) add(absence, "crew", -1);
-    for (const work of autonomous.get(start) ?? [])
+    for (const work of autonomous.get(band) ?? [])
       if (work.assetId === asset.id) add(work, "crew", asset.crew);
-    for (const block of closures.get(start) ?? [])
+    for (const block of closures.get(band) ?? [])
       if (block.assetId === asset.id) add(block, "locks", 1);
 
     let cursor = start;
@@ -490,6 +497,8 @@ export function machineCapacity(
       );
   }
   const workers = new Set(site.people.map((p) => p.id));
+  const rotating = site.people.some((p) => p.rotation);
+  const rosters = new Map<number, { until: number; people: Site["people"] }>();
   for (const row of rows.values()) {
     const { asset } = row;
     if (asset.kind !== "rewinder") {
@@ -513,18 +522,36 @@ export function machineCapacity(
           start % WEEK < SUN22
         )
           continue;
-        const qualified = team[(start / shiftMinutes) % 3];
         const reserved = windows.get(start);
-        const qualifiedOrRelief = (id: string) =>
-          qualified.has(id) || !workers.has(id);
-        let count = qualified.size + options.crewBonus;
-        for (const id of reserved ?? []) if (qualifiedOrRelief(id)) count--;
-        row.available += available(
-          asset,
-          start,
-          count,
-          (id) => qualifiedOrRelief(id) && !reserved?.has(id),
-        );
+        for (let at = start; at < start + shiftMinutes;) {
+          let qualified = team[(start / shiftMinutes) % 3];
+          let until = start + shiftMinutes;
+          if (rotating) {
+            const roster = rosters.get(at) ?? {
+              until: nextDutyChange(site, at),
+              people: rosterAt(site, site.people, at),
+            };
+            rosters.set(at, roster);
+            until = roster.until;
+            qualified = new Set(
+              roster.people
+                .filter((p) => canStaff(p, asset.id))
+                .map((p) => p.id),
+            );
+          }
+          const qualifiedOrRelief = (id: string) =>
+            qualified.has(id) || !workers.has(id);
+          let count = qualified.size + options.crewBonus;
+          for (const id of reserved ?? []) if (qualifiedOrRelief(id)) count--;
+          row.available += available(
+            asset,
+            at,
+            count,
+            (id) => qualifiedOrRelief(id) && !reserved?.has(id),
+            until,
+          );
+          at = until;
+        }
       }
     }
     row.missing = Math.max(0, row.booked - row.available);

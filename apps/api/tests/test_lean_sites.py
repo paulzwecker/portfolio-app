@@ -1213,12 +1213,30 @@ def test_twin_projection_preserves_pack_sets_triggers_and_phase_requirements() -
         ],
     }
     phase = {"name": "Fill", "minutes": 10, "attendance": "manual", "people": 2}
-    service = {"duration": 45, "elapsed": 20, "requiresStop": False, "requiresCleaning": True}
+    service = {
+        "duration": 45,
+        "elapsed": 20,
+        "requiresStop": False,
+        "requiresCleaning": True,
+        "lastService": "2024-02-29",
+        "staff": 3,
+        "scheduled": False,
+    }
     part = {"name": "Drive", "hours": 100, "maintenance": service}
     auto = {"name": "Wait", "minutes": 10, "people": 0}
     asset = {"recipes": [{"phases": [phase, auto]}], "parts": [part]}
     site = {**SITE, "assets": [asset], "materials": [material]}
     assert public_twin({"site": site}) == {"site": site}
+    for invalid in (
+        {"staff": 0},
+        {"staff": True},
+        {"scheduled": "no"},
+        {"lastService": "2025-02-29"},
+        {"lastService": "20251230"},
+    ):
+        bad_part = {**part, "maintenance": {**service, **invalid}}
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "assets": [{**asset, "parts": [bad_part]}]}})
     for change in (
         {"carrier": {**carrier, "grossKg": 180}},
         {"minRestUnit": "l"},
@@ -1228,3 +1246,246 @@ def test_twin_projection_preserves_pack_sets_triggers_and_phase_requirements() -
     ):
         with pytest.raises(ValueError):
             public_twin({"site": {**site, "materials": [{**material, **change}]}})
+
+
+def test_shift_model_links_and_private_absence_round_trip() -> None:
+    model = {
+        "id": "workday",
+        "name": "Weekday",
+        "teams": 1,
+        "offset": 0,
+        "cadence": "fixed",
+        "sundayNight": False,
+        "reverse": False,
+        "duties": [{"start": 540, "end": 1020, "days": "RRRRRO-"}],
+        "absence": {
+            "Production": {
+                "kind": "binomial",
+                "origin": "expert",
+                "params": [7],
+                "note": "private rate",
+            }
+        },
+    }
+    person = {**PERSON, "rotation": {"modelId": "workday", "team": 0}}
+    site = {
+        **SITE,
+        "people": [person],
+        "shiftModels": [model],
+        "teams": {"Lab": [{**person, "name": "L001", "id": "L001", "skills": []}]},
+    }
+    doc = LeanDocument(site=site).model_dump(exclude_unset=True)
+    assert doc["site"] == site
+    public = public_twin(doc)
+    assert public["site"]["people"] == [person]
+    assert public["site"]["teams"] == site["teams"]
+    assert "absence" not in public["site"]["shiftModels"][0]
+    assert public_twin(public) == public
+    invalid: list[dict[str, Any]] = [
+        {"shiftModels": []},
+        {"shiftModels": [model, model]},
+        {"shiftModels": [{**model, "absence": {"Lab": {"kind": "private"}}}]},
+        {"shiftModels": [{**model, "duties": [{"start": 540, "end": 540, "days": "-------"}]}]},
+        {
+            "shiftModels": [
+                {
+                    **model,
+                    "teams": 2,
+                    "duties": [
+                        {"start": 1320, "end": 540, "days": "------R"},
+                        {"start": 480, "end": 840, "days": "ORRRR--"},
+                    ],
+                }
+            ]
+        },
+        {"people": [{**person, "rotation": {"modelId": "workday", "team": 1}}]},
+        {"people": [{**person, "shift": "Spät"}]},
+    ]
+    for patch in invalid:
+        with pytest.raises(ValueError):
+            LeanDocument(site={**site, **patch})
+
+
+LOOKUP = PREFIX + "/assistant/lookup"
+
+
+def test_lookup_requires_owner_and_typed_filters(unavailable: TestClient) -> None:
+    base = {"project_id": str(uuid4()), "revision": 1, "topic": "equipment"}
+    assert unavailable.post(LOOKUP, json=base).status_code == 503
+    for changes in (
+        {"limit": 26},
+        {"revision": True},
+        {"query": "private SQL"},
+        {"search": "private\u0000x"},
+        {"topic": "people", "hazard": "any"},
+        {"skills": ["M1"]},
+        {"kind": "rack"},
+        {"topic": "private"},
+        {"exact": True},
+    ):
+        result = unavailable.post(LOOKUP, json={**base, **changes})
+        assert result.status_code == 422
+        assert "private" not in result.text
+        assert result.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.integration
+def test_saved_plant_lookup_projects_only_requested_revision(
+    owner: TestClient, postgres_engine: Engine
+) -> None:
+    pattern = {
+        "id": "model-1",
+        "name": "Day shift",
+        "teams": 1,
+        "cadence": "fixed",
+        "offset": 0,
+        "reverse": False,
+        "sundayNight": False,
+        "duties": [{"start": 540, "end": 1020, "days": "RRRRR--"}],
+    }
+    roster = [
+        {**PERSON, "skills": ["x", "y"]},
+        {**PERSON, "id": "P002", "name": "P002", "skills": ["x"], "training": ["y"]},
+        {**PERSON, "id": "P003", "name": "P003", "skills": ["x", "y"], "shift": "Spät"},
+        {
+            **PERSON,
+            "id": "P004",
+            "name": "P004",
+            "skills": ["x", "y"],
+            "rotation": {"modelId": "model-1", "team": 0},
+        },
+    ]
+    plant = {
+        **SITE,
+        "people": roster,
+        "shiftModels": [pattern],
+        "assets": [
+            {"id": "p", "kind": "mixer", "name": "M10", "capacity": 800},
+            {
+                "id": "q",
+                "kind": "mixer",
+                "name": "M1",
+                "capacity": 280,
+                "crew": 2,
+                "notes": "private",
+                "recipes": [{"name": "private recipe"}],
+                "parts": [
+                    {
+                        "name": "Drive",
+                        "hours": 300,
+                        "maintenance": {
+                            "duration": 45,
+                            "staff": 3,
+                            "lastService": "2026-03-19",
+                            "scheduled": False,
+                            "requiresCleaning": True,
+                        },
+                    }
+                ],
+            },
+            {"id": "x", "kind": "film", "name": "F1"},
+            {"id": "y", "kind": "film", "name": "F2"},
+            {
+                "id": "room",
+                "kind": "cold",
+                "name": "Cold room",
+                "gates": [{"name": "Gate A", "widthM": 3}],
+                "storage": {"temperatureC": 2, "allowed": ["Toxic"], "heightM": 2.5},
+            },
+            {
+                "id": "s",
+                "kind": "rack",
+                "name": "R1",
+                "capacity": 24,
+                "storage": {"parentId": "room", "layout": {"bays": 2, "levels": 4, "slots": 3}},
+            },
+            {
+                "id": "s2",
+                "kind": "rack",
+                "name": "R2",
+                "capacity": 12,
+                "storage": {"parentId": "room", "allowed": [], "heightM": 2},
+            },
+        ],
+        "teams": {"Warehouse": [{"id": "W001", "name": "W001", "skills": ["v"], "shift": "Nacht"}]},
+        "vehicles": [
+            {"id": "v", "name": "Forklift", "status": "available", "type": "forklift", "slots": 1}
+        ],
+        "materials": [
+            {
+                "name": "Base resin",
+                "quantity": 205,
+                "unit": "kg",
+                "storage": "private",
+                "hazards": ["Toxic"],
+                "packVariants": [{"container": "Drum", "quantity": 165}],
+            },
+            {
+                "name": "Fibre",
+                "quantity": 100,
+                "unit": "m",
+                "hazards": [],
+                "packVariants": [{"container": "Roll " * 25, "quantity": 500} for _ in range(10)],
+            },
+        ],
+    }
+    doc = {**DOCUMENT, "site": plant, "backlog": [BACKLOG]}
+    first = owner.post(PATH, json={**WORK, "document": doc}).json()
+    base = {"project_id": first["id"], "revision": 1}
+
+    def query(topic: str, **filters: Any) -> dict[str, Any]:
+        response = owner.post(LOOKUP, json={**base, "topic": topic, **filters})
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert "private" not in response.text.lower()
+        result: dict[str, Any] = response.json()
+        assert result["revision"] == 1 and result["topic"] == topic
+        return result
+
+    equipment = query("equipment", search="m1", limit=1)
+    assert equipment["total"] == 2 and len(equipment["rows"]) == 1
+    assert equipment["rows"][0].startswith("M1 · mixer · 280 kg")
+    assert "45 min · 3 staff · 2026-03-19" in equipment["rows"][0]
+    assert "unscheduled" in equipment["rows"][0] and "clean first" in equipment["rows"][0]
+    assert query("equipment", search="M1", exact=True)["total"] == 1
+    assert query("equipment", kind="film")["total"] == 2
+    assert query("equipment", search="%_")["total"] == 0
+    assert query("people", skills=["F1", "f2"], shift="early")["rows"] == [
+        "P001 · Früh · skills F1, F2"
+    ]
+    assert query("people", search="P004")["rows"] == ["P004 · Day shift / Team A · skills F1, F2"]
+    assert query("people", role="warehouse", skills=["Forklift"])["rows"] == [
+        "W001 · Nacht · skills Forklift"
+    ]
+    assert (
+        owner.post(LOOKUP, json={**base, "topic": "people", "skills": ["missing"]}).status_code
+        == 422
+    )
+    rack = query("map", kind="rack")["rows"][0]
+    assert "24 slots" in rack and "Cold room" in rack and "2 °C" in rack
+    assert "base allows Toxic" in rack and "height 2.5 m" in rack
+    custom = query("map", kind="rack", search="R2", exact=True)["rows"][0]
+    assert "Toxic" not in custom and "height 2 m" in custom
+    assert query("map", kind="room")["total"] == 1
+    assert "Gate A 3 m" in query("map", search="Cold room")["rows"][0]
+    base_pack = query("materials", hazard="any")
+    assert base_pack["total"] == 1 and "205 kg" in base_pack["rows"][0]
+    assert "165 kg" in query("materials", hazard="Toxic")["rows"][0]
+    assert query("materials", hazard="Corrosive")["total"] == 0
+    long_pack = query("materials", search="Fibre")["rows"][0]
+    assert len(long_pack) == 480 and long_pack.endswith("…")
+    assert query("people", search="P002")["rows"] == ["P002 · Früh · skills F1 · training F2"]
+
+    request = {**base, "topic": "people", "skills": ["F1"]}
+    other = _client(postgres_engine, "user_other")
+    assert other.post(LOOKUP, json=request).status_code == 401
+    other.headers.update(session())
+    assert other.post(LOOKUP, json=request).status_code == 403
+    other.headers.update(session(sub="user_other"))
+    assert other.post(LOOKUP, json=request).status_code == 404
+    path = f"{PATH}/{first['id']}"
+    assert owner.get(path).json() == first
+    saved = owner.put(path, json={"revision": 1, "name": "revised", "document": doc})
+    assert saved.status_code == 200
+    assert owner.post(LOOKUP, json=request).status_code == 409
+    assert owner.post(LOOKUP, json={**request, "revision": 2}).status_code == 200

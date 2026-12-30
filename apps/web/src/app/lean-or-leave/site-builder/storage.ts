@@ -1,4 +1,6 @@
+import { validRotations } from "./shift-model";
 import { validResources, validSkills } from "./resources";
+import { scheduled, serviceDate } from "./maintenance-policy";
 import { validGates } from "./room-gate-geometry";
 import { validStorage } from "./storage-layout";
 import { readBacklog, type BacklogEntry } from "./backlog-records";
@@ -106,10 +108,20 @@ function checkAsset(a: Asset, site: Site) {
         return (
           service === undefined ||
           (machine &&
-            a.kind !== "rewinder" &&
             !!service &&
+            (a.kind !== "rewinder" || !scheduled(service)) &&
+            (service.scheduled === undefined ||
+              typeof service.scheduled === "boolean") &&
+            (service.lastService === undefined ||
+              serviceDate(service.lastService)) &&
+            (service.staff === undefined ||
+              (Number.isInteger(service.staff) &&
+                inRange(service.staff, 1, 99))) &&
             Object.keys(service).every((key) =>
               [
+                "scheduled",
+                "lastService",
+                "staff",
                 "elapsed",
                 "duration",
                 "requiresStop",
@@ -341,6 +353,7 @@ export function validateProject(site: Site) {
       "Qualifications / Assigned equipment",
     );
   }
+  check(validRotations(site), "Shift models and assignments");
   check(validUncertainty(site), "Distributions and origins");
 }
 

@@ -1,4 +1,5 @@
 import { isMachine, type Site } from "./model";
+import { scheduled } from "./maintenance-policy";
 import { eventDraw } from "./event-draws";
 import { partKey } from "./distribution-keys";
 import type { WeekCalendar } from "./week-calendar";
@@ -9,6 +10,7 @@ type Component = {
   component: string;
   partIndex: number;
   duration: number;
+  staff: number;
   requiresStop?: boolean;
   requiresCleaning?: boolean;
 };
@@ -74,13 +76,14 @@ export class MaintenanceRuntime {
       if (!isMachine(asset) || asset.kind === "rewinder") continue;
       const meters: Meter[] = [];
       asset.parts.forEach(({ name, hours, maintenance }, partIndex) => {
-        if (!maintenance) return;
+        if (!scheduled(maintenance)) return;
         const startMinutes = maintenance.elapsed * 60;
         const counter = {
           assetId: asset.id,
           component: name,
           partIndex,
           duration: maintenance.duration,
+          staff: maintenance.staff ?? 1,
           requiresStop: maintenance.requiresStop,
           requiresCleaning: maintenance.requiresCleaning,
           // Imported reference intervals can include a fraction of an hour.
@@ -135,6 +138,7 @@ export class MaintenanceRuntime {
       assetId,
       component,
       partIndex,
+      staff: meter.counter.staff,
       requiresStop: meter.counter.requiresStop,
       requiresCleaning: meter.counter.requiresCleaning,
       duration:

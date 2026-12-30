@@ -1,3 +1,5 @@
+import { focusedTargets } from "./assistant-focus";
+import { shiftLabel } from "./assistant-rotation";
 import { breaksTarget, localAbsenceRates } from "./assistant-breaks";
 import { componentReview } from "./assistant-maintenance";
 import { removalImpact } from "./assistant-removal";
@@ -23,13 +25,7 @@ import type {
   ChatTarget,
   ReviewChange,
 } from "./assistant-types";
-import {
-  shiftName,
-  type Asset,
-  type Site,
-  type Person,
-  type Material,
-} from "./model";
+import { type Asset, type Site, type Person, type Material } from "./model";
 import { codedSite } from "./project-model";
 import type { InputPatch } from "./assistant-edit";
 
@@ -43,6 +39,7 @@ export type Proposal = {
   result: string;
   resultId: string;
   previewAsset?: Asset;
+  previewRotation?: import("./shift-model").ShiftModel;
   previewBreaks?: Site["shiftPolicy"];
   process?: ProcessDraft;
   previewPerson?: Person;
@@ -67,6 +64,17 @@ function absenceLabel(absence: NonNullable<Person["absence"]>) {
 // names and shift labels as the People matrix in the human-facing diff.
 function displayValue(site: Site, t: ModelTarget) {
   if (t.create || !t.configured) return withUnit(t);
+  if (t.field === "rotation") {
+    const model = site.shiftModels?.find((m) => m.id === t.modelId);
+    return Object.entries(model?.absence ?? {}).reduce(
+      (label, [role, value]) =>
+        label.replace(
+          role + " absence override",
+          role + " " + absenceLabel(value),
+        ),
+      t.current,
+    );
+  }
   if (t.field === "device") {
     const d = site.labDevices?.find((d) => d.id === t.resourceId);
     if (d)
@@ -94,7 +102,7 @@ function displayValue(site: Site, t: ModelTarget) {
         (warehouse ? site.vehicles : site.labDevices)?.find((r) => r.id === id)
           ?.name ?? "Missing";
       return [
-        shiftName[person.shift],
+        shiftLabel(site, person),
         person.assignment
           ? "Assigned to " + resource(person.assignment)
           : "Unassigned",
@@ -124,6 +132,9 @@ function linkedIds(change: ChatChange) {
   if ("operations" in change) return graphReferences(change.operations);
   if ("values" in change) return [];
   return [
+    ...change.fields
+      .filter((f) => f.key === "shift" && f.value.startsWith("rotation:"))
+      .map((f) => f.value.split("/")[0]),
     ...new Set(
       change.fields
         .filter((f) => objectLinks.has(f.key))
@@ -164,6 +175,7 @@ export function previewChanges(
         ![
           "operator",
           "equipment",
+          "rotation",
           "breaks",
           "warehouse",
           "labstaff",
@@ -207,6 +219,9 @@ export function previewChanges(
           "stopRequired",
           "cleanFirst",
           "elapsedHours",
+          "scheduleService",
+          "lastService",
+          "serviceStaff",
           "removeComponent",
         ].includes(f.key),
       );
@@ -233,6 +248,10 @@ export function previewChanges(
       result: process ? target.fingerprint : target.current,
       resultId: target.id,
       previewAsset: asset,
+      previewRotation:
+        target.field === "rotation"
+          ? applied.shiftModels?.find((m) => m.id === target.modelId)
+          : undefined,
       previewBreaks:
         target.field === "breaks" ? applied.shiftPolicy : undefined,
       previewMaterial: material,
@@ -632,6 +651,9 @@ export function sharedTargets(
   focusId?: string,
   focus?: ProcessFocus,
   peoplePage?: string,
+  message?: string,
+  section?: string,
+  priorMessage?: string,
 ): ChatTarget[] {
   const reviews = reviewProposals(catalogue, proposals);
   // Only these display fields are shared. Technical IDs refer to editable
@@ -654,7 +676,8 @@ export function sharedTargets(
     t.field === "control" || priority.has(t.id)
       ? 0
       : peoplePage &&
-          (teamFields.includes(t.field) ||
+          (t.field === "rotation" ||
+            teamFields.includes(t.field) ||
             (t.field === "location" && t.current.includes(" · Lab · ")))
         ? 1
         : t.id === activeProcess || (focusId && t.assetId === focusId)
@@ -662,13 +685,25 @@ export function sharedTargets(
           : t.create
             ? 2
             : 3;
-  const subset = catalogue
+  const ordered = catalogue
     .filter(
       (t) =>
         t.kind !== "process" || t.id === activeProcess || priority.has(t.id),
     )
-    .toSorted((a, b) => rank(a) - rank(b))
-    .slice(0, 320);
+    .toSorted((a, b) => rank(a) - rank(b));
+  const subset = (
+    message?.trim()
+      ? focusedTargets(
+          ordered,
+          priority,
+          message,
+          section,
+          peoplePage,
+          focusId,
+          priorMessage,
+        )
+      : ordered
+  ).slice(0, 320);
   const encoder = new TextEncoder();
   let budget = 125000;
   return subset
@@ -690,6 +725,7 @@ export function sharedTargets(
         unit,
         impact,
         ...(p >= 0 &&
+          !id.startsWith("control:") &&
           !reviews[p].conflict &&
           !reviews[p].inputError && {
             pending: pendingValue(proposals[p]),
@@ -737,6 +773,14 @@ const failures: Record<number, string> = {
   503: "The assistant is unavailable in this workspace.",
 };
 
+export class AssistantUnavailable extends Error {
+  constructor(
+    message: string,
+    readonly accessDenied = false,
+  ) {
+    super(message);
+  }
+}
 export async function chat(
   request: {
     message: string;
@@ -746,6 +790,7 @@ export async function chat(
     context: string;
     targets: ChatTarget[];
     focus?: string;
+    allowLookup?: boolean;
   },
   signal: AbortSignal,
 ) {
@@ -760,21 +805,34 @@ export async function chat(
       signal: AbortSignal.any([signal, AbortSignal.timeout(160000)]),
     });
   } catch {
-    throw Error(
+    throw new AssistantUnavailable(
       "The assistant could not be reached. Check the connection and try again.",
     );
   }
-  if (!res.ok)
-    throw Error(
-      failures[res.status] ??
-        "The assistant could not complete this request. Try a more focused question.",
-    );
+  if (!res.ok) {
+    const cause = res.headers.get("X-Twin-Error");
+    const detail =
+      cause === "provider-access"
+        ? "The model provider denied access. Check the workspace’s model credentials and permissions."
+        : cause === "invalid-reply"
+          ? "The model returned an invalid proposal. No changes were made."
+          : cause === "timeout" || res.status === 504
+            ? "The model timed out. No second request was sent."
+            : cause === "provider"
+              ? "The model service did not return a response. Your draft is unchanged."
+              : (failures[res.status] ??
+                "The assistant service did not complete the request. Your plant is unchanged.");
+    if (res.status >= 500 || res.status === 429)
+      throw new AssistantUnavailable(detail, cause === "provider-access");
+    throw Error(detail);
+  }
   try {
     return assistantReply(
       await res.json(),
       request.targets,
       request.focus,
       !!request.simulation,
+      request.allowLookup,
     );
   } catch {
     throw Error(

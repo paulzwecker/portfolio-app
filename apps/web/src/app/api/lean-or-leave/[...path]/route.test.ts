@@ -1480,3 +1480,100 @@ describe("Factory Twin assistant", () => {
     }
   });
 });
+
+describe("Revision-scoped assistant queries", () => {
+  const filter = {
+    topic: "people",
+    search: null,
+    exact: false,
+    role: "production",
+    skills: ["F1", "F2"],
+    shift: "early",
+    kind: null,
+    hazard: null,
+  };
+  const query = { ...filter, project_id: id, revision: 2, limit: 12 };
+  const endpoint = "assistant/lookup";
+  const single = {
+    topic: "people",
+    revision: 2,
+    total: 1,
+    rows: ["P004 · Früh · skills F1, F2"],
+  };
+  it("only sends the typed owner query, checks revision and rejects additional information", async () => {
+    upstream.mockResolvedValueOnce(Response.json(single));
+    const r = await call(endpoint, "POST", query);
+    expect(await r.json()).toEqual(single);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toEqual(query);
+    for (const bad of [
+      { revision: 3 },
+      { total: 22 },
+      { topic: "materials" },
+      { document: project.document },
+    ]) {
+      upstream.mockResolvedValueOnce(Response.json({ ...single, ...bad }));
+      expect((await call(endpoint, "POST", query)).status).toBe(502);
+    }
+    for (const bad of [
+      { project_id: "../projects" },
+      { sql: "SELECT 1" },
+      { topic: "map" },
+      { skills: ["x".repeat(121)] },
+      { limit: 26 },
+    ])
+      expect((await call(endpoint, "POST", { ...query, ...bad })).status).toBe(
+        422,
+      );
+    expect(
+      (await call(endpoint, "POST", query, "https://other.invalid")).status,
+    ).toBe(403);
+    expect(upstream).toHaveBeenCalledTimes(5);
+  });
+  it("rejects tool calls without consent, invented ids, compound actions and replies for other projects", async () => {
+    const input = {
+      context: "People",
+      targets: [],
+      history: [],
+      message: "Which workers are qualified?",
+    };
+    const answer = {
+      reply: "Checking.",
+      questions: [],
+      changes: [],
+      lookup: filter,
+    };
+    upstream.mockResolvedValueOnce(Response.json(answer));
+    expect((await call("assistant/chat", "POST", input)).status).toBe(502);
+    for (const patch of [
+      { lookup: { ...filter, project_id: id } },
+      { questions: ["Run it?"] },
+      { lookup: { ...filter, skills: {} } },
+    ]) {
+      upstream.mockResolvedValueOnce(Response.json({ ...answer, ...patch }));
+      expect(
+        (await call("assistant/chat", "POST", { ...input, allowLookup: true }))
+          .status,
+      ).toBe(502);
+    }
+    upstream.mockResolvedValueOnce(Response.json(answer));
+    expect(
+      await (
+        await call("assistant/chat", "POST", { ...input, allowLookup: true })
+      ).json(),
+    ).toEqual(answer);
+    for (const category of ["timeout", "provider-access", "arbitrary"]) {
+      upstream.mockResolvedValueOnce(
+        new Response("private", {
+          status: 502,
+          headers: { "X-Twin-Error": category },
+        }),
+      );
+      const failure = await call("assistant/chat", "POST", input);
+      expect(failure.headers.get("x-twin-error")).toBe(
+        category === "arbitrary" ? null : category,
+      );
+      expect(await failure.text()).not.toContain("private");
+    }
+  });
+});

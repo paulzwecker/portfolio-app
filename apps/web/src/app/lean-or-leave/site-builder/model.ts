@@ -25,6 +25,9 @@ export type Part = {
   maintenance?: {
     duration: number;
     elapsed: number;
+    scheduled?: boolean;
+    lastService?: string;
+    staff?: number;
     requiresStop?: boolean;
     requiresCleaning?: boolean;
   };
@@ -294,6 +297,7 @@ export type Person = {
   id: string;
   name: string;
   shift: Shift;
+  rotation?: { modelId: string; team: number };
   skills: string[];
   training?: string[];
   absence?: import("./distribution").Distribution;
@@ -329,6 +333,7 @@ export function validPlanner(
 }
 
 export type Site = {
+  shiftModels?: import("./shift-model").ShiftModel[];
   teams?: Partial<Record<import("./resources").TeamKind, Person[]>>;
   vehicles?: import("./resources").TransportVehicle[];
   labDevices?: import("./resources").LabDevice[];

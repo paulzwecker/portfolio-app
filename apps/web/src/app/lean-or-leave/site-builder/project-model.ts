@@ -203,6 +203,7 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
     lines.push("Shift or team absence changed");
   if (!same(a.planner, b.planner))
     lines.push("Production planning or rescheduling changed");
+  compare("Shift model", a.shiftModels ?? [], b.shiftModels ?? []);
   if (!same(a.shiftPolicy, b.shiftPolicy))
     lines.push("Breaks and relief changed");
   compare(

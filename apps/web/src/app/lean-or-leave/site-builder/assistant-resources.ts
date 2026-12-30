@@ -1,3 +1,4 @@
+import { shiftLabel, applyShift } from "./assistant-rotation";
 import { proposedAbsence } from "./assistant-breaks";
 import type { ModelTarget } from "./assistant-model";
 import { targetId } from "./assistant-types";
@@ -116,12 +117,17 @@ export function resourceTargets(site: Site): ModelTarget[] {
         field: personField,
         personId: p.id,
         shift: p.shift,
+        links: [
+          ...refs,
+          ...(p.training ?? []).map((id) => targetId(field, id)),
+          ...(p.rotation ? [targetId("rotation", p.rotation.modelId)] : []),
+        ],
         kind: "object",
         configured: true,
         label: team + " · " + p.id,
         current: [
           p.id,
-          shiftName[p.shift],
+          shiftLabel(site, p),
           ...(p.absence ? ["Personal absence override"] : []),
           ...(p.training?.length
             ? [
@@ -150,6 +156,9 @@ export function resourceTargets(site: Site): ModelTarget[] {
           p.skills,
           p.training,
           p.absence,
+          p.rotation,
+          p.rotation &&
+            site.shiftModels?.find((m) => m.id === p.rotation?.modelId),
           p.assignment,
           names,
         ]),
@@ -176,6 +185,7 @@ export function resourceTargets(site: Site): ModelTarget[] {
         field,
         resourceId: item.id,
         label: role + " · " + item.name,
+        ...(lab && { links: [location] }),
         kind: "object",
         configured: true,
         current: [item.name, resourceStatuses[item.status], ...details]
@@ -248,11 +258,7 @@ function changePerson(
     ? { ...previous }
     : { id: code, name: code, shift: "Früh", skills: [] };
   const shift = values.get("shift");
-  if (shift || !previous) {
-    const selected = shifts.find((s) => shiftName[s].toLowerCase() === shift);
-    if (!selected) throw Error("Select an early, late or night shift.");
-    person.shift = selected;
-  }
+  applyShift(site, person, shift);
   editQualifications(person, values, resolve);
   return save(
     previous

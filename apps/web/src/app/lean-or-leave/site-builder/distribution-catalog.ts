@@ -20,9 +20,11 @@ import {
   speedKey,
   staffKey,
   personalKey,
+  rotationKey,
 } from "./distribution-keys";
 import { shiftName, type Site, type Shift, type Uncertainty } from "./model";
 import { canDistributeDuration } from "./process-duration";
+import { teamLetter } from "./shift-model";
 
 export type Variable = {
   id: string;
@@ -41,6 +43,8 @@ export type Variable = {
   productId?: string;
   stepId?: string;
   shift?: Shift;
+  rotationId?: string;
+  team?: import("./team-coverage").Role;
   partName?: string;
   modelId?: string;
   blockId?: string;
@@ -118,6 +122,23 @@ function visit(site: Site, result?: Variable[]): boolean {
     }
   }
   for (const role of roles) {
+    for (const model of site.shiftModels ?? []) {
+      const value = model.absence?.[role];
+      if (!value) continue;
+      if (!validDistribution(value, "absence")) valid = false;
+      const id = rotationKey(model.id, role);
+      result?.push({
+        ...absence,
+        id,
+        field: id,
+        label: role + " absence · " + model.name,
+        source: "People · " + role + " · " + model.name,
+        rotationId: model.id,
+        team: role,
+        shift: "Früh",
+        value,
+      });
+    }
     const team = role === "Production" ? site.people : site.teams?.[role];
     if (!team?.some((p) => p.absence !== undefined)) continue;
     const codes = codedRoster(team, rosterPrefix[role]);
@@ -126,12 +147,17 @@ function visit(site: Site, result?: Variable[]): boolean {
       if (!validDistribution(p.absence, "absence")) valid = false;
       const code = codes[i].id;
       const id = personalKey(role, code);
+      const model = site.shiftModels?.find((m) => m.id === p.rotation?.modelId);
+      const schedule =
+        model && p.rotation
+          ? model.name + " · Team " + teamLetter(p.rotation.team)
+          : shiftName[p.shift];
       result?.push({
         ...absence,
         id,
         field: id,
         label: code + " absence",
-        source: "People · " + shiftName[p.shift] + " · " + role,
+        source: "People · " + schedule + " · " + role,
         shift: p.shift,
         value: p.absence,
       });
@@ -256,6 +282,9 @@ function visit(site: Site, result?: Variable[]): boolean {
           assetId,
           partName: part.name,
           group: "Maintenance",
+          ...(part.maintenance.scheduled === false
+            ? { inactive: "Service not scheduled" }
+            : {}),
           source: "Equipment · " + asset.name + " · " + part.name,
         };
         service.add("hours", {

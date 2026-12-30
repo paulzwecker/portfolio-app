@@ -1,3 +1,5 @@
+import { coverageAt, coverageContext, rosterCoverage } from "./team-coverage";
+import { shiftTemplate, assignTeam } from "./shift-model";
 import { setupGaps } from "./assistant-gaps";
 import { checkIntake } from "./intake-summary";
 import { describe, expect, it } from "vitest";
@@ -15,6 +17,7 @@ import {
 } from "./assistant-review";
 import { sketchExample } from "./assistant-sketch-example";
 import { targetId, type ObjectChange } from "./assistant-types";
+import { exampleResources } from "./resource-example";
 import { createAsset, emptySite } from "./example";
 import { evidence } from "./intake-provenance";
 import type { Site } from "./model";
@@ -440,4 +443,159 @@ describe("Current editor and local setup gaps", () => {
       }
     },
   );
+});
+
+describe("People starters at the selected coverage time", () => {
+  function plant(): Site {
+    const site = emptySite();
+    const model = {
+      ...shiftTemplate("24/7", "continuous"),
+      name: "Private pattern",
+    };
+    site.shiftModels = [model];
+    site.assets = [
+      { ...createAsset("mixer", [], "m1"), name: "Private mixer", crew: 1 },
+    ];
+    site.people = [
+      assignTeam(
+        {
+          id: "local-id",
+          name: "Private person",
+          skills: ["m1"],
+          shift: "Früh",
+        },
+        model,
+        3,
+      ),
+    ];
+    return site;
+  }
+  function forTime(site: Site, at: number, local = true) {
+    const model = rosterCoverage(site, "Production");
+    const row = coverageAt(site, model.machines, model.roster, at);
+    const location =
+      "Production · " + coverageContext(model, undefined, { at, row });
+    return conversationStarters(
+      site,
+      targets(site),
+      undefined,
+      local,
+      "People",
+      location,
+    );
+  }
+  function apply(site: Site, message: string) {
+    const changes = previewReply({
+      message,
+      history: [],
+      context: "People / Production",
+      targets: targets(site),
+    }).changes;
+    return acceptChanges(
+      site,
+      reviseProposals(site, assistantTargets(site), [], changes),
+    );
+  }
+  it("uses the on-duty member's real code across week and shift changes", () => {
+    const site = plant();
+    // In week one Team D is off on Monday, early Wednesday and late Friday.
+    const add = forTime(site, 0).find(
+      (s) => s.title === "Add fixed shift cover",
+    )!;
+    expect(add.detail).toBe("Early shift · Private mixer");
+    expect(apply(site, add.message).people).toHaveLength(2);
+    const late = 4 * 1440 + 480;
+    const match = forTime(site, late).find(
+      (s) => s.title === "Confirm assignment",
+    )!;
+    expect(match.message).toBe("Assign P001 to “Private mixer”.");
+    expect(
+      forTime(site, late, false).find((s) => s.title === "Confirm assignment")
+        ?.contextIds,
+    ).toEqual(["operator:P001", "equipment:m1"]);
+    expect(apply(site, match.message).people[0]).toMatchObject({
+      assignment: "m1",
+      shift: "Früh",
+      rotation: { modelId: "continuous", team: 3 },
+    });
+    expect(
+      forTime(site, late + 10080).some((s) => s.title === "Confirm assignment"),
+    ).toBe(false);
+    expect(
+      forTime(site, late, false)
+        .map((s) => s.message)
+        .join(" "),
+    ).not.toMatch(/Private|P001|local-id/);
+  });
+  it("changes suggestions at the start of a day duty in a mixed warehouse roster", () => {
+    const schedule = shiftTemplate("8/5", "day");
+    const site = {
+      ...plant(),
+      ...exampleResources(),
+      people: [],
+      shiftModels: [schedule],
+    };
+    site.assets.push(createAsset("lab", site.assets, "lab"));
+    const [driver, second] = site.teams!.Warehouse!;
+    site.teams!.Warehouse = [
+      assignTeam({ ...driver, assignment: undefined }, schedule, 0),
+      second,
+    ];
+    const model = rosterCoverage(site, "Warehouse");
+    const warehouse = (at: number) => {
+      const row = coverageAt(site, model.machines, model.roster, at);
+      const location =
+        "Warehouse · " + coverageContext(model, undefined, { at, row });
+      return conversationStarters(
+        site,
+        targets(site),
+        undefined,
+        true,
+        "People",
+        location,
+      );
+    };
+    expect(
+      warehouse(179).some((s) => s.title === "Add fixed shift cover"),
+    ).toBe(true);
+    const match = warehouse(180).find((s) => s.title === "Confirm assignment")!;
+    expect(match.message).toBe("Assign W001 to “Tugger 01”.");
+    expect(apply(site, match.message).teams!.Warehouse![0].assignment).toBe(
+      "train",
+    );
+  });
+  it("offers a real optional window only when it would increase cover", () => {
+    const site = plant();
+    const schedule = {
+      ...shiftTemplate("24/5.5", "week"),
+      name: "Production cycle",
+    };
+    site.shiftModels = [schedule];
+    site.people = [assignTeam(site.people[0], schedule, 0)];
+    const saturday = 5 * 1440;
+    const action = forTime(site, saturday).find(
+      (s) => s.title === "Enable optional shifts",
+    )!;
+    expect(action.message).toBe("Enable optional shifts for Production cycle");
+    const changed = apply(site, action.message);
+    expect(
+      forTime(changed, saturday).some((s) => s.title === "Confirm assignment"),
+    ).toBe(true);
+    expect(
+      forTime(site, saturday + 480).some((s) => s.title === action.title),
+    ).toBe(false);
+    site.people[0].skills = [];
+    expect(forTime(site, saturday).some((s) => s.title === action.title)).toBe(
+      false,
+    );
+  });
+  it("never guesses among ambiguous station names or assigns someone on their day off", () => {
+    const site = plant();
+    site.assets.push({ ...site.assets[0], id: "m2", name: "PRIVATE MIXER" });
+    expect(forTime(site, 0).every((s) => s.kind === "guide")).toBe(true);
+    expect(forTime(site, 2 * 1440).every((s) => s.kind === "guide")).toBe(true);
+    expect(forTime(site, 0).map((s) => s.title)).toContain(
+      "Check shift settings",
+    );
+  });
 });

@@ -1,7 +1,8 @@
 import { guide } from "./assistant-guides";
 import { machinesWithBaseRecipes } from "./assistant-gaps";
-import { codedRoster } from "./coded-roster";
-import { rosterCoverage, type Role } from "./team-coverage";
+import { codedRoster, rosterPrefix } from "./coded-roster";
+import { weekdays } from "./shift-model";
+import { coverageAt, rosterCoverage, type Role } from "./team-coverage";
 import { isMachine, shiftName, type Site } from "./model";
 import { selectionLabel, type RackSelection } from "./rack-selection";
 import { isRoom } from "./storage-layout";
@@ -14,6 +15,9 @@ type Starter = {
     "guide" | "add" | "details" | "recipe" | "matrix" | "sketch" | "materials";
   title: string;
   detail?: string;
+  // Include only these matching targets on an unedited starter. Keep names
+  // out of the user's message when plant context is off.
+  contextIds?: string[];
   message: string;
 };
 
@@ -59,6 +63,7 @@ function resourceStarters(
       kind: "details",
       title: "Return to service",
       detail: off.name,
+      contextIds: [targetId(field, off.id)],
       message: preview
         ? "Return “" + off.name + "” to service."
         : "Help me return a " +
@@ -91,12 +96,56 @@ function resourceStarters(
   return result;
 }
 
+// The anonymous People context contains the exact time from the coverage
+// picker. Never fall back to a nominal team shift when the time is missing.
+function coverageMinute(week: string, dayTime?: string) {
+  const match = dayTime?.match(/^(\w{3}) ([01]\d|2[0-3]):([0-5]\d)$/);
+  const number = Number(week.match(/^Week ([1-9]\d?)$/)?.[1]);
+  if (!match || !number || number > 52) return;
+  const day = weekdays.indexOf(match[1]);
+  if (day < 0) return;
+  return (
+    ((number - 1) * 7 + day) * 1440 +
+    Number(match[2]) * 60 +
+    Number(match[3]) -
+    360
+  );
+}
+
+// Recommend enabling optional shifts only if they increase actual coverage.
+// Multiple schedules can help with the same gap. Leave the choice to the user.
+function optionalCover(
+  site: Site,
+  { machines, roster }: ReturnType<typeof rosterCoverage>,
+  at: number,
+  filled: number,
+) {
+  const models = site.shiftModels ?? [];
+  const options = models.filter((m) => {
+    if (
+      !m.duties.some((d) => d.days.includes("O")) ||
+      !roster.some((p) => p.rotation?.modelId === m.id)
+    )
+      return false;
+    const duties = m.duties.map((d) => ({
+      ...d,
+      days: d.days.replaceAll("O", "X"),
+    }));
+    const shiftModels = models.map((x) => (x === m ? { ...m, duties } : x));
+    return (
+      coverageAt({ ...site, shiftModels }, machines, roster, at).filled > filled
+    );
+  });
+  return options.length === 1 ? options[0] : undefined;
+}
+
 function teamStarters(
   site: Site,
   targets: ChatTarget[],
   preview: boolean,
   team: Role,
   shift?: string,
+  dayTime?: string,
 ) {
   const label =
     team === "Warehouse"
@@ -130,61 +179,98 @@ function teamStarters(
       message:
         "Create " + team.toLowerCase() + " profiles from planned positions.",
     });
-  } else if (first && shift) {
+  } else if (shift) {
     const model = rosterCoverage(site, team);
-    const row = model.coverage.find(
-      (r) => shiftName[r.shift] + " shift" === shift,
-    );
+    const at = coverageMinute(shift, dayTime);
+    const row =
+      at === undefined
+        ? model.coverage.find((r) => shiftName[r.shift] + " shift" === shift)
+        : coverageAt(site, model.machines, model.roster, at);
     if (!row) return result;
+    const visible = (id: string) => targets.some((t) => t.id === id);
+    const normalized = (name: string) =>
+      name.normalize("NFC").trim().toLowerCase();
+    const unique = (id: string, name: string) =>
+      visible(targetId(station, id)) &&
+      model.machines.filter((m) => normalized(m.name) === normalized(name))
+        .length === 1;
     const vacancy = row.gaps.find(({ station: r }) =>
-      targets.some((t) => t.id === targetId(station, r.id)),
+      unique(r.id, r.name),
     )?.station;
-    // Coverage can already use a qualified person without a fixed assignment.
-    // Pinning such a match is useful, but must not be presented as filling a gap.
+
+    const extra =
+      at !== undefined &&
+      row.gaps.length > 0 &&
+      optionalCover(site, model, at, row.filled);
+    if (extra && visible("rotation:" + extra.id))
+      result.push({
+        kind: "details",
+        title: "Enable optional shifts",
+        contextIds: [targetId("rotation", extra.id)],
+        detail: extra.name + " · All optional shifts",
+        message: preview
+          ? "Enable optional shifts for " + extra.name
+          : "Check which model's optional shifts would improve coverage at the selected time. Confirm the model and all affected shifts before proposing a change.",
+      });
+
+    // Pin only a real auto-match. A rotating member in the duty snapshot
+    // may be a temporary copy with a different shift from the saved profile.
+    const codes = codedRoster(model.roster, rosterPrefix[team]);
     const match =
-      !vacancy &&
+      !row.gaps.length &&
       model.machines.find(
         (m) =>
           row.assigned.get(m.id)?.some((p) => !p.assignment) &&
-          targets.some((t) => t.id === targetId(station, m.id)),
+          unique(m.id, m.name),
       );
     const member =
       match && row.assigned.get(match.id)?.find((p) => !p.assignment);
     const candidate =
-      member &&
-      codedRoster(
-        model.roster,
-        team === "Warehouse" ? "W" : team === "Lab" ? "L" : "P",
-      )[model.roster.indexOf(member)];
-    if (
-      candidate &&
-      match &&
-      targets.some((t) => t.id === targetId(kind, candidate.id))
-    )
+      member && codes[model.roster.findIndex((p) => p.id === member.id)];
+    const fixed = shiftName[row.shift] + " shift";
+    if (candidate && match && visible(targetId(kind, candidate.id)))
       result.push({
         kind: "details",
         title: "Confirm assignment",
         detail: candidate.id + " · " + match.name,
+        contextIds: [targetId(kind, candidate.id), targetId(station, match.id)],
         message: preview
           ? "Assign " + candidate.id + " to “" + match.name + "”."
-          : "Check the selected shift. Suggest a fixed assignment for a qualified person currently covering a station without an assignment.",
+          : "Check the selected coverage. Suggest a fixed assignment for a qualified person currently covering a station without an assignment.",
       });
-    else
+    else if (first && (vacancy || (!row.gaps.length && at === undefined)))
       result.push({
         kind: "add",
-        title: vacancy ? "Add shift cover" : "Add a person",
-        detail: shift + (vacancy ? " · " + vacancy.name : ""),
+        title:
+          at !== undefined
+            ? "Add fixed shift cover"
+            : vacancy
+              ? "Add shift cover"
+              : "Add a person",
+        detail: fixed + (vacancy ? " · " + vacancy.name : ""),
+        contextIds: [
+          first.id,
+          ...(vacancy ? [targetId(station, vacancy.id)] : []),
+        ],
         message: preview
           ? "Add " +
             label +
             " on " +
-            shift.toLowerCase() +
+            fixed.toLowerCase() +
             (vacancy ? " for “" + vacancy.name + "”" : "") +
             "."
           : "Help me add " +
             label +
-            " to the selected shift. Check for coverage gaps and confirm qualifications before suggesting an assignment.",
+            " on the fixed " +
+            fixed.toLowerCase() +
+            ". Confirm the schedule and qualifications before suggesting an assignment.",
       });
+    if (at !== undefined) {
+      result.push({
+        ...guide("shifts"),
+        detail: "Shift models, teams and absence",
+      });
+    }
   }
   if (team !== "Production")
     result.push(guide(team === "Warehouse" ? "fleet" : "devices"));
@@ -215,12 +301,12 @@ export function conversationStarters(
   if (section === "Processes")
     return [guide(site.products.length ? "process" : "operations")];
   if (section === "People") {
-    const [page, shift] = location.split(" · ");
+    const [page, shift, dayTime] = location.split(" · ");
     switch (page) {
       case "Production":
       case "Warehouse":
       case "Lab":
-        return teamStarters(site, targets, preview, page, shift);
+        return teamStarters(site, targets, preview, page, shift, dayTime);
       case "Transport vehicles":
       case "Lab equipment":
         return resourceStarters(
@@ -232,6 +318,17 @@ export function conversationStarters(
       case "Shift settings":
         return [
           guide("shifts"),
+          ...(targets.some((t) => t.id === "create:rotation:1") &&
+          !site.shiftModels?.some((m) => m.name === "24/7")
+            ? [
+                {
+                  kind: "details" as const,
+                  title: "Add a rotating team model",
+                  detail: "24/7 · 4 teams",
+                  message: "Add shift model 24/7",
+                },
+              ]
+            : []),
           ...(targets.some((t) => t.id === "breaks:policy")
             ? [
                 {

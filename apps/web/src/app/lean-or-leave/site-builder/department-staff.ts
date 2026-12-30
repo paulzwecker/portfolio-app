@@ -1,3 +1,5 @@
+import { clock, rosterAt } from "./shift-model";
+import { shiftMinutes } from "./shift-policy";
 import { rosterCounts } from "./resources";
 import {
   flowOwners,
@@ -38,6 +40,27 @@ export function departmentStaff(site: Site): DepartmentStaff {
     ...(site.teams.Warehouse && {
       Warehouse: rosterCounts(site.teams.Warehouse),
     }),
+  };
+}
+
+// A standalone process trial holds one first-Monday roster throughout.
+// The production calendar uses the actual minute at every handover.
+export const trialAt: Record<Shift, number> = {
+  Früh: 0,
+  Spät: shiftMinutes,
+  Nacht: 2 * shiftMinutes,
+};
+export const trialTime = (shift: Shift) => clock(trialAt[shift] + 360);
+
+export function trialDepartment(site: Site, owner: Department) {
+  const team =
+    owner === "Lab" || owner === "Warehouse" ? site.teams?.[owner] : undefined;
+  if (!team?.some((p) => p.rotation))
+    return { rotating: false, counts: departmentStaff(site)[owner] };
+  const count = (shift: Shift) => rosterAt(site, team, trialAt[shift]).length;
+  return {
+    rotating: true,
+    counts: { Früh: count("Früh"), Spät: count("Spät"), Nacht: count("Nacht") },
   };
 }
 

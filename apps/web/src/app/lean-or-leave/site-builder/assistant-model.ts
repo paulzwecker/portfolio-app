@@ -51,6 +51,7 @@ export type ModelTarget = ChatTarget & {
     | "device"
     | "warehouse"
     | "labstaff"
+    | "rotation"
     | "breaks"
     | "control"
     | "operator"
@@ -62,6 +63,8 @@ export type ModelTarget = ChatTarget & {
   modelId?: string;
   processBlocks?: string[];
   configured: boolean;
+  // Local links for assembling a request, never serialized as fields.
+  links?: string[];
   fingerprint: string;
   assetId?: string;
   productId?: string;
@@ -131,7 +134,7 @@ export function assistantTargets(
     const uses = groups.flatMap((g) =>
       g.uses.map((u) => [u.product.id, u.step.id]),
     );
-    const mass = requiredKg(asset);
+    const mass = Number(requiredKg(asset).toFixed(8));
     add(
       {
         id: targetId("capacity", assetId),

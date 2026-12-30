@@ -1,3 +1,4 @@
+import { defaultService, scheduled } from "./maintenance-policy";
 import type { Asset, Part } from "./model";
 
 function matches(parts: Part[], name: string) {
@@ -13,7 +14,11 @@ function serviceLabel(part: Part) {
     part.hours +
     " h" +
     (s
-      ? ", " +
+      ? (scheduled(s) ? ", scheduled" : ", unscheduled") +
+        (s.lastService ? ", last service " + s.lastService : "") +
+        ", " +
+        (s.staff ?? 1) +
+        " staff, " +
         s.elapsed +
         " h elapsed, " +
         s.duration +
@@ -65,23 +70,35 @@ export function editMaintenance(asset: Asset, values: Map<string, string>) {
     hours: interval ? Number(interval.replace(",", ".")) : part.hours,
   };
   const time = values.get("serviceMinutes");
-  const requiresService = ["elapsedHours", "stopRequired", "cleanFirst"].some(
-    (k) => values.has(k),
-  );
+  const schedule = values.get("scheduleService");
   if (time === "none") {
-    if (requiresService)
-      throw Error("Schedule maintenance before specifying service conditions.");
-    delete next.maintenance;
-    delete next.uncertainty;
-  } else if (time || requiresService) {
-    if (asset.kind === "rewinder")
-      throw Error("Rewinder intervals are for reference only.");
-    if (!time && !part?.maintenance)
-      throw Error("Enter a duration in minutes to schedule maintenance.");
-    const service = {
-      ...(part?.maintenance ?? { duration: Number(time), elapsed: 0 }),
-    };
+    // Older clients sent this to pause service. Retain the component history.
+    if (part?.maintenance)
+      next.maintenance = { ...part.maintenance, scheduled: false };
+  } else if (
+    time ||
+    [
+      "lastService",
+      "serviceStaff",
+      "scheduleService",
+      "elapsedHours",
+      "stopRequired",
+      "cleanFirst",
+    ].some((k) => values.has(k))
+  ) {
+    const service = { ...(part?.maintenance ?? defaultService) };
+    // Existing "Service … for N minutes" requests opt into scheduling.
+    // Other fields are editable independently on an unscheduled component.
+    if (schedule || time)
+      service.scheduled = schedule ? schedule === "yes" : true;
+    if (asset.kind === "rewinder" && scheduled(service))
+      throw Error("Rewinder maintenance is for reference only.");
     if (time) service.duration = Number(time);
+    const date = values.get("lastService");
+    if (date === "none") delete service.lastService;
+    else if (date) service.lastService = date;
+    if (values.has("serviceStaff"))
+      service.staff = Number(values.get("serviceStaff"));
     if (values.has("elapsedHours"))
       service.elapsed = Number(values.get("elapsedHours"));
     if (values.has("stopRequired"))

@@ -2032,6 +2032,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lean-or-leave/assistant/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lookup Saved Plant
+         * @description Get matching saved records only, using the authenticated owner's read connection.
+         */
+        post: operations["lookup_saved_plant_v1_lean_or_leave_assistant_lookup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/lean-or-leave/demo": {
         parameters: {
             query?: never;
@@ -20032,6 +20052,11 @@ export interface components {
         };
         /** TwinChatRequest */
         TwinChatRequest: {
+            /**
+             * Allowlookup
+             * @default false
+             */
+            allowLookup: boolean;
             /** Context */
             context: string;
             /** Focus */
@@ -20052,6 +20077,7 @@ export interface components {
             backlog?: components["schemas"]["TwinBacklogItem"][];
             /** Changes */
             changes: (components["schemas"]["TwinChatChange"] | components["schemas"]["TwinObjectChange"] | components["schemas"]["TwinProcessChange"])[];
+            lookup?: components["schemas"]["TwinLookupFilter"] | null;
             /** Questions */
             questions: string[];
             /** Reply */
@@ -20087,6 +20113,82 @@ export interface components {
             role: "user" | "assistant";
             /** Text */
             text: string;
+        };
+        /**
+         * TwinLookupFilter
+         * @description The model may choose these filters, never the project or revision.
+         */
+        TwinLookupFilter: {
+            /** Exact */
+            exact: boolean;
+            /** Hazard */
+            hazard: ("any" | "Toxic" | "Highly flammable" | "Water hazardous" | "Corrosive" | "Environmental hazard") | null;
+            /** Kind */
+            kind: ("mixer" | "film" | "tape" | "slitter" | "rewinder" | "hall" | "room" | "rack" | "buffer" | "cold" | "freezer" | "wall" | "road" | "lab" | "inbound" | "outbound" | "kanban") | null;
+            /** Role */
+            role: ("production" | "warehouse" | "lab") | null;
+            /** Search */
+            search: string | null;
+            /** Shift */
+            shift: ("early" | "late" | "night") | null;
+            /** Skills */
+            skills: string[];
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "map" | "equipment" | "people" | "materials";
+        };
+        /** TwinLookupRequest */
+        TwinLookupRequest: {
+            /**
+             * Exact
+             * @default false
+             */
+            exact: boolean;
+            /** Hazard */
+            hazard?: ("any" | "Toxic" | "Highly flammable" | "Water hazardous" | "Corrosive" | "Environmental hazard") | null;
+            /** Kind */
+            kind?: ("mixer" | "film" | "tape" | "slitter" | "rewinder" | "hall" | "room" | "rack" | "buffer" | "cold" | "freezer" | "wall" | "road" | "lab" | "inbound" | "outbound" | "kanban") | null;
+            /**
+             * Limit
+             * @default 12
+             */
+            limit: number;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Revision */
+            revision: number;
+            /** Role */
+            role?: ("production" | "warehouse" | "lab") | null;
+            /** Search */
+            search?: string | null;
+            /** Shift */
+            shift?: ("early" | "late" | "night") | null;
+            /** Skills */
+            skills?: string[];
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "map" | "equipment" | "people" | "materials";
+        };
+        /** TwinLookupResult */
+        TwinLookupResult: {
+            /** Revision */
+            revision: number;
+            /** Rows */
+            rows: string[];
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "map" | "equipment" | "people" | "materials";
+            /** Total */
+            total: number;
         };
         /** TwinObjectChange */
         TwinObjectChange: {
@@ -25170,6 +25272,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TwinChatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_saved_plant_v1_lean_or_leave_assistant_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinLookupResult"];
                 };
             };
             /** @description Validation Error */

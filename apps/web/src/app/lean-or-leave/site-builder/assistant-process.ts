@@ -60,7 +60,7 @@ export function processModels(site: Site, wanted?: Set<string>) {
 
 // Only share explicitly selected modelling fields. In particular VSM sources,
 // evidence, employee names and free-form scenario notes stay on this device.
-function describe(site: Site, graph: ProcessGraph) {
+function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
   const blocks = new Map(graph.blocks.map((b, i) => [b.id, "b" + (i + 1)]));
   const groups = new Map(graph.groups.map((g, i) => [g.id, "g" + (i + 1)]));
   const locks = graphLocks(graph);
@@ -70,6 +70,10 @@ function describe(site: Site, graph: ProcessGraph) {
       targetId(isMachine(a) ? "equipment" : "location", a.id),
     ]),
   );
+  function reference(id?: string) {
+    if (id) links.add(id);
+    return id;
+  }
   return JSON.stringify({
     groups: graph.groups.map((g, i) => {
       const ref = "g" + (i + 1);
@@ -87,13 +91,13 @@ function describe(site: Site, graph: ProcessGraph) {
           people: b.people,
           owner: b.owner,
           role: b.flowRole,
-          asset: assets.get(b.assetId ?? ""),
-          skill: assets.get(b.skillId ?? ""),
+          asset: reference(assets.get(b.assetId ?? "")),
+          skill: reference(assets.get(b.skillId ?? "")),
           material: b.materialId
-            ? targetId("material", b.materialId)
+            ? reference(targetId("material", b.materialId))
             : undefined,
-          from: assets.get(b.from ?? ""),
-          to: assets.get(b.to ?? ""),
+          from: reference(assets.get(b.from ?? "")),
+          to: reference(assets.get(b.to ?? "")),
           signal: b.signal,
           condition: b.condition,
           value: b.value,
@@ -145,7 +149,8 @@ export function processTargets(
     const id = processId(model.id),
       label = "Process · " + model.name;
     if (id.length > 180 || label.length > 240) return [];
-    const current = describe(site, model.graph);
+    const links = new Set<string>();
+    const current = describe(site, model.graph, links);
     if (current.length > 48000) return [];
     return [
       {
@@ -159,6 +164,7 @@ export function processTargets(
         productId: model.productId,
         configured: true,
         processBlocks: model.graph.blocks.map((b) => b.id),
+        links: [...links],
         impact:
           graphSize(model.graph) +
           ". Changes stay together. This edits the process canvas. Weekly orders use only their linked processes.",

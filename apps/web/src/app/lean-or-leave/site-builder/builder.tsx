@@ -701,6 +701,7 @@ function Editor({
         "labstaff",
         "vehicle",
         "device",
+        "rotation",
         "breaks",
       ].includes(field.field)
     )
@@ -1528,6 +1529,13 @@ function Editor({
       <AssistantWorkspace
         key={epoch}
         enabled={!visitor || !!owner || !!assistantPreview}
+        saved={
+          cloud.info && {
+            id: cloud.info.id,
+            revision: cloud.info.revision,
+            dirty: cloud.dirty || cloud.busy || !!cloud.error,
+          }
+        }
         preview={assistantPreview}
         backlog={backlog}
         onBacklog={(items) =>
@@ -1766,7 +1774,10 @@ function Editor({
               </Activity>
             )}
             {opened.people && (
-              <Activity key={epoch} mode={tab === 2 ? "visible" : "hidden"}>
+              <Activity
+                key={"people-" + epoch}
+                mode={tab === 2 ? "visible" : "hidden"}
+              >
                 <Team
                   target={finding?.shift ? finding : target}
                   planCopy={!!activePlan?.snapshot}

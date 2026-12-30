@@ -1,5 +1,6 @@
 import { canStaff } from "./staffing";
-import type { Asset, Person, Shift } from "./model";
+import type { Asset, Person, Shift, Site } from "./model";
+import { dutyWindow, nextDutyChange } from "./shift-model";
 import { shiftMinutes, type BreakMode, type ShiftPolicy } from "./shift-policy";
 
 export type ShiftEvent = {
@@ -64,6 +65,8 @@ export class ShiftCalendar {
   readonly report: ShiftReport;
   private groups: Person[][];
   private start = -1;
+  private boundary = -Infinity;
+  private duties = new Map<string, { start: number; end: number }>();
   private pauses = new Map<string, Pause[]>();
   private pinned = new Map<number, Set<string>>();
   private locations = new Map<string, string>();
@@ -77,10 +80,12 @@ export class ShiftCalendar {
   next = Infinity;
   constructor(
     readonly policy: ShiftPolicy,
-    people: Person[],
+    private people: Person[],
     private end: number,
     private attendance?: (at: number) => Person[],
+    private site?: Site,
   ) {
+    if (!people.some((p) => p.rotation)) this.site = undefined;
     this.groups = shifts.map((s) => people.filter((p) => p.shift === s));
     this.report = {
       mode: policy.mode,
@@ -95,9 +100,12 @@ export class ShiftCalendar {
     };
   }
   private roster(at: number) {
-    return this.groups[(at / shiftMinutes) % 3];
+    const site = this.site;
+    return site
+      ? this.people.filter((p) => dutyWindow(site, p, at)?.start === at)
+      : this.groups[(at / shiftMinutes) % 3];
   }
-  private breaks(at: number, index: number, pin: boolean) {
+  private breaks(at: number, index: number, pin: boolean, size: number) {
     const { policy } = this;
     return (["regular", "flexible"] as const).map((kind) => {
       const { earliest, latest, duration } = policy[kind];
@@ -105,9 +113,7 @@ export class ShiftCalendar {
       const pending = policy.mode === "adaptive" && !pin;
       const offset =
         policy.mode === "staggered"
-          ? Math.round(
-              (width * index) / Math.max(1, this.roster(at).length - 1),
-            )
+          ? Math.round((width * index) / Math.max(1, size - 1))
           : policy.mode === "random"
             ? Math.floor(
                 (width + 1) *
@@ -134,39 +140,67 @@ export class ShiftCalendar {
   // Stock rework reserves whole shifts ahead of time. Its roster must use
   // the exact intervals already subtracted from the rewinder's calendar.
   windows(id: string, at: number) {
-    const index = this.roster(at).findIndex((p) => p.id === id);
+    const person = this.people.find((p) => p.id === id);
+    const start =
+      this.site && person
+        ? (dutyWindow(this.site, person, at)?.start ?? at)
+        : at;
+    const cohort = this.roster(start);
+    const index = cohort.findIndex((p) => p.id === id);
     if (index < 0) return [];
-    const ids = this.pinned.get(at) ?? new Set<string>();
+    const ids = this.pinned.get(start) ?? new Set<string>();
     ids.add(id);
-    this.pinned.set(at, ids);
-    return this.breaks(at, index, true).map(({ start, end }) => ({
-      start,
-      end,
-    }));
+    this.pinned.set(start, ids);
+    return this.breaks(start, index, true, cohort.length)
+      .filter((p) => p.end > at && p.start < at + shiftMinutes)
+      .map((p) => ({
+        start: Math.max(at, p.start),
+        end: Math.min(at + shiftMinutes, p.end),
+      }));
   }
   tick(now: number, continuing: Set<string>) {
-    const at = shiftStart(now);
-    if (at !== this.start) {
-      this.start = at;
-      this.pauses.clear();
-      this.movements.clear();
-      this.locations.clear();
-      this.lastBusy.clear();
-      // Other operators retain their planned break windows after an absence.
-      const onDuty =
-        this.attendance && new Set(this.attendance(at).map((p) => p.id));
-      this.roster(at).forEach(({ id }, index) => {
-        if (onDuty && !onDuty.has(id)) return;
+    if (now >= this.boundary) {
+      const site = this.site;
+      const at = shiftStart(now);
+      this.start = site ? now : at;
+      this.boundary = site ? nextDutyChange(site, now) : at + shiftMinutes;
+      // Changing one team must not erase a continuing worker's breaks,
+      // walking time or current location on another shift pattern.
+      for (const [id, duty] of this.duties) {
+        if (duty.end > now) continue;
+        this.duties.delete(id);
+        this.pauses.delete(id);
+        this.movements.delete(id);
+        this.locations.delete(id);
+        this.lastBusy.delete(id);
+      }
+      const present =
+        this.attendance && new Set(this.attendance(now).map((p) => p.id));
+      const cohorts = new Map<number, Person[]>();
+      for (const person of site ? this.people : this.roster(at)) {
+        const { id } = person;
+        if (this.duties.has(id) || (present && !present.has(id))) continue;
+        const duty = site
+          ? dutyWindow(site, person, now)
+          : { start: at, end: at + shiftMinutes };
+        if (!duty) continue;
+        const { start, end } = duty;
+        this.duties.set(id, duty);
+        // Keep nominal roster positions stable when colleagues are absent.
+        const group = cohorts.get(start) ?? this.roster(start);
+        cohorts.set(start, group);
         const slots = this.breaks(
-          at,
-          index,
-          this.pinned.get(at)?.has(id) ?? false,
-        );
+          start,
+          group.findIndex((p) => p.id === id),
+          this.pinned.get(start)?.has(id) ?? false,
+          group.length,
+        ).filter((slot) => slot.end <= end && slot.end > now);
+        for (const slot of slots) slot.start = Math.max(now, slot.start);
         this.pauses.set(id, slots);
         this.report.required += slots.filter((p) => p.start < this.end).length;
-      });
+      }
     }
-    this.next = at + shiftMinutes;
+    this.next = this.boundary;
     for (const [id, slots] of this.pauses) {
       const moving = this.movements.get(id)?.until ?? 0;
       if (moving > now) this.next = Math.min(this.next, moving);
@@ -218,7 +252,7 @@ export class ShiftCalendar {
     );
   }
   private limit(id: string, now: number) {
-    let limit = this.start + shiftMinutes;
+    let limit = this.duties.get(id)?.end ?? this.boundary;
     for (const p of this.pauses.get(id) ?? [])
       if (p.start > now) limit = Math.min(limit, p.start);
     return limit;
@@ -363,7 +397,12 @@ export class ShiftCalendar {
       )
     )
       return wait("Walking or taking over");
-    const locked = !this.policy.relief && job.workedAt === this.start;
+    const locked =
+      !this.policy.relief &&
+      job.workedAt !== undefined &&
+      previous?.every(
+        (id) => (this.duties.get(id)?.start ?? Infinity) <= job.workedAt!,
+      );
     const preferred = job.waiting ?? previous;
     const duration = Math.max(continuous, 1);
     const fits: {
@@ -408,7 +447,7 @@ export class ShiftCalendar {
     }
     if (team.length < count) {
       if (
-        !this.groups.some(
+        !(this.site ? [this.people] : this.groups).some(
           (group) => group.filter((p) => canStaff(p, station)).length >= count,
         )
       ) {

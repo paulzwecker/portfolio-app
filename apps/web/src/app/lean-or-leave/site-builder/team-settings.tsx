@@ -13,6 +13,9 @@ import { DistributionEditor } from "./distribution-editor";
 import { codedRoster, rosterPrefix } from "./coded-roster";
 import { type Distribution } from "./distribution";
 import type { Role } from "./team-coverage";
+import { teamLabel } from "./team-shifts";
+import { rosterAt } from "./shift-model";
+import { ShiftModelSettings } from "./shift-model-settings";
 import type { BreakMode } from "./shift-policy";
 const shifts = Object.keys(shiftName) as Shift[];
 function DepartmentSettings({
@@ -25,6 +28,9 @@ function DepartmentSettings({
   onChange: (site: Site) => void;
 }) {
   const staff = departmentStaff(site);
+  const rotating = Object.values(site.teams ?? {}).some((roster) =>
+    roster?.some((p) => p.rotation),
+  );
   return (
     <section className="sbt-departments">
       <StorageHelp label="Department staffing">
@@ -32,6 +38,12 @@ function DepartmentSettings({
         for that shift. For teams with individual profiles, edit the roster to
         change staffing.
       </StorageHelp>
+      {rotating && (
+        <p className="sbt-note">
+          Roster totals show the first Monday at 06:00, 14:00 and 22:00. Choose
+          a total to preview staffing at other times.
+        </p>
+      )}
       <table aria-label="Department staffing by shift">
         <thead>
           <tr>
@@ -47,8 +59,15 @@ function DepartmentSettings({
           {departments.map((owner) => (
             <tr key={owner}>
               <th scope="row">{owner}</th>
-              {shifts.map((shift) => {
-                const count = staff[owner][shift];
+              {shifts.map((shift, index) => {
+                const roster =
+                  owner === "Lab" || owner === "Warehouse"
+                    ? site.teams?.[owner]
+                    : undefined;
+                const count =
+                  rotating && roster
+                    ? rosterAt(site, roster, index * 480).length
+                    : staff[owner][shift];
                 return (
                   <td key={shift}>
                     {(owner === "Lab" || owner === "Warehouse") &&
@@ -247,39 +266,107 @@ export function PersonAbsence({
   person,
   save,
   code,
+  inline = false,
 }: {
   site: Site;
   role: Role;
   person: Person;
   save: (absence?: Distribution) => void;
-  code?: string;
+  code: string;
+  inline?: boolean;
 }) {
+  const model = site.shiftModels?.find(
+    (m) => m.id === person.rotation?.modelId,
+  );
   const roleRate = site.uncertainty?.[staffKey(person.shift, role)];
-  const inherited = roleRate ?? site.uncertainty?.[staffKey(person.shift)];
-  const source = roleRate ? role : shiftName[person.shift] + " shift";
+  const inherited = model
+    ? model.absence?.[role]
+    : (roleRate ?? site.uncertainty?.[staffKey(person.shift)]);
+  const source = model
+    ? inherited
+      ? model.name
+      : "scheduled shift"
+    : roleRate
+      ? role
+      : shiftName[person.shift] + " shift";
+  const hint =
+    model && !inherited
+      ? "Follows the " + role + " rate for each scheduled shift."
+      : "From " + source + " · " + rate(inherited);
+  const summary = person.absence ? "Personal · " + rate(person.absence) : hint;
+  const editor = (
+    <DistributionEditor
+      label={code + " absence"}
+      sourceField={personalKey(role, code)}
+      sourceHint={
+        person.absence
+          ? summary +
+            ". " +
+            (model && !inherited
+              ? "Reset to follow each scheduled shift."
+              : "Reset to inherit " + rate(inherited) + " from " + source + ".")
+          : hint
+      }
+      domain="absence"
+      nominal={0}
+      unit="%"
+      value={person.absence}
+      inherited={inherited}
+      resetLabel={"Use " + source}
+      onChange={save}
+      compact
+    />
+  );
+  if (inline) return editor;
   return (
     <div className="sbt-row sbt-absence">
       <div>
-        <strong>{code ? person.name : "Personal absence"}</strong>
-        <p>
-          {person.absence ? "Personal" : "From " + source} ·{" "}
-          {rate(person.absence ?? inherited)}
-        </p>
+        <strong>
+          {person.name}
+          {person.rotation && " · " + teamLabel(site, person)}
+        </strong>
+        <p>{summary}</p>
       </div>
-      <DistributionEditor
-        label={code ? code + " absence" : "Personal absence"}
-        sourceField={code && personalKey(role, code)}
-        domain="absence"
-        nominal={0}
-        unit="%"
-        value={person.absence}
-        inherited={inherited}
-        resetLabel={"Use " + source}
-        onChange={save}
-        compact={!!code}
-      />
+      {editor}
     </div>
   );
+}
+
+// A rotating operator's personal override follows them across all shifts.
+// Do not list it under the compatibility shift used by older projects.
+function personalOverrides(
+  site: Site,
+  onChange: (site: Site) => void,
+  shift?: Shift,
+) {
+  return (["Production", "Warehouse", "Lab"] as const).map((role) => {
+    const team =
+      role === "Production" ? site.people : (site.teams?.[role] ?? []);
+    const codes = codedRoster(team, rosterPrefix[role]);
+    const people = team.flatMap((p, index) => {
+      if (!p.absence || (p.rotation ? shift !== undefined : p.shift !== shift))
+        return [];
+      const code = codes[index].id;
+      return [
+        <PersonAbsence
+          key={code}
+          {...{ site, role, code }}
+          person={p}
+          save={(absence) => {
+            const next = team.map((row) =>
+              row === p ? { ...p, absence } : row,
+            );
+            onChange(
+              role === "Production"
+                ? { ...site, people: next }
+                : { ...site, teams: { ...site.teams, [role]: next } },
+            );
+          }}
+        />,
+      ];
+    });
+    return { role, people };
+  });
 }
 
 function ShiftAbsence({
@@ -295,15 +382,7 @@ function ShiftAbsence({
 }) {
   const label = shiftName[shift] + " shift";
   const defaultRate = site.uncertainty?.[staffKey(shift)];
-  const roles = (["Production", "Warehouse", "Lab"] as const).map((role) => {
-    const team =
-      role === "Production" ? site.people : (site.teams?.[role] ?? []);
-    const codes = codedRoster(team, rosterPrefix[role]);
-    const people = team.flatMap((p, index) =>
-      p.shift === shift && p.absence ? [{ p, code: codes[index].id }] : [],
-    );
-    return { role, team, people };
-  });
+  const roles = personalOverrides(site, onChange, shift);
   const overrides = roles.reduce(
     (count, { role, people }) =>
       count +
@@ -354,26 +433,10 @@ function ShiftAbsence({
           {overrides > 0 &&
             " · " + overrides + (overrides === 1 ? " override" : " overrides")}
         </summary>
-        {roles.map(({ role, team, people }) => (
+        {roles.map(({ role, people }) => (
           <section key={role}>
             {editor(role)}
-            {people.map(({ p, code }) => (
-              <PersonAbsence
-                key={code}
-                {...{ site, role, code }}
-                person={p}
-                save={(absence) => {
-                  const next = team.map((row) =>
-                    row === p ? { ...p, absence } : row,
-                  );
-                  onChange(
-                    role === "Production"
-                      ? { ...site, people: next }
-                      : { ...site, teams: { ...site.teams, [role]: next } },
-                  );
-                }}
-              />
-            ))}
+            {people}
             <button
               type="button"
               className="sbt-open-team"
@@ -404,10 +467,14 @@ export function TeamSettings({
   planMode?: BreakMode;
   shift: Shift;
 }) {
+  const rotating = site.shiftModels?.length
+    ? personalOverrides(site, onChange).flatMap(({ people }) => people)
+    : [];
   return (
     <>
       <h2>Shift settings</h2>
       <ProposedBreaks shift={shift} />
+      <ShiftModelSettings site={site} onChange={onChange} />
       <div className="sbt-settings">
         <DepartmentSettings {...{ site, onChange, open }} />
         <section>
@@ -417,14 +484,25 @@ export function TeamSettings({
           </StorageHelp>
           <ShiftSettings {...{ site, onChange, planCopy, planMode, shift }} />
           <StorageHelp label="Absence by shift">
-            In Monte Carlo trials, each team inherits the shift default. A
-            personal distribution in a profile takes priority over both and
-            follows that person across shifts. Remove an override to inherit
-            again.
+            Monte Carlo trials start with the shift default. The department can
+            override it for each shift. A model override covers all its teams in
+            that department. Use the chart beside a person in People for a
+            personal override, which takes priority and follows them across
+            shifts.
           </StorageHelp>
           {shifts.map((shift) => (
             <ShiftAbsence key={shift} {...{ site, shift, onChange, open }} />
           ))}
+          {rotating.length > 0 && (
+            <div className="sbt-shift-absence">
+              <details>
+                <summary>
+                  Personal overrides on shift models · {rotating.length}
+                </summary>
+                <section>{rotating}</section>
+              </details>
+            </div>
+          )}
         </section>
       </div>
     </>

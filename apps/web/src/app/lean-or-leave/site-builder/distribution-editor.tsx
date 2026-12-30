@@ -29,6 +29,7 @@ type Props = {
   mode?: "model" | "override";
   compact?: boolean;
   sourceField?: string;
+  sourceHint?: string;
   categories?: string[];
   rate?: string;
 };
@@ -235,6 +236,7 @@ function Editor({
   value,
   inherited,
   resetLabel,
+  sourceHint,
   onChange,
   mode,
   close,
@@ -326,6 +328,7 @@ function Editor({
               " · Fixed value " + fmt(nominal) + " " + unit}
           </small>
           <h2 id={title}>{label}</h2>
+          {sourceHint && <p>{sourceHint}</p>}
         </header>
         <div className="ft-dist-pair">
           <label>
@@ -464,7 +467,7 @@ export function DistributionEditor(props: Props) {
         title={
           value
             ? distributionLabel(value) + " · " + originLabels[value.origin]
-            : "Set distribution"
+            : (props.sourceHint ?? "Set distribution")
         }
         onClick={(event) => {
           event.stopPropagation();

@@ -32,6 +32,8 @@ export function assertRemovalSafe(site: Site, id: string) {
 export function removalImpact(site: Site, t: ModelTarget) {
   const id = t.assetId;
   if (!id) {
+    if (t.field === "rotation")
+      return "Removes the unassigned model and its availability settings.";
     if (t.resourceId) return t.impact;
     return t.materialId
       ? "Removes this material from the catalogue."

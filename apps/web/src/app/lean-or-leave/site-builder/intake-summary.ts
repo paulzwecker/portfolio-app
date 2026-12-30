@@ -1,7 +1,7 @@
 import { isPlace, isStore, materialUnitIssue } from "./places";
 import { hasStorageRequirements, materialType } from "./material-policy";
 import { stockLocation, inventoryIssue } from "./inventory-policy";
-import { teamCoverageGaps } from "./team-coverage";
+import { rosterCoverage, teamCoverageGaps } from "./team-coverage";
 import { quality } from "./intake-provenance";
 import {
   isMachine,
@@ -25,7 +25,6 @@ import {
   sourceScope,
   usesWithCapacity,
 } from "./storage-uses";
-import { staffing } from "./staffing";
 import { planningRoutes } from "./week-defaults";
 
 export type Finding = {
@@ -307,17 +306,14 @@ export function checkIntake(site: Site) {
   for (const message of routes.issues) issue("Production route", message, 1);
   if (site.products.length && !routes.routes.length && !routes.issues.length)
     issue("Production route", "No complete route to slitting or shipping.", 1);
-  for (const shift of ["Früh", "Spät", "Nacht"] as const) {
-    const s = staffing(machines, site.people, shift);
-    if (s.filled < s.required)
+  const { coverage, rotating } = rosterCoverage(site, "Production");
+  for (const { shift, filled, required } of coverage) {
+    if (filled < required)
       findings.push({
         label: shiftName[shift] + " shift",
         message:
-          "Full staffing requires another " +
-          (s.required - s.filled) +
-          " of " +
-          s.required +
-          " qualified operators.",
+          (rotating ? "First Monday at shift start · " : "") +
+          `Full staffing requires another ${required - filled} of ${required} qualified operators.`,
         tab: 2,
         shift,
       });
