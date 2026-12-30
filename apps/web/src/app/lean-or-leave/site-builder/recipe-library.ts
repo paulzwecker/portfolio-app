@@ -3,6 +3,7 @@ import {
   uid,
   validAttendance,
   type MachineKind,
+  type RecipeUse,
   type Site,
   type Step,
 } from "./model";
@@ -40,6 +41,7 @@ export function saveBase(
   draft: Formula,
   original?: Base,
   siblings: Base[] = [],
+  identity?: RecipeUse,
 ) {
   const name = draft.name.trim();
   if (!name) throw new Error("Enter a recipe name.");
@@ -86,8 +88,8 @@ export function saveBase(
       selected.add(row.step);
     }
   }
-  const id = original?.product.id ?? uid();
-  const stepId = original?.step.id ?? uid();
+  const id = original?.product.id ?? identity?.productId ?? uid();
+  const stepId = original?.step.id ?? identity?.stepId ?? uid();
   const update = (step?: Step): Step => ({
     ...step,
     id: step?.id ?? stepId,

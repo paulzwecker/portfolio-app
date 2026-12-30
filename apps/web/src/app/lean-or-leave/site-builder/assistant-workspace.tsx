@@ -1,5 +1,15 @@
-import { directLookup, savedAnswer, type SavedPlant } from "./assistant-lookup";
-import { explicitRequest, unansweredWorker } from "./assistant-explicit";
+import {
+  resolveRequest,
+  ambiguousChange,
+  type FollowUp,
+} from "./assistant-resolution";
+import {
+  directLookup,
+  draftAnswer,
+  savedAnswer,
+  type SavedPlant,
+} from "./assistant-lookup";
+import { explicitRequest, recoverExplicit } from "./assistant-explicit";
 import { AssistantUnavailable } from "./assistant-review";
 import type { Finding } from "./intake-summary";
 import { setupGaps } from "./assistant-gaps";
@@ -119,6 +129,7 @@ export function AssistantWorkspace({
   const [messages, record] = useState<Message[]>([]);
   const [sending, send] = useState<Message>();
   const [questions, ask] = useState<string[]>([]);
+  const [clarification, remember] = useState<FollowUp>();
   const [pending, stage] = useState<Proposal[]>([]);
   const [selected, select] = useState<string>();
   const [active, locate] = useState<{ id: string }>();
@@ -276,18 +287,20 @@ export function AssistantWorkspace({
       rackSelection,
     ],
   );
-  const queryEnabled =
-    !!saved &&
-    !preview &&
-    !fieldTarget &&
-    !review &&
-    !discussing &&
-    !pending.length;
+  const localEnabled =
+    !fieldTarget && !review && !discussing && !pending.length;
+  const queryEnabled = !!saved && !preview && localEnabled;
+  const roomId = section === "Plant map" ? activeId : undefined;
+  function localRequest(text: string) {
+    return resolveRequest(site, plantTargets, text, roomId, clarification);
+  }
   function targetsFor(text: string, image?: string, floorPlan?: boolean) {
     if (floorPlan) return layoutTargets(targets);
-    if (preview || image || fieldTarget || review || !text.trim())
-      return targets;
+    if (image || fieldTarget || review || !text.trim()) return targets;
     if (queryEnabled && directLookup(text)) return [];
+    if (localEnabled && (draftAnswer(site, text) || localRequest(text)))
+      return [];
+    if (preview) return targets;
     const prior = questions.length
       ? messages.findLast((m) => m.role === "user")
       : undefined;
@@ -391,6 +404,8 @@ export function AssistantWorkspace({
     ];
     record((prev) => [...prev, ...turn].slice(-100));
     warn(undefined);
+    remember(undefined);
+    ask([]);
     show({ id: "experiment" });
     return true;
   }
@@ -456,15 +471,19 @@ export function AssistantWorkspace({
       shared: include,
     };
     send(message);
+    remember(undefined);
+    function localReply(text: string, question?: string) {
+      const pair: Message[] = [
+        { ...message, local: true },
+        { role: "assistant", text, shared: true, local: true },
+      ];
+      record((prev) => [...prev, ...pair].slice(-100));
+      ask(question ? [question] : []);
+      return true;
+    }
     try {
-      if (
-        include &&
-        !image &&
-        !fieldTarget &&
-        !pending.length &&
-        !review &&
-        !discussing
-      ) {
+      const canPrepare = include && !image && localEnabled;
+      if (canPrepare) {
         const direct = control.command(text);
         if (direct) {
           stage([direct]);
@@ -498,61 +517,67 @@ export function AssistantWorkspace({
           throw Error(
             "The plant changed during this lookup. Ask again for the current revision.",
           );
-        const pair: Message[] = [
-          { ...message, local: true },
-          { role: "assistant", text: answer, shared: true, local: true },
-        ];
-        record((prev) => [...prev, ...pair].slice(-100));
-        ask([]);
-        return true;
+        return localReply(answer);
       }
       const quick = read && directLookup(message.text);
       if (quick) return await displayLookup(quick);
+      const draft = canPrepare && draftAnswer(site, message.text);
+      if (draft) return localReply(draft);
+      const local = canPrepare ? localRequest(message.text) : undefined;
+      if (local?.kind === "ask") {
+        remember(local.followUp);
+        return localReply(local.question, local.question);
+      }
+      if (local?.kind === "open") {
+        if (document.querySelector(".sb dialog[open], .sb .sbma-form")) {
+          throw Error("Finish the open editor before changing views.");
+        }
+        locate(undefined);
+        if (local.finding) onFinding(local.finding);
+        else onNavigate(local.target);
+        return localReply("Opened " + local.target.label + ".");
+      }
       const turn = {
         message: text.trim(),
         image,
         history: historyFor(messages, include),
         context: include ? context : section,
-        targets: include ? targetsFor(text.trim(), image, floorPlan) : [],
+        targets:
+          include && !local ? targetsFor(text.trim(), image, floorPlan) : [],
         ...(read && !read.dirty && { allowLookup: true }),
         focus: discussing,
         simulation: include ? review : undefined,
       };
-      const canPrepare =
-        include &&
-        !image &&
-        !fieldTarget &&
-        !discussing &&
-        !review &&
-        !pending.length;
-      let fallback = false;
-      let answer = preview
-        ? (await import("./assistant-local")).previewReply(turn)
-        : await chat(turn, controller.signal).catch((e: unknown) => {
-            if (
-              controller.signal.aborted ||
-              !(e instanceof AssistantUnavailable) ||
-              !canPrepare
-            )
-              throw e;
-            const candidate = explicitRequest(turn.message, turn.targets);
-            if (!candidate) throw e;
-            fallback = true;
-            return {
-              ...candidate,
-              reply:
-                (e.accessDenied
-                  ? "Model access denied. "
-                  : "Model response unavailable. ") +
-                "Prepared locally for review. " +
-                candidate.reply,
-            };
-          });
+      let fallback = !!local;
+      let answer = local
+        ? local.proposal
+        : preview
+          ? (await import("./assistant-local")).previewReply(turn)
+          : await chat(turn, controller.signal).catch((e: unknown) => {
+              if (
+                controller.signal.aborted ||
+                !(e instanceof AssistantUnavailable) ||
+                !canPrepare
+              )
+                throw e;
+              const candidate = explicitRequest(turn.message, turn.targets);
+              if (!candidate) throw e;
+              fallback = true;
+              return {
+                ...candidate,
+                reply:
+                  (e.accessDenied
+                    ? "Model access denied. "
+                    : "Model response unavailable. ") +
+                  "Prepared locally for review. " +
+                  candidate.reply,
+              };
+            });
       if ("lookup" in answer && answer.lookup)
         return await displayLookup(answer.lookup);
       if (controller.signal.aborted) return false;
       if (!preview && !fallback && canPrepare && !questions.length) {
-        const candidate = unansweredWorker(turn.message, turn.targets, answer);
+        const candidate = recoverExplicit(turn.message, turn.targets, answer);
         if (candidate) {
           answer = candidate;
           fallback = true;
@@ -572,6 +597,13 @@ export function AssistantWorkspace({
         rackSelection,
         pending.find((p) => p.source.id === discussing)?.change,
       );
+      const ambiguity = ambiguousChange(
+        plantTargets,
+        requested,
+        roomId,
+        !local,
+      );
+      if (ambiguity) return localReply(ambiguity, ambiguity);
       const isolated =
         !!fieldTarget || pending.some((p) => p.source.field === "control");
       if (
@@ -621,7 +653,7 @@ export function AssistantWorkspace({
       record(
         [
           ...messages,
-          message,
+          local ? { ...message, local: true } : message,
           {
             role: "assistant" as const,
             text: reply,
@@ -887,6 +919,7 @@ export function AssistantWorkspace({
           if (!pending.length && !request.current) {
             control.clear();
             record([]);
+            remember(undefined);
             amend(undefined);
             ask([]);
             warn(undefined);

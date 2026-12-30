@@ -1779,7 +1779,7 @@ function Editor({
                 mode={tab === 2 ? "visible" : "hidden"}
               >
                 <Team
-                  target={finding?.shift ? finding : target}
+                  target={finding?.shift || finding?.people ? finding : target}
                   planCopy={!!activePlan?.snapshot}
                   planMode={(activePlan?.options ?? study?.options)?.breakMode}
                   machineId={machineId}

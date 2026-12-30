@@ -1,10 +1,14 @@
+import {
+  matrixFields,
+  recipeFields,
+} from "@/app/api/lean-or-leave/operation-contract";
 import { rotationValues, rotationDraft } from "./assistant-rotation";
 import { RotationFields } from "./rotation-fields";
 import { byAmount, frequencies } from "./sample-plan";
 import type { Inspection } from "./model";
 import { useLayoutEffect, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
-import { useProposalEditor } from "./assistant-edit";
+import { entryEditors, useProposalEditor } from "./assistant-edit";
 import {
   testTriggers,
   materialTypes,
@@ -81,40 +85,11 @@ function entry(
   );
 }
 
-function Equipment({ form }: { form: Editor }) {
-  const { values, edit, options, target } = form;
-  const kind = machineKinds.find((k) => k === values.kind) ?? form.asset?.kind;
-  const halls = options.filter((o) => o.asset?.kind === "hall");
+function Maintenance({ form }: { form: Editor }) {
+  const { values, edit } = form;
+  const kind = form.asset?.kind;
   return (
     <>
-      <div className="twin-controls">
-        {entry(form, "name", "Equipment name", "text")}
-        <label>
-          Equipment type
-          <select
-            aria-label="Proposed equipment type"
-            value={kind ?? ""}
-            disabled={!target.create}
-            onChange={(e) => edit({ kind: e.currentTarget.value })}
-          >
-            {machineKinds.map((k) => (
-              <option key={k} value={k}>
-                {names[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {entry(
-          form,
-          "capacity",
-          kind === "mixer" ? "Maximum batch size" : "Rated speed",
-          "decimal",
-          kind && units[kind],
-        )}
-        {entry(form, "crew", "Crew size", "numeric")}
-        {entry(form, "width", "Width", "decimal", "m")}
-        {entry(form, "height", "Height", "decimal", "m")}
-      </div>
       {values.component && values.removeComponent !== "yes" && (
         <fieldset>
           <legend>Maintenance · {values.component}</legend>
@@ -197,6 +172,138 @@ function Equipment({ form }: { form: Editor }) {
           </div>
         </fieldset>
       )}
+    </>
+  );
+}
+
+function Equipment({ form }: { form: Editor }) {
+  const { values, edit, options, target } = form;
+  const kind = machineKinds.find((k) => k === values.kind) ?? form.asset?.kind;
+  if (values.recipe || matrixFields.some((key) => values[key] !== undefined)) {
+    const labels: Record<string, string> = {
+      recipeName: "Recipe name",
+      amount: "Total ingredient quantity",
+      phaseName: "Phase name",
+      phaseMinutes: "Phase duration (min)",
+      phasePeople: "Phase crew",
+      webSpeed: "Web speed (m/min)",
+      rollWidth: "Width (m)",
+      runLength: "Run length (m)",
+      rolls: "Rolls",
+      minLength: "Minimum length (m)",
+      maxLength: "Maximum length (m)",
+      changeMinutes: "Change duration (min)",
+      changePeople: "Changeover crew",
+      afterIdleMinutes: "Idle threshold (min)",
+    };
+    const choices: Record<string, [string, string[]]> = {
+      phaseMode: ["Phase staffing", ["manual", "continuous", "automatic"]],
+      basis: ["Consumption basis", ["roll", "m", "m2"]],
+      timing: ["Event timing", ["included", "extra", "parallel"]],
+    };
+    return (
+      <fieldset>
+        <legend>
+          {values.recipe ? "Equipment recipe" : "Changeover matrix"}
+        </legend>
+        <p>Proposed · {form.review.after}</p>
+        <div className="twin-controls">
+          {Object.entries(choices).map(
+            ([key, [label, items]]) =>
+              values[key] && (
+                <label key={key}>
+                  {label}
+                  <select
+                    aria-label={"Proposed " + label.toLowerCase()}
+                    value={values[key]}
+                    onChange={(e) => edit({ [key]: e.currentTarget.value })}
+                  >
+                    {items.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ),
+          )}
+          {[...recipeFields, ...matrixFields].map((k) =>
+            labels[k] && values[k] !== undefined && values[k] !== "none" ? (
+              k === "amount" && values.ingredient?.includes(",") ? (
+                <div key={k}>
+                  {values.ingredient.split(",").map((ref, i) => {
+                    const items = values.amount!.split(";");
+                    const label =
+                      options.find((o) => o.id === ref.trim())?.label ??
+                      "Ingredient " + (i + 1);
+                    return (
+                      <label key={ref}>
+                        {label}
+                        <input
+                          aria-label={"Proposed quantity for " + label}
+                          inputMode="decimal"
+                          autoComplete="off"
+                          maxLength={160}
+                          value={items[i] ?? ""}
+                          onChange={(e) => {
+                            items[i] = e.currentTarget.value;
+                            edit({ amount: items.join(";") });
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div key={k}>
+                  {entry(
+                    form,
+                    k,
+                    labels[k],
+                    k.endsWith("Name") ? "text" : "decimal",
+                  )}
+                </div>
+              )
+            ) : null,
+          )}
+        </div>
+      </fieldset>
+    );
+  }
+  const halls = options.filter((o) => o.asset?.kind === "hall");
+  return (
+    <>
+      <div className="twin-controls">
+        {entry(form, "name", "Equipment name", "text")}
+        <label>
+          Equipment type
+          <select
+            aria-label="Proposed equipment type"
+            value={kind ?? ""}
+            disabled={!target.create}
+            onChange={(e) => edit({ kind: e.currentTarget.value })}
+          >
+            {machineKinds.map((k) => (
+              <option key={k} value={k}>
+                {names[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {entry(
+          form,
+          "capacity",
+          kind === "mixer" ? "Maximum batch size" : "Rated speed",
+          "decimal",
+          kind && units[kind],
+        )}
+        {entry(form, "crew", "Crew size", "numeric")}
+        {entry(form, "width", "Width", "decimal", "m")}
+        {entry(form, "height", "Height", "decimal", "m")}
+      </div>
+      {entryEditors(form).map((row, i) => (
+        <Maintenance key={i} form={row} />
+      ))}
       <details>
         <summary>
           Position on plant map · {values.x} m, {values.y} m
@@ -422,6 +529,8 @@ function Material({ form }: { form: Editor }) {
           <summary>Storage and preparation</summary>
           <div className="twin-controls">
             {entry(form, "storage", "Storage", "text")}
+            {values.resinSystem &&
+              entry(form, "resinSystem", "Resin system", "text")}
             {entry(
               form,
               "minTemperatureC",
@@ -796,7 +905,7 @@ export function ObjectForm({ id }: { id: string }) {
         ) : ["operator", "warehouse", "labstaff"].includes(target.field) ? (
           <Operator form={form} />
         ) : target.field === "material" ? (
-          <Material form={form} />
+          entryEditors(form).map((row, i) => <Material key={i} form={row} />)
         ) : (
           <Equipment form={form} />
         )}

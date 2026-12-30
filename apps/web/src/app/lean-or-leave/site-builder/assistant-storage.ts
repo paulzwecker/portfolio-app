@@ -1,5 +1,12 @@
 import { materialFitIndex } from "./material-fit";
-import type { Asset, RoomGate, Site, StorageRole, UseScope } from "./model";
+import type {
+  Asset,
+  Place,
+  RoomGate,
+  Site,
+  StorageRole,
+  UseScope,
+} from "./model";
 import { targetId, type ChatChange, type ChatTarget } from "./assistant-types";
 import {
   applyRackEdit,
@@ -21,7 +28,7 @@ import {
   isRoom,
   storageConditions,
 } from "./storage-layout";
-import { capacityAt, layoutFor, usageAt } from "./storage-uses";
+import { capacityAt, layoutFor, sameScope, usageAt } from "./storage-uses";
 
 const usageNames = {
   random: "Storage",
@@ -38,8 +45,24 @@ function address({ bay, level, slot }: UseScope) {
   );
 }
 
+function supplyText(site: Site, place: Place) {
+  const supply = place.replenishment;
+  const unit =
+    site.materials?.find((m) => m.id === place.materialId)?.unit ?? "units";
+  return supply
+    ? "Replenishment on · " +
+        supply.unitsPerSlot +
+        " " +
+        unit +
+        "/slot · " +
+        supply.leadMinutes +
+        " min loaded trip"
+    : "Replenishment off";
+}
+
 function describeArea(site: Site, asset: Asset, scope: UseScope) {
-  const { role, place } = usageAt(asset, scope);
+  const usage = usageAt(asset, scope);
+  const { role, place } = usage;
   const equipment = place.machineId
     ? site.assets.find((a) => a.id === place.machineId)?.name
     : role === "inbound" || role === "outbound"
@@ -55,6 +78,12 @@ function describeArea(site: Site, asset: Asset, scope: UseScope) {
     usageNames[role],
     equipment,
     materials || (role === "kanban" ? "material missing" : undefined),
+    !sameScope(usage, scope) && "Usage from " + address(usage),
+    role === "kanban" &&
+      "Reorder at " +
+        place.reorderAt +
+        (place.reorderAt === 1 ? " slot" : " slots"),
+    role === "kanban" && supplyText(site, place),
     conditions.temperatureC + " °C",
     conditions.allowed.join(", "),
   ]
@@ -62,7 +91,7 @@ function describeArea(site: Site, asset: Asset, scope: UseScope) {
     .join(" · ");
 }
 
-function gateText(asset: Asset, gate: RoomGate, index: number) {
+export function gateText(asset: Asset, gate: RoomGate, index: number) {
   return (
     "G" +
     (index + 1) +
@@ -109,6 +138,7 @@ export function storageDetails(site: Site, a: Asset) {
     scopes.set(address(scope), scope);
   return [
     storageConditions(site, a).allowed.join(", "),
+    a.place && usageAt(a).role === "kanban" && supplyText(site, a.place),
     scopes.size &&
       summarize(
         [...scopes]
@@ -212,7 +242,10 @@ export function bindRackSelection(
     const implicit =
       !scope &&
       captured &&
-      (rackFields(fields) || fields.has("machine") || fields.has("material"));
+      (rackFields(fields) ||
+        fields.has("machine") ||
+        fields.has("material") ||
+        fields.has("reorderAt"));
     if (!implicit && scope !== "selected") return change;
     if (!captured?.length)
       throw Error("Select at least one slot in this rack’s Front view first.");
@@ -226,7 +259,7 @@ export function bindRackSelection(
   });
 }
 
-function rackArea(
+export function rackArea(
   a: Asset,
   scope: string | undefined,
   selection?: RackSelection,
@@ -310,7 +343,7 @@ export function editStorage(
     throw Error(
       "Use a unique gate name and fit the entire opening on a free section of the room wall.",
     );
-  const usage = fields.get("usage") as StorageRole | undefined;
+  const usage = fields.get("usage") as StorageRole | "inherit" | undefined;
   const scope = fields.get("scope");
   const temperature = fields.get("temperatureC");
   const allowed = fields.get("allowed");
@@ -342,7 +375,20 @@ export function editStorage(
   const area = rackArea(asset, scope, selection);
   const machine = fields.get("machine"),
     material = fields.get("material");
-  if (usage) patch.role = usage;
+  if (usage === "inherit") patch.inheritUsage = true;
+  else if (usage) patch.role = usage;
+  if (
+    ["reorderAt", "replenishment", "unitsPerSlot", "leadMinutes"].some((key) =>
+      fields.has(key),
+    )
+  ) {
+    patch.kanban = {};
+    for (const key of ["reorderAt", "unitsPerSlot", "leadMinutes"] as const) {
+      if (fields.has(key)) patch.kanban[key] = decimal(fields.get(key)!);
+    }
+    if (fields.has("replenishment"))
+      patch.kanban.replenishment = fields.get("replenishment") === "yes";
+  }
   if (machine) patch.machineId = machine === "none" ? null : resolve(machine);
   if (material)
     patch.materialIds =

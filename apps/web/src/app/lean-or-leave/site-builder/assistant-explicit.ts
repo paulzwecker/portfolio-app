@@ -9,6 +9,7 @@ const normalize = (s: string) => s.normalize("NFC").trim().toLowerCase();
 // a list with an unknown machine or an extra instruction must not become
 // a partial edit when the model could not produce a valid answer.
 export function explicitIntent(message: string) {
+  if (/[;\r\n]/.test(message)) return;
   const text = normalize(message)
     .replace(/\s+/g, " ")
     .replace(
@@ -22,7 +23,13 @@ export function explicitIntent(message: string) {
   );
   if (gate) return { gate };
   const pack = matchNewPack(text);
-  if (pack) return { pack: pack[6].trim(), text };
+  if (
+    pack &&
+    !/ (and|und) (?:add|set|change|remove|delete|neues|füge|setze|ändere|lösche|entferne|\d)/.test(
+      pack[6],
+    )
+  )
+    return { pack: pack[6].trim(), text };
   const capacity =
     text.match(
       /^(increase|raise|set|change|reduce|lower|erhöhe|ändere|setze|senke) (?:bitte )?(?:the |die )?(.+) (?:to|auf) (\d{1,7}(?:[.,]\d{1,2})?)\s*kg$/,
@@ -190,30 +197,130 @@ export function explicitRequest(message: string, targets: ChatTarget[]) {
   );
 }
 
-// A valid chat reply can still miss a fully specified creation request.
-// Only recover a single operator from the same unambiguous draft targets.
-export function unansweredWorker(
+// A successful model call can return no proposal or omit an explicit value.
+// Only recover a single deterministic instruction with no outstanding questions.
+export function recoverExplicit(
   message: string,
   targets: ChatTarget[],
   answer: ReturnType<typeof assistantReply>,
 ) {
   if (
-    answer.changes.length ||
     answer.questions.length ||
     /[?？]/u.test(answer.reply) ||
     answer.backlog?.length ||
     answer.simulation ||
     answer.lookup ||
-    targets.some((t) => t.pending) ||
-    targets.filter((t) => t.id.startsWith("create:operator:")).length !== 1
+    targets.some((t) => t.pending)
   )
     return;
   const candidate = explicitRequest(message, targets);
-  if (!candidate?.changes[0]?.id.startsWith("create:operator:")) return;
+  if (!candidate) return;
+  const [expected] = candidate.changes;
+  if (
+    expected.id.startsWith("create:operator:") &&
+    targets.filter((t) => t.id.startsWith("create:operator:")).length !== 1
+  )
+    return;
+  const [received] = answer.changes;
+  if (answer.changes.length === 1 && expected.id === received.id) {
+    if (
+      "values" in received &&
+      "values" in expected &&
+      received.values.length === 1 &&
+      received.values[0] === expected.values[0]
+    )
+      return;
+    if (
+      "fields" in received &&
+      "fields" in expected &&
+      received.fields.length === expected.fields.length &&
+      expected.fields.every(({ key, value }) => {
+        const actual = received.fields
+          .find((field) => field.key === key)
+          ?.value.trim();
+        if (!actual) return false;
+        if (key === "skills")
+          return (
+            actual
+              .split(",")
+              .map((id) => id.trim())
+              .sort()
+              .join(",") === value.split(",").sort().join(",")
+          );
+        return (
+          actual === value ||
+          Number(actual.replace(",", ".")) === Number(value.replace(",", "."))
+        );
+      })
+    )
+      return;
+  }
   return {
     ...candidate,
     reply:
-      "The model returned no proposal. Prepared locally for review. " +
+      (received
+        ? "The model proposal did not match the request. "
+        : "The model returned no proposal. ") +
+      "Prepared locally for review. " +
       candidate.reply,
   };
+}
+
+// A list of complete commands is all-or-nothing. The generic assistant handles
+// other compound requests. Never fall back to just the first recognized line.
+export function explicitBatch(lines: string[], targets: ChatTarget[]) {
+  if (lines.length < 2 || !lines.every(explicitIntent)) return;
+  if (lines.length > 30)
+    return "Can you split this into at most 30 instructions?";
+  const changes = new Map<
+    string,
+    ReturnType<typeof assistantReply>["changes"][number]
+  >();
+  const groups = new Map<string, number>();
+  for (const [index, line] of lines.entries()) {
+    const available = targets.filter(
+      (t) => !t.id.startsWith("create:") || !changes.has(t.id),
+    );
+    const change = explicitRequest(line, available)?.changes[0];
+    if (!change)
+      return (
+        "Check instruction " +
+        (index + 1) +
+        ". Which exact target, values and unit should I use? Repeat the complete list."
+      );
+    const old = changes.get(change.id);
+    if (!old) {
+      changes.set(change.id, change);
+      continue;
+    }
+    if (
+      !("fields" in old) ||
+      !("fields" in change) ||
+      !change.fields.some(
+        (f) => (f.key === "gate" || f.key === "pack") && f.value === "new",
+      )
+    ) {
+      return "Several instructions address the same value. Which final value should I use? Repeat the complete list.";
+    }
+    if (old.fields.length + change.fields.length > 30)
+      return "Can you split this into smaller groups of packs or gates?";
+    const n = (groups.get(change.id) ?? 1) + 1;
+    groups.set(change.id, n);
+    old.fields.push(
+      ...change.fields.map(({ key, value }) => ({ key: key + "#" + n, value })),
+    );
+    old.assumption ||= change.assumption;
+    old.reason = "Review all " + n + " new entries on this object.";
+  }
+  return assistantReply(
+    {
+      reply:
+        "Prepared all " +
+        lines.length +
+        " instructions locally. Review each change before accepting.",
+      questions: [],
+      changes: [...changes.values()],
+    },
+    targets,
+  );
 }

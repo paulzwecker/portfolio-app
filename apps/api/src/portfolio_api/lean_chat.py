@@ -12,6 +12,7 @@ from pydantic import Field, TypeAdapter, field_validator, model_validator
 from portfolio_api.agent_router import Call, Task, TwinContext, complete
 from portfolio_api.lean_assist import TwinPayload, TwinRequest, paid_review
 from portfolio_api.lean_lookup import TwinLookupFilter
+from portfolio_api.lean_operations import MATRIX_FIELDS, RECIPE_FIELDS, check_operation
 from portfolio_api.settings import Settings
 
 _Id = Annotated[str, Field(min_length=1, max_length=180)]
@@ -83,7 +84,7 @@ _FIELDS = {
         "absencePct",
     },
     "breaks": _BREAK_FLAGS | set(_BREAK_LIMITS) | {"mode"} | _ABSENCE_FIELDS,
-    "equipment": _LAYOUT | {"crew"} | _SERVICE_FIELDS,
+    "equipment": _LAYOUT | {"crew"} | _SERVICE_FIELDS | MATRIX_FIELDS | RECIPE_FIELDS,
     "location": _LAYOUT
     | {
         "machine",
@@ -91,6 +92,9 @@ _FIELDS = {
         "occupied",
         "incoming",
         "reorderAt",
+        "replenishment",
+        "unitsPerSlot",
+        "leadMinutes",
         "scope",
         "usage",
         "temperatureC",
@@ -115,6 +119,7 @@ _FIELDS = {
     "material": {
         "name",
         "materialType",
+        "resinSystem",
         "unit",
         "storage",
         "deliveryLeadDays",
@@ -172,6 +177,10 @@ _KINDS = {
     },
 }
 _LINKS = {
+    "recipeOutput": "material",
+    "ingredient": "material",
+    "bottomPaper": "material",
+    "recipeSource": "equipment",
     "material": "material",
     "hall": "location",
     "machine": "equipment",
@@ -602,6 +611,42 @@ class TwinChatChange(TwinPayload):
     assumption: bool
 
 
+def _object_rows(category: str, fields: dict[str, str]) -> list[dict[str, str]]:
+    """Keep repeated nested rows together for one owner decision."""
+    if not any("#" in key for key in fields):
+        return [fields]
+    allowed = {
+        "equipment": ("component", _SERVICE_FIELDS),
+        "material": ("pack", _PACK_FIELDS),
+        "location": ("gate", {k for k in _FIELDS["location"] if k.startswith("gate")}),
+    }
+    if category not in allowed:
+        raise ValueError("This editor only accepts one row")
+    selector, keys = allowed[category]
+    rows: dict[int, dict[str, str]] = {}
+    for key, value in fields.items():
+        match = re.fullmatch(r"([^#]+)(?:#([1-9][0-9]?))?", key)
+        if not match or match[2] == "1":
+            raise ValueError("Invalid nested field")
+        rows.setdefault(int(match[2] or 1), {})[match[1]] = value
+    seen: set[str] = set()
+    for i in range(1, len(rows) + 1):
+        row = rows.get(i)
+        if (
+            not row
+            or selector not in row
+            or (i > 1 and not row.keys() <= keys)
+            or row.keys() & {"gateRemove", "packRemove", "packDefault", "removeComponent"}
+        ):
+            raise ValueError("Check nested editor fields and their order")
+        ref = unicodedata.normalize("NFC", row[selector]).lower()
+        if ref in seen:
+            raise ValueError("Each existing item can only be edited once")
+        if ref != "new" or selector == "component":
+            seen.add(ref)
+    return [rows[n] for n in sorted(rows)]
+
+
 class TwinObjectChange(TwinPayload):
     # The first property must distinguish the structured-output alternatives.
     fields: list[TwinObjectField] = Field(min_length=1, max_length=30)
@@ -614,6 +659,12 @@ class TwinObjectChange(TwinPayload):
         fields = {field.key: field.value.strip() for field in self.fields}
         if len(fields) != len(self.fields) or not all(fields.values()):
             raise ValueError("Invalid editor fields")
+        for i, row in enumerate(_object_rows(category, fields)):
+            self._verify_row(category, row, references, i == 0 and self.id.startswith("create:"))
+
+    def _verify_row(
+        self, category: str, fields: dict[str, str], references: dict[str, str], creating: bool
+    ) -> None:
         if (
             fields == {"remove": "yes"}
             and category in _REMOVABLE
@@ -624,9 +675,25 @@ class TwinObjectChange(TwinPayload):
             return
         if fields == {"profiles": "yes"} and self.id in _PROFILE_CONVERSIONS:
             return
+        if self.assumption and (
+            fields.keys()
+            & {
+                "removeRecipe",
+                "removeInput",
+                "removePhase",
+                "gateRemove",
+                "packRemove",
+                "testRemove",
+                "removeComponent",
+            }
+            or fields.get("changeMinutes") == "none"
+            or fields.get("usage") == "inherit"
+            or fields.get("replenishment") == "no"
+        ):
+            raise ValueError("Removal requires an explicit request")
         if not fields.keys() <= _FIELDS[category]:
             raise ValueError("Invalid editor fields")
-        if self.id.startswith("create:"):
+        if creating:
             if not fields.keys() >= _REQUIRED[category]:
                 raise ValueError("Incomplete new object")
         elif "kind" in fields:
@@ -637,7 +704,10 @@ class TwinObjectChange(TwinPayload):
                 "shift" in fields
                 and fields["shift"] not in {"early", "late", "night"}
                 and not (
-                    re.fullmatch(r"rotation:[a-zA-Z0-9_-]{1,60}/[A-D]", fields["shift"])
+                    re.fullmatch(
+                        r"(?:rotation:[a-zA-Z0-9_-]{1,60}|create:rotation:1)/[A-D]",
+                        fields["shift"],
+                    )
                     and references.get(fields["shift"].split("/")[0]) == "rotation"
                 )
             )
@@ -649,16 +719,15 @@ class TwinObjectChange(TwinPayload):
             raise ValueError("Unknown type or shift")
         if fields.get("kind") in {"room", "cold", "freezer"} and "material" in fields:
             raise ValueError("Set room conditions and assign materials on racks or handoffs")
-        if self.assumption and fields.keys() & {"packRemove", "testRemove", "removeComponent"}:
-            raise ValueError("Removal requires an explicit request")
         if category == "equipment":
-            _check_maintenance(fields, self.id.startswith("create:"))
+            check_operation(fields, creating)
+            _check_maintenance(fields, creating)
         if category == "rotation":
-            _check_rotation(fields, self.id.startswith("create:"))
+            _check_rotation(fields, creating)
         if category == "breaks":
             _check_breaks(fields)
         if category == "material":
-            _check_material(fields, self.id.startswith("create:"))
+            _check_material(fields, creating)
         if category == "location":
             _check_storage(fields)
         if category in {"vehicle", "device"}:
@@ -686,7 +755,7 @@ class TwinObjectChange(TwinPayload):
                 continue
             ids = (
                 [part.strip() for part in value.split(",")]
-                if key in {"skills", "training", "material"}
+                if key in {"skills", "training", "material", "ingredient"}
                 else [value]
             )
             if len(set(ids)) != len(ids) or any(
@@ -804,6 +873,8 @@ def _check_breaks(fields: dict[str, str]) -> None:
 
 
 def _check_material(fields: dict[str, str], creating: bool) -> None:
+    if "resinSystem" in fields and (creating or len(fields["resinSystem"]) > 70):
+        raise ValueError("Check existing resin system")
     pack = fields.get("pack")
     if pack and (
         creating
@@ -867,7 +938,7 @@ def _check_material(fields: dict[str, str], creating: bool) -> None:
         carrier == "none" and dimensions.intersection(fields)
     ):
         raise ValueError("Invalid carrier")
-    for key in dimensions | {"spoolLengthM", "shelfLifeDays", "massKg"}:
+    for key in dimensions | {"spoolLengthM", "shelfLifeDays", "massKg", "quantity"}:
         raw = fields.get(key)
         if raw is None or (key == "spoolLengthM" and raw == "none"):
             continue
@@ -900,11 +971,33 @@ def _check_storage(fields: dict[str, str]) -> None:
         r"selected|rack|L[1-9][0-9]*|B[1-9][0-9]*(?:L[1-9][0-9]*(?:S[1-9][0-9]*)?)?", scope
     ):
         raise ValueError("Invalid rack area")
-    if "usage" in fields and fields["usage"] not in {"random", "inbound", "outbound", "kanban"}:
+    usage = fields.get("usage")
+    if usage and usage not in {"random", "inbound", "outbound", "kanban", "inherit"}:
         raise ValueError("Invalid storage usage")
-    if scope and not fields.keys() & {"usage", "machine", "material", "temperatureC", "allowed"}:
+    if usage == "inherit" and (not scope or scope == "rack" or len(fields) != 2):
+        raise ValueError("Reset only the usage of an explicit rack area")
+    supply = fields.get("replenishment")
+    quantity = fields.get("unitsPerSlot")
+    minutes = fields.get("leadMinutes")
+    reorder = fields.get("reorderAt")
+    kanban = supply or quantity or minutes
+    if (
+        (kanban and not scope)
+        or ((kanban or reorder) and usage and usage != "kanban")
+        or (supply and supply not in {"yes", "no"})
+        or (supply == "no" and (quantity or minutes))
+        or (quantity and not 0.01 <= _decimal(quantity) <= 1_000_000_000)
+        or (minutes and (not re.fullmatch(r"[0-9]+", minutes) or not 1 <= int(minutes) <= 10080))
+        or (reorder and (not re.fullmatch(r"[0-9]+", reorder) or int(reorder) >= 1_000_000))
+    ):
+        raise ValueError("Invalid Kanban setup")
+    if scope and not (
+        kanban
+        or reorder
+        or fields.keys() & {"usage", "machine", "material", "temperatureC", "allowed"}
+    ):
         raise ValueError("No rack change")
-    if scope and fields.keys() & {"occupied", "incoming", "reorderAt"}:
+    if scope and fields.keys() & {"occupied", "incoming"}:
         raise ValueError("Stock values are separate from rack edits")
     gate_keys = {key for key in fields if key.startswith("gate")}
     if not gate_keys:
@@ -912,6 +1005,9 @@ def _check_storage(fields: dict[str, str]) -> None:
     gate = fields.get("gate", "")
     if (
         not re.fullmatch("new|G[1-9][0-9]{0,2}", gate)
+        or len(fields.get("gateName", "")) > 60
+        or not 0.1 <= _decimal(fields.get("gateWidthM", "1")) < math.inf
+        or not 0 < _decimal(fields.get("gatePositionM", "1")) < math.inf
         or fields.get("gateWall", "N") not in {"N", "E", "S", "W"}
         or (gate != "new" and len(gate_keys) == 1)
         or (
@@ -1138,7 +1234,9 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
     ):
         return None
     creating = re.search(r"\b(add|new|füge|erstelle|lege|neu(?:es|en|e)|hinzufügen)\b", text)
-    if len(ids) == 1:
+    if len(ids) == 1 and not re.search(
+        r"\b(two|three|four|zwei|drei|vier|both|beide|gates|tore|packs|and|und)\b", text
+    ):
         if ids[0].startswith("capacity:") and "kg" in text:
             return _LimitResponse, (
                 "Propose only the requested maximum batch capacity in kg. Use the capacity "
@@ -1240,9 +1338,12 @@ Only if allowLookup is true, you can request a read of the owner's saved revisio
 For factual questions about stored records, counts, qualifications or lists, use
 lookup instead of inferring totals from the partial catalogue. Return a single
 filter with topic map (positions, rooms, gates, racks), equipment (capacity, crew,
-maintenance), materials (packs, properties, tests), or people (coded staff).
+maintenance), materials (packs, properties, tests), people (coded staff),
+vehicles, devices, shiftModels or recipes. For vehicles/devices kind filters
+available, maintenance or unavailable. For recipes search by machine name
+and optionally use a machine kind. For materials kind can be tested or untested.
 Use search for the record name or staff code and exact=true for an exact match.
-Only map/equipment take kind. Only materials take hazard. Only people take role
+Map and equipment also take kind. Only materials take hazard. Only people take role
 (default production), shift (fixed shifts only) and skills (all qualifications
 required, exact machine or device names, NOT ids). Never query a personal name.
 Use null for unused filters, [] for unused skills, false for unused exact.
@@ -1366,6 +1467,12 @@ all intended fields for the same target, including still relevant pending fields
 Reference exact supplied IDs (including slots used this turn or pending) across related
 objects. E.g. to qualify for a new mixer, skills can reference create:equipment:1 if
 that is the slot used. Never reference unused slots. Ask for missing required facts.
+For multiple gates on one room, packs on one existing material or maintenance
+components on one machine, use ONE change. Use plain keys for the first row,
+then suffix every repeated row key with #2, #3, etc. Example: gate=new,
+gateWall=N, gate#2=new, gateWall#2=S. For packs: pack=new, quantity=80,
+pack#2=new, quantity#2=160. Keep object fields on the first row. No repeated
+existing item, removal or pack promotion in grouped edits. At most 30 fields.
 Use only these fields for each category:
 - equipment requires name and kind (mixer, film, tape, slitter, rewinder) on creation.
 Optional crew and capacity (kg for mixers, m/min otherwise). No automatic recipe,
@@ -1379,6 +1486,25 @@ elapsedHours (meter at plan start, whole operating hours within the interval),
 stopRequired and cleanFirst (yes/no). Never infer hours from a date.
 Do not schedule service on rewinders. To remove an existing part send only component
 and removeComponent=yes on explicit request, never as an assumption.
+On existing equipment use a separate recipe or changeover operation without layout
+or maintenance fields. For a machine recipe set recipe to the exact unique local
+name. For a new operation use recipe=new, recipeName, recipeOutput (material
+target), ingredient (comma-separated distinct material targets), amount (one
+total per ingredient in its unit, in the same order, separated by semicolons,
+e.g. 25;3.5) and phaseMinutes (production). It grants approval on this machine. For a copy use only
+recipe and recipeSource (equipment target) to qualify and scale for the destination.
+For an existing recipe use recipeName to rename, ingredient and amount for a BOM
+line (total per run, optional basis m, m2 or roll for web recipes), bottomPaper
+(material target or none), runLength, rollWidth, minLength, maxLength in m, rolls,
+webSpeed (m/min or none). Use phase=<exact name or new>, phaseName, phaseMinutes,
+phaseMode automatic/manual/continuous, phasePeople for procedure changes.
+Only on explicit request use removeInput=yes with ingredient, removePhase=yes
+with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
+Never assume removals. For matrix cells use changeFrom and changeTo (exact axis
+labels), changePeople, activity (setup, cleaning, film, paper, fibre), changeMinutes
+(0 is measured zero, none clears). For a roll event set activity and timing
+(included, extra, parallel). For idle cleaning use afterIdleMinutes or none.
+Only edit resinSystem on an existing mixer output material, max 70 characters.
 - location requires name and kind (hall, wall, road, freezer, cold, rack, buffer, lab,
 inbound, outbound, kanban, room) on creation. Optional capacity in slots or test stations
 where applicable. For new handoffs, inbound creates a Delivery buffer, outbound a
@@ -1411,8 +1537,15 @@ bays and levels (1 to 1000 each) and slotsPerLevel (positive integer, total rack
 capacity at most 1000000).
 Use heightM for vertical storage height (0.1 to 1000 metres), distinct from map
 height. Set parent to a hall ID for a room, a room ID for a rack or none to detach.
-occupied and incoming count slots. Only Kanban allows reorderAt.
-Keep these three stock fields separate from scoped edits.
+occupied and incoming count slots. Keep both separate from scoped edits.
+For one Kanban rack area, include scope. reorderAt counts slots from zero to one
+below its available capacity. Enable simulated supply with replenishment=yes.
+Optional unitsPerSlot (0.01 to 1000000000 material units) and leadMinutes (loaded
+trip, 1 to 10080 whole minutes) otherwise use the editor defaults on activation.
+Only edit these numbers on active supply or when enabling it. Check the linked
+consumer and source. Turn off with replenishment=no before reassigning.
+To restore parent usage send only scope (a subarea) and usage=inherit. Never
+assume a reset or deactivation. Saved stock must be cleared before a reset.
 - equipment and locations allow width, height, x and y in metres. For placement in a
 building, hall references a location ID of kind hall. Omit coordinates for automatic
 placement. Note when defaults will apply without inventing their values or coordinates.
@@ -1424,7 +1557,7 @@ custom), loaded widthMm, depthMm, heightMm and tareKg for the empty carrier.
 Gross is calculated from tare and net mass. Specify massKg per container for non-kg
 units. twoSigmaPct sets relative normal spread at two sigma or none for fixed.
 minRestUnit must be supported by all packs. Omit pack for the default pack.
-For ONE alternative on an existing material specify pack=new with quantity,
+For an alternative on an existing material specify pack=new with quantity,
 or pack=P2, P3 etc using the supplied pack label. Ask when ambiguous. Use only
 container, quantity, containersPerSlot, carrierType, widthMm, depthMm, heightMm,
 tareKg, massKg, spoolLengthM or twoSigmaPct with pack. For a new loaded pack
@@ -1446,7 +1579,8 @@ or none to clear. Check package units against connected equipment and existing
 uses. Mixer inputs and outputs need kg. Flag conflicting units, ask for the correct
 quantity and unit and never convert implicitly. Ask for missing data. Mark any requested
 estimate or default as an assumption and identify unverified fields in the reason.
-- vehicle requires name, vehicleType (walkieStacker, forklift, van, tugger, agv),
+- vehicle requires name, vehicleType (walkieStacker, forklift, palletTruck, van, tugger,
+truck, agv, other),
 status (available, maintenance, unavailable) and slots (1 to 200 pallet positions) on
 creation. Optional payloadKg (0.01 to 1000000), speedKmh (0.01 to 200), each at most
 two decimals or none to clear, and refrigerated (yes or no). Keep drivers separate.
@@ -1455,7 +1589,7 @@ location ID of kind lab or none for an unassigned device. Only available devices
 assigned to a mapped lab count for linked test capacity. Resource names up to 60
 characters. Status updates affect linked draft capacity, not fixed or locked plans.
 - rotation models. Create with name and template (24/5.5 starts Sunday night,
-24/7, 16/5 or 8/5). Assign after acceptance. Optional edits are teams 1–4,
+24/7, 16/5 or 8/5). Optional edits are teams 1–4,
 cadence weekly, blocks (Mon/Wed/Fri), fixed, offset 0-based first team, reverse
 and sundayNight yes/no. duty1 to duty3 use "06:00-14:00 RRRRRO-" Monday
 through Sunday, R required, O optional inactive, X optional enabled, - off.
@@ -1464,8 +1598,11 @@ for a model supply absenceTeam Production, Lab or Warehouse and absencePct.
 Only remove unassigned models. Never guess team membership or absence rates.
 - operator (P codes) is production, warehouse (W codes) is warehouse, labstaff
 (L codes) is laboratory personnel. Never include personal names or infer identities.
-Create with shift (early, late, night or existing rotation target ID
+Create with shift (early, late, night or a supplied rotation target ID
 followed by /A, /B, /C or /D for a valid team, e.g. rotation:week/B).
+For a new shift model and explicitly requested team assignments in one review,
+use the proposed slot e.g. create:rotation:1/B. Include the model in the same
+answer unless already pending. Only use teams defined by the proposed model.
 skills replaces the complete list of
 comma-separated target IDs. Preserve existing skills on additions. For operator use
 equipment IDs, warehouse vehicle IDs, labstaff device IDs. training is a separate

@@ -52078,7 +52078,12 @@
                   "lab",
                   "inbound",
                   "outbound",
-                  "kanban"
+                  "kanban",
+                  "available",
+                  "maintenance",
+                  "unavailable",
+                  "tested",
+                  "untested"
                 ],
                 "type": "string"
               },
@@ -52150,7 +52155,11 @@
               "map",
               "equipment",
               "people",
-              "materials"
+              "materials",
+              "vehicles",
+              "devices",
+              "shiftModels",
+              "recipes"
             ],
             "title": "Topic",
             "type": "string"
@@ -52216,7 +52225,12 @@
                   "lab",
                   "inbound",
                   "outbound",
-                  "kanban"
+                  "kanban",
+                  "available",
+                  "maintenance",
+                  "unavailable",
+                  "tested",
+                  "untested"
                 ],
                 "type": "string"
               },
@@ -52306,7 +52320,11 @@
               "map",
               "equipment",
               "people",
-              "materials"
+              "materials",
+              "vehicles",
+              "devices",
+              "shiftModels",
+              "recipes"
             ],
             "title": "Topic",
             "type": "string"
@@ -52338,7 +52356,11 @@
               "map",
               "equipment",
               "people",
-              "materials"
+              "materials",
+              "vehicles",
+              "devices",
+              "shiftModels",
+              "recipes"
             ],
             "title": "Topic",
             "type": "string"

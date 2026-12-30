@@ -67,6 +67,17 @@ describe("Isolated interactive preview", () => {
     expect(ask("Set speed to 5.").changes).toEqual([]);
     expect(ask("Set field to yes?").changes).toEqual([]);
   });
+  it("does not turn a compound instruction into a mixer name", () => {
+    const targets = sharedTargets(assistantTargets(emptySite()), []);
+    const result = previewReply({
+      history: [],
+      targets,
+      context: "Equipment",
+      message: "Add mixer M4 and remove M2",
+    });
+    expect(result.changes).toHaveLength(0);
+    expect(result.questions).toHaveLength(1);
+  });
   it("explains automatic stopping and keeps fixed counts explicitly optional", () => {
     const turn = { history: [], targets: [], context: "Simulate" };
     const initial = previewReply({

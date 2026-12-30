@@ -662,6 +662,10 @@ def test_room_gates_and_shared_assignments_use_supplied_targets(client: TestClie
                     usage="kanban",
                     material="material:base",
                     machine="none",
+                    reorderAt="1",
+                    replenishment="yes",
+                    unitsPerSlot="25,5",
+                    leadMinutes="30",
                 ),
             ],
         ]:
@@ -711,6 +715,11 @@ def test_no_implicit_creation_wrong_references_or_private_fields(client: TestCli
         object_change(POINT, kind="room", name="Store", gatePositionM="4"),
         object_change(POINT, kind="rack", name="Store", scope="all", usage="inbound"),
         object_change(POINT, kind="rack", name="Store", scope="B1", usage="bad"),
+        object_change(POINT, kind="rack", name="Store", scope="rack", usage="inherit"),
+        object_change(POINT, kind="rack", name="Store", scope="B1", leadMinutes="10081"),
+        object_change(POINT, kind="rack", name="Store", scope="B1", unitsPerSlot="0.001"),
+        object_change(POINT, kind="rack", name="Store", scope="B1", reorderAt="1.5"),
+        object_change(POINT, kind="rack", name="Store", replenishment="yes"),
         object_change(POINT, kind="room", name="Store", material="material:base"),
         object_change(POINT, kind="rack", name="Store", material="material:base,material:base"),
         object_change(POINT, kind="rack", name="Store", material="material:base,equipment:M2"),
@@ -1132,7 +1141,7 @@ def test_assistant_rotation_targets_and_team_references() -> None:
                 "assumption": False,
             }
         )
-        change.verify_fields({"rotation:continuous": "rotation"})
+        change.verify_fields({"rotation:continuous": "rotation", "create:rotation:1": "rotation"})
 
     verify("create:rotation:1", template="24/7", name="Continuous")
     verify(
@@ -1140,6 +1149,11 @@ def test_assistant_rotation_targets_and_team_references() -> None:
     )
     for key in ["operator:P001", "labstaff:L001", "warehouse:W001"]:
         verify(key, shift="rotation:continuous/D")
+        verify(key, shift="create:rotation:1/B")
+        with pytest.raises(ValueError):
+            verify(key, shift="create:rotation:2/B")
+        with pytest.raises(ValueError):
+            verify(key, shift="create:rotation:1/E")
         with pytest.raises(ValueError):
             verify(key, shift="rotation:missing/A")
     with pytest.raises(ValueError):
@@ -1248,3 +1262,46 @@ def test_private_transport_diagnostics_do_not_repeat_provider_text(
         assert "upstream_status=401 fault=missing_scope" in caplog.text
         assert "upstream_status=401 fault=expired_api_key" in caplog.text
         assert "upstream_status=400 fault=invalid_json_schema" in caplog.text
+
+
+def test_grouped_fields_validate_every_nested_row_before_review() -> None:
+    from portfolio_api.lean_chat import TwinObjectChange
+
+    def verify(target: str, values: dict[str, str]) -> None:
+        change = TwinObjectChange.model_validate(
+            {
+                "id": target,
+                "fields": [{"key": k, "value": v} for k, v in values.items()],
+                "reason": "Planner request",
+                "assumption": False,
+            }
+        )
+        change.verify_fields({})
+
+    gates = {"gate": "new", "gateWall": "N", "gate#2": "new", "gateWall#2": "S"}
+    packs = {"pack": "new", "quantity": "80", "pack#2": "new", "quantity#2": "160"}
+    parts = {
+        "component": "Valve",
+        "intervalHours": "100",
+        "component#2": "Seal",
+        "intervalHours#2": "500",
+    }
+    verify("create:location:1", {"kind": "room", "name": "Stores", **gates})
+    verify("material:base", packs)
+    verify("equipment:m1", parts)
+    for target, values in [
+        ("location:room", {**gates, "gateWall#2": "Z"}),
+        ("location:room", {**gates, "gateWidthM#2": "-3"}),
+        ("location:room", {**gates, "name#2": "Hidden"}),
+        ("location:room", {"gate": "new", "gate#3": "new"}),
+        ("location:room", {"gate": "new", "gate#1": "new"}),
+        ("location:room", {"gate": "new", "gate#2": "G1", "gateRemove#2": "yes"}),
+        ("material:base", {**packs, "twoSigmaPct#2": "200"}),
+        ("material:base", {**packs, "quantity#2": "-2"}),
+        ("material:base", {**packs, "packDefault#2": "yes"}),
+        ("equipment:m1", {**parts, "component#2": "valve"}),
+        ("equipment:m1", {**parts, "intervalHours#2": "0"}),
+        ("operator:P001", {"shift": "early", "shift#2": "late"}),
+    ]:
+        with pytest.raises(ValueError):
+            verify(target, values)

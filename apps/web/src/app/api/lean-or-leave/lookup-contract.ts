@@ -19,7 +19,44 @@ const label = (v: unknown) =>
   !/[\p{Cc}]/u.test(v);
 const choice = (value: unknown, ...keys: string[]) =>
   value === null || (typeof value === "string" && keys.includes(value));
-const machines = ["mixer", "film", "tape", "slitter", "rewinder"];
+const machines = ["mixer", "film", "tape", "slitter", "rewinder"] as const;
+const statuses = ["available", "maintenance", "unavailable"] as const;
+const allowedKinds: Record<
+  Lookup["topic"],
+  readonly NonNullable<Lookup["kind"]>[]
+> = {
+  equipment: machines,
+  recipes: machines,
+  devices: statuses,
+  vehicles: statuses,
+  people: [],
+  shiftModels: [],
+  materials: ["tested", "untested"],
+  map: [
+    ...machines,
+    "room",
+    "rack",
+    "hall",
+    "buffer",
+    "cold",
+    "freezer",
+    "wall",
+    "road",
+    "lab",
+    "inbound",
+    "outbound",
+    "kanban",
+  ],
+};
+function profileCode(search: unknown, role: unknown, exact: boolean) {
+  if (search === null) return true;
+  if (typeof search !== "string") return false;
+  const prefix = role === "warehouse" ? "w" : role === "lab" ? "l" : "p";
+  return (
+    search.toLowerCase().startsWith(prefix) &&
+    (exact ? /^[pwl]\d{3,8}$/i : /^[pwl]\d{0,8}$/i).test(search)
+  );
+}
 export function validLookup(value: unknown): value is Lookup {
   if (
     !shape(value, [
@@ -37,7 +74,8 @@ export function validLookup(value: unknown): value is Lookup {
   const { topic, search, exact, kind, role, skills, shift, hazard } = value;
   return (
     typeof topic === "string" &&
-    ["equipment", "people", "map", "materials"].includes(topic) &&
+    Object.hasOwn(allowedKinds, topic) &&
+    choice(kind, ...allowedKinds[topic as Lookup["topic"]]) &&
     typeof exact === "boolean" &&
     (label(search) || (!exact && search === null)) &&
     Array.isArray(skills) &&
@@ -45,6 +83,7 @@ export function validLookup(value: unknown): value is Lookup {
     skills.every(label) &&
     (topic === "people"
       ? choice(role, "production", "warehouse", "lab") &&
+        profileCode(search, role, exact) &&
         choice(shift, "early", "late", "night")
       : !skills.length && role === null && shift === null) &&
     (topic === "materials"
@@ -57,27 +96,7 @@ export function validLookup(value: unknown): value is Lookup {
           "Corrosive",
           "Environmental hazard",
         )
-      : hazard === null) &&
-    (topic === "map"
-      ? choice(
-          kind,
-          ...machines,
-          "room",
-          "rack",
-          "hall",
-          "buffer",
-          "cold",
-          "freezer",
-          "wall",
-          "road",
-          "lab",
-          "inbound",
-          "outbound",
-          "kanban",
-        )
-      : topic === "equipment"
-        ? choice(kind, ...machines)
-        : kind === null)
+      : hazard === null)
   );
 }
 export function lookupPayload(input: Record<string, unknown>): LookupRequest {

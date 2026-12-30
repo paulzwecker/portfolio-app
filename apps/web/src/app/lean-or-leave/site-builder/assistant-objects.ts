@@ -1,3 +1,4 @@
+import { recipeContext } from "./assistant-operations";
 import { shiftLabel, rotationTargets } from "./assistant-rotation";
 import { inspectionEvents } from "./inspection-triggers";
 import { packContext } from "./assistant-packs";
@@ -146,7 +147,8 @@ export function objectTargets(site: Site): ModelTarget[] {
     // Long lists of allowed packs must not hide their material. The full
     // fingerprint still guards all values and the review shows the exact pack.
     const current =
-      field === "material" && full.length > 1200
+      (field === "material" || field === "equipment" || field === "location") &&
+      full.length > 1200
         ? full.slice(0, 1198) + " …"
         : full;
     // A clipped current value could hide an assignment or reference change.
@@ -157,6 +159,7 @@ export function objectTargets(site: Site): ModelTarget[] {
       ...((field === "equipment" || field === "location") && {
         removalRevision: removalRevision(site),
       }),
+      ...(field === "equipment" && { recipes: assets.get(id)?.recipes }),
       ...(shift && { shift }),
       ...(links && { links }),
       field,
@@ -200,6 +203,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
         machine && maintenanceSummary(a.parts),
+        machine && recipeContext(a),
         (isRoom(a) || a.kind === "rack") &&
           "Height " + heightOf(site, a) + " m",
         (isRoom(a) || a.kind === "rack") &&
@@ -268,9 +272,14 @@ export function objectTargets(site: Site): ModelTarget[] {
         p?.materialIds,
         p?.replenishment,
         products.map((p) => p.id),
-        a.recipes?.map((r) =>
-          r.inputs.map((i) => [i.materialId, i.amount, i.unit]),
-        ),
+        a.recipes,
+        a.changeovers,
+        a.changeEvents,
+        a.uncertainty,
+        products.map((p) => [
+          p.links,
+          p.steps.map((s) => [s.id, s.outputMaterialId, s.machines]),
+        ]),
       ],
       undefined,
       machine
@@ -300,6 +309,7 @@ export function objectTargets(site: Site): ModelTarget[] {
       m.name,
       [
         materialTypes[materialType(site, m)],
+        m.resinSystem && "Resin system " + m.resinSystem,
         m.quantity + " " + m.unit + " per " + m.container,
         containersPerSlot(m) + " per slot",
         m.inspection &&

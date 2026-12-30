@@ -1,0 +1,126 @@
+"""Reject incomplete or mixed nested operations before returning a proposal."""
+
+import re
+
+RECIPE_FIELDS = {
+    "recipe",
+    "recipeName",
+    "recipeOutput",
+    "recipeSource",
+    "removeRecipe",
+    "ingredient",
+    "amount",
+    "basis",
+    "removeInput",
+    "bottomPaper",
+    "phase",
+    "phaseName",
+    "phaseMinutes",
+    "phaseMode",
+    "phasePeople",
+    "removePhase",
+    "webSpeed",
+    "runLength",
+    "rollWidth",
+    "rolls",
+    "minLength",
+    "maxLength",
+}
+MATRIX_FIELDS = {
+    "changeFrom",
+    "changeTo",
+    "changePeople",
+    "activity",
+    "changeMinutes",
+    "timing",
+    "afterIdleMinutes",
+}
+_PHASE = {"phaseName", "phaseMinutes", "phaseMode", "phasePeople", "removePhase"}
+_NEW = {"recipe", "recipeOutput", "recipeName", "ingredient", "amount", "phaseMinutes"}
+_RANGES = {
+    "amount": (1e-9, 1e9),
+    "phaseMinutes": (0.01, 1e6),
+    "phasePeople": (0, 30),
+    "webSpeed": (0.01, 10000),
+    "rolls": (1, 1000),
+    "runLength": (0.01, 1e6),
+    "rollWidth": (0.01, 1e6),
+    "minLength": (0.01, 1e6),
+    "maxLength": (0.01, 1e6),
+    "changePeople": (1, 30),
+    "changeMinutes": (0, 999999),
+    "afterIdleMinutes": (1, 10080),
+}
+_OPTIONS = {
+    "phaseMode": {"manual", "continuous", "automatic"},
+    "basis": {"roll", "m", "m2"},
+    "activity": {"setup", "cleaning", "film", "paper", "fibre"},
+    "timing": {"included", "extra", "parallel"},
+}
+
+
+def check_operation(f: dict[str, str], creating: bool) -> None:
+    keys = set(f)
+    if not keys & (MATRIX_FIELDS | RECIPE_FIELDS):
+        return
+    if creating:
+        raise ValueError("Select existing equipment")
+    if keys & RECIPE_FIELDS:
+        fresh = f.get("recipe") == "new"
+        if (
+            "recipe" not in f
+            or len(f) < 2
+            or not keys <= RECIPE_FIELDS
+            or (fresh and (keys != _NEW or f["recipeOutput"] == "none"))
+            or (not fresh and "recipeOutput" in f)
+            or (
+                "recipeSource" in f
+                and (keys != {"recipe", "recipeSource"} or f["recipeSource"] == "none")
+            )
+            or (
+                "ingredient" in f
+                and (f["ingredient"] == "none" or not keys & {"amount", "removeInput"})
+            )
+            or ("ingredient" not in f and keys & {"amount", "basis", "removeInput"})
+            or (not fresh and (("phase" in f) != bool(keys & _PHASE)))
+            or (f.get("phase") == "new" and not {"phaseName", "phaseMinutes"} <= keys)
+        ):
+            raise ValueError("Incomplete recipe operation")
+        if "ingredient" in f:
+            inputs = [ref.strip() for ref in f["ingredient"].split(",")]
+            if (not fresh and len(inputs) != 1) or (
+                fresh
+                and (f["recipeOutput"] in inputs or len(inputs) != len(f["amount"].split(";")))
+            ):
+                raise ValueError("Check input and output materials and their amounts")
+        for key, allowed in {
+            "removePhase": {"recipe", "phase", "removePhase"},
+            "removeInput": {"recipe", "ingredient", "removeInput"},
+            "removeRecipe": {"recipe", "removeRecipe"},
+        }.items():
+            if key in f and (f[key] != "yes" or keys != allowed):
+                raise ValueError("Invalid nested removal")
+    elif not keys <= MATRIX_FIELDS or (
+        keys != {"afterIdleMinutes"}
+        and keys != {"activity", "timing"}
+        and ("timing" in f or not MATRIX_FIELDS - {"timing", "afterIdleMinutes"} <= keys)
+    ):
+        raise ValueError("Incomplete matrix operation")
+    for key in keys & _OPTIONS.keys():
+        if f[key] not in _OPTIONS[key]:
+            raise ValueError("Unknown operation option")
+    for key in keys & _RANGES.keys():
+        raw = f[key]
+        if raw == "none" and key in {"changeMinutes", "afterIdleMinutes", "webSpeed"}:
+            continue
+        low, high = _RANGES[key]
+        for part in raw.split(";") if key == "amount" and f.get("recipe") == "new" else [raw]:
+            value_text = part.strip()
+            if not re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", value_text):
+                raise ValueError("Invalid operation number")
+            value = float(value_text.replace(",", "."))
+            if not low <= value <= high or (
+                key in {"rolls", "phasePeople", "changePeople", "afterIdleMinutes"}
+                and not value.is_integer()
+            ):
+                raise ValueError("Invalid operation range")

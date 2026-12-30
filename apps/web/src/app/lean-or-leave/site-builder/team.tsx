@@ -5,6 +5,7 @@ import {
 } from "@/components/features/portfolio/portfolio-table";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Variable } from "./distribution-catalog";
+import type { Finding } from "./intake-summary";
 import {
   Check,
   CircleAlert,
@@ -329,7 +330,8 @@ export function Team({
   onChange,
 }: {
   planCopy?: boolean;
-  target?: Pick<Variable, "shift" | "rotationId" | "team"> & { group?: string };
+  target?: Pick<Variable, "shift" | "rotationId" | "team"> &
+    Pick<Finding, "group" | "people">;
   planMode?: BreakMode;
   coded?: boolean;
   machineId?: string;
@@ -370,7 +372,14 @@ export function Team({
       setShift(focus.target.shift);
   }
   const [lastTarget, rememberTarget] = useState<typeof target>();
-  if (target?.shift && target !== lastTarget) {
+  const [destination, jump] = useState<Finding["people"]>();
+  if (target?.people && target !== lastTarget) {
+    rememberTarget(target);
+    jump(target.people);
+    select(target.people.page);
+    if (target.shift && !site.shiftModels?.length) setShift(target.shift);
+  } else if (destination && destination.page !== page) jump(undefined);
+  else if (target?.shift && target !== lastTarget) {
     rememberTarget(target);
     select(
       target.team ??
@@ -435,6 +444,7 @@ export function Team({
         ) : page === "vehicles" || page === "devices" ? (
           <ResourceInventory
             key={page}
+            destination={destination}
             site={site}
             onChange={onChange}
             kind={page === "vehicles" ? "Warehouse" : "Lab"}
@@ -452,6 +462,7 @@ export function Team({
               minute,
               setMinute,
             }}
+            destination={destination}
             sample={sample?.row}
             model={model!}
           />
@@ -462,6 +473,7 @@ export function Team({
 }
 
 function Roster({
+  destination,
   site,
   model,
   onChange,
@@ -474,6 +486,7 @@ function Roster({
   minute,
   setMinute,
 }: {
+  destination?: Finding["people"];
   sample?: ReturnType<typeof coverageAt>;
   minute: number;
   setMinute: (time: number) => void;
@@ -512,6 +525,14 @@ function Roster({
     [roster, role],
   );
   const [profile, setProfile] = useState<Person | null>(null);
+  const [opened, markOpened] = useState<typeof destination>();
+  if (destination?.personId && destination !== opened) {
+    markOpened(destination);
+    // Resolve public roster codes locally, including rows hidden by filters.
+    setProfile(
+      roster.find((p) => codes.get(p.id) === destination.personId) ?? null,
+    );
+  }
   const [first, prioritize] = useState(
     production && machineId ? "station." + machineId : "",
   );

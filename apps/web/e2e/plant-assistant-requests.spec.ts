@@ -201,3 +201,124 @@ test("saved questions send filters, display the saved revision and keep query ro
     exact: true,
   });
 });
+
+test("two proposed room gates remain independently correctable until one approval", async ({
+  page,
+}) => {
+  const { read } = await example(page);
+  const gates = async () =>
+    (await read()).assets.find((a) => a.id === "RT")?.gates ?? [];
+  const before = await gates();
+  await page.route("**/api/lean-or-leave/assistant/chat", async (route) => {
+    const data = route.request().postDataJSON();
+    expect(data.targets.map((t: { id: string }) => t.id)).toContain(
+      "location:RT",
+    );
+    await route.fulfill({
+      json: {
+        reply: "Review both gates in Thaw.",
+        questions: [],
+        changes: [
+          {
+            id: "location:RT",
+            fields: [
+              { key: "gate", value: "new" },
+              { key: "gateWall", value: "N" },
+              { key: "gateName", value: "Receive" },
+              { key: "gateWidthM", value: "3" },
+              { key: "gate#2", value: "new" },
+              { key: "gateWall#2", value: "S" },
+              { key: "gateName#2", value: "Ship" },
+              { key: "gateWidthM#2", value: "2" },
+            ],
+            reason: "Separate receipt and shipping",
+            assumption: false,
+          },
+        ],
+      },
+    });
+  });
+  await openModel(page, "Plant map");
+  await send(
+    page,
+    "Add two gates to room Thaw. Receive on the north wall 3 m wide and Ship on the south wall 2 m wide.",
+  );
+  await expect(button(page, "Accept")).toBeEnabled();
+  await button(page, "Collapse assistant").click();
+  const names = page.getByLabel("Proposed gate name", { exact: true });
+  await expect(names).toHaveCount(2);
+  await expect(names.first()).toHaveValue("Receive");
+  await expect(names.last()).toHaveValue("Ship");
+  await names.last().fill("Dispatch");
+  await expect(page.locator(".sb-proposed-gate")).toHaveCount(2);
+  expect(await gates()).toEqual(before);
+  await button(page, "Open assistant").click();
+  await button(page, "Accept").click();
+  await expect
+    .poll(gates)
+    .toEqual([
+      ...before,
+      expect.objectContaining({ name: "Receive", side: "N", widthM: 3 }),
+      expect.objectContaining({ name: "Dispatch", side: "S", widthM: 2 }),
+    ]);
+});
+
+test("the proposed crew for a recipe phase can be corrected before approval", async ({
+  page,
+  isMobile,
+}) => {
+  const { read } = await example(page);
+  const recipes = async () =>
+    (await read()).assets.find((a) => a.id === "M1")!.recipes!;
+  const before = await recipes();
+  const recipe = before[0];
+  const phase = recipe.phases[0];
+  await page.route("**/api/lean-or-leave/assistant/chat", async (route) => {
+    const data = route.request().postDataJSON();
+    expect(data.targets.map((t: { id: string }) => t.id)).toContain(
+      "equipment:M1",
+    );
+    await route.fulfill({
+      json: {
+        reply: "Review the proposed M1 recipe staffing.",
+        questions: [],
+        changes: [
+          {
+            id: "equipment:M1",
+            fields: [
+              { key: "recipe", value: recipe.name },
+              { key: "phase", value: phase.name },
+              { key: "phaseMode", value: "manual" },
+              { key: "phasePeople", value: "4" },
+            ],
+            reason: "Crew for one recipe phase",
+            assumption: false,
+          },
+        ],
+      },
+    });
+  });
+  await openModel(page, "Equipment editor");
+  if (isMobile) await page.getByLabel("Select equipment").selectOption("M1");
+  else await button(page, "M1").click();
+  await page.getByRole("tab", { name: "Recipes & BOM" }).click();
+  await send(
+    page,
+    "Change staffing on M1 for recipe " +
+      recipe.name +
+      ", phase " +
+      phase.name +
+      ", to four people.",
+  );
+  await expect(button(page, "Accept")).toBeEnabled();
+  await button(page, "Collapse assistant").click();
+  const crew = page.getByLabel("Proposed phase crew", { exact: true });
+  await expect(crew).toHaveValue("4");
+  await crew.fill("3");
+  expect(await recipes()).toEqual(before);
+  await button(page, "Open assistant").click();
+  await button(page, "Accept").click();
+  await expect
+    .poll(async () => (await recipes())[0].phases[0])
+    .toMatchObject({ people: 3, attendance: "manual" });
+});

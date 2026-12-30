@@ -1,0 +1,256 @@
+{
+  "operator:P001": [
+    {
+      "shift": "early",
+      "skills": "equipment:M1",
+      "training": "equipment:F1",
+      "assignment": "equipment:M1",
+      "absencePct": "5"
+    }
+  ],
+  "warehouse:W001": [
+    {
+      "shift": "late",
+      "skills": "vehicle:v1",
+      "training": "vehicle:v2",
+      "assignment": "vehicle:v1",
+      "absencePct": "0"
+    }
+  ],
+  "labstaff:L001": [
+    {
+      "shift": "night",
+      "skills": "device:d1",
+      "training": "device:d2",
+      "assignment": "device:d1",
+      "absencePct": "inherit"
+    }
+  ],
+  "create:vehicle:1": [
+    {
+      "name": "Lift",
+      "vehicleType": "forklift",
+      "slots": "3",
+      "payloadKg": "500",
+      "speedKmh": "10",
+      "refrigerated": "no",
+      "status": "available"
+    }
+  ],
+  "create:device:1": [
+    { "name": "Test station", "status": "available", "lab": "location:lab" }
+  ],
+  "create:rotation:1": [
+    {
+      "name": "Shift 1",
+      "template": "24/7",
+      "teams": "4",
+      "cadence": "blocks",
+      "offset": "1",
+      "reverse": "yes",
+      "sundayNight": "no",
+      "duty1": "06:00-14:00 RRRRRRR",
+      "duty2": "14:00-22:00 RRRRRRR",
+      "duty3": "22:00-06:00 RRRRRRR",
+      "absenceTeam": "Lab",
+      "absencePct": "3"
+    }
+  ],
+  "breaks:policy": [
+    {
+      "enabled": "yes",
+      "relief": "yes",
+      "interruptSetup": "yes",
+      "autonomousMixing": "yes",
+      "regularEarliest": "120",
+      "regularLatest": "180",
+      "regularDuration": "30",
+      "flexibleEarliest": "240",
+      "flexibleLatest": "300",
+      "flexibleDuration": "10",
+      "walkMinutes": "6",
+      "handoverMinutes": "5",
+      "seed": "20",
+      "mode": "adaptive",
+      "absenceShift": "early",
+      "absenceTeam": "Production",
+      "absencePct": "4"
+    }
+  ],
+  "create:equipment:1": [
+    {
+      "name": "Blender",
+      "kind": "mixer",
+      "capacity": "300",
+      "crew": "3",
+      "width": "5",
+      "height": "6",
+      "x": "1",
+      "y": "1",
+      "hall": "location:h"
+    }
+  ],
+  "equipment:M1": [
+    {
+      "component": "Belt",
+      "intervalHours": "1000",
+      "serviceMinutes": "25",
+      "elapsedHours": "12",
+      "scheduleService": "yes",
+      "lastService": "2026-12-20",
+      "serviceStaff": "2",
+      "stopRequired": "yes",
+      "cleanFirst": "no"
+    },
+    { "component": "Belt", "removeComponent": "yes" },
+    {
+      "recipe": "new",
+      "recipeName": "Blend",
+      "recipeOutput": "material:product",
+      "ingredient": "material:base,material:paper",
+      "amount": "25;1,5",
+      "phaseMinutes": "90"
+    },
+    { "recipe": "Blend", "recipeSource": "equipment:M2" },
+    { "recipe": "Blend", "removeRecipe": "yes" },
+    { "recipe": "Blend", "ingredient": "material:base", "removeInput": "yes" },
+    {
+      "recipe": "Blend",
+      "phase": "new",
+      "phaseName": "Charge",
+      "phaseMinutes": "15",
+      "phaseMode": "manual",
+      "phasePeople": "2"
+    },
+    { "recipe": "Blend", "phase": "Charge", "removePhase": "yes" },
+    {
+      "changeFrom": "H1",
+      "changeTo": "H2",
+      "changePeople": "2",
+      "activity": "cleaning",
+      "changeMinutes": "60",
+      "afterIdleMinutes": "120"
+    }
+  ],
+  "equipment:F1": [
+    {
+      "recipe": "Film",
+      "webSpeed": "12",
+      "bottomPaper": "material:paper",
+      "ingredient": "material:base",
+      "amount": "25",
+      "basis": "m2",
+      "runLength": "1250",
+      "rollWidth": "1.2",
+      "rolls": "2",
+      "minLength": "1000",
+      "maxLength": "2000"
+    },
+    { "activity": "film", "timing": "parallel" }
+  ],
+  "create:location:1": [
+    {
+      "name": "R1",
+      "kind": "rack",
+      "width": "4",
+      "height": "2",
+      "x": "15",
+      "y": "10",
+      "capacity": "12",
+      "hall": "location:h",
+      "heightM": "4",
+      "parent": "location:room",
+      "bays": "2",
+      "levels": "3",
+      "slotsPerLevel": "2"
+    }
+  ],
+  "location:room": [
+    {
+      "gate": "new",
+      "gateName": "Entry",
+      "gateWall": "N",
+      "gatePositionM": "4",
+      "gateWidthM": "2"
+    },
+    { "gate": "G1", "gateRemove": "yes" }
+  ],
+  "location:r1": [
+    {
+      "scope": "L1",
+      "usage": "kanban",
+      "machine": "equipment:M1",
+      "material": "material:base",
+      "temperatureC": "15",
+      "allowed": "Toxic"
+    },
+    {
+      "scope": "L1",
+      "reorderAt": "1",
+      "replenishment": "yes",
+      "unitsPerSlot": "30.5",
+      "leadMinutes": "25"
+    },
+    { "scope": "L1", "replenishment": "no" },
+    { "scope": "L1", "usage": "inherit" },
+    { "occupied": "2", "incoming": "1", "reorderAt": "1" }
+  ],
+  "create:material:1": [
+    {
+      "name": "Base",
+      "materialType": "raw",
+      "unit": "kg",
+      "storage": "Cold",
+      "deliveryLeadDays": "5",
+      "minRest": "2",
+      "minRestUnit": "kg",
+      "thaw": "12",
+      "warm": "4",
+      "outtime": "100",
+      "container": "Drum",
+      "quantity": "80",
+      "containersPerSlot": "2",
+      "carrierType": "euro-pallet",
+      "widthMm": "1200",
+      "depthMm": "800",
+      "heightMm": "1000",
+      "tareKg": "30",
+      "twoSigmaPct": "2",
+      "minTemperatureC": "0",
+      "maxTemperatureC": "15",
+      "hazards": "Toxic"
+    }
+  ],
+  "material:base": [
+    {
+      "pack": "new",
+      "container": "Drum",
+      "quantity": "90",
+      "grossKg": "110",
+      "carrierType": "custom",
+      "widthMm": "500",
+      "depthMm": "500",
+      "heightMm": "900"
+    },
+    { "pack": "P2", "packDefault": "yes" },
+    { "pack": "P2", "packRemove": "yes" },
+    {
+      "testTriggers": "production,age",
+      "testMethod": "Viscosity",
+      "sampleQuantity": "5",
+      "sampleUnit": "g",
+      "testFrequency": "amount",
+      "testInterval": "200",
+      "testIntervalUnit": "kg",
+      "samplePeople": "1",
+      "samplingMinutes": "2",
+      "labMinutes": "20",
+      "shelfLifeDays": "90",
+      "agePercent": "80"
+    },
+    { "testRemove": "yes" }
+  ],
+  "material:product": [{ "resinSystem": "H2" }],
+  "material:paper": [{ "spoolLengthM": "3500", "massKg": "10" }],
+  "control:C1": [{ "value": "120" }]
+}

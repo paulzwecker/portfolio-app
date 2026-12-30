@@ -1,3 +1,9 @@
+import {
+  checkOperation,
+  destructiveField,
+  matrixFields,
+  recipeFields,
+} from "./operation-contract";
 import { validLookup } from "./lookup-contract";
 import { serviceDate } from "@/app/lean-or-leave/site-builder/maintenance-policy";
 import type { components } from "@portfolio/contracts";
@@ -83,7 +89,7 @@ const serviceFields = [
   "removeComponent",
 ];
 const absenceFields = ["absenceShift", "absenceTeam", "absencePct"];
-const fieldsByEditor = {
+export const fieldsByEditor = {
   rotation: [
     "template",
     "name",
@@ -106,7 +112,13 @@ const fieldsByEditor = {
     "mode",
     ...absenceFields,
   ],
-  equipment: [...layout, "crew", ...serviceFields],
+  equipment: [
+    ...layout,
+    "crew",
+    ...serviceFields,
+    ...recipeFields,
+    ...matrixFields,
+  ],
   location: [
     ...layout,
     "machine",
@@ -114,6 +126,9 @@ const fieldsByEditor = {
     "occupied",
     "incoming",
     "reorderAt",
+    "replenishment",
+    "unitsPerSlot",
+    "leadMinutes",
     "scope",
     "usage",
     "temperatureC",
@@ -146,6 +161,7 @@ const fieldsByEditor = {
   material: [
     "name",
     "materialType",
+    "resinSystem",
     "unit",
     "storage",
     "deliveryLeadDays",
@@ -189,6 +205,10 @@ const required: Record<Editor, string[]> = {
   breaks: [],
 };
 const links = {
+  recipeOutput: "material",
+  ingredient: "material",
+  bottomPaper: "material",
+  recipeSource: "equipment",
   material: "material",
   hall: "location",
   machine: "equipment",
@@ -286,7 +306,9 @@ function checkResource(values: Map<string, string>) {
 function decimal(raw: string) {
   if (!/^-?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?$/.test(raw))
     throw Error();
-  return Number(raw.replace(",", "."));
+  const n = Number(raw.replace(",", "."));
+  if (!Number.isFinite(n)) throw Error();
+  return n;
 }
 
 function checkMaintenance(values: Map<string, string>, creating: boolean) {
@@ -452,6 +474,7 @@ function checkMaterial(values: Map<string, string>, creating: boolean) {
   if (age && !(decimal(age) > 0 && decimal(age) <= 100)) throw Error();
   for (const key of [
     ...dimensions,
+    "quantity",
     "spoolLengthM",
     "shelfLifeDays",
     "massKg",
@@ -491,6 +514,24 @@ function checkRackSize(values: Map<string, string>) {
   if (size > 1_000_000 || height < 0.1 || height > 1000) throw Error();
 }
 
+// Keep one proposal and one revision check per object. Only the nested rows
+// may repeat. Suffixes are consecutive and independent of wire order.
+export function objectFieldGroups(keys: ReadonlyMap<string, string>) {
+  const rows = new Map<number, Map<string, string>>();
+  for (const [key, value] of keys) {
+    const match = /^([^#]+)(?:#([1-9]\d?))?$/.exec(key);
+    if (!match || match[2] === "1") throw Error();
+    const n = Number(match[2] ?? 1);
+    if (!rows.has(n)) rows.set(n, new Map());
+    rows.get(n)!.set(match[1], value);
+  }
+  return Array.from({ length: rows.size }, (_, i) => {
+    const row = rows.get(i + 1);
+    if (!row) throw Error();
+    return row;
+  });
+}
+
 export function checkObjectChange(
   id: string,
   fields: unknown,
@@ -510,6 +551,57 @@ export function checkObjectChange(
       throw Error();
     keys.set(f.key, f.value.trim());
   }
+  const groups = objectFieldGroups(keys);
+  if (groups.length > 1) {
+    const key =
+      editor === "equipment"
+        ? "component"
+        : editor === "location"
+          ? "gate"
+          : editor === "material"
+            ? "pack"
+            : undefined;
+    if (!key) throw Error();
+    const seen = new Set<string>();
+    for (const [i, row] of groups.entries()) {
+      const ref = row.get(key)?.normalize("NFC").toLowerCase();
+      if (
+        !ref ||
+        seen.has(ref) ||
+        ["gateRemove", "packRemove", "packDefault", "removeComponent"].some(
+          (field) => row.has(field),
+        )
+      )
+        throw Error();
+      if (ref !== "new" || key === "component") seen.add(ref);
+      if (
+        i &&
+        [...row.keys()].some((field) =>
+          key === "gate"
+            ? !field.startsWith("gate")
+            : !(key === "pack" ? packFields : serviceFields).includes(field),
+        )
+      )
+        throw Error();
+    }
+  }
+  for (const [index, row] of groups.entries())
+    checkObjectEntry(
+      id,
+      editor,
+      row,
+      references,
+      index === 0 && id.startsWith("create:"),
+    );
+}
+
+function checkObjectEntry(
+  id: string,
+  editor: Editor,
+  keys: Map<string, string>,
+  references: ReadonlyMap<string, Editor>,
+  creating: boolean,
+) {
   if (
     keys.size === 1 &&
     keys.get("remove") === "yes" &&
@@ -525,11 +617,7 @@ export function checkObjectChange(
     return;
   if ([...keys.keys()].some((k) => !fieldsByEditor[editor].includes(k)))
     throw Error();
-  if (
-    id.startsWith("create:")
-      ? required[editor].some((k) => !keys.has(k))
-      : keys.has("kind")
-  )
+  if (creating ? required[editor].some((k) => !keys.has(k)) : keys.has("kind"))
     throw Error();
   const kind = keys.get("kind"),
     type = keys.get("materialType"),
@@ -560,8 +648,9 @@ export function checkObjectChange(
     shift &&
     !["early", "late", "night"].includes(shift) &&
     !(
-      /^rotation:[a-zA-Z0-9_-]{1,60}[/][A-D]$/.test(shift) &&
-      references.get(shift.split("/")[0]) === "rotation"
+      /^(?:rotation:[a-zA-Z0-9_-]{1,60}|create:rotation:1)[/][A-D]$/.test(
+        shift,
+      ) && references.get(shift.split("/")[0]) === "rotation"
     )
   )
     throw Error();
@@ -596,12 +685,40 @@ export function checkObjectChange(
     if (id !== "breaks:policy") throw Error();
     checkBreaks(keys);
   }
-  if (editor === "material") checkMaterial(keys, id.startsWith("create:"));
-  if (editor === "equipment") checkMaintenance(keys, id.startsWith("create:"));
+  if (editor === "material") checkMaterial(keys, creating);
+  if (editor === "equipment") {
+    checkMaintenance(keys, creating);
+    checkOperation(keys, creating);
+  }
+  if (
+    keys.has("resinSystem") &&
+    (creating || keys.get("resinSystem")!.length > 70)
+  )
+    throw Error();
   if (editor === "location") {
     checkRackSize(keys);
     const scope = keys.get("scope");
     const usage = keys.get("usage");
+    const supply = keys.get("replenishment");
+    const quantity = keys.get("unitsPerSlot");
+    const minutes = keys.get("leadMinutes");
+    const reorder = keys.get("reorderAt");
+    const kanban = supply || quantity || minutes;
+    if (
+      (kanban && !scope) ||
+      ((kanban || reorder) && usage && usage !== "kanban") ||
+      (supply && !["yes", "no"].includes(supply)) ||
+      (supply === "no" && (quantity || minutes)) ||
+      (quantity &&
+        (decimal(quantity) < 0.01 || decimal(quantity) > 1_000_000_000)) ||
+      (minutes &&
+        (!/^\d+$/.test(minutes) ||
+          Number(minutes) < 1 ||
+          Number(minutes) > 10080)) ||
+      (reorder && (!/^\d+$/.test(reorder) || Number(reorder) >= 1_000_000)) ||
+      (usage === "inherit" && (!scope || scope === "rack" || keys.size !== 2))
+    )
+      throw Error();
     const gate = keys.get("gate");
     const gates = [...keys.keys()].filter((k) => k.startsWith("gate"));
     if (
@@ -609,17 +726,23 @@ export function checkObjectChange(
         (!/^(?:selected|rack|L[1-9]\d*|B[1-9]\d*(?:L[1-9]\d*(?:S[1-9]\d*)?)?)$/.test(
           scope,
         ) ||
-          !["usage", "machine", "material", "temperatureC", "allowed"].some(
-            (k) => keys.has(k),
-          ) ||
-          ["occupied", "incoming", "reorderAt"].some((k) => keys.has(k)))) ||
-      (usage && !["random", "inbound", "outbound", "kanban"].includes(usage))
+          (!kanban &&
+            !reorder &&
+            !["usage", "machine", "material", "temperatureC", "allowed"].some(
+              (k) => keys.has(k),
+            )) ||
+          ["occupied", "incoming"].some((k) => keys.has(k)))) ||
+      (usage &&
+        !["random", "inbound", "outbound", "kanban", "inherit"].includes(usage))
     )
       throw Error();
     if (
       gates.length &&
       (!gate ||
         !/^(?:new|G[1-9]\d{0,2})$/.test(gate) ||
+        (keys.get("gateName")?.length ?? 0) > 60 ||
+        decimal(keys.get("gateWidthM") ?? "1") < 0.1 ||
+        decimal(keys.get("gatePositionM") ?? "1") <= 0 ||
         !["N", "E", "S", "W"].includes(keys.get("gateWall") ?? "N") ||
         (gate !== "new" && gates.length === 1) ||
         (keys.has("gateRemove") &&
@@ -657,10 +780,9 @@ export function checkObjectChange(
   for (const [key, expected] of Object.entries(referencesByField)) {
     const value = keys.get(key);
     if (value === undefined || (value === "none" && key !== "hall")) continue;
-    const ids =
-      key === "skills" || key === "training" || key === "material"
-        ? value.split(",").map((i) => i.trim())
-        : [value];
+    const ids = ["skills", "training", "material", "ingredient"].includes(key)
+      ? value.split(",").map((i) => i.trim())
+      : [value];
     if (
       new Set(ids).size !== ids.length ||
       ids.some((ref) => ref === id || references.get(ref) !== expected)
@@ -1349,9 +1471,7 @@ export function assistantReply(
         item.fields.some(
           (f: unknown) =>
             only(f, "key", "value") &&
-            ["packRemove", "testRemove", "removeComponent"].includes(
-              String(f.key),
-            ),
+            destructiveField(String(f.key), String(f.value)),
         )
       )
         throw Error();

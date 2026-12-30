@@ -1,3 +1,4 @@
+import { operationReview } from "./assistant-operations";
 import { packReview } from "./assistant-packs";
 import { inspectionSummary } from "./assistant-inspection";
 import { hasStorageRequirements, materialType } from "./material-policy";
@@ -9,6 +10,10 @@ import type { Asset, Material, Site } from "./model";
 
 export const objectLinks = new Set([
   "machine",
+  "recipeOutput",
+  "ingredient",
+  "bottomPaper",
+  "recipeSource",
   "lab",
   "parent",
   "hall",
@@ -126,6 +131,8 @@ export function masterDataReview(
   const notes: string[] = [];
   let inputError: string | undefined;
   let details: { before: string; after: string } | undefined;
+  if (asset && source.field === "equipment" && "fields" in change)
+    details = operationReview(site, next, change, asset);
   if (material) {
     inputError = materialUnitIssue(next, material);
     const old = site.materials?.find((m) => m.id === material.id);

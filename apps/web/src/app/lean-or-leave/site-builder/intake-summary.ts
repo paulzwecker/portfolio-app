@@ -37,6 +37,11 @@ export type Finding = {
   productId?: string;
   shift?: Shift;
   team?: "Lab" | "Warehouse";
+  people?: {
+    page: import("./team-navigation").TeamPage;
+    personId?: string;
+    resourceId?: string;
+  };
   group?: string;
   field?:
     | "unit"

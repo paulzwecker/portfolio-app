@@ -444,6 +444,27 @@ export function previewReply(input: unknown) {
       "Review the gate before accepting. In Discuss, try “width 3 m”, “centre 6 m” or a wall letter (N, E, S, W).",
     );
   }
+  const inherit = /^(inherit usage|nutzung erben)$/i.test(text);
+  const supply = text.match(
+    /^(?:kanban replenishment|kanban[- ]nachschub) (on|off|an|aus)$/i,
+  );
+  if (inherit || supply) {
+    const rack = targets.find((t) => t.impact.startsWith("Selected rack · "));
+    if (!rack) throw Error("Select a rack area on Plant map first.");
+    add(
+      rack.id,
+      {
+        scope: "selected",
+        ...(inherit
+          ? { usage: "inherit" }
+          : { replenishment: /^(on|an)$/i.test(supply![1]) ? "yes" : "no" }),
+      },
+      inherit
+        ? "Restore parent usage."
+        : "Review Kanban supply for the selected area.",
+    );
+    return done("Review the selected rack area before accepting.");
+  }
   const assignment = text.match(
     /^(?:use the selected (slots|buffer) for )?(?:shared |gemeinsame[rn]? )?(delivery|pickup|kanban|anlieferung|abholung)(?: (?:with|mit) [“"]?(.+?)["”]?)?$/i,
   );
@@ -540,6 +561,14 @@ export function previewReply(input: unknown) {
   }
   const simple = text.match(/^add mixer (.+)$/i);
   if (simple && !/ with /i.test(simple[1])) {
+    if (
+      /\b(?:and|or|und|oder|then|also|delete|remove|set|change|assign|add)\b|[;,?]/i.test(
+        simple[1],
+      )
+    )
+      return done("Use a single name or the mixer and crew example.", [
+        "Which mixer should I add?",
+      ]);
     add(
       slot("equipment"),
       { kind: "mixer", name: simple[1] },
