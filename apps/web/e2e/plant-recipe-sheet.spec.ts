@@ -103,3 +103,28 @@ test("the recipe sheet and manual entry retain the same material IDs, quantities
   expect(site.materials).toHaveLength(3);
   expect(calls).toBe(1);
 });
+
+test("leaving the sheet field keeps the local review button under the pointer", async ({
+  page,
+  isMobile,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/lean-lab/factory-twin/plant?view=plant-preview");
+  await page.getByRole("button", { name: /Create new plant/ }).click();
+  await page.getByLabel("Plant name").fill("Local review");
+  await button("Create plant").click();
+  await openModel(page, "Equipment editor");
+  await button("New mixer recipe").click();
+  await button("Recipe sheet").click();
+  await page
+    .getByLabel("Recipe sheet text")
+    .fill(
+      "recipe;Reviewed blend\noutput;Resin B\ninput;Base;90;kg\ninput;?;10;kg\nphase;Mix;30",
+    );
+  const review = button("Review locally");
+  if (isMobile) await review.tap();
+  else await review.click();
+  await expect(page.getByText(/Match 3 more materials/)).toBeVisible();
+  await expect(button("Use draft")).toBeDisabled();
+});

@@ -319,9 +319,9 @@ function Context({
         images are not sent again.
       </p>
       <p className="fta-note">
-        For a single input, focus it in the editor and choose Use field above
-        the message box. Only that field is attached. Text and option labels
-        stay local.
+        For a single input, focus it in the editor and choose Use field in the
+        message box. Only that field is attached. Text and option labels stay
+        local.
       </p>
       <label className="fta-filter">
         <input
@@ -1194,36 +1194,6 @@ export function AssistantDrawer(chat: AssistantProps) {
                     </small>
                   </fieldset>
                 )}
-                {chat.field && !image && include && (
-                  <div className="fta-field">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-pressed={chat.field.attached}
-                      title={
-                        chat.field.attached
-                          ? "Detach this field"
-                          : "Ask for one change to this input. Text and option labels stay local."
-                      }
-                      onClick={() => {
-                        if (chat.field?.attached) {
-                          chat.field.clear();
-                          if (draft === "Set field to ") write("");
-                        } else if (chat.field?.attach()) {
-                          if (!draft) write("Set field to ");
-                          input.current?.focus();
-                        } else warn("Select the field again in the editor.");
-                      }}
-                    >
-                      <Crosshair size={14} />
-                      <span>
-                        {chat.field.attached ? "Selected field" : "Use field"} ·{" "}
-                        {chat.field.label}
-                      </span>
-                      {chat.field.attached && <X size={14} />}
-                    </button>
-                  </div>
-                )}
                 <div className="fta-input">
                   {!chat.preview && (
                     <>
@@ -1247,6 +1217,37 @@ export function AssistantDrawer(chat: AssistantProps) {
                         run={() => chooser.current?.click()}
                       />
                     </>
+                  )}
+                  {chat.field && !image && include && (
+                    <button
+                      className="fta-field"
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={chat.field.attached}
+                      title={
+                        chat.field.attached
+                          ? "Detach " + chat.field.label
+                          : "Use field · " +
+                            chat.field.label +
+                            ". Text and option labels stay local."
+                      }
+                      onClick={() => {
+                        if (chat.field?.attached) {
+                          chat.field.clear();
+                          if (draft === "Set field to ") write("");
+                        } else if (chat.field?.attach()) {
+                          if (!draft) write("Set field to ");
+                          input.current?.focus();
+                        } else warn("Select the field again in the editor.");
+                      }}
+                    >
+                      <Crosshair size={14} />
+                      <span>
+                        {chat.field.attached ? "Selected field" : "Use field"} ·{" "}
+                        {chat.field.label}
+                      </span>
+                      {chat.field.attached && <X size={14} />}
+                    </button>
                   )}
                   <textarea
                     rows={1}

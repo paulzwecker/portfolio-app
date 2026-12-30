@@ -785,17 +785,20 @@
   outline: 2px solid var(--twin, #8257d9);
   outline-offset: 3px;
 }
-.fta .fta-field button {
-  max-width: 100%;
+/* An extra row would move the editor between pointerdown and click
+   when a field loses focus at the bottom of the workspace. */
+.fta-input button.fta-field {
+  width: auto;
+  max-width: 40%;
   min-width: 0;
-  gap: 6px;
-  padding: 5px 9px;
-  margin-bottom: 5px;
+  gap: 5px;
+  padding: 4px 7px;
+  color: var(--action);
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 12px;
 }
-.fta .fta-field button[aria-pressed="true"] {
+.fta-input button.fta-field[aria-pressed="true"] {
   color: var(--ink);
   background: color-mix(in srgb, #8557df 16%, var(--paper));
 }
