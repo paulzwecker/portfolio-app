@@ -62,7 +62,7 @@ _CASES: dict[str, tuple[TwinChatRequest, TwinChatChange | TwinObjectChange]] = {
         TwinChatRequest(
             message="Could you please add a new worker to the early shift "
             "that is qualified for F1 and F2?",
-            context="People",
+            context="People / Production · Early shift",
             history=[],
             targets=[
                 _target(
@@ -81,7 +81,8 @@ _CASES: dict[str, tuple[TwinChatRequest, TwinChatChange | TwinObjectChange]] = {
                     "create:operator:1",
                     "New operator · 1",
                     "Not added",
-                    "Adds a production operator. Qualifications and assignment are separate.",
+                    "Adds a production operator. "
+                    "Qualifications and assignment are separate from department staffing.",
                 ),
             ],
         ),
@@ -208,6 +209,29 @@ def test_provider_scope_has_one_action_and_no_unrelated_context(
                 "materials": {"pack", "quantity", "twoSigmaPct", "massKg", "heightMm"},
             }[area]
         )
+
+
+def test_worker_prompt_uses_the_supplied_numbered_slot(offline: Settings) -> None:
+    prompt, _ = _CASES["people"]
+    first, second, slot = prompt.targets
+    slot = slot.model_copy(update={"id": "create:operator:3", "label": "New operator · 3"})
+    turn = prompt.model_copy(
+        update={
+            "targets": [first, slot, second],
+            "history": [TwinChatTurn(role="user", text=_CASES["equipment"][0].message)],
+            "allow_lookup": True,
+        }
+    )
+    edit = _edit(slot.id, shift="early", skills="equipment:F1,equipment:F2")
+    with patch("portfolio_api.lean_chat.complete") as complete:
+        complete.return_value = TwinChatResponse(
+            reply="Proposed", questions=[], changes=[edit]
+        ).model_dump_json(exclude_unset=True)
+        assert chat_about_twin(turn, offline).changes == [edit]
+        instructions = complete.call_args.args[1]
+        assert '"create:operator:3"' in instructions
+        assert "create:operator:1" not in instructions
+        assert complete.call_count == 1
 
 
 def test_existing_gates_and_packs_do_not_receive_add_instructions() -> None:

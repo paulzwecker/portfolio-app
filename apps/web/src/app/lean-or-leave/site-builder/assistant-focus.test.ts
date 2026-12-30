@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assistantRequest } from "@/app/api/lean-or-leave/assistant-contract";
 import { baselineV7Study } from "./baseline-v7";
-import { explicitRequest } from "./assistant-focus";
+import { explicitRequest, unansweredWorker } from "./assistant-explicit";
 import { assistantTargets } from "./assistant-model";
 import { previewReply } from "./assistant-local";
 import {
@@ -101,6 +101,30 @@ describe("Plant context for a single request", () => {
       expect(updated.people.slice(1)).toEqual(site.people);
     },
   );
+  it("recovers a missed worker proposal without bypassing review", () => {
+    const { targets, site } = prepare(operator, "People");
+    const empty = {
+      reply: "The create:operator target isn't available.",
+      questions: [],
+      changes: [],
+    };
+    const proposal = unansweredWorker(operator, targets, empty)!;
+    expect(proposal.reply).toContain("Prepared locally for review");
+    const expected = explicitRequest(operator, targets)!;
+    expect(proposal.changes).toEqual(expected.changes);
+    expect(unansweredWorker(operator, targets, proposal)).toBeUndefined();
+    expect(
+      unansweredWorker(operator, targets, { ...empty, questions: ["Which?"] }),
+    ).toBeUndefined();
+    expect(
+      unansweredWorker(operator, targets.slice(0, 2), empty),
+    ).toBeUndefined();
+    const before = site.people.length;
+    const catalog = assistantTargets(site);
+    const pending = previewChanges(site, catalog, proposal.changes);
+    expect(site.people).toHaveLength(before);
+    expect(acceptChanges(site, pending).people).toHaveLength(before + 1);
+  });
   it.each([
     "Add a gate to the selected room.",
     "Füge dem ausgewählten Raum ein Tor hinzu.",
