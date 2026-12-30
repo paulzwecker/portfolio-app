@@ -1,6 +1,7 @@
 """One owner-reviewed Factory Twin conversation turn. No writes or executable actions."""
 
 import json
+import math
 import re
 import unicodedata
 from datetime import date
@@ -1043,8 +1044,14 @@ class TwinChatResponse(TwinPayload):
                     raise ValueError("Invalid triangular range")
 
 
-class _StructuredChatResponse(TwinChatResponse):
+class _Reply(TwinPayload):
+    reply: str = Field(min_length=1, max_length=6000)
+    questions: list[_Detail] = Field(max_length=12)
+
+
+class _StructuredChatResponse[Change](_Reply):
     lookup: TwinLookupFilter | None = Field(repr=False)
+    changes: list[Change] = Field(max_length=30)
     # Structured output requires every field. The public endpoint continues
     # to read and return legacy replies with no backlog or simulation.
     backlog: list[TwinBacklogItem] = Field(max_length=8, repr=False)
@@ -1063,17 +1070,46 @@ or simulated anything. Only the human can accept or decline proposals in the edi
 """
 
 
-class _FocusedResponse(TwinPayload):
-    reply: str = Field(min_length=1, max_length=6000)
-    questions: list[_Detail] = Field(max_length=12)
-
-
-class _LimitResponse(_FocusedResponse):
+class _LimitResponse(_Reply):
     changes: list[TwinChatChange] = Field(max_length=1)
 
 
-class _FieldResponse(_FocusedResponse):
-    changes: list[TwinObjectChange] = Field(max_length=1)
+class _EditField[Key: str](TwinObjectField):
+    key: Key
+
+
+class _Edit[Key: str](TwinPayload):
+    fields: list[_EditField[Key]] = Field(min_length=1, max_length=30)
+    id: _Id
+    reason: _Detail
+    assumption: bool
+
+
+class _FieldResponse[Key: str](_Reply):
+    changes: list[_Edit[Key]] = Field(max_length=1)
+
+
+_WorkerResponse = _FieldResponse[Literal["shift", "skills"]]
+_GateResponse = _FieldResponse[Literal["gate", "gateWall", "gatePositionM", "gateWidthM"]]
+_PackResponse = _FieldResponse[Literal["pack", "quantity", "twoSigmaPct", "massKg", "heightMm"]]
+
+
+def _chat_schema(value: TwinChatRequest) -> type[TwinPayload]:
+    # A correction or follow-up can have a mixed catalogue of references, but
+    # only the focused target is editable. Never offer values=[] for an object.
+    kinds = {t.kind for t in value.targets if value.focus in (None, t.id)}
+    if kinds == {"object"}:
+        return _StructuredChatResponse[TwinObjectChange]
+    return _StructuredChatResponse[TwinChatChange | TwinObjectChange | TwinProcessChange]
+
+
+def _requested_shift(text: str) -> str | None:
+    matches = [
+        shift
+        for shift, german in (("early", "früh"), ("late", "spät"), ("night", "nacht"))
+        if re.search(rf"\b({shift}[ -]shift|{german}schicht)\b", text, re.IGNORECASE)
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | None:
@@ -1088,20 +1124,20 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
         return None
     ids = [t.id for t in value.targets]
     if len(ids) == 1 and ids[0].startswith("control:"):
-        return _FieldResponse, (
+        return _FieldResponse[Literal["value"]], (
             "For a selected editor field, use one field with key value and the explicitly "
             "requested string. Use yes or no for a checkbox, clear for blank, the displayed "
             "label for an option. Never guess a hidden value or ask for personal or secret data."
         )
-    text = value.message.casefold()
+    text = value.message.strip().casefold()
     if not re.match(
         r"^(?:(?:could|can|would) you |(?:kannst|könntest|würdest) du )?"
         r"(?:please |bitte )?(?:add|increase|raise|set|change|lower|reduce|erhöhe|ändere|"
-        r"setze|senke|füge|erstelle|lege|neues|tor|die maximale|einen neuen)\b",
+        r"setze|senke|füge|erstelle|lege|neues|tor|die maximale|ein(?:en|e) neu(?:en|e))\b",
         text,
     ):
         return None
-    creating = re.search(r"\b(add|new|füge|erstelle|lege|neues|hinzufügen)\b", text)
+    creating = re.search(r"\b(add|new|füge|erstelle|lege|neu(?:es|en|e)|hinzufügen)\b", text)
     if len(ids) == 1:
         if ids[0].startswith("capacity:") and "kg" in text:
             return _LimitResponse, (
@@ -1116,7 +1152,7 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
             and value.targets[0].impact.startswith("Selected room")
             and re.search(r"\b(gate|tor)\b", text)
         ):
-            return _FieldResponse, (
+            return _GateResponse, (
                 "To add a gate to this selected room, set gate=new. The editor places it on "
                 "a free wall. Only if explicitly supplied include gateWall (N,E,S,W), "
                 "gatePositionM (centre in m) or gateWidthM. Do not invent a position."
@@ -1128,9 +1164,10 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
             and re.search(r"\b(pack|gebinde)\b", text)
             and ("±" in text or "+/-" in text)
         ):
-            return _FieldResponse, (
+            return _PackResponse, (
                 "To add an alternative pack set pack=new, quantity in the existing unit and "
-                "twoSigmaPct as the numeric ± percentage. Omit unrequested properties. "
+                "twoSigmaPct as the numeric ± percentage. Only include massKg or heightMm "
+                "if separately specified. Omit unrequested properties. "
                 "Existing packaging and the default pack stay unchanged."
             )
     if (
@@ -1138,16 +1175,47 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
         and len(ids) > 1
         and not re.search(r"\b(assign|training|zuweisen|einarbeitung)\b", text)
         and sum(k.startswith("create:operator:") for k in ids) == 1
-        and all(k.startswith(("create:operator:", "equipment:")) for k in ids)
-        and re.search(r"qualified|qualifiziert|qualifikation", text)
+        and all(
+            t.id.startswith("create:operator:")
+            or (t.id.startswith("equipment:") and t.impact == "Qualification reference only.")
+            for t in value.targets
+        )
+        and re.search(r"qualified|qualifications|qualifiziert|qualifikation", text)
+        and _requested_shift(text)
     ):
-        return _FieldResponse, (
+        return _WorkerResponse, (
             "Use the create:operator target id to add one anonymous production worker. "
             "Use shift (early, late or night) and skills (comma-separated exact equipment "
             "target ids, including their equipment: prefix). Include all requested skills. "
             "Do not assign, name or mark the worker in training. Machine ids are references only."
         )
     return None
+
+
+def _check_focused_edit(
+    schema: type[TwinPayload], change: TwinObjectChange, request: TwinChatRequest
+) -> None:
+    # Basic field validity alone would allow changing the default pack, or
+    # creating a person without all the qualifications selected by the editor.
+    fields = {field.key: field.value.strip() for field in change.fields}
+    for key in ("quantity", "gateWidthM", "gatePositionM"):
+        if key in fields and not 0 < _decimal(fields[key]) < math.inf:
+            raise ValueError("Expected a positive amount or distance")
+    if schema is _WorkerResponse:
+        refs = {t.id for t in request.targets if t.id.startswith("equipment:")}
+        skills = {key.strip() for key in fields.get("skills", "").split(",")}
+        if (
+            not change.id.startswith("create:operator:")
+            or skills != refs
+            or fields.get("shift") != _requested_shift(request.message)
+        ):
+            raise ValueError("Expected the requested operator qualifications")
+    elif schema is _GateResponse and fields.get("gate") != "new":
+        raise ValueError("Expected a new gate")
+    elif schema is _PackResponse and (
+        fields.get("pack") != "new" or fields.get("twoSigmaPct", "none") == "none"
+    ):
+        raise ValueError("Expected a new pack and its spread")
 
 
 _FOCUSED = (
@@ -1501,7 +1569,7 @@ def chat_about_twin(value: TwinChatRequest, settings: Settings) -> TwinChatRespo
             # A focused turn cannot smuggle a simulation, a query or a second proposal.
             schema.model_validate_json(reply)
         else:
-            context = TwinContext(metadata, value.image, _StructuredChatResponse)
+            context = TwinContext(metadata, value.image, _chat_schema(value))
             reply = complete(
                 settings,
                 _SHEET_INSTRUCTIONS if sheet else _INSTRUCTIONS,
@@ -1510,17 +1578,8 @@ def chat_about_twin(value: TwinChatRequest, settings: Settings) -> TwinChatRespo
             )
         result = TwinChatResponse.model_validate_json(reply)
         result.verify(value)
-        if focused and result.changes:
-            # Existing machines in a worker request are qualification references,
-            # never independent edit targets.
-            proposed = result.changes[0]
-            if len(value.targets) > 1 and not proposed.id.startswith("create:operator:"):
-                raise ValueError("Only a new operator can be proposed")
-            if isinstance(proposed, TwinObjectChange) and any(
-                f.key in {"remove", "removeComponent", "packRemove", "gateRemove"}
-                for f in proposed.fields
-            ):
-                raise ValueError("A focused edit cannot remove a record")
+        if focused and result.changes and isinstance(result.changes[0], TwinObjectChange):
+            _check_focused_edit(focused[0], result.changes[0], value)
         if sheet and (result.simulation or result.backlog or result.questions or result.changes):
             raise ValueError("A transcription cannot include actions")
         return result

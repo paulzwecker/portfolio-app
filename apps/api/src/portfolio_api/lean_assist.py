@@ -53,6 +53,8 @@ def _fault_code(error: HTTPError) -> str:
         for phrase, reason in (
             ("missing scopes", "missing_scope"),
             ("insufficient permissions", "missing_permission"),
+            ("key has expired", "expired_api_key"),
+            ("expired api key", "expired_api_key"),
             ("incorrect api key", "invalid_api_key"),
             ("invalid api key", "invalid_api_key"),
             ("organization has been deactivated", "organization_inactive"),
@@ -66,6 +68,7 @@ def _fault_code(error: HTTPError) -> str:
                 "unsupported_parameter",
                 "unsupported_value",
                 "context_length_exceeded",
+                "expired_api_key",
                 "invalid_api_key",
                 "invalid_request_error",
                 "model_not_found",

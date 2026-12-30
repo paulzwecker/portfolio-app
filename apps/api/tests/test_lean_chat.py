@@ -347,6 +347,8 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
         assert client.post(PATH, json=data, headers=session()).json() == response
         payload = json.loads(send.call_args.args[0].data)
         schema = payload["response_format"]["json_schema"]["schema"]
+        operation = schema["$defs"]["TwinProcessOperation"]
+        assert operation["properties"]["fields"]["maxItems"] == 20
         assert {t["$ref"] for t in schema["properties"]["changes"]["items"]["anyOf"]} == {
             "#/$defs/TwinObjectChange",
             "#/$defs/TwinChatChange",
@@ -405,7 +407,7 @@ def test_resource_edits_use_anonymous_role_specific_links_and_allow_forward_crea
         payload = json.loads(send.call_args.args[0].data)
         schema = payload["response_format"]["json_schema"]["schema"]["$defs"]
         assert schema["TwinObjectChange"]["properties"]["fields"]["maxItems"] == 30
-        assert schema["TwinProcessOperation"]["properties"]["fields"]["maxItems"] == 20
+        assert "TwinProcessOperation" not in schema and "TwinChatChange" not in schema
         prompt = payload["messages"][0]["content"]
         for guidance in ["profiles=yes", "remove=yes", "carrierType", "control:C", "slotsPerLevel"]:
             assert guidance in prompt
@@ -1217,6 +1219,16 @@ def test_private_transport_diagnostics_do_not_repeat_provider_text(
             (
                 HTTPError(
                     "private-url",
+                    401,
+                    "secret-token",
+                    Message(),
+                    BytesIO(b'{"error":{"message":"API key has expired: secret-token"}}'),
+                ),
+                "provider-access",
+            ),
+            (
+                HTTPError(
+                    "private-url",
                     400,
                     "secret-token",
                     Message(),
@@ -1232,6 +1244,7 @@ def test_private_transport_diagnostics_do_not_repeat_provider_text(
             assert result.status_code == 502
             assert "secret-token" not in result.text + caplog.text
             assert "private-url" not in result.text + caplog.text
-        assert send.call_count == 4
+        assert send.call_count == 5
         assert "upstream_status=401 fault=missing_scope" in caplog.text
+        assert "upstream_status=401 fault=expired_api_key" in caplog.text
         assert "upstream_status=400 fault=invalid_json_schema" in caplog.text

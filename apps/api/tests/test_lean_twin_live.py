@@ -3,16 +3,20 @@
 Exercise the real chat boundary using synthetic focused targets, without a project or DB.
 """
 
+import json
 import os
+from unittest.mock import patch
 
 import pytest
 from fastapi import HTTPException
+from pydantic import SecretStr
 
 from portfolio_api.lean_chat import (
     TwinChatChange,
     TwinChatRequest,
     TwinChatResponse,
     TwinChatTarget,
+    TwinChatTurn,
     TwinObjectChange,
     TwinObjectField,
     chat_about_twin,
@@ -156,34 +160,54 @@ def test_live_focused_chat(area: str) -> None:
     assert fields == wanted
 
 
-def test_provider_scope_has_one_action_and_no_unrelated_context() -> None:
-    from unittest.mock import patch
-
-    from pydantic import SecretStr
-
-    from portfolio_api.agent_router import TwinContext
-    from portfolio_api.lean_chat import TwinChatTurn
-
-    settings = Settings(
+@pytest.fixture
+def offline() -> Settings:
+    return Settings(
         _env_file=None, earnings_agent_api_key=SecretStr("offline"), earnings_agent_model="offline"
     )
-    for prompt, expected in _CASES.values():
-        turn = prompt.model_copy(
-            update={"history": [TwinChatTurn(role="user", text="other turn")], "allow_lookup": True}
+
+
+@pytest.mark.parametrize("area", _CASES)
+def test_provider_scope_has_one_action_and_no_unrelated_context(
+    area: str, offline: Settings
+) -> None:
+    prompt, expected = _CASES[area]
+    turn = prompt.model_copy(
+        update={"history": [TwinChatTurn(role="user", text="other turn")], "allow_lookup": True}
+    )
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        content = TwinChatResponse(
+            reply="Proposed", questions=[], changes=[expected]
+        ).model_dump_json(exclude_unset=True)
+        choice = {"finish_reason": "stop", "message": {"content": content}}
+        send.return_value.__enter__.return_value.read.return_value = json.dumps(
+            {"choices": [choice], "model": "offline"}
+        ).encode()
+        assert chat_about_twin(turn, offline).changes == [expected]
+        assert send.call_count == 1
+        body = json.loads(send.call_args.args[0].data)
+    assert json.loads(body["messages"][1]["content"][0]["text"])["history"] == []
+    assert len(body["messages"][0]["content"]) < 2000
+    format_spec = body["response_format"]["json_schema"]
+    assert format_spec["strict"] is True
+    schema = format_spec["schema"]
+    properties = schema["properties"]
+    assert set(properties) == {"reply", "questions", "changes"}
+    assert properties["changes"]["maxItems"] == 1
+    edit = schema["$defs"][properties["changes"]["items"]["$ref"].split("/")[-1]]
+    assert ("values" in edit["properties"]) == (area == "equipment")
+    if area != "equipment":
+        ref = edit["properties"]["fields"]["items"]["$ref"]
+        keys = schema["$defs"][ref.split("/")[-1]]["properties"]["key"]["enum"]
+        assert (
+            set(keys)
+            == {
+                "map": {"gate", "gateWall", "gatePositionM", "gateWidthM"},
+                "people": {"skills", "shift"},
+                "materials": {"pack", "quantity", "twoSigmaPct", "massKg", "heightMm"},
+            }[area]
         )
-        with patch("portfolio_api.lean_chat.complete") as complete:
-            complete.return_value = TwinChatResponse(
-                reply="Proposed", questions=[], changes=[expected]
-            ).model_dump_json(exclude_unset=True)
-            assert chat_about_twin(turn, settings).changes == [expected]
-            assert complete.call_count == 1
-            context = complete.call_args.args[2]
-            assert isinstance(context, TwinContext)
-            assert context.metadata["history"] == []
-            assert len(complete.call_args.args[1]) < 2000
-            properties = context.schema.model_json_schema()["properties"]
-            assert set(properties) == {"reply", "questions", "changes"}
-            assert properties["changes"]["maxItems"] == 1
 
 
 def test_existing_gates_and_packs_do_not_receive_add_instructions() -> None:
@@ -197,19 +221,79 @@ def test_existing_gates_and_packs_do_not_receive_add_instructions() -> None:
         assert _focused_turn(prompt.model_copy(update={"message": text})) is None
 
 
-def test_worker_qualifications_never_authorize_equipment_changes() -> None:
-    from unittest.mock import patch
-
-    from pydantic import SecretStr
-
-    prompt, _ = _CASES["people"]
-    settings = Settings(
-        _env_file=None, earnings_agent_api_key=SecretStr("offline"), earnings_agent_model="offline"
-    )
+@pytest.mark.parametrize(
+    ("area", "wrong"),
+    [
+        ("people", _edit("equipment:F1", name="Wrong target")),
+        ("people", _edit("create:operator:1", shift="early", skills="equipment:F1")),
+        ("people", _edit("create:operator:1", shift="late", skills="equipment:F1,equipment:F2")),
+        (
+            "people",
+            _edit(
+                "create:operator:1",
+                shift="early",
+                skills="equipment:F1,equipment:F2",
+                assignment="equipment:F1",
+            ),
+        ),
+        ("materials", _edit("material:base", quantity="160", twoSigmaPct="10")),
+        ("materials", _edit("material:base", pack="new", quantity="160")),
+        ("materials", _edit("material:base", pack="new", quantity="-1", twoSigmaPct="10")),
+        ("materials", _edit("material:base", pack="new", quantity="160 kg", twoSigmaPct="10")),
+        ("map", _edit("location:RT", gate="G1", gateWidthM="2")),
+        ("map", _edit("location:RT", gate="new", gateWidthM="0")),
+        ("map", _edit("location:RT", gate="new", gatePositionM="1e999")),
+        ("map", _edit("location:RT", gate="new", name="Other room")),
+        # Observed on the deployed version. Only a distribution can use an empty list.
+        ("map", TwinChatChange(id="location:RT", values=[], reason="Gate", assumption=False)),
+        (
+            "materials",
+            TwinChatChange(id="material:base", values=[], reason="Pack", assumption=False),
+        ),
+    ],
+)
+def test_wrong_or_incomplete_action_is_never_previewed(
+    area: str, wrong: TwinChatChange | TwinObjectChange, offline: Settings
+) -> None:
+    prompt, _ = _CASES[area]
     with patch("portfolio_api.lean_chat.complete") as complete:
         complete.return_value = TwinChatResponse(
-            reply="Proposed", questions=[], changes=[_edit("equipment:F1", name="Wrong target")]
+            reply="Proposed", questions=[], changes=[wrong]
         ).model_dump_json(exclude_unset=True)
         with pytest.raises(HTTPException) as caught:
-            chat_about_twin(prompt, settings)
-        assert caught.value.status_code == 502
+            chat_about_twin(prompt, offline)
+        assert caught.value.status_code == 502 and complete.call_count == 1
+        assert (caught.value.headers or {}).get("X-Twin-Error") == "invalid-reply"
+
+
+def test_correcting_an_object_cannot_offer_a_numeric_action(offline: Settings) -> None:
+    prompt, gate = _CASES["map"]
+    turn = prompt.model_copy(
+        update={
+            "message": "Bitte doch an der Südwand.",
+            "focus": gate.id,
+            "targets": [*prompt.targets, *_CASES["equipment"][0].targets],
+        }
+    )
+    with patch("portfolio_api.lean_chat.complete") as complete:
+        edit = _edit(gate.id, gate="new", gateWall="S")
+        complete.return_value = TwinChatResponse(
+            reply="Vorschlag", questions=[], changes=[edit]
+        ).model_dump_json(exclude_unset=True)
+        assert chat_about_twin(turn, offline).changes == [edit]
+        schema = complete.call_args.args[2].schema.model_json_schema()
+        assert schema["properties"]["changes"]["items"] == {"$ref": "#/$defs/TwinObjectChange"}
+
+
+def test_qualified_worker_in_german_uses_named_references_only(offline: Settings) -> None:
+    prompt, _ = _CASES["people"]
+    text = "Bitte eine neue Person für die Spätschicht, die für F1 und F2 qualifiziert ist."
+    turn = prompt.model_copy(update={"message": text})
+    edit = _edit("create:operator:1", shift="late", skills="equipment:F2, equipment:F1")
+    with patch("portfolio_api.lean_chat.complete") as complete:
+        complete.return_value = TwinChatResponse(
+            reply="Vorschlag", questions=[], changes=[edit]
+        ).model_dump_json(exclude_unset=True)
+        assert chat_about_twin(turn, offline).changes == [edit]
+        schema = complete.call_args.args[2].schema.model_json_schema()
+        assert schema["properties"]["changes"]["maxItems"] == 1
