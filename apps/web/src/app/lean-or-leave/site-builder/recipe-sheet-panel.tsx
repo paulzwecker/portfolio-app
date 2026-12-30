@@ -106,8 +106,10 @@ export function RecipeSheetPanel({
       {proposal ? (
         <>
           <strong>
-            {proposal.name} · {proposal.rows.length - 1} inputs ·{" "}
-            {proposal.phases.length} steps
+            {proposal.name} · {proposal.rows.length - 1}{" "}
+            {proposal.rows.length === 2 ? "input" : "inputs"} ·{" "}
+            {proposal.phases.length}{" "}
+            {proposal.phases.length === 1 ? "step" : "steps"}
           </strong>
           <div role="status">
             {missing
