@@ -117,6 +117,12 @@ describe("Plant context for a single request", () => {
       unansweredWorker(operator, targets, { ...empty, questions: ["Which?"] }),
     ).toBeUndefined();
     expect(
+      unansweredWorker(operator, targets, {
+        ...empty,
+        reply: "Which team? Please confirm.",
+      }),
+    ).toBeUndefined();
+    expect(
       unansweredWorker(operator, targets.slice(0, 2), empty),
     ).toBeUndefined();
     const before = site.people.length;

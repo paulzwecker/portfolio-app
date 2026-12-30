@@ -200,7 +200,7 @@ export function unansweredWorker(
   if (
     answer.changes.length ||
     answer.questions.length ||
-    answer.reply.trim().endsWith("?") ||
+    /[?？]/u.test(answer.reply) ||
     answer.backlog?.length ||
     answer.simulation ||
     answer.lookup ||

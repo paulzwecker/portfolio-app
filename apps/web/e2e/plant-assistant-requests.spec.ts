@@ -88,6 +88,42 @@ test("a provider 502 preserves only the requested edits as reviewable local prop
   expect(requests.length).toBe(2);
 });
 
+test("an empty model reply leaves a worker for human review", async ({
+  page,
+}) => {
+  const { read } = await example(page);
+  const before = await read();
+  let requests = 0;
+  await page.route("**/api/lean-or-leave/assistant/chat", async (route) => {
+    requests++;
+    await route.fulfill({
+      json: {
+        reply: "The create:operator target isn't available.",
+        questions: [],
+        changes: [],
+      },
+    });
+  });
+  await openModel(page, "People");
+  await send(
+    page,
+    "Could you please add a new worker to the early shift that is qualified for F1 and F2?",
+  );
+  await expect(page.getByRole("log")).toContainText(
+    "The model returned no proposal. Prepared locally for review.",
+  );
+  expect((await read()).people).toEqual(before.people);
+  await button(page, "Accept").click();
+  await expect
+    .poll(async () => (await read()).people.length)
+    .toBe(before.people.length + 1);
+  expect((await read()).people[0]).toMatchObject({
+    shift: "Früh",
+    skills: ["F1", "F2"],
+  });
+  expect(requests).toBe(1);
+});
+
 test("saved questions send filters, display the saved revision and keep query rows local", async ({
   page,
 }) => {
