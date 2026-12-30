@@ -1,3 +1,6 @@
+import { directLookup, savedAnswer, type SavedPlant } from "./assistant-lookup";
+import { explicitRequest } from "./assistant-focus";
+import { AssistantUnavailable } from "./assistant-review";
 import type { Finding } from "./intake-summary";
 import { setupGaps } from "./assistant-gaps";
 import { conversationStarters } from "./assistant-starters";
@@ -64,6 +67,7 @@ import { isMachine, type Site, type Asset } from "./model";
 
 type Props = {
   enabled: boolean;
+  saved?: SavedPlant;
   findings: Finding[];
   onFinding: (finding: Finding) => void;
   backlog?: BacklogEntry[];
@@ -87,6 +91,7 @@ type Props = {
 
 export function AssistantWorkspace({
   enabled,
+  saved,
   findings,
   onFinding,
   backlog,
@@ -155,12 +160,12 @@ export function AssistantWorkspace({
         .filter(Boolean)
         .join(" / ")
         .slice(0, 240);
-  const control = useEditorControl(enabled, site, plan, context);
+  const control = useEditorControl(enabled, site, plan, context, !!preview);
   const fieldTarget = control.active?.target;
-  const view = useRef({ site, context, follow });
+  const view = useRef({ site, context, follow, saved });
   useLayoutEffect(() => {
-    view.current = { site, context, follow };
-  }, [site, context, follow]);
+    view.current = { site, context, follow, saved };
+  }, [site, context, follow, saved]);
   useEffect(() => () => request.current?.abort(), []);
   // Only the open canvas and already staged graphs enter the shared context.
   // The disconnected sample starts on the map with the first saved route.
@@ -247,6 +252,41 @@ export function AssistantWorkspace({
     section,
     rackSelection,
   ]);
+  const queryEnabled =
+    !!saved &&
+    !preview &&
+    !fieldTarget &&
+    !review &&
+    !discussing &&
+    !pending.length;
+  function targetsFor(text: string, image?: string, floorPlan?: boolean) {
+    if (floorPlan) return layoutTargets(targets);
+    if (preview || image || fieldTarget || review || !text.trim())
+      return targets;
+    if (queryEnabled && directLookup(text)) return [];
+    const prior = questions.length
+      ? messages.findLast((m) => m.role === "user")
+      : undefined;
+    const priorMessage = prior?.shared && !prior.local ? prior.text : undefined;
+    const shared = sharedTargets(
+      catalogue,
+      pending,
+      activeId,
+      processFocus,
+      section === "People" ? location : undefined,
+      text,
+      section,
+      priorMessage,
+    );
+    return section === "Materials"
+      ? shareMaterialFit(site, shared)
+      : shareStorageFocus(
+          site,
+          shared,
+          section === "Plant map" ? activeId : undefined,
+          rackSelection,
+        );
+  }
   const starters = useMemo(
     () =>
       enabled
@@ -350,6 +390,10 @@ export function AssistantWorkspace({
     floorPlan = false,
   ) {
     if (request.current || (!text.trim() && !image)) return false;
+    if (control.action) {
+      warn("Accept or decline the selected editor action first.");
+      return false;
+    }
     if (
       analysis &&
       !image &&
@@ -402,18 +446,94 @@ export function AssistantWorkspace({
     };
     send(message);
     try {
+      if (
+        include &&
+        !image &&
+        !fieldTarget &&
+        !pending.length &&
+        !review &&
+        !discussing
+      ) {
+        const direct = control.command(text);
+        if (direct) {
+          stage([direct]);
+          select(direct.change.id);
+          show({ id: direct.change.id });
+          ask([]);
+          record((prev) => [...prev, { ...message, local: true }].slice(-100));
+          return true;
+        }
+      }
+      const read = include && queryEnabled && !image && saved;
+      async function displayLookup(
+        filter: NonNullable<Awaited<ReturnType<typeof chat>>["lookup"]>,
+      ) {
+        if (!read) throw Error("Include plant context to query saved data.");
+        const answer = await savedAnswer(
+          read,
+          filter,
+          message.text,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return false;
+        const latest = view.current.saved;
+        if (
+          !latest ||
+          latest.dirty ||
+          latest.id !== read.id ||
+          latest.revision !== read.revision ||
+          view.current.site !== site
+        )
+          throw Error(
+            "The plant changed during this lookup. Ask again for the current revision.",
+          );
+        const pair: Message[] = [
+          { ...message, local: true },
+          { role: "assistant", text: answer, shared: true, local: true },
+        ];
+        record((prev) => [...prev, ...pair].slice(-100));
+        ask([]);
+        return true;
+      }
+      const quick = read && directLookup(message.text);
+      if (quick) return await displayLookup(quick);
       const turn = {
         message: text.trim(),
         image,
         history: historyFor(messages, include),
         context: include ? context : section,
-        targets: floorPlan ? layoutTargets(targets) : include ? targets : [],
+        targets: include ? targetsFor(text.trim(), image, floorPlan) : [],
+        ...(read && !read.dirty && { allowLookup: true }),
         focus: discussing,
         simulation: include ? review : undefined,
       };
+      let fallback = false;
       const answer = preview
         ? (await import("./assistant-local")).previewReply(turn)
-        : await chat(turn, controller.signal);
+        : await chat(turn, controller.signal).catch((e: unknown) => {
+            if (
+              controller.signal.aborted ||
+              !(e instanceof AssistantUnavailable) ||
+              !include ||
+              image ||
+              fieldTarget ||
+              discussing ||
+              review ||
+              pending.length
+            )
+              throw e;
+            const candidate = explicitRequest(turn.message, turn.targets);
+            if (!candidate) throw e;
+            fallback = true;
+            return {
+              ...candidate,
+              reply:
+                "Model response unavailable. Prepared locally for review. " +
+                candidate.reply,
+            };
+          });
+      if ("lookup" in answer && answer.lookup)
+        return await displayLookup(answer.lookup);
       if (controller.signal.aborted) return false;
       if (floorPlan && (answer.backlog?.length || answer.simulation))
         throw Error(
@@ -483,6 +603,7 @@ export function AssistantWorkspace({
             role: "assistant" as const,
             text: reply,
             shared: include,
+            local: fallback,
             questions: answer.questions,
           },
         ].slice(-100),
@@ -710,6 +831,8 @@ export function AssistantWorkspace({
         preview={preview}
         context={context}
         targets={targets}
+        targetsFor={targetsFor}
+        savedQueries={!!saved}
         messages={sending ? [...messages, sending] : messages}
         questions={questions}
         changes={changes}
@@ -750,6 +873,7 @@ export function AssistantWorkspace({
         reveal={reveal}
         onMap={onMap}
       />
+      {control.dialog}
     </>
   );
 }

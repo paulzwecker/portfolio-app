@@ -1144,3 +1144,83 @@ def test_assistant_rotation_targets_and_team_references() -> None:
         verify("rotation:continuous", duty1="25:00-14:00 ----")
     with pytest.raises(ValueError):
         verify("rotation:continuous", absenceTeam="Lab", absencePct="120")
+
+
+def test_saved_lookup_never_selects_project_or_coexists_with_edits(client: TestClient) -> None:
+    lookup = {
+        "topic": "people",
+        "search": None,
+        "exact": False,
+        "skills": ["F1", "F2"],
+        "shift": "early",
+        "role": "production",
+        "hazard": None,
+        "kind": None,
+    }
+    value = {**INPUT, "image": None, "allowLookup": True, "message": "Who is qualified for both?"}
+    answer: dict[str, Any] = {
+        "reply": "Query the current saved revision.",
+        "questions": [],
+        "changes": [],
+        "lookup": lookup,
+    }
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(answer)
+        result = client.post(PATH, json=value, headers=session())
+        assert result.status_code == 200 and result.json() == answer
+        payload = json.loads(send.call_args.args[0].data)
+        schema = payload["response_format"]["json_schema"]["schema"]
+        assert set(schema["$defs"]["TwinLookupFilter"]["required"]) == set(lookup)
+        assert "project_id" not in str(payload)
+        assert (
+            client.post(PATH, json={**value, "allowLookup": False}, headers=session()).status_code
+            == 502
+        )
+        invalid: list[dict[str, Any]] = [
+            {"lookup": {**lookup, "project_id": str(uuid4())}},
+            {"lookup": {**lookup, "skills": ["x"] * 11}},
+            {"lookup": {**lookup, "topic": "materials"}},
+            {"changes": [CHANGE]},
+        ]
+        for changes in invalid:
+            read.return_value = completion({**answer, **changes})
+            assert client.post(PATH, json=value, headers=session()).status_code == 502
+        assert (
+            client.post(PATH, json={**value, "image": IMAGE}, headers=session()).status_code == 422
+        )
+        assert send.call_count == 6
+
+
+def test_private_transport_diagnostics_do_not_repeat_provider_text(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    from email.message import Message
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        for error, tag in [
+            (TimeoutError("secret-token"), "timeout"),
+            (
+                HTTPError(
+                    "private-url",
+                    400,
+                    "secret-token",
+                    Message(),
+                    BytesIO(b'{"error":{"code":"invalid_json_schema","message":"secret-token"}}'),
+                ),
+                "provider",
+            ),
+            (ValueError("secret-token"), "invalid-reply"),
+        ]:
+            send.side_effect = error
+            result = client.post(PATH, json=INPUT, headers=session())
+            assert result.headers["X-Twin-Error"] == tag
+            assert result.status_code == 502
+            assert "secret-token" not in result.text + caplog.text
+            assert "private-url" not in result.text + caplog.text
+        assert send.call_count == 3
+        assert "upstream_status=400 fault=invalid_json_schema" in caplog.text

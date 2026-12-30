@@ -117,6 +117,11 @@ export function resourceTargets(site: Site): ModelTarget[] {
         field: personField,
         personId: p.id,
         shift: p.shift,
+        links: [
+          ...refs,
+          ...(p.training ?? []).map((id) => targetId(field, id)),
+          ...(p.rotation ? [targetId("rotation", p.rotation.modelId)] : []),
+        ],
         kind: "object",
         configured: true,
         label: team + " · " + p.id,
@@ -180,6 +185,7 @@ export function resourceTargets(site: Site): ModelTarget[] {
         field,
         resourceId: item.id,
         label: role + " · " + item.name,
+        ...(lab && { links: [location] }),
         kind: "object",
         configured: true,
         current: [item.name, resourceStatuses[item.status], ...details]

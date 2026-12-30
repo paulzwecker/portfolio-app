@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import {
+  editorRequest,
+  matchByLabel,
+  matchOption,
+  modelEditor,
+} from "./assistant-actions";
+
+describe("Direct editor commands", () => {
+  it("uses explicit labels, preserves names and separates checkbox verbs", () => {
+    expect(
+      editorRequest("Could you please click on the button “Add person”?"),
+    ).toEqual({ kind: "click", label: "Add person" });
+    expect(editorRequest("Bitte öffne die Schichtmodelle.")).toEqual({
+      kind: "open",
+      label: "Schichtmodelle",
+    });
+    expect(
+      editorRequest("Setze das Feld Materialname auf „Resin 1.0“."),
+    ).toEqual({ kind: "set", label: "Materialname", value: "Resin 1.0" });
+    expect(editorRequest("Check the Crew size")).toMatchObject({
+      checkboxOnly: true,
+    });
+    expect(editorRequest("How big is that crew?")).toBeUndefined();
+    expect(editorRequest("Click Add person\nClick Save")).toBeUndefined();
+  });
+  it("matches complete names, refuses ambiguity and never executes input selectors", () => {
+    const rows = [{ label: "Shift models" }, { label: "F1" }, { label: "F10" }];
+    expect(matchByLabel(rows, "Schichtmodelle")).toBe(rows[0]);
+    expect(matchByLabel(rows, " F1 ")).toBe(rows[1]);
+    expect(matchByLabel(rows, "F")).toBeUndefined();
+    expect(matchByLabel(rows, "input[role='button']")).toBeUndefined();
+    expect(() => matchByLabel([...rows, { label: "f1" }], "F1")).toThrow(
+      "Several",
+    );
+  });
+  it("supports German requests and only unambiguous option labels", () => {
+    expect(editorRequest("Wähle M1 bei Anlage auswählen")).toEqual({
+      kind: "set",
+      label: "Anlage auswählen",
+      value: "M1",
+      selectOnly: true,
+    });
+    const options = [
+      { label: "M1 · Mixer" },
+      { label: "M10 · Mixer" },
+      { label: "Early shift" },
+    ];
+    expect(matchOption(options, "M1")).toBe(options[0]);
+    expect(matchOption(options, "Frühschicht")).toBe(options[2]);
+    expect(() =>
+      matchOption([...options, { label: "M1 · Slitter" }], "M1"),
+    ).toThrow("Several");
+  });
+  it("limits named commands to model editors", () => {
+    for (const area of [
+      "Plant map",
+      "People / Lab",
+      "Equipment / M1",
+      "Materials",
+    ])
+      expect(modelEditor(area)).toBe(true);
+    for (const area of [
+      "Plan / Equipment",
+      "Simulate",
+      "Project",
+      "People management",
+    ])
+      expect(modelEditor(area)).toBe(false);
+  });
+});

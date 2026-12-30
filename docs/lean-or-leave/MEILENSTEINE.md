@@ -13,6 +13,21 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V21.8 · Praxisprobe des Assistenten
+
+**30. Dezember 2026.** Beide gemeldeten Anfragen erreichten den Modellaufruf. Nach jeweils weniger als einer Sekunde meldete der Anbieter einen HTTP-Fehler. Die App antwortete mit 502. Aus den vorhandenen Protokollen geht die genaue Ablehnungsursache nicht hervor. Die pauschale Empfehlung, die Frage weiter einzugrenzen, war daher unbegründet.
+
+| Bereich   | Bedienprobe                                                                              | Entscheidende Gegenprobe                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Plant map | Raum auswählen und ein Tor vorschlagen. Zoom per benannter Aktion testen.                | Nach manueller Änderung des Raums muss ein veralteter Torvorschlag anhalten.                             |
+| Equipment | Im Rezept von M1 die maximale Kapazität von 280 auf 350 kg erhöhen.                      | Die Rezeptmengen bleiben gleich. Eine noch offene Aktion an einem Bauteil verfällt beim Tabwechsel.      |
+| People    | Eine Person für die Frühschicht mit F1 und F2 anlegen.                                   | Beide Qualifikationen bleiben nach erneutem Öffnen erhalten. Es gibt keine automatische feste Zuweisung. |
+| Materials | Für Base resin ein Gebinde mit 160 kg und ±10 % ergänzen. Im Formular eine Menge ändern. | Das bisherige Standardgebinde bleibt erhalten. Der Formularentwurf muss gesondert gespeichert werden.    |
+
+**Prüfumfang.** Die [Browserprobe](../../apps/web/e2e/plant-assistant-requests.spec.ts) stellt den beobachteten Fehler gezielt nach. Die [Bedienprobe](../../apps/web/e2e/plant-assistant-controls.spec.ts) prüft sichtbare Schaltflächen, Formularwerte, Korrektur und Freigabe. Die [Datenbanktests](../../apps/api/tests/test_lean_sites.py) verwenden PostgreSQL mit eigenen Testdaten. Die Grenzen des Zugriffs werden am falschen Eigentümer, an uneindeutigen Namen und an einer überholten Revision geprüft.
+
+Der [separate Modelltest](../../apps/api/tests/test_lean_twin_live.py) verwendet vier synthetische Eingaben ohne Projektzugriff. Er läuft ausschließlich mit expliziter Freigabe über `FACTORY_TWIN_LIVE_TEST=1` und dem konfigurierten Modellprofil. Ein erfolgreicher lokaler Ersatzvorschlag zählt dabei nicht als Modellantwort. Die Tests belegen keine vollständige Abdeckung aller Beschriftungen, Gesten und gesperrten Aktionen. Die Reifegrade bleiben bis zur verbundenen Abnahme im privaten Werk unverändert.
+
 ## V21.8 · Abnahme vor V22
 
 **30. Dezember 2026 · Empfehlung für die nächste Entscheidung.** Der Modellierungsstand reicht für eine begleitete Schichtprobe. Einen Personalbedarf oder eine Zusage an einen Kunden würde ich daraus noch nicht ableiten. Die wichtigste offene Frage ist, ob der richtige Mensch mit der richtigen Qualifikation, dem passenden Fahrzeug und dem freigegebenen Material im selben Zeitfenster verfügbar ist. Genau diese Übergabe sollte der erste Prozess in V22 abbilden.

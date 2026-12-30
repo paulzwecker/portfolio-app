@@ -1,7 +1,10 @@
+import { validLookup } from "./lookup-contract";
 import { serviceDate } from "@/app/lean-or-leave/site-builder/maintenance-policy";
 import type { components } from "@portfolio/contracts";
 
-type Input = components["schemas"]["TwinChatRequest"];
+type Input = Omit<components["schemas"]["TwinChatRequest"], "allowLookup"> & {
+  allowLookup?: boolean;
+};
 type Target = components["schemas"]["TwinChatTarget"];
 type Output = components["schemas"]["TwinChatResponse"];
 
@@ -1135,6 +1138,7 @@ export function assistantRequest(input: unknown): Input {
     !only(
       input,
       "message",
+      "allowLookup",
       "image",
       "history",
       "targets",
@@ -1146,6 +1150,8 @@ export function assistantRequest(input: unknown): Input {
     throw Error();
   const { message, image, history, targets, context, focus } = input;
   if (
+    (input.allowLookup !== undefined &&
+      typeof input.allowLookup !== "boolean") ||
     !text(message, 6000, true) ||
     (!message.trim() && !image) ||
     (image != null && !validInlineImage(image)) ||
@@ -1170,12 +1176,19 @@ export function assistantRequest(input: unknown): Input {
         targets.length ||
         focus != null ||
         input.simulation != null)) ||
+    (input.allowLookup &&
+      (focus != null ||
+        image ||
+        input.simulation ||
+        context === "Recipe sheet transcription" ||
+        targets.some((t) => t.id.startsWith("control:")))) ||
     ids.size !== targets.length ||
     (focus != null && (!text(focus, 180) || !ids.has(focus)))
   )
     throw Error();
   const simulation = simulationDraft(input.simulation, targets, focus);
   const metadata = {
+    ...(input.allowLookup === true && { allowLookup: true }),
     message,
     history,
     targets,
@@ -1224,10 +1237,21 @@ export function assistantReply(
   targets: readonly Target[],
   focus?: string | null,
   discussingSimulation = false,
+  allowLookup = false,
 ): Output {
-  if (!only(input, "reply", "questions", "changes", "backlog", "simulation"))
+  if (
+    !only(
+      input,
+      "reply",
+      "questions",
+      "changes",
+      "backlog",
+      "simulation",
+      "lookup",
+    )
+  )
     throw Error();
-  const { reply, questions, changes, backlog = [] } = input;
+  const { reply, questions, changes, backlog = [], lookup } = input;
   const simulation = simulationDraft(input.simulation, targets, focus);
   if (
     !text(reply, 6000) ||
@@ -1238,6 +1262,15 @@ export function assistantReply(
     changes.length > 30 ||
     (changes.length > 0 && (simulation || discussingSimulation)) ||
     !Array.isArray(backlog) ||
+    (lookup != null &&
+      (!allowLookup ||
+        !validLookup(lookup) ||
+        focus ||
+        discussingSimulation ||
+        simulation ||
+        changes.length ||
+        questions.length ||
+        backlog.length)) ||
     backlog.length > 8 ||
     !backlog.every(isBacklogItem) ||
     backlog.some(
@@ -1357,6 +1390,7 @@ export function assistantReply(
     reply,
     questions,
     changes,
+    ...(lookup && { lookup }),
     ...(simulation && { simulation }),
     ...(backlog.length && {
       backlog: backlog.map((item) => ({

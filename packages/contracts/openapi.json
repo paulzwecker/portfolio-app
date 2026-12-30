@@ -51793,6 +51793,11 @@
       "TwinChatRequest": {
         "additionalProperties": false,
         "properties": {
+          "allowLookup": {
+            "default": false,
+            "title": "Allowlookup",
+            "type": "boolean"
+          },
           "context": {
             "maxLength": 240,
             "title": "Context",
@@ -51892,6 +51897,16 @@
             "maxItems": 30,
             "title": "Changes",
             "type": "array"
+          },
+          "lookup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinLookupFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "questions": {
             "items": {
@@ -52014,6 +52029,332 @@
           "text"
         ],
         "title": "TwinChatTurn",
+        "type": "object"
+      },
+      "TwinLookupFilter": {
+        "additionalProperties": false,
+        "description": "The model may choose these filters, never the project or revision.",
+        "properties": {
+          "exact": {
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "hazard": {
+            "anyOf": [
+              {
+                "enum": [
+                  "any",
+                  "Toxic",
+                  "Highly flammable",
+                  "Water hazardous",
+                  "Corrosive",
+                  "Environmental hazard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hazard"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mixer",
+                  "film",
+                  "tape",
+                  "slitter",
+                  "rewinder",
+                  "hall",
+                  "room",
+                  "rack",
+                  "buffer",
+                  "cold",
+                  "freezer",
+                  "wall",
+                  "road",
+                  "lab",
+                  "inbound",
+                  "outbound",
+                  "kanban"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "production",
+                  "warehouse",
+                  "lab"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "enum": [
+                  "early",
+                  "late",
+                  "night"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift"
+          },
+          "skills": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Skills",
+            "type": "array"
+          },
+          "topic": {
+            "enum": [
+              "map",
+              "equipment",
+              "people",
+              "materials"
+            ],
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "search",
+          "exact",
+          "kind",
+          "hazard",
+          "role",
+          "skills",
+          "shift"
+        ],
+        "title": "TwinLookupFilter",
+        "type": "object"
+      },
+      "TwinLookupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "exact": {
+            "default": false,
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "hazard": {
+            "anyOf": [
+              {
+                "enum": [
+                  "any",
+                  "Toxic",
+                  "Highly flammable",
+                  "Water hazardous",
+                  "Corrosive",
+                  "Environmental hazard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hazard"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mixer",
+                  "film",
+                  "tape",
+                  "slitter",
+                  "rewinder",
+                  "hall",
+                  "room",
+                  "rack",
+                  "buffer",
+                  "cold",
+                  "freezer",
+                  "wall",
+                  "road",
+                  "lab",
+                  "inbound",
+                  "outbound",
+                  "kanban"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "limit": {
+            "default": 12,
+            "maximum": 25.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "production",
+                  "warehouse",
+                  "lab"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "enum": [
+                  "early",
+                  "late",
+                  "night"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift"
+          },
+          "skills": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Skills",
+            "type": "array"
+          },
+          "topic": {
+            "enum": [
+              "map",
+              "equipment",
+              "people",
+              "materials"
+            ],
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "project_id",
+          "revision"
+        ],
+        "title": "TwinLookupRequest",
+        "type": "object"
+      },
+      "TwinLookupResult": {
+        "properties": {
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "topic": {
+            "enum": [
+              "map",
+              "equipment",
+              "people",
+              "materials"
+            ],
+            "title": "Topic",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "topic",
+          "total",
+          "rows"
+        ],
+        "title": "TwinLookupResult",
         "type": "object"
       },
       "TwinObjectChange": {
@@ -62497,6 +62838,48 @@
           }
         },
         "summary": "Discuss Twin",
+        "tags": [
+          "Lean or Leave"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/assistant/lookup": {
+      "post": {
+        "description": "Get matching saved records only, using the authenticated owner's read connection.",
+        "operationId": "lookup_saved_plant_v1_lean_or_leave_assistant_lookup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinLookupResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lookup Saved Plant",
         "tags": [
           "Lean or Leave"
         ]

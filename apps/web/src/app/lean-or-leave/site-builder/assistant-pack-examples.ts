@@ -1,12 +1,15 @@
 import type { ChatTarget } from "./assistant-types";
 
-// Offline examples intentionally require an exact catalogue label and the
-// purchase unit. An incomplete pack cannot silently replace the default.
-export function previewPack(message: string, targets: ChatTarget[]) {
-  const text = message.trim().replace(/[.!]$/, "");
-  const add = text.match(
+// Require an exact catalogue label and the purchase unit. An incomplete
+// pack cannot silently replace the default.
+export function matchNewPack(text: string) {
+  return text.match(
     /^(?:add pack|neues gebinde) (\d+(?:[.,]\d+)?)\s*(m|kg)(?:,? (\d+(?:[.,]\d+)?)\s*kg)?(?:,? (?:±|\+\/-)?(\d+(?:[.,]\d+)?)\s*%)?(?:,? (\d+)\s*mm)? (?:for|für) (.+)$/i,
   );
+}
+export function previewPack(message: string, targets: ChatTarget[]) {
+  const text = message.trim().replace(/[.!]$/, "");
+  const add = matchNewPack(text);
   const action = text.match(
     /^(remove pack|gebinde löschen|make default|als standard) (P\d+) (?:for|für) (.+)$/i,
   );

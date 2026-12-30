@@ -1,3 +1,4 @@
+import { explicitIntent, explicitRequest } from "./assistant-explicit";
 import { previewRotation } from "./assistant-rotation";
 import { previewPack } from "./assistant-pack-examples";
 import { previewResources } from "./assistant-resource-examples";
@@ -170,6 +171,8 @@ export function previewReply(input: unknown) {
   } = assistantRequest(input);
   if (image) throw Error("Image analysis requires the connected assistant.");
   if (!previous) {
+    const explicit = !focus && explicitRequest(message, targets);
+    if (explicit) return explicit;
     const result =
       previewControl(message, targets, focus) ??
       (!focus ? previewPack(message, targets) : undefined) ??
@@ -322,7 +325,12 @@ export function previewReply(input: unknown) {
       });
     } else if (target.kind === "object") {
       const fields: Record<string, string> = JSON.parse(target.pending);
-      if (fields.gate) {
+      const shift = text.match(
+        /^(early|late|night)(?: shift)?$|^(früh|spät|nacht)(?:schicht)?$/i,
+      );
+      if (focus.startsWith("create:operator:") && fields.shift && shift) {
+        fields.shift = shifts[(shift[1] ?? shift[2]).toLowerCase()];
+      } else if (fields.gate) {
         const width = text.match(
           /^(?:width|breite)?\s*(\d+(?:[.,]\d+)?)\s*m?$/i,
         );
@@ -372,6 +380,17 @@ export function previewReply(input: unknown) {
               : "How many slots?",
         ]);
       add(focus, fields, "Corrected in the review discussion.");
+    } else if (target.kind === "number" && focus.startsWith("capacity:")) {
+      if (!amount || (unit && unit !== "kg"))
+        return done("Use a single replacement value in kg.", [
+          "What maximum batch size should I use?",
+        ]);
+      changes.push({
+        id: focus,
+        values: [Number(amount)],
+        reason: "Revised maximum batch size. Recipe quantities stay unchanged.",
+        assumption: false,
+      });
     } else if (
       target.kind === "triangular" &&
       amount &&
@@ -400,29 +419,26 @@ export function previewReply(input: unknown) {
     );
   }
 
-  const gate = text.match(
-    /^(?:add (?:a )?gate(?: to the selected room)?|(?:neues )?tor(?: hinzufügen)?)(?:\s+([NESW])\s+(\d+(?:[.,]\d+)?)\s*m?\s+(\d+(?:[.,]\d+)?)\s*m?)?$/i,
-  );
+  if (explicitIntent(text)?.gate)
+    throw Error(
+      "Select the room on Plant map first and finish any pending changes.",
+    );
   const move = text.match(
     /^(?:move gate|tor)\s+G?([1-9]\d?)\s+([NESW])\s+(\d+(?:[.,]\d+)?)\s*m?(?:\s+(\d+(?:[.,]\d+)?)\s*m?)?$/i,
   );
-  if (gate || move) {
+  if (move) {
     const room = targets.find((t) => t.impact.startsWith("Selected room · "));
     if (!room) throw Error("Select the room on Plant map first.");
-    const side = gate?.[1] ?? move?.[2];
-    const centre = gate?.[2] ?? move?.[3];
-    const width = gate?.[3] ?? move?.[4];
+    const [, index, side, centre, width] = move;
     add(
       room.id,
       {
-        gate: move ? "G" + move[1] : "new",
-        ...(side && { gateWall: side.toUpperCase() }),
-        ...(centre && { gatePositionM: centre }),
+        gate: "G" + index,
+        gateWall: side.toUpperCase(),
+        gatePositionM: centre,
         ...(width && { gateWidthM: width }),
       },
-      side
-        ? "Check the wall, gate centre and width."
-        : "Automatic placement on a free section of the room wall.",
+      "Check the wall, gate centre and width.",
     );
     return done(
       "Review the gate before accepting. In Discuss, try “width 3 m”, “centre 6 m” or a wall letter (N, E, S, W).",

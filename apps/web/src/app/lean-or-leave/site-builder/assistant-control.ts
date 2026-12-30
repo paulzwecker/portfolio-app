@@ -1,5 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useState } from "react";
 import { getFieldBinding } from "./assistant-field-binding";
+import { EditorDialogControl } from "./assistant-dialog-control";
+import { chat } from "./assistant-review";
+import {
+  editorRequest,
+  inspectAction,
+  matchByLabel,
+  matchOption,
+  modelEditor,
+  visibleControl,
+  type EditorRequest,
+} from "./assistant-actions";
 import { flushSync } from "react-dom";
 import type { ModelTarget } from "./assistant-model";
 import type { ChatChange } from "./assistant-types";
@@ -8,15 +19,15 @@ import type { Site } from "./model";
 import type { WeekPlan } from "./week-model";
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-type Binding = {
-  node: Control;
+export type Binding = {
   label: string;
   site: Site;
   plan?: WeekPlan;
   context: string;
   target: ModelTarget;
   before: string;
-};
+  scope: HTMLElement;
+} & ({ node: Control; action?: false } | { node: HTMLElement; action: true });
 
 // The user picks a specific, visible input. The assistant never provides a
 // selector, an event name, an option id or a submit action. Keep free text,
@@ -28,20 +39,14 @@ function inspect(node: EventTarget | null) {
       node instanceof HTMLSelectElement ||
       node instanceof HTMLTextAreaElement
     ) ||
-    !node.closest(".sb-workspace") ||
-    node.closest(
-      "dialog, [role=dialog], [inert], [hidden], [aria-hidden=true], .twin-form, .sb-proposed, .sbt-workspace, .fta, [role=search]",
-    ) ||
-    node.matches(
-      ":disabled, [readonly], [aria-disabled=true], [aria-invalid=true]",
-    ) ||
-    !node.getClientRects().length ||
-    getComputedStyle(node).visibility !== "visible"
+    !visibleControl(node)
   )
     return;
   if (
     node instanceof HTMLInputElement &&
-    !["text", "number", "checkbox", "range", "date"].includes(node.type)
+    !["text", "number", "checkbox", "range", "date", "time", "search"].includes(
+      node.type,
+    )
   )
     return;
   if (node instanceof HTMLSelectElement && node.multiple) return;
@@ -50,7 +55,9 @@ function inspect(node: EventTarget | null) {
     Array.from(node.labels?.[0]?.childNodes ?? [])
       .filter((n) => n.nodeType === Node.TEXT_NODE)
       .map((n) => n.textContent)
-      .join(" ") ||
+      .join(" ")
+      .trim() ||
+    node.labels?.[0]?.querySelector(":scope > span")?.textContent ||
     node.title
   )
     .trim()
@@ -58,7 +65,7 @@ function inspect(node: EventTarget | null) {
   if (
     !label ||
     label.length > 160 ||
-    /search|filter|password|token|key secret|email|address|customer|person name|operator name|order (id|number)|delete|remove|publish|upload|export|import|preview|proposed|consent/i.test(
+    /password|token|key secret|email|address|customer|person name|operator name|name or initials|order (id|number)|delete|remove|publish|upload|export|import|proposed|consent/i.test(
       label,
     )
   )
@@ -108,10 +115,21 @@ function inspect(node: EventTarget | null) {
 const changed =
   "The selected field has changed or closed. Select it again in the editor.";
 function resolve(binding: Binding, raw: string) {
+  if (binding.action || !inScope(binding)) throw Error(changed);
   const { node, target } = binding;
   const field = inspect(node);
   if (!field || field.fingerprint !== target.fingerprint) throw Error(changed);
-  const text = raw.trim();
+  const unit =
+    field.kind === "Number" &&
+    node
+      .closest(".sbi-control")
+      ?.querySelector(":scope > span")
+      ?.textContent?.trim();
+  const rawText = raw.trim();
+  const text =
+    unit && rawText.toLowerCase().endsWith(unit.toLowerCase())
+      ? rawText.slice(0, -unit.length).trim()
+      : rawText;
   if (!text || text.length > 360 || /[\u0000-\u0008\u000b-\u001f]/.test(text))
     throw Error("Enter a value for the selected field.");
   let value = text === "clear" ? "" : text;
@@ -120,16 +138,18 @@ function resolve(binding: Binding, raw: string) {
     if (error) throw Error(error);
   }
   if (node instanceof HTMLSelectElement) {
-    const matches = Array.from(node.options).filter(
-      (o) =>
-        !o.matches(":disabled") &&
-        (value
-          ? o.label.trim().toLowerCase() === value.toLowerCase()
-          : o.value === ""),
+    const options = Array.from(node.options).filter(
+      (o) => !o.matches(":disabled"),
     );
-    if (matches.length !== 1)
-      throw Error("Specify one enabled option by its exact label.");
-    return { value: matches[0].value, after: matches[0].label };
+    const empty = options.filter((o) => o.value === "");
+    const option = value
+      ? matchOption(options, value)
+      : empty.length === 1
+        ? empty[0]
+        : undefined;
+    if (!option)
+      throw Error("Specify one enabled option by its visible label.");
+    return { value: option.value, after: option.label };
   }
   if (field.kind === "Checkbox") {
     if (!["yes", "no"].includes(text))
@@ -197,6 +217,17 @@ export function previewControl(
 export function applyControl(binding: Binding | undefined, p: Proposal) {
   if (!binding || p.source !== binding.target || !("fields" in p.change))
     throw Error(changed);
+  if (binding.action) {
+    if (
+      !inScope(binding) ||
+      inspectAction(binding.node)?.fingerprint !== binding.target.fingerprint ||
+      p.change.fields[0]?.value !== "press"
+    )
+      throw Error(changed);
+    binding.node.scrollIntoView({ block: "nearest", inline: "nearest" });
+    flushSync(() => binding.node.click());
+    return;
+  }
   const { node } = binding;
   const { value, after } = resolve(binding, p.change.fields[0].value);
   if (after !== p.result) throw Error(changed);
@@ -236,13 +267,35 @@ export function applyControl(binding: Binding | undefined, p: Proposal) {
     );
 }
 
+function inScope(binding: Binding) {
+  const modal = binding.node.closest("dialog");
+  return (
+    (modal ?? binding.node.closest(".sb-workspace")) === binding.scope &&
+    (modal ? modal.open : !document.querySelector("dialog[open]"))
+  );
+}
+
+function fieldLabel(raw: string, kind: string) {
+  if (kind === "Checkbox") {
+    if (/^(yes|ja|true|on|an)$/i.test(raw)) return "yes";
+    if (/^(no|nein|false|off|aus)$/i.test(raw)) return "no";
+  }
+  return /^leeren$/i.test(raw) ? "clear" : raw;
+}
+
+type Field = NonNullable<ReturnType<typeof inspect>>;
+type Action = NonNullable<ReturnType<typeof inspectAction>>;
 export function useEditorControl(
   enabled: boolean,
   site: Site,
   plan: WeekPlan | undefined,
   context: string,
+  preview = false,
 ) {
-  const counter = useRef(0);
+  const [nextId] = useState(() => {
+    let count = 0;
+    return () => "control:C" + ++count;
+  });
   const [candidate, offer] = useState<{
     node: Control;
     label: string;
@@ -263,6 +316,7 @@ export function useEditorControl(
         !event.target.closest(".sb-workspace")
       )
         return;
+      if (event.target.closest("dialog")) return;
       const field = inspect(event.target);
       offer(
         field ? { node: field.node, label: field.label, context } : undefined,
@@ -276,7 +330,8 @@ export function useEditorControl(
     const check = () => {
       if (
         !active ||
-        inspect(binding.node)?.fingerprint !== binding.target.fingerprint
+        (binding.action ? inspectAction(binding.node) : inspect(binding.node))
+          ?.fingerprint !== binding.target.fingerprint
       )
         bind(undefined);
     };
@@ -292,6 +347,10 @@ export function useEditorControl(
         "open",
         "aria-hidden",
         "readonly",
+        "aria-pressed",
+        "aria-selected",
+        "aria-expanded",
+        "aria-label",
       ],
     });
     const node = binding.node;
@@ -315,11 +374,18 @@ export function useEditorControl(
       offer(undefined);
       return false;
     }
+    bind(fieldBinding(field, field.node.closest(".sb-workspace")!));
+    return true;
+  }
+  function fieldBinding(field: Field, scope: HTMLElement): Binding {
     const { label, node, kind, before, fingerprint } = field;
     const safe =
-      kind === "Checkbox" || (kind === "Number" && /^-?[\d.,]+$/.test(before));
+      !node.closest(".sbt-workspace, .ft-dist") &&
+      !/absence/i.test(label) &&
+      (kind === "Checkbox" ||
+        (kind === "Number" && /^-?[\d.,]+$/.test(before)));
     const target: ModelTarget = {
-      id: "control:C" + ++counter.current,
+      id: nextId(),
       kind: "object",
       field: "control",
       configured: true,
@@ -332,11 +398,165 @@ export function useEditorControl(
         " · Explicitly selected in this editor. Use the requested value only. " +
         (kind === "Select" ? "Use the visible option label." : ""),
     };
-    bind({ node, site, plan, context, target, label, before });
-    return true;
+    return { node, site, plan, context, target, label, before, scope };
+  }
+  function direct(scope: HTMLElement, item: Field | Action, value: string) {
+    if ("kind" in item) {
+      const field = fieldBinding(item, scope);
+      const [proposal] = previewControl(field, [
+        {
+          id: field.target.id,
+          fields: [{ key: "value", value: fieldLabel(value, item.kind) }],
+          assumption: false,
+          reason: "Update this field in the current editor.",
+        },
+      ]);
+      if (!proposal) throw Error("This field already has the requested value.");
+      return { field, proposal };
+    }
+    const { label, node, open, fingerprint } = item;
+    const target: ModelTarget = {
+      id: nextId(),
+      kind: "object",
+      field: "control",
+      configured: true,
+      label: "Editor action",
+      current: "Hidden",
+      unit: "",
+      fingerprint,
+      impact: "Only after your confirmation.",
+    };
+    const field: Binding = {
+      node,
+      label,
+      action: true,
+      scope,
+      site,
+      plan,
+      context,
+      target,
+      before: "Ready",
+    };
+    const proposal: Proposal = {
+      source: target,
+      change: {
+        id: target.id,
+        fields: [{ key: "value", value: "press" }],
+        assumption: false,
+        reason: "Use the selected control.",
+      },
+      references: [],
+      result: "press",
+      resultId: target.id,
+      review: {
+        id: target.id,
+        label,
+        before: open === undefined ? "Ready" : open ? "Expanded" : "Collapsed",
+        after:
+          open === undefined ? "Press button" : open ? "Collapse" : "Expand",
+        kind: "edit",
+        impact: target.impact,
+        reason: "Use this button once in the current editor.",
+        action: true,
+        assumption: false,
+      },
+    };
+    return { field, proposal };
+  }
+  function visible(scope: HTMLElement, fields = true) {
+    return fields
+      ? Array.from(scope.querySelectorAll("input,textarea,select")).flatMap(
+          (node) => inspect(node) ?? [],
+        )
+      : Array.from(
+          scope.querySelectorAll<HTMLElement>("button,summary"),
+        ).flatMap((node) => inspectAction(node) ?? []);
+  }
+  function requested(scope: HTMLElement, request: EditorRequest) {
+    const items: (Field | Action)[] = visible(scope, request.kind === "set");
+    const item = matchByLabel(items, request.label);
+    if (
+      !item ||
+      (request.kind === "set" &&
+        request.selectOnly &&
+        (!("kind" in item) || item.kind !== "Select")) ||
+      (request.kind === "set" &&
+        request.checkboxOnly &&
+        (!("kind" in item) || item.kind !== "Checkbox"))
+    )
+      return;
+    if (request.kind === "open" && "open" in item && item.open)
+      throw Error("This section is already open.");
+    return direct(scope, item, request.kind === "set" ? request.value : "");
+  }
+  const eligible = enabled && modelEditor(context);
+  function command(input: string) {
+    const request = eligible && editorRequest(input);
+    if (!request || document.querySelector("dialog[open]")) return;
+    const scope = document.querySelector<HTMLElement>(".sb-workspace");
+    if (!scope) return;
+    const match = requested(scope, request);
+    if (!match) {
+      if (request.kind === "click")
+        throw Error(
+          "Choose one visible, enabled button by its exact label. Use the editor to submit or remove data.",
+        );
+      return;
+    }
+    bind(match.field);
+    return match.proposal;
   }
   return {
     active,
+    action: active?.action,
+    command,
+    dialog: eligible
+      ? createElement(EditorDialogControl, {
+          preview,
+          choices: (scope: HTMLElement) => [
+            ...visible(scope),
+            ...visible(scope, false),
+          ],
+          request: async (
+            scope: HTMLElement,
+            node: HTMLElement | undefined,
+            text: string,
+            ai: boolean,
+            signal: AbortSignal,
+          ) => {
+            const item = node
+              ? (inspect(node) ?? inspectAction(node))
+              : undefined;
+            if (!item || !node || node.closest("dialog") !== scope)
+              throw Error(changed);
+            if (!ai) return direct(scope, item, text);
+            if (!("kind" in item) || preview)
+              throw Error("Select an input first.");
+            const field = fieldBinding(item, scope);
+            const { id, label, kind, unit, impact } = field.target;
+            const answer = await chat(
+              {
+                context: "Selected form field",
+                history: [],
+                message: text,
+                targets: [{ id, label, kind, current: "Hidden", unit, impact }],
+              },
+              signal,
+            );
+            if (!answer.changes.length)
+              throw Error(answer.questions[0] ?? answer.reply);
+            const [proposal] = previewControl(field, answer.changes);
+            if (!proposal)
+              throw Error("This field already has the requested value.");
+            return { field, proposal };
+          },
+          accept: (field: Binding, p: Proposal) => {
+            if (field.site !== site || field.context !== context)
+              throw Error(changed);
+            applyControl(field, p);
+          },
+        })
+      : null,
     attach,
     clear: () => {
       bind(undefined);

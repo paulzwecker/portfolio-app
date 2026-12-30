@@ -30,6 +30,7 @@ export type AssistantMessage = {
   hasImage?: boolean;
 };
 export type ReviewChange = {
+  action?: boolean;
   id: string;
   label: string;
   before: string;
@@ -65,6 +66,12 @@ export type AssistantProps = {
   discussingExperiment?: SimulationRequest;
   onExperiment: () => void;
   targets: ChatTarget[];
+  targetsFor?: (
+    text: string,
+    image?: string,
+    floorPlan?: boolean,
+  ) => ChatTarget[];
+  savedQueries?: boolean;
   messages: AssistantMessage[];
   questions: string[];
   changes: ReviewChange[];

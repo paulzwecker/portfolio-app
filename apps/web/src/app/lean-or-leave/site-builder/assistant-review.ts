@@ -1,3 +1,4 @@
+import { focusedTargets } from "./assistant-focus";
 import { shiftLabel } from "./assistant-rotation";
 import { breaksTarget, localAbsenceRates } from "./assistant-breaks";
 import { componentReview } from "./assistant-maintenance";
@@ -650,6 +651,9 @@ export function sharedTargets(
   focusId?: string,
   focus?: ProcessFocus,
   peoplePage?: string,
+  message?: string,
+  section?: string,
+  priorMessage?: string,
 ): ChatTarget[] {
   const reviews = reviewProposals(catalogue, proposals);
   // Only these display fields are shared. Technical IDs refer to editable
@@ -681,13 +685,25 @@ export function sharedTargets(
           : t.create
             ? 2
             : 3;
-  const subset = catalogue
+  const ordered = catalogue
     .filter(
       (t) =>
         t.kind !== "process" || t.id === activeProcess || priority.has(t.id),
     )
-    .toSorted((a, b) => rank(a) - rank(b))
-    .slice(0, 320);
+    .toSorted((a, b) => rank(a) - rank(b));
+  const subset = (
+    message?.trim()
+      ? focusedTargets(
+          ordered,
+          priority,
+          message,
+          section,
+          peoplePage,
+          focusId,
+          priorMessage,
+        )
+      : ordered
+  ).slice(0, 320);
   const encoder = new TextEncoder();
   let budget = 125000;
   return subset
@@ -709,6 +725,7 @@ export function sharedTargets(
         unit,
         impact,
         ...(p >= 0 &&
+          !id.startsWith("control:") &&
           !reviews[p].conflict &&
           !reviews[p].inputError && {
             pending: pendingValue(proposals[p]),
@@ -756,6 +773,7 @@ const failures: Record<number, string> = {
   503: "The assistant is unavailable in this workspace.",
 };
 
+export class AssistantUnavailable extends Error {}
 export async function chat(
   request: {
     message: string;
@@ -765,6 +783,7 @@ export async function chat(
     context: string;
     targets: ChatTarget[];
     focus?: string;
+    allowLookup?: boolean;
   },
   signal: AbortSignal,
 ) {
@@ -779,21 +798,32 @@ export async function chat(
       signal: AbortSignal.any([signal, AbortSignal.timeout(160000)]),
     });
   } catch {
-    throw Error(
+    throw new AssistantUnavailable(
       "The assistant could not be reached. Check the connection and try again.",
     );
   }
-  if (!res.ok)
-    throw Error(
-      failures[res.status] ??
-        "The assistant could not complete this request. Try a more focused question.",
-    );
+  if (!res.ok) {
+    const cause = res.headers.get("X-Twin-Error");
+    const detail =
+      cause === "invalid-reply"
+        ? "The model returned an invalid proposal. No changes were made."
+        : cause === "timeout" || res.status === 504
+          ? "The model timed out. No second request was sent."
+          : cause === "provider"
+            ? "The model service did not return a response. Your draft is unchanged."
+            : (failures[res.status] ??
+              "The assistant service did not complete the request. Your plant is unchanged.");
+    if (res.status >= 500 || res.status === 429)
+      throw new AssistantUnavailable(detail);
+    throw Error(detail);
+  }
   try {
     return assistantReply(
       await res.json(),
       request.targets,
       request.focus,
       !!request.simulation,
+      request.allowLookup,
     );
   } catch {
     throw Error(

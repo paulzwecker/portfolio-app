@@ -1,3 +1,4 @@
+import { lookupPayload, lookupResult } from "../lookup-contract";
 import { visitorBackend, workspaceAccess } from "@/lib/server-access";
 import {
   asProject,
@@ -26,8 +27,17 @@ const headers = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "no-referrer",
 };
-const fail = (status: number) =>
-  Response.json({ error: "Request failed." }, { status, headers });
+const fail = (status: number, cause?: string | null) =>
+  Response.json(
+    { error: "Request failed." },
+    {
+      status,
+      headers:
+        cause && ["provider", "timeout", "invalid-reply"].includes(cause)
+          ? { ...headers, "X-Twin-Error": cause }
+          : headers,
+    },
+  );
 const limit = 3_500_000;
 async function json(
   message: Request | Response,
@@ -51,7 +61,9 @@ async function json(
 function allowed(method: string, p: string[]) {
   const [root, id, verb, revision] = p;
   if (root === "assistant")
-    return method === "POST" && p.length === 2 && id === "chat";
+    return (
+      method === "POST" && p.length === 2 && (id === "chat" || id === "lookup")
+    );
   if (root === "vsm")
     return method === "POST" && p.length === 2 && id === "draft";
   if (root === "factory-twin")
@@ -75,8 +87,9 @@ function allowed(method: string, p: string[]) {
   );
 }
 function payload(method: string, p: string[], input: unknown) {
-  if (p[0] === "assistant") return assistantRequest(input);
   if (!isRecord(input)) throw Error();
+  if (p[0] === "assistant")
+    return p[1] === "lookup" ? lookupPayload(input) : assistantRequest(input);
   if (p[0] === "vsm") {
     const { notes, image, context, previous } = input;
     const catalogs = [
@@ -240,6 +253,7 @@ async function handle(request: Request, { params }: Context) {
   const access = isPublic ? undefined : await workspaceAccess(request);
   if (access instanceof Response) return access;
   const drafting = p[0] === "vsm" || p[0] === "assistant";
+  const lookup = p[0] === "assistant" && p[1] === "lookup";
   // A shared preview password never authorizes a paid inference request.
   if (drafting && !access?.authorization) return fail(403);
   if (method !== "GET") {
@@ -274,7 +288,11 @@ async function handle(request: Request, { params }: Context) {
         p,
         await json(
           request,
-          demo || p[2] === "share" || p[1] === "publish" ? 512 : limit,
+          demo || p[2] === "share" || p[1] === "publish"
+            ? 512
+            : lookup
+              ? 8192
+              : limit,
         ),
       );
     } catch (e) {
@@ -298,7 +316,7 @@ async function handle(request: Request, { params }: Context) {
       return fail(503);
     const signal = AbortSignal.any([
       request.signal,
-      AbortSignal.timeout(drafting ? 155000 : 20000),
+      AbortSignal.timeout(drafting && !lookup ? 155000 : 20000),
     ]);
     const call = (parts: string[], verb: string, data?: unknown) =>
       fetch(new URL(parts.join("/"), root), {
@@ -320,6 +338,7 @@ async function handle(request: Request, { params }: Context) {
         [401, 403, 404, 409, 413, 422, 429, 503].includes(r.status)
           ? r.status
           : 502,
+        p[1] === "chat" ? r.headers.get("X-Twin-Error") : undefined,
       );
     let outgoing: unknown = body;
     if (body && "layout" in body) {
@@ -343,11 +362,22 @@ async function handle(request: Request, { params }: Context) {
     if (!res.ok) return reject(res);
     if (method === "DELETE" && res.status === 204)
       return new Response(null, { status: 204, headers });
-    const raw = await json(res, drafting ? 420000 : limit + 2048);
+    const raw = await json(
+      res,
+      lookup ? 64000 : drafting ? 420000 : limit + 2048,
+    );
     const value =
-      body && "targets" in body
-        ? assistantReply(raw, body.targets, body.focus, !!body.simulation)
-        : checked(p, method, raw);
+      body && "project_id" in body
+        ? lookupResult(raw, body)
+        : body && "targets" in body
+          ? assistantReply(
+              raw,
+              body.targets,
+              body.focus,
+              !!body.simulation,
+              body.allowLookup,
+            )
+          : checked(p, method, raw);
     if (
       method === "PUT" &&
       (!body ||

@@ -168,14 +168,16 @@ function ReviewBar({
           <Check size={15} />
           {deleting ? "Accept removal" : "Accept"}
         </button>
-        <button
-          type="button"
-          onClick={discuss}
-          disabled={busy || !!selected.inputError}
-        >
-          <MessageSquare size={14} />
-          Discuss
-        </button>
+        {!selected.action && (
+          <button
+            type="button"
+            onClick={discuss}
+            disabled={busy || !!selected.inputError}
+          >
+            <MessageSquare size={14} />
+            Discuss
+          </button>
+        )}
         <button
           type="button"
           onClick={() => chat.onDecline(selected.id)}
@@ -308,12 +310,20 @@ function Context({
   return (
     <>
       <p>
-        OpenAI receives your message, any attached image, recent conversation
-        and the current editor.{" "}
+        For model requests, OpenAI receives your message, any attached image,
+        recent conversation and the current editor.{" "}
         {include
-          ? "It also receives the following plant fields and pending values."
+          ? "The list below narrows as you type to show the fields that can be shared."
           : "Turn on plant context to include fields and request edits. The list below stays local until then."}
       </p>
+      {chat.savedQueries && (
+        <p className="fta-note">
+          With plant context on, questions can use a filtered lookup of this
+          saved revision. Direct lookups stay in the app. For other questions
+          the model may suggest filters. Results stay out of the model history.
+          Shift filters cover fixed shifts only.
+        </p>
+      )}
       <p className="fta-note">
         Remove private information from text and images before sending. Previous
         images are not sent again.
@@ -321,7 +331,9 @@ function Context({
       <p className="fta-note">
         For a single input, focus it in the editor and choose Use field in the
         message box. Only that field is attached. Text and option labels stay
-        local.
+        local. You can also name a visible control, for example “Click Add
+        material” or “Set Crew size to 3”. Review it before applying. In a
+        dialog, choose the sparkle icon for form assistance.
       </p>
       <label className="fta-filter">
         <input
@@ -643,7 +655,14 @@ export function AssistantDrawer(chat: AssistantProps) {
     if (height > expanded) resize(expanded);
     chat.onSelect(id);
   }
-  const review = { ...chat, onSelect: navigate };
+  const review = {
+    ...chat,
+    onSelect: navigate,
+    ...(view === "Context" &&
+      chat.targetsFor && {
+        targets: chat.targetsFor(message, image, !!floorPlan),
+      }),
+  };
   function collapse() {
     drag.current = null;
     markClosing(false);

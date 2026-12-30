@@ -35,6 +35,7 @@ from portfolio_api.lean_chat import (
     chat_about_twin,
     check_backlog_text,
 )
+from portfolio_api.lean_lookup import TwinLookupRequest, TwinLookupResult, lookup_twin
 from portfolio_api.lean_public_twin import (
     public_twin,
     resource_records,
@@ -341,9 +342,9 @@ router = APIRouter(prefix=PREFIX, tags=["Lean or Leave"], route_class=_PrivateRo
 
 
 @contextmanager
-def _transaction(request: Request) -> Iterator[Connection]:
+def _transaction(request: Request, *, read_only: bool = False) -> Iterator[Connection]:
     engine: Engine | None = request.app.state.database_engine
-    if request.method != "GET" and request.url.path != DEMO_PATH:
+    if not read_only and request.method != "GET" and request.url.path != DEMO_PATH:
         engine = getattr(request.app.state, "lean_writer", engine)
     if engine is None:
         raise HTTPException(503, "Site storage unavailable")
@@ -732,3 +733,11 @@ def propose_process(request: Request, value: VsmRequest) -> VsmResponse:
 @router.post("/assistant/chat")
 def discuss_twin(request: Request, value: TwinChatRequest) -> TwinChatResponse:
     return chat_about_twin(value, _review_settings(request))
+
+
+@router.post("/assistant/lookup")
+def lookup_saved_plant(request: Request, value: TwinLookupRequest) -> TwinLookupResult:
+    """Get matching saved records only, using the authenticated owner's read connection."""
+    _review_settings(request)
+    with _transaction(request, read_only=True) as conn:
+        return lookup_twin(conn, _project(request, value.project_id), value)
