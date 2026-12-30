@@ -1,0 +1,35 @@
+.sb-storage-scale,
+.sb-storage-key {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 13px;
+}
+.sb-storage-scale span {
+  border: 3px solid;
+  border-radius: 6px;
+  padding: 6px 0;
+  text-align: center;
+  font-weight: 600;
+}
+.sb-storage-key {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.sb-storage-key div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sb-storage-key svg {
+  padding: 3px;
+  border-radius: 5px;
+}
+.sb-stage .sb-asset[data-temperature]:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
+}
+@container plant-map (max-width: 480px) {
+  .sb-storage-map-info span {
+    display: none;
+  }
+}

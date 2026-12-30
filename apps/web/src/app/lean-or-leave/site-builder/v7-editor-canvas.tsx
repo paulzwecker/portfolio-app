@@ -12,9 +12,9 @@ import {
   Layers,
   Link2,
   Mail,
-  Minus,
+  PanelTopClose,
   Move,
-  Plus,
+  PanelTopOpen,
   Settings2,
   Truck,
   type LucideIcon,
@@ -288,7 +288,47 @@ function portSlot(height: number, count: number, index: number) {
   return height / 2 + (index - (count - 1) / 2) * 30;
 }
 
+type Review = {
+  tiles: ReadonlyMap<string, "add" | "edit">;
+  edges: ReadonlyMap<ProcessEdge, "add" | "edit">;
+  tile?: string;
+  edge?: ProcessEdge;
+};
+
+function reviewFocus(
+  review: Review,
+  layout: ReturnType<typeof diagramLayout>,
+  heights: ReadonlyMap<string, number>,
+) {
+  const { w, h, points, frames } = layout;
+  const frame = frames.find((f) => f.tile.key === review.tile);
+  if (frame)
+    return {
+      x: frame.x,
+      y: frame.y,
+      width: Math.min(frame.width, w * 2 + 120),
+      height: Math.min(frame.height, h + 82),
+    };
+  const keys = review.edge
+    ? ["b:" + review.edge.from, "b:" + review.edge.to]
+    : [review.tile!];
+  const cards = keys.flatMap((key) => {
+    const point = points.get(key);
+    return point ? [{ ...point, height: heights.get(key) ?? h }] : [];
+  });
+  if (!cards.length) return;
+  const x = Math.min(...cards.map((c) => c.x));
+  const y = Math.min(...cards.map((c) => c.y));
+  return {
+    x: x - 10,
+    y: y - 8,
+    width: Math.max(...cards.map((c) => c.x)) - x + w + 20,
+    height: Math.max(...cards.map((c) => c.y + c.height)) - y + 16,
+  };
+}
+
 export function V7Canvas({
+  review,
   graph,
   highlighted,
   linkingPort,
@@ -306,6 +346,7 @@ export function V7Canvas({
   linked,
 }: {
   graph?: ProcessGraph;
+  review?: Review;
   highlighted?: ReadonlySet<string>;
   linkingPort?: string;
   editEdge?: (edge: ProcessEdge) => void;
@@ -378,11 +419,8 @@ export function V7Canvas({
       }
     return targets;
   }, [graph, view.tiles, origin, sourcePort]);
-  const { w, h, points, frames, x, y, width, height } = diagramLayout(
-    view,
-    wide,
-    heights,
-  );
+  const layout = diagramLayout(view, wide, heights);
+  const { w, h, points, frames, x, y, width, height } = layout;
   const focusToggle = useRef<string | undefined>(undefined);
   const groupToggle = (
     item: ProcessGroup,
@@ -410,7 +448,7 @@ export function V7Canvas({
           toggleInline(item.id);
         }}
       >
-        {open ? <Minus /> : <Plus />}
+        {open ? <PanelTopClose /> : <PanelTopOpen />}
       </button>
     );
   if (ghost) points.set(ghost.key, ghost.point);
@@ -436,6 +474,7 @@ export function V7Canvas({
     <div className="ve-scene">
       <DiagramViewport
         label="Flow diagram"
+        initialFocus={review && reviewFocus(review, layout, heights)}
         x={x}
         y={y}
         width={width}
@@ -453,6 +492,8 @@ export function V7Canvas({
               <div
                 key={tile.key}
                 className="ve-frame"
+                data-mark={review?.tiles.get(tile.key)}
+                data-selected={review && review.tile === tile.key}
                 data-drop-group={tile.item.id}
                 aria-hidden="true"
                 style={{ left: x, top: y, width, height }}
@@ -532,9 +573,19 @@ export function V7Canvas({
                           .filter(Boolean)
                           .join(" · ")
                       : edges.length + " connections";
-                  const editable = editEdge && !origin;
+                  const targets = review
+                    ? edges.filter((e) => review.edges.has(e))
+                    : edges;
+                  const editable = editEdge && !origin && !!targets.length;
                   return (
-                    <g key={i} className="vp-edge">
+                    <g
+                      key={i}
+                      className="vp-edge"
+                      data-mark={review?.edges.get(targets[0])}
+                      data-selected={
+                        review && !!review.edge && edges.includes(review.edge)
+                      }
+                    >
                       {editable && (
                         <path
                           d={path}
@@ -542,11 +593,11 @@ export function V7Canvas({
                           role="button"
                           tabIndex={0}
                           aria-label={"Edit connection · " + title}
-                          onClick={() => openEdge(edges)}
+                          onClick={() => openEdge(targets)}
                           onKeyDown={(event) => {
                             if (event.key === "Enter" || event.key === " ") {
                               event.preventDefault();
-                              openEdge(edges);
+                              openEdge(targets);
                             }
                           }}
                         >
@@ -580,7 +631,7 @@ export function V7Canvas({
                             className={editable ? "vp-edge-tag" : undefined}
                             data-diagram-interactive=""
                             onClick={
-                              editable ? () => openEdge(edges) : undefined
+                              editable ? () => openEdge(targets) : undefined
                             }
                             transform={tagPosition}
                           >
@@ -620,14 +671,22 @@ export function V7Canvas({
                   <button
                     type="button"
                     className="ve-frame-name"
+                    data-mark={review?.tiles.get(tile.key)}
+                    disabled={review && !review.tiles.has(tile.key)}
                     data-drop-group={item.id}
                     style={{
                       left: x + 8,
                       top: y + 6,
                       maxWidth: titleWidth(width, wide),
                     }}
-                    aria-label={"Open group · " + item.name}
-                    title={"Open " + item.name + " to arrange its contents"}
+                    aria-label={
+                      (review ? "Group · " : "Open group · ") + item.name
+                    }
+                    title={
+                      review
+                        ? item.name
+                        : "Open " + item.name + " to arrange its contents"
+                    }
                     onClick={() => select(tile)}
                   >
                     <Icon />
@@ -657,7 +716,8 @@ export function V7Canvas({
                 (b) => lookup.get(b.id)?.state === "blocked",
               );
               const step = isBlock ? lookup.get(item.id) : undefined;
-              const disabled = linking === item.id;
+              const disabled =
+                linking === item.id || !!(review && !review.tiles.has(key));
               const outputsHere = ports.get(item.id) ?? [];
               const named = outputsHere.length > 1;
               const height = heights.get(key) ?? h;
@@ -713,7 +773,10 @@ export function V7Canvas({
                     data-match={matches === undefined ? undefined : matches > 0}
                     data-ports={named}
                     data-missing={!!missing}
-                    data-selected={selected === item.id}
+                    data-selected={
+                      review ? review.tile === key : selected === item.id
+                    }
+                    data-mark={review?.tiles.get(key)}
                     data-blocked={blocked}
                     data-kind={isBlock ? item.kind : "group"}
                     data-foldable={
@@ -723,7 +786,9 @@ export function V7Canvas({
                     data-drag={draggable}
                     disabled={disabled}
                     aria-label={
-                      isBlock ? item.name : "Open group · " + item.name
+                      isBlock
+                        ? item.name
+                        : (review ? "Group · " : "Open group · ") + item.name
                     }
                     aria-describedby={detailId}
                     title={
@@ -782,6 +847,11 @@ export function V7Canvas({
                     <span>
                       <Icon />
                       {label}
+                      {review?.tiles.has(key) && (
+                        <b>
+                          {review.tiles.get(key) === "add" ? "New" : "Edited"}
+                        </b>
+                      )}
                       {isBlock ? (
                         draggable && <Move className="ve-hint" />
                       ) : (

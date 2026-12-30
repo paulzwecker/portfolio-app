@@ -9,6 +9,8 @@ type Component = {
   component: string;
   partIndex: number;
   duration: number;
+  requiresStop?: boolean;
+  requiresCleaning?: boolean;
 };
 
 export type MaintenanceCounter = Component & {
@@ -46,7 +48,7 @@ type Meter = {
 type Slot = { start: number; end: number };
 
 // Service starts at the end of the operation that reaches the threshold.
-// Each machine remains locked through its last pending component. The
+// Only components requiring a stop lock the machine. The
 // technician has a separate, shared 24/7 calendar across all machines.
 export class MaintenanceRuntime {
   private meters = new Map<string, Meter[]>();
@@ -79,6 +81,8 @@ export class MaintenanceRuntime {
           component: name,
           partIndex,
           duration: maintenance.duration,
+          requiresStop: maintenance.requiresStop,
+          requiresCleaning: maintenance.requiresCleaning,
           // Imported reference intervals can include a fraction of an hour.
           intervalMinutes: Math.ceil(hours * 60 - 1e-8),
           startMinutes,
@@ -131,6 +135,8 @@ export class MaintenanceRuntime {
       assetId,
       component,
       partIndex,
+      requiresStop: meter.counter.requiresStop,
+      requiresCleaning: meter.counter.requiresCleaning,
       duration:
         time === undefined
           ? duration
@@ -197,7 +203,7 @@ export class MaintenanceRuntime {
     }
     const end = start + duration;
     this.appointments.splice(i, 0, { start, end });
-    this.until.set(assetId, end);
+    if (order.requiresStop !== false) this.until.set(assetId, end);
 
     // Book distinct machine minutes once even when several components fall
     // due together. Only time actually observed before cutoff earns credit.
@@ -211,7 +217,8 @@ export class MaintenanceRuntime {
     const service = Math.max(0, Math.min(end, cutoff) - start);
     this.report.waitingMinutes += waiting;
     this.report.serviceMinutes += service;
-    this.report.blockedMinutes += waiting + service;
+    if (order.requiresStop !== false)
+      this.report.blockedMinutes += waiting + service;
     if (start < cutoff) {
       if (start === now) order.start = start;
       else

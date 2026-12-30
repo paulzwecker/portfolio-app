@@ -13,7 +13,7 @@ export function ExperimentFiles({
   load,
 }: {
   request: MonteRequest;
-  load: (snapshot: MonteRequest) => void;
+  load?: (snapshot: MonteRequest) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
@@ -52,7 +52,7 @@ export function ExperimentFiles({
       if (file.size > experimentSize)
         throw Error("Choose an experiment up to 5 MB.");
       const snapshot = openExperiment(await file.text());
-      load(snapshot);
+      load?.(snapshot);
     } catch (e) {
       warn((e as Error).message);
     } finally {
@@ -65,7 +65,15 @@ export function ExperimentFiles({
         <b>
           {input.variant.site.name} · {period.weeks}{" "}
           {period.weeks === 1 ? "week" : "weeks"} ·{" "}
-          {period.repeat ? "Repeat" : period.backlog ? "Backlog" : "Carry over"}
+          {period.continuous
+            ? "Continuous repeat"
+            : period.repeat
+              ? "Repeat"
+              : period.backlog
+                ? "Backlog"
+                : "Carry over"}
+          {period.poolCheck && " · Pool check from " + period.poolCheck}
+          {!!period.warmupWeeks && " · " + period.warmupWeeks + " wk warm-up"}
           {" · Engine v" + STUDY_ENGINE}
         </b>
         <input
@@ -80,22 +88,25 @@ export function ExperimentFiles({
             if (file) void open(file);
           }}
         />
-        <button
-          className="mc-light"
-          disabled={busy}
-          onClick={() => picker.current?.click()}
-        >
-          <FolderOpen size={15} />
-          Open experiment
-        </button>
+        {load && (
+          <button
+            className="mc-light"
+            disabled={busy}
+            onClick={() => picker.current?.click()}
+          >
+            <FolderOpen size={15} />
+            Open experiment
+          </button>
+        )}
         <button className="mc-light" disabled={busy} onClick={save}>
           <Download size={15} />
           Save experiment
         </button>
       </div>
       <small>
-        Private JSON · Includes both plans, model text, source notes and
-        settings. Crew names are replaced by codes.
+        Private JSON · Includes both plans, model text, source notes and all
+        settings including stopping criteria. Crew names are replaced by codes.
+        Results stay in this tab.
       </small>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}

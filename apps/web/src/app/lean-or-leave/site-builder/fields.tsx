@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pencil, ChevronDown, type LucideIcon } from "lucide-react";
+import { registerField, type FieldBinding } from "./assistant-field-binding";
+
 type FieldProps = { label: string; title?: boolean } & (
   | { value: string; taken?: string[]; saveText: (v: string) => void }
   | {
@@ -9,53 +11,84 @@ type FieldProps = { label: string; title?: boolean } & (
       min: number;
       max: number;
       integer?: boolean;
+      mixed?: boolean;
     }
 );
 
 export const display = (n: number) => String(Math.round(n * 100) / 100);
 
-// Keep one undo entry per edit. A decimal comma is valid even on devices with an English keyboard.
-export function Field(props: FieldProps) {
-  const [draft, setDraft] = useState<string>();
-  const current =
-    typeof props.value === "string" ? props.value : display(props.value);
-  const text = (draft ?? current).trim();
-  const number = Number(text.replace(",", "."));
+// A decimal comma is valid even on devices with an English keyboard.
+const parseNumber = (text: string) => Number(text.trim().replace(",", "."));
+
+export function fieldEditor(props: FieldProps): FieldBinding {
   const numeric = "min" in props;
-  const error = !numeric
-    ? !text
-      ? "Enter a name."
-      : props.taken?.includes(text)
-        ? "This name is taken."
-        : ""
-    : !/^\d+([.,]\d{1,2})?$/.test(text) ||
-        (props.integer && !Number.isInteger(number)) ||
-        number < props.min - 1e-8 ||
-        number > props.max + 1e-8
-      ? (props.integer ? "Whole number" : "Value") +
+  function validate(value: string) {
+    const text = value.trim();
+    const limit = numeric ? 12 : 60;
+    if (value.length > limit) return "Enter up to " + limit + " characters.";
+    if (!numeric) {
+      if (!text) return "Enter a name.";
+      if (props.taken?.includes(text)) return "This name is taken.";
+      return;
+    }
+    const number = parseNumber(text);
+    if (
+      !/^-?\d+([.,]\d{1,2})?$/.test(text) ||
+      (props.integer && !Number.isInteger(number)) ||
+      number < props.min - 1e-8 ||
+      number > props.max + 1e-8
+    )
+      return (
+        (props.integer ? "Whole number" : "Value") +
         " from " +
         display(props.min) +
         " to " +
         display(props.max)
-      : "";
+      );
+  }
+  return {
+    kind: numeric ? "Number" : "Text",
+    validate,
+    commit(value) {
+      const error = validate(value);
+      if (error) throw Error(error);
+      if (numeric) {
+        const number = parseNumber(value);
+        if (props.mixed || number !== props.value) props.save(number);
+      } else if (value.trim() !== props.value) props.saveText(value.trim());
+    },
+  };
+}
+
+// Keep one undo entry per edit, whether the user typed or reviewed the value.
+export function Field(props: FieldProps) {
+  const [draft, setDraft] = useState<string>();
+  const current =
+    typeof props.value === "string" ? props.value : display(props.value);
+  const numeric = "min" in props;
+  const editor = fieldEditor(props);
+  const mixed = numeric && props.mixed && draft === undefined;
+  const error = mixed ? undefined : editor.validate(draft ?? current);
+  function commit(value: string) {
+    editor.commit(value);
+    setDraft(undefined);
+  }
   return (
     <label className={props.title ? "sbi-title" : "sbi-field"}>
       {!props.title && props.label}
       <span className="sbi-control">
         <input
+          ref={(input) => registerField(input, { ...editor, commit })}
           aria-label={props.label}
           aria-invalid={!!error}
-          value={draft ?? current}
+          value={mixed ? "" : (draft ?? current)}
+          placeholder={numeric && props.mixed ? "Mixed" : undefined}
           maxLength={numeric ? 12 : 60}
           inputMode={numeric ? (props.integer ? "numeric" : "decimal") : "text"}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onBlur={() => {
-            if (draft !== undefined && !error) {
-              if (numeric) {
-                if (number !== props.value) props.save(number);
-              } else if (text !== props.value) props.saveText(text);
-            }
-            setDraft(undefined);
+            if (draft !== undefined && !error) commit(draft);
+            else setDraft(undefined);
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {

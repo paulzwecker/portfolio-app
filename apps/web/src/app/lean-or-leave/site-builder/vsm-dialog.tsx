@@ -18,6 +18,7 @@ import { vsmContext, emptyVsmContext } from "./vsm-assist";
 import "./vsm-dialog.css";
 
 type Props = {
+  initialSource?: { notes: string; image: string };
   site: Site;
   routes: WeekRoute[];
   allowAI?: boolean;
@@ -32,6 +33,7 @@ type Props = {
 };
 
 export function VsmDialog({
+  initialSource,
   site,
   routes,
   allowAI = false,
@@ -46,7 +48,7 @@ export function VsmDialog({
   const [replacing, askReplace] = useState(false);
   const [drafting, setDrafting] = useState(allowAI);
   const assisted = allowAI && drafting;
-  const ai = useVsmAssistant(site, () => show(true));
+  const ai = useVsmAssistant(site, () => show(true), initialSource);
   const text = assisted ? (ai.proposal?.draft ?? "") : manual;
   const [reviewing, review] = useState(false);
   const [copy, setCopy] = useState<"idle" | "copied" | "manual">("idle");

@@ -14,17 +14,35 @@ export type RunResult = {
   workers: number;
   elapsed: number;
   added: number;
-  reason: "limit" | "precision" | "manual";
+  reason: "limit" | "precision" | "manual" | "safety" | "missing";
   planned: number;
 };
 export type LiveRun = Omit<RunResult, "reason"> &
   PoolProgress & { remaining?: number };
 
-// An extension only accepts a previous, immutable result and a new trial
-// limit. From the first seed onward all other inputs are identical.
+export function canResume({ request: { form }, reason, snapshot }: RunResult) {
+  return (
+    !!form.monitor.automatic &&
+    reason === "manual" &&
+    !!snapshot.coverage &&
+    !snapshot.missing &&
+    !snapshot.coverage.truncated &&
+    snapshot.size < parseForm(form).count
+  );
+}
+
+// Automatic runs resume a paused prefix with exactly the original criteria.
+// Fixed runs can instead add a chosen number of new trials.
 export function extendRun(previous: RunResult, additional: number) {
   const { request } = previous;
   const { form } = request;
+  if (form.monitor.automatic) {
+    if (additional !== 0 || !canResume(previous))
+      throw Error(
+        "Only paused automatic runs with complete readings can resume.",
+      );
+    return request;
+  }
   if (!Number.isInteger(additional) || additional < 1)
     throw Error("Add at least one whole trial.");
   const next = {
@@ -56,7 +74,12 @@ export function launchSeries(
   const { count, first, gaps } = parseForm(form);
   const settings = gaps.length;
   const start = previous?.snapshot.size ?? 0;
-  const tracker = createTracker(form, settings);
+  const tracker = createTracker(
+    form,
+    settings,
+    request.input,
+    previous?.snapshot.coverage,
+  );
   const output: MonteOutput = {
     gaps,
     rows: gaps.map((_, i) => previous?.output.rows[i].slice() ?? []),
@@ -86,7 +109,7 @@ export function launchSeries(
     if (!active) return;
     const complete = progress.completedPairs - start * settings;
     const remaining =
-      complete < 2
+      form.monitor.automatic || complete < 2
         ? undefined
         : Math.ceil(
             (elapsed() * (count * settings - progress.completedPairs)) /
@@ -130,14 +153,27 @@ export function launchSeries(
       for (let j = 0; j < settings; j++) {
         for (let i = 0; i < take; i++) {
           const pair = batch[j][i];
+          if (pair.coverage) delete pair.coverage;
           output.rows[j].push(pair);
           output.identical[j] &&= pair.a === pair.b;
         }
       }
-      if (stop) finish("precision");
+      if (stop)
+        finish(
+          form.monitor.automatic && !tracker.snapshot().autoReady
+            ? "missing"
+            : "precision",
+        );
       else refresh();
     },
-    onDone: () => finish("limit"),
+    onDone: () =>
+      finish(
+        form.monitor.automatic
+          ? tracker.snapshot().missing || tracker.snapshot().coverage?.truncated
+            ? "missing"
+            : "safety"
+          : "limit",
+      ),
     onError: (message) => {
       if (!active) return;
       cancel();

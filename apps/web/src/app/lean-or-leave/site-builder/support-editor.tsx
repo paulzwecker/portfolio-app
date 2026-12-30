@@ -1,11 +1,14 @@
+import { testsAt } from "./inspection-triggers";
+import { resourceSources } from "./resource-sources";
+import { effectiveDrivers } from "./resource-capacity";
 import { useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Link2,
-  PanelRight,
+  PanelRightOpen,
+  PanelRightClose,
   Plus,
-  X,
 } from "lucide-react";
 import { Field } from "./fields";
 import { InventoryLinks } from "./inventory-inspector";
@@ -30,6 +33,7 @@ import "./support.css";
 
 export type FleetView = {
   options?: WeekOptions;
+  frozen?: boolean;
   snapshot?: Site;
   open?: () => void;
 };
@@ -75,11 +79,15 @@ export function PlantWorkflowCanvas({
   const title = plantWorkflows[tab].name;
   const s = supportSettings(site);
   const active = fleet.snapshot ? supportSettings(fleet.snapshot) : s;
-  const shared = fleet.options?.dynamicLogistics ? fleet.options : undefined;
+  const sources = fleet.options?.dynamicLogistics
+    ? resourceSources(fleet.snapshot ?? site, fleet.options, fleet.frozen)
+    : undefined;
+  const shared = sources?.options;
+  const fleetProblem = sources?.fleetLinked ? sources.fleetProblem : undefined;
   const section = s[tab];
   const set = (next: SupportSettings) =>
     onChange(editPlantWorkflows(site, next));
-  const { graph, labels } = workflowGraph(tab, s, fleet.options);
+  const { graph, labels } = workflowGraph(tab, s, shared, !!fleetProblem);
   const selected = graph.blocks.find((block) => block.id === picked);
   const show = (...ids: string[]) => !selected || ids.includes(selected.id);
   function select(id: string) {
@@ -121,9 +129,7 @@ export function PlantWorkflowCanvas({
   const materials = site.materials ?? [];
   const incoming = materials.filter(
     (m) =>
-      inputIds.has(m.id) &&
-      m.inspection &&
-      m.inspection.trigger !== "production",
+      inputIds.has(m.id) && m.inspection && testsAt(m.inspection, "receipt"),
   );
   const hot = materials.filter((m) => inputIds.has(m.id) && m.warm > 0);
   const spools = materials.filter((m) => m.spoolLengthM);
@@ -168,11 +174,11 @@ export function PlantWorkflowCanvas({
         <div className="ve-controls">
           <button
             type="button"
-            className="ve-button"
+            className="ve-button sb-panel-toggle"
             onClick={() => (details ? closeDetails() : select(""))}
             aria-expanded={details}
           >
-            <PanelRight />
+            {details ? <PanelRightClose /> : <PanelRightOpen />}
             {details ? "Diagram" : "Settings"}
           </button>
         </div>
@@ -217,9 +223,10 @@ export function PlantWorkflowCanvas({
               <button
                 type="button"
                 onClick={closeDetails}
+                className="sb-panel-toggle"
                 aria-label="Close workflow properties"
               >
-                <X />
+                <PanelRightClose />
               </button>
             </div>
             {selected && (
@@ -458,9 +465,10 @@ export function PlantWorkflowCanvas({
                     </strong>
                     {active.enabled && (
                       <p>
-                        {shared
-                          ? `Vehicles ${shared.vehicles} · Drivers ${shared.drivers ?? shared.vehicles} · Empty approach ${shared.returnMinutes} min`
-                          : `Staging vehicles ${active.supply.vehicles} · Return ${active.supply.returnMinutes} min`}
+                        {fleetProblem ??
+                          (shared
+                            ? `Vehicles ${shared.vehicles} · Drivers ${effectiveDrivers(shared)} · Empty approach ${shared.returnMinutes} min`
+                            : `Staging vehicles ${active.supply.vehicles} · Return ${active.supply.returnMinutes} min`)}
                         {" · Delivery "}
                         {active.supply.travel} min
                       </p>

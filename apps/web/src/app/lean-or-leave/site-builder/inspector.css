@@ -284,43 +284,6 @@
 .sbi-pane :is(input, select, summary, button) {
   scroll-margin-top: 85px;
 }
-.sbi-balance {
-  display: grid;
-  gap: 6px;
-  background: var(--soft);
-  border-radius: 10px;
-  padding: 12px;
-  color: var(--action);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.sbi-balance strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-}
-.sbi-balance > div {
-  display: flex;
-  background: var(--paper);
-  border-radius: 4px;
-  overflow: hidden;
-  height: 8px;
-  margin-block: 3px;
-}
-.sbi-balance i {
-  background: var(--route);
-}
-.sbi-balance i + i {
-  background: #98abc3;
-}
-.sbi-balance[data-short="true"] {
-  background: var(--alert);
-  color: var(--signal);
-}
-.sbi-balance[data-short="true"] i + i {
-  background: var(--orange);
-}
 .sbi-pane button.sbi-place-link {
   background: var(--soft);
   padding: 10px 12px;

@@ -1,4 +1,37 @@
-import type { Site } from "./model";
+import {
+  isProductionPhase,
+  isRoutineCleaning,
+  type Site,
+  type Step,
+  type Asset,
+  type PhaseAttendance,
+} from "./model";
+
+export function phaseStaffing(
+  phase: Step["phases"][number],
+  machine: Asset,
+  policy?: ShiftPolicy,
+) {
+  const automatic =
+    policy?.autonomousMixing &&
+    machine.kind === "mixer" &&
+    isProductionPhase(phase);
+  const attendance: PhaseAttendance =
+    phase.attendance ??
+    (phase.people !== undefined
+      ? phase.people === 0
+        ? "automatic"
+        : "manual"
+      : automatic
+        ? "automatic"
+        : isRoutineCleaning(phase) && policy && !policy.interruptSetup
+          ? "continuous"
+          : "manual");
+  return {
+    attendance,
+    people: attendance === "automatic" ? 0 : (phase.people ?? machine.crew),
+  };
+}
 import type { WeekOptions } from "./week-model";
 
 export const breakModes = ["fixed", "staggered", "random", "adaptive"] as const;

@@ -44,6 +44,21 @@ SITE = {
     "materials": [],
 }
 DOCUMENT = {"site": SITE, "study": {"plan": {"campaign": 2}, "options": {"packaging": "recipe"}}}
+BACKLOG = {
+    "component": "Private transport note",
+    "kind": "model",
+    "purpose": "Bring a sample to the lab.",
+    "priority": "medium",
+    "rationale": "Delay before release is unknown.",
+    "targetId": "process:previous",
+    "question": "Who walks the sample to the lab?",
+    "id": "sample-transport",
+    "source": "assistant",
+    "status": "open",
+    "scope": "Incoming lot",
+    "blockId": "sample",
+    "rule": "",
+}
 WORK = {"name": "My work", "kind": "work", "document": DOCUMENT}
 ASSET = {"kind": "mixer", "x": 5, "y": 10, "width": 10, "height": 5}
 DEMO: dict[str, Any] = {
@@ -417,6 +432,257 @@ def test_shift_policy_and_attendance_are_projected_without_private_data() -> Non
             public_twin({"site": {**site, "shiftPolicy": {**policy, **invalid}}})
 
 
+def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
+    def publish(kind: str, crew: object) -> dict[str, Any]:
+        asset = {
+            "id": "M2",
+            "kind": kind,
+            "changeEvents": {"resinCleaningCrew": crew, "reason": "Private"},
+            "recipes": [{"phases": [], "uncertainty": {"cycle": {"note": "Private"}}}],
+        }
+        return public_twin({"site": {**SITE, "assets": [asset]}})
+
+    projected = publish("mixer", 2)
+    assert projected["site"]["assets"][0]["changeEvents"] == {"resinCleaningCrew": 2}
+    assert projected["site"]["assets"][0]["recipes"] == [{"phases": []}]
+    assert public_twin(projected) == projected
+    for invalid in [True, 0, 31, 1.5, "2", {"name": "Private"}]:
+        with pytest.raises(ValueError):
+            publish("mixer", invalid)
+    with pytest.raises(ValueError):
+        publish("film", 2)
+
+
+def test_public_material_keeps_loaded_dimensions_and_temperature_bounds() -> None:
+    carrier = {
+        "kind": "euro-pallet",
+        "widthMm": 1200,
+        "depthMm": 800,
+        "heightMm": 1050,
+        "grossKg": 850.5,
+    }
+    material = {
+        "id": "resin",
+        "quantity": 200,
+        "unit": "kg",
+        "containersPerSlot": 4,
+        "hazards": ["Toxic", "Water hazardous"],
+        "minTemperatureC": -20,
+        "maxTemperatureC": 0,
+        "carrier": carrier,
+    }
+
+    def publish(**changes: Any) -> dict[str, Any]:
+        row = {**material, "carrier": {**carrier, "private": "omit"}, **changes}
+        return public_twin({"site": {**SITE, "materials": [row, {"id": "legacy"}]}})
+
+    projected = publish()
+    assert projected["site"]["materials"] == [material, {"id": "legacy"}]
+    assert public_twin(projected) == projected
+    invalid_rows: list[dict[str, Any]] = [
+        {"minTemperatureC": 1},
+        {"maxTemperatureC": False},
+        {"maxTemperatureC": 1001},
+        {"containersPerSlot": 5},
+        {"containersPerSlot": True},
+        {"unit": {}},
+        {"quantity": -1},
+        {"carrier": [carrier]},
+        {"carrier": {**carrier, "kind": "other"}},
+        {"carrier": {**carrier, "kind": "ibc"}},
+        {"carrier": {**carrier, "grossKg": 799}},
+        {"carrier": {**carrier, "heightMm": "1000"}},
+        {"carrier": {**carrier, "widthMm": 0}},
+        {"carrier": {**carrier, "depthMm": float("nan")}},
+    ]
+    for invalid in invalid_rows:
+        with pytest.raises(ValueError):
+            publish(**invalid)
+
+
+def test_public_storage_preserves_inheritance_and_only_known_settings() -> None:
+    room = {
+        "parentId": "hall",
+        "heightM": 4.5,
+        "floorSlots": 10,
+        "temperatureC": -18,
+        "allowed": ["Toxic", "Highly flammable"],
+    }
+    rack: dict[str, Any] = {
+        "parentId": "room",
+        "heightM": 3,
+        "mode": "kanban",
+        "layout": {"bays": 2, "levels": 3, "slots": 4},
+        "overrides": [
+            {"bay": 1, "temperatureC": -10},
+            {"bay": 1, "level": 2, "allowed": []},
+            {"bay": 1, "level": 2, "slot": 3, "allowed": ["Toxic"]},
+        ],
+    }
+
+    def publish(**changes: Any) -> dict[str, Any]:
+        storage = {
+            **rack,
+            "layout": {**rack["layout"], "notes": "Private"},
+            "overrides": [{**item, "source": "Private"} for item in rack["overrides"]],
+            "draft": "Private",
+            **changes,
+        }
+        assets = [
+            {"id": "hall", "kind": "hall"},
+            {"id": "room", "kind": "room", "capacity": 24, "storage": {**room, "notes": "Private"}},
+            {"id": "rack", "kind": "rack", "capacity": 24, "storage": storage},
+        ]
+        return public_twin({"site": {**SITE, "assets": assets}})
+
+    result = publish()
+    assert result["site"]["assets"][1]["storage"] == room
+    assert result["site"]["assets"][2]["storage"] == rack
+    assert public_twin(result) == result
+    for invalid in (
+        {"parentId": "Private"},
+        {"parentId": "hall"},
+        {"mode": "Private"},
+        {"heightM": True},
+        {"temperatureC": "Private"},
+        {"layout": {"bays": 2, "levels": True, "slots": 4}},
+        {"allowed": ["Private"]},
+        {"overrides": [{"bay": 1, "allowed": ["Private"]}]},
+        {"overrides": [{"bay": 1, "level": 4, "temperatureC": -10}]},
+        {"overrides": [{"bay": 1, "slot": 3, "temperatureC": -10}]},
+    ):
+        with pytest.raises(ValueError):
+            publish(**invalid)
+
+
+def test_public_rack_usage_and_floor_buffers_preserve_assignments_only() -> None:
+    private = {"source": "Secret", "notes": "Secret", "futureField": "Secret"}
+    place = {
+        "material": "Base",
+        "materialId": "base",
+        "machineId": "m1",
+        "occupied": 0,
+        "incoming": 1,
+    }
+    rule = {"unitsPerSlot": 12.5, "leadMinutes": 20}
+    level: dict[str, Any] = {
+        "level": 1,
+        "role": "inbound",
+        "place": {**place, "materialIds": ["base", "filler"]},
+    }
+    slot: dict[str, Any] = {
+        "bay": 2,
+        "level": 1,
+        "slot": 2,
+        "role": "kanban",
+        "place": {**place, "reorderAt": 0, "replenishment": rule},
+    }
+    settings = {
+        "layout": {"bays": 2, "levels": 2, "slots": 2},
+        "mode": "outbound",
+        "overrides": [{"level": 1, "temperatureC": -20}],
+        "uses": [level, slot],
+    }
+    draft = {
+        **settings,
+        "uses": [
+            {**level, **private, "place": {**level["place"], **private}},
+            {**slot, **private, "place": {**slot["place"], "replenishment": {**rule, **private}}},
+        ],
+    }
+    buffer = {"mode": "inbound", "heightM": 1.5}
+    assets = [
+        {"id": "m1", "kind": "mixer"},
+        {"id": "r", "kind": "rack", "capacity": 8, "storage": draft, "place": {**place, **private}},
+        {
+            "id": "f",
+            "kind": "buffer",
+            "capacity": 6,
+            "storage": {**buffer, **private},
+            "place": place,
+        },
+    ]
+    doc = {"site": {**SITE, "assets": assets, "materials": [{"id": "base"}, {"id": "filler"}]}}
+    result = public_twin(doc)
+    _, rack, floor = result["site"]["assets"]
+    assert rack["storage"] == settings
+    assert floor["storage"] == buffer
+    assert rack["place"] == floor["place"] == place
+    assert "Secret" not in repr(result)
+    assert public_twin(result) == result
+
+
+def test_public_room_gates_preserve_geometry_only() -> None:
+    north = {"id": "n", "name": "North", "side": "N", "offset": 25, "widthM": 3}
+    east = {"id": "e", "name": "East", "side": "E", "offset": 50, "widthM": 2}
+    room = {"id": "r", "kind": "cold", "width": 10, "height": 4}
+
+    def publish(*gates: dict[str, Any], kind: str = "cold") -> dict[str, Any]:
+        asset = {**room, "kind": kind, "gates": list(gates)}
+        return public_twin({"site": {**SITE, "assets": [asset]}})
+
+    result = publish({**north, "notes": {"private": True}}, east)
+    assert result["site"]["assets"] == [{**room, "gates": [north, east]}]
+    assert public_twin(result) == result
+    for patch in (
+        {"id": "n"},
+        {"name": "North"},
+        {"name": {"notes": "private"}},
+        {"side": "N", "offset": 34},
+        {"side": "X"},
+        {"offset": 95},
+        {"offset": False},
+        {"widthM": 0},
+        {"widthM": "1"},
+    ):
+        with pytest.raises(ValueError):
+            publish(north, {**east, **patch})
+    with pytest.raises(ValueError):
+        publish(north, kind="rack")
+
+
+def test_public_storage_rejects_malformed_usage_and_addresses() -> None:
+    place = {"material": "", "occupied": 0, "incoming": 0}
+    level = {"level": 1, "role": "outbound", "place": place}
+    layout = {"bays": 2, "levels": 2, "slots": 2}
+
+    def publish(kind: str, **storage: Any) -> None:
+        asset = {"id": "asset", "kind": kind, "capacity": 8, "storage": storage}
+        public_twin({"site": {**SITE, "assets": [asset]}})
+
+    invalid: dict[str, Any]
+    for invalid in (
+        {"level": True},
+        {"bay": 3},
+        {"level": 0},
+        {"slot": 2},
+        {"role": "Private"},
+        {"role": "kanban"},
+        {"place": None},
+        {"place": {}},
+        {"place": {**place, "materialId": True}},
+        {"place": {**place, "machineId": 2}},
+        {"place": {**place, "occupied": 0.5}},
+        {"place": {**place, "incoming": "Private"}},
+        {"place": {**place, "materialIds": [{"name": "Private"}]}},
+    ):
+        with pytest.raises(ValueError):
+            publish("rack", layout=layout, uses=[{**level, **invalid}])
+    for invalid in (
+        {"uses": [level]},
+        {"layout": layout, "uses": [level, level]},
+        {"layout": layout, "uses": [{"role": "random", "place": place}]},
+        {"layout": layout, "overrides": [{"level": 1, "slot": 1, "allowed": []}]},
+    ):
+        with pytest.raises(ValueError):
+            publish("rack", **invalid)
+    for invalid in ({"mode": "kanban"}, {"layout": layout}, {"floorSlots": 8}, {"heightM": True}):
+        with pytest.raises(ValueError):
+            publish("buffer", **invalid)
+    with pytest.raises(ValueError):
+        publish("room", mode="inbound")
+
+
 def test_twin_projection_is_recursive_and_preserves_simulation_inputs() -> None:
     private = {"provenance": {"source": "Secret"}, "notes": "Secret", "futureField": "Secret"}
     endpoint = {"role": "Secret"}
@@ -482,7 +748,7 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
     legacy = owner.post(PATH, json=WORK).json()
     planner = {"sequence": "due", "minutes": 15, "recovery": "review", "reviewMinutes": 5}
     initial_site = {**SITE, "name": "First layout", "planner": planner}
-    initial_doc = {"site": {**initial_site, "notes": "Private marker"}}
+    initial_doc = {"site": {**initial_site, "notes": "Private marker"}, "backlog": [BACKLOG]}
     create = {"revision": 0, "document": initial_doc, "name": "Ignored", "label": "Ignored"}
 
     def save_first(_: int) -> int:
@@ -524,7 +790,7 @@ def test_twin_is_one_owner_draft_with_independent_frozen_publication(
         "period": {"weeks": 6, "week": 4, "demand": "repeat"},
         "pinned": {"site": {**SITE, "name": "Private baseline"}, "plan": {}, "options": {}},
     }
-    private = {"site": SITE, "study": study}
+    private = {"site": SITE, "study": study, "backlog": [{**BACKLOG, "status": "resolved"}]}
     save = {"revision": 1, "document": private, "name": "Private project title"}
     updated = owner.put(TWIN_PATH, json=save).json()
     assert updated["revision"] == 2 and updated["published_revision"] == 1
@@ -578,6 +844,88 @@ def test_twin_planning_fields_round_trip_without_private_extensions() -> None:
     ]:
         with pytest.raises(ValueError, match="qualified equipment"):
             LeanDocument(site={**site, "people": [invalid]})
+
+
+def test_resource_rosters_stay_anonymous_in_plant_baseline_and_public_snapshot() -> None:
+    device = {"id": "test", "name": "Tester", "labId": "lab", "status": "maintenance"}
+    vehicle = {
+        "id": "lift",
+        "name": "Forklift",
+        "status": "available",
+        "type": "forklift",
+        "slots": 2,
+        "payloadKg": 2_500,
+        "speedKmh": 4.5,
+        "refrigerated": False,
+    }
+    worker = {**PERSON, "id": "W002", "name": "W002", "skills": ["lift"], "assignment": "lift"}
+    tech = {**PERSON, "id": "L005", "name": "L005", "skills": ["test"]}
+    site = {
+        **SITE,
+        "assets": [{"kind": "lab", "id": "lab"}],
+        "labDevices": [device],
+        "vehicles": [vehicle],
+        "teams": {"Warehouse": [worker], "Lab": [tech]},
+    }
+    ref = {"site": site, "plan": {}, "options": {}}
+    doc = {"site": site, "study": {"plan": {}, "options": {}, "pinned": ref}}
+    assert LeanDocument.model_validate(doc).model_dump(exclude_unset=True) == doc
+    expected = {"site": site, "study": {"plan": {}, "options": {}}}
+    assert public_twin(doc) == expected
+    assert public_twin(expected) == expected
+    empty = {"site": {**SITE, "teams": {"Lab": []}}}
+    assert public_twin(empty) == empty
+    private = {
+        **site,
+        "vehicles": [{**vehicle, "notes": "private"}],
+        "labDevices": [{**device, "owner": "private"}],
+        "teams": {"Warehouse": [{**worker, "initials": "private"}], "Lab": [tech]},
+    }
+    assert public_twin({"site": private}) == {"site": site}
+    with pytest.raises(ValueError):
+        LeanDocument(site=private)
+    for bad in (
+        {**tech, "name": "Personal name"},
+        {**tech, "id": "W005", "name": "W005"},
+        {**tech, "assignment": "other"},
+        {**tech, "skills": ["lift"]},
+        {**tech, "skills": ["test", "test"]},
+        {**tech, "shift": "other"},
+    ):
+        invalid = {**site, "teams": {"Lab": [bad]}}
+        with pytest.raises(ValueError):
+            LeanDocument(site=invalid)
+        with pytest.raises(ValueError):
+            public_twin({"site": invalid})
+        with pytest.raises(ValueError):
+            LeanDocument(
+                site=site, study={"plan": {}, "options": {}, "pinned": {**ref, "site": invalid}}
+            )
+
+
+def test_resource_inventory_checks_links_limits_and_duplicate_codes() -> None:
+    truck = {"id": "v", "name": "Truck", "status": "available", "type": "truck", "slots": 1}
+    device = {"id": "d", "name": "Tester", "status": "available"}
+    roster = [{**PERSON, "id": f"W{i:03}", "name": f"W{i:03}", "skills": []} for i in range(100)]
+    LeanDocument(site={**SITE, "teams": {"Warehouse": roster[:99]}})
+    invalid: list[dict[str, Any]] = [
+        {"teams": {"Warehouse": roster}},
+        {"teams": {"Warehouse": [roster[0], roster[0]]}},
+        {"teams": {"Planning": []}},
+        {"labDevices": [{**device, "labId": "Confidential"}]},
+        {"labDevices": [device, {**device, "id": "d2", "name": "tester"}]},
+        {"vehicles": [truck, {**truck, "name": "T2"}]},
+        {"vehicles": [{**truck, "slots": True}]},
+        {"vehicles": [{**truck, "slots": 201}]},
+        {"vehicles": [{**truck, "status": "unknown"}]},
+        {"vehicles": [{**truck, "type": "unknown"}]},
+        {"vehicles": [{**truck, "speedKmh": 0}]},
+        {"vehicles": [{**truck, "payloadKg": True}]},
+        {"vehicles": [{**truck, "refrigerated": 1}]},
+    ]
+    for bad in invalid:
+        with pytest.raises(ValueError):
+            LeanDocument(site={**SITE, **bad})
 
 
 def test_flow_reuse_never_discloses_message_recipients() -> None:
@@ -711,6 +1059,59 @@ def test_public_twin_preserves_decision_parameters_and_excludes_private_extensio
         public_twin(doc)
 
 
+def test_private_backlog_round_trip_limits_duplicates_and_public_projection() -> None:
+    rows = [{**BACKLOG, "id": str(i)} for i in range(200)]
+    raw = {**DOCUMENT, "backlog": rows}
+    assert LeanDocument.model_validate(raw).model_dump(exclude_unset=True) == raw
+    assert public_twin(raw) == DOCUMENT
+    assert "Private transport note" not in repr(LeanDocument.model_validate(raw))
+    for bad in [
+        [*rows, BACKLOG],
+        [BACKLOG, {**BACKLOG, "status": "dismissed"}],
+        [{**BACKLOG, "id": "  "}],
+        [{**BACKLOG, "id": "x" * 501}],
+        [{**BACKLOG, "scope": "x" * 241}],
+        [{**BACKLOG, "blockId": "x" * 181}],
+        [{**BACKLOG, "rule": "x" * 151}],
+        [{**BACKLOG, "rule": "\u202e"}],
+        [{**BACKLOG, "source": "write"}],
+        [{**BACKLOG, "status": "accepted"}],
+        [{**BACKLOG, "person": "secret"}],
+        [{k: v for k, v in BACKLOG.items() if k != "rule"}],
+    ]:
+        with pytest.raises(ValueError):
+            LeanDocument.model_validate({**DOCUMENT, "backlog": bad})
+
+
+@pytest.mark.integration
+def test_linked_fleet_reopens_independently_of_the_comparison(owner: TestClient) -> None:
+    vehicle = {"id": "v", "type": "truck", "name": "Truck", "status": "available", "slots": 4}
+    site = {**SITE, "vehicles": [vehicle]}
+    options = {"plantFleet": True, "vehicles": 1, "vehicleSlots": 4, "drivers": 1}
+    baseline = {"site": site, "plan": {}, "options": options}
+    study = {"plan": {}, "options": options, "pinned": baseline}
+    original = {"site": site, "study": study}
+    project = owner.post(PATH, json={**WORK, "document": original}).json()
+    path = f"{PATH}/{project['id']}"
+    checkpoint = {"revision": 1, "name": WORK["name"], "label": "Available", "document": original}
+    assert owner.put(path, json=checkpoint).status_code == 200
+    updated = {"site": {**site, "vehicles": [{**vehicle, "status": "maintenance"}]}, "study": study}
+    save = {"revision": 2, "name": WORK["name"], "document": updated}
+    assert owner.put(path, json=save).status_code == 200
+    assert owner.get(path).json()["document"] == updated
+    assert owner.get(path + "/versions/2").json()["document"] == original
+
+
+def test_plant_capacity_sources_survive_storage_and_public_projection() -> None:
+    options = {"plantFleet": True, "plantStations": True, "drivers": 2}
+    study = {"plan": {"campaign": 2}, "options": options}
+    draft = LeanDocument.model_validate({"site": SITE, "study": study})
+    assert public_twin(draft.model_dump(exclude_unset=True))["study"] == study
+    for key in ("plantFleet", "plantStations"):
+        with pytest.raises(ValueError):
+            public_twin({"site": SITE, "study": {**study, "options": {key: 1}}})
+
+
 def test_private_period_and_baseline_survive_storage_but_never_publication() -> None:
     period = {"weeks": 6, "week": 4, "demand": "repeat"}
     ref = {"site": {**SITE, "name": "Private scenario"}, "plan": {}, "options": {}}
@@ -737,3 +1138,93 @@ def test_private_period_and_baseline_survive_storage_but_never_publication() -> 
         LeanDocument.model_validate(
             {"site": SITE, "study": {**study, "pinned": {**ref, "site": unmasked}}}
         )
+
+
+def test_trainee_assignments_and_personal_overrides_have_separate_public_boundaries() -> None:
+    absence = {"kind": "binomial", "origin": "assumption", "params": [7.5], "note": "private"}
+    operator = {**PERSON, "training": ["mixer"], "skills": [], "assignment": "mixer"}
+    trainee = {**operator, "id": "W001", "name": "W001", "training": ["lift"], "assignment": "lift"}
+    team = {"Warehouse": [trainee]}
+    vehicles = [
+        {
+            "id": "lift",
+            "name": "Stacker",
+            "status": "available",
+            "type": "walkieStacker",
+            "slots": 1,
+        },
+        {"id": "van", "name": "Van", "status": "available", "type": "van", "slots": 2},
+    ]
+    site = {
+        **SITE,
+        "assets": [{"id": "mixer", "kind": "mixer"}],
+        "vehicles": vehicles,
+        "people": [{**operator, "absence": absence}],
+        "teams": {"Warehouse": [{**trainee, "absence": absence}]},
+    }
+    doc = LeanDocument(site=site).model_dump(exclude_unset=True)
+    assert doc["site"] == site
+    public = public_twin(doc)
+    assert public["site"]["teams"] == team
+    assert public["site"]["people"] == [operator]
+    assert public["site"]["vehicles"] == vehicles
+    assert public_twin(public) == public
+    for changes in (
+        {"training": ["mixer"], "skills": ["mixer"]},
+        {"training": ["missing"]},
+        {"absence": {**absence, "params": [101]}},
+        {"absence": {**absence, "extra": True}},
+    ):
+        with pytest.raises(ValueError):
+            LeanDocument(site={**site, "people": [{**operator, **changes}]})
+    with pytest.raises(ValueError):
+        LeanDocument(site={**site, "teams": {"Warehouse": [{**trainee, "training": ["van"]}]}})
+
+
+def test_twin_projection_preserves_pack_sets_triggers_and_phase_requirements() -> None:
+    carrier = {
+        "kind": "euro-pallet",
+        "widthMm": 1200,
+        "depthMm": 800,
+        "heightMm": 1100,
+        "tareKg": 25,
+        "grossKg": 205,
+    }
+    pack = {
+        "container": "Roll",
+        "quantity": 3600,
+        "massKg": 180,
+        "twoSigmaPct": 10,
+        "carrier": carrier,
+    }
+    plan = {
+        "triggers": ["receipt", "production", "dispatch", "age"],
+        "shelfLifeDays": 60,
+        "agePercent": 75,
+    }
+    material = {
+        **pack,
+        "id": "paper",
+        "unit": "m",
+        "minRestUnit": "kg",
+        "inspection": plan,
+        "packVariants": [
+            {**pack, "quantity": 5200, "massKg": 260, "carrier": {**carrier, "grossKg": 285}}
+        ],
+    }
+    phase = {"name": "Fill", "minutes": 10, "attendance": "manual", "people": 2}
+    service = {"duration": 45, "elapsed": 20, "requiresStop": False, "requiresCleaning": True}
+    part = {"name": "Drive", "hours": 100, "maintenance": service}
+    auto = {"name": "Wait", "minutes": 10, "people": 0}
+    asset = {"recipes": [{"phases": [phase, auto]}], "parts": [part]}
+    site = {**SITE, "assets": [asset], "materials": [material]}
+    assert public_twin({"site": site}) == {"site": site}
+    for change in (
+        {"carrier": {**carrier, "grossKg": 180}},
+        {"minRestUnit": "l"},
+        {"packVariants": [{**pack, "twoSigmaPct": -5}]},
+        {"inspection": {**plan, "agePercent": 101}},
+        {"inspection": {**plan, "triggers": ["dispatch", "dispatch"]}},
+    ):
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "materials": [{**material, **change}]}})

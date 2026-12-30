@@ -13,9 +13,9 @@
   --popover-foreground: var(--ink);
   --border: var(--line);
   --input: var(--rule);
-  --ring: var(--action);
-  --accent: var(--soft);
-  --accent-foreground: var(--action);
+  --ring: var(--twin-action);
+  --accent: var(--twin-action-soft);
+  --accent-foreground: var(--twin-action);
 }
 
 /* Restore the shared table's utility styles after the builder-wide reset.
@@ -51,5 +51,5 @@
   border-bottom: 1px solid var(--line);
 }
 .sb .sbt-table tbody tr:is(:hover, :focus-within) > :is(th, td) {
-  background: var(--soft);
+  background: var(--twin-action-soft);
 }

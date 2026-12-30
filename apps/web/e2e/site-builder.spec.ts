@@ -40,6 +40,7 @@ test("edit the plant without changing the game, save, undo and reload", async ({
   await button("Redo").click();
   await expect(input("Width")).toHaveValue("14");
   await button("Edit in Equipment").click();
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await edit("Usable quantity per batch", "600");
   await page
     .getByText("Components & maintenance", { exact: false })
@@ -54,6 +55,7 @@ test("edit the plant without changing the game, save, undo and reload", async ({
   await mixer.click();
   await expect(input("Width")).toHaveValue("14");
   await button("Edit in Equipment").click();
+  await page.getByRole("tab", { name: "Equipment details" }).click();
   await expect(input("Usable quantity per batch")).toHaveValue("600");
   await page
     .getByText("Components & maintenance", { exact: false })
@@ -81,7 +83,7 @@ test("place a wall, remove it and restore the model", async ({
   const canvas = page.locator(".sb-drawing");
   await expect(canvas).toBeVisible();
   if (!isMobile) await button("Close properties").click();
-  if (isMobile) await button("Add object").tap();
+  if (isMobile) await button("Open Blocks").tap();
   const box = await canvas.boundingBox();
   const position = {
     x: Math.round(box!.width * 0.42),
@@ -109,16 +111,17 @@ test("dragging keeps a pending inspector edit and copying creates a distinct ass
   await page.goto("/lean-or-leave/site-builder");
   const field = page.getByLabel("Width", { exact: true });
   await field.fill("14");
-  const box = (await page.locator('[data-asset="M3"]').boundingBox())!;
+  const machine = page.locator('[data-asset="M3"]');
+  const box = (await machine.boundingBox())!;
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 18, y, { steps: 5 });
   await page.mouse.up();
-  await expect(page.getByLabel("Position X", { exact: true })).not.toHaveValue(
-    "326",
-  );
+  await expect
+    .poll(async () => (await machine.boundingBox())!.x)
+    .toBeGreaterThan(box.x + 10);
   await expect(field).toHaveValue("14");
   await page.getByRole("button", { name: "Duplicate" }).click();
   await expect(page.getByLabel("Label", { exact: true })).toHaveValue("M4");

@@ -14,7 +14,7 @@ import {
 import { isMachine, names, units, type Asset, type Site } from "./model";
 import { icons } from "./symbols";
 import { display } from "./fields";
-import { checkIntake, type Finding } from "./intake-summary";
+import { checkIntake, findingEditors, type Finding } from "./intake-summary";
 import { quality, type Item } from "./intake-provenance";
 import { EditItem, ImportItems } from "./intake-dialogs";
 import "./intake-panel.css";
@@ -24,46 +24,58 @@ type Props = {
   onChange: (next: Site) => void;
   onLocate: (asset: Asset) => void;
   onOpen: (tab: number) => void;
+  onFinding: (finding: Finding) => void;
 };
-const targets = ["Plant map", "Processes", "People", "Equipment", "Materials"];
 
 function Findings({
   findings,
   onLocate,
-  onOpen,
-}: { findings: Finding[] } & Pick<Props, "onLocate" | "onOpen">) {
+  onFinding,
+}: { findings: Finding[] } & Pick<Props, "onLocate" | "onFinding">) {
   return (
     <section className="intake-card intake-findings">
       <h3>Model check</h3>
       <p>
-        This checks routes in the production week and staffing needs when all
-        machines run at once. Some links may be missing by design.
+        You can save an unfinished plant. Select a finding to continue in its
+        editor.
       </p>
-      {!findings.length && (
-        <p>No open issues. Next, compare the model with an actual shift.</p>
-      )}
-      {findings.map(({ label, message, tab, asset }, index) => (
-        <div key={index}>
-          <strong>{label}</strong>
-          <span>{message}</span>
-          <div className="intake-row">
-            {asset && tab !== 0 && (
-              <button
-                aria-label={asset.name + " · locate on map"}
-                onClick={() => onLocate(asset)}
-              >
-                <MapPin size={15} />
-              </button>
-            )}
-            <button
-              onClick={() =>
-                tab === 0 && asset ? onLocate(asset) : onOpen(tab)
-              }
-            >
-              {targets[tab]} <ArrowRight size={14} />
-            </button>
-          </div>
-        </div>
+      {[
+        {
+          title: "Map & master data",
+          rows: findings.filter((f) => f.tab !== 1 && f.tab !== 2),
+          empty: "No open map or master data checks.",
+        },
+        {
+          title: "Production readiness",
+          rows: findings.filter((f) => f.tab === 1 || f.tab === 2),
+          empty: "No open production checks. Compare with an actual shift.",
+        },
+      ].map(({ title, rows, empty }) => (
+        <section key={title}>
+          <h4>
+            {title} · {rows.length}
+          </h4>
+          {!rows.length && <p>{empty}</p>}
+          {rows.map(({ label, message, tab, asset }, index) => (
+            <div key={index}>
+              <strong>{label}</strong>
+              <span>{message}</span>
+              <div className="intake-row">
+                {asset && tab !== 0 && (
+                  <button
+                    aria-label={asset.name + " · locate on map"}
+                    onClick={() => onLocate(asset)}
+                  >
+                    <MapPin size={15} />
+                  </button>
+                )}
+                <button onClick={() => onFinding(rows[index])}>
+                  {findingEditors[tab]} <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
       ))}
     </section>
   );
@@ -248,7 +260,7 @@ function CatalogList({
   );
 }
 
-export function Intake({ site, onChange, onLocate, onOpen }: Props) {
+export function Intake({ site, onChange, onLocate, onOpen, onFinding }: Props) {
   const [section, go] = useState<"asset" | "material" | "check">("asset");
   const [row, edit] = useState<Item>();
   const [upload, importing] = useState(false);
@@ -332,7 +344,7 @@ export function Intake({ site, onChange, onLocate, onOpen }: Props) {
           </button>
         </nav>
         {section === "check" ? (
-          <Findings {...{ findings, onLocate, onOpen }} />
+          <Findings {...{ findings, onLocate, onFinding }} />
         ) : (
           <CatalogList
             key={section}

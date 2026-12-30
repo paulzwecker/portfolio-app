@@ -2,7 +2,7 @@ import { planInventory, type Requirement } from "./inventory-ledger";
 import { plannedPurchases } from "./material-needs";
 import type { Site } from "./model";
 import { scheduleRules } from "./planning-rules";
-import { planningRoutes, weekPlan } from "./week-defaults";
+import { emptyPlan } from "./week-defaults";
 import type { WeekOptions, WeekPlan } from "./week-model";
 
 export { plannedPurchases, simulatedPurchases } from "./material-needs";
@@ -25,6 +25,6 @@ export function procurementPlan(
   plan?: WeekPlan,
   options?: WeekOptions,
 ) {
-  const active = plan ?? weekPlan(planningRoutes(site).routes);
+  const active = plan ?? emptyPlan();
   return plannedPurchases(site, scheduleRules(site, [active], options).plans);
 }

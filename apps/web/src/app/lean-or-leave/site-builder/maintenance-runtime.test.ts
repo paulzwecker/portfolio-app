@@ -119,6 +119,32 @@ describe("Component service on the shared production calendar", () => {
       ),
     ).toBe(true);
   });
+  it("books the technician for online service without closing the machine", () => {
+    const part = component(20, 1);
+    part.maintenance!.requiresStop = false;
+    part.maintenance!.requiresCleaning = true;
+    const { cal, result, work } = fixture({
+      M1: [part],
+      M2: [component(15, 1)],
+    });
+    work("M1", "first", 30);
+    work("M2", "next", 30);
+    cal.run();
+    expect(result.maintenance).toMatchObject({
+      serviceMinutes: 35,
+      blockedMinutes: 35,
+      waitingMinutes: 20,
+      orders: [
+        { start: 0, end: 20, requiresCleaning: true },
+        { start: 20, end: 35 },
+      ],
+      counters: [{ endMinutes: 10 }, { endMinutes: 30 }],
+    });
+    expect(result.events.filter((e) => e.kind === "work")).toMatchObject([
+      { assetId: "M1", start: 0, end: 30 },
+      { assetId: "M2", start: 35, end: 65 },
+    ]);
+  });
   it("services initially due parts in sequence with one technician and counts blocked machine time once", () => {
     const { cal, result, work } = fixture({
       M1: [component(20, 1), component(10, 1)],
@@ -228,15 +254,22 @@ describe("Component service on the shared production calendar", () => {
   it("round trips valid meters and rejects an impossible opening state or duration", () => {
     const site = weekExample();
     const part = site.assets.find((a) => a.id === "M1")!.parts[0];
-    part.maintenance = { duration: 1, elapsed: part.hours };
+    part.maintenance = {
+      duration: 1,
+      elapsed: part.hours,
+      requiresCleaning: true,
+      requiresStop: false,
+    };
     expect(parseProject(JSON.stringify(site))).toEqual(site);
     for (const settings of [
       { duration: 1, elapsed: part.hours + 1 },
+      { duration: 1, elapsed: 0, requiresStop: "false" },
+      { duration: 1, elapsed: 0, requiresCleaning: 1 },
       { duration: 0, elapsed: 0 },
       { duration: 1.5, elapsed: 0 },
       { duration: 10081, elapsed: 0 },
     ]) {
-      part.maintenance = settings;
+      Object.assign(part, { maintenance: settings });
       expect(() => parseProject(JSON.stringify(site))).toThrow(/Maintenance/);
     }
   });

@@ -27,9 +27,6 @@
   margin-left: auto;
   color: var(--action);
 }
-.ft-expiry-toggle[aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
-}
 .ft-expiry p,
 .ft-expiry small {
   display: block;

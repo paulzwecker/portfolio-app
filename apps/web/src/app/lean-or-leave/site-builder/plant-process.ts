@@ -1,4 +1,4 @@
-import { shiftPresets } from "./comparison-inputs";
+import { resolveResources, resourceSources } from "./resource-sources";
 import { routeForOrder } from "./commitment";
 import { runOrderId } from "./event-draws";
 import { linkIssue } from "./inventory-runtime";
@@ -11,14 +11,16 @@ import { plannedPurchases } from "./procurement-plan";
 import { rawPlanningSeries } from "./production-plan";
 import { routesAvailable, type Scenario } from "./project-model";
 import { bookingSteps } from "./week-bookings";
-import { planningRoutes, weekPlan } from "./week-defaults";
+import { emptyPlan, planningRoutes, siteWeek } from "./week-defaults";
 import { WEEK, MAX_BATCHES, orderProcesses } from "./week-model";
 
 export function currentScenario(site: Site, saved?: Scenario) {
-  const plan = saved?.plan ?? weekPlan(planningRoutes(site).routes);
+  const plan = saved?.plan ?? emptyPlan();
   return {
     plan,
-    options: saved?.options ?? shiftPresets(site)[0].options,
+    options: saved
+      ? resolveResources(site, saved.options, plan.frozen)
+      : siteWeek(site),
     period: saved?.period ?? initialPeriod(plan),
   };
 }
@@ -32,7 +34,9 @@ export function plantSchedule(
   const { plan, options, period } = scenario;
   const { routes } = planningRoutes(site);
   const routesById = new Map(routes.map((r) => [r.id, r]));
-  const issues = new Set<string>();
+  const issues = new Set<string>(
+    resourceSources(site, options, plan.frozen).blocking,
+  );
   if (plan.orders.length && !routesAvailable(site, scenario, routes))
     issues.add("Check the plan. A route or machine is no longer available.");
   const series = rawPlanningSeries({

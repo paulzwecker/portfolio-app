@@ -43,12 +43,12 @@ export function drawResult(
       : undefined;
   if (forced !== undefined) return choices.find((o) => o.id === forced);
   const draw = percentile(options.seed ?? 1, block.id, attempt);
-  return choices[
-    resultIndex(
-      choices.map((o) => o.probability),
-      draw,
-    )
-  ];
+  const index = resultIndex(
+    choices.map((o) => o.probability),
+    draw,
+  );
+  options.observeDraw?.(block, attempt, "outcome", index);
+  return choices[index];
 }
 
 export function compareMeasurement(

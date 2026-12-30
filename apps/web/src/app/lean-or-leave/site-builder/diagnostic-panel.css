@@ -1,0 +1,125 @@
+.dx {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(14px, 2vw, 24px);
+  margin: 16px 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dx header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dx header small {
+  color: var(--action);
+  font-weight: 650;
+}
+.dx h3 {
+  font-size: 18px;
+  font-weight: 680;
+  line-height: 1.35;
+  margin: 4px 0;
+}
+.dx select,
+.dx-impact input {
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px;
+}
+.dx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.dx-grid > div {
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.dx-grid small {
+  font-size: 12px;
+  font-weight: 650;
+}
+.dx-grid strong {
+  display: block;
+  font-size: 23px;
+  margin-top: 3px;
+  letter-spacing: -0.03em;
+}
+.dx p,
+.dx-impact p {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 105ch;
+}
+.dx-grid p {
+  margin: 4px 0 0;
+}
+.dx .mc-buttons {
+  margin: 14px 0 6px;
+}
+.dx > details > summary,
+.dx-impact > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--action);
+  padding: 6px 0;
+}
+.dx-impact,
+.dx-test {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.dx-test label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dx-scroll {
+  overflow: auto;
+  max-height: 300px;
+  margin: 10px 0;
+}
+.dx-scroll table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  width: 100%;
+  font-size: 13px;
+  text-align: right;
+}
+.dx-scroll :is(th, td) {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.dx-scroll th:first-child {
+  text-align: left;
+}
+.dx-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+}
+.dx-scroll tr[data-focus="true"] {
+  background: var(--soft);
+  color: var(--ink);
+}

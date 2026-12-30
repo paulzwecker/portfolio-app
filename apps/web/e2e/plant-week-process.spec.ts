@@ -38,10 +38,7 @@ test("the lab needs its own shift coverage even when production has enough opera
 }) => {
   await setLabOutcome(page, "pass");
   await openModel(page, "People");
-  await page
-    .locator("summary")
-    .filter({ hasText: "Department staffing" })
-    .click();
+  await button(page, "Shift settings").click();
   const early = page.getByLabel("Lab · Early shift", { exact: true });
   await early.fill("0");
   await early.press("Enter");
@@ -218,7 +215,7 @@ test("a refreshed trial protects a changed horizon on leaving and starting anoth
   await period.selectOption("6");
   await openModel(page, "People");
   await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
-  await click("P001 · F1 · Not qualified");
+  await click("P001 · F1 · Empty");
   await click("Plan");
   await click("Use updated model and reset comparison");
   await click("Leave experiment");
@@ -294,6 +291,7 @@ test("edit named lab probabilities at the source, then stress just the alternati
   await click("Apply override");
   await expect(panel).toContainText("Failed 100%");
   await expect(panel).toContainText("Inspection register");
+  await panel.getByLabel("Run mode").selectOption("fixed");
   await panel.getByLabel("Trials per setting").fill("2");
   await click("Run Monte Carlo");
   await expect(panel).toContainText("2 matched pairs", { timeout: 45000 });

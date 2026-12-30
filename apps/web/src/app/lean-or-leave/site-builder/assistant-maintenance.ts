@@ -1,0 +1,98 @@
+import type { Asset, Part } from "./model";
+
+function matches(parts: Part[], name: string) {
+  const canonical = (s: string) => s.trim().normalize("NFC").toLowerCase();
+  return parts.filter((p) => canonical(p.name) === canonical(name));
+}
+
+function serviceLabel(part: Part) {
+  const s = part.maintenance;
+  return (
+    part.name +
+    " every " +
+    part.hours +
+    " h" +
+    (s
+      ? ", " +
+        s.elapsed +
+        " h elapsed, " +
+        s.duration +
+        " min, " +
+        (s.requiresStop === false ? "no stop" : "stop") +
+        (s.requiresCleaning ? ", clean first" : ", no cleaning")
+      : ", unscheduled")
+  );
+}
+
+// Keep the shared equipment entry bounded even for a long component table.
+// The local review always identifies the exact component being changed.
+export function maintenanceSummary(parts: Part[]) {
+  if (!parts.length) return;
+  let description = "Components (" + parts.length + ")";
+  for (const part of parts) {
+    const next = description + " · " + serviceLabel(part);
+    if (next.length > 420) return description + " …";
+    description = next;
+  }
+  return description;
+}
+
+export function componentReview(asset: Asset | undefined, name: string) {
+  const [part] = matches(asset?.parts ?? [], name);
+  return part ? serviceLabel(part) : name + " · No component";
+}
+
+export function editMaintenance(asset: Asset, values: Map<string, string>) {
+  const name = values.get("component");
+  if (!name) return;
+  const found = matches(asset.parts, name);
+  if (found.length > 1)
+    throw Error(
+      "Several components have this name. Rename one in Equipment first.",
+    );
+  const part = found[0];
+  if (values.get("removeComponent") === "yes") {
+    if (!part) throw Error("Select an existing component to remove.");
+    asset.parts = asset.parts.filter((p) => p !== part);
+    return;
+  }
+  const interval = values.get("intervalHours");
+  if (!part && !interval)
+    throw Error("A new component needs its maintenance interval in hours.");
+  const next: Part = {
+    ...part,
+    name: part?.name ?? name,
+    hours: interval ? Number(interval.replace(",", ".")) : part.hours,
+  };
+  const time = values.get("serviceMinutes");
+  const requiresService = ["elapsedHours", "stopRequired", "cleanFirst"].some(
+    (k) => values.has(k),
+  );
+  if (time === "none") {
+    if (requiresService)
+      throw Error("Schedule maintenance before specifying service conditions.");
+    delete next.maintenance;
+    delete next.uncertainty;
+  } else if (time || requiresService) {
+    if (asset.kind === "rewinder")
+      throw Error("Rewinder intervals are for reference only.");
+    if (!time && !part?.maintenance)
+      throw Error("Enter a duration in minutes to schedule maintenance.");
+    const service = {
+      ...(part?.maintenance ?? { duration: Number(time), elapsed: 0 }),
+    };
+    if (time) service.duration = Number(time);
+    if (values.has("elapsedHours"))
+      service.elapsed = Number(values.get("elapsedHours"));
+    if (values.has("stopRequired"))
+      service.requiresStop = values.get("stopRequired") === "yes";
+    if (values.has("cleanFirst"))
+      service.requiresCleaning = values.get("cleanFirst") === "yes";
+    next.maintenance = service;
+  }
+  if (next.maintenance && next.maintenance.elapsed > next.hours)
+    throw Error("Hours since service cannot exceed the interval.");
+  asset.parts = part
+    ? asset.parts.map((p) => (p === part ? next : p))
+    : [...asset.parts, next];
+}

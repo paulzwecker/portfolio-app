@@ -9,7 +9,10 @@ import {
   sampleKey,
   speedKey,
   staffKey,
+  personalKey,
 } from "./distribution-keys";
+import { distributionCatalog } from "./distribution-catalog";
+import { codedSite } from "./project-model";
 import { bindDraws, eventDraw, shiftAttendance } from "./event-draws";
 import { simulatedPurchases } from "./procurement-plan";
 import { defaultShiftPolicy } from "./shift-policy";
@@ -135,6 +138,53 @@ describe("Event draws in a weekly run", () => {
     bindDraws(site, 1, { [staffKey("Früh")]: absence(100) });
     const result = simulateWeek(site, plan, options);
     expect(result.lots[0].start).toBe(480);
+  });
+
+  it("excludes personal overrides from the team sample and carries them across shifts", () => {
+    const { site } = fixture();
+    const [person, other] = site.people.filter((p) => p.shift === "Früh");
+    site.people = [person, other];
+    person.id = "private-id";
+    person.absence = fixed(0);
+    const personal = distributionCatalog(site).find(
+      (v) => v.value === person.absence,
+    )!;
+    expect(personal.id).toBe(personalKey("Production", "P001"));
+    expect(JSON.stringify(personal)).not.toContain(person.id);
+    bindDraws(site, 567, {
+      [staffKey("Früh")]: fixed(0),
+      [staffKey("Früh", "Production")]: fixed(100),
+      [personal.id]: person.absence,
+    });
+    const roster = shiftAttendance(site, site.people)!;
+    expect(roster(0)).toEqual([person]);
+    expect(roster(479)).toBe(roster(0));
+    person.shift = "Nacht";
+    const saved = codedSite(site);
+    bindDraws(saved, 567, {
+      [staffKey("Nacht")]: fixed(100),
+      [personal.id]: person.absence,
+    });
+    expect(shiftAttendance(saved, saved.people)!(960)).toEqual([
+      saved.people[0],
+    ]);
+  });
+
+  it("keeps a fixed team or profile at nominal attendance even when the shift has absences", () => {
+    const { site } = fixture();
+    const [person, other] = site.people.filter((p) => p.shift === "Früh");
+    const team = [person, other];
+    const role = staffKey("Früh", "Production");
+    const shift = staffKey("Früh");
+    site.uncertainty = { [role]: fixed(20), [shift]: fixed(100) };
+    person.absence = { kind: "binomial", origin: "assumption", params: [100] };
+    const own = distributionCatalog(site).find(
+      (v) => v.value === person.absence,
+    )!.id;
+    bindDraws(site, 567, { [shift]: fixed(100), [own]: person.absence });
+    expect(shiftAttendance(site, team)!(0)).toEqual([other]);
+    bindDraws(site, 567, { [shift]: fixed(100), [role]: fixed(100) });
+    expect(shiftAttendance(site, team)!(0)).toEqual([person]);
   });
 
   it("applies sampled maintenance intervals in operating hours and service times in minutes", () => {

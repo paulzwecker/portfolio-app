@@ -126,16 +126,9 @@
   width: 16px;
   flex-shrink: 0;
 }
-.sbx-system .sbi-control {
-  flex: 1;
-  min-width: 0;
-}
-.sbi-pane .sbx-system button:not(:disabled) {
-  color: var(--action);
-  background: var(--soft);
-}
-.sbx-system button:disabled {
-  opacity: 0.55;
+.sbx-matrix .sbma-map[aria-pressed="true"] {
+  color: var(--twin-action);
+  background: var(--twin-action-soft);
 }
 @media (pointer: coarse), (max-width: 760px) {
   .sbx-grid input {

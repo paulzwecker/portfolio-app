@@ -139,7 +139,11 @@ describe("Prepreg campus", () => {
       expect(
         r.lower.filmRecipe.inputs.some((i) => i.materialId === "paper-lower"),
       ).toBe(true);
-      expect(mixRecipe.packaging?.kind).toBe("moulds");
+      expect(mixRecipe.packaging).toBeUndefined();
+      expect(material).toMatchObject({
+        container: "Crate of moulds",
+        quantity: 250,
+      });
       expect(material.id).toBe(code.slice(0, 2));
       expect(r.lower.mixer).toBe(mixer);
       expect(r.lower.film).toBe(film);
@@ -206,7 +210,12 @@ describe("Prepreg campus", () => {
     expect(sale.upper.product.id).toBe("h4-sale");
     expect(sale.upper.material.id).toBe("h4");
     expect(sale.upper.mixer.id).toBe("M3");
-    expect(sale.upper.mixRecipe.packaging?.kind).toBe("drums");
+    expect(sale.upper.mixRecipe.packaging).toBeUndefined();
+    expect(sale.upper.material).toMatchObject({
+      container: "Drum",
+      quantity: 80,
+      containersPerSlot: 2,
+    });
     expect(hours(sale.upper.mixRecipe)).toBe(17.75);
     expect(sale.shipping.id).toBe("ship");
     const first = routes.find(

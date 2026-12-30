@@ -25,7 +25,8 @@ test("undo and redo a campaign move without changing a qualification", async ({
   await openModel(page, "People");
   const field = page.getByRole("searchbox", { name: "Filter people" });
   await field.fill("P001");
-  await button(page, "P001 · F1 · Not qualified").click();
+  await button(page, "P001 · F1 · Empty").click();
+  await button(page, "P001 · F1 · In training").click();
   await button(page, "Plan").click();
   await button(page, "Try M2 → F2").click();
   await expect(button(page, "Undo")).toBeDisabled();
@@ -153,7 +154,7 @@ test("apply model changes to a trial explicitly and warn guests before reloading
   ).toBeVisible();
   await openModel(page, "People");
   await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
-  await button(page, "P001 · F1 · Not qualified").click();
+  await button(page, "P001 · F1 · Empty").click();
   await button(page, "Simulate").click();
   const refresh = button(page, "Use updated model and reset comparison");
   await expect(refresh).toBeVisible();
@@ -210,7 +211,7 @@ test("return to the same shift and undo a move after accepting an updated plant"
   await button(page, "Set start").click();
   await openModel(page, "People");
   await page.getByRole("searchbox", { name: "Filter people" }).fill("P001");
-  await button(page, "P001 · F1 · Not qualified").click();
+  await button(page, "P001 · F1 · Empty").click();
   const night = page.getByRole("button", { name: /^Night/ });
   await night.click();
   await button(page, "Plan").click();

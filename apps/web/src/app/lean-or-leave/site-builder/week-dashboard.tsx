@@ -1,3 +1,11 @@
+import {
+  effectiveDrivers,
+  fleetSettings,
+  stationSettings,
+} from "./resource-capacity";
+import { ResourceCheck } from "./resource-check";
+import { resolveResources, resourceSources } from "./resource-sources";
+import { SimulationWorkspace } from "./simulation-workspace";
 import { OperatingLog } from "./operating-log";
 import { PlannerLog } from "./planner-log";
 import { ShiftSummary } from "./shift-review";
@@ -60,7 +68,7 @@ import { qty } from "./packaging";
 import { campusSite } from "./campus";
 import { withExampleSources } from "./intake-provenance";
 import { weekExample } from "./week-routes";
-import { planningRoutes, weekPlan } from "./week-defaults";
+import { emptyPlan, planningRoutes, weekPlan } from "./week-defaults";
 import { planningSeries } from "./production-plan";
 import { simulatePeriod, simulateWeek } from "./week-engine";
 import { LotStream } from "./dispatch-review";
@@ -101,12 +109,13 @@ import {
 } from "./project-model";
 export type PlanLink = { key: number } & (
   | { kind: "orders"; materialId?: string; orderId?: string }
-  | { kind: "fleet" | "schedule" | "capacity" | "simulate" }
+  | { kind: "fleet" | "schedule" | "capacity" | "simulate" | "experiment" }
 );
 type Props = {
   planning?: boolean;
   planLink?: PlanLink;
   openMaterials: () => void;
+  openPeople: () => void;
   historyHost: HTMLDivElement | null;
   confirmDiscard: (apply: () => void) => void;
   onActivePlan: (active: ActivePlan) => void;
@@ -146,6 +155,7 @@ const stamp = (at: number) => (at === 10080 ? "Mon · Next week" : clock(at));
 export function WeekDashboard({
   planLink,
   openMaterials,
+  openPeople,
   historyHost,
   onActivePlan,
   confirmDiscard,
@@ -186,7 +196,7 @@ export function WeekDashboard({
   }>();
   const [imported, setImported] = useState<OpenedStudy>();
   const [revision, update] = useState(0);
-  const [error, warn] = useState("");
+  const [warning, warn] = useState("");
   const current = useMemo(() => {
     if (source === "schedule" && copy) return copy.site;
     if (source === "example") return withExampleSources(campusSite());
@@ -220,12 +230,13 @@ export function WeekDashboard({
     targetLink(planLink);
     linkOrder(planLink.kind === "orders" ? planLink.orderId : undefined);
     returnTo(undefined);
-    if (planLink.kind !== "fleet") {
+    if (planLink.kind !== "fleet" && planLink.kind !== "experiment") {
       if (source === "schedule") setCopy(undefined);
       if (source === "v7") setPreview(undefined);
       choose("site");
     }
-    if (planLink.kind === "simulate") go(6);
+    if (planLink.kind === "experiment") go(10);
+    else if (planLink.kind === "simulate") go(6);
     else setPlanTab(planLink.kind === "fleet" ? "schedule" : planLink.kind);
   }
   const [focusKey, retarget] = useState(0);
@@ -235,13 +246,28 @@ export function WeekDashboard({
   );
   const preset = saved[source];
   const plan = useMemo(
-    () => preset?.plan ?? weekPlan(routes),
-    [preset?.plan, routes],
+    () =>
+      preset?.plan ??
+      (source === "example" || source === "reference"
+        ? weekPlan(routes)
+        : emptyPlan()),
+    [preset?.plan, routes, source],
   );
   const options = useMemo(
-    () => preset?.options ?? presets(current)[0].options,
-    [preset, current],
+    () =>
+      resolveResources(
+        current,
+        preset?.options ?? presets(current)[0].options,
+        plan.frozen,
+      ),
+    [preset, current, plan.frozen],
   );
+  const error =
+    warning === "lockConflict"
+      ? resourceSources(current, options, plan.frozen).blocking.length
+        ? "Resolve the resource conflict before locking the plan."
+        : ""
+      : warning;
   const pin =
     source === "schedule"
       ? copy
@@ -298,7 +324,7 @@ export function WeekDashboard({
       next.demand === period.demand
     )
       return;
-    if (source === "site" && plan.orders.length)
+    if (source === "site")
       onStudy?.({ plan, options, period: next, pinned: study?.pinned });
     save((prev) => ({
       ...prev,
@@ -423,6 +449,13 @@ export function WeekDashboard({
     nextPeriod = period,
   ) {
     if (nextPlan === plan && equivalent(options, nextOptions) && preset) return;
+    if (nextPlan.frozen && !plan.frozen) {
+      const problem = resourceSources(current, nextOptions).blocking[0];
+      if (problem) {
+        warn("lockConflict");
+        return;
+      }
+    }
     const label =
       title ??
       (nextPlan !== plan
@@ -435,6 +468,7 @@ export function WeekDashboard({
               options.logistics24 !== nextOptions.logistics24
             ? "shift change"
             : "settings change");
+    warn("");
     apply(
       { plan: nextPlan, options: nextOptions, period: nextPeriod },
       changePlan(history, snapshot, label),
@@ -488,6 +522,7 @@ export function WeekDashboard({
       hasUnsavedImport,
       snapshot: source === "site" ? undefined : current,
       options,
+      frozen: plan.frozen,
       canOpenFleet,
     });
   }, [
@@ -497,6 +532,7 @@ export function WeekDashboard({
     source,
     current,
     options,
+    plan.frozen,
     canOpenFleet,
   ]);
   function explore(trial: WeekStudy, modelId?: string, seed = 1) {
@@ -548,7 +584,7 @@ export function WeekDashboard({
           explore(
             {
               site,
-              plan: { orders: [], campaign: 1 },
+              plan: { ...emptyPlan(), campaign: 1 },
               options: presets(site)[0].options,
             },
             modelId,
@@ -627,21 +663,23 @@ export function WeekDashboard({
               <header className="ft-session">
                 <div>
                   <h2>
-                    {source === "schedule"
-                      ? copy?.demo === "staggered"
-                        ? "Example schedule"
-                        : copy?.demo
-                          ? "M2 → F2"
-                          : "Plan copy"
-                      : source === "v7"
-                        ? "Experiment copy"
-                        : planning
-                          ? "Production plan"
-                          : comparison
-                            ? "Compare scenarios"
-                            : multi
-                              ? "Campaign results"
-                              : "Production week"}
+                    {!planning && tab === 10
+                      ? "Simulation experiments"
+                      : source === "schedule"
+                        ? copy?.demo === "staggered"
+                          ? "Example schedule"
+                          : copy?.demo
+                            ? "M2 → F2"
+                            : "Plan copy"
+                        : source === "v7"
+                          ? "Experiment copy"
+                          : planning
+                            ? "Production plan"
+                            : comparison
+                              ? "Compare scenarios"
+                              : multi
+                                ? "Campaign results"
+                                : "Production week"}
                   </h2>
                   <span>
                     {temporary ? "Temporary copy · " : ""}
@@ -807,7 +845,9 @@ export function WeekDashboard({
                 ) : (
                   <>
                     <button
-                      aria-pressed={!replay && tab !== 4 && tab !== 2}
+                      aria-pressed={
+                        !replay && tab !== 4 && tab !== 2 && tab !== 10
+                      }
                       onClick={backToResults}
                     >
                       <ChartNoAxesCombined size={16} />
@@ -830,6 +870,13 @@ export function WeekDashboard({
                     >
                       <GitFork size={16} />
                       Compare
+                    </button>
+                    <button
+                      aria-pressed={tab === 10}
+                      onClick={() => navigate(10)}
+                    >
+                      <FlaskConical size={16} />
+                      Experiments
                     </button>
                   </>
                 )}
@@ -906,18 +953,42 @@ export function WeekDashboard({
                           : "results"}
                   </button>
                 )}
+              {!stale && (
+                <ResourceCheck
+                  site={current}
+                  options={options}
+                  frozen={plan.frozen}
+                  onChange={(next) => set(plan, next, "resource source")}
+                  openPeople={source === "site" ? openPeople : undefined}
+                  locate={source === "site" ? onLocate : undefined}
+                />
+              )}
               {error && (
                 <p role="alert" className="ww-alert">
                   {error}
                 </p>
               )}
+              <SimulationWorkspace
+                key={source}
+                active={!planning && tab === 10 && mode === "week" && !stale}
+                live={source === "site"}
+                period={period}
+                site={current}
+                plan={plan}
+                options={options}
+                orders={() => show("orders")}
+                apply={(next, id) => {
+                  set(next, options, "receiving check on " + id);
+                  update((n) => n + 1);
+                }}
+              />
               {stale ? (
                 <section className="ww-card ww-empty">
                   <h3>Check saved plan</h3>
                   <p>
-                    A route or machine is missing. Correct the model or generate
-                    a new plan for the available routes. This may remove some
-                    orders.{" "}
+                    A route or machine is missing. Repair the model to keep your
+                    plan. Loading example orders replaces all orders and resets
+                    the planning settings.{" "}
                     {visitor
                       ? "Check the plan before changing the routes."
                       : "Save your work first if needed."}
@@ -936,15 +1007,17 @@ export function WeekDashboard({
                           set(weekPlan(routes), presets(site)[0].options)
                         }
                       >
-                        Use default plan
+                        Replace with example orders
                       </button>
                     )
                   )}
                 </section>
-              ) : routes.length ||
+              ) : !planning && tab === 10 ? null : routes.length ||
                 current.workflows?.length ||
                 plan.orders.length ||
-                planning ? (
+                (section === "orders" &&
+                  (current.inventory?.length ||
+                    activeLink?.kind === "orders")) ? (
                 <>
                   <ProductionPlanning
                     key={"plan-" + source + "-" + revision + "-" + scheduleKey}
@@ -1089,19 +1162,20 @@ export function WeekDashboard({
                   <TriangleAlert size={20} />
                   <h3>No complete production route</h3>
                   <p>
-                    A production route needs resin, top and bottom films, a tape
-                    line, a slitter and a material output for slit tapes.
+                    Set up a product and its route in Processes. For resin, link
+                    a mixer to a delivery. For prepreg, add both films, a tape
+                    line, a slitter and an output for slit tapes.
                   </p>
                   {issues.slice(0, 5).map((x) => (
                     <p key={x}>{x}</p>
                   ))}
+                  {source === "site" && (
+                    <button onClick={() => onProcess()}>Open processes</button>
+                  )}
                   {!visitor && (
                     <button onClick={() => choose("example")}>
                       Open example week
                     </button>
-                  )}
-                  {source === "site" && (
-                    <button onClick={() => onProcess()}>Open processes</button>
                   )}
                 </section>
               )}
@@ -1507,65 +1581,57 @@ function ScheduledWeek({
   }
   function test(event: WeekEvent) {
     const machine = site.assets.find((a) => a.id === event.assetId);
-    let next: Partial<WeekOptions> = {},
+    let next = { ...options },
       why = "Change one setting at a time and check the effect.";
     if (event.kind === "staff") {
-      next = { crewBonus: Math.min(30, options.crewBonus + 1) };
+      next.crewBonus = Math.min(30, options.crewBonus + 1);
       why = "Add one relief operator per shift.";
     } else if (event.label === "Technical stop") {
-      next = {
-        outageAsset: undefined,
-        outageStart: undefined,
-        outageMinutes: undefined,
-      };
+      delete next.outageAsset;
+      delete next.outageStart;
+      delete next.outageMinutes;
       why = "Remove the technical stop from this run.";
     } else if (event.kind === "closed") {
       if (event.service === "logistics" || event.label.includes("Logistics"))
-        next = { logistics24: true };
+        next.logistics24 = true;
       else if (machine?.kind === "lab" || event.label.includes("Lab"))
-        next = { lab24: true };
-      else next = { production24: true };
+        next.lab24 = true;
+      else next.production24 = true;
       why = "Staff the affected shift at the weekend.";
     } else if (event.label === "Driver busy") {
-      next = {
-        drivers: Math.min(200, (options.drivers ?? options.vehicles) + 1),
-      };
+      next.drivers = Math.min(200, effectiveDrivers(options) + 1);
       why = "Add one driver. The vehicle count stays the same.";
     } else if (event.service === "logistics") {
-      next = {
-        vehicles: Math.min(200, options.vehicles + 1),
-        ...(options.dynamicLogistics && {
-          drivers: options.drivers ?? options.vehicles,
-        }),
-      };
+      next = fleetSettings(options, Math.min(200, options.vehicles + 1));
       why = "Test one extra vehicle.";
     } else if (event.label === "Customer pickup window") {
-      next = {
-        pickupHours: Math.max(1, Math.floor((options.pickupHours ?? 1) / 2)),
-      };
+      next.pickupHours = Math.max(
+        1,
+        Math.floor((options.pickupHours ?? 1) / 2),
+      );
       why = "Test a shorter interval between customer pickups.";
     } else if (
       machine?.kind === "room" &&
       !site.products.some((p) => p.shippingId === machine.id)
     ) {
-      next = { thawSlots: (options.thawSlots ?? machine.capacity) + 1 };
+      next.thawSlots = (options.thawSlots ?? machine.capacity) + 1;
       why = "Test one extra thawing slot.";
     } else if (
       machine?.kind === "freezer" &&
       !event.label.includes("Vehicle") &&
       !event.label.includes("Lab")
     ) {
-      next = { freezerSlots: (options.freezerSlots ?? machine.capacity) + 1 };
+      next.freezerSlots = (options.freezerSlots ?? machine.capacity) + 1;
       why = "Test one extra freezer slot.";
     } else if (machine?.kind === "lab" || event.label.includes("Lab")) {
-      next = { labSlots: Math.min(200, options.labSlots + 1) };
+      next = stationSettings(options, Math.min(200, options.labSlots + 1));
       why = "Add a test station up to the lab’s capacity.";
     } else if (event.kind === "blocked" || event.label.includes("Vehicle")) {
-      next = { vehicles: Math.min(200, options.vehicles + 1) };
+      next = fleetSettings(options, Math.min(200, options.vehicles + 1));
       why = "Add another vehicle.";
     } else if (machine && isMachine(machine) && event.kind === "wait") {
       const undo = options.fasterAsset === machine.id;
-      next = { fasterAsset: undo ? undefined : machine.id };
+      next.fasterAsset = undo ? undefined : machine.id;
       why = undo
         ? machine.name + " will use its original recipe time again."
         : "Reduce recipe time only on " +
@@ -1576,7 +1642,7 @@ function ScheduledWeek({
       why: event.lotId + " · " + event.label + " · " + why,
       previous: options,
     });
-    change({ ...options, ...next });
+    change(next);
     navigate(2);
   }
   return (
@@ -1830,6 +1896,7 @@ function ScheduledWeek({
           {tab === 2 && (
             <div className="ww-experiment">
               <WeekSettings
+                frozen={plan.frozen}
                 initialSetting={setting}
                 options={options}
                 onChange={change}

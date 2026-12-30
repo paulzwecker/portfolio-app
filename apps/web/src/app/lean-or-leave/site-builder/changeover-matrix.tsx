@@ -1,7 +1,11 @@
+import { FieldPreview } from "./assistant-preview";
+import { targetId } from "./assistant-model";
 import { useState } from "react";
-import { Copy, Plus } from "lucide-react";
+import { Copy } from "lucide-react";
+import { StorageHelp } from "./storage-help";
 import {
-  axes,
+  matrixAxes,
+  eventLabels as views,
   readCell,
   rollEvents,
   writeCell,
@@ -15,6 +19,7 @@ import { SourceDistribution } from "./source-distribution";
 import type { Variable } from "./distribution-catalog";
 
 export type MatrixProps = {
+  initialCleaning?: boolean;
   initialCell?: Variable["cell"];
   asset: Asset;
   site: Site;
@@ -23,41 +28,15 @@ export type MatrixProps = {
   ) => void;
 };
 
-const views = {
-  setup: "Setup",
-  cleaning: "Cleaning",
-  batch: "Lot change",
-  resin: "Resin change",
-  light: "Interim cleaning",
-  deep: "Deep cleaning",
-  film: "Film change",
-  paper: "Paper change",
-  fibre: "Fibre change",
-};
-type View = keyof typeof views;
-function cellType(view: View): Activity {
-  if (view === "resin" || view === "batch") return "setup";
-  if (view === "deep" || view === "light") return "cleaning";
-  return view;
-}
-function applies(view: View, same: boolean) {
-  if (view === "resin" || view === "deep" || view === "fibre") return !same;
-  if (view === "batch" || view === "light") return same;
-  return true;
+function applies(view: Activity, same: boolean) {
+  return view !== "fibre" || !same;
 }
 
-const help: Record<View, string> = {
+const help: Record<Activity, string> = {
   setup:
     "The diagonal shows lot changes with the same resin. Other cells show resin changes.",
   cleaning:
     "Use interim cleaning for the same resin. Deep cleaning replaces it when the resin changes.",
-  batch:
-    "Setup for a new lot of the same resin. Edit the diagonal of the setup matrix here.",
-  resin:
-    "Setup for a new resin system. Deep cleaning time is added separately.",
-  light:
-    "Cleaning between lots of the same resin. A stop may also trigger cleaning mid-lot.",
-  deep: "Cleaning on a resin change replaces interim cleaning.",
   film: "Between film rolls, even within a lot.",
   paper:
     "When starting a fresh paper roll. The weekly model groups these minutes at the start of the film order.",
@@ -113,25 +92,24 @@ export function MatrixEditor({
   site,
   onChange,
   initialCell,
+  initialCleaning,
 }: MatrixProps) {
-  const [view, chooseView] = useState<View>(initialCell?.activity ?? "setup");
-  const [crew, chooseCrew] = useState(initialCell?.people);
-  const [added, add] = useState<string[]>([]);
-  const [draft, setDraft] = useState("");
+  const [view, chooseView] = useState<Activity>(
+    initialCell?.activity ?? (initialCleaning ? "cleaning" : "setup"),
+  );
+  const [crew, chooseCrew] = useState(
+    initialCell?.people ??
+      (initialCleaning ? asset.changeEvents?.resinCleaningCrew : undefined),
+  );
   const people = crew ?? asset.crew;
-  const activity = cellType(view);
+  const activity = view;
   const event: RollEvent | undefined =
     activity === "setup" || activity === "cleaning" ? undefined : activity;
   const settings = asset.changeEvents ?? { times: [] };
-  const source = axes(asset, activity);
+  const keys = matrixAxes(site, asset, activity);
   const fibre = activity === "fibre";
   const labels = new Map(site.materials?.map((m) => [m.id, m.name]));
   const name = (key: string) => (fibre ? (labels.get(key) ?? key) : key);
-  const keys = fibre
-    ? source
-    : [...new Set([...source, ...added])].sort((a, b) =>
-        a.localeCompare(b, "en", { numeric: true }),
-      );
   // Bound the editable grid even for a sparse, imported matrix with many axes.
   const offset = (key?: string) =>
     key ? Math.max(0, Math.floor(keys.indexOf(key) / 12) * 12) : 0;
@@ -203,38 +181,54 @@ export function MatrixEditor({
       ),
     );
   const idle = settings.afterIdleMinutes;
+  const cleaning = settings.resinCleaningCrew;
+  const events = rollEvents(asset);
+  function open(activity: Activity) {
+    chooseView(activity);
+    setRowPage(0);
+    setColumnPage(0);
+  }
   return (
     <div className="sbx-matrix">
-      <div className="sbi-pair">
-        <label className="sbi-field">
-          Change type
-          <select
-            aria-label="Change type"
-            value={view}
-            onChange={(e) => {
-              chooseView(e.currentTarget.value as View);
-              setRowPage(0);
-              setColumnPage(0);
-            }}
+      {events.length > 0 && (
+        <div className="sbr-actions" role="group" aria-label="Matrix">
+          <button
+            type="button"
+            className="sbma-map"
+            aria-pressed={!event}
+            onClick={() => open("setup")}
           >
-            <option value="setup">Setup</option>
-            <option value="cleaning">Cleaning</option>
-            <optgroup label="Matrix sections">
-              {(["resin", "batch", "light", "deep"] as const).map((v) => (
-                <option key={v} value={v}>
-                  {views[v]}
-                </option>
-              ))}
-            </optgroup>
-            {rollEvents(asset).map((v) => (
-              <option key={v} value={v}>
-                {views[v]}
-              </option>
-            ))}
-          </select>
-        </label>
+            Resin
+          </button>
+          {events.map((id) => (
+            <button
+              type="button"
+              className="sbma-map"
+              key={id}
+              aria-pressed={event === id}
+              onClick={() => open(id)}
+            >
+              {views[id]}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="sbi-pair">
+        {!event && (
+          <label className="sbi-field">
+            Change type
+            <select
+              aria-label="Change type"
+              value={view}
+              onChange={(e) => open(e.currentTarget.value as Activity)}
+            >
+              <option value="setup">Setup</option>
+              <option value="cleaning">Cleaning</option>
+            </select>
+          </label>
+        )}
         <label className="sbi-field">
-          people
+          People
           <select
             aria-label="Changeover crew"
             value={people}
@@ -244,16 +238,25 @@ export function MatrixEditor({
               <option key={i + 1} value={i + 1}>
                 {i + 1}
                 {i + 1 === asset.crew ? " · planned" : ""}
+                {cleaning && cleaning !== asset.crew && cleaning === i + 1
+                  ? " · resin cleaning"
+                  : ""}
               </option>
             ))}
           </select>
         </label>
       </div>
-      <p>
+      {asset.kind === "mixer" && (
+        <FieldPreview id={targetId("resinCleaningCrew", asset.id)} />
+      )}
+      <StorageHelp label={views[view] + " in minutes"}>
         {view === "film" && asset.kind === "tape"
           ? "When replacing the top and bottom film pair before the next tape order."
-          : help[view]}
-      </p>
+          : help[view]}{" "}
+        Empty cells (–) still need values. Use 0 for no time. Select the curve
+        beside a time to set its distribution.{" "}
+        {!event && "These minutes are in addition to the recipe phases."}
+      </StorageHelp>
       {keys.length > 12 && (
         <div className="sbi-pair">
           <label className="sbi-field">
@@ -358,17 +361,15 @@ export function MatrixEditor({
           </table>
         </div>
       )}
-      {keys.length > 0 && (
-        <p>
-          Minutes per change · Empty cells (–) still need values. Use 0 for no
-          time. Select the curve beside a time to set its distribution.{" "}
-          {!event && "These minutes are in addition to the recipe phases."}
-        </p>
-      )}
-      {people !== asset.crew && (
+      {(people !== asset.crew ||
+        (cleaning !== undefined && cleaning !== asset.crew)) && (
         <p>
           The production week uses the scheduled crew for this machine (
-          {asset.crew}). Here you edit times for {people}.
+          {asset.crew}).{" "}
+          {cleaning !== undefined && cleaning !== asset.crew && (
+            <>Cleaning after a resin change uses {cleaning} people. </>
+          )}
+          Here you edit times for {people}.
         </p>
       )}
       {canCopy && (
@@ -409,7 +410,7 @@ export function MatrixEditor({
           setup and cleaning time. Other tasks follow.
         </p>
       )}
-      {(view === "light" || view === "cleaning") && (
+      {view === "cleaning" && (
         <>
           <label className="sbx-idle">
             <input
@@ -441,38 +442,11 @@ export function MatrixEditor({
           )}
         </>
       )}
-      {fibre ? (
-        keys.length < 2 && <p>Add two fibre types to the equipment recipes.</p>
-      ) : (
-        <form
-          className="sbi-row sbx-system"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const key = draft.trim();
-            if (!key || keys.includes(key)) return;
-            add([...added, key]);
-            setDraft("");
-          }}
-        >
-          <label className="sbi-control">
-            <input
-              aria-label="Add resin system"
-              maxLength={60}
-              placeholder="Resin system, e.g. H4"
-              value={draft}
-              onChange={(e) => setDraft(e.currentTarget.value)}
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={!draft.trim() || keys.includes(draft.trim())}
-          >
-            <Plus size={16} /> Add
-          </button>
-        </form>
+      {fibre && keys.length < 2 && (
+        <p>Add two fibre types to the equipment recipes.</p>
       )}
-      {!fibre && added.some((k) => !source.includes(k)) && (
-        <p>The first time entry saves the new resin system.</p>
+      {!fibre && !keys.length && (
+        <p>Choose an output material for a mixer recipe to start the matrix.</p>
       )}
     </div>
   );

@@ -1,0 +1,739 @@
+import { byAmount, frequencies } from "./sample-plan";
+import type { Inspection } from "./model";
+import { useLayoutEffect, useRef } from "react";
+import { RotateCcw, Sparkles } from "lucide-react";
+import { useProposalEditor } from "./assistant-edit";
+import {
+  testTriggers,
+  materialTypes,
+  purchased,
+  type MaterialType,
+} from "./material-policy";
+import { machineKinds, names, shiftName, units } from "./model";
+import {
+  vehicleDescriptions,
+  vehicleTypes,
+  resourceStatuses,
+} from "./resources";
+import "./assistant-object-form.css";
+
+type Editor = NonNullable<ReturnType<typeof useProposalEditor>>;
+
+// Keep partially typed numbers as strings. The proposal editor validates the
+// complete change and holds invalid text outside the saved plant.
+function entry(
+  form: Editor,
+  key: string,
+  label: string,
+  mode: "decimal" | "numeric" | "text" = "decimal",
+  unit?: string,
+) {
+  const nullable = [
+    "speedKmh",
+    "payloadKg",
+    "hazards",
+    "minTemperatureC",
+    "maxTemperatureC",
+    "spoolLengthM",
+    "twoSigmaPct",
+  ].includes(key);
+  return (
+    <label>
+      {label}
+      <span className="twin-entry">
+        <input
+          aria-label={"Proposed " + label.toLowerCase()}
+          inputMode={mode}
+          autoComplete="off"
+          maxLength={160}
+          value={
+            form.values[key] === "none" && nullable
+              ? ""
+              : (form.values[key] ?? "")
+          }
+          onChange={(e) => {
+            const value = e.currentTarget.value;
+            if (key === "x" || key === "y") {
+              form.edit({ x: form.values.x, y: form.values.y, [key]: value });
+            } else {
+              const optional = ["minRest", "storage", "outtime"].includes(key);
+              form.edit({
+                [key]:
+                  optional && !value
+                    ? undefined
+                    : nullable && !value
+                      ? "none"
+                      : value,
+              });
+            }
+          }}
+        />
+        {unit && <span>{unit}</span>}
+      </span>
+    </label>
+  );
+}
+
+function Equipment({ form }: { form: Editor }) {
+  const { values, edit, options, target } = form;
+  const kind = machineKinds.find((k) => k === values.kind) ?? form.asset?.kind;
+  const halls = options.filter((o) => o.asset?.kind === "hall");
+  return (
+    <>
+      <div className="twin-controls">
+        {entry(form, "name", "Equipment name", "text")}
+        <label>
+          Equipment type
+          <select
+            aria-label="Proposed equipment type"
+            value={kind ?? ""}
+            disabled={!target.create}
+            onChange={(e) => edit({ kind: e.currentTarget.value })}
+          >
+            {machineKinds.map((k) => (
+              <option key={k} value={k}>
+                {names[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {entry(
+          form,
+          "capacity",
+          kind === "mixer" ? "Maximum batch size" : "Rated speed",
+          "decimal",
+          kind && units[kind],
+        )}
+        {entry(form, "crew", "Crew size", "numeric")}
+        {entry(form, "width", "Width", "decimal", "m")}
+        {entry(form, "height", "Height", "decimal", "m")}
+      </div>
+      {values.component && values.removeComponent !== "yes" && (
+        <fieldset>
+          <legend>Maintenance · {values.component}</legend>
+          <div className="twin-controls">
+            {entry(
+              form,
+              "intervalHours",
+              "Maintenance interval",
+              "decimal",
+              "h",
+            )}
+            {values.serviceMinutes && values.serviceMinutes !== "none" && (
+              <>
+                {entry(
+                  form,
+                  "serviceMinutes",
+                  "Service duration",
+                  "numeric",
+                  "min",
+                )}
+                {entry(
+                  form,
+                  "elapsedHours",
+                  "Hours since service",
+                  "numeric",
+                  "h",
+                )}
+                {(["stopRequired", "cleanFirst"] as const).map((key) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={values[key] === "yes"}
+                      onChange={(e) =>
+                        edit({ [key]: e.currentTarget.checked ? "yes" : "no" })
+                      }
+                    />
+                    {key === "stopRequired" ? "Stop required" : "Clean first"}
+                  </label>
+                ))}
+              </>
+            )}
+            {values.serviceMinutes === "none" && (
+              <span>Service schedule removed</span>
+            )}
+          </div>
+        </fieldset>
+      )}
+      <details>
+        <summary>
+          Position on plant map · {values.x} m, {values.y} m
+        </summary>
+        <div className="twin-controls">
+          <label>
+            Building
+            <select
+              aria-label="Proposed building"
+              value={values.hall ?? ""}
+              onChange={(e) =>
+                edit({
+                  hall: e.currentTarget.value || undefined,
+                  x: undefined,
+                  y: undefined,
+                })
+              }
+            >
+              <option value="">No preference</option>
+              {halls.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {entry(form, "x", "X position", "decimal", "m")}
+          {entry(form, "y", "Y position", "decimal", "m")}
+          <button
+            type="button"
+            onClick={() => edit({ x: undefined, y: undefined })}
+          >
+            {target.create ? "Place automatically" : "Reset position"}
+          </button>
+        </div>
+      </details>
+    </>
+  );
+}
+
+function Material({ form }: { form: Editor }) {
+  const { values, edit } = form;
+  const type = values.materialType as MaterialType;
+  if (values.packRemove || values.testRemove || values.packDefault)
+    return <p>{form.review.after}</p>;
+  return (
+    <>
+      <div className="twin-controls">
+        {values.pack ? (
+          <strong>
+            {values.pack === "new" ? "New pack" : values.pack} · {values.name}
+          </strong>
+        ) : (
+          <>
+            {entry(form, "name", "Material name", "text")}
+            <label>
+              Material type
+              <select
+                aria-label="Proposed material type"
+                value={type}
+                onChange={(e) => {
+                  const materialType = e.currentTarget.value as MaterialType;
+                  edit(
+                    purchased(materialType)
+                      ? { materialType }
+                      : { materialType, deliveryLeadDays: undefined },
+                  );
+                }}
+              >
+                {Object.entries(materialTypes).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {purchased(type) &&
+              entry(form, "deliveryLeadDays", "Lead time", "decimal", "days")}
+          </>
+        )}
+        {entry(form, "container", "Container", "text")}
+        {entry(
+          form,
+          "quantity",
+          "Quantity per container",
+          "decimal",
+          values.pack ? values.unit : undefined,
+        )}
+        {!values.pack && entry(form, "unit", "Unit", "text")}
+        {entry(form, "containersPerSlot", "Containers per slot", "numeric")}
+        {values.unit?.toLowerCase() !== "kg" &&
+          entry(form, "massKg", "Net mass per container", "decimal", "kg")}
+        {entry(form, "twoSigmaPct", "Normal spread (2σ)", "decimal", "%")}
+      </div>
+      {!values.pack && form.material?.inspection && (
+        <details>
+          <summary>Test plan · {values.testMethod}</summary>
+          <div className="twin-controls">
+            {entry(form, "testMethod", "Test method", "text")}
+            {entry(form, "samplePeople", "People for sampling", "numeric")}
+            {entry(form, "samplingMinutes", "Sampling", "numeric", "min")}
+            {entry(form, "labMinutes", "Lab test", "numeric", "min")}
+            {entry(form, "sampleQuantity", "Sample quantity")}
+            {entry(form, "sampleUnit", "Sample unit", "text")}
+            <label>
+              Test frequency
+              <select
+                aria-label="Proposed test frequency"
+                value={values.testFrequency}
+                onChange={(e) => {
+                  const testFrequency = e.currentTarget
+                    .value as Inspection["frequency"];
+                  edit({
+                    testFrequency,
+                    ...(!byAmount(testFrequency) && {
+                      testInterval: undefined,
+                      testIntervalUnit: undefined,
+                    }),
+                  });
+                }}
+              >
+                {Object.entries(frequencies).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {byAmount(values.testFrequency as Inspection["frequency"]) && (
+              <>
+                {entry(form, "testInterval", "Test interval")}
+                {entry(form, "testIntervalUnit", "Interval unit", "text")}
+              </>
+            )}
+            {Object.entries(testTriggers).map(([id, label]) => {
+              const events = new Set(
+                (values.testTriggers ?? "")
+                  .split(",")
+                  .map((key) => key.trim())
+                  .filter(Boolean),
+              );
+              return (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    checked={events.has(id)}
+                    onChange={(e) => {
+                      if (e.target.checked) events.add(id);
+                      else events.delete(id);
+                      edit({
+                        testTriggers: [...events].join(","),
+                        ...(!events.has("age") && {
+                          agePercent: undefined,
+                          shelfLifeDays: undefined,
+                        }),
+                      });
+                    }}
+                  />
+                  {label}
+                </label>
+              );
+            })}
+            {values.testTriggers?.includes("age") && (
+              <>
+                {entry(
+                  form,
+                  "shelfLifeDays",
+                  "Maximum shelf life",
+                  "decimal",
+                  "days",
+                )}
+                {entry(form, "agePercent", "Test at", "decimal", "%")}
+              </>
+            )}
+          </div>
+        </details>
+      )}
+      <details>
+        <summary>Load carrier</summary>
+        <div className="twin-controls">
+          <label>
+            Carrier
+            <select
+              aria-label="Proposed carrier"
+              value={values.carrierType}
+              onChange={(e) => {
+                const carrierType = e.currentTarget.value;
+                edit(
+                  carrierType === "none"
+                    ? {
+                        carrierType,
+                        widthMm: undefined,
+                        depthMm: undefined,
+                        heightMm: undefined,
+                        grossKg: undefined,
+                        tareKg: undefined,
+                      }
+                    : { carrierType },
+                );
+              }}
+            >
+              <option value="none">No carrier</option>
+              <option value="ibc">IBC</option>
+              <option value="euro-pallet">Euro pallet</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          {values.carrierType !== "none" && (
+            <>
+              {entry(form, "widthMm", "Width", "decimal", "mm")}
+              {entry(form, "depthMm", "Depth", "decimal", "mm")}
+              {entry(form, "heightMm", "Height", "decimal", "mm")}
+              {values.grossKg && values.tareKg === undefined
+                ? entry(form, "grossKg", "Gross weight", "decimal", "kg")
+                : entry(form, "tareKg", "Empty carrier", "decimal", "kg")}
+            </>
+          )}
+          {entry(form, "spoolLengthM", "Spool length", "decimal", "m")}
+        </div>
+      </details>
+      {!values.pack && (
+        <details>
+          <summary>Storage and preparation</summary>
+          <div className="twin-controls">
+            {entry(form, "storage", "Storage", "text")}
+            {entry(
+              form,
+              "minTemperatureC",
+              "Minimum temperature",
+              "decimal",
+              "°C",
+            )}
+            {entry(
+              form,
+              "maxTemperatureC",
+              "Maximum temperature",
+              "decimal",
+              "°C",
+            )}
+            {entry(form, "hazards", "Hazards (comma separated)", "text")}
+            {entry(
+              form,
+              "minRest",
+              "Minimum remainder",
+              "decimal",
+              values.minRestUnit ??
+                (values.spoolLengthM && values.spoolLengthM !== "none"
+                  ? "m"
+                  : values.unit),
+            )}
+            {entry(form, "thaw", "Thawing time", "decimal", "h")}
+            {entry(form, "warm", "Preheating time", "decimal", "h")}
+            {entry(form, "outtime", "Outtime", "decimal", "h")}
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
+function Resource({ form }: { form: Editor }) {
+  const { values, edit, options } = form;
+  const fleet = form.target.field === "vehicle";
+  return (
+    <div className="twin-controls">
+      {entry(form, "name", fleet ? "Vehicle name" : "Device name", "text")}
+      <label>
+        Status
+        <select
+          aria-label="Proposed status"
+          value={values.status}
+          onChange={(e) => edit({ status: e.currentTarget.value })}
+        >
+          {Object.entries(resourceStatuses).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {fleet ? (
+        <>
+          <label>
+            Vehicle type
+            <select
+              aria-label="Proposed vehicle type"
+              value={values.vehicleType}
+              onChange={(e) => edit({ vehicleType: e.currentTarget.value })}
+            >
+              {Object.entries(vehicleTypes)
+                .filter(
+                  ([id]) =>
+                    Object.hasOwn(vehicleDescriptions, id) ||
+                    id === values.vehicleType,
+                )
+                .map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {entry(form, "slots", "Slots", "numeric")}
+          {entry(form, "payloadKg", "Payload", "decimal", "kg")}
+          {entry(form, "speedKmh", "Speed", "decimal", "km/h")}
+          <label>
+            Refrigerated
+            <select
+              aria-label="Proposed refrigerated"
+              value={values.refrigerated}
+              onChange={(e) => edit({ refrigerated: e.currentTarget.value })}
+            >
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+            </select>
+          </label>
+        </>
+      ) : (
+        <label>
+          Lab
+          <select
+            aria-label="Proposed lab"
+            value={values.lab}
+            onChange={(e) => edit({ lab: e.currentTarget.value })}
+          >
+            <option value="none">No lab</option>
+            {options
+              .filter((o) => o.field === "location" && o.asset?.kind === "lab")
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+function Operator({ form }: { form: Editor }) {
+  const { values, edit, options } = form;
+  const kind =
+    form.target.field === "warehouse"
+      ? "vehicle"
+      : form.target.field === "labstaff"
+        ? "device"
+        : "equipment";
+  const machines = options.filter(({ field }) => field === kind);
+  const skills = new Set(
+    (values.skills || "none").split(",").map((id) => id.trim()),
+  );
+  skills.delete("none");
+  const training = new Set(
+    (values.training || "none").split(",").map((key) => key.trim()),
+  );
+  training.delete("none");
+  const assigned = values.assignment || "none";
+  function qualify(id: string, checked: boolean) {
+    if (checked) {
+      skills.add(id);
+      training.delete(id);
+    } else skills.delete(id);
+    // Match the People editor when clearing an assigned skill.
+    edit({
+      skills: [...skills].join(",") || "none",
+      ...(values.training &&
+        values.training !== "none" && {
+          training: [...training].join(",") || "none",
+        }),
+      ...(!checked && assigned === id && { assignment: "none" }),
+    });
+  }
+  return (
+    <>
+      <div className="twin-controls">
+        <label>
+          Shift
+          <select
+            aria-label="Proposed shift"
+            value={values.shift}
+            onChange={(e) => edit({ shift: e.currentTarget.value })}
+          >
+            {Object.values(shiftName).map((name) => (
+              <option key={name} value={name.toLowerCase()}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Assignment
+          <select
+            aria-label="Proposed assignment"
+            value={assigned}
+            onChange={(e) => edit({ assignment: e.currentTarget.value })}
+          >
+            <option value="none">Unassigned</option>
+            {machines
+              .filter(({ id }) => skills.has(id) || training.has(id))
+              .map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <div className="twin-skills" role="group" aria-label="Qualifications">
+        <span>Qualifications</span>
+        {machines.map(({ id, label }) => (
+          <label
+            key={id}
+            title={
+              assigned === id
+                ? "Removing this qualification also clears the assignment"
+                : undefined
+            }
+          >
+            <input
+              type="checkbox"
+              aria-label={"Qualified for " + label}
+              checked={skills.has(id)}
+              onChange={(e) => qualify(id, e.currentTarget.checked)}
+            />
+            {label}
+            {id.startsWith("create:") && (
+              <Sparkles size={12} aria-label="Proposed equipment" />
+            )}
+          </label>
+        ))}
+      </div>
+      <details open={training.size > 0 || undefined}>
+        <summary>In training</summary>
+        <div className="twin-skills" role="group" aria-label="In training">
+          {machines.map(({ id, label }) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                aria-label={"Training for " + label}
+                checked={training.has(id)}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    training.add(id);
+                    skills.delete(id);
+                  } else training.delete(id);
+                  edit({
+                    training: [...training].join(",") || "none",
+                    skills: [...skills].join(",") || "none",
+                    ...(!e.target.checked &&
+                      assigned === id && { assignment: "none" }),
+                  });
+                }}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        <p>Assigned trainees need a qualified colleague.</p>
+      </details>
+      <details>
+        <summary>Absence override</summary>
+        <div className="twin-controls">
+          <label>
+            Absence probability (%)
+            <input
+              aria-label="Proposed absence probability"
+              title="One percentage or several observed percentages separated by semicolons, e.g. 0;5;8.5"
+              inputMode="text"
+              value={
+                values.absencePct === "inherit" ? "" : (values.absencePct ?? "")
+              }
+              onChange={(e) =>
+                edit({ absencePct: e.currentTarget.value || "inherit" })
+              }
+            />
+          </label>
+          <button type="button" onClick={() => edit({ absencePct: "inherit" })}>
+            Use team default
+          </button>
+        </div>
+      </details>
+    </>
+  );
+}
+
+export function ObjectForm({ id }: { id: string }) {
+  const form = useProposalEditor(id);
+  const ref = useRef<HTMLDivElement>(null);
+  const active = form?.active;
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || active?.id !== id) return;
+    const frame = requestAnimationFrame(() => {
+      if (!node.isConnected || node.contains(document.activeElement)) return;
+      const team = node.closest(".sbt-workspace");
+      if (
+        team &&
+        team.scrollHeight > team.clientHeight &&
+        getComputedStyle(team).overflowY === "auto"
+      ) {
+        team.scrollBy({
+          top:
+            node.getBoundingClientRect().top -
+            team.getBoundingClientRect().top -
+            6,
+          behavior: "instant",
+        });
+      } else node.scrollIntoView({ block: "start", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, id]);
+  if (!form || form.target.field === "location") return null;
+  const { review, target, changed, error, disabled } = form;
+  const issue = error ?? review.conflict;
+  return (
+    <div
+      ref={ref}
+      className="twin-form"
+      role="group"
+      aria-label={review.label}
+      data-field={target.field}
+      data-current={active?.id === id}
+      data-mark={
+        issue ? "remove" : review.assumption ? "assumption" : review.kind
+      }
+    >
+      <div className="twin-form-head">
+        <button
+          type="button"
+          onClick={form.reveal}
+          aria-label={
+            "Review change · " +
+            review.label +
+            " · " +
+            review.before +
+            " → " +
+            review.after
+          }
+          title={review.reason}
+        >
+          <Sparkles size={15} aria-hidden />
+          {review.kind === "remove"
+            ? "Remove"
+            : target.create
+              ? "New"
+              : "Change"}{" "}
+          · {review.label}
+        </button>
+        {changed && (
+          <button
+            type="button"
+            aria-label={"Reset changes to " + review.label}
+            onClick={form.reset}
+            disabled={disabled}
+          >
+            <RotateCcw size={14} aria-hidden /> Reset
+          </button>
+        )}
+      </div>
+      {!target.create && (
+        <p className="twin-current-value">Current · {review.before}</p>
+      )}
+      {issue && <p role="alert">{issue}</p>}
+      <fieldset disabled={disabled} onFocus={form.select}>
+        {review.kind === "remove" || form.values.profiles === "yes" ? (
+          <p>
+            {review.after} · {review.impact}
+          </p>
+        ) : target.field === "vehicle" || target.field === "device" ? (
+          <Resource form={form} />
+        ) : ["operator", "warehouse", "labstaff"].includes(target.field) ? (
+          <Operator form={form} />
+        ) : target.field === "material" ? (
+          <Material form={form} />
+        ) : (
+          <Equipment form={form} />
+        )}
+      </fieldset>
+    </div>
+  );
+}

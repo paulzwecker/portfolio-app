@@ -26,6 +26,8 @@ const empty: TrialMetrics = {
   open: 0,
   staffHours: 0,
   staffWaitMinutes: 0,
+  labWaitMinutes: undefined,
+  labStationMinutes: undefined,
 };
 function pair(a: Partial<TrialMetrics>, b: Partial<TrialMetrics>): TrialPair {
   return {

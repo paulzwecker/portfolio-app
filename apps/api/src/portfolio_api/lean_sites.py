@@ -19,6 +19,7 @@ from pydantic import (
     Field,
     StringConstraints,
     ValidationError,
+    field_validator,
     model_validator,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -27,7 +28,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.types import Message
 
 from portfolio_api.database_write_target import DatabaseWriteTargetError
-from portfolio_api.lean_public_twin import public_twin
+from portfolio_api.lean_chat import (
+    TwinBacklogItem,
+    TwinChatRequest,
+    TwinChatResponse,
+    chat_about_twin,
+    check_backlog_text,
+)
+from portfolio_api.lean_public_twin import public_twin, resource_records, validate_absence
 from portfolio_api.lean_schema import projects, versions
 from portfolio_api.lean_vsm import VsmRequest, VsmResponse, draft_vsm
 from portfolio_api.settings import Settings
@@ -56,7 +64,14 @@ class _Operator(_Model):
     name: str
     shift: Literal["Früh", "Spät", "Nacht"]
     skills: list[str]
+    training: list[str] = Field(default_factory=list)
+    absence: dict[str, Any] | None = None
     assignment: str | None = None
+
+    @field_validator("absence")
+    @classmethod
+    def check_absence(cls, value: Any) -> dict[str, Any]:
+        return validate_absence(value)
 
 
 class _Plant(_Model):
@@ -89,11 +104,24 @@ class _Plant(_Model):
             person = _Operator.model_validate(row)
             if person.name != person.id or person.id in codes:
                 raise ValueError("Anonymous operator codes required")
-            if "assignment" in row and (
-                person.assignment not in person.skills or person.assignment not in machines
+            training = set(person.training)
+            if (
+                not training <= machines
+                or len(training) != len(person.training)
+                or training.intersection(person.skills)
             ):
-                raise ValueError("An operator can only be assigned to qualified equipment")
+                raise ValueError("Invalid training assignment")
+            if "assignment" in row and (
+                person.assignment not in person.skills + person.training
+                or person.assignment not in machines
+            ):
+                raise ValueError("Assign operators to qualified equipment or equipment in training")
             codes.add(person.id)
+        # Support rosters have the same privacy boundary as operators, including
+        # pinned scenarios. Reject additional fields rather than storing names.
+        for key, records in resource_records(self.site, private=True).items():
+            if self.site[key] != records:
+                raise ValueError("Unexpected team or resource fields")
         # Reject JSON values that PostgreSQL JSONB cannot store.
         serialized = json.dumps(self.model_dump(), allow_nan=False, ensure_ascii=False).encode()
         if b"\\u0000" in serialized:
@@ -127,8 +155,34 @@ class LeanStudy(_Model):
     pinned: LeanBaseline | None = None
 
 
+class LeanBacklogEntry(TwinBacklogItem):
+    # Preserve the wire spelling of references in snapshots and SQL JSONB.
+    model_config = ConfigDict(serialize_by_alias=True)
+    id: str = Field(min_length=1, max_length=500)
+    source: Literal["check", "assistant", "manual"]
+    status: Literal["open", "resolved", "dismissed"]
+    scope: str = Field(max_length=240)
+    block_id: str = Field(alias="blockId", max_length=180)
+    rule: str = Field(max_length=150)
+
+    @field_validator("id", "block_id", "scope", "rule")
+    @classmethod
+    def check_reference(cls, value: str) -> str:
+        if value != value.strip():
+            raise ValueError("Invalid backlog reference")
+        return check_backlog_text(value)
+
+
 class LeanDocument(_Plant):
     study: LeanStudy | None = None
+    backlog: list[LeanBacklogEntry] | None = Field(default=None, max_length=200, repr=False)
+
+    @field_validator("backlog")
+    @classmethod
+    def unique_entries(cls, rows: list[LeanBacklogEntry] | None) -> list[LeanBacklogEntry] | None:
+        if rows and len({row.id for row in rows}) != len(rows):
+            raise ValueError("Duplicate backlog entry")
+        return rows
 
 
 class LeanCreate(_Model):
@@ -593,7 +647,7 @@ def _project_twin(raw: Any) -> LeanDocument:
     # Validate anonymous operator IDs before projection, including on reads of
     # stored snapshots. Never send new private extension fields to a visitor.
     document = LeanDocument.model_validate(raw)
-    projected = public_twin(document.model_dump(exclude_unset=True))
+    projected = public_twin(document.model_dump(exclude_unset=True, exclude={"backlog"}))
     return LeanDocument.model_validate(projected)
 
 
@@ -655,10 +709,19 @@ def read_public_twin(request: Request) -> LeanDocument:
             raise HTTPException(503, "Published copy unavailable") from None
 
 
-@router.post("/vsm/draft")
-def propose_process(request: Request, value: VsmRequest) -> VsmResponse:
+def _review_settings(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     if not settings.clerk_enabled:
         raise HTTPException(503, "Workspace authentication unavailable")
     _owner(request)
-    return draft_vsm(value, settings)
+    return settings
+
+
+@router.post("/vsm/draft")
+def propose_process(request: Request, value: VsmRequest) -> VsmResponse:
+    return draft_vsm(value, _review_settings(request))
+
+
+@router.post("/assistant/chat")
+def discuss_twin(request: Request, value: TwinChatRequest) -> TwinChatResponse:
+    return chat_about_twin(value, _review_settings(request))

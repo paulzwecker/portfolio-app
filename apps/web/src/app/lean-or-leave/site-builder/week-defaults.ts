@@ -1,3 +1,4 @@
+import { plantDefaults } from "./resource-sources";
 import {
   isSale,
   WEEK,
@@ -30,6 +31,26 @@ export function standardWeek(): WeekOptions {
     packaging: "recipe",
     width: 1,
   };
+}
+
+// Missing commitments mean "generate future demand" for legacy studies.
+// In a new plant even the first approved route must leave the order book empty.
+export function emptyPlan(): WeekPlan {
+  return { campaign: 2, orders: [], commitments: [] };
+}
+
+export function siteWeek(site: Site): WeekOptions {
+  return plantDefaults(
+    site,
+    site.weekProfile === "v7"
+      ? { ...standardWeek(), vehicles: 2, sampleStaff: true }
+      : standardWeek(),
+  );
+}
+
+export function exampleScenario(site: Site) {
+  const plan = weekPlan(planningRoutes(site).routes);
+  if (plan.orders.length) return { plan, options: siteWeek(site) };
 }
 
 // Product, mixer, line (0 = direct sale), batches, release and due in hours
@@ -98,7 +119,7 @@ export function weekPlan(choices: ProductionRoute[]): WeekPlan {
         },
       ],
     };
-  if (!first) return { campaign: 2, orders: [] };
+  if (!first) return emptyPlan();
   const second =
     routes.find(
       (r) =>

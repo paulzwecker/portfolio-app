@@ -199,6 +199,8 @@ export function createScheduledProcess(
       minutes === undefined
         ? sampledDuration(block, seed, attempt)
         : { ...block, minutes };
+    if (minutes === undefined && block.maxMinutes !== undefined)
+      options.observeDraw?.(block, attempt, "minutes", visit.minutes ?? 0);
     const owner = resources.ownerOf(visit);
     const t: Task = {
       block: pool || visit.owner !== owner ? { ...visit, owner } : visit,

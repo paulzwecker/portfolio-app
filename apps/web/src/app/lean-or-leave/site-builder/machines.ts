@@ -1,4 +1,5 @@
-import { contained } from "./geometry";
+import { usageAt } from "./storage-uses";
+import { contained, portLocation } from "./geometry";
 import {
   isMachine,
   setProducts,
@@ -9,14 +10,47 @@ import {
 } from "./model";
 import { assignMachines } from "./process-helpers";
 
+export function requiredKg(a: Asset) {
+  return (a.recipes ?? []).reduce(
+    (max, r) =>
+      Math.max(
+        max,
+        r.inputs.reduce(
+          (sum, i) =>
+            sum + (i.unit.trim().toLowerCase() === "kg" ? i.amount : 0),
+          0,
+        ),
+      ),
+    0,
+  );
+}
+
 // Candidate origins at obstacle edges also find tight gaps without a grid scan.
-export function positionMachine(site: Site, machine: Asset) {
-  const halls = site.assets.filter((a) => a.kind === "hall");
-  const obstacles = site.assets.filter((a) => a.kind !== "hall");
-  for (const area of [
-    ...halls,
-    { x: 0, y: 0, width: site.width, height: site.height },
-  ]) {
+export function positionMachine(site: Site, machine: Asset, hall?: Asset) {
+  const building = machine.kind === "hall";
+  const halls = building ? [] : site.assets.filter((a) => a.kind === "hall");
+  const obstacles = site.assets.filter((a) => building || a.kind !== "hall");
+  // For a delivery/pickup point, start near the corresponding machine
+  // port. A manually selected building takes precedence.
+  const owner =
+    machine.place?.machineId &&
+    site.assets.find((a) => a.id === machine.place!.machineId);
+  const port =
+    owner &&
+    owner.ports.find(
+      (p) => p.type === (usageAt(machine).role === "outbound" ? "out" : "in"),
+    );
+  const at =
+    owner &&
+    (port
+      ? portLocation(owner, port)
+      : { x: owner.x + owner.width / 2, y: owner.y + owner.height / 2 });
+  const buildingAtMachine = owner && halls.find((h) => contained(owner, h));
+  const preferred = hall || buildingAtMachine;
+  const areas = preferred
+    ? [preferred]
+    : [...halls, { x: 0, y: 0, width: site.width, height: site.height }];
+  for (const area of areas) {
     if (area.width < machine.width || area.height < machine.height) continue;
     const nearby = obstacles.filter(
       (a) =>
@@ -34,6 +68,14 @@ export function positionMachine(site: Site, machine: Asset) {
         area.y + clearance,
         ...nearby.map((a) => a.y + a.height + clearance),
       ]);
+      if (at) {
+        xs.add(at.x - machine.width / 2);
+        ys.add(at.y - machine.height / 2);
+        xs.add(at.x - machine.width - clearance);
+        ys.add(at.y - machine.height - clearance);
+      }
+      let nearest: Asset | undefined;
+      let distance = Infinity;
       for (const y of ys)
         for (const x of xs) {
           const candidate = { ...machine, x, y };
@@ -46,9 +88,19 @@ export function positionMachine(site: Site, machine: Asset) {
                 a.y + a.height + clearance <= y ||
                 y + machine.height + clearance <= a.y,
             )
-          )
-            return candidate;
+          ) {
+            if (!at) return candidate;
+            const d = Math.hypot(
+              x + machine.width / 2 - at.x,
+              y + machine.height / 2 - at.y,
+            );
+            if (d < distance) {
+              nearest = candidate;
+              distance = d;
+            }
+          }
         }
+      if (nearest) return nearest;
     }
   }
 }

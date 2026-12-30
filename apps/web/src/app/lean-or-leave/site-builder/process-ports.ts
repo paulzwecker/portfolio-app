@@ -53,16 +53,21 @@ export function reachedHold(graph: ProcessGraph, result: ProcessResult) {
   );
 }
 
-export function labOutcomes(): ResultOption[] {
+export function labOutcomes(
+  idFor: (name: string) => string = uid,
+): ResultOption[] {
   return ["Passed", "Failed", "Inconclusive"].map((name, i) => ({
-    id: uid(),
+    id: idFor(name),
     name,
     probability: [95, 3, 2][i],
   }));
 }
-export function laboratory(): ProcessBlock {
+export function laboratory(
+  id = uid(),
+  idFor?: (name: string) => string,
+): ProcessBlock {
   return {
-    id: uid(),
+    id,
     kind: "activity",
     name: "Laboratory test",
     owner: "Lab",
@@ -70,7 +75,7 @@ export function laboratory(): ProcessBlock {
     minutes: 45,
     maxMinutes: 60,
     inputRequired: true,
-    outcomes: labOutcomes(),
+    outcomes: labOutcomes(idFor),
   };
 }
 export function resultSource(graph: ProcessGraph, b: ProcessBlock) {

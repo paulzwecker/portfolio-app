@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
+import { createAsset } from "./example";
+import { inventoryIssue, stockLocation } from "./inventory-policy";
+import { materialBlock } from "./material-flow";
+import { syncStorage } from "./storage-layout";
 import { bindDraws } from "./event-draws";
 import {
   openingQuantity,
@@ -38,6 +42,23 @@ function setup() {
 }
 
 describe("Material receipt ledger", () => {
+  it("prevents a second supply rule for the same material in a shared Kanban bin", () => {
+    const { site, material, policy } = setup();
+    const bin = createAsset("rack", site.assets, "shared");
+    bin.storage = { mode: "kanban" };
+    bin.place = {
+      materialId: material.id,
+      material: material.name,
+      occupied: 1,
+      incoming: 0,
+      reorderAt: 0,
+      replenishment: { unitsPerSlot: 50, leadMinutes: 15 },
+    };
+    const store = createAsset("room", [], policy.locationId);
+    site.assets = [store, bin];
+    expect(inventoryIssue(site, policy)).toMatch(/already supplies.*Kanban/);
+  });
+
   it("counts assigned slots only at the selected location and respects an explicit count", () => {
     const { site, material, request, policy } = setup();
     const shelf = {
@@ -63,6 +84,113 @@ describe("Material receipt ledger", () => {
     expect(openingQuantity(site, material)).toBe(0);
     site.inventory = [{ ...policy, opening: 30 }];
     expect(openingQuantity(site, material)).toBe(30);
+  });
+  it("counts eligible rack slots once and restores floor stock after removing all racks", () => {
+    const { site, material, request, policy } = setup();
+    material.hazards = ["Toxic"];
+    site.materials = [material];
+    const room = createAsset("room", [], policy.locationId);
+    room.storage = { allowed: ["Toxic"] };
+    room.place = {
+      material: material.name,
+      materialId: material.id,
+      occupied: 5,
+      incoming: 0,
+    };
+    const rack = createAsset("rack", []);
+    rack.storage = {
+      parentId: room.id,
+      layout: { bays: 2, levels: 2, slots: 2 },
+      overrides: [
+        { bay: 1, allowed: [] },
+        { bay: 1, level: 2, slot: 1, allowed: ["Toxic"] },
+      ],
+    };
+    rack.place = { ...room.place, occupied: 7 };
+    const bin = createAsset("rack", [rack]);
+    bin.place = { ...room.place, occupied: 1, reorderAt: 0 };
+    bin.storage = { parentId: room.id, mode: "kanban" };
+    const nested = syncStorage({ ...site, assets: [room, rack, bin] });
+    const supply = nested.assets[0];
+    expect(stockLocation(supply, material.id, nested)).toBe(true);
+    expect(openingQuantity(nested, material)).toBe(2000);
+    expect(openingQuantity(nested, material, rack.id)).toBe(2000);
+    expect(
+      openingQuantity(
+        { ...nested, inventory: [{ ...policy, locationId: bin.id }] },
+        material,
+      ),
+    ).toBe(0);
+    expect(
+      planInventory(nested, [request(0, ["A", 2300])]).lines[0],
+    ).toMatchObject({ stock: 2000, containers: 2 });
+    const unrestricted = { ...nested, inventory: undefined };
+    expect(openingQuantity(unrestricted, material)).toBe(2400);
+    expect(
+      planInventory(unrestricted, [request(0, ["B", 2500])])
+        .lots.filter((l) => l.source === "stock")
+        .map((l) => l.locationId),
+    ).toEqual([rack.id, bin.id]);
+    const override = { ...policy, opening: 2400 };
+    expect(
+      openingQuantity({ ...nested, inventory: [override] }, material),
+    ).toBe(2000);
+    expect(inventoryIssue(nested, override)).toMatch(/eligible slots/);
+    const floor = syncStorage({ ...nested, assets: [supply] });
+    expect(openingQuantity(floor, material)).toBe(2000);
+    supply.place = { ...room.place, materialId: "other" };
+    expect(stockLocation(supply, material.id, nested)).toBe(false);
+    expect(stockLocation(rack, material.id, nested)).toBe(false);
+    expect(openingQuantity(nested, material)).toBe(0);
+    expect(inventoryIssue(nested, policy)).toMatch(/compatible/);
+    expect(materialBlock("inventory", nested).to).toBeUndefined();
+  });
+
+  it("uses only materials of the assigned equipment and excludes restricted floor locations", () => {
+    const { site, material, policy } = setup();
+    const mixer = createAsset("mixer", []);
+    const rack = createAsset("rack", [], policy.locationId);
+    rack.place = {
+      machineId: mixer.id,
+      materialId: material.id,
+      material: material.name,
+      occupied: 1,
+      incoming: 0,
+    };
+    const room = createAsset("room", []);
+    material.hazards = ["Toxic"];
+    room.storage = { allowed: [] };
+    room.place = { ...rack.place, machineId: undefined };
+    site.assets = [mixer, rack, room];
+    site.products = [];
+    expect(stockLocation(rack, material.id, site)).toBe(false);
+    expect(stockLocation(room, material.id, site)).toBe(false);
+    expect(openingQuantity(site, material)).toBe(0);
+    expect(openingQuantity(site, material, room.id)).toBe(0);
+    expect(
+      openingQuantity(
+        { ...site, inventory: [{ ...policy, opening: 400 }] },
+        material,
+      ),
+    ).toBe(0);
+    mixer.recipes = [
+      {
+        name: "Mix",
+        stepId: "s",
+        productId: "p",
+        inputs: [
+          {
+            name: material.name,
+            materialId: material.id,
+            amount: 10,
+            unit: "kg",
+          },
+        ],
+        phases: [],
+      },
+    ];
+    expect(stockLocation(rack, material.id, site)).toBe(true);
+    expect(openingQuantity(site, material)).toBe(400);
   });
   it("reserves each partial lot once and waits for all shares, including a confirmed order arriving late", () => {
     const { site, request, policy, options } = setup();

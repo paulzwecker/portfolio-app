@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V20.1](docs/lean-or-leave/ROADMAP.md#v201--vom-kartenausschnitt-zum-geprüften-ablauf) ergänzt in [#195](https://github.com/paulzwecker/portfolio-app/pull/195) die [Produktionsplanung von V19](docs/lean-or-leave/ROADMAP.md#v195-und-v196--produktionsplanung-und-umplanung) um die KI-gestützte Modellierung. [Wareneingang als Beispiel](docs/lean-or-leave/BEISPIELWERK.md#mit-der-ki-einen-ablauf-entwerfen) zeigt Quellen, Rückfragen und Test vor der Zuordnung. Als Nächstes eine freigegebene reale Karte mit dem Werksablauf und Schichtprotokollen abgleichen.
+**Lean Lab** · [Factory Twin V21.7](docs/lean-or-leave/MEILENSTEINE.md#v217-abschluss--30-dezember-2026) auf [#196](https://github.com/paulzwecker/portfolio-app/pull/196) prüft manuell und mit Assistenz erstellte Mischrezepte nach dem Wiederöffnen. Als Nächstes [Übergaben und Besetzung einer realen Schicht prüfen](docs/lean-or-leave/ROADMAP.md#v22--menschen-und-prozesse).
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 
@@ -144,5 +144,7 @@ Für neue Einträge Schritt, Datum, Link auf PR oder Prüfbericht, Umfang, verbl
 **19.12.2026 · [Blattwerk](docs/plants.md)** · Zwölf Browserprüfungen einschließlich App Hub und Zugriffsschutz bestanden. Die Fotoanalyse muss noch mit echten Aufnahmen geprüft werden.
 
 **20.12.2026 · [Lean or Leave](docs/lean-or-leave/ROADMAP.md)** · Die erste Runde prüft am [Beispielwerk](docs/lean-or-leave/BEISPIELWERK.md), welche Werte an die Anlage und welche an den Arbeitsgang gehören. Rückmeldung zum Entwurf steht aus. Das Spiel bleibt unverändert.
+
+**28.12.2026 · [Factory Twin](docs/lean-or-leave/ROADMAP.md#v2011--automatisch-bis-zur-konvergenz)** · Versuche bis zur Konvergenz, Pausieren und Fortsetzen mit denselben Modellannahmen. Die Werkskalibrierung bleibt offen.
 
 Für operative Änderungen gelten die [bestehenden Freigabegrenzen](AGENTS.md). Die Roadmap erteilt keine Freigabe für Deployments, produktive Datenänderungen oder Anlageentscheidungen.

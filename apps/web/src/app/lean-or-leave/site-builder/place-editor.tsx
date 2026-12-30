@@ -1,12 +1,9 @@
-import {
-  ArrowUpRight,
-  Boxes,
-  MapPin,
-  PackageCheck,
-  TriangleAlert,
-} from "lucide-react";
+import { handoffs, sourceAsset, sourceScope } from "./storage-uses";
+import { StorageHelp } from "./storage-help";
+import { ArrowUpRight, Boxes, MapPin } from "lucide-react";
 import { Field, Group } from "./fields";
 import { containersPerSlot } from "./material-policy";
+import { stockLocation } from "./inventory-policy";
 import { mass } from "./batch-routes";
 import {
   isMachine,
@@ -14,6 +11,7 @@ import {
   type Asset,
   type Material,
   type Site,
+  type UseScope,
   type Place,
 } from "./model";
 import { packBatch, qty } from "./packaging";
@@ -23,12 +21,18 @@ import {
   capacityCheck,
   defaultPlace,
   kanbanRoute,
+  kanbanConsumers,
+  materialUnitIssue,
   productionMachine,
 } from "./places";
 
 import "./kanban-editor.css";
 
-type LocationProps = { site: Site; asset: Asset; onFind: (a: Asset) => void };
+type LocationProps = {
+  site: Site;
+  asset: Asset;
+  onFind: (a: Asset, scope?: UseScope) => void;
+};
 const slots = (n: number) => n + (n === 1 ? " slot" : " slots");
 
 // Checking a pickup only needs the first leg of the product's material flow.
@@ -39,7 +43,6 @@ function packedBatches(
   material: Material,
 ) {
   return (mixer.recipes ?? []).flatMap((recipe) => {
-    if (!recipe.packaging) return [];
     const product = site.products.find((p) => p.id === recipe.productId);
     if (
       !product?.steps.some(
@@ -58,27 +61,38 @@ function packedBatches(
       return [];
     const kg = mass(recipe.inputs, mixer.capacity);
     if (!kg || kg > mixer.capacity) return [];
-    const packed = packBatch(kg, material.quantity, recipe.packaging);
+    const packed = packBatch(
+      kg,
+      material.quantity,
+      recipe.packaging,
+      containersPerSlot(material),
+    );
     if (packed.slots > 1_000_000) return [];
     return [{ product, recipe, kg, packed }];
   });
 }
 
 export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
-  const links = site.assets.filter((a) => a.place?.machineId === asset.id);
+  const links = handoffs(site).filter((a) =>
+    a.place?.machineId
+      ? a.place.machineId === asset.id
+      : a.kind !== "kanban" ||
+        (!!a.place?.materialId &&
+          kanbanConsumers(site, a.place.materialId).some(
+            (m) => m.id === asset.id,
+          )),
+  );
   return (
     <Group icon={Boxes} label="Material locations" count={links.length}>
       {!links.length && (
-        <p>
-          Add a material location to the map and assign it to this equipment.
-        </p>
+        <p>Assign a rack or buffer to this equipment under Usage.</p>
       )}
       {links.map((a) => (
         <button
           type="button"
           className="sbi-place-link"
           key={a.id}
-          onClick={() => onFind(a)}
+          onClick={() => onFind(sourceAsset(site, a), sourceScope(a))}
         >
           <span>
             {a.name} · {names[a.kind]}
@@ -86,13 +100,53 @@ export function LinkedPlaces({ site, asset, onFind }: LocationProps) {
               {a.place?.materialIds?.length
                 ? a.place.materialIds.length + " Materials"
                 : a.place?.material || "Material unspecified"}{" "}
-              · {a.place?.occupied} / {a.capacity} occupied
+              · {slots(a.capacity)}
+              {!a.place?.machineId && " · Shared"}
             </small>
           </span>
           <ArrowUpRight size={16} />
         </button>
       ))}
     </Group>
+  );
+}
+
+export function PlaceAssignment({
+  asset,
+  site,
+  onChange,
+}: Pick<LocationProps, "site" | "asset"> & { onChange: (p: Place) => void }) {
+  const place = asset.place ?? defaultPlace(asset.kind);
+  const machines = site.assets.filter(isMachine);
+  return (
+    <div className="sbi-destinations">
+      <label className="sbi-field">
+        Assigned equipment
+        <select
+          data-intake-field="machine"
+          value={place.machineId ?? ""}
+          disabled={!machines.length}
+          onChange={(e) =>
+            onChange({
+              ...place,
+              machineId: e.target.value || undefined,
+              replenishment: undefined,
+            })
+          }
+        >
+          <option value="">
+            {asset.kind === "kanban"
+              ? "Shared · all consumers"
+              : "Shared · first come, first served"}
+          </option>
+          {machines.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name} · {names[x.kind]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }
 
@@ -103,25 +157,31 @@ export function PlaceEditor({
   onFind,
 }: LocationProps & { onChange: (patch: Partial<Asset>) => void }) {
   const p = a.place ?? defaultPlace(a.kind);
+  const kanban = a.kind === "kanban";
   const set = (patch: Partial<Place>) =>
     onChange({ place: { ...p, ...patch } });
   const m = site.materials?.find((m) => m.id === p.materialId);
   const perSlot = m ? containersPerSlot(m) : 1;
   const machine = site.assets.find((x) => x.id === p.machineId);
-  const { free, missing, remaining, replenish } = capacityCheck(a.capacity, p);
+  const { replenish } = capacityCheck(a.capacity, p);
   const minimum = Math.max(1, p.occupied, (p.reorderAt ?? -1) + 1);
   const supply = p.replenishment;
-  const { source, minutes } = a.kind === "kanban" ? kanbanRoute(site, a) : {};
+  const { source, minutes } = kanban ? kanbanRoute(site, a) : {};
   const other =
-    a.kind === "kanban" &&
-    site.assets.find(
+    kanban &&
+    handoffs(site).find(
       (b) =>
         b.id !== a.id &&
         b.place?.replenishment &&
         b.place.machineId === p.machineId &&
         b.place.materialId === p.materialId,
     );
-  const canSupply = m && productionMachine(machine) && source && !other;
+  const hasConsumer =
+    m &&
+    (p.machineId
+      ? productionMachine(machine)
+      : kanbanConsumers(site, m.id).length > 0);
+  const canSupply = hasConsumer && source && !other;
   const mixerPickup =
     a.kind === "outbound" &&
     machine?.kind === "mixer" &&
@@ -133,6 +193,10 @@ export function PlaceEditor({
   const allowed = (site.materials ?? []).filter((x) =>
     acceptsMaterial(p, x.id),
   );
+  const excluded = site.inventory?.filter(
+    (policy) =>
+      policy.locationId === a.id && !stockLocation(a, policy.materialId, site),
+  );
   const options = mixerPickup
     ? allowed.flatMap((x) => packedBatches(site, machine, a.id, x))
     : [];
@@ -140,38 +204,19 @@ export function PlaceEditor({
     <>
       <Group icon={Boxes} label="Material location" expanded>
         <label className="sbi-field">
-          Assigned equipment
-          <select
-            value={p.machineId ?? ""}
-            onChange={(e) =>
-              set({
-                machineId: e.target.value || undefined,
-                replenishment: undefined,
-              })
-            }
-          >
-            <option value="">Unassigned</option>
-            {site.assets.filter(isMachine).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name} · {names[x.kind]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="sbi-field">
           Material at location
           <select
+            data-intake-field="material"
             value={p.materialId ?? ""}
             onChange={(e) => {
               const next = site.materials?.find((m) => m.id === e.target.value);
+              // Switching to an already assigned material just changes the
+              // primary container shown. Keep the rest of the approved list.
+              const replace =
+                next && acceptsMaterial(p, next.id) ? next.id : p.materialId;
               const ids =
                 next && p.materialIds
-                  ? [
-                      next.id,
-                      ...p.materialIds.filter(
-                        (id) => id !== next.id && id !== p.materialId,
-                      ),
-                    ]
+                  ? [next.id, ...p.materialIds.filter((id) => id !== replace)]
                   : undefined;
               set({
                 materialId: next?.id,
@@ -181,7 +226,11 @@ export function PlaceEditor({
               });
             }}
           >
-            <option value="">Unspecified or free text</option>
+            <option value="" disabled={allowed.length > 1}>
+              {allowed.length > 1
+                ? "Remove additional materials first"
+                : "Unspecified or free text"}
+            </option>
             {site.materials?.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -221,9 +270,31 @@ export function PlaceEditor({
             </p>
           </>
         )}
-        {m && a.kind !== "kanban" && (
+        {excluded?.map((policy) => (
+          <p role="alert" key={policy.materialId}>
+            Receiving uses{" "}
+            {site.materials?.find((x) => x.id === policy.materialId)?.name ??
+              "another material"}{" "}
+            here. Include it at this location or update the stock location in
+            Processes.
+          </p>
+        ))}
+        {machine?.kind === "mixer" &&
+          allowed.map((x) => {
+            const issue = materialUnitIssue(site, x);
+            return (
+              issue && (
+                <p role="alert" key={x.id}>
+                  {issue} Edit the container in Materials.
+                </p>
+              )
+            );
+          })}
+        {m && !kanban && (
           <details className="sbi-allowed">
-            <summary>Additional materials · {allowed.length - 1}</summary>
+            <summary data-intake-field="additional">
+              Additional materials · {allowed.length - 1}
+            </summary>
             <p>All approved materials share the capacity of this location.</p>
             {site.materials
               ?.filter((x) => x.id !== m.id)
@@ -312,8 +383,8 @@ export function PlaceEditor({
                 <p>
                   {other
                     ? "Already supplied by " + other.name + "."
-                    : !m || !productionMachine(machine)
-                      ? "Choose a material and a mixer, film line, tape line or slitter."
+                    : !hasConsumer
+                      ? "Choose a material used by production equipment."
                       : "Add a supply room, rack or incoming material flow."}
                 </p>
               )}
@@ -357,80 +428,18 @@ export function PlaceEditor({
             </div>
           </>
         )}
-      </Group>
-      <Group icon={PackageCheck} label="Check capacity" expanded>
-        <Field
-          label="Next receipt"
-          unit="slots"
-          min={0}
-          max={1_000_000}
-          integer
-          value={p.incoming}
-          save={(incoming) => set({ incoming })}
-        />
         {batch !== undefined && batch <= 1_000_000 && (
-          <button
-            type="button"
-            className="sbi-add"
-            onClick={() => set({ incoming: batchSlots })}
-          >
-            Prepare full batch · {batch} Container
-            {perSlot > 1 ? " · " + slots(batchSlots) : ""}
-          </button>
+          <StorageHelp label="Batch packaging">
+            Full batch · {batch} containers · {slots(batchSlots)}
+            {options.map(({ product, recipe, kg, packed }) => (
+              <span key={JSON.stringify([product.id, recipe.stepId])}>
+                <br />
+                {product.name} · {recipe.name} · {qty(kg)} kg · {packed.summary}{" "}
+                · {slots(packed.slots)}
+              </span>
+            ))}
+          </StorageHelp>
         )}
-        {options.map(({ product, recipe, kg, packed }) => (
-          <button
-            type="button"
-            className="sbi-place-link"
-            key={JSON.stringify([product.id, recipe.stepId])}
-            onClick={() => set({ incoming: packed.slots })}
-          >
-            <span>
-              Prepare recipe · {slots(packed.slots)}
-              <small>
-                {product.name} · {recipe.name}
-              </small>
-              <small>
-                {qty(kg)} kg · {packed.summary}
-              </small>
-            </span>
-          </button>
-        ))}
-        <div className="sbi-balance" role="status" data-short={missing > 0}>
-          <strong>
-            {missing ? <TriangleAlert size={16} /> : <PackageCheck size={16} />}
-            {missing
-              ? slots(missing) + (missing === 1 ? " missing" : " short")
-              : p.incoming
-                ? "Receipt fits"
-                : slots(free) + " free"}
-          </strong>
-          <div>
-            <i style={{ width: (p.occupied / a.capacity) * 100 + "%" }} />
-            <i
-              style={{
-                width: (Math.min(free, p.incoming) / a.capacity) * 100 + "%",
-              }}
-            />
-          </div>
-          {p.occupied} occupied · {free} free · {p.incoming} planned
-          {!!p.incoming && !missing && (
-            <span>Afterwards {slots(remaining)} free</span>
-          )}
-        </div>
-        <p>
-          {supply && <span>Next receipt is a capacity check only. </span>}
-          {m && !supply && (
-            <>
-              Each standard slot holds {perSlot}{" "}
-              {perSlot === 1 ? "container" : "containers"} (
-              {qty(m.quantity * perSlot)} {m.unit}).{" "}
-            </>
-          )}
-          {options.length > 0 &&
-            "Recipe pallets and crates use their own packing rules."}{" "}
-          This test leaves inventory unchanged.
-        </p>
         {machine && (
           <button
             type="button"

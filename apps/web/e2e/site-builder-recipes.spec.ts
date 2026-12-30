@@ -26,9 +26,20 @@ test("edits one resin for all consumer routes, inspects its source and separates
   await expect(page.locator(".sbp-effective-card")).toContainText("42 kg");
   await button("Edit in equipment editor").click();
   await expect(kg).toHaveValue("210");
-  await page.locator(".sbr-uses summary").click();
+  await expect(page.getByText(/operations use this recipe/)).toHaveCount(0);
+  await button("Recipe library").click();
   await page
-    .getByRole("button", { name: /^Detach operation · .*H1-B Glass/ })
+    .getByRole("button", { name: /Resin H1 mixing.*4 operations/ })
+    .click();
+  await expect(
+    page.getByRole("combobox", { name: "Product route" }),
+  ).toHaveCount(0);
+  await page
+    .locator(".sbr-uses summary")
+    .filter({ hasText: "M1 · 4 operations" })
+    .click();
+  await page
+    .getByRole("button", { name: /^Detach operation · .*H1-B Glass.*M1$/ })
     .click();
   await expect(options).toHaveCount(4);
   await kg.fill("220");

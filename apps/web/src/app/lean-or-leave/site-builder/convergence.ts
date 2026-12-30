@@ -1,3 +1,9 @@
+import {
+  distributionTracker,
+  type Stability,
+} from "./distribution-convergence";
+import type { HorizonInput } from "./horizon";
+import type { Coverage } from "./input-coverage";
 import type { TrialPair } from "./monte-carlo-engine";
 import type { MonteForm } from "./monte-carlo";
 import {
@@ -13,6 +19,9 @@ import {
 } from "./convergence-math";
 
 export type Monitor = {
+  automatic?: boolean;
+  inputPrecision?: string;
+  mode?: "rate" | "distribution";
   metric: MetricKey;
   target: string;
   precision: string;
@@ -25,22 +34,39 @@ export const defaultMonitor = (): Monitor => ({
   early: false,
 });
 export const MIN_READINGS = 30;
+export function validTolerance(value?: string) {
+  const n =
+    typeof value === "string" && value.length <= 12
+      ? parseTarget("otif", value)
+      : undefined;
+  return n !== undefined && n >= 0.01 && n <= 25;
+}
 export function validateMonitor(m: Monitor, hasGoals: boolean) {
   if (
     !m ||
+    (m.mode !== undefined && m.mode !== "distribution" && m.mode !== "rate") ||
     typeof m.early !== "boolean" ||
     typeof m.metric !== "string" ||
     !Object.hasOwn(metrics, m.metric) ||
     typeof m.target !== "string" ||
     m.target.length > 28 ||
-    (!hasGoals && parseTarget(m.metric, m.target) === undefined)
+    (!hasGoals &&
+      !(m.mode === "distribution" && m.target === "") &&
+      parseTarget(m.metric, m.target) === undefined)
   )
     throw Error("Set a valid threshold for live convergence.");
-  const tolerance =
-    typeof m.precision === "string" && m.precision.length <= 12
-      ? parseTarget("otif", m.precision)
-      : undefined;
-  if (tolerance === undefined || tolerance < 0.01 || tolerance > 25)
+  if (
+    (m.automatic !== undefined && typeof m.automatic !== "boolean") ||
+    (m.automatic && (m.mode !== "distribution" || !m.early))
+  )
+    throw Error(
+      "Automatic runs require distribution checks and stopping at convergence.",
+    );
+  if (m.inputPrecision !== undefined && !validTolerance(m.inputPrecision))
+    throw Error(
+      "Choose an input tolerance between 0.01 and 25 percentage points.",
+    );
+  if (!validTolerance(m.precision))
     throw Error("Choose a precision between 0.01 and 25 percentage points.");
 }
 
@@ -84,6 +110,9 @@ export type Reading = ReturnType<typeof reading>;
 // An emitted snapshot shares these immutable points with the next update.
 type Checkpoint = { n: number; counts: Uint32Array };
 export type Snapshot = {
+  coverage?: Coverage;
+  autoReady?: boolean;
+  distribution?: Stability;
   history: readonly Checkpoint[];
   size: number;
   tolerance: number;
@@ -126,7 +155,14 @@ function observe(values: TrialPair["b"], tests: Watch[], counters: Counts[]) {
 
 // One counter per planned probability, including the intersection. No
 // assumption of independence between objectives or decision settings.
-export function createTracker(form: MonteForm, settings: number) {
+export function createTracker(
+  form: MonteForm,
+  settings: number,
+  input?: HorizonInput,
+  prior?: Coverage,
+) {
+  if (form.monitor.mode === "distribution")
+    return distributionTracker(form, settings, input, prior);
   const tests = watches(form);
   const tolerance = parseTarget("otif", form.monitor.precision)!;
   const comparisons = tests.length * settings;

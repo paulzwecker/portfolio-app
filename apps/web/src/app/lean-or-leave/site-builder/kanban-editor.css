@@ -7,7 +7,7 @@
   border-radius: 9px;
   overflow-wrap: anywhere;
 }
-.sbi-kanban > label:first-child {
+.sbi-kanban > label:not(.sbi-field) {
   display: flex;
   align-items: center;
   gap: 8px;

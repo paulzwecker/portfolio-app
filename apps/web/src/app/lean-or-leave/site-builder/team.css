@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: clamp(16px, 2.4vw, 36px);
+  padding: clamp(16px, 2vw, 30px);
   overflow: auto;
   color: var(--ink);
   background: var(--paper);
@@ -13,7 +13,7 @@
   font-variant-numeric: tabular-nums;
 }
 .sbt-team :is(h2, .sbt-profile h3) {
-  font-size: clamp(18px, 2vw, 24px);
+  font-size: clamp(18px, 1.6vw, 22px);
   font-weight: 700;
   letter-spacing: -0.03em;
   margin: 0;
@@ -22,7 +22,10 @@
 .sbt-legend,
 .sbt-legend span,
 .sbt-check,
-.sbt-team button:not(:where(.sbt-table *)),
+.sbt-team
+  button:not(
+    :where(.sbt-table *, .sbm-dialog *, .srk-help button, .sbt-start p button)
+  ),
 .sbt-shifts button > span:first-child {
   display: flex;
   align-items: center;
@@ -38,25 +41,6 @@
 .sbt-absence p {
   color: var(--muted);
   margin: 2px 0 0;
-}
-.sbt-departments {
-  font-size: 13px;
-  padding: 10px 12px;
-  background: var(--soft);
-  border-radius: 8px;
-}
-.sbt-departments summary {
-  cursor: pointer;
-  font-weight: 650;
-  color: var(--action);
-}
-.sbt-departments :is(p, span) {
-  color: var(--muted);
-  font-weight: 450;
-}
-.sbt-departments p {
-  margin: 8px 0;
-  max-width: 76ch;
 }
 .sbt-departments table {
   width: min(100%, 410px);
@@ -81,7 +65,10 @@
 .sbt-departments input:invalid {
   border-color: var(--signal);
 }
-.sbt-team button:not(:where(.sbt-table *)) {
+.sbt-team
+  button:not(
+    :where(.sbt-table *, .sbm-dialog *, .srk-help button, .sbt-start p button)
+  ) {
   justify-content: center;
   min-height: 40px;
   border-radius: 8px;
@@ -109,7 +96,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
-.sbt-shifts button {
+.sbt-team .sbt-shifts button {
   display: block;
   text-align: left;
   border: 1px solid var(--line);
@@ -139,7 +126,7 @@
   color: var(--ink);
 }
 .sbt-shifts svg {
-  color: var(--action);
+  color: var(--muted);
 }
 .sbt-meter,
 .sbt-meter span {
@@ -181,8 +168,7 @@
   background: var(--paper);
 }
 .sbt-key,
-.sbt-key label,
-.sbt-cell {
+.sbt-key label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -237,10 +223,13 @@
   height: 15px;
   border-radius: 4px;
 }
-.sbt-skilled {
+.sbt-shifts [aria-pressed="true"] svg {
   color: var(--action);
-  background: var(--soft);
-  border-color: var(--action);
+}
+.sbt-skilled {
+  color: var(--ink);
+  background: var(--inset);
+  border-color: var(--rule);
 }
 .sbt-assigned {
   color: var(--paper);
@@ -252,6 +241,9 @@
 }
 .sbt-sheet table {
   font-size: 13px;
+}
+.sb .sbt-team .sbt-table thead th > div > span {
+  overflow-wrap: break-word;
 }
 .sbt-sheet thead th > div {
   justify-content: center;
@@ -277,18 +269,8 @@
   width: 100%;
   min-height: 46px;
 }
-.sbt-cell {
-  gap: 0;
-}
-.sbt-sheet .sbt-cell button {
+.sbt-sheet tbody td button {
   min-width: 36px;
-}
-.sbt-sheet .sbt-cell button + button {
-  color: var(--muted-foreground);
-}
-.sbt-sheet .sbt-cell button + button:hover {
-  color: var(--action);
-  background: var(--paper);
 }
 .sbt-sheet tbody th button {
   justify-content: space-between;
@@ -364,8 +346,16 @@
   gap: 8px;
   padding: 8px 0;
 }
-.sbt-profile .sbt-release {
-  color: var(--action);
+.sbt-profile .sbt-assignment {
+  margin: 12px 0 4px;
+}
+.sbt-profile .sbt-assignment select {
+  min-width: 0;
+}
+.sbt-training {
+  color: var(--twin-action);
+  background: var(--twin-action-soft);
+  border: 1px dashed currentColor;
 }
 .sbt-skills {
   display: grid;
@@ -386,23 +376,24 @@
 }
 @media (max-width: 760px) {
   .sbt-team {
-    display: block;
     padding: 14px;
-    scroll-padding-top: 106px;
-  }
-  .sbt-team > * + *:not(dialog) {
-    margin-top: 12px;
+    gap: 12px;
+    scroll-padding-block: 8px;
   }
   .sbt-team > .sbt-row .sbt-primary {
-    width: 44px;
-    padding: 0;
+    padding: 0 10px;
   }
-  .sbt-team > .sbt-row .sbt-primary span,
   .sbt-shifts b span,
   .sbt-shifts small {
     display: none;
   }
   .sbt-shifts {
+    gap: 5px;
+  }
+  .sb:not(:has(.fta)) .sbt-team {
+    scroll-padding-top: 106px;
+  }
+  .sb:not(:has(.fta)) .sbt-shifts {
     position: sticky;
     top: 0;
     z-index: 3;
@@ -410,10 +401,9 @@
     box-shadow:
       0 -8px 0 8px var(--paper),
       0 0 0 6px var(--paper);
-    gap: 5px;
   }
-  .sbt-shifts button {
-    padding: 9px;
+  .sbt-team .sbt-shifts button {
+    padding: 8px;
     font-size: 11px;
   }
   .sbt-shifts button > span:first-child {
@@ -439,7 +429,7 @@
     min-height: 40px;
     font-size: 16px;
   }
-  .sbt-sheet .sbt-cell button {
+  .sbt-sheet tbody td button {
     min-width: 44px;
   }
   .sbt-legend span {
@@ -454,5 +444,393 @@
   }
   .sbt-sheet table tbody td {
     min-width: 48px;
+  }
+}
+.sbt-workspace {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: 244px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 14px;
+}
+.sbt-nav {
+  padding: 16px 12px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.sbt-nav > div {
+  display: grid;
+  gap: 4px;
+}
+.sbt-nav > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 2px 12px 8px;
+}
+.sbt-nav h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.sbt-nav h3 {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 4px 10px 6px;
+}
+.sbt-nav > div:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.sbt-nav button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 8px 10px;
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 8px;
+  text-align: left;
+}
+.sbt-nav button svg {
+  flex: none;
+}
+.sbt-nav small {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sbt-nav button:hover {
+  background: var(--canvas);
+}
+.sbt-nav button[aria-pressed="true"],
+.sbt-nav .sbt-collapse,
+.sbt-team .sbt-from-roster,
+.sbt-team .sbt-convert {
+  background: var(--soft);
+  color: var(--action);
+}
+.sbt-nav button[aria-pressed="true"] small {
+  color: inherit;
+}
+.sbt-nav button:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: -2px;
+}
+.sbt-nav .sbt-collapse {
+  min-height: 36px;
+  padding: 8px;
+}
+.sbt-team > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.sbt-team .sbt-from-roster {
+  width: 100%;
+  min-height: 34px;
+}
+.sbt-team .sbt-convert {
+  align-self: flex-start;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.sbt-title {
+  flex-wrap: wrap;
+}
+.sbt-settings {
+  display: grid;
+  gap: 16px;
+  max-width: 980px;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  align-items: start;
+}
+.sbt-settings > section,
+.sbt-start {
+  padding: clamp(12px, 1.4vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.sbt-shift-absence {
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sbt-absence > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sbt-shift-absence summary,
+.sbt-team .sbt-shift-absence .sbt-open-team {
+  font-size: 13px;
+  color: var(--twin-action);
+  font-weight: 600;
+  min-height: 32px;
+  line-height: 32px;
+  cursor: pointer;
+}
+.sbt-shift-absence section {
+  margin: 4px 0;
+  padding: 8px 12px 4px;
+  border-radius: 8px;
+  background: var(--canvas);
+}
+.sbt-shift-absence section .sbt-absence + .sbt-absence {
+  margin: 4px 0 0 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+.sbt-start {
+  font-size: 14px;
+  max-width: 600px;
+  justify-items: start;
+  gap: 10px;
+}
+.sbt-note,
+.sbt-start p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.sbt-start p button {
+  display: inline;
+  color: var(--action);
+  font-weight: 600;
+}
+.sbt-start p button:hover {
+  text-decoration: underline;
+}
+.sbt-team .srk-help > div {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 5px;
+}
+.sbt-team .srk-help button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 28px;
+  min-width: 28px;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.sbt-team .srk-help button:is(:hover, [aria-expanded="true"]) {
+  color: var(--action);
+  background: var(--soft);
+}
+.sbt-team .srk-help p {
+  font-weight: 400;
+  background: var(--canvas);
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 58ch;
+  line-height: 1.5;
+}
+.sbt-team .srk-help:has(button[aria-expanded="true"]) {
+  flex-basis: 100%;
+}
+.sbt-key {
+  justify-content: flex-start;
+  gap: 8px 18px;
+}
+.sbt-key label {
+  margin-left: auto;
+}
+.sbt-key .sbt-legend b {
+  display: none;
+}
+.sbt-team .sbt-check {
+  font-size: 13px;
+  align-items: center;
+}
+.sbt-team .sbt-sheet {
+  margin-top: -4px;
+}
+.sbt-team .sbt-skills {
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+}
+.sbt-profile .sbt-skills .sbt-mark {
+  flex: none;
+}
+.sbt-departments table {
+  table-layout: fixed;
+  max-width: 100%;
+  width: 100%;
+  font-size: 13px;
+}
+.sbt-departments th:first-child {
+  width: 32%;
+  overflow-wrap: anywhere;
+}
+.sbt-departments td input {
+  font-size: 14px;
+}
+.sbt-team .sbt-shifts button strong {
+  font-size: 20px;
+}
+.sbt-shifts button[aria-pressed="true"] .sbt-meter span {
+  background: var(--action);
+}
+.sbt-shifts button .sbt-meter span {
+  background: var(--muted);
+}
+@media (min-width: 861px) {
+  .sbt-workspace[data-collapsed="true"] {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+  .sbt-workspace[data-collapsed="true"] .sbt-nav {
+    padding-inline: 9px;
+  }
+  .sbt-workspace[data-collapsed="true"] .sbt-nav :is(h2, h3, small, span) {
+    display: none;
+  }
+  .sbt-workspace[data-collapsed="true"] .sbt-nav button {
+    justify-content: center;
+  }
+  .sbt-workspace[data-collapsed="true"] .sbt-nav > div:first-child {
+    margin-inline: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 860px) {
+  .sbt-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .sbt-nav {
+    padding: 7px 12px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+  .sbt-nav > div:first-child,
+  .sbt-nav h3,
+  .sbt-nav small {
+    display: none;
+  }
+  .sbt-nav > div {
+    display: contents;
+  }
+  .sbt-nav button {
+    min-width: 0;
+    text-align: center;
+    justify-content: center;
+    min-height: 38px;
+    line-height: 1.2;
+    font-size: 12px;
+    gap: 5px;
+    padding: 5px 3px;
+  }
+  .sbt-nav svg {
+    width: 15px;
+  }
+  .sbt-key .sbt-legend {
+    order: 1;
+    flex-basis: 100%;
+    font-size: 12px;
+  }
+  .sbt-key label {
+    width: auto;
+    flex: 1;
+  }
+  .sbt-key select {
+    max-width: 150px;
+    min-width: 50px;
+  }
+  .sbt-key {
+    gap: 5px 10px;
+  }
+  .sbt-team .sbt-shifts button strong {
+    font-size: 16px;
+  }
+  .sbt-team .sbt-from-roster {
+    gap: 3px;
+  }
+}
+@media (max-width: 500px) {
+  .sbt-nav {
+    padding-inline: 8px;
+  }
+  .sbt-nav button {
+    font-size: 12px;
+  }
+  .sbt-team .sbt-key label {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .sbt-key select {
+    max-width: 125px;
+    font-size: 13px;
+  }
+  .sbt-team .sbt-shifts button {
+    padding-inline: 7px;
+  }
+}
+
+/* Let the navigation scroll with the proposal on short screens. Otherwise
+   the two fixed rows can leave space for only a single editable control. */
+@media (max-width: 860px) {
+  .sbt-workspace:has(.twin-form) {
+    grid-template-rows: auto auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+  }
+  .sbt-workspace:has(.twin-form) .sbt-team {
+    overflow: visible;
+    min-height: max-content;
+    padding: 8px 12px;
+  }
+  .sb .sbt-team .twin-form {
+    padding: 4px 10px 10px;
+    gap: 6px;
+  }
+  .sb .sbt-team .twin-form-head button {
+    min-height: 27px;
+  }
+  .sb .sbt-team .twin-form .twin-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 860px) and (max-height: 800px) {
+  .sb .sbt-team .twin-current-value {
+    display: none;
+  }
+  .sb .sbt-team .twin-controls {
+    gap: 5px;
+  }
+  .sb .sbt-team .twin-form .twin-skills > span {
+    display: none;
+  }
+  .sb .sbt-team .twin-form .twin-skills {
+    gap: 4px;
+  }
+  .sb .sbt-team .twin-form .twin-skills label {
+    padding: 5px 6px;
+  }
+  .sb:has(.sbt-team .twin-form)
+    .fta[data-view="Conversation"]:has(.fta-bar)
+    .fta-scroll {
+    min-height: 50px;
   }
 }

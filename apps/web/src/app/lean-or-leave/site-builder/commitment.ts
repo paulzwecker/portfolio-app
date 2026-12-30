@@ -315,6 +315,8 @@ export function freezePlanning(
   routes: ProductionRoute[],
   plan: WeekPlan,
 ): WeekPlan {
+  // Upgrading an empty draft must not freeze it or synthesize commitments.
+  if (!plan.orders.length) return plan;
   const seed = plan.seed ?? DEFAULT_SEED;
   const orders = plan.orders.map((order) => {
     const route = routes.find((r) => r.id === order.routeId);

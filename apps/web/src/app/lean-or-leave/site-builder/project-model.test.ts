@@ -29,6 +29,73 @@ it("keeps codes unique and unchanged when a roster is reordered", () => {
     saved.people.slice(1),
   );
 });
+it("keeps team codes stable and device links intact across copies, and counts only listed people", () => {
+  const { site, study } = example();
+  const person = {
+    shift: "Spät" as const,
+    id: "private",
+    name: "private",
+    skills: ["lift"],
+    assignment: "lift",
+  };
+  site.teams = {
+    Warehouse: [person, { ...person, id: "W001" }],
+    Lab: [{ ...person, id: "P001", skills: ["scale"], assignment: "scale" }],
+  };
+  site.labDevices = [{ id: "scale", name: "Scale", status: "maintenance" }];
+  site.vehicles = [
+    {
+      id: "lift",
+      name: "Lift",
+      type: "forklift",
+      status: "available",
+      slots: 2,
+    },
+  ];
+  const saved = normalizeDocument({
+    site,
+    study: { ...study, pinned: { site, ...study } },
+  });
+  expect(saved.site.teams?.Warehouse?.map((p) => p.id)).toEqual([
+    "W002",
+    "W001",
+  ]);
+  expect(saved.site.teams?.Lab).toEqual([
+    {
+      id: "L001",
+      name: "L001",
+      shift: "Spät",
+      skills: ["scale"],
+      assignment: "scale",
+    },
+  ]);
+  expect(saved.study?.pinned?.site.teams).toEqual(saved.site.teams);
+  expect(JSON.stringify(saved.site.teams)).not.toContain("private");
+  expect(normalizeDocument(saved)).toEqual(saved);
+  const demo = makeDemo(saved, false, false);
+  expect(demo.people).toBe(site.people.length + 3);
+  expect(JSON.stringify(demo)).not.toMatch(/lift|scale|W002|L001/);
+  const changed = structuredClone(saved);
+  changed.site.teams!.Warehouse!.shift();
+  changed.site.vehicles![0].status = "unavailable";
+  changed.site.labDevices![0].name = "Scale 1";
+  expect(differences(saved, changed)).toEqual([
+    "Warehouse · W002 removed",
+    "Vehicle · Lift changed",
+    "Lab device · Scale 1 changed",
+  ]);
+  const original = example();
+  const empty = {
+    ...original,
+    site: { ...original.site, teams: { Lab: [] }, labDevices: [] },
+  };
+  expect(differences(original, empty)).toEqual([
+    "Lab roster enabled",
+    "Lab device tracking enabled",
+  ]);
+  expect(normalizeDocument(empty).site.teams).toEqual({ Lab: [] });
+});
+
 it("compares JSONB values without depending on key order and keeps outdated plans editable", () => {
   const doc = normalizeDocument(example());
   const roundtrip = JSON.parse(JSON.stringify(doc), (_, v) =>

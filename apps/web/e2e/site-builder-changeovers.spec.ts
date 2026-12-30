@@ -27,30 +27,35 @@ test("edit individual times and trigger settings without changing other crews or
   await expect(page.getByLabel("Cleaning · H2 to H1 in minutes")).toHaveValue(
     "75",
   );
-  await activity.selectOption("deep");
-  await expect(field("Deep cleaning")).toHaveValue("72.5");
+  await expect(activity.locator("option")).toHaveText(["Setup", "Cleaning"]);
+  await expect(page.getByLabel("Resin change cleaning crew")).toHaveCount(0);
+  await expect(page.getByLabel("Add resin system")).toHaveCount(0);
+  await expect(page.getByLabel("Cleaning · H4 to H1 in minutes")).toBeVisible();
+  await button("About Cleaning in minutes").click();
+  await expect(page.getByText(/Use interim cleaning/)).toBeVisible();
+  await expect(field("Cleaning")).toHaveValue("72.5");
   await crew.selectOption("3");
-  await expect(field("Deep cleaning")).toHaveValue("53");
+  await expect(field("Cleaning")).toHaveValue("53");
   await crew.selectOption("4");
-  await expect(field("Deep cleaning")).toHaveValue("");
+  await expect(field("Cleaning")).toHaveValue("");
   await button("Copy missing times from 2 people").click();
-  await expect(field("Deep cleaning")).toHaveValue("72.5");
+  await expect(field("Cleaning")).toHaveValue("72.5");
   await button("Undo").click();
-  await expect(field("Deep cleaning")).toHaveValue("");
+  await expect(field("Cleaning")).toHaveValue("");
   await pick("M3");
   await expect(page.getByLabel("Setup · H4 to H1 in minutes")).toBeVisible();
   await pick("F1");
-  await activity.selectOption("paper");
+  await button("Paper change").click();
   const mode = page.getByLabel("Time in production week");
   await mode.selectOption("parallel");
   await expect(field("Paper change")).toHaveValue("12");
   await pick("T1");
-  await activity.selectOption("fibre");
+  await button("Fibre change").click();
   await expect(
     page.getByLabel("Fibre change · Carbon fibre to Glass fibre in minutes"),
   ).toHaveValue("25");
   await pick("F1");
-  await activity.selectOption("paper");
+  await button("Paper change").click();
   await expect(mode).toHaveValue("parallel");
   expect(
     await page.evaluate(

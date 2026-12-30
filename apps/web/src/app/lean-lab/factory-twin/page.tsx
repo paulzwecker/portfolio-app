@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { auth } from "@clerk/nextjs/server";
+import { identity, workspaceRole } from "@/lib/identity";
 import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { linkPreview } from "@/lib/app-metadata";
 import { AnnualTrial } from "./annual-trial";
@@ -78,7 +80,13 @@ function OpenPlant() {
     </Link>
   );
 }
-export default function FactoryTwinPage() {
+export default async function FactoryTwinPage() {
+  const config = identity();
+  const owner =
+    config.mode === "clerk" &&
+    !config.enrollmentOnly &&
+    workspaceRole(config, await auth({ acceptsToken: "session_token" })) ===
+      "owner";
   return (
     <main className={labPage}>
       <header className={styles.hero}>
@@ -94,7 +102,17 @@ export default function FactoryTwinPage() {
                 down the line.
               </p>
               <div className={styles.actions}>
-                <OpenPlant />
+                {owner ? (
+                  <Link
+                    href="/lean-lab/factory-twin/plants"
+                    prefetch={false}
+                    className={styles.cta}
+                  >
+                    My plants <ArrowUpRight size={19} aria-hidden />
+                  </Link>
+                ) : (
+                  <OpenPlant />
+                )}
                 <a href="#simulation">
                   Try a scenario <ArrowDown size={17} aria-hidden="true" />
                 </a>

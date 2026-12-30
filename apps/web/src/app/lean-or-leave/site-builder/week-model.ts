@@ -139,6 +139,8 @@ export type WeekPlan = {
 };
 export type TravelLeg = { from: string; to: string; minutes: number };
 export type WeekOptions = {
+  plantFleet?: boolean;
+  plantStations?: boolean;
   uncertainty?: Partial<
     Record<
       "slitterStops" | "receiptDelayHours",

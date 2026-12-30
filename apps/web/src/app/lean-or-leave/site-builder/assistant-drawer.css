@@ -1,0 +1,809 @@
+/* Reserve space in the editor for ordinary review. A maximized conversation
+   can cover the workspace without collapsing the diagram to zero height. */
+.fta-launch,
+.fta {
+  flex: none;
+  position: relative;
+  z-index: 6;
+  font-size: 13px;
+  --fta-glass: color-mix(in srgb, var(--paper) 86%, transparent);
+  --fta-shadow: 0 -7px 30px #15233816, 0 -1px 5px #1523380a;
+  --fta-inset: 18px;
+  --action: var(--proposal);
+  --soft: var(--proposal-tint);
+}
+.fta-launch,
+.fta-launch button,
+.fta button,
+.fta-head,
+.fta-title,
+.fta-tools,
+.fta-tabs,
+.fta-bar,
+.fta-steps,
+.fta-decide,
+.fta-diff,
+.fta-label,
+.fta-bulk,
+.fta-links,
+.fta-working,
+.fta-message p span,
+.fta-chip,
+.fta-input,
+.fta-info,
+.fta-info label,
+.fta-question span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fta-launch {
+  height: calc(38px + env(safe-area-inset-bottom));
+  justify-content: center;
+  align-items: stretch;
+  background: linear-gradient(0deg, var(--canvas), var(--paper));
+  border-top: 1px solid var(--line);
+}
+.fta-launch button {
+  position: relative;
+  gap: 9px;
+  margin-top: -1px;
+  padding: 0 18px env(safe-area-inset-bottom);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  box-shadow: var(--fta-shadow);
+  background: var(--fta-glass);
+  backdrop-filter: blur(16px);
+  font-weight: 650;
+}
+.sb .fta-scroll:focus-visible,
+.sb .fta-launch button:focus-visible {
+  outline-offset: -3px;
+}
+.fta-launch button svg:first-child,
+.fta-title svg,
+.fta-info button,
+.fta-launch button:hover,
+.fta-links button,
+.fta-question span:last-child,
+.fta-chip button {
+  color: var(--action);
+}
+.fta-launch button span {
+  color: var(--action);
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--rule);
+  font-size: 12px;
+}
+.fta {
+  --fta-size: min(91dvh, max(200px, var(--fta-height)));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-height: max(0px, 100dvh - 280px);
+}
+.fta-pane {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: var(--fta-size);
+  max-height: 91dvh;
+  border-top: 1px solid var(--rule);
+  background:
+    radial-gradient(
+      ellipse at 10% 110%,
+      color-mix(in srgb, var(--orange) 10%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 90% 110%,
+      color-mix(in srgb, var(--positive-signal) 8%, transparent),
+      transparent 52%
+    ),
+    var(--fta-glass);
+  backdrop-filter: blur(24px) saturate(145%);
+  box-shadow: var(--fta-shadow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fta button {
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 32px;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.fta button.fta-tool,
+.fta-input button {
+  padding: 0;
+  width: 32px;
+  flex: none;
+}
+.fta button[aria-pressed="true"],
+.fta button:hover:not(:disabled) {
+  color: var(--action);
+  background: var(--soft);
+}
+.fta button.fta-primary {
+  background: var(--action);
+  color: var(--paper);
+}
+.fta button.fta-primary:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+.fta-grab {
+  flex: none;
+  width: min(240px, 60%);
+  align-self: center;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  padding: 9px;
+  position: relative;
+}
+.fta-grab::before {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--rule);
+  margin: auto;
+}
+.fta-grab:is(:hover, :active, :focus-visible)::before {
+  background: var(--action);
+}
+.fta-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--fta-inset) 7px;
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+}
+.fta-title {
+  gap: 8px;
+  font-size: 14px;
+}
+.fta-title span,
+.fta-current :is(strong, .fta-diff),
+.fta-chip span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fta-title span {
+  font-size: 12px;
+  color: var(--muted);
+  border-left: 1px solid var(--rule);
+  padding-left: 9px;
+}
+.fta-tools {
+  justify-self: end;
+  gap: 2px;
+  color: var(--muted);
+}
+.fta-tabs {
+  gap: 1px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--canvas);
+}
+.fta-tabs button {
+  color: var(--muted);
+}
+.fta-tabs button[aria-pressed="true"] {
+  background: var(--paper);
+  box-shadow: 0 1px 4px #17243922;
+}
+.fta-tabs span {
+  color: var(--paper);
+  background: var(--action);
+  padding-inline: 5px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+.fta-bar {
+  flex: none;
+  flex-wrap: wrap;
+  padding: 6px max(var(--fta-inset), (100% - 1260px)/2);
+  background: var(--proposal-tint);
+  box-shadow: inset 4px 0 var(--proposal);
+  border-bottom: 1px solid color-mix(in srgb, var(--proposal) 38%, var(--paper));
+}
+.fta-steps {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  gap: 1px;
+}
+.fta-bar .fta-current {
+  flex: 1;
+  min-width: 0;
+  justify-content: start;
+  flex-wrap: wrap;
+  text-align: left;
+  gap: 2px 12px;
+}
+.fta-current .fta-diff {
+  font-weight: 400;
+  min-width: 0;
+}
+.fta-bar .fta-requires {
+  color: var(--action);
+  flex: 0 0 100%;
+  min-width: 0;
+  min-height: 23px;
+  grid-column: 1/-1;
+  justify-content: start;
+  padding: 2px 6px;
+  background: var(--soft);
+}
+.fta-requires span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.fta-requires svg {
+  flex: none;
+}
+.fta-current .fta-diff :is(b, span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fta-current .fta-diff b {
+  max-width: 76%;
+}
+.fta-current strong {
+  min-width: min(36%, 130px);
+}
+.fta-decide button:not(.fta-primary),
+.fta-links button,
+.fta-bulk button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.fta-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  height: 0;
+  flex: auto;
+  min-height: 82px;
+  scrollbar-width: thin;
+}
+.fta-body,
+.fta-compose {
+  width: min(940px, 100%);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  padding: 12px var(--fta-inset);
+  line-height: 1.55;
+}
+.fta-examples button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  white-space: normal;
+  text-align: left;
+}
+.fta-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fta-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 16px;
+  color: var(--ink);
+}
+.fta-message {
+  width: fit-content;
+  max-width: min(95%, 760px);
+  margin-bottom: 12px;
+}
+.fta-message b,
+.fta-note,
+.fta-working,
+.fta-bulk span,
+.fta-body small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.fta-message p {
+  white-space: pre-wrap;
+}
+.fta-message p span {
+  color: var(--action);
+}
+.fta-message[data-from="user"] {
+  margin-left: auto;
+  padding: 8px 13px;
+  background: var(--inset);
+  border-radius: 15px 15px 4px;
+}
+.fta-links,
+.fta-label {
+  flex-wrap: wrap;
+}
+.fta-bulk {
+  flex-basis: 100%;
+  min-width: 0;
+  grid-column: 1/-1;
+}
+.fta-bulk button {
+  flex: none;
+  min-height: 26px;
+}
+.fta-bulk span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-inline-end: auto;
+}
+.fta .fta-change,
+.fta-target,
+.fta .fta-question {
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  justify-content: space-between;
+  background: var(--fta-glass);
+  border: 1px solid var(--line);
+  font: inherit;
+  padding: 10px 12px;
+  border-radius: 12px;
+  margin: 6px auto;
+}
+.fta .fta-change,
+.fta-target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+  gap: 4px 10px;
+}
+.fta .fta-change > :not(.fta-label, .fta-diff),
+.fta-target small,
+.fta-target b {
+  grid-column: 1/-1;
+}
+.fta .fta-change[aria-pressed="true"] {
+  border-color: var(--proposal);
+  color: var(--ink);
+  box-shadow: inset 3px 0 var(--proposal);
+}
+.fta-diff {
+  justify-self: start;
+  gap: 8px;
+  color: var(--muted);
+}
+.fta .fta-change .fta-diff {
+  min-width: 0;
+  align-items: start;
+}
+.fta-change .fta-diff > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.fta .fta-change[data-wide="true"] .fta-diff {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  width: 100%;
+}
+.fta .fta-change[data-wide="true"] .fta-diff[data-kind="add"] {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.fta [data-kind="add"] {
+  color: var(--positive-signal);
+}
+.fta [data-kind="edit"] {
+  color: var(--action);
+}
+.fta [data-kind="remove"] {
+  color: var(--signal);
+}
+.fta-diff > span {
+  color: var(--muted);
+}
+.fta-label b {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-size: 11px;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.fta-assumption {
+  color: light-dark(#7542a5, #dcb5ff);
+}
+.fta-compose,
+.fta-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: 5px;
+}
+.fta-compose {
+  padding-top: 5px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+.fta-input {
+  border: 1px solid var(--rule);
+  border-radius: 15px;
+  padding: 6px;
+  background: var(--paper);
+  box-shadow: 0 2px 6px #1523380a;
+}
+.fta-input:focus-within {
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 12%, transparent);
+}
+.fta-input textarea {
+  flex: 1;
+  field-sizing: content;
+  min-width: 0;
+  min-height: 24px;
+  max-height: min(105px, 15dvh);
+  background: none;
+  color: var(--ink);
+  resize: none;
+  border: none;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.fta-info {
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fta-info button {
+  font-size: inherit;
+  min-height: 24px;
+  padding: 2px 5px;
+}
+.fta-info label {
+  cursor: pointer;
+  min-height: 24px;
+}
+.fta-info input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+.fta-chip {
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 12px;
+}
+.fta-chip img {
+  height: 42px;
+  width: 58px;
+  object-fit: contain;
+}
+.fta-alert {
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--signal);
+  background: var(--alert);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fta-pane {
+    animation: fta-enter 180ms ease-out;
+  }
+  .fta-working svg {
+    animation: fta-spin 1.4s linear infinite;
+  }
+  @keyframes fta-enter {
+    from {
+      opacity: 0;
+      transform: translateY(22px);
+    }
+  }
+  @keyframes fta-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+}
+@media (max-width: 980px) {
+  .fta-tools span {
+    display: none;
+  }
+  .fta-tools button {
+    width: 32px;
+    padding: 0;
+  }
+}
+@media (max-width: 780px) {
+  .fta {
+    --fta-inset: 10px;
+    --fta-size: min(91dvh, max(270px, var(--fta-height)));
+  }
+  .fta-launch {
+    height: calc(42px + env(safe-area-inset-bottom));
+  }
+  .fta-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .fta-title b {
+    display: none;
+  }
+  .fta-title span {
+    padding: 0;
+    border: none;
+    font-weight: 600;
+  }
+  .fta-tabs {
+    grid-row: 2;
+    grid-column: 1/-1;
+    justify-self: center;
+    width: min(100%, 440px);
+  }
+  .fta-tabs button {
+    flex: auto;
+    padding-inline: 3px;
+  }
+  .fta-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px;
+  }
+  .fta-bar .fta-current {
+    display: block;
+    text-align: left;
+    padding: 0 6px;
+  }
+  .fta-current strong {
+    display: block;
+  }
+  .fta-current .fta-diff {
+    width: 100%;
+    justify-self: stretch;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .fta-decide {
+    grid-column: 1/-1;
+    justify-content: center;
+  }
+  .fta-decide button {
+    flex: 1;
+  }
+  .fta .fta-change,
+  .fta-target {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fta .fta-change[data-wide="true"] .fta-diff[data-kind] {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .fta-change[data-wide="true"] .fta-diff > svg {
+    transform: rotate(90deg);
+  }
+  .fta-input textarea {
+    font-size: 16px;
+  }
+  .fta-links:not([data-backlog="true"]):not(:has(.fta-primary)),
+  .fta[data-view="Changes"][data-busy="false"]
+    .fta-compose:not(:has(.fta-alert)),
+  .fta[data-view="Changes"][data-busy="false"] .fta-editor {
+    display: none;
+  }
+  .fta[data-view="Changes"] .fta-current .fta-diff {
+    display: none;
+  }
+  .fta-info {
+    padding: 0;
+  }
+}
+@media (max-width: 390px) {
+  .fta-info {
+    font-size: 11px;
+  }
+  .fta-info button {
+    padding: 0;
+  }
+  .fta-decide button {
+    padding-inline: 5px;
+  }
+  .fta-tools {
+    gap: 0;
+  }
+  .fta-title b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.fta[data-view="Gaps"] .fta-pane,
+.fta[data-view="Backlog"] .fta-pane {
+  height: var(--fta-size);
+}
+@media (max-width: 430px) {
+  .fta-tabs button {
+    font-size: 11px;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+  .fta-tabs span {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 350px) {
+  .fta-tabs button {
+    font-size: 10px;
+  }
+  .fta-tabs span {
+    font-size: 10px;
+  }
+}
+
+.fta-chip:has(img) {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.fta-chip [aria-pressed="true"] {
+  border-radius: 6px;
+  background: var(--soft);
+}
+.fta-reference {
+  margin: 0;
+  padding: 0 4px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(46%, 190px);
+  gap: 4px 8px;
+  border: 0;
+  font-size: 12px;
+}
+.fta-reference label {
+  font-weight: 600;
+  min-width: 0;
+}
+.fta-reference input {
+  display: block;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.fta-reference small {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fta-grab[data-closing="true"]::before {
+  background: var(--proposal);
+}
+.fta-grab span {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-50%);
+  color: var(--paper);
+  background: var(--proposal);
+  border-radius: 12px;
+  padding: 2px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fta-tools .fta-collapse {
+  min-height: 40px;
+  min-width: 46px;
+  margin-left: 6px;
+  border-radius: 10px;
+  background: var(--inset);
+  color: var(--ink);
+  gap: 4px;
+}
+.fta-bar > [role="status"] {
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.fta .sb-tip[data-step="review"] {
+  background: var(--proposal-tint);
+  border-radius: 8px;
+}
+.fta .sb-tip[data-step="review"] svg,
+.fta-tabs button[data-pending="true"],
+.fta-launch button:has(span) :is(span, svg),
+.fta-bar .fta-current strong {
+  color: var(--proposal);
+}
+.fta-tabs button[data-pending="true"] {
+  box-shadow: inset 0 0 0 1px var(--proposal);
+  background: var(--proposal-tint);
+}
+.fta :is(.fta-links, .fta-bar) button.fta-primary,
+.fta-tabs button[data-pending="true"] span {
+  color: var(--paper);
+  background: var(--proposal);
+  border-color: var(--proposal);
+}
+.fta :is(.fta-links, .fta-bar) button.fta-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--proposal) 80%, var(--ink));
+}
+@media (max-width: 1200px) {
+  .fta-gaps-tool span {
+    display: none;
+  }
+}
+@media (min-width: 981px) and (max-width: 1120px) {
+  .fta-collapse span {
+    display: none;
+  }
+}
+.fta[data-peek="true"] .fta-body {
+  padding-block: 4px;
+}
+.fta[data-peek="true"] .fta-scroll {
+  min-height: 72px;
+}
+@media (max-width: 780px) {
+  .fta[data-peek="true"] {
+    --fta-size: max(206px, var(--fta-height));
+  }
+  .fta[data-peek="true"] .fta-starter-help,
+  .fta[data-peek="true"] .fta-tabs {
+    display: none;
+  }
+  .fta[data-peek="true"] .fta-title b {
+    display: block;
+  }
+  .fta[data-peek="true"] .fta-title span {
+    display: none;
+  }
+}
+.sb-workspace [data-assistant-field] {
+  outline: 2px solid var(--twin, #8257d9);
+  outline-offset: 3px;
+}
+/* An extra row would move the editor between pointerdown and click
+   when a field loses focus at the bottom of the workspace. */
+.fta-input button.fta-field {
+  width: auto;
+  max-width: 40%;
+  min-width: 0;
+  gap: 5px;
+  padding: 4px 7px;
+  color: var(--action);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.fta-input button.fta-field[aria-pressed="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, #8557df 16%, var(--paper));
+}
+.fta-field span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

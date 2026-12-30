@@ -22,7 +22,7 @@ self.onmessage = ({ data }: MessageEvent<ReplayTask>) => {
     const { gaps, first, count } = parseForm(form);
     if (
       !Object.hasOwn(gaps, selected) ||
-      index >= count ||
+      index >= (form.monitor.automatic ? Number(form.trials) : count) ||
       trialSeed(first, index) !== pair.seed
     )
       throw Error("The trial is outside this experiment. Select another run.");

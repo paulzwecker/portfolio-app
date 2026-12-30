@@ -158,6 +158,7 @@ type Task = {
     prior: LastRun | undefined,
     start: number,
   ) => ReturnType<typeof changeTime>;
+  windows?: ReturnType<typeof mixerWindows>;
   slices?: RuleTarget["slices"];
   materialReady?: number;
   check: Step;
@@ -221,7 +222,6 @@ function prepare(task: Task, floor = 0) {
 
 type MixerPolicy = {
   sequence: ProductionPlanner["sequence"];
-  windows: ReturnType<typeof mixerWindows>;
 };
 function rank(a: Task, b: Task, sequence: MixerPolicy["sequence"]) {
   const one = a.job.order,
@@ -261,19 +261,25 @@ function allocate(
     nextOrder = 0,
     i = 0,
     j = 0;
-  const windows = mixer?.windows;
-  const staffed = (at: number) => windows?.next(at) ?? at;
+  const staffed = (task: Task, at: number) => {
+    const { setup, windows } = task;
+    return windows?.next(at, setup && (() => setup(previous, at))) ?? at;
+  };
   const startOf = (task: Task) =>
-    staffed(Math.max(task.ready, free, started.has(task.job) ? 0 : nextOrder));
+    staffed(
+      task,
+      Math.max(task.ready, free, started.has(task.job) ? 0 : nextOrder),
+    );
   function slot(t: Task, at: number) {
     const setup = t.setup?.(previous, at);
     const minutes = t.duration + (setup?.setup ?? 0);
-    const slices = windows?.reserve(at, minutes);
+    const { slices, conflict } = t.windows?.reserve(at, setup) ?? {};
     return {
       start: at,
       setup,
       minutes,
       slices,
+      conflict,
       end: slices?.at(-1)?.end ?? at + minutes,
     };
   }
@@ -315,7 +321,7 @@ function allocate(
     if (!reservation && pin) {
       task = pin;
       j++;
-      if (pin.start < Math.max(startOf(pin), staffed(pin.start)))
+      if (pin.start < Math.max(startOf(pin), staffed(pin, pin.start)))
         conflicts.add(
           pin.job.label +
             " · " +
@@ -328,7 +334,7 @@ function allocate(
       // downstream material before either the input or the machine exists.
       reservation = slot(
         pin,
-        staffed(Math.max(pin.start, pin.predecessor, free)),
+        staffed(pin, Math.max(pin.start, pin.predecessor, free)),
       );
     } else {
       task = queue[chosen];
@@ -341,7 +347,8 @@ function allocate(
       started.add(task.job);
       nextOrder = Math.max(nextOrder, task.start + cadence);
     }
-    const { setup, end } = reservation!;
+    const { setup, end, conflict } = reservation!;
+    if (conflict) conflicts.add(conflict);
     if (setup) {
       if (mixer) for (const issue of setup.issues) conflicts.add(issue);
       previous = { ...setup.next, ended: end };
@@ -575,6 +582,8 @@ function compile(
             }
             // Deliberately omit the execution context. Changeover times
             // come from the current staffing matrix, never its future draws.
+            if (machine && policy && stage === "mix")
+              task.windows = mixerWindows(site, machine, options, recipe);
             if (machine)
               task.setup = (prior, at) =>
                 changeTime(
@@ -612,7 +621,6 @@ function compile(
         policy && stage === "mix" && station
           ? {
               sequence: policy.sequence,
-              windows: mixerWindows(site, station, options, conflicts),
             }
           : undefined;
       tasks.forEach((t) =>

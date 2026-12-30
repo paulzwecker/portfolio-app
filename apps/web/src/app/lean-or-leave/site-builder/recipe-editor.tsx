@@ -1,150 +1,84 @@
+import { containersPerSlot } from "./material-policy";
+import { outputMaterial } from "./materials-resin";
 import { Copy, RotateCcw } from "lucide-react";
+import { FieldPreview } from "./assistant-preview";
+import { targetId } from "./assistant-model";
+import { mixerCycle } from "./recipe-scaling";
 import { BomEditor } from "./bom-editor";
 import { withBom } from "./bom";
-import { RecipeMaterial } from "./recipe-material";
+import { useState } from "react";
+import { MaterialLoad, RecipeMaterial, RecipeInputs } from "./recipe-material";
+import { MaterialDialog } from "./materials-editor";
 import { inputFromMaterial } from "./recipe-creation";
 import {
   attachRecipe,
   compatibleRecipes,
   asUse,
   recipeGroups,
-  separateRecipe,
   recipeUseKey,
 } from "./recipe-groups";
 import { bindRecipe, isProductionPhase } from "./model";
 import { Field } from "./fields";
 import { SourceDistribution } from "./source-distribution";
-import type {
-  Asset,
-  Material,
-  Packaging,
-  Product,
-  Recipe,
-  Site,
-  Step,
-} from "./model";
-import { drumPacking, mouldPacking, packBatch, qty } from "./packaging";
-import { Materials, Phases } from "./process";
+import type { Asset, Material, Packaging, Recipe, Site, Step } from "./model";
+import { packBatch, qty } from "./packaging";
+import { ProcedureEditor, RecipeTabs, type RecipeTab } from "./recipe-tabs";
+import { StorageHelp } from "./storage-help";
 import { mixerProjection } from "./process-helpers";
-import { acceptsMaterial } from "./places";
 import { copyRecipe, timedRecipe, webLength } from "./recipes";
 import "./recipe.css";
 
-// A mixer can make different resins. Use only a catalog material explicitly
-// linked to this product's pickup flow, never the first recipe ingredient.
-function outputMaterial(site: Site, product: Product, mixer: Asset) {
-  const outputs = new Map(
-    site.assets
-      .filter((a) => a.kind === "outbound" && a.place?.machineId === mixer.id)
-      .map((a) => [a.id, a.place]),
-  );
-  const ids = new Set<string>();
-  for (const flow of product.flows ?? []) {
-    if (
-      flow.kind === "material" &&
-      flow.materialId &&
-      "assetId" in flow.from &&
-      flow.from.assetId === mixer.id &&
-      "assetId" in flow.to &&
-      acceptsMaterial(outputs.get(flow.to.assetId), flow.materialId)
-    )
-      ids.add(flow.materialId);
-  }
-  if (ids.size === 1)
-    return site.materials?.find(
-      (m) => ids.has(m.id) && m.unit.trim().toLowerCase() === "kg",
-    );
-}
-
-function PackagingEditor({
+function Filling({
   kg,
-  packaging,
   material,
-  save,
+  edit,
+  legacy,
+  reset,
 }: {
   kg?: number;
-  packaging?: Packaging;
   material?: Material;
-  save: (packaging?: Packaging) => void;
+  edit?: (material: Material) => void;
+  legacy?: Packaging;
+  reset: () => void;
 }) {
-  const packed =
-    kg && (packaging || material)
-      ? packBatch(kg, material?.quantity ?? kg, packaging)
-      : undefined;
+  const differs =
+    legacy &&
+    (!material ||
+      (legacy.kind === "drums"
+        ? legacy.kgPerDrum !== material.quantity ||
+          legacy.drumsPerPallet !== containersPerSlot(material)
+        : legacy.kgPerBox !== material.quantity ||
+          containersPerSlot(material) !== 1));
   return (
-    <div className="sbi-card sbr-packaging">
-      <strong>Filling</strong>
-      <label className="sbi-field">
-        Packaging after mixing
-        <select
-          value={packaging?.kind ?? "standard"}
-          onChange={(e) => {
-            const kind = e.target.value;
-            save(
-              kind === "drums"
-                ? { ...drumPacking }
-                : kind === "moulds"
-                  ? { ...mouldPacking }
-                  : undefined,
-            );
-          }}
-        >
-          <option value="standard">Use material master</option>
-          <option value="drums">Drums on pallets</option>
-          <option value="moulds">Moulds in crates</option>
-        </select>
-      </label>
-      {packaging?.kind === "drums" && (
-        <div className="sbr-pack-fields">
-          <Field
-            label="Max. per drum"
-            value={packaging.kgPerDrum}
-            unit="kg"
-            min={0.01}
-            max={1_000_000}
-            save={(kgPerDrum) => save({ ...packaging, kgPerDrum })}
-          />
-          <Field
-            label="Drums per pallet"
-            value={packaging.drumsPerPallet}
-            integer
-            min={1}
-            max={1_000_000}
-            save={(drumsPerPallet) => save({ ...packaging, drumsPerPallet })}
-          />
-        </div>
-      )}
-      {packaging?.kind === "moulds" && (
-        <Field
-          label="Max. resin per crate (net)"
-          value={packaging.kgPerBox}
+    <>
+      {material ? (
+        <MaterialLoad
+          material={material}
           unit="kg"
-          min={0.01}
-          max={1_000_000}
-          save={(kgPerBox) => save({ ...packaging, kgPerBox })}
+          amount={kg}
+          edit={edit && (() => edit(material))}
         />
-      )}
-      {!packaging && material && (
+      ) : (
         <p>
-          {material.name} · {material.quantity.toLocaleString("en-GB")} kg per{" "}
-          {material.container}
+          Choose an output material in Processes to edit its filling details.
         </p>
       )}
-      <div aria-live="polite">
-        {packed ? (
-          <div className="sbr-packed">
-            <strong>{packed.summary}</strong>
-            <span>{packed.detail}</span>
-          </div>
-        ) : (
+      {differs && legacy && (
+        <div className="sbi-card">
+          <strong>Saved recipe override</strong>
           <p>
-            {kg
-              ? "To preview, select the same resin in kg in the value stream and at the pickup point."
-              : "Enter every recipe quantity in kg to preview."}
+            {kg && packBatch(kg, material?.quantity ?? kg, legacy).detail} This
+            recipe uses its original filling settings until you change the
+            material packaging or switch to the material settings.
           </p>
-        )}
-      </div>
-    </div>
+          {material && (
+            <button className="sbma-map" type="button" onClick={reset}>
+              Use material settings
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -154,13 +88,18 @@ export function RecipeEditor({
   onChange,
   selected,
   select,
+  initialTab,
+  editMaterial,
 }: {
   selected?: string;
+  initialTab?: RecipeTab;
+  editMaterial?: (material: Material) => void;
   select: (key: string) => void;
   asset: Asset;
   site: Site;
   onChange: (recipes: Recipe[], material?: Material) => void;
 }) {
+  const [editing, edit] = useState<Material>();
   const choices = recipeGroups(site, asset);
   const modern = site.recipeVersion === 6;
   const current =
@@ -214,38 +153,39 @@ export function RecipeEditor({
     );
   };
   const length = webLength(template);
+  const cycle = asset.kind === "mixer" ? mixerCycle(template) : undefined;
   const update = ({ inputs, phases }: Step) => {
     const next = { ...template, inputs, phases };
     if (!webLength(next) || phases.filter(isProductionPhase).length !== 1) {
       delete next.speedMPerMinute;
-      delete next.uncertainty;
+      if (asset.kind !== "mixer" || !mixerCycle(next)) delete next.uncertainty;
     }
     save(timedRecipe(next));
   };
 
   return (
     <>
-      <label className="sbi-field">
-        Recipe for
-        <select
-          aria-label="Recipe for"
-          value={current.key}
-          onChange={(e) => select(e.target.value)}
-        >
-          {choices.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.name}
-              {!modern && c.recipe
-                ? " (custom)"
-                : !c.recipe
-                  ? " (base recipe)"
-                  : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-      {recipe ? (
-        <>
+      <div className="sbr-heading">
+        <label className="sbi-field">
+          Recipe for
+          <select
+            aria-label="Recipe for"
+            value={current.key}
+            onChange={(e) => select(e.target.value)}
+          >
+            {choices.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.name}
+                {!modern && c.recipe
+                  ? " (custom)"
+                  : !c.recipe
+                    ? " (base recipe)"
+                    : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        {recipe && (
           <label className="sbi-field">
             Recipe name
             <span className="sbi-control">
@@ -268,215 +208,237 @@ export function RecipeEditor({
               />
             </span>
           </label>
-          {modern && current.uses.length > 1 ? (
-            <details className="sbr-uses">
-              <summary>
-                {current.uses.length} operations use this recipe
-              </summary>
-              <p>
-                Changes apply to all listed operations on {asset.name}. Detach
-                an operation to customise its recipe.
-              </p>
-              {current.uses.map((u) => (
-                <div key={recipeUseKey(asUse(u))}>
-                  <span>
-                    {u.product.name} · {u.step.name}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={
-                      "Detach operation · " +
-                      u.product.name +
-                      " · " +
-                      u.step.name
-                    }
-                    onClick={() => {
-                      select(recipeUseKey(asUse(u)));
-                      onChange(
-                        separateRecipe(
-                          recipes,
-                          recipe,
-                          asUse(u),
-                          u.step.name + " · " + asset.name,
-                        ),
-                      );
-                    }}
-                  >
-                    Detach
-                  </button>
-                </div>
-              ))}
-            </details>
-          ) : (
-            !modern && (
-              <p>
-                This recipe only applies to {asset.name}. Changes to the base
-                recipe won’t carry over.
-              </p>
-            )
-          )}
-          {modern && asset.kind === "film" && (
-            <label className="sbi-field">
-              Release paper for the bottom film
-              <select
-                value={recipe.bottomPaperId ?? ""}
-                onChange={(e) =>
-                  save({
-                    ...recipe,
-                    bottomPaperId: e.target.value || undefined,
-                  })
-                }
-              >
-                <option value="">
-                  Same as the top film in the bill of materials
-                </option>
-                {site.materials
-                  ?.filter((m) => m.unit.trim().toLowerCase() === "m")
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          <strong>
-            {modern && asset.kind === "film"
-              ? "Bill of materials · Top film"
-              : "Bill of materials"}
-          </strong>
-          {modern ? (
-            <BomEditor
-              key={"bom-" + asset.id + current.key}
-              site={site}
-              recipe={template}
-              asset={asset}
-              onChange={(next) => save(timedRecipe(next))}
-            />
-          ) : (
-            <div className="sbp-process sbr-fields">
-              <Materials
-                step={localStep}
-                add={false}
-                materials={site.materials}
-                update={update}
-              />
-            </div>
-          )}
-          <RecipeMaterial site={site} choose={addInput} />
-          {!modern && batch && (
-            <p aria-live="polite">
-              Recipe quantity {batch.baseline.toLocaleString("en-GB")} kg ·
-              Usable quantity {asset.capacity.toLocaleString("en-GB")} kg per
-              batch
+        )}
+      </div>
+      {recipe ? (
+        <>
+          {!modern && (
+            <p>
+              This recipe only applies to {asset.name}. Changes to the base
+              recipe won’t carry over.
             </p>
           )}
-          {asset.kind === "mixer" && (
-            <PackagingEditor
-              key={"packing-" + asset.id + current.key}
-              kg={batch?.baseline}
-              material={
-                step.outputMaterialId
-                  ? site.materials?.find(
-                      (m) =>
-                        m.id === step.outputMaterialId &&
-                        m.unit.trim().toLowerCase() === "kg",
-                    )
-                  : outputMaterial(site, product, asset)
-              }
-              packaging={recipe.packaging}
-              save={(packaging) => save({ ...recipe, packaging })}
-            />
-          )}
-          {asset.kind !== "mixer" &&
-            length &&
-            template.phases.filter(isProductionPhase).length === 1 && (
-              <div className="sbi-card">
-                {recipe.speedMPerMinute ? (
-                  <>
-                    <Field
-                      label="Web speed"
-                      unit="m/min"
-                      min={0.01}
-                      max={10000}
-                      value={recipe.speedMPerMinute}
-                      save={(speedMPerMinute) =>
-                        save(timedRecipe({ ...template, speedMPerMinute }))
-                      }
-                    />
-                    <SourceDistribution
-                      rate="Per operation"
-                      label={"Web speed · " + recipe.name}
-                      nominal={recipe.speedMPerMinute}
-                      domain="speed"
-                      unit="m/min"
-                      field="speed"
-                      compact={false}
-                      settings={recipe.uncertainty}
-                      save={(uncertainty) => save({ ...template, uncertainty })}
-                    />
-                    <p>
-                      {qty(length)} m per{" "}
-                      {recipe.web ? "Reference run" : "Roll"} ·{" "}
-                      {qty(length / recipe.speedMPerMinute)} min of production.
-                      {!recipe.web &&
-                        " The first item measured in metres in the bill of materials determines the length."}
-                    </p>
-                    <button
-                      type="button"
-                      className="sbi-add"
-                      onClick={() =>
+          <RecipeTabs
+            key={asset.id + current.key}
+            initial={initialTab}
+            bom={
+              <>
+                {modern && asset.kind === "film" && (
+                  <label className="sbi-field">
+                    Release paper for the bottom film
+                    <select
+                      value={recipe.bottomPaperId ?? ""}
+                      onChange={(e) =>
                         save({
-                          ...template,
-                          speedMPerMinute: undefined,
-                          uncertainty: undefined,
+                          ...recipe,
+                          bottomPaperId: e.target.value || undefined,
                         })
                       }
                     >
-                      Set minutes manually
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="sbi-add"
-                    onClick={() =>
-                      save(
-                        timedRecipe({
-                          ...template,
-                          speedMPerMinute: asset.capacity,
-                        }),
-                      )
-                    }
-                  >
-                    Calculate from web speed
-                  </button>
+                      <option value="">
+                        Same as the top film in the bill of materials
+                      </option>
+                      {site.materials
+                        ?.filter((m) => m.unit.trim().toLowerCase() === "m")
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
                 )}
-              </div>
-            )}
-          <strong>Phases</strong>
-          <div className="sbp-process sbr-fields">
-            <Phases
-              step={localStep}
-              update={update}
-              timed={!!recipe.speedMPerMinute}
+                {modern && asset.kind === "film" && <strong>Top film</strong>}
+                {modern ? (
+                  <BomEditor
+                    key={"bom-" + asset.id + current.key}
+                    site={site}
+                    recipe={template}
+                    addInput={addInput}
+                    editMaterial={editMaterial && edit}
+                    asset={asset}
+                    onChange={(next) => save(timedRecipe(next))}
+                  />
+                ) : (
+                  <div className="sbp-process sbr-fields">
+                    <RecipeInputs
+                      editMaterial={editMaterial && edit}
+                      step={localStep}
+                      add={false}
+                      materials={site.materials}
+                      update={update}
+                    />
+                  </div>
+                )}
+                {!modern && <RecipeMaterial site={site} choose={addInput} />}
+                {!modern && batch && (
+                  <p aria-live="polite">
+                    Recipe quantity {batch.baseline.toLocaleString("en-GB")} kg
+                    · Usable quantity {asset.capacity.toLocaleString("en-GB")}{" "}
+                    kg per batch
+                  </p>
+                )}
+              </>
+            }
+            procedure={
+              <>
+                {asset.kind !== "mixer" &&
+                  length &&
+                  template.phases.filter(isProductionPhase).length === 1 && (
+                    <div className="sbi-card">
+                      {recipe.speedMPerMinute ? (
+                        <>
+                          <Field
+                            label="Web speed"
+                            unit="m/min"
+                            min={0.01}
+                            max={10000}
+                            value={recipe.speedMPerMinute}
+                            save={(speedMPerMinute) =>
+                              save(
+                                timedRecipe({ ...template, speedMPerMinute }),
+                              )
+                            }
+                          />
+                          <SourceDistribution
+                            rate="Per operation"
+                            label={"Web speed · " + recipe.name}
+                            nominal={recipe.speedMPerMinute}
+                            domain="speed"
+                            unit="m/min"
+                            field="speed"
+                            compact={false}
+                            settings={recipe.uncertainty}
+                            save={(uncertainty) =>
+                              save({ ...template, uncertainty })
+                            }
+                          />
+                          <p>
+                            {qty(length)} m per{" "}
+                            {recipe.web ? "Reference run" : "Roll"} ·{" "}
+                            {qty(length / recipe.speedMPerMinute)} min of
+                            production.
+                            {!recipe.web &&
+                              " The first item measured in metres in the bill of materials determines the length."}
+                          </p>
+                          <button
+                            type="button"
+                            className="sbi-add"
+                            onClick={() =>
+                              save({
+                                ...template,
+                                speedMPerMinute: undefined,
+                                uncertainty: undefined,
+                              })
+                            }
+                          >
+                            Set minutes manually
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="sbi-add"
+                          onClick={() =>
+                            save(
+                              timedRecipe({
+                                ...template,
+                                speedMPerMinute: asset.capacity,
+                              }),
+                            )
+                          }
+                        >
+                          Calculate from web speed
+                        </button>
+                      )}
+                    </div>
+                  )}
+                {cycle && (
+                  <div className="twin-cycle">
+                    <strong>Mixing cycle · {qty(cycle.minutes)} min</strong>
+                    <SourceDistribution
+                      label={"Mixing cycle · " + recipe.name}
+                      field="cycle"
+                      nominal={cycle.minutes}
+                      rate="Per batch"
+                      settings={recipe.uncertainty}
+                      save={(uncertainty) => save({ ...template, uncertainty })}
+                    />
+                    <StorageHelp label="Cycle time">
+                      Only Production varies. The other phases take{" "}
+                      {qty(cycle.fixed)} min. Cleaning is separate.
+                    </StorageHelp>
+                    <FieldPreview
+                      id={targetId(
+                        "cycle",
+                        asset.id,
+                        recipe.productId,
+                        recipe.stepId,
+                      )}
+                    />
+                  </div>
+                )}
+                <ProcedureEditor
+                  step={localStep}
+                  update={update}
+                  timed={!!recipe.speedMPerMinute}
+                />
+              </>
+            }
+            filling={
+              asset.kind === "mixer" && (
+                <Filling
+                  key={"packing-" + asset.id + current.key}
+                  kg={batch?.baseline}
+                  material={
+                    step.outputMaterialId
+                      ? site.materials?.find(
+                          (m) => m.id === step.outputMaterialId,
+                        )
+                      : outputMaterial(site, product, asset)
+                  }
+                  edit={editMaterial && edit}
+                  legacy={recipe.packaging}
+                  reset={() => save({ ...recipe, packaging: undefined })}
+                />
+              )
+            }
+          />
+          {editing && editMaterial && (
+            <MaterialDialog
+              editing
+              site={site}
+              initial={editing}
+              save={(m) => {
+                editMaterial(m);
+                edit(undefined);
+              }}
+              cancel={() => edit(undefined)}
             />
-          </div>
-          <button
-            type="button"
-            className="sbi-danger"
-            onClick={() => {
-              select(current.key);
-              onChange(recipes.filter((r) => r !== recipe));
-            }}
-          >
-            <RotateCcw size={15} />{" "}
-            {modern && current.uses.length > 1
-              ? "Restore the base recipe for all " +
-                current.uses.length +
-                " operations"
-              : "Use base recipe"}
-          </button>
+          )}
+          <details className="sbr-reset">
+            <summary>
+              <RotateCcw size={15} /> Reset recipe
+            </summary>
+            <p>
+              Restore the original ingredients, phases and timing for{" "}
+              {asset.name}.
+            </p>
+            <button
+              type="button"
+              className="sbi-danger"
+              onClick={() => {
+                select(current.key);
+                onChange(recipes.filter((r) => r !== recipe));
+              }}
+            >
+              {modern && current.uses.length > 1
+                ? "Restore the base recipe for all " +
+                  current.uses.length +
+                  " operations"
+                : "Use base recipe"}
+            </button>
+          </details>
         </>
       ) : (
         <>
@@ -514,16 +476,8 @@ export function RecipeEditor({
                 “{existing.name}” · Use this recipe too
               </button>
             ))}
-          {modern && current.uses.length > 1 && (
-            <p>
-              This recipe applies to {current.uses.length} operations on this
-              machine.
-            </p>
-          )}
           <p>
             Give {asset.name} its own copy of the bill of materials and phases.
-            {asset.kind === "mixer" &&
-              " Then choose whether to fill drums or moulds."}
           </p>
           <button
             type="button"

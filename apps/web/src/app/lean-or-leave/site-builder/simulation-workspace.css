@@ -1,0 +1,327 @@
+.sr-workspace {
+  color: var(--ink);
+  line-height: 1.45;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.sr-card,
+.sr-summary,
+.sr-offer {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(14px, 2vw, 24px);
+  margin: 12px 0;
+}
+.sr-workspace :is(.sr-card, .sr-summary, .sr-offer) p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sr-top,
+.sr-actions,
+.sr-offer,
+.sr-workspace h3,
+.sr-cost,
+.sr-actions button,
+.sr-readiness li strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sr-top {
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.sr-workspace h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 680;
+  line-height: 1.4;
+}
+.sr-top h3 svg,
+.sr-offer svg {
+  color: var(--action);
+  flex-shrink: 0;
+}
+.sr-fields {
+  display: grid;
+  grid-template-columns: minmax(155px, 1fr) minmax(190px, 2fr) 88px minmax(
+      0,
+      1fr
+    );
+  gap: 10px;
+  border: 0;
+  margin: 18px 0 6px;
+  padding: 0;
+  min-width: 0;
+}
+.sr-fields label,
+.sr-cost label {
+  font-size: 12px;
+  font-weight: 650;
+  min-width: 0;
+}
+.sr-fields :is(input, select),
+.sr-cost input[type="text"] {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  padding: 8px 10px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  min-height: 37px;
+}
+.sr-fields:disabled :is(input, select) {
+  opacity: 0.75;
+}
+.sr-fields select {
+  text-overflow: ellipsis;
+}
+.sr-readiness {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 16px;
+  background: var(--canvas);
+}
+.sr-readiness summary {
+  cursor: pointer;
+  padding: 12px 14px;
+}
+.sr-readiness summary span {
+  font-size: 12px;
+  font-weight: 650;
+  margin-inline: 10px;
+}
+.sr-readiness summary small {
+  color: var(--muted);
+}
+.sr-readiness ul {
+  padding: 0 14px;
+  margin: 0;
+}
+.sr-readiness li {
+  display: grid;
+  grid-template-columns: minmax(178px, 24%) 1fr;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+  padding: 10px 0;
+  font-size: 13px;
+  align-items: start;
+}
+.sr-readiness li svg {
+  flex-shrink: 0;
+}
+.sr-readiness [data-state="blocked"],
+.sr-workspace [role="alert"] {
+  color: var(--action);
+}
+.sr-readiness [data-state="warning"] {
+  color: light-dark(#875006, #ffbf76);
+}
+.sr-readiness [data-state="ok"] {
+  color: light-dark(#126852, #82dbc8);
+}
+.sr-actions,
+.sr-offer,
+.sr-cost {
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.sr-offer {
+  border-left: 4px solid var(--action);
+}
+.sr-offer div {
+  flex: 1;
+  min-width: 190px;
+}
+.sr-actions button,
+.sr-top button,
+.sr-offer button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  justify-content: center;
+}
+.sr-actions .sr-primary {
+  background: var(--action);
+  color: var(--paper);
+  border-color: transparent;
+}
+.sr-workspace :is(.sr-actions, .sr-top, .sr-offer) button:hover {
+  border-color: var(--action);
+}
+.sr-workspace :is(.sr-actions, .sr-top, .sr-offer) button:disabled {
+  opacity: 0.55;
+}
+.sr-workspace .sr-card p.sr-notice {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--soft);
+  border-radius: 8px;
+  color: var(--ink);
+}
+.sr-cost {
+  gap: 10px 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.sr-cost input[type="checkbox"] {
+  accent-color: var(--action);
+  vertical-align: middle;
+}
+.sr-scroll {
+  overflow: auto;
+}
+.sr-summary table {
+  margin-top: 14px;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.sr-summary :is(th, td) {
+  padding: 10px;
+  text-align: right;
+  border-top: 1px solid var(--line);
+  min-width: 122px;
+}
+.sr-summary th:first-child {
+  text-align: left;
+}
+.sr-summary td span {
+  white-space: nowrap;
+}
+.sr-summary td small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 850px) {
+  .sr-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sr-top {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 570px) {
+  .sr-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .sr-fields label:nth-child(-n + 2) {
+    grid-column: span 2;
+  }
+  .sr-readiness li {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .sr-readiness summary small {
+    display: block;
+    margin-top: 4px;
+  }
+  .sr-readiness summary span {
+    display: inline-block;
+    margin: 4px;
+  }
+  .sr-workspace h3 {
+    font-size: 15px;
+  }
+  .sr-actions button {
+    white-space: normal;
+  }
+  .sr-actions button,
+  .sr-cost label {
+    flex: 1 1 155px;
+  }
+  .ww-shell .ft-views button {
+    min-width: 0;
+    font-size: 12px;
+    flex: auto;
+  }
+}
+.sr-alert {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--action);
+  font-size: 13px;
+  font-weight: 650;
+  margin-top: 8px;
+}
+.sr-alert svg {
+  flex-shrink: 0;
+}
+@media (max-width: 660px) {
+  .sr-summary thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sr-summary :is(table, tbody, tr, th) {
+    display: block;
+  }
+  .sr-summary tbody tr {
+    margin-top: 12px;
+  }
+  .sr-summary th[scope="row"] {
+    background: var(--soft);
+    border: none;
+    border-radius: 6px;
+  }
+  .sr-summary td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+  }
+  .sr-summary td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    text-align: left;
+    color: var(--muted);
+  }
+  .sr-summary td span {
+    white-space: normal;
+  }
+}
+.sr-fields small {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.sr-protocol {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.sr-protocol summary {
+  color: var(--action);
+  font-weight: 650;
+  cursor: pointer;
+}
+.sr-protocol fieldset {
+  margin: 12px 0 0;
+  padding: 10px 14px 14px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sr-protocol fieldset > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-weight: 600;
+}
+.sr-protocol input {
+  accent-color: var(--action);
+}

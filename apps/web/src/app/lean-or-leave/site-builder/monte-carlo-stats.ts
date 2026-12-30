@@ -70,6 +70,18 @@ export const metrics = {
     true,
     "Total time operations waited for staff.",
   ),
+  labWaitMinutes: measure(
+    "Waiting for Lab staff",
+    "min",
+    true,
+    "Total minutes linked steps waited for Lab personnel. Excludes station queues and closures. Unavailable if no step requested or used Lab personnel.",
+  ),
+  labStationMinutes: measure(
+    "Waiting for Lab stations",
+    "min",
+    true,
+    "Minutes tests waited for a station across receiving and production. Concurrent queues count separately.",
+  ),
   blocked: measure(
     "Blocked lots",
     "lots",

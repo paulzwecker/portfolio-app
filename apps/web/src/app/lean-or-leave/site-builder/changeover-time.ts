@@ -1,12 +1,13 @@
 import {
   eventLabels,
   fibreId,
+  matrixCrew,
   readCell,
   rollEvents,
   type Activity,
 } from "./changeovers";
 import { cellKey } from "./distribution-keys";
-import { eventDraw } from "./event-draws";
+import { physicalDrawId, eventDraw } from "./event-draws";
 import type { Asset, Material, Recipe, Site } from "./model";
 
 export type LastRun = {
@@ -69,18 +70,23 @@ export function changeTime(
   site?: Site,
 ) {
   const settings = machine.changeEvents;
-  const { crew: people } = machine;
+
   const from = prior?.resin ?? resin;
   const next: LastRun = { lotId: lot.id, resin };
   const issues: string[] = [];
   const labels: string[] = [];
   function duration(activity: Activity, a = from, b = resin, count = 1) {
+    const people = matrixCrew(machine, activity, a, b);
     const value = readCell(machine, activity, { from: a, to: b, people });
     if (value !== undefined) {
       if (!site) return value * count;
       const key = cellKey(machine.id, activity, a, b, people);
       const draw = (i: number) =>
-        eventDraw(site, key, JSON.stringify([itemId ?? lot.id, i]));
+        eventDraw(
+          site,
+          key,
+          JSON.stringify([physicalDrawId(site, itemId ?? lot.id), i]),
+        );
       let total = draw(0);
       if (total === undefined) return value * count;
       // Protect the worker from unbounded paper demand in imported recipes.
@@ -106,8 +112,17 @@ export function changeTime(
     return 0;
   }
   let base = 0;
+  let resinCleaning: { minutes: number; people: number } | undefined;
   if (prior && prior.lotId !== lot.id) {
-    base = duration("setup") + duration("cleaning");
+    const setup = duration("setup");
+    const cleaning = duration("cleaning");
+    const people = matrixCrew(machine, "cleaning", from, resin);
+    if (people !== machine.crew && cleaning > 0) {
+      // Only a separate cleaning team requires a second reservation. Keep
+      // the original combined rounding for all ordinary changeovers.
+      resinCleaning = { minutes: Math.ceil(cleaning), people };
+      base = Math.ceil(setup) + resinCleaning.minutes;
+    } else base = setup + cleaning;
     labels.push("Lot change " + from + " → " + resin);
   } else if (
     settings?.afterIdleMinutes &&
@@ -155,6 +170,7 @@ export function changeTime(
   }
   return {
     setup: Math.ceil(base + extra),
+    resinCleaning,
     transition: labels.join(" · "),
     offcutM,
     paperChanges,

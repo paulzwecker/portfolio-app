@@ -1,7 +1,15 @@
+import { parseTarget } from "./monte-carlo-stats";
+import {
+  distributionPrecision,
+  earliestCheck,
+  lastCheckpoint,
+  trackedOutcomes,
+} from "./distribution-convergence";
 import type { HorizonRequest } from "./horizon";
 import {
   axesFor,
   decisions,
+  labCoverageLabel,
   validateGoals,
   type Axis,
   type Goal,
@@ -23,6 +31,9 @@ export const MAX_TRIALS = 100_000;
 export const MAX_PAIRS = 200_000;
 export const trialLimit = (settings: number) =>
   Math.min(MAX_TRIALS, Math.floor(MAX_PAIRS / Math.max(1, settings)));
+
+export const automaticLimit = (settings: number) =>
+  lastCheckpoint(trialLimit(settings));
 
 export type MonteForm = Axis & {
   name: string;
@@ -49,6 +60,20 @@ export const initialForm = (weeks: number): MonteForm => ({
   values: "0, 1, 3, 7",
   unit: "days",
 });
+
+// InitialForm remains the compatibility default for legacy files.
+export function automaticForm(weeks: number): MonteForm {
+  const form = initialForm(weeks);
+  form.monitor = {
+    ...form.monitor,
+    mode: "distribution",
+    automatic: true,
+    early: true,
+    inputPrecision: "5",
+    precision: distributionPrecision,
+  };
+  return form;
+}
 
 export type MonteRequest = HorizonRequest & { form: MonteForm };
 export type MonteOutput = {
@@ -97,9 +122,24 @@ export function parseForm(form: MonteForm) {
   validateMonitor(form.monitor, goals.length > 0);
   const gaps = axesFor(form, extra);
   const limit = trialLimit(gaps.length);
-  const count = Number(trials),
+  const auto = form.monitor.automatic;
+  const count = auto ? automaticLimit(gaps.length) : Number(trials),
     first = Number(seed);
-  if (!Number.isInteger(count) || count < 2 || count > limit)
+  if (
+    auto &&
+    (earliestCheck(
+      trackedOutcomes(form).length * gaps.length,
+      parseTarget("otif", form.monitor.precision)!,
+    ) ?? Infinity) > limit
+  )
+    throw Error(
+      "The outcome tolerance cannot be reached within the browser safety limit. Increase the tolerance or reduce the number of settings.",
+    );
+  if (
+    !Number.isInteger(Number(trials)) ||
+    Number(trials) < 2 ||
+    Number(trials) > (auto ? MAX_TRIALS : limit)
+  )
     throw Error(
       "Choose between 2 and " +
         limit.toLocaleString("en-US") +
@@ -124,6 +164,8 @@ const columns: (keyof TrialMetrics)[] = [
   "staffHours",
   "releaseHours",
   "staffWaitMinutes",
+  "labWaitMinutes",
+  "labStationMinutes",
   "blocked",
   "open",
   "orders",
@@ -158,14 +200,31 @@ export function trialCsvParts(
   output.rows.forEach((rows, i) => {
     const label = output.gaps[i]
       ? decisions(output.gaps[i]!)
-          .map((d) => d.key + "=" + ("hours" in d ? d.hours + "h" : d.value))
+          .map(
+            (d) =>
+              d.key +
+              "=" +
+              ("hours" in d
+                ? d.hours + "h"
+                : d.key === "labStaff"
+                  ? labCoverageLabel(d.value)
+                  : d.value),
+          )
           .join("|")
       : "current";
     rows.forEach(({ a, b, seed, draw }, j) => {
       lines.push(
         [
           period.weeks,
-          period.repeat ? "repeat" : period.backlog ? "pool" : "carry",
+          (period.continuous
+            ? "continuous"
+            : period.repeat
+              ? "repeat"
+              : period.backlog
+                ? "pool"
+                : "carry") +
+            (period.poolCheck ? "|receiving" : "") +
+            (period.warmupWeeks ? "|warmup=" + period.warmupWeeks : ""),
           output.gaps[i]?.key ?? "current",
           "hours" in (output.gaps[i] ?? {})
             ? (output.gaps[i] as { hours: number }).hours

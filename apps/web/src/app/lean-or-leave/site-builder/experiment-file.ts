@@ -1,5 +1,6 @@
 import { experimentRows, resolveDraws, type Row } from "./experiment-design";
 import {
+  automaticForm,
   initialForm,
   parseForm,
   type MonteForm,
@@ -7,10 +8,12 @@ import {
 } from "./monte-carlo";
 import {
   parseStudy,
+  isWorkforceKey,
   serializeStudy,
   MAX_STUDY_BYTES,
   STUDY_ENGINE,
 } from "./week-study";
+import { poolRule } from "./pool-inspections";
 import type { HorizonInput } from "./horizon";
 
 export const experimentSize = 2 * MAX_STUDY_BYTES + 1_000_000;
@@ -32,7 +35,7 @@ export const detailed = (rows: Row[], form: MonteForm) =>
         (r.reference?.value && !r.reference.inactive)),
   );
 export function createExperiment(input: HorizonInput, weeks: number) {
-  const form = initialForm(weeks);
+  const form = automaticForm(weeks);
   if (detailed(experimentRows(input), form))
     form.inputs = { ...form.inputs, ...fixedRanges };
   return form;
@@ -67,11 +70,11 @@ export function saveExperiment({ period, form, input }: MonteRequest) {
 function object(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === "object" && !Array.isArray(x);
 }
-function exact(x: unknown, keys: string[]) {
+function exact(x: unknown, keys: string[], optional: string[] = []) {
   return (
     object(x) &&
-    Object.keys(x).length === keys.length &&
-    keys.every((k) => Object.hasOwn(x, k))
+    keys.every((k) => Object.hasOwn(x, k)) &&
+    Object.keys(x).every((k) => keys.includes(k) || optional.includes(k))
   );
 }
 
@@ -100,9 +103,16 @@ export function openExperiment(data: string): MonteRequest {
     ]) ||
     doc.kind !== kind ||
     (doc.schema !== 1 && doc.schema !== schema) ||
-    (doc.engine !== 8 && doc.engine !== 9 && doc.engine !== STUDY_ENGINE)
+    (doc.engine !== 8 &&
+      doc.engine !== 9 &&
+      doc.engine !== 10 &&
+      doc.engine !== 11 &&
+      doc.engine !== 12 &&
+      doc.engine !== 13 &&
+      doc.engine !== STUDY_ENGINE)
   )
     throw Error("Choose a supported Factory Twin experiment.");
+  const extended = doc.engine >= 12;
   const p = doc.period,
     f =
       doc.schema === 1 && object(doc.form) && !("monitor" in doc.form)
@@ -116,13 +126,37 @@ export function openExperiment(data: string): MonteRequest {
     typeof p.backlog !== "boolean" ||
     (p.repeat !== undefined && typeof p.repeat !== "boolean") ||
     (p.repeat && p.backlog) ||
-    Object.keys(p).some((k) => !["weeks", "backlog", "repeat"].includes(k))
+    (p.warmupWeeks !== undefined &&
+      (!Number.isInteger(p.warmupWeeks) ||
+        Number(p.warmupWeeks) < 0 ||
+        Number(p.warmupWeeks) >= Number(p.weeks) ||
+        (p.warmupWeeks && !p.backlog && !p.repeat))) ||
+    (p.continuous !== undefined &&
+      (typeof p.continuous !== "boolean" || !p.repeat)) ||
+    (p.poolCheck !== undefined &&
+      (typeof p.poolCheck !== "string" ||
+        !p.poolCheck ||
+        !p.backlog ||
+        p.weeks === 1)) ||
+    Object.keys(p).some(
+      (k) =>
+        ![
+          "weeks",
+          "backlog",
+          "repeat",
+          ...(extended ? ["continuous", "warmupWeeks", "poolCheck"] : []),
+        ].includes(k),
+    )
   )
     throw Error("Check the saved experiment period.");
   if (
     !object(f) ||
     !exact(f, Object.keys(initialForm(1))) ||
-    !exact(f.monitor, Object.keys(initialForm(1).monitor)) ||
+    !exact(f.monitor, Object.keys(initialForm(1).monitor), [
+      "mode",
+      "automatic",
+      "inputPrecision",
+    ]) ||
     !exact(f.inputs, Object.keys(initialForm(1).inputs)) ||
     !Array.isArray(f.extra) ||
     !f.extra.every((a) => exact(a, ["lever", "unit", "values"])) ||
@@ -142,14 +176,28 @@ export function openExperiment(data: string): MonteRequest {
     return parseStudy(JSON.stringify(raw));
   };
   const input = { baseline: read(doc.baseline), variant: read(doc.variant) };
+  if (typeof p.poolCheck === "string") poolRule(input.baseline, p.poolCheck);
   const form = f as MonteForm;
-  checkExperiment(form, experimentRows(input));
+  if (doc.engine < 14 && Object.keys(form.choices).some(isWorkforceKey))
+    throw Error("Workforce overrides require a newer experiment file.");
+  const rows = experimentRows(input);
+  if (
+    doc.engine < 11 &&
+    rows.some(
+      (row) => row.field === "cycle" && Object.hasOwn(form.choices, row.id),
+    )
+  )
+    throw Error("Mixing cycle overrides require a newer experiment file.");
+  checkExperiment(form, rows);
   return {
     input,
     period: {
       weeks: Number(p.weeks),
       backlog: p.backlog,
       ...(typeof p.repeat === "boolean" && { repeat: p.repeat }),
+      ...(typeof p.continuous === "boolean" && { continuous: p.continuous }),
+      ...(typeof p.warmupWeeks === "number" && { warmupWeeks: p.warmupWeeks }),
+      ...(typeof p.poolCheck === "string" && { poolCheck: p.poolCheck }),
     },
     form,
   };

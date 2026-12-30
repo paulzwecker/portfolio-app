@@ -1,3 +1,4 @@
+import { productionTestEnabled } from "./inspection-triggers";
 import type { Asset, Material, Person, Site, Step } from "./model";
 import type { SupportSettings } from "./support";
 import type { SupportSummary } from "./support-runtime";
@@ -20,7 +21,7 @@ type Slot = { start: number; end: number; crew: string[] };
 type Rework = SupportSettings["rework"];
 
 function collectionTime(site: Site, job: Request) {
-  if (job.material.inspection?.trigger === "receipt") return 0;
+  if (!productionTestEnabled(job.material.inspection)) return 0;
   return (
     activeProductionSample(site, job.step)?.sampling ??
     job.material.inspection?.sampling ??
@@ -236,7 +237,7 @@ export class ReworkSchedule {
       (a) => a.kind === "lab" && (!sample?.labId || sample.labId === a.id),
     );
     const people = sample?.people ?? material.inspection?.people ?? 1;
-    const test = material.inspection?.trigger !== "receipt";
+    const test = productionTestEnabled(material.inspection);
     if (test && (!lab || people > machine.crew)) {
       const reason = "Rework · Check the destination lab or sampling crew.";
       if (!cal.result.issues.includes(reason)) cal.result.issues.push(reason);
@@ -311,11 +312,9 @@ export class ReworkSchedule {
         Math.max(sample?.transport ?? 0, sample?.notification ?? 0) +
         (sample?.scheduling ?? 0);
       cal.at(cal.now + transit, () =>
-        cal.service(
+        cal.inspect(
           lot,
-          "lab",
           lab,
-          Math.min(cal.options.labSlots, lab.capacity),
           sample?.measurement ??
             (material.inspection
               ? inspectionMinutes(
@@ -328,6 +327,8 @@ export class ReworkSchedule {
               : cal.options.labMinutes),
           "Inspect rework · " + material.name,
           () => cal.at(cal.now + (sample?.feedback ?? 0), store),
+          sample?.labWork,
+          step.kind === "slitter" ? "slit" : "tape",
         ),
       );
     };

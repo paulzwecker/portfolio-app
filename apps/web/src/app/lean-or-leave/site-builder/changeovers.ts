@@ -1,4 +1,5 @@
-import type { Asset, Changeover, Recipe } from "./model";
+import type { Asset, Changeover, Recipe, Site } from "./model";
+import { mixerOutputs, resinSystem } from "./materials-resin";
 import { cellField, setDistribution } from "./distribution-keys";
 
 function validSystem(value: unknown): value is string {
@@ -71,6 +72,9 @@ export type ChangeEvents = {
   times: Cell[];
   mode?: Partial<Record<RollEvent, Timing>>;
   afterIdleMinutes?: number;
+  // A mixer may require a separate team only for deep cleaning on a
+  // change of resin. Omitted values follow the production crew.
+  resinCleaningCrew?: number;
 };
 
 export function rollEvents(asset: Asset): RollEvent[] {
@@ -88,7 +92,15 @@ function same(a: Direction, b: Direction) {
 export function validChangeEvents(asset: Asset): boolean {
   const events = asset.changeEvents;
   if (!events || !Array.isArray(events.times)) return false;
-  const { afterIdleMinutes, mode } = events;
+  const { afterIdleMinutes, mode, resinCleaningCrew } = events;
+  if (
+    resinCleaningCrew !== undefined &&
+    (asset.kind !== "mixer" ||
+      !Number.isInteger(resinCleaningCrew) ||
+      resinCleaningCrew < 1 ||
+      resinCleaningCrew > 30)
+  )
+    return false;
   if (
     afterIdleMinutes !== undefined &&
     (!Number.isInteger(afterIdleMinutes) ||
@@ -150,6 +162,45 @@ export function readCell(
   return asset.changeEvents?.times.find(
     (r) => r.activity === activity && same(r, direction),
   )?.minutes;
+}
+
+export function matrixCrew(
+  asset: Asset,
+  activity: Activity,
+  from: string,
+  to: string,
+) {
+  return activity === "cleaning" && from !== to && asset.kind === "mixer"
+    ? (asset.changeEvents?.resinCleaningCrew ?? asset.crew)
+    : asset.crew;
+}
+
+// A crew change selects existing directed durations. It must not synthesize
+// new matrix entries, drop existing directions or substitute another crew.
+export function resinCleaningCrews(asset: Asset): number[] {
+  if (asset.kind !== "mixer") return [];
+  // Cell identities are unique after project validation. Count coverage
+  // in one pass so even a sparse import never builds a quadratic grid.
+  const systems = new Set<string>();
+  const supplied = new Map<number, number>();
+  for (const cell of [
+    ...(asset.changeovers ?? []),
+    ...(asset.changeEvents?.times ?? []),
+  ]) {
+    systems.add(cell.from);
+    systems.add(cell.to);
+    if (cell.from === cell.to) continue;
+    if (!("activity" in cell) || cell.activity === "cleaning")
+      supplied.set(cell.people, (supplied.get(cell.people) ?? 0) + 1);
+  }
+  return [...supplied]
+    .filter(([, n]) => n === systems.size * (systems.size - 1))
+    .map(([v]) => v)
+    .sort((a, b) => a - b);
+}
+
+export function canSetResinCleaningCrew(asset: Asset, count: number) {
+  return resinCleaningCrews(asset).includes(count);
 }
 
 // One edit is one immutable patch, so undo, import and autosave see identical data.
@@ -216,6 +267,20 @@ export function axes(asset: Asset, activity: Activity): string[] {
     ? (asset.recipes ?? []).map(fibreId).filter((v): v is string => !!v)
     : (asset.changeovers ?? []).flatMap((r) => [r.from, r.to]);
   return [...new Set([...existing, ...extra.flatMap((r) => [r.from, r.to])])];
+}
+
+// All output resins are available even on an empty machine. Keep older,
+// unlinked measurements visible without inventing entries for missing pairs.
+export function matrixAxes(site: Site, asset: Asset, activity: Activity) {
+  const keys = axes(asset, activity);
+  if (activity === "fibre") return keys;
+  const outputs = mixerOutputs(site);
+  const systems = new Set(keys);
+  for (const m of site.materials ?? [])
+    if (m.resinSystem || outputs.has(m.id)) systems.add(resinSystem(m));
+  return [...systems].sort((a, b) =>
+    a.localeCompare(b, "en", { numeric: true }),
+  );
 }
 
 // Extra handling is assumed to be within the recipe's existing time budget.

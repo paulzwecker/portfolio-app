@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Person } from "./model";
-import { cycleQualification, qualification, staffing } from "./staffing";
+import {
+  canStaff,
+  cycleQualification,
+  qualification,
+  staffing,
+} from "./staffing";
 
 const stations = [
   { id: "T1", crew: 2 },
@@ -57,19 +62,38 @@ describe("shift coverage", () => {
 });
 
 describe("manual shift assignments", () => {
-  it("cycles from empty to qualified to assigned to empty without mutating the operator", () => {
+  it("cycles through training, qualification and assignment without mutating the operator", () => {
     const initial = person("A", "S1");
-    const qualified = cycleQualification(initial, "T1");
+    const training = cycleQualification(initial, "T1");
+    const qualified = cycleQualification(training, "T1");
     const assigned = cycleQualification(qualified, "T1");
     const cleared = cycleQualification(assigned, "T1");
     expect(
-      [initial, qualified, assigned, cleared].map((p) =>
+      [initial, training, qualified, assigned, cleared].map((p) =>
         qualification(p, "T1"),
       ),
-    ).toEqual(["Not qualified", "Qualified", "Assigned", "Not qualified"]);
+    ).toEqual(["Empty", "In training", "Qualified", "Assigned", "Empty"]);
     expect(cleared.skills).toEqual(["S1"]);
     expect(cleared.assignment).toBeUndefined();
     expect(initial.skills).toEqual(["S1"]);
+  });
+
+  it("reserves assigned trainees without filling positions or losing other qualifications", () => {
+    const training = cycleQualification(person("B", "T1"), "S1");
+    const assigned = { ...training, assignment: "S1" };
+    expect(qualification(assigned, "S1")).toBe("Assigned");
+    expect(canStaff(assigned, "T1", "S1")).toBe(false);
+    const result = staffing(stations, [assigned], "Früh");
+    expect(result.filled).toBe(0);
+    expect(result.reserve).toEqual([assigned]);
+    expect(cycleQualification(assigned, "S1")).toMatchObject({
+      training: [],
+      skills: ["T1"],
+      assignment: undefined,
+    });
+    const moved = cycleQualification(assigned, "T1");
+    expect(qualification(moved, "S1")).toBe("In training");
+    expect(staffing(stations, [moved], "Früh").filled).toBe(1);
   });
 
   it("retains other skills and moves a pin without assigning anyone twice", () => {

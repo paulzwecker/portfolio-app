@@ -1,3 +1,5 @@
+import { roomForMaterial } from "./storage-layout";
+import { handoffs, sourceId } from "./storage-uses";
 import { filmPaper } from "./material-balance";
 import { activeProductionSample } from "./sample-plan";
 import type {
@@ -10,7 +12,7 @@ import type {
   Step,
 } from "./model";
 import { copyRecipe, recipeFor } from "./recipes";
-import { acceptsMaterial } from "./places";
+import { handoffAccepts, matchingHandoff } from "./places";
 
 export type ResinRoute = {
   id: string;
@@ -120,20 +122,44 @@ export function batchRoutes(
     }
   }
 
+  // A persistent transfer points to the physical object. Select only the
+  // pickup for this mixer and material, then continue via the same rack.
+  const pickups = handoffs(site).filter((a) => a.kind === "outbound");
   const legs = new Map<string, Leg[]>();
   for (const f of product.flows ?? []) {
     if (f.kind !== "material" || !("assetId" in f.from) || !("assetId" in f.to))
       continue;
-    const from = assets.get(f.from.assetId),
+    let from = assets.get(f.from.assetId),
       to = assets.get(f.to.assetId);
+    if (!from || !to) continue;
+    if (from.kind === "mixer" && (to.kind === "rack" || to.kind === "buffer")) {
+      const storageId = to.id,
+        machineId = from.id;
+      const candidates = pickups.filter((a) => sourceId(a.id) === storageId);
+      const material = f.materialId && materials.get(f.materialId);
+      const point =
+        material && matchingHandoff(site, candidates, machineId, material);
+      if (!point && candidates.length) {
+        issues.add(
+          `On the plant map, check the pickup assignment and storage conditions at ${to.name} for ${from.name}.`,
+        );
+        continue;
+      }
+      if (!point) continue;
+      to = point;
+    }
+    if (from.kind === "rack" || from.kind === "buffer") {
+      const storageId = from.id;
+      const pickup = pickups.find((a) => sourceId(a.id) === storageId);
+      if (!pickup) continue;
+      from = pickup;
+    }
     if (
-      !from ||
-      !to ||
       !kinds.includes(from.kind) ||
       kinds[kinds.indexOf(from.kind) + 1] !== to.kind
     )
       continue;
-    const list = legs.get(from.id) ?? [];
+    const list = legs.get(f.from.assetId) ?? [];
     list.push({
       id: f.id,
       from,
@@ -141,7 +167,7 @@ export function batchRoutes(
       materialId: f.materialId,
       minutes: f.minutes,
     });
-    legs.set(from.id, list);
+    legs.set(f.from.assetId, list);
   }
 
   // Even four legs can form a huge Cartesian product when many parallel
@@ -222,7 +248,7 @@ export function batchRoutes(
         product,
         mixer,
         outbound,
-        freezer: frozen.to,
+        freezer: roomForMaterial(site, frozen.to, material),
         material,
         mixStep,
         mixRecipe,
@@ -234,7 +260,10 @@ export function batchRoutes(
         outboundMinutes: room.minutes ?? 60,
       };
       if (!filmStep) {
-        deliveries.push({ upper, shipping: room.to });
+        deliveries.push({
+          upper,
+          shipping: roomForMaterial(site, room.to, material),
+        });
         continue;
       }
       const film = line.to;
@@ -263,7 +292,7 @@ export function batchRoutes(
       }
       routes.push({
         ...upper,
-        thaw: room.to,
+        thaw: roomForMaterial(site, room.to, material),
         film,
         filmStep,
         filmRecipe,
@@ -277,7 +306,7 @@ export function batchRoutes(
     if (path.length === (direct ? 3 : 4)) return resolve(path, material);
     const at = path[path.length - 1].to;
     let found = false;
-    for (const leg of legs.get(at.id) ?? []) {
+    for (const leg of legs.get(sourceId(at.id)) ?? []) {
       if (--budget < 0) return;
       if (leg.materialId !== material.id) continue;
       found = true;
@@ -312,11 +341,11 @@ export function batchRoutes(
           `For “${material.name}”, set container size in kg and outtime under “Materials”.`,
         );
       } else if (
-        ab.place?.machineId !== first.from.id ||
-        !acceptsMaterial(ab.place, material.id)
+        (ab.place?.machineId && ab.place.machineId !== first.from.id) ||
+        !handoffAccepts(site, ab, material.id)
       ) {
         issues.add(
-          `On the plant map, assign ${ab.name} to equipment ${first.from.name} and material “${material.name}”.`,
+          `On the plant map, check ${ab.name} for equipment ${first.from.name} and material “${material.name}”.`,
         );
       } else {
         extend([first], material);

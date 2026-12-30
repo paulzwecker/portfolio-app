@@ -1,9 +1,11 @@
+import { concurrentVehicles } from "./resource-capacity";
+import { sourceId } from "./storage-uses";
 import { pullWhenReady } from "./week-pull";
 import { travelTime } from "./week-travel";
 import { SAT22, SUN22, minutes, type WeekCalendar } from "./week-calendar";
 import { HANDLING_MINUTES, type PickupWindow } from "./week-logistics";
 import { defaultPickupEarlyHours, defaultPickupHour } from "./flow-settings";
-import type { Asset, Material } from "./model";
+import type { Asset, Material, Recipe } from "./model";
 import {
   WEEK,
   type WeekItem,
@@ -69,9 +71,7 @@ export function thawRequest(
   options: WeekOptions,
 ) {
   const dynamic = options.dynamicLogistics;
-  const fleet = dynamic
-    ? Math.min(options.vehicles, options.drivers ?? options.vehicles)
-    : options.vehicles;
+  const fleet = concurrentVehicles(options);
   const waves = Math.ceil(slots / (options.vehicleSlots * fleet));
   const approach = minutes(options.returnMinutes);
   const journey = (travel: number) =>
@@ -107,9 +107,7 @@ export function dispatchWindow(
 ) {
   if (!options.pickupHours)
     return { request: ready, latest: ready, slot: ready };
-  const fleet = options.dynamicLogistics
-    ? Math.min(options.vehicles, options.drivers ?? options.vehicles)
-    : options.vehicles;
+  const fleet = concurrentVehicles(options);
   // A vehicle cannot combine rolls from the freezer and the slitter
   // on a single point-to-point trip.
   const trips = loadsByOrigin.map((n) => Math.ceil(n / options.vehicleSlots));
@@ -218,8 +216,8 @@ export function rollFlow(
             if (++received === loads) done();
           },
           {
-            from: from.id,
-            to: to.id,
+            from: sourceId(from.id),
+            to: sourceId(to.id),
             units: load,
             window,
             rolls: rolls?.slice(
@@ -242,7 +240,12 @@ export function rollFlow(
           row ? label : "To film line",
           calendar.now,
           calendar.now + minutes(travel),
-          { itemId: row?.id, from: from.id, to: to.id, units: load },
+          {
+            itemId: row?.id,
+            from: sourceId(from.id),
+            to: sourceId(to.id),
+            units: load,
+          },
         );
         after(travel, done);
       }
@@ -272,6 +275,7 @@ export function rollFlow(
   function supply(
     from: Asset,
     to: Asset,
+    recipe: Recipe,
     row: WeekItem,
     material: Material,
     travel: number,
@@ -304,6 +308,7 @@ export function rollFlow(
       const forecast = calendar.machineReadyAt(
         to,
         Math.max(target ?? 0, arrival),
+        recipe,
       );
       const putAway =
         travelTime(options, from, freezer, travel) +
@@ -325,7 +330,7 @@ export function rollFlow(
         if (!active()) return;
         pullWhenReady(
           calendar,
-          { lot, machine: to, target, requestAt, itemId: row.id },
+          { lot, machine: to, recipe, target, requestAt, itemId: row.id },
           () => {
             storage.occupy(
               lot,

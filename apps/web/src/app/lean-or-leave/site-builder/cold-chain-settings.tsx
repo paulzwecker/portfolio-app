@@ -61,6 +61,12 @@ function TravelTime({
         Default · {nominal}. A custom time applies to all products travelling in
         this direction.
       </p>
+      {leg.gates && (
+        <p>
+          Suggested access · {leg.gates.map((g) => g.name).join(" → ")}. Travel
+          time stays as configured.
+        </p>
+      )}
       {minutes !== undefined && (
         <button className="wsetting-clear" type="button" onClick={() => save()}>
           Use route time

@@ -83,6 +83,11 @@ describe("Master data capture", () => {
       total: 0,
       issues: 3,
     });
+    expect(checkIntake(emptySite()).findings.map((f) => f.field)).toEqual([
+      "newEquipment",
+      "newMaterial",
+      "newProduct",
+    ]);
     const site = weekExample();
     expect(intakeSummary(site).routes).toBeGreaterThan(0);
     site.assets.push({ ...createAsset("mixer", []), name: "New" });
@@ -108,6 +113,14 @@ describe("Master data capture", () => {
       true,
     );
     expect(findings.some((f) => f.message.includes("phases"))).toBe(true);
+    expect(findings.find((f) => f.message.includes("phases"))?.productId).toBe(
+      site.products[0].id,
+    );
+    expect(findings.filter((f) => f.tab === 2).map((f) => f.shift)).toEqual([
+      "Früh",
+      "Spät",
+      "Nacht",
+    ]);
   });
 });
 
@@ -155,6 +168,50 @@ describe("Table preview", () => {
       source: "Q1",
     });
     expect(evidence(after, "crew").status).toBe("example");
+  });
+  it("resolves nested storage from final coordinates in any import order and keeps partial edits atomic", () => {
+    const [header] = csvRows(template("asset"));
+    const imported = prepareImport(emptySite(), "asset", [
+      header,
+      { line: 2, cells: ["Rack", "R", "12", "", "7", "7", "5.4", "1.2"] },
+      {
+        line: 3,
+        cells: ["Room temperature", "Store", "4", "", "6", "6", "12", "9"],
+      },
+      { line: 4, cells: ["Building", "B", "", "", "5", "5", "40", "20"] },
+    ]);
+    expect(imported.errors).toEqual([]);
+    const site = imported.next!;
+    const [rack, room, hall] = site.assets;
+    expect(rack.storage?.parentId).toBe(room.id);
+    expect(room).toMatchObject({
+      capacity: 12,
+      storage: { parentId: hall.id, floorSlots: 4 },
+    });
+    const moved = prepareImport(site, "asset", [
+      header,
+      { line: 2, cells: ["Room", "Store", "", "", "26"] },
+      { line: 3, cells: ["Rack", "R", "", "", "27"] },
+    ]).next!;
+    expect(moved.assets[0].storage?.parentId).toBe(room.id);
+    expect(moved.assets[1].storage?.parentId).toBe(hall.id);
+    const detached = updateRow(site, room, {
+      x: { text: "50", status: "measured" },
+    });
+    expect(detached.assets[0].x).toBe(7);
+    expect(detached.assets[0].storage?.parentId).toBeUndefined();
+    expect(detached.assets[1].storage?.parentId).toBeUndefined();
+    expect(detached.assets[1].capacity).toBe(4);
+    expect(parseProject(JSON.stringify(detached))).toEqual(detached);
+    const invalid = prepareImport(site, "asset", [
+      header,
+      { line: 2, cells: ["Room", "Store", "", "", "26"] },
+      { line: 3, cells: ["Rack", "R", "", "", "invalid"] },
+    ]);
+    expect(invalid.errors).toHaveLength(1);
+    expect(invalid.next).toBeUndefined();
+    expect(site.assets[1]).toMatchObject({ x: 6, capacity: 12 });
+    expect(site.assets[0].storage?.parentId).toBe(room.id);
   });
   it("supports separators, quoted fields and decimal commas", () => {
     const rows = csvRows(

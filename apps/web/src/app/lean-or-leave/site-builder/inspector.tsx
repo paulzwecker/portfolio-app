@@ -1,10 +1,14 @@
+import { StorageTree, StorageEditor, StorageHeight } from "./storage-editor";
+import { isRoom } from "./storage-layout";
 import { useMemo, useState } from "react";
+import { StorageHelp } from "./storage-help";
+import { PlacementTip } from "./plant-tip";
 import { recipeUseKey } from "./recipe-groups";
 import { batchRoutes } from "./batch-routes";
 import { linkedBlocks } from "./werk-process";
 import { Field, Group, display } from "./fields";
 import { isPlace } from "./places";
-import { PlaceEditor, LinkedPlaces } from "./place-editor";
+import { PlaceAssignment, PlaceEditor, LinkedPlaces } from "./place-editor";
 import {
   ArrowUpRight,
   Copy,
@@ -13,7 +17,7 @@ import {
   Plus,
   RotateCw,
   Trash2,
-  X,
+  PanelRightClose,
   Ruler,
 } from "lucide-react";
 import {
@@ -29,18 +33,22 @@ import { icons } from "./symbols";
 import "./inspector.css";
 
 type InspectorProps = {
+  rack: import("./rack-selection").RackControls;
+  finding?: import("./intake-summary").Finding;
+  justPlaced?: boolean;
   onBlock?: (modelId: string, blockId: string) => void;
   site: Site;
   asset?: Asset;
   onChange: (site: Site) => void;
   onClose: () => void;
   onRemove: () => void;
+  onAddStorage: (a: Asset) => void;
   onEquipment: (recipe?: string) => void;
   activeProduct?: string;
   onProcess: (productId: string) => void;
   onBatch: (productId: string) => void;
   onDuplicate: () => void;
-  onFind: (a: Asset) => void;
+  onFind: (a: Asset, scope?: import("./model").UseScope) => void;
 };
 
 const sides: Record<Port["side"], string> = {
@@ -251,7 +259,11 @@ function MachineLinks({
       ) : product ? (
         <p>{product.name}</p>
       ) : null}
-      <button type="button" className="sbi-add" onClick={editMachine}>
+      <button
+        type="button"
+        className="sbi-add sb-edit-equipment"
+        onClick={editMachine}
+      >
         Edit in Equipment <ArrowUpRight size={14} />
       </button>
       {product ? (
@@ -291,6 +303,9 @@ function AssetFields({
   onEquipment,
   onDuplicate,
   onFind,
+  onAddStorage,
+  finding,
+  rack,
   onRemove,
 }: InspectorProps & { asset: Asset }) {
   function edit(patch: Partial<Asset>) {
@@ -298,11 +313,18 @@ function AssetFields({
   }
   const machine = isMachine(a);
   const unit = units[a.kind];
+  const storage = isRoom(a) || a.kind === "rack" || a.kind === "buffer";
+  const storageProps = {
+    site,
+    asset: a,
+    onAddStorage,
+    edit,
+    onFind,
+    finding,
+    rack,
+  };
   return (
     <>
-      {isPlace(a.kind) && (
-        <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
-      )}
       {machine && (
         <MachineLinks
           site={site}
@@ -313,12 +335,24 @@ function AssetFields({
           onBatch={onBatch}
         />
       )}
-      <Group icon={Ruler} label="Floor plan" expanded={!isPlace(a.kind)}>
+      {(a.kind === "hall" || (storage && a.kind !== "buffer")) && (
+        <StorageTree {...storageProps} />
+      )}
+      {isPlace(a.kind) && (
+        <PlaceAssignment
+          site={site}
+          asset={a}
+          onChange={(place) => edit({ place })}
+        />
+      )}
+      <Group
+        icon={Ruler}
+        label="Floor plan"
+        expanded={!storage && (!isPlace(a.kind) || !site.products.length)}
+      >
         <div className="sbi-pair">
           {(
             [
-              ["x", "Position X", 0, site.width - a.width],
-              ["y", "Position Y", 0, site.height - a.height],
               ["width", "Width", 0.1, site.width - a.x],
               ["height", "Depth", 0.1, site.height - a.y],
             ] as const
@@ -334,22 +368,27 @@ function AssetFields({
             />
           ))}
         </div>
-        {unit && !machine && !isPlace(a.kind) && (
-          <Field
-            label="Capacity"
-            unit={unit}
-            min={1}
-            integer
-            max={1000000}
-            value={a.capacity}
-            save={(capacity) => edit({ capacity })}
-          />
-        )}
+        {storage && <StorageHeight site={site} asset={a} edit={edit} />}
+        {unit &&
+          !machine &&
+          !isPlace(a.kind) &&
+          !storage &&
+          a.storage?.floorSlots === undefined && (
+            <Field
+              label="Capacity"
+              unit={unit}
+              min={Math.max(1, a.place?.occupied ?? 0)}
+              integer
+              max={1000000}
+              value={a.capacity}
+              save={(capacity) => edit({ capacity })}
+            />
+          )}
         {a.kind === "hall" && (
-          <p>
+          <StorageHelp label="Move or resize">
             Moving a building also moves its contents. Resizing changes the
             building only.
-          </p>
+          </StorageHelp>
         )}
         {(a.kind === "wall" || a.kind === "road") && (
           <button
@@ -370,10 +409,15 @@ function AssetFields({
           </button>
         )}
       </Group>
-      {machine && <LinkedPlaces site={site} asset={a} onFind={onFind} />}
-      {(machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
-        <Ports asset={a} save={(ports) => edit({ ports })} />
+      {storage && <StorageEditor {...storageProps} />}
+      {isPlace(a.kind) && (
+        <PlaceEditor site={site} asset={a} onChange={edit} onFind={onFind} />
       )}
+      {machine && <LinkedPlaces site={site} asset={a} onFind={onFind} />}
+      {!storage &&
+        (machine || (unit && (!isPlace(a.kind) || a.ports.length > 0))) && (
+          <Ports asset={a} save={(ports) => edit({ ports })} />
+        )}
       {onBlock &&
         site.workflows?.map((w) => {
           const linked = linkedBlocks(w.graph, a.id);
@@ -417,7 +461,11 @@ export function Inspector(props: InspectorProps) {
     else onChange({ ...site, name });
   }
   return (
-    <div key={asset?.id ?? "site"} className="sbi-pane">
+    <div
+      key={asset?.id ?? "site"}
+      className="sbi-pane"
+      data-placed={props.justPlaced}
+    >
       <div className="sbi-head">
         <span>
           <Icon size={22} />
@@ -447,10 +495,16 @@ export function Inspector(props: InspectorProps) {
             />
           )}
         </div>
-        <button type="button" aria-label="Close properties" onClick={onClose}>
-          <X size={18} />
+        <button
+          type="button"
+          className="sb-panel-toggle sb-properties-close"
+          aria-label="Close properties"
+          onClick={onClose}
+        >
+          <PanelRightClose size={18} aria-hidden />
         </button>
       </div>
+      {props.justPlaced && asset && <PlacementTip asset={asset} />}
       {asset ? (
         <AssetFields {...props} asset={asset} />
       ) : (

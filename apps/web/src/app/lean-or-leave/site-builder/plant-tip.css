@@ -1,0 +1,168 @@
+.sb {
+  --proposal: light-dark(#6b32ba, #d2afff);
+  --proposal-tint: color-mix(in srgb, var(--proposal) 9%, var(--paper));
+}
+.sb .sb-tip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  background: var(--soft);
+  color: var(--ink);
+  padding: 11px 8px 11px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+}
+.sb .sb-tip > svg {
+  color: var(--action);
+  margin-top: 2px;
+}
+.sb .sb-tip strong {
+  display: block;
+  margin-bottom: 3px;
+  font-weight: 680;
+}
+.sb .sb-tip p {
+  margin: 0;
+  color: var(--ink);
+  max-width: none;
+}
+.sb .sb-tip > button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-width: 32px;
+  min-height: 32px;
+  margin: -5px 0;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.sb .sb-tip > button:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.sb .sb-map-start .sb-tip {
+  width: 100%;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+.sb .sb-map-start .sb-tip strong {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.sb-map-start:not(:has(.sb-tip)) > button {
+  margin-top: 10px;
+}
+.sb-map-start[data-short="true"] {
+  max-height: 100%;
+  overflow: auto;
+}
+.sb-map-start[data-short="true"]:has(.sb-tip) > button,
+.sb-map-start[data-short="true"]:has(.sb-tip) > div:not(.sb-tip),
+.sb-surface:has(.sb-map-start[data-short="true"])
+  :is(.sb-view, .sb-scale, .sb-zoom) {
+  display: none;
+}
+.sb-map-start[data-short="true"] .sb-tip {
+  margin: 0;
+  padding-block: 8px;
+}
+.sb:has(.sb-tip[data-step="start"]) .sb-palette {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--orange) 65%, transparent);
+}
+.sb:has(.sb-tip[data-step="start"]) :is(.fta-pane, .fta-launch button) {
+  border-top: 2px solid var(--proposal);
+}
+.sb:has(.sb-tip[data-step="start"]) .fta-title {
+  color: var(--proposal);
+}
+.sbi-pane[data-placed="true"] .sbi-destinations .sb-edit-equipment {
+  background: var(--action);
+  color: var(--paper);
+}
+.sbi-pane:has(.sb-tip)
+  :is(.sbi-group[open]:first-of-type > summary, [data-intake-field]) {
+  color: var(--action);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sbi-pane[data-placed="true"] .sb-edit-equipment {
+    animation: sb-equipment-pulse 1s ease-in-out 3;
+  }
+  @keyframes sb-equipment-pulse {
+    50% {
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--orange) 35%, transparent);
+    }
+  }
+}
+@media (max-width: 900px) {
+  /* On an empty plant, keep the map and the conversation usable together. */
+  .sb-content[data-blank="true"] {
+    flex-direction: column;
+  }
+  .sb-content[data-blank="true"] > .sb-backdrop,
+  .sb-content[data-blank="true"]
+    .sb-palette
+    :is(footer, .sb-parts h3, .sb-parts svg:last-child) {
+    display: none;
+  }
+  .sb-content[data-blank="true"] .sb-palette {
+    position: static;
+    width: 100%;
+    z-index: auto;
+    border-bottom: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 200px);
+    padding: 3px;
+  }
+  .sb-content[data-blank="true"] .sb-tabs {
+    height: 40px;
+    gap: 10px;
+    padding: 0 8px;
+    border: 0;
+  }
+  .sb-content[data-blank="true"] .sb-search {
+    margin: 3px;
+    font-size: 13px;
+  }
+  .sb-content[data-blank="true"] .sb-parts {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 6px;
+    padding: 0 6px;
+  }
+  .sb-content[data-blank="true"] .sb-parts > div {
+    display: contents;
+  }
+  .sb-content[data-blank="true"] .sb-parts button {
+    flex: none;
+    width: auto;
+    margin: 3px 0;
+    gap: 6px;
+  }
+}
+@media (max-width: 720px) {
+  .sb:has(.fta) .sb-side:has(.sb-tip) {
+    height: min(86%, 310px);
+  }
+  .sb-content[data-blank="true"] .sb-stage {
+    min-height: 0;
+  }
+  .sb-content[data-blank="true"] .sb-tabs button:nth-child(2) {
+    display: none;
+  }
+}
+@container plant-map (max-width: 580px) {
+  .sb-surface:has(.sb-map-start) :is(.sb-view, .sb-scale, .sb-zoom) {
+    visibility: hidden;
+  }
+}
+@media (max-width: 900px) {
+  .sb-content[data-blank="true"] .sb-parts button[draggable]:first-of-type {
+    order: -1;
+  }
+  .sb-content[data-blank="true"] .sb-parts > div:nth-child(n + 3) button {
+    order: 0;
+  }
+}

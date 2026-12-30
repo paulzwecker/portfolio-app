@@ -252,6 +252,72 @@ describe("Planner · one nominal finite-capacity schedule", () => {
       /qualified production staff/,
     );
   });
+  it("reserves each mixer phase with its own crew and rounded duration", () => {
+    const { site, plan, options, slots, schedule } = fixture();
+    plan.orders.length = 1;
+    const route = planningRoutes(site).routes.find(
+      (r) => r.id === plan.orders[0].routeId,
+    )!;
+    const { mixer: machine, mixRecipe: recipe } = route.upper;
+    machine.crew = 2;
+    options.fasterAsset = machine.id;
+    recipe.phases = [
+      { name: "Automatic", minutes: 21, people: 0 },
+      { name: "Unload", minutes: 29, people: 1 },
+    ];
+    site.people = site.people
+      .filter((p) => p.shift === "Spät" && p.skills.includes(machine.id))
+      .slice(0, 1);
+    expect(slots()[0]).toMatchObject({
+      at: 30,
+      duration: 476,
+      slices: [
+        { start: 30, end: 49 },
+        { start: 480, end: 506 },
+      ],
+    });
+    expect(schedule().conflicts.join(" ")).not.toMatch(
+      /qualified production staff/,
+    );
+    const job = { machine, recipe, resin: route.resin, lot: { id: "target" } };
+    expect(fitsMixerSlot(site, options, job, undefined, 30, 505)).toBe(false);
+    expect(fitsMixerSlot(site, options, job, undefined, 30, 506)).toBe(true);
+    recipe.phases[1].people = 2;
+    expect(schedule().conflicts.join(" ")).toMatch(
+      /qualified production staff/,
+    );
+    expect(fitsMixerSlot(site, options, job, undefined, 30, 2000)).toBe(false);
+  });
+  it("runs automatic mixing without staff, retaining the regular crew for changeover", () => {
+    const { site, plan, options, schedule } = fixture();
+    const route = planningRoutes(site).routes.find(
+      (r) => r.id === plan.orders[0].routeId,
+    )!;
+    const { mixer: machine, mixRecipe: recipe } = route.upper;
+    recipe.phases = [
+      { name: "Automatic", minutes: 60, attendance: "automatic" },
+    ];
+    site.people = [];
+    const job = { machine, recipe, resin: route.resin, lot: { id: "target" } };
+    expect(fitsMixerSlot(site, options, job, undefined, 30, 90)).toBe(true);
+    expect(
+      fitsMixerSlot(
+        site,
+        options,
+        job,
+        { lotId: "previous", resin: route.resin },
+        30,
+        2000,
+      ),
+    ).toBe(false);
+    expect(schedule().conflicts.join(" ")).toMatch(
+      /qualified production staff/,
+    );
+    plan.orders.length = 1;
+    expect(schedule().conflicts.join(" ")).not.toMatch(
+      /qualified production staff/,
+    );
+  });
   it("waits for the known Planning shift, independent of production personnel", () => {
     const { site, slots, schedule } = fixture();
     site.departmentStaff = departmentStaff(site);
@@ -298,7 +364,7 @@ describe("Planner · one nominal finite-capacity schedule", () => {
     site.inventory = [
       {
         materialId: "agent-h1",
-        locationId: "stock",
+        locationId: "K",
         modelId: "goods",
         groupId: "in",
         releaseId: "done",

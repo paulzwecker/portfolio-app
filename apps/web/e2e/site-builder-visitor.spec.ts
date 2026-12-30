@@ -141,6 +141,7 @@ test("visitors can inspect the slow coating grade, edit its rate and follow a di
   await page
     .getByLabel("Recipe for")
     .selectOption(JSON.stringify(["h3-b-c", "upper"]));
+  await page.getByRole("tab", { name: "Procedure", exact: true }).click();
   const rate = page.getByLabel("Web speed", { exact: true });
   await expect(rate).toHaveValue("10");
   await rate.fill("20");

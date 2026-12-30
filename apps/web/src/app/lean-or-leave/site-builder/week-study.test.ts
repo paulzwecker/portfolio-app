@@ -35,7 +35,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 10 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 14 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -56,6 +56,34 @@ describe("versioned week studies", () => {
     expect(study).toEqual(original);
   });
 
+  it("preserves engine 13 and requires a newer engine only for new equipment data", () => {
+    const study = fixture();
+    const old = () =>
+      parseStudy(
+        JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine: 13 }),
+      );
+    expect(old().plan).toEqual(study.plan);
+    const mixer = study.site.assets.find(
+      (a) => a.kind === "mixer" && a.recipes?.length,
+    )!;
+    const phase = mixer.recipes![0].phases[0];
+    phase.people = 0;
+    phase.attendance = "automatic";
+    expect(
+      parseStudy(serializeStudy(study)).site.assets.find(
+        (a) => a.id === mixer.id,
+      )!.recipes![0].phases[0],
+    ).toEqual(phase);
+    expect(old).toThrow(/newer production week/);
+    delete phase.people;
+    delete phase.attendance;
+    mixer.parts[0].maintenance = {
+      duration: 40,
+      elapsed: 0,
+      requiresStop: false,
+    };
+    expect(old).toThrow(/newer production week/);
+  });
   it("distinguishes a study from a plant, a stale engine, stored KPIs or an oversized transfer", () => {
     const s = fixture();
     const data = JSON.parse(serializeStudy(s));

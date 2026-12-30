@@ -13,11 +13,12 @@ import {
   gapLabels,
   isOption,
   labelFor,
+  labCoverageLabel,
   type Axis,
   type Row,
 } from "./experiment-design";
 import { fixedRanges, hasRanges } from "./experiment-file";
-import { MAX_TRIALS, type MonteForm } from "./monte-carlo";
+import type { MonteForm } from "./monte-carlo";
 
 type Edit = { form: MonteForm; update: (patch: Partial<MonteForm>) => void };
 const keys = Object.keys({ ...gapLabels, ...capacity }) as Exclude<
@@ -31,6 +32,46 @@ function starter(lever: Axis["lever"]): Axis {
     unit: "days",
     values: isOption(lever) ? capacity[lever].values : "0, 1, 3, 7",
   };
+}
+
+function LabCoverageOptions({
+  values,
+  onChange,
+}: {
+  values: string;
+  onChange: (v: string) => void;
+}) {
+  const selected = values.split(",").map(Number).filter(Boolean);
+  return (
+    <fieldset className="ex-lab">
+      <legend>+1 Lab person per selected shift</legend>
+      <span className="ex-limit">Each combination is a separate variant.</span>
+      <div>
+        {Array.from({ length: capacity.labStaff.max }, (_, i) => {
+          const mask = i + 1;
+          const checked = selected.includes(mask);
+          return (
+            <label key={mask} className="mc-check">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={!checked && selected.length >= 6}
+                onChange={() =>
+                  onChange(
+                    (checked
+                      ? selected.filter((v) => v !== mask)
+                      : [...selected, mask]
+                    ).join(", "),
+                  )
+                }
+              />
+              {labCoverageLabel(mask)}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
 }
 
 export function Decisions({ form, update }: Edit) {
@@ -76,39 +117,46 @@ export function Decisions({ form, update }: Edit) {
                 ))}
               </select>
             </label>
-            {lever !== "current" && (
-              <>
-                <label>
-                  Values to test{i ? " · " + (i + 1) : ""}
-                  <input
-                    maxLength={70}
-                    value={values}
-                    onChange={(e) => change({ values: e.target.value })}
-                  />
-                </label>
-                {isOption(lever) ? (
-                  <span className="ex-limit">
-                    {capacity[lever].min}–
-                    {capacity[lever].max.toLocaleString("en-US")}{" "}
-                    {capacity[lever].unit}
-                  </span>
-                ) : (
+            {lever === "labStaff" ? (
+              <LabCoverageOptions
+                values={values}
+                onChange={(v) => change({ values: v })}
+              />
+            ) : (
+              lever !== "current" && (
+                <>
                   <label>
-                    Unit{i ? " · " + (i + 1) : ""}
-                    <select
-                      value={unit}
-                      onChange={(e) =>
-                        change({ unit: e.target.value as Axis["unit"] })
-                      }
-                    >
-                      <option value="days">Days</option>
-                      <option value="hours">Hours</option>
-                    </select>
+                    Values to test{i ? " · " + (i + 1) : ""}
+                    <input
+                      maxLength={70}
+                      value={values}
+                      onChange={(e) => change({ values: e.target.value })}
+                    />
                   </label>
-                )}
-              </>
+                  {isOption(lever) ? (
+                    <span className="ex-limit">
+                      {capacity[lever].min}–
+                      {capacity[lever].max.toLocaleString("en-US")}{" "}
+                      {capacity[lever].unit}
+                    </span>
+                  ) : (
+                    <label>
+                      Unit{i ? " · " + (i + 1) : ""}
+                      <select
+                        value={unit}
+                        onChange={(e) =>
+                          change({ unit: e.target.value as Axis["unit"] })
+                        }
+                      >
+                        <option value="days">Days</option>
+                        <option value="hours">Hours</option>
+                      </select>
+                    </label>
+                  )}
+                </>
+              )
             )}
-            {i > 0 ? (
+            {i > 0 && (
               <button
                 className="mc-light"
                 aria-label={"Remove decision " + (i + 1)}
@@ -118,17 +166,6 @@ export function Decisions({ form, update }: Edit) {
               >
                 <Trash2 size={16} />
               </button>
-            ) : (
-              <label>
-                Trials per setting
-                <input
-                  type="number"
-                  min={2}
-                  max={MAX_TRIALS}
-                  value={form.trials}
-                  onChange={(e) => update({ trials: e.target.value })}
-                />
-              </label>
             )}
           </div>
         );
@@ -145,8 +182,8 @@ export function Decisions({ form, update }: Edit) {
             </button>
           )}
           <span>
-            Up to six values per decision, separated by commas. Every
-            combination runs against the same baseline.
+            Up to six values per decision. Separate numeric values with commas.
+            Every combination runs against the same baseline.
           </span>
         </div>
       )}

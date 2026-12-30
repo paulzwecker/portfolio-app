@@ -35,6 +35,7 @@ export type ActivePlan = {
   snapshot?: Site;
   options: Scenario["options"];
   canOpenFleet: boolean;
+  frozen?: boolean;
 };
 type Step = { title: string; snapshot: Snapshot };
 export type PlanHistory = { past: Step[]; future: Step[] };

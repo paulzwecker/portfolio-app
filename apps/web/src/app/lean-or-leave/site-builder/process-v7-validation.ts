@@ -1,6 +1,6 @@
 import { dataKeys, readMaterial, dataIssue } from "./process-data";
 import { leadsToPurchase, purchasePath } from "./purchase-workflow";
-import { stockLocation } from "./inventory-policy";
+import { stockLocation, storageIssue } from "./inventory-policy";
 import {
   materialRoles,
   materialChains,
@@ -13,7 +13,7 @@ import { retryPaths } from "./process-results";
 import { validDistribution, validEvidence } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
 import { resolveMaterial, resultSource, outputs } from "./process-ports";
-import { acceptsMaterial } from "./places";
+import { transferLocation } from "./places";
 import type {
   ProcessBlock,
   ProcessCondition,
@@ -428,7 +428,13 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
       if (!material || deliveryLeadDays(site, material) === undefined)
         issues.push(b.name + " · Select a raw material or consumable.");
       const place = assets.get(b.to ?? "");
-      if (!place || !stockLocation(place, b.materialId ?? ""))
+      const policy = site.inventory?.find(
+        (p) => p.materialId === b.materialId && p.locationId === b.to,
+      );
+      const conflict =
+        policy && material && storageIssue(site, policy, material);
+      if (conflict) issues.push(conflict);
+      else if (!place || !stockLocation(place, b.materialId ?? "", site))
         issues.push(b.name + " · Choose a storage location for this material.");
     }
     if (b.flowRole === "reorder" && !int(Number(b.value ?? "0"), 1_000_000_000))
@@ -488,8 +494,18 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
     if (b.kind === "transport") {
       if (b.materialId) {
         for (const endpoint of [b.from, b.to]) {
-          const place = assets.get(endpoint ?? "")?.place;
-          if (place?.materialId && !acceptsMaterial(place, b.materialId))
+          const place = assets.get(endpoint ?? "");
+          const other = endpoint === b.to ? b.from : b.to;
+          if (
+            place &&
+            !transferLocation(
+              site,
+              place,
+              other,
+              b.materialId,
+              endpoint === b.to,
+            )
+          )
             issues.push(
               b.name + " · Material for " + endpoint + " is not approved.",
             );

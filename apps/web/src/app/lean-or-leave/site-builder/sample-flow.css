@@ -118,3 +118,9 @@
 .sbs-source details > :not(summary) {
   margin-top: 7px;
 }
+.sbs-source .sbs-row > input[type="checkbox"] {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
+}

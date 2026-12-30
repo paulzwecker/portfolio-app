@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
-import { runTrialSet, replayPair, prepareResample } from "./monte-carlo-engine";
+import { fleetSettings } from "./resource-capacity";
+import { exampleResources } from "./resource-example";
+import { simulateWeek } from "./week-engine";
+import {
+  applySetting,
+  runTrialSet,
+  replayPair,
+  prepareResample,
+} from "./monte-carlo-engine";
 import {
   defaultMonteCarloInputs as ranges,
   sampleDraw,
@@ -17,6 +25,82 @@ function input() {
   return { baseline, variant: structuredClone(baseline) };
 }
 describe("Verified Monte Carlo replay", () => {
+  it("adds a vehicle without adding a driver, matching manual planning through replay", () => {
+    const baseline = baselineV7Study();
+    baseline.options.dynamicLogistics = true;
+    const variant = structuredClone(baseline);
+    const input = { baseline, variant };
+    const manual = fleetSettings(baseline.options, 3);
+    const planned = simulateWeek(baseline.site, baseline.plan, manual);
+    const fixed = {
+      receiptDelayHours: 0,
+      labPercent: 0,
+      changeoverPercent: 0,
+      processDraws: false,
+    };
+    const setting = { key: "vehicles" as const, value: 3 };
+    const [pair] = runTrialSet(input, oneWeek, fixed, 1, [setting]);
+    expect(planned.area).toBe(19_000);
+    expect(pair.b.area).toBe(planned.area);
+    const { b } = replayPair(input, oneWeek, setting, {}, fixed, pair);
+    expect(b.study.options).toMatchObject({ vehicles: 3, drivers: 2 });
+    expect(b.run.events).toEqual(planned.events);
+    expect(variant).toEqual(baseline);
+    expect(baseline.options.drivers).toBeUndefined();
+  });
+  it("resolves current inventory before varying only the chosen capacity", () => {
+    const { baseline } = input();
+    baseline.site = { ...baseline.site, ...exampleResources() };
+    baseline.options = {
+      ...baseline.options,
+      dynamicLogistics: true,
+      plantFleet: true,
+      plantStations: true,
+      drivers: 1,
+    };
+    baseline.site.vehicles![2].status = "available";
+    const original = structuredClone(baseline);
+    const fleet = { key: "vehicles" as const, value: 4 };
+    const lab = { key: "labSlots" as const, value: 3 };
+    const variant = applySetting(baseline, fleet);
+    expect(variant.options).toMatchObject({
+      vehicles: 4,
+      vehicleSlots: 1,
+      drivers: 1,
+      labSlots: 2,
+      plantStations: true,
+    });
+    expect(variant.options).not.toHaveProperty("plantFleet");
+    const stations = applySetting(baseline, lab);
+    expect(stations.options).toMatchObject({
+      vehicles: 3,
+      vehicleSlots: 1,
+      drivers: 1,
+      labSlots: 3,
+      plantFleet: true,
+    });
+    expect(stations.options).not.toHaveProperty("plantStations");
+
+    const study = { baseline, variant: baseline };
+    const setting = { ...lab, and: [fleet] };
+    const [pair] = runTrialSet(study, oneWeek, ranges, 42, [setting]);
+    const { a, b } = replayPair(study, oneWeek, setting, {}, ranges, pair);
+    expect(a.study.options).toMatchObject({
+      vehicles: 3,
+      vehicleSlots: 1,
+      drivers: 1,
+      labSlots: 2,
+    });
+    expect(b.study.options).toMatchObject({
+      vehicles: 4,
+      vehicleSlots: 1,
+      drivers: 1,
+      labSlots: 3,
+    });
+    expect(b.study.options).not.toHaveProperty("plantFleet");
+    expect(b.study.options).not.toHaveProperty("plantStations");
+    expect(baseline).toEqual(original);
+  });
   it("recreates one decision combination without changing the saved plan or other pairs", () => {
     const study = input();
     const archived = structuredClone(study);

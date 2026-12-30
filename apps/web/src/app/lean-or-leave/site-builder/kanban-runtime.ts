@@ -1,5 +1,7 @@
+import { handoffs, sourceId } from "./storage-uses";
+import { kanbanRackIssue } from "./inventory-policy";
 import type { Asset, Recipe, Site } from "./model";
-import { kanbanRoute } from "./places";
+import { kanbanConsumers, kanbanRoute } from "./places";
 import type { WeekCalendar } from "./week-calendar";
 import { stoppedAt } from "./week-isolation";
 import type { WeekLot } from "./week-model";
@@ -43,7 +45,12 @@ export type KanbanReport = {
   locations: KanbanBalance[];
   events: KanbanEvent[];
 };
-type Bin = { row: KanbanBalance; source?: Asset; minutes: number };
+type Bin = {
+  row: KanbanBalance;
+  source?: Asset;
+  minutes: number;
+  claims: Map<string, number>;
+};
 type Blocked = {
   lot: WeekLot;
   itemId?: string;
@@ -68,6 +75,7 @@ function demand(row: KanbanBalance, recipe: Recipe) {
 // or expiry of the customer lot that triggered the order.
 export class KanbanRuntime {
   private bins = new Map<string, Bin[]>();
+  private locations: Bin[] = [];
   private waiting = new Map<string, Blocked>();
   private manifests = new Map<string, KanbanEvent[]>();
   private report: KanbanReport = {
@@ -83,18 +91,19 @@ export class KanbanRuntime {
     site: Site,
     private cal: WeekCalendar,
   ) {
-    for (const asset of site.assets) {
+    for (const asset of handoffs(site)) {
       const p = asset.place;
-      if (!p?.replenishment || !p.machineId || !p.materialId) continue;
+      if (!p?.replenishment) continue;
       const { unitsPerSlot, leadMinutes } = p.replenishment;
       const material = site.materials?.find((m) => m.id === p.materialId);
-      const { source } = kanbanRoute(site, asset);
-      const initial = p.occupied * unitsPerSlot;
+      const issue = kanbanRackIssue(site, asset, material);
+      const source = issue ? undefined : kanbanRoute(site, asset).source;
+      const initial = issue ? 0 : p.occupied * unitsPerSlot;
       const row: KanbanBalance = {
         placeId: asset.id,
         sourceId: source?.id,
-        machineId: p.machineId,
-        materialId: p.materialId,
+        machineId: p.machineId ?? "",
+        materialId: p.materialId ?? "",
         name: asset.name,
         unit: material?.unit ?? "",
         unitsPerSlot,
@@ -106,20 +115,41 @@ export class KanbanRuntime {
         received: 0,
         pending: 0,
       };
-      if (!source)
+      if (issue) row.issue = issue;
+      else if (!source)
         row.issue = "Add a supply room, rack or incoming material flow";
       this.report.locations.push(row);
-      const bins = this.bins.get(p.machineId) ?? [];
-      bins.push({ row, source, minutes: leadMinutes });
-      this.bins.set(p.machineId, bins);
+      if (!p.materialId) continue;
+      const bin = {
+        row,
+        source,
+        minutes: leadMinutes,
+        claims: new Map<string, number>(),
+      };
+      this.locations.push(bin);
+      if (p.machineId) {
+        const bins = this.bins.get(p.machineId) ?? [];
+        bins.push(bin);
+        this.bins.set(p.machineId, bins);
+      }
     }
-    if (this.bins.size) cal.result.kanban = this.report;
+    // A dedicated bin owns that input for its machine. All other consumers
+    // point to the very same shared balance and replenishment order.
+    for (const bin of this.locations) {
+      if (bin.row.machineId) continue;
+      for (const m of kanbanConsumers(site, bin.row.materialId)) {
+        const bins = this.bins.get(m.id) ?? [];
+        if (bins.some((b) => b.row.materialId === bin.row.materialId)) continue;
+        bins.push(bin);
+        this.bins.set(m.id, bins);
+      }
+    }
+    if (this.report.locations.length) cal.result.kanban = this.report;
   }
   start() {
-    for (const bins of this.bins.values())
-      for (const bin of bins)
-        if (bin.row.remaining <= bin.row.reorder + epsilon)
-          this.refill(bin, "Opening stock");
+    for (const bin of this.locations)
+      if (bin.row.remaining <= bin.row.reorder + epsilon)
+        this.refill(bin, "Opening stock");
   }
   private event(
     row: KanbanBalance,
@@ -213,7 +243,7 @@ export class KanbanRuntime {
         },
         {
           from: source.id,
-          to: row.placeId,
+          to: sourceId(row.placeId),
           units: slots,
           depart: () => {
             // Dynamic dispatch counts the departure in WeekLogistics. In
@@ -274,10 +304,12 @@ export class KanbanRuntime {
       const { row } = bin;
       const { amount, mismatch } = demand(row, recipe);
       if (amount <= 0) continue;
-      if (mismatch) row.issue = "Recipe and stock units differ";
+      if (mismatch) row.issue ??= "Recipe and stock units differ";
       else if (amount > row.capacity + epsilon)
-        row.issue = "Recipe demand exceeds location capacity";
-      if (!mismatch && amount <= row.remaining + epsilon) {
+        row.issue ??= "Recipe demand exceeds location capacity";
+      let available = row.remaining;
+      for (const qty of bin.claims.values()) available -= qty;
+      if (!mismatch && amount <= available + epsilon) {
         const waiting = blocked.shortages.get(row.placeId);
         if (waiting) {
           waiting.end = this.cal.now;
@@ -285,7 +317,11 @@ export class KanbanRuntime {
         }
         continue;
       }
-      if (!mismatch && amount <= row.capacity + epsilon)
+      if (
+        !mismatch &&
+        amount <= row.capacity + epsilon &&
+        amount > row.remaining + epsilon
+      )
         this.refill(bin, "Recipe shortfall", lot, itemId);
       if (!blocked.shortages.has(row.placeId)) {
         this.report.stockouts++;
@@ -309,7 +345,21 @@ export class KanbanRuntime {
     this.release(machine.id);
     return true;
   }
+  // Dispatch may precede the actual draw by a setup or a staffing delay.
+  // Reserve atomically so concurrent machines cannot spend the same stock.
+  reserve(machine: Asset, recipe: Recipe) {
+    for (const bin of this.bins.get(machine.id) ?? []) {
+      if (bin.row.machineId) continue;
+      const { amount } = demand(bin.row, recipe);
+      if (amount > 0) bin.claims.set(machine.id, amount);
+    }
+  }
+  unreserve(machineId: string) {
+    for (const bin of this.bins.get(machineId) ?? [])
+      bin.claims.delete(machineId);
+  }
   consume(machine: Asset, recipe: Recipe, lot: WeekLot, itemId?: string) {
+    this.unreserve(machine.id);
     for (const bin of this.bins.get(machine.id) ?? []) {
       const { row } = bin;
       const { amount } = demand(row, recipe);
@@ -319,6 +369,21 @@ export class KanbanRuntime {
       this.event(row, "consume", amount, lot.id, itemId);
       if (row.remaining <= row.reorder + epsilon)
         this.refill(bin, "Reorder level", lot, itemId);
+      else if (!row.machineId) {
+        // A claim may have blocked a larger draw while physical stock was
+        // still above its reorder level. Recheck as soon as stock leaves.
+        for (const waiting of this.waiting.values()) {
+          const shortfall = waiting.shortages.get(row.placeId);
+          if (
+            shortfall &&
+            shortfall.quantity <= row.capacity + epsilon &&
+            shortfall.quantity > row.remaining + epsilon
+          ) {
+            this.refill(bin, "Recipe shortfall", waiting.lot, waiting.itemId);
+            break;
+          }
+        }
+      }
     }
   }
   finish() {

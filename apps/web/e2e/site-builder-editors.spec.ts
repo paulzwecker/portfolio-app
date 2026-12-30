@@ -27,24 +27,33 @@ test("qualified machines own separate recipes and crew-specific resin transition
   await button("Add equipment").click();
   await page.getByLabel("Equipment name").fill("Test mixer");
   await button("Add").click();
+  const details = page.getByRole("tab", { name: "Equipment details" });
+  const recipes = page.getByRole("tab", { name: "Recipes & BOM" });
+  await details.click();
   const qualification = page.getByRole("checkbox", {
     name: "Comet · H1 · Resin H1 mixing",
   });
   await qualification.check();
+  await recipes.click();
   await button("Create recipe").click();
   const ingredient = page.getByLabel("Quantity Base resin A");
   await ingredient.fill("399.5");
   await ingredient.press("Enter");
-  await page.getByText("Staffing by phase", { exact: true }).click();
+  await page.getByRole("tab", { name: "Procedure", exact: true }).click();
+  await expect(
+    page.getByText("Staffing by phase", { exact: true }),
+  ).toHaveCount(0);
   const staffing = page.getByLabel(/^Staffing for /).first();
   await staffing.selectOption("continuous");
   await openModel(page, "Materials");
   await openModel(page, "Equipment editor");
   await expect(ingredient).toHaveValue("399.5");
   await expect(staffing).toHaveValue("continuous");
+  await details.click();
   await qualification.uncheck();
   await expect(ingredient).toHaveCount(0);
   await button("Undo").click();
+  await recipes.click();
   await expect(ingredient).toHaveValue("399.5");
   await expect(staffing).toHaveValue("continuous");
   await button("Go to map").click();
@@ -53,17 +62,21 @@ test("qualified machines own separate recipes and crew-specific resin transition
   );
 });
 
-test("stored container data is shared across the catalog, pickup capacity check and BOM", async ({
+test("stored container data is shared across the catalog, pickup packaging and BOM", async ({
   page,
 }) => {
   const button = buttons(page);
   await openModel(page, "Plant map");
   await button("Pickup point · AB1").click();
-  await expect(page.getByText("1 slot missing")).toBeVisible();
+  await expect(page.getByText("Check capacity")).toHaveCount(0);
   await openModel(page, "Materials");
   await button("Resin H1 · Edit").click();
   await page.getByLabel("Material name").fill("Resin Alpha");
   await page.getByLabel("Quantity per container").fill("125");
+  await page
+    .locator(".sbm-plan summary")
+    .filter({ hasText: "Handling & delivery" })
+    .click();
   await page.getByLabel("Preheating time (h)").fill("1.5");
   await expect(button("Remove")).toBeDisabled();
   await button("Save").click();
@@ -72,8 +85,8 @@ test("stored container data is shared across the catalog, pickup capacity check 
   await expect(
     page.getByLabel("Material at location").locator("option:checked"),
   ).toHaveText("Resin Alpha");
-  await button("Prepare full batch · 4 Container").click();
-  await expect(page.getByText("Receipt fits")).toBeVisible();
+  await button("About Batch packaging").click();
+  await expect(page.getByText(/Full batch · 4 containers/)).toBeVisible();
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
   await openModel(page, "Processes");
   await button("Top film").click();
@@ -89,7 +102,15 @@ test("records a material with distinct handling times and assigns it to a Kanban
   await page.getByLabel("Material name").fill("Test material");
   await page.getByLabel("Container", { exact: true }).fill("Cartridge");
   await page.getByLabel("Storage conditions").fill("Test storage");
-  await button("Toxic").click();
+  await page
+    .locator(".sbm-plan summary")
+    .filter({ hasText: "Storage requirements" })
+    .click();
+  await page.getByRole("checkbox", { name: "Toxic" }).check();
+  await page
+    .locator(".sbm-plan summary")
+    .filter({ hasText: "Handling & delivery" })
+    .click();
   await page.getByLabel("Thawing time (h)").fill("18");
   await page.getByLabel("Preheating time (h)").fill("2");
   await page.getByLabel("Outtime (h)").fill("100");
@@ -98,8 +119,8 @@ test("records a material with distinct handling times and assigns it to a Kanban
     page.getByRole("row").filter({ has: button("Test material · Edit") }),
   ).toContainText("Toxic");
   await openModel(page, "Plant map");
-  if (await button("Add object").isVisible())
-    await button("Add object").click();
+  if (await button("Open Blocks").isVisible())
+    await button("Open Blocks").click();
   await button("Objects").click();
   await page.getByRole("button", { name: /^Kanban Kanban/ }).click();
   await page
@@ -111,7 +132,11 @@ test("records a material with distinct handling times and assigns it to a Kanban
   ).toBeVisible();
   await openModel(page, "Materials");
   await button("Test material · Edit").click();
-  await expect(button("Toxic")).toHaveAttribute("aria-pressed", "true");
+  await page
+    .locator(".sbm-plan summary")
+    .filter({ hasText: "Storage requirements" })
+    .click();
+  await expect(page.getByRole("checkbox", { name: "Toxic" })).toBeChecked();
   await expect(page.getByLabel("Outtime (h)")).toHaveValue("100");
   await expect(button("Remove")).toBeDisabled();
 });

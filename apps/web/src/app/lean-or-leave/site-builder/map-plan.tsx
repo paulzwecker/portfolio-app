@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
+import { Ruler } from "lucide-react";
 import { MapPanel } from "./map-panel";
-import type { Site } from "./model";
+import type { Point, Site } from "./model";
+import { calibratedWidth } from "./geometry";
 
 type Plan = {
   image: string;
@@ -139,6 +141,103 @@ export function PlanLayer({ plan }: { plan: Plan }) {
   );
 }
 
+function Calibrate({
+  image,
+  ratio,
+  apply,
+  cancel,
+}: {
+  image: string;
+  ratio: number;
+  apply: (width: number) => void;
+  cancel: () => void;
+}) {
+  const [points, mark] = useState<Point[]>([]);
+  const [length, setLength] = useState("");
+  const [start, end] = points;
+  const width =
+    end && calibratedWidth(start, end, Number(length.trim().replace(",", ".")));
+  return (
+    <>
+      <p className="sb-map-instruction" aria-live="polite">
+        {!start
+          ? "Select the start of a known distance, such as a wall."
+          : !end
+            ? "Select the other end of the line."
+            : "Enter its real length, or select a new starting point."}
+      </p>
+      <svg
+        className="sb-map-preview sb-map-calibrate"
+        aria-label="Select two points on the floor plan"
+        viewBox={"0 0 1 " + ratio}
+        onClick={(event) => {
+          const matrix = event.currentTarget.getScreenCTM();
+          if (!matrix) return;
+          const { x, y } = new DOMPoint(
+            event.clientX,
+            event.clientY,
+          ).matrixTransform(matrix.inverse());
+          if (x < 0 || x > 1 || y < 0 || y > ratio) return;
+          mark(start && !end ? [start, { x, y }] : [{ x, y }]);
+        }}
+      >
+        <image
+          href={image}
+          width={1}
+          height={ratio}
+          preserveAspectRatio="none"
+        />
+        {end && (
+          <line
+            x1={start.x}
+            y1={start.y}
+            x2={end.x}
+            y2={end.y}
+            stroke="var(--orange)"
+            strokeWidth="3"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+        {points.map(({ x, y }, index) => (
+          <circle
+            key={index}
+            cx={x}
+            cy={y}
+            r={Math.max(1, ratio) * 0.02}
+            fill="var(--orange)"
+            stroke="white"
+            vectorEffect="non-scaling-stroke"
+            strokeWidth="2"
+          />
+        ))}
+      </svg>
+      <div className="sb-map-dimensions">
+        <label>
+          Known distance (m)
+          <input
+            value={length}
+            inputMode="decimal"
+            onChange={(e) => setLength(e.target.value)}
+          />
+        </label>
+        <small aria-live="polite">
+          {width
+            ? "Image width " + width + " m"
+            : end && length
+              ? "Check the length and use two distinct points."
+              : ""}
+        </small>
+      </div>
+      <footer>
+        <button onClick={cancel}>Cancel</button>
+        <button disabled={!width} onClick={() => width && apply(width)}>
+          Apply scale
+        </button>
+      </footer>
+    </>
+  );
+}
+
 export function PlanPanel({
   site,
   local,
@@ -159,6 +258,7 @@ export function PlanPanel({
   const [opacity, setOpacity] = useState(plan?.opacity ?? 45);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [calibrating, setCalibrating] = useState(false);
   async function load(file: File) {
     setError("");
     setBusy(true);
@@ -196,11 +296,26 @@ export function PlanPanel({
     y < site.height &&
     x + width > 0 &&
     y + width * ratio > 0;
+  if (calibrating && image) {
+    return (
+      <MapPanel title="Scale by distance" onClose={() => setCalibrating(false)}>
+        <Calibrate
+          image={image}
+          ratio={ratio}
+          apply={(width) => {
+            setFields({ ...fields, width: String(width) });
+            setCalibrating(false);
+          }}
+          cancel={() => setCalibrating(false)}
+        />
+      </MapPanel>
+    );
+  }
   return (
     <MapPanel title="Local floor plan" onClose={onClose}>
       <p>
-        Use only approved, anonymised plans. The image stays in this browser
-        even after you sign out. It is never uploaded or shared.
+        Use an approved, anonymised image. It stays in this browser after
+        sign-out and is excluded from uploads and exports.
       </p>
       {failed && <p role="alert">Could not load the local floor plan.</p>}
       <label className="sb-map-file">
@@ -240,9 +355,17 @@ export function PlanPanel({
               />
             ))}
           </svg>
+          <div className="sb-map-count">
+            <button disabled={busy} onClick={() => setCalibrating(true)}>
+              <Ruler size={16} aria-hidden /> Scale by distance
+            </button>
+            <button onClick={() => setFields(fitPlan(site, ratio))}>
+              Fit to site
+            </button>
+          </div>
           <p>
-            Position is relative to the upper left corner of the site. Height
-            scales with image width.
+            Check the image width or measure a known distance. X and Y start at
+            the top left of the site.
           </p>
           <div className="sb-map-dimensions">
             {(["width", "x", "y"] as const).map((f) => (
@@ -267,9 +390,13 @@ export function PlanPanel({
                   }) +
                   " m"}
             </small>
-            <button onClick={() => setFields(fitPlan(site, ratio))}>
-              Fit to site
-            </button>
+            {valid &&
+              (x < 0 ||
+                y < 0 ||
+                x + width > site.width + 0.01 ||
+                y + width * ratio > site.height + 0.01) && (
+                <small>Part of the image is outside the site.</small>
+              )}
           </div>
           <label className="sb-map-opacity">
             Opacity {opacity} %

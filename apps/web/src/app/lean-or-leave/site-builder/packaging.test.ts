@@ -7,6 +7,8 @@ import {
 } from "./packaging";
 import { simulateBatch } from "./batch-engine";
 import { batchRoutes } from "./batch-routes";
+import { campusSite } from "./campus";
+import { saveMaterial } from "./materials";
 import { exampleSite } from "./example";
 
 function route() {
@@ -41,6 +43,32 @@ describe("packed mixer output", () => {
     expect(
       packBatch(0.7, 1, { kind: "drums", kgPerDrum: 0.1, drumsPerPallet: 7 }),
     ).toMatchObject({ containers: 7, slots: 1, lastKg: 0.1, lastSlotKg: 0.7 });
+  });
+  it("replaces only matching legacy packs when the default material pack changes", () => {
+    const site = campusSite();
+    const mixer = site.assets.find((a) => a.id === "M1")!;
+    mixer.recipes![0].packaging = drumPacking;
+    mixer.recipes![1].packaging = mouldPacking;
+    const resin = site.materials!.find((m) => m.id === "h1")!;
+    const renamed = saveMaterial(site, { ...resin, name: "Renamed" });
+    expect(
+      renamed.assets.find((a) => a.id === mixer.id)!.recipes![0].packaging,
+    ).toEqual(drumPacking);
+    const changed = saveMaterial(renamed, {
+      ...resin,
+      quantity: 50,
+      containersPerSlot: 3,
+    });
+    const recipes = changed.assets.find((a) => a.id === mixer.id)!.recipes!;
+    expect(recipes[0].packaging).toBeUndefined();
+    expect(recipes[1].packaging).toEqual(mouldPacking);
+    const r = route();
+    r.material.quantity = 80;
+    r.material.containersPerSlot = 3;
+    expect(simulateBatch(r)).toMatchObject({
+      trips: 1,
+      packing: { containers: 7, slots: 3, lastSlotKg: 20 },
+    });
   });
   it("reads packaging from the recipe and honors the explicit material fallback", () => {
     const r = route();

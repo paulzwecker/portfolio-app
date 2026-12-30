@@ -1,15 +1,21 @@
+import { codedRoster, rosterPrefix } from "./coded-roster";
+import { profilesFromPositions, type TeamKind } from "./resources";
+import type { Role } from "./team-coverage";
 import { drawDistribution, type Distribution } from "./distribution";
 import { percentile } from "./process-results";
-import type { ProcessGraph } from "./process-v7";
+import type { ProcessGraph, ProcessOptions } from "./process-v7";
 import {
   inspectionKey,
+  cycleKey,
   outcomeKey,
+  processKey,
   sampleKey,
   speedKey,
   staffKey,
+  personalKey,
 } from "./distribution-keys";
 import type { Person, Recipe, SamplePlan, Shift, Site, Step } from "./model";
-import { timedRecipe } from "./recipe-scaling";
+import { mixerCycle, timedRecipe, withMixerCycle } from "./recipe-scaling";
 import { sampleLimits, sampleMaterial } from "./sample-plan";
 import { shiftMinutes } from "./shift-policy";
 import { weeklyOrderId } from "./week-model";
@@ -17,6 +23,7 @@ import { weeklyOrderId } from "./week-model";
 // The MC worker supplies a distinct site snapshot per run. Runtime state never
 // enters the model, planning calendar, project history or exported study.
 type DrawOptions = {
+  multiweek?: boolean;
   redraw?: { key?: string; seed: number };
   record?: (key: string, event: string, value: number) => void;
 };
@@ -39,6 +46,31 @@ export function bindDraws(
   runs.set(site, { seed, values, orderIds, ...options });
 }
 
+// The process runtime uses its own seeds. Observe those draws without
+// changing the event sampler, order identities or any planned duration.
+const processLogs = new WeakMap<Site, NonNullable<DrawOptions["record"]>>();
+export function bindProcessLog(
+  site: Site,
+  record: NonNullable<DrawOptions["record"]>,
+) {
+  processLogs.set(site, record);
+}
+export function processObserver(
+  site: Site,
+  modelId: string,
+  seed: number,
+): ProcessOptions["observeDraw"] {
+  const log = processLogs.get(site);
+  if (!log) return;
+  return (block, attempt, kind, value) => {
+    const key =
+      kind === "minutes"
+        ? processKey(modelId, block.id)
+        : outcomeKey(modelId, block.id, block.outcomes!);
+    log(key, seed + "/" + attempt, value);
+  };
+}
+
 function eventSeed(run: DrawOptions & { seed: number }, key: string) {
   return run.redraw?.key === key ? run.redraw.seed : run.seed;
 }
@@ -48,6 +80,15 @@ function eventSeed(run: DrawOptions & { seed: number }, key: string) {
 export function runOrderId(site: Site, index: number, id: string) {
   const scheduled = weeklyOrderId(index, id);
   return runs.get(site)?.orderIds?.get(scheduled) ?? scheduled;
+}
+
+// Week one has no prefix in a single-week calendar. Canonicalize only
+// physical work IDs, never a named delivery, roster index or material ID.
+export function physicalDrawId(site: Site, id: string) {
+  if (!runs.get(site)?.multiweek) return id;
+  if (id.startsWith("W1-")) return id.slice(3);
+  // Separate later weeks from user-supplied IDs starting with "W2-" etc.
+  return /^W[0-9]+-/.test(id) ? "\u0000" + id : id;
 }
 
 // Use physical event identities rather than a stream cursor. Checking a setup
@@ -95,7 +136,19 @@ export function runningRecipe(
   recipe: Recipe,
   operation: string,
 ) {
-  if (!recipe.speedMPerMinute || !runs.has(site)) return recipe;
+  if (!runs.has(site)) return recipe;
+  if (!recipe.speedMPerMinute) {
+    const draw = eventDraw(
+      site,
+      cycleKey(assetId, recipe.productId, recipe.stepId),
+      operation,
+    );
+    if (draw === undefined) return recipe;
+    const cycle = mixerCycle(recipe);
+    return cycle
+      ? withMixerCycle(recipe, Math.max(cycle.fixed + 1, Math.round(draw)))
+      : recipe;
+  }
   const speed = eventDraw(
     site,
     speedKey(assetId, recipe.productId, recipe.stepId),
@@ -113,7 +166,11 @@ export function inspectionMinutes(
   event: string,
   nominal: number,
 ) {
-  const draw = eventDraw(site, inspectionKey(materialId, field), event);
+  const draw = eventDraw(
+    site,
+    inspectionKey(materialId, field),
+    physicalDrawId(site, event),
+  );
   return draw === undefined ? nominal : Math.max(1, Math.round(draw));
 }
 
@@ -128,7 +185,11 @@ export function sampleAt(
   const sample = { ...plan };
   const material = sampleMaterial(site, step);
   const draw = (field: string) =>
-    eventDraw(site, sampleKey(productId, step.id, field), event);
+    eventDraw(
+      site,
+      sampleKey(productId, step.id, field),
+      physicalDrawId(site, event),
+    );
   for (const field of [
     "sampling",
     "transport",
@@ -163,10 +224,30 @@ export function sampleAt(
 
 // Use one roster for every assignment, break and rework reservation within
 // a shift. A missing operator cannot be offered to another machine later.
-export function shiftAttendance(site: Site, team: Person[]) {
+export function shiftAttendance(
+  site: Site,
+  team: Person[],
+  role: Role = "Production",
+) {
   const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
   const run = runs.get(site);
-  if (!run || !shifts.some((s) => run.values[staffKey(s)])) return;
+  if (!run) return;
+  const keys = shifts.map((s) => {
+    const roleKey = staffKey(s, role);
+    // A configured override excluded by an experiment's Fixed mode is
+    // nominal attendance. It still shields this team from its parent rate.
+    return run.values[roleKey] || site.uncertainty?.[roleKey]
+      ? roleKey
+      : staffKey(s);
+  });
+  const individual = new Map<Person, string>();
+  if (team.some((p) => p.absence)) {
+    const codes = codedRoster(team, rosterPrefix[role]);
+    team.forEach((p, i) => {
+      if (p.absence) individual.set(p, personalKey(role, codes[i].id));
+    });
+  }
+  if (!individual.size && !keys.some((key) => run.values[key])) return;
   const teams = shifts.map((s) => team.filter((p) => p.shift === s));
   const roster = new Map<number, Person[]>();
   return (at: number) => {
@@ -174,33 +255,69 @@ export function shiftAttendance(site: Site, team: Person[]) {
     const cached = roster.get(index);
     if (cached) return cached;
     const shift = index % 3;
-    const key = staffKey(shifts[shift]);
-    if (run.values[key]?.kind === "empirical") {
-      // Draw a single observed shift rate. Sampling distinct people avoids
-      // introducing a second, binomial source of variation into the headcount.
-      const team = teams[shift];
+    const key = keys[shift];
+    const current = teams[shift];
+    const missing = new Set<Person>();
+    const inherited = current.filter((person) => {
+      const own = individual.get(person);
+      if (!own) return true;
+      const draw = eventDraw(site, own, String(index));
+      if (draw !== undefined) {
+        // A personal empirical percentage is a chance, not a headcount
+        // rounded to zero or one before sampling.
+        const absent =
+          run.values[own].kind === "empirical"
+            ? percentile(
+                eventSeed(run, own),
+                JSON.stringify([own, index, "present"]),
+                0,
+              ) < draw
+            : draw > 0;
+        if (absent) missing.add(person);
+      }
+      return false;
+    });
+    if (inherited.length && run.values[key]?.kind === "empirical") {
+      // One observed rate per shift, applied to each inheriting team.
       const rate = eventDraw(site, key, String(index))!;
-      const absent = Math.round((team.length * rate) / 100);
-      const ranking = team
+      const absent = Math.round((inherited.length * rate) / 100);
+      const ranking = inherited
         .map((person, i) => ({
           person,
           value: percentile(
             eventSeed(run, key),
-            JSON.stringify([key, index, "roster"]),
+            JSON.stringify(
+              role === "Production"
+                ? [key, index, "roster"]
+                : [key, index, "roster", role],
+            ),
             i,
           ),
         }))
         .sort((a, b) => a.value - b.value);
-      const missing = new Set(ranking.slice(0, absent).map((r) => r.person));
-      const available = team.filter((p) => !missing.has(p));
-      roster.set(index, available);
-      return available;
+      for (const { person } of ranking.slice(0, absent)) missing.add(person);
+    } else if (run.values[key]?.kind === "binomial") {
+      // Keep production's draw identities stable. Give each other team
+      // its own positions even when sharing the same shift distribution.
+      current.forEach((person, position) => {
+        if (individual.has(person)) return;
+        const event =
+          role === "Production" ? [index, position] : [index, role, position];
+        if (eventDraw(site, key, JSON.stringify(event))) missing.add(person);
+      });
     }
-    // The exported study codes personal IDs, preserving roster order.
-    const available = teams[shift].filter(
-      (_, position) => !eventDraw(site, key, JSON.stringify([index, position])),
-    );
+    const available = current.filter((p) => !missing.has(p));
     roster.set(index, available);
     return available;
   };
+}
+
+export function departmentAttendance(
+  site: Site,
+  role: TeamKind,
+  positions: Record<Shift, number>,
+) {
+  if (!runs.has(site)) return;
+  const team = site.teams?.[role] ?? profilesFromPositions(role, positions);
+  return shiftAttendance(site, team, role);
 }

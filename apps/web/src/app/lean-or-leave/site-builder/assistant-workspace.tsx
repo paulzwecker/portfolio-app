@@ -1,0 +1,754 @@
+import type { Finding } from "./intake-summary";
+import { setupGaps } from "./assistant-gaps";
+import { conversationStarters } from "./assistant-starters";
+import {
+  bindRackSelection,
+  shareStorageFocus,
+  shareMaterialFit,
+} from "./assistant-storage";
+import { selectionLabel, type RackSelection } from "./rack-selection";
+import { matchExisting } from "./assistant-master-data";
+import { layoutTargets, sketchChanges } from "./assistant-floor-plan";
+import {
+  diagnosticQuestion,
+  analysisReply,
+  type Diagnosis,
+} from "./diagnostic-report";
+import { SimulationContext } from "./simulation-context";
+import type { SimulationRequest } from "./assistant-types";
+import { useBacklog } from "./use-backlog";
+import type { BacklogEntry } from "./assistant-backlog";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  ProposalEditorContext,
+  editorOptions,
+  editorValues,
+  type InputPatch,
+} from "./assistant-edit";
+import { editProposal } from "./assistant-input";
+import {
+  applyControl,
+  previewControl,
+  useEditorControl,
+} from "./assistant-control";
+import { AssistantDrawer } from "./assistant-drawer";
+import { assistantTargets, type ModelTarget } from "./assistant-model";
+import { processId, type ProcessFocus } from "./assistant-process";
+import type { WeekPlan } from "./week-model";
+import { processIssues } from "./week-process";
+import {
+  AssistantLocation,
+  AssistantProcessLocation,
+  PreviewContext,
+} from "./assistant-preview";
+import {
+  acceptChanges,
+  chat,
+  historyFor,
+  reviseProposals,
+  remainingProposals,
+  reviewProposals,
+  sharedTargets,
+  type Message,
+  type Proposal,
+} from "./assistant-review";
+import type { AssistantProps } from "./assistant-types";
+import { isMachine, type Site, type Asset } from "./model";
+
+type Props = {
+  enabled: boolean;
+  findings: Finding[];
+  onFinding: (finding: Finding) => void;
+  backlog?: BacklogEntry[];
+  onExperiment: () => void;
+  onBacklog: (items: BacklogEntry[]) => void;
+  onProcess: (modelId: string, productId?: string, blockId?: string) => void;
+  preview?: boolean;
+  children: ReactNode;
+  site: Site;
+  plan?: WeekPlan;
+  section: string;
+  context: string;
+  assetId?: string;
+  rackSelection?: RackSelection;
+  canUndo: boolean;
+  onUndo: () => void;
+  onNavigate: (target: ModelTarget, previewAsset?: Asset) => void;
+  onCommit: (next: Site) => void;
+  onMap?: AssistantProps["onMap"];
+};
+
+export function AssistantWorkspace({
+  enabled,
+  findings,
+  onFinding,
+  backlog,
+  onBacklog,
+  onExperiment,
+  onProcess,
+  preview,
+  children,
+  site,
+  plan,
+  section,
+  context: area,
+  assetId,
+  rackSelection,
+  canUndo,
+  onUndo,
+  onNavigate,
+  onCommit,
+  onMap,
+}: Props) {
+  const [location, report] = useState("");
+  const [processFocus, pointTo] = useState<ProcessFocus>();
+
+  const [analysis, register] = useState<Diagnosis>();
+  const [messages, record] = useState<Message[]>([]);
+  const [sending, send] = useState<Message>();
+  const [questions, ask] = useState<string[]>([]);
+  const [pending, stage] = useState<Proposal[]>([]);
+  const [selected, select] = useState<string>();
+  const [active, locate] = useState<{ id: string }>();
+  const [reveal, show] = useState<{ id: string }>();
+  const [revision, revising] = useState(false);
+  const [experiment, propose] = useState<SimulationRequest>();
+  const [review, amend] = useState<SimulationRequest>();
+  const [discussing, discuss] = useState<string>();
+  const [follow, setFollow] = useState(true);
+  const [error, warn] = useState<string>();
+  const request = useRef<AbortController | null>(null);
+  const shown = pending.find((p) => p.source.id === active?.id);
+  const staging =
+    section === "Equipment" &&
+    shown?.source.assetId === assetId &&
+    shown?.source.create &&
+    shown.source.field === "equipment";
+  const adding =
+    section === "Equipment" &&
+    (location === "Add equipment" || location.startsWith("Recipe library"));
+  // Match MachinesEditor when undo or a declined proposal removed the
+  // selection and the editor has fallen back to its first machine.
+  const fallback =
+    section === "Equipment" &&
+    !adding &&
+    !staging &&
+    !site.assets.some((a) => a.id === assetId)
+      ? site.assets.find(isMachine)
+      : undefined;
+  const activeId = adding ? undefined : (fallback?.id ?? assetId);
+  const context = staging
+    ? shown.review.label + " (proposed)"
+    : [
+        adding ? section : area,
+        fallback?.name,
+        location,
+        rackSelection && selectionLabel(rackSelection),
+      ]
+        .filter(Boolean)
+        .join(" / ")
+        .slice(0, 240);
+  const control = useEditorControl(enabled, site, plan, context);
+  const fieldTarget = control.active?.target;
+  const view = useRef({ site, context, follow });
+  useLayoutEffect(() => {
+    view.current = { site, context, follow };
+  }, [site, context, follow]);
+  useEffect(() => () => request.current?.abort(), []);
+  // Only the open canvas and already staged graphs enter the shared context.
+  // The disconnected sample starts on the map with the first saved route.
+  const processKeys = JSON.stringify([
+    ...new Set(
+      [
+        processFocus?.modelId ??
+          (preview ? site.workflows?.[0]?.id : undefined),
+        ...pending.map((p) => p.source.modelId),
+      ].flatMap((id) => (id ? [processId(id)] : [])),
+    ),
+  ]);
+  const focused = useMemo(
+    () =>
+      review?.targetId
+        ? site.workflows?.find((w) => processId(w.id) === review.targetId)
+        : undefined,
+    [review, site],
+  );
+  const plantTargets = useMemo(
+    () =>
+      enabled
+        ? assistantTargets(
+            site,
+            new Set<string>([
+              ...JSON.parse(processKeys),
+              ...(review?.targetId ? [review.targetId] : []),
+            ]),
+          )
+        : [],
+    [enabled, site, processKeys, review],
+  );
+  const catalogue = useMemo(
+    () => (fieldTarget ? [fieldTarget, ...plantTargets] : plantTargets),
+    [fieldTarget, plantTargets],
+  );
+  const reviewBoard = useBacklog({
+    enabled,
+    site,
+    preview,
+    busy: !!sending,
+    items: backlog,
+    save: onBacklog,
+    catalogue,
+    focus: processFocus?.modelId,
+    visit: (target) => {
+      locate(undefined);
+      onNavigate(target);
+    },
+    visitProcess: (...args) => {
+      locate(undefined);
+      onProcess(...args);
+    },
+  });
+  const changes = useMemo(
+    () => reviewProposals(catalogue, pending),
+    [catalogue, pending],
+  );
+  const targets = useMemo(() => {
+    const shared = sharedTargets(
+      catalogue,
+      pending,
+      activeId,
+      focused ? { modelId: focused.id } : processFocus,
+      section === "People" ? location : undefined,
+    );
+    if (fieldTarget) return shared.filter((t) => t.id === fieldTarget.id);
+    if (section === "Materials") return shareMaterialFit(site, shared);
+    return shareStorageFocus(
+      site,
+      shared,
+      section === "Plant map" ? activeId : undefined,
+      rackSelection,
+    );
+  }, [
+    catalogue,
+    fieldTarget,
+    pending,
+    activeId,
+    processFocus,
+    focused,
+    location,
+    site,
+    section,
+    rackSelection,
+  ]);
+  const starters = useMemo(
+    () =>
+      enabled
+        ? conversationStarters(
+            site,
+            targets,
+            activeId,
+            preview,
+            section,
+            location,
+            rackSelection,
+          )
+        : [],
+    [
+      enabled,
+      site,
+      targets,
+      activeId,
+      preview,
+      section,
+      location,
+      rackSelection,
+    ],
+  );
+  const gaps = useMemo(
+    () => (enabled ? setupGaps(site, findings, section, activeId) : []),
+    [enabled, site, findings, section, activeId],
+  );
+  const marks = useMemo(
+    () =>
+      pending.map(({ source, previewAsset }, i) => ({
+        target: source,
+        review: changes[i],
+        previewAsset,
+      })),
+    [changes, pending],
+  );
+  const current = changes.find((c) => c.id === selected)?.id ?? changes[0]?.id;
+
+  const options = useMemo(
+    () =>
+      pending.length ? editorOptions(site, catalogue, pending, changes) : [],
+    [site, catalogue, pending, changes],
+  );
+  function focusForm(id: string) {
+    select(id);
+    locate((prev) => (prev?.id === id ? prev : { id }));
+    if (discussing && discussing !== id) discuss(undefined);
+  }
+  function reviseField(id: string, patch?: InputPatch) {
+    if (request.current) return;
+    warn(undefined);
+    focusForm(id);
+    stage((previous) => editProposal(site, catalogue, previous, id, patch));
+  }
+  function navigate(id: string, proposals = pending) {
+    select(id);
+    const target = catalogue.find((t) => t.id === id);
+    if (target) {
+      locate({ id });
+      if (target.field === "control") {
+        control.active?.node.scrollIntoView({
+          block: "center",
+          inline: "nearest",
+        });
+        return;
+      }
+      onNavigate(
+        target,
+        proposals.find((p) => p.source.id === id)?.previewAsset,
+      );
+    }
+  }
+  function cancel() {
+    request.current?.abort();
+    request.current = null;
+    send(undefined);
+  }
+  function explain(
+    text = "Analyze the selected experiment and suggest the next test.",
+  ) {
+    if (!analysis || request.current) return false;
+    const turn: Message[] = [
+      { role: "user", text, shared: false, local: true },
+      {
+        role: "assistant",
+        text: analysisReply(analysis, text),
+        shared: false,
+        local: true,
+      },
+    ];
+    record((prev) => [...prev, ...turn].slice(-100));
+    warn(undefined);
+    show({ id: "experiment" });
+    return true;
+  }
+  async function submit(
+    text: string,
+    image: string | undefined,
+    include: boolean,
+    floorPlan = false,
+  ) {
+    if (request.current || (!text.trim() && !image)) return false;
+    if (
+      analysis &&
+      !image &&
+      !review &&
+      !discussing &&
+      diagnosticQuestion(text)
+    )
+      return explain(text);
+    if (fieldTarget && (!include || image || review)) {
+      warn(
+        "Include plant context and send a separate text request for the selected field, or detach it.",
+      );
+      return false;
+    }
+    if (floorPlan && (!image || !include || discussing || review)) {
+      warn(
+        "Include plant context and finish any discussion before mapping the sketch.",
+      );
+      return false;
+    }
+    const invalid = changes.find((c) => c.inputError);
+    if (include && invalid) {
+      warn("Check " + invalid.label + " before sharing the pending values.");
+      return false;
+    }
+    if (
+      review &&
+      (!include ||
+        (review.targetId && !targets.some((t) => t.id === review.targetId)))
+    ) {
+      warn(
+        "Include the process in plant context or leave the experiment discussion.",
+      );
+      return false;
+    }
+    if (discussing && (!include || !targets.some((t) => t.id === discussing))) {
+      warn(
+        "Include the current plant context or leave the discussion to continue.",
+      );
+      return false;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    warn(undefined);
+    const message: Message = {
+      role: "user",
+      text: text.trim() || "Image attached",
+      hasImage: !!image,
+      shared: include,
+    };
+    send(message);
+    try {
+      const turn = {
+        message: text.trim(),
+        image,
+        history: historyFor(messages, include),
+        context: include ? context : section,
+        targets: floorPlan ? layoutTargets(targets) : include ? targets : [],
+        focus: discussing,
+        simulation: include ? review : undefined,
+      };
+      const answer = preview
+        ? (await import("./assistant-local")).previewReply(turn)
+        : await chat(turn, controller.signal);
+      if (controller.signal.aborted) return false;
+      if (floorPlan && (answer.backlog?.length || answer.simulation))
+        throw Error(
+          "Request a layout separately from backlog items and experiments.",
+        );
+      const requested = bindRackSelection(
+        matchExisting(
+          site,
+          turn.targets,
+          image ? sketchChanges(answer.changes, floorPlan) : answer.changes,
+        ),
+        activeId,
+        rackSelection,
+        pending.find((p) => p.source.id === discussing)?.change,
+      );
+      const isolated =
+        !!fieldTarget || pending.some((p) => p.source.field === "control");
+      if (
+        isolated &&
+        (answer.simulation ||
+          answer.backlog?.length ||
+          requested.some((c) => c.id !== fieldTarget?.id))
+      )
+        throw Error(
+          "Finish the selected field separately or detach it to edit the rest of the plant.",
+        );
+      const next =
+        isolated && requested.length
+          ? previewControl(control.active, requested)
+          : reviseProposals(site, catalogue, pending, requested);
+      const incoming = next.filter((p) =>
+        requested.some((c) => c.id === p.change.id),
+      );
+      stage(next);
+      if (answer.simulation) {
+        revising(!!review);
+        propose(answer.simulation);
+        amend(undefined);
+        discuss(undefined);
+        if (
+          view.current.follow &&
+          view.current.site === site &&
+          view.current.context === context &&
+          !document.querySelector(".sb dialog[open], .sb .sbma-form") &&
+          !document.activeElement?.closest(
+            ".sb-workspace input, .sb-workspace textarea, .sb-workspace select, .sb-workspace [contenteditable=true]",
+          )
+        )
+          onExperiment();
+      }
+      const findings = answer.backlog?.length
+        ? reviewBoard.fromChat(answer.backlog, turn.targets)
+        : undefined;
+      const reply =
+        answer.reply +
+        (findings ? "\n\nBacklog · " + findings : "") +
+        (answer.changes.length > incoming.length
+          ? "\n\nValues already in the current plant have been left unchanged."
+          : "");
+      // Include open questions in subsequent turns, including when the
+      // operator replies with just a number or a corrected unit.
+      record(
+        [
+          ...messages,
+          message,
+          {
+            role: "assistant" as const,
+            text: reply,
+            shared: include,
+            questions: answer.questions,
+          },
+        ].slice(-100),
+      );
+      ask(answer.questions);
+      if (incoming.length) {
+        // A sketch belongs on the map even if the first edit describes a machine.
+        const mapFocus = floorPlan
+          ? (incoming.find((p) => p.previewAsset?.kind === "hall") ??
+            incoming.find((p) => p.source.field === "location"))
+          : undefined;
+        const id = (mapFocus ?? incoming[0]).change.id;
+        select(id);
+        const latest = view.current;
+        if (
+          latest.follow &&
+          latest.site === site &&
+          latest.context === context &&
+          !document.querySelector(".sb dialog[open], .sb .sbma-form") &&
+          !document.activeElement?.closest(
+            ".sb-workspace input, .sb-workspace textarea, .sb-workspace select, .sb-workspace [contenteditable=true]",
+          )
+        )
+          navigate(id, next);
+      }
+      if (answer.changes.length) {
+        discuss(undefined);
+        amend(undefined);
+      }
+      return true;
+    } catch (e) {
+      if (!controller.signal.aborted)
+        warn(
+          e instanceof Error
+            ? e.message
+            : "The response could not be reviewed.",
+        );
+      return false;
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        send(undefined);
+      }
+    }
+  }
+
+  function decide(accept: boolean, id?: string) {
+    if (request.current) return;
+    const batch = pending.filter((p) => !id || p.change.id === id);
+    if (!batch.length) return;
+    warn(undefined);
+    if (batch.some((p) => p.source.field === "control")) {
+      try {
+        if (accept) applyControl(control.active, batch[0]);
+        control.clear();
+        stage([]);
+        select(undefined);
+        locate(undefined);
+        discuss(undefined);
+      } catch (e) {
+        warn(e instanceof Error ? e.message : "Check the selected field.");
+      }
+      return;
+    }
+    let accepted: Site | undefined;
+    if (accept) {
+      try {
+        accepted = acceptChanges(site, batch);
+        if (
+          plan &&
+          batch.some((p) => p.process || p.review.kind === "remove")
+        ) {
+          const existing = new Set(processIssues(site, plan));
+          const issue = processIssues(accepted, plan).find(
+            (i) => !existing.has(i),
+          );
+          if (issue) throw Error("Check the linked production plan. " + issue);
+        }
+      } catch (e) {
+        warn(
+          e instanceof Error ? e.message : "Review the current plant settings.",
+        );
+        return;
+      }
+    }
+    const rest = remainingProposals(pending, batch, accepted, site);
+    if (accepted) {
+      reviewBoard.afterCommit(
+        accepted,
+        batch.filter((p) => p.process).map((p) => p.source.id),
+      );
+      onCommit(accepted);
+    }
+    stage(rest);
+    if (!id || id === discussing) discuss(undefined);
+    if (!id || id === current) {
+      const next =
+        rest[Math.min(rest.length - 1, pending.indexOf(batch[0]))]?.change.id;
+      if (next && follow) navigate(next, rest);
+      else {
+        select(next);
+        locate(undefined);
+      }
+    }
+  }
+
+  if (!enabled) return children;
+  return (
+    <>
+      <ProposalEditorContext.Provider
+        value={(id) => {
+          const index = pending.findIndex((p) => p.source.id === id);
+          const p = pending[index];
+          if (!p) return;
+          const review = changes[index];
+          return {
+            target: p.source,
+            physicalEdit:
+              "fields" in p.change &&
+              p.change.fields.some((f) =>
+                [
+                  "parent",
+                  "heightM",
+                  "bays",
+                  "levels",
+                  "slotsPerLevel",
+                  "width",
+                  "height",
+                  "name",
+                ].includes(f.key),
+              ),
+            review,
+            asset: p.previewAsset,
+            breaks: p.previewBreaks,
+            // Isolate the graph comparison from other pending or declined suggestions.
+            process: p.process && { ...p.process, site },
+            material: p.previewMaterial,
+            person: p.previewPerson,
+            values: editorValues(site, p, options),
+            options,
+            changed: !!p.draft,
+            disabled: !!sending || !!review.conflict,
+            error: review.inputError,
+            active,
+            select: () => focusForm(id),
+            reveal: () => {
+              select(id);
+              show({ id });
+            },
+            edit: (fields) => reviseField(id, fields),
+            reset: () => reviseField(id),
+          };
+        }}
+      >
+        <PreviewContext.Provider
+          value={{
+            marks,
+            active,
+            reveal: (id) => {
+              select(id);
+              show({ id });
+            },
+          }}
+        >
+          <AssistantLocation.Provider value={report}>
+            <AssistantProcessLocation.Provider value={pointTo}>
+              <SimulationContext.Provider
+                value={{
+                  register,
+                  explain: () => {
+                    if (explain()) {
+                      amend(undefined);
+                      discuss(undefined);
+                    }
+                  },
+                  preview: !!preview,
+                  busy: !!sending,
+                  pending: pending.length,
+                  proposal: experiment,
+                  revision,
+                  clear: () => {
+                    propose(undefined);
+                    amend(undefined);
+                  },
+                  add: reviewBoard.addFindings,
+                  showBacklog: () => show({ id: "backlog" }),
+                  discuss: (draft) => {
+                    amend(draft);
+                    discuss(undefined);
+                    warn(undefined);
+                    show({ id: "experiment" });
+                  },
+                }}
+              >
+                {children}
+              </SimulationContext.Provider>
+            </AssistantProcessLocation.Provider>
+          </AssistantLocation.Provider>
+        </PreviewContext.Provider>
+      </ProposalEditorContext.Provider>
+      <AssistantDrawer
+        field={
+          control.label && !pending.length && !review
+            ? {
+                label: control.label,
+                attached: !!fieldTarget,
+                attach: control.attach,
+                clear: control.clear,
+              }
+            : undefined
+        }
+        board={reviewBoard.board}
+        emptyMap={!site.assets.length}
+        starters={starters}
+        section={section}
+        gaps={gaps}
+        onFinding={(item) => {
+          locate(undefined);
+          onFinding(item);
+        }}
+        experiment={experiment}
+        onExperiment={onExperiment}
+        discussingExperiment={review}
+        preview={preview}
+        context={context}
+        targets={targets}
+        messages={sending ? [...messages, sending] : messages}
+        questions={questions}
+        changes={changes}
+        selected={current}
+        discussing={discussing}
+        follow={follow}
+        busy={!!sending}
+        error={error}
+        canUndo={canUndo}
+        onUndo={() => {
+          if (!request.current && canUndo) {
+            warn(undefined);
+            onUndo();
+          }
+        }}
+        onFollow={setFollow}
+        onSelect={navigate}
+        onAccept={(id) => decide(true, id)}
+        onDecline={(id) => decide(false, id)}
+        onDiscuss={(id) => {
+          amend(undefined);
+          select(id);
+          discuss(id);
+          warn(undefined);
+        }}
+        onSend={submit}
+        onCancel={cancel}
+        onClear={() => {
+          if (!pending.length && !request.current) {
+            control.clear();
+            record([]);
+            amend(undefined);
+            ask([]);
+            warn(undefined);
+            discuss(undefined);
+          }
+        }}
+        reveal={reveal}
+        onMap={onMap}
+      />
+    </>
+  );
+}

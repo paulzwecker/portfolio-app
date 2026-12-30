@@ -1,3 +1,4 @@
+import { syncStorage } from "./storage-layout";
 import { scaledQualifications } from "./recipe-scaling";
 
 export type MachineKind = "mixer" | "film" | "tape" | "slitter" | "rewinder";
@@ -21,13 +22,24 @@ export type Part = {
   name: string;
   hours: number;
   // Elapsed operating hours at the start of the plan, service time in minutes.
-  maintenance?: { duration: number; elapsed: number };
+  maintenance?: {
+    duration: number;
+    elapsed: number;
+    requiresStop?: boolean;
+    requiresCleaning?: boolean;
+  };
 };
 export type Port = {
   name: string;
   type: "in" | "out";
   side: "N" | "E" | "S" | "W";
   offset: number;
+};
+// Gate centres use the same wall-relative percentage as equipment ports.
+// Width is physical, in metres. Gate IDs are scoped to their room.
+export type RoomGate = Pick<Port, "name" | "side" | "offset"> & {
+  id: string;
+  widthM: number;
 };
 export type Point = { x: number; y: number };
 export type Box = Point & { width: number; height: number };
@@ -38,7 +50,15 @@ export type Changeover = {
   setup: number;
   cleaning: number;
 };
+export type LabWork = {
+  people: number;
+  preparation: number;
+  attended: boolean;
+  review: number;
+};
 export type SamplePlan = {
+  // Without a protocol the sample uses a bench only, as in older plants.
+  labWork?: LabWork;
   uncertainty?: Uncertainty;
   labId?: string;
   people: number;
@@ -56,9 +76,14 @@ type SampleValues = Pick<SamplePlan, "people" | "sampling" | "measurement">;
 // Only process-specific deviations are stored next to the transport and messages.
 export type SampleWorkflow = Omit<SamplePlan, keyof SampleValues> &
   Partial<SampleValues>;
+export type InspectionTrigger = "receipt" | "production" | "dispatch" | "age";
 export type Inspection = SampleValues & {
   uncertainty?: Uncertainty;
+  // A legacy single-event plan and an event set are mutually exclusive.
   trigger?: "receipt" | "production";
+  triggers?: InspectionTrigger[];
+  shelfLifeDays?: number;
+  agePercent?: number;
   method: string;
   quantity: number;
   unit: string;
@@ -66,19 +91,42 @@ export type Inspection = SampleValues & {
   interval?: number;
   intervalUnit?: string;
 };
-export type Material = {
-  materialType?: "raw" | "wip" | "finished" | "consumable";
+// Dimensions and gross mass refer to a complete loaded unit. Material.quantity
+// remains the contents of one container, including on a multi-drum pallet.
+export type MaterialCarrier = {
+  kind: "ibc" | "euro-pallet" | "custom";
+  widthMm: number;
+  depthMm: number;
+  heightMm: number;
+  // Older loads have only a measured gross weight. With tare it is derived.
+  grossKg: number;
+  tareKg?: number;
+};
+export type MaterialPack = {
+  container: string;
+  quantity: number;
+  // Quantity already holds the nominal mass for kg and length for m.
+  massKg?: number;
+  spoolLengthM?: number;
+  // Normal variation around the nominal contents. Omitted means fixed.
+  twoSigmaPct?: number;
   containersPerSlot?: number;
+  carrier?: MaterialCarrier;
+};
+// The existing top-level pack remains the default for plans and simulations.
+export type Material = MaterialPack & {
+  materialType?: "raw" | "wip" | "finished" | "consumable";
+  packVariants?: MaterialPack[];
+  minTemperatureC?: number;
+  maxTemperatureC?: number;
   deliveryLeadDays?: number;
   minRest?: number;
+  minRestUnit?: string;
   resinSystem?: string;
-  spoolLengthM?: number;
   inspection?: Inspection;
   provenance?: import("./intake-provenance").Provenance;
   id: string;
   name: string;
-  container: string;
-  quantity: number;
   unit: string;
   storage: string;
   hazards: string[];
@@ -121,7 +169,28 @@ export type Recipe = {
   inputs: Step["inputs"];
   phases: Step["phases"];
 };
+export type StorageRole = "random" | "inbound" | "outbound" | "kanban";
+// A level without a bay covers the whole row. Slots always identify one bay and level.
+export type UseScope = { bay?: number; level?: number; slot?: number };
+export type StorageUse = UseScope & { role: StorageRole; place: Place };
+export type StorageCondition = {
+  temperatureC?: number;
+  allowed?: string[];
+};
+export type StorageSettings = StorageCondition & {
+  parentId?: string;
+  heightM?: number;
+  mode?: StorageRole;
+  uses?: StorageUse[];
+  layout?: { bays: number; levels: number; slots: number };
+  overrides?: (UseScope & StorageCondition)[];
+  // Retain a standalone room's original floor capacity when shelving is added.
+  floorSlots?: number;
+};
+
 export type Asset = Box & {
+  gates?: RoomGate[];
+  storage?: StorageSettings;
   uncertainty?: Uncertainty;
   groupId?: string;
   provenance?: import("./intake-provenance").Provenance;
@@ -138,7 +207,15 @@ export type Asset = Box & {
   ports: Port[];
 };
 export type PhaseAttendance = "automatic" | "manual" | "continuous";
-export function validAttendance(value: unknown) {
+export function validAttendance(value: unknown, people?: number) {
+  if (
+    people !== undefined &&
+    (!Number.isInteger(people) ||
+      people < 0 ||
+      people > 30 ||
+      (value !== undefined && (value === "automatic") !== (people === 0)))
+  )
+    return false;
   return (
     value === undefined ||
     value === "automatic" ||
@@ -160,7 +237,13 @@ export type Step = {
     unit: string;
     basis?: BomBasis;
   }[];
-  phases: { name: string; minutes: number; attendance?: PhaseAttendance }[];
+  phases: {
+    name: string;
+    minutes: number;
+    attendance?: PhaseAttendance;
+    // Unspecified manual staffing follows the machine crew.
+    people?: number;
+  }[];
   rework: string[];
   position?: Point;
   sample?: SampleWorkflow;
@@ -212,6 +295,8 @@ export type Person = {
   name: string;
   shift: Shift;
   skills: string[];
+  training?: string[];
+  absence?: import("./distribution").Distribution;
   assignment?: string;
 };
 // A single plant policy governs all orders. Derived schedules and observed
@@ -244,6 +329,9 @@ export function validPlanner(
 }
 
 export type Site = {
+  teams?: Partial<Record<import("./resources").TeamKind, Person[]>>;
+  vehicles?: import("./resources").TransportVehicle[];
+  labDevices?: import("./resources").LabDevice[];
   planner?: ProductionPlanner;
   departmentStaff?: import("./department-staff").DepartmentStaff;
   inventory?: import("./inventory-policy").InventoryPolicy[];
@@ -273,7 +361,7 @@ export const names: Record<Kind, string> = {
   road: "Road",
   freezer: "Freezer",
   cold: "Cold room",
-  room: "Room temperature",
+  room: "Room",
   rack: "Rack",
   buffer: "Buffer",
   lab: "Lab",
@@ -317,21 +405,52 @@ export function uid(): string {
   );
 }
 export function withoutAsset(site: Site, id: string): Site {
-  return {
+  return syncStorage({
     ...site,
+    ...(site.labDevices?.some((d) => d.labId === id)
+      ? {
+          labDevices: site.labDevices.map((d) =>
+            d.labId === id ? { ...d, labId: undefined } : d,
+          ),
+        }
+      : {}),
     assets: site.assets
       .filter((a) => a.id !== id)
       .map((a) =>
-        a.place?.machineId === id
+        a.storage?.uses?.some((u) => u.place.machineId === id)
           ? {
               ...a,
-              place: {
-                ...a.place,
-                machineId: undefined,
-                replenishment: undefined,
+              storage: {
+                ...a.storage,
+                uses: a.storage.uses.map((u) =>
+                  u.place.machineId === id
+                    ? {
+                        ...u,
+                        place: {
+                          ...u.place,
+                          machineId: undefined,
+                          replenishment: undefined,
+                        },
+                      }
+                    : u,
+                ),
               },
             }
           : a,
+      )
+      .map((a) =>
+        a.storage?.parentId === id
+          ? { ...a, storage: { ...a.storage, parentId: undefined } }
+          : a.place?.machineId === id
+            ? {
+                ...a,
+                place: {
+                  ...a.place,
+                  machineId: undefined,
+                  replenishment: undefined,
+                },
+              }
+            : a,
       ),
     products: site.products.map((p) => ({
       ...p,
@@ -361,8 +480,9 @@ export function withoutAsset(site: Site, id: string): Site {
       ...p,
       ...(p.assignment === id ? { assignment: undefined } : {}),
       skills: p.skills.filter((m) => m !== id),
+      ...(p.training && { training: p.training.filter((m) => m !== id) }),
     })),
-  };
+  });
 }
 
 export function recipeUses(r: Recipe): RecipeUse[] {
@@ -417,4 +537,10 @@ export function setProducts(site: Site, products: Product[]): Site {
 // Preserve the saved spelling, including when recalculating a timed recipe.
 export function isProductionPhase(phase: { name: string }) {
   return phase.name === "Production" || phase.name === "Produktion";
+}
+
+// Older recipes identify routine cleaning by name. It follows the mixing
+// cycle and is independent of any additional resin-change cleaning.
+export function isRoutineCleaning(phase: { name: string }) {
+  return /^(cleaning|reinigen|reinigung)$/i.test(phase.name.trim());
 }

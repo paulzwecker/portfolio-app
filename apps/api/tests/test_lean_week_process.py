@@ -266,6 +266,40 @@ def test_only_mixer_starts_on_direct_resin_sale() -> None:
         public_twin(doc)
 
 
+def test_public_samples_keep_lab_work_separate_from_private_assignments() -> None:
+    automatic = {"people": 1, "preparation": 5, "attended": False, "review": 15}
+    manual = {"people": 2, "preparation": 0, "attended": True, "review": 0}
+    samples = [{"labWork": automatic}, {"labWork": manual}, {}]
+    doc = booked_site()
+    doc["site"]["products"][0]["steps"] = [
+        {"sample": {**s, "recipients": "Private recipient", "notes": "Private data"}}
+        for s in samples
+    ]
+    snapshot = public_twin(doc)
+    assert snapshot["site"]["products"][0]["steps"] == [
+        {"sample": {**s, "recipients": "Role 1"}} for s in samples
+    ]
+    assert public_twin(snapshot) == snapshot
+
+    invalid: list[Any] = [
+        None,
+        {},
+        {**automatic, "people": True},
+        {**automatic, "people": 0},
+        {**automatic, "people": 31},
+        {**automatic, "preparation": -1},
+        {**automatic, "review": 1_000_001},
+        {**automatic, "review": "Private data"},
+        {**automatic, "attended": 1},
+        {**automatic, "assignee": "Private name"},
+        {**manual, "attended": False},
+    ]
+    for bad in invalid:
+        doc["site"]["products"][0]["steps"][0]["sample"]["labWork"] = bad
+        with pytest.raises(ValueError, match="Invalid Lab work"):
+            public_twin(doc)
+
+
 def test_plan_policy_is_restored_without_runtime_state() -> None:
     planner = {"sequence": "priority", "minutes": 1, "recovery": "fixed", "reviewMinutes": 1440}
     doc = booked_site()

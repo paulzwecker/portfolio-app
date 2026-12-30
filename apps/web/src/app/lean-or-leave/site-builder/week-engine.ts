@@ -1,3 +1,8 @@
+import { containersPerSlot } from "./material-policy";
+import { resourceSources } from "./resource-sources";
+import { roomCapacity } from "./storage-layout";
+import { handoffs, sourceId } from "./storage-uses";
+import { matchingHandoff } from "./places";
 import {
   filmDemand,
   inTolerance,
@@ -32,7 +37,7 @@ import { travelTime } from "./week-travel";
 import { pullWhenReady } from "./week-pull";
 import { bookShipment } from "./week-shipping";
 import type { PickupWindow } from "./week-logistics";
-import { weekStorage } from "./week-storage";
+import { sharedHandoff } from "./week-storage";
 import {
   collectionTime,
   rollFlow,
@@ -90,8 +95,13 @@ function materialDemand(
         : mouldPacking;
   // An explicit recipe (or experiment override) defines its load units.
   // Otherwise use the material's declared number of containers per slot.
-  const slotKg = b.material.quantity * (b.material.containersPerSlot ?? 1);
-  const packed = packBatch(b.kg, slotKg, size);
+  const slotKg = b.material.quantity * containersPerSlot(b.material);
+  const packed = packBatch(
+    b.kg,
+    b.material.quantity,
+    size,
+    containersPerSlot(b.material),
+  );
   const sale = isSale(route);
   const width = sale ? opt.width : (route.tapeRecipe.web?.widthM ?? opt.width);
   const {
@@ -111,7 +121,7 @@ function materialDemand(
       !size && slotKg !== b.material.quantity
         ? packed.slots +
           " slots · up to " +
-          b.material.containersPerSlot +
+          containersPerSlot(b.material) +
           " containers each"
         : packed.summary,
     units: [],
@@ -184,6 +194,8 @@ export function simulatePeriod(
 ): WeekResult {
   if (!plans.length || plans.length > 52)
     throw new RangeError("Select 1 to 52 weeks.");
+  const resources = resourceSources(site, options, plans[0].frozen);
+  options = resources.options;
   const oversized = oversizedPlans(plans);
   if (!validPlanner(site.planner))
     throw Error("Check the production planning settings.");
@@ -224,6 +236,7 @@ export function simulatePeriod(
     peak: Object.create(null),
     setup: 0,
   };
+  result.issues.push(...resources.blocking);
   const problem = flowSettingsIssue(site, options);
   if (problem) result.issues.push(problem);
   const { routes, sales } = weekRoutes(site);
@@ -252,7 +265,7 @@ export function simulatePeriod(
   }
   for (const asset of site.assets) {
     if (asset.kind !== "freezer") continue;
-    const capacity = options.freezerSlots ?? asset.capacity;
+    const capacity = roomCapacity(site, asset, options.freezerSlots);
     result.capacity[asset.id] = capacity;
     const opening = freezerOpening(asset, options);
     if (!opening) continue;
@@ -283,15 +296,12 @@ export function simulatePeriod(
     end,
     plan.campaigns,
   );
-  const storage = weekStorage(calendar);
+  const storage = calendar.storage;
   const { free, occupy, release } = storage;
   // A roll is in the slitter queue from release until cutting finishes,
   // even when it is on a truck, thawing or stopped on the machine.
-  const inputs = new Map(
-    site.assets
-      .filter((a) => a.kind === "inbound" && a.place?.machineId)
-      .map((a) => [a.place!.machineId!, a]),
-  );
+  const infeed = handoffs(site).filter((a) => a.kind === "inbound");
+  const inputs = new Map<WeekRoute, Asset>();
   const queues = new Map<string, Map<WeekItem, WeekLot>>();
   const demands: Demand[] = [];
   // A single result can release several batches when the test plan is per order.
@@ -409,26 +419,33 @@ export function simulatePeriod(
       continue;
     }
     const b = route.upper;
-    result.capacity[b.freezer.id] = options.freezerSlots ?? b.freezer.capacity;
     const destination = isSale(route) ? route.shipping : route.upper.thaw;
-    result.capacity[destination.id] = isSale(route)
-      ? destination.capacity
-      : (options.thawSlots ?? destination.capacity);
+    result.capacity[destination.id] = roomCapacity(
+      site,
+      destination,
+      isSale(route) ? undefined : options.thawSlots,
+    );
     if (!isSale(route) && (options.pickupHours || options.dynamicLogistics)) {
-      result.capacity[route.dispatch.id] ??= route.dispatch.capacity;
+      result.capacity[route.dispatch.id] ??= roomCapacity(site, route.dispatch);
       if (route.dispatch.kind !== "freezer" && route.dispatch.place?.occupied)
         (result.opening ??= Object.create(null))[route.dispatch.id] =
           route.dispatch.place.occupied;
     }
     if (!isSale(route) && options.rollBuffers) {
-      const input = inputs.get(route.slitter.id);
+      const input =
+        matchingHandoff(site, infeed, route.slitter.id, route.rollMaterial) ??
+        infeed.find(
+          (a) =>
+            !a.storage &&
+            a.place?.machineId === route.slitter.id &&
+            !a.place.materialId,
+        );
       if (input) {
-        result.capacity[input.id] = input.capacity;
-        if (input.place?.occupied)
-          (result.opening ??= Object.create(null))[input.id] =
-            input.place.occupied;
+        inputs.set(route, input);
+        storage.registerHandoff(input);
       }
     }
+    if (sharedHandoff(b.outbound)) storage.registerHandoff(b.outbound);
     const processes = scheduleModels.models.get(order);
     let pairOffset = 0;
     for (let i = 0; i < order.batches; i++) {
@@ -722,6 +739,13 @@ export function simulatePeriod(
     // A material test releases all eligible rolls of this lot on this machine,
     // including rolls produced while the first result is still outstanding.
     const amounts = new Map<string, number>();
+    function inspectionStage(item?: WeekItem) {
+      return !item
+        ? "resin"
+        : item.kind === "upper" || item.kind === "lower"
+          ? "film"
+          : item.kind;
+    }
     function qc(
       asset: Asset,
       step: Step,
@@ -735,11 +759,7 @@ export function simulatePeriod(
         if (item) item.release = now();
         done();
       };
-      const stage = !item
-        ? "resin"
-        : item.kind === "upper" || item.kind === "lower"
-          ? "film"
-          : item.kind;
+      const stage = inspectionStage(item);
       if (stages?.has(stage)) return gate(stage, finish, item, ordinal);
       const sample = activeProductionSample(site, step);
       if (!sample && site.recipeVersion === 6) return finish();
@@ -864,18 +884,14 @@ export function simulatePeriod(
                 sample.scheduling
             : 0,
           () => {
-            calendar.service(
+            calendar.inspect(
               lot,
-              "lab",
               lab,
-              Math.min(options.labSlots, lab.capacity),
               sample?.measurement ?? options.labMinutes,
               "Test · " + asset.name,
-              () =>
-                after(sample?.feedback ?? 0, () => {
-                  done();
-                }),
-              undefined,
+              () => after(sample?.feedback ?? 0, done),
+              sample?.labWork,
+              inspectionStage(item),
               item?.id,
             );
           },
@@ -1113,7 +1129,7 @@ export function simulatePeriod(
       const { tape, slitter } = route;
       const travel = timings?.transfer.tape ?? route.rollMove;
       let target = bookings.get(mother.id.slice(lot.id.length + 1) + "-S") ?? 0;
-      const inbound = options.rollBuffers ? inputs.get(slitter.id) : undefined;
+      const inbound = options.rollBuffers ? inputs.get(route) : undefined;
       if (options.rollBuffers) {
         const queue = queues.get(slitter.id) ?? new Map<WeekItem, WeekLot>();
         queues.set(slitter.id, queue);
@@ -1147,6 +1163,7 @@ export function simulatePeriod(
       flow.supply(
         tape,
         slitter,
+        route.slitRecipe,
         mother,
         route.rollMaterial,
         travel,
@@ -1170,7 +1187,7 @@ export function simulatePeriod(
         itemId: id,
         label: "Slit Tapes",
         begin: () => {
-          const inbound = inputs.get(slitter.id);
+          const inbound = inputs.get(r);
           if (options.rollBuffers && inbound)
             after(0, () => release(lot, inbound, mother));
         },
@@ -1377,6 +1394,7 @@ export function simulatePeriod(
                 flow.supply(
                   film,
                   tape,
+                  r.tapeRecipe,
                   roll,
                   material,
                   timings?.transfer[stage] ?? r.filmMove,
@@ -1457,6 +1475,17 @@ export function simulatePeriod(
         departed = 0;
       for (let i = 0; i < n; i += per) {
         const group = lot.units.slice(i, i + per);
+        if (inbound && sharedHandoff(from))
+          occupy(
+            lot,
+            from,
+            (releaseSlots) => load(group, releaseSlots),
+            undefined,
+            group.length,
+          );
+        else load(group);
+      }
+      function load(group: typeof lot.units, releaseSlots?: Call) {
         calendar.service(
           lot,
           "logistics",
@@ -1489,6 +1518,7 @@ export function simulatePeriod(
                     {
                       lot,
                       machine: r.upper.film,
+                      recipe: r.upper.filmRecipe,
                       target: resinTarget,
                       requestAt: resinRequest,
                     },
@@ -1543,8 +1573,8 @@ export function simulatePeriod(
             }
           },
           {
-            from: from.id,
-            to: to.id,
+            from: sourceId(from.id),
+            to: sourceId(to.id),
             units: group.length,
             resin: inbound,
             window,
@@ -1555,6 +1585,7 @@ export function simulatePeriod(
               for (const u of group)
                 if (inbound) u.pickup = now();
                 else u.exit = now();
+              releaseSlots?.();
               departed += group.length;
               if (!inbound) checkAge();
               if (departed !== n) return;
@@ -1690,6 +1721,7 @@ export function simulatePeriod(
         resin: r.resin,
         label: b.mixStep.name,
         begin: () => {
+          calendar.support.consumeMixer(lot);
           lot.reason = "Resin production in progress";
         },
         done: () => {

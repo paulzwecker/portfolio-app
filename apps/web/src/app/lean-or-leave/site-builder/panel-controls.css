@@ -1,0 +1,72 @@
+/* Panel arrows point toward the space the control will open or close. */
+.sb button.sb-panel-toggle {
+  flex-shrink: 0;
+  color: var(--action);
+  background: var(--soft);
+}
+.sb button.sb-panel-toggle:hover {
+  background: color-mix(in srgb, var(--action) 17%, var(--paper));
+}
+.sb .fta-launch button .lucide-panel-bottom-open,
+.sb .fta button.sb-panel-toggle {
+  --action: var(--proposal);
+  --soft: var(--proposal-tint);
+  color: var(--proposal);
+}
+@media (max-width: 900px) {
+  /* The empty map keeps its palette above the canvas. */
+  .sb-content[data-blank="true"]
+    .sb-panel-toggle
+    :is(.lucide-panel-left-open, .lucide-panel-left-close) {
+    transform: rotate(90deg);
+  }
+}
+@media (max-width: 720px) {
+  .sb-properties-close svg {
+    transform: rotate(90deg);
+  }
+}
+@container editor (max-width: 860px) {
+  .ve-library-toggle svg,
+  .component-library .sb-panel-toggle svg,
+  .ve-work[data-resources="true"] .ve-heading .sb-panel-toggle svg {
+    transform: rotate(90deg);
+  }
+}
+
+/* Native details already manage their own open state. Match PanelTopOpen
+   and PanelTopClose for their markers without syncing local React state. */
+.sb details {
+  --sb-disclosure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M3 9h18 M9 14l3 3 3-3'/%3E%3C/svg%3E");
+}
+.sb details[open] {
+  --sb-disclosure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M3 9h18 M9 16l3-3 3 3'/%3E%3C/svg%3E");
+}
+.sb details > summary {
+  list-style: none;
+}
+.sb details > summary::-webkit-details-marker {
+  display: none;
+}
+.sb details:not(.pp-lot) > summary::before,
+.sb details.pp-lot > summary > b::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-right: 5px;
+  vertical-align: text-bottom;
+  background-color: var(--twin-action);
+  mask: var(--sb-disclosure) center / contain no-repeat;
+}
+/* Existing toolbar-style summaries place the disclosure at the end. */
+.sb
+  details
+  > summary:has(> :is(.lucide-chevron-down, .lucide-chevron-right))::before {
+  order: 1;
+  margin-inline: auto 0;
+}
+.sb details > summary > :is(.lucide-chevron-down, .lucide-chevron-right) {
+  display: none;
+}

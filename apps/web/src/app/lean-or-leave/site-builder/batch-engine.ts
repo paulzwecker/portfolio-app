@@ -1,3 +1,4 @@
+import { containersPerSlot } from "./material-policy";
 import type { BatchRoute } from "./batch-routes";
 import { packBatch, validPackaging } from "./packaging";
 import type { Packaging } from "./model";
@@ -140,6 +141,17 @@ function scheduleLab(
       "test",
     );
     let available = Math.max(delivered, planned);
+    const work = s.labWork;
+    const labTeam = work ? "Lab staff · " + work.people : "";
+    if (work?.preparation)
+      available = add(
+        "lab",
+        available,
+        work.preparation,
+        "Prepare sample for measurement",
+        labTeam,
+        "test",
+      );
     if (opt.labWait)
       available = add(
         "lab",
@@ -154,9 +166,12 @@ function scheduleLab(
       available,
       s.measurement,
       "Measurement",
-      label,
+      work ? label + " · " + (work.attended ? labTeam : "Automatic") : label,
       "test",
     );
+    const reviewed = work?.review
+      ? add("lab", measured, work.review, "Review test result", labTeam, "test")
+      : measured;
     const reply =
       opt.verdict === "reject"
         ? "On hold"
@@ -165,7 +180,7 @@ function scheduleLab(
           : "Release";
     time = add(
       "lab",
-      measured,
+      reviewed,
       s.feedback,
       reply,
       "Result sent to " +
@@ -186,7 +201,12 @@ export function simulateBatch(
 ): BatchResult {
   const opt = { ...defaultsFor(route), ...patch };
   const { mixer, outbound, freezer, thaw, film, material, kg, demand } = route;
-  const packing = packBatch(kg, material.quantity, opt.packaging);
+  const packing = packBatch(
+    kg,
+    material.quantity,
+    opt.packaging,
+    containersPerSlot(material),
+  );
   const { containers, slots: required } = packing;
   const limit = (material.outtime ?? 0) * 60;
   const events: BatchEvent[] = [];
@@ -435,9 +455,13 @@ export function simulateBatch(
           ? n === 1
             ? " crate"
             : " crates"
-          : n === 1
-            ? " container"
-            : " containers") +
+          : containersPerSlot(material) > 1
+            ? n === 1
+              ? " slot"
+              : " slots"
+            : n === 1
+              ? " container"
+              : " containers") +
       " · " +
       outbound.name +
       " → " +

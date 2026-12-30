@@ -143,3 +143,32 @@
 .wsetting .wplan-time select {
   padding-inline: 5px;
 }
+
+.wsetting-resource {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  border-inline-start: 2px solid var(--rule);
+  padding-inline-start: 10px;
+}
+.wsetting-resource[data-blocked="true"] {
+  border-inline-start-color: var(--signal);
+}
+.wsetting-resource .srk-help > div {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wsetting-resource .srk-help button {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  min-width: 28px;
+  color: var(--action);
+  border-radius: 6px;
+}
+.wsetting-resource .srk-help button:is(:hover, [aria-expanded="true"]) {
+  background: var(--soft);
+}
+.wsetting-resource .wsetting-caution {
+  color: var(--signal);
+}

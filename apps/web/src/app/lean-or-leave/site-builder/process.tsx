@@ -1,4 +1,9 @@
 "use client";
+import { StorageHelp } from "./storage-help";
+import { useProcessLocation } from "./assistant-preview";
+import { useProposalEditor } from "./assistant-edit";
+import { processId } from "./assistant-process";
+import { ProcessPreview } from "./assistant-process-preview";
 import { validLinks } from "./shared-process";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -11,6 +16,9 @@ import {
   GitBranch,
   Link2,
   MapPin,
+  PanelRightClose,
+  PanelTopOpen,
+  PanelTopClose,
   Pencil,
   Plus,
   Trash2,
@@ -258,6 +266,7 @@ export function Materials({
   materials,
   note,
   extra,
+  inspect,
   add,
   update,
 }: {
@@ -266,6 +275,7 @@ export function Materials({
   materials?: Material[];
   note?: ReactNode;
   extra?: (index: number) => ReactNode;
+  inspect?: (index: number) => ReactNode;
   add?: ReactNode;
   update: (s: Step) => void;
 }) {
@@ -314,6 +324,7 @@ export function Materials({
                   ))}
                 </select>
               ) : null}
+              {inspect?.(i)}
               {!item.materialId && (
                 <Field
                   label={"Material " + (i + 1)}
@@ -376,10 +387,12 @@ export function Materials({
 
 export function Phases({
   timed,
+  add,
   step,
   update,
 }: {
   timed?: boolean;
+  add?: ReactNode;
   step: Step;
   update: (s: Step) => void;
 }) {
@@ -391,49 +404,17 @@ export function Phases({
   }
   return (
     <>
-      <p className="sbp-note">Sequence per lot · Total time {duration(step)}</p>
-      {phases.length > 0 && (
-        <details className="sbp-attendance">
-          <summary>Staffing by phase</summary>
-          <p>
-            Applies when a break strategy is active. Manual work can pause.
-            Continuous work needs the full crew for the entire phase. Automatic
-            work runs without an operator. Setup and defect cuts still require
-            staff.
-          </p>
-          {phases.map((p, i) => (
-            <label key={i}>
-              {p.name}
-              <select
-                aria-label={"Staffing for " + p.name + " · " + (i + 1)}
-                value={p.attendance ?? ""}
-                onChange={(e) => {
-                  const attendance = e.target.value as typeof p.attendance;
-                  const next = { ...p };
-                  if (attendance) next.attendance = attendance;
-                  else delete next.attendance;
-                  update({ ...step, phases: change(phases, i, next) });
-                }}
-              >
-                <option value="">
-                  {step.kind === "mixer" && isProductionPhase(p)
-                    ? "Mixer policy"
-                    : /^(cleaning|reinigen|reinigung)$/i.test(p.name.trim())
-                      ? "Cleaning policy"
-                      : "Default · Manual"}
-                </option>
-                <option value="manual">Manual · Can pause</option>
-                <option value="continuous">Continuous · Full crew</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </label>
-          ))}
-        </details>
-      )}
+      <p className="sbp-note">
+        {add && !phases.length
+          ? "Choose a phase and set its duration to start the procedure."
+          : "Sequence per lot · Total time " + duration(step)}
+      </p>
       {phases.length > 0 && (
         <div className="sbp-row sbp-phase sbp-label">
           <span>Phase</span>
           <span>Minutes</span>
+          <span className="sbp-staff-heading">Staffing</span>
+          <span className="sbp-staff-heading">People</span>
         </div>
       )}
       {phases.map((p, i) => (
@@ -468,6 +449,73 @@ export function Phases({
               />
             </>
           )}
+          <label className="sbp-staff">
+            <span>Staffing</span>
+            <select
+              aria-label={"Staffing for " + p.name + " · " + (i + 1)}
+              value={
+                p.attendance ??
+                (p.people === undefined
+                  ? ""
+                  : p.people === 0
+                    ? "automatic"
+                    : "manual")
+              }
+              onChange={(e) => {
+                const attendance = (e.target.value ||
+                  undefined) as typeof p.attendance;
+                const people =
+                  attendance === "automatic"
+                    ? 0
+                    : attendance && p.people
+                      ? p.people
+                      : undefined;
+                update({
+                  ...step,
+                  phases: change(phases, i, { ...p, attendance, people }),
+                });
+              }}
+            >
+              <option value="">
+                {step.kind === "mixer" && isProductionPhase(p)
+                  ? "Mixer policy"
+                  : /^(cleaning|reinigen|reinigung)$/i.test(p.name.trim())
+                    ? "Cleaning policy"
+                    : "Default · Manual"}
+              </option>
+              <option value="manual">Manual</option>
+              <option value="continuous">Continuous</option>
+              <option value="automatic">Automatic</option>
+            </select>
+          </label>
+          <label className="sbp-staff">
+            <span>People</span>
+            <select
+              aria-label={"People for " + p.name + " · " + (i + 1)}
+              value={p.attendance === "automatic" ? 0 : (p.people ?? "")}
+              onChange={(e) => {
+                const people =
+                  e.target.value === "" ? undefined : Number(e.target.value);
+                const attendance =
+                  people === 0
+                    ? "automatic"
+                    : p.attendance === "continuous"
+                      ? "continuous"
+                      : "manual";
+                update({
+                  ...step,
+                  phases: change(phases, i, { ...p, attendance, people }),
+                });
+              }}
+            >
+              <option value="">Crew</option>
+              {Array.from({ length: 31 }, (_, n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
           <IconButton
             title={p.name + " earlier"}
             disabled={i === 0}
@@ -493,20 +541,31 @@ export function Phases({
           </IconButton>
         </div>
       ))}
-      <button
-        className="sbp-add"
-        onClick={() =>
-          update({
-            ...step,
-            phases: [
-              ...phases,
-              { name: "Phase " + (phases.length + 1), minutes: 10 },
-            ],
-          })
-        }
-      >
-        <Plus /> Add phase
-      </button>
+      {phases.length > 0 && (
+        <div className="sbp-crew-info">
+          <StorageHelp label="Phase staffing">
+            Crew uses the equipment setting. Zero means automatic. Manual work
+            can pause. Continuous work requires the full crew throughout the
+            phase when breaks are enabled.
+          </StorageHelp>
+        </div>
+      )}
+      {add ?? (
+        <button
+          className="sbp-add"
+          onClick={() =>
+            update({
+              ...step,
+              phases: [
+                ...phases,
+                { name: "Phase " + (phases.length + 1), minutes: 10 },
+              ],
+            })
+          }
+        >
+          <Plus /> Add phase
+        </button>
+      )}
     </>
   );
 }
@@ -684,6 +743,8 @@ function Routes({
 }
 
 type ProcessProps = {
+  mapSource?: { notes: string; image: string };
+  onMapClose?: () => void;
   allowAI?: boolean;
   study?: Scenario;
   onPlan: (area: PlanArea, orderId?: string) => void;
@@ -706,6 +767,8 @@ type Action =
   "Edit product" | "Remove product" | "New operation" | "Remove operation";
 
 export function Process({
+  mapSource,
+  onMapClose,
   allowAI,
   study,
   onPlan,
@@ -896,6 +959,7 @@ export function Process({
     if (!result || !group)
       return "This group exceeds the limits of the selected process.";
     changeGraph(result.graph, site, destination, target);
+    onMapClose?.();
     selectProduct(target.id, destination.id);
     filterBy(target.id);
     setGroup(group.id);
@@ -988,6 +1052,26 @@ export function Process({
     }
     dialog.current?.close();
   }
+  const processKey = model ? processId(model.id) : "";
+  const draft = useProposalEditor(processKey);
+  const [original, viewOriginal] = useState(false);
+  const onCanvas = !(overview || mapSource || plantFlow || stationKey);
+  const showingDraft =
+    onCanvas &&
+    !!draft?.process &&
+    draft.active?.id === processKey &&
+    !original;
+  useProcessLocation(
+    onCanvas ? model?.id : undefined,
+    showingDraft ? undefined : blockId,
+  );
+  if (showingDraft)
+    return (
+      <ProcessPreview
+        id={processKey}
+        onViewOriginal={() => viewOriginal(true)}
+      />
+    );
   const starter = panel === "new" && (
     <ProductStarterDialog
       site={site}
@@ -1009,7 +1093,11 @@ export function Process({
             Start with a blank canvas and connect equipment, material and
             messages.
           </p>
-          <button className="sbp-primary" onClick={() => setPanel("new")}>
+          <button
+            className="sbp-primary"
+            data-intake-field="newProduct"
+            onClick={() => setPanel("new")}
+          >
             <Plus />
             New product
           </button>
@@ -1017,7 +1105,7 @@ export function Process({
         </div>
       </div>
     );
-  if (overview && hasOverview)
+  if ((overview || mapSource) && hasOverview)
     return (
       <>
         <PlantProcessView
@@ -1061,15 +1149,19 @@ export function Process({
           snapshot={!!fleet.snapshot}
         />
         {starter}
-        {panel === "vsm" && (
+        {(panel === "vsm" || mapSource) && (
           <VsmDialog
+            initialSource={mapSource}
             allowAI={allowAI}
             site={site}
             routes={routes}
             initialProduct={filter}
             initialModel={filter ? model.id : undefined}
             onAdd={addReviewedGroup}
-            onClose={() => setPanel(undefined)}
+            onClose={() => {
+              setPanel(undefined);
+              onMapClose?.();
+            }}
           />
         )}
       </>
@@ -1088,6 +1180,21 @@ export function Process({
       }}
     >
       <div className="pb-tools">
+        {draft?.process && (
+          <button
+            type="button"
+            className="sbp-primary"
+            aria-label="View process draft"
+            onClick={() => {
+              draft.select();
+              openWorkflow();
+              viewOriginal(false);
+            }}
+          >
+            <GitBranch />
+            <span>View draft</span>
+          </button>
+        )}
         {hasOverview && (
           <button
             aria-label="Plant overview"
@@ -1125,6 +1232,7 @@ export function Process({
         )}
         <button
           aria-label="New product"
+          data-intake-field="newProduct"
           title="New product"
           onClick={() => setPanel("new")}
         >
@@ -1309,7 +1417,7 @@ export function Process({
                   {names[step.kind]} · {product.name}
                 </span>
                 <IconButton title="Back to flowchart" onClick={closeOperation}>
-                  <X />
+                  <PanelRightClose />
                 </IconButton>
               </div>
               <div className="sbp-name">
@@ -1382,7 +1490,11 @@ export function Process({
                           }
                         >
                           {section}
-                          <ArrowRight aria-hidden />
+                          {expanded ? (
+                            <PanelTopClose aria-hidden />
+                          ) : (
+                            <PanelTopOpen aria-hidden />
+                          )}
                         </button>
                         <div id={id} hidden={!expanded}>
                           {expanded && section === "Equipment" && (

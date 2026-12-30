@@ -1,0 +1,208 @@
+.sb .sb-placement {
+  --mark: var(--proposal);
+  min-width: 0;
+  flex: none;
+  border-block: 1px solid color-mix(in srgb, var(--proposal) 45%, var(--paper));
+  border-inline-start: 3px solid var(--mark);
+  background: var(--proposal-tint);
+}
+.sb-placement-row,
+.sb-placement-row fieldset,
+.sb-placement-row button,
+.sb-position-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sb .sb-placement-row {
+  padding: 4px 10px;
+}
+.sb-placement-row fieldset {
+  margin: 0;
+  padding: 2px;
+  min-width: 0;
+  border: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sb-placement-row label {
+  flex: 0 0 64px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sb-placement-row label.sb-proposed-name {
+  flex-basis: 154px;
+}
+.sb-placement-row label.sb-proposed-link {
+  flex-basis: 146px;
+}
+.sb-placement-row :is(input, select) {
+  display: block;
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--mark) 28%, var(--line));
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  height: 29px;
+  padding: 0 5px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.sb-placement-row :is(input, select):focus-visible {
+  outline-offset: 0;
+}
+.sb-placement-row button {
+  flex: none;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 5px;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mark);
+}
+.sb .sb-placement .sb-placement-focus {
+  background: var(--proposal);
+  color: var(--paper);
+  padding-inline: 9px;
+}
+.sb .sb-placement .sb-placement-focus:hover {
+  background: var(--ink);
+}
+.sb .sb-placement .sb-placement-row :is(input, select) {
+  border-color: color-mix(in srgb, var(--proposal) 53%, var(--paper));
+}
+.sb-placement-row button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mark) 10%, var(--paper));
+}
+.sb-position-hint {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sb-placement [role="alert"] {
+  padding: 0 8px 5px;
+  color: light-dark(#a22932, #ffa5ab);
+  font-size: 12px;
+  font-weight: 550;
+}
+.sb .sb-placement-outline [role="button"] {
+  cursor: grab;
+  touch-action: none;
+}
+.sb .sb-placement-outline [role="button"]:active {
+  cursor: grabbing;
+}
+.sb .sb-placement-outline [role="button"]:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+}
+@container plant-map (max-width:970px) {
+  .sb-position-hint {
+    display: none;
+  }
+}
+@container plant-map (max-width:620px) {
+  .sb .sb-placement .sb-placement-focus {
+    flex-direction: column;
+    padding: 4px 6px;
+    gap: 1px;
+    font-size: 11px;
+  }
+  .sb .sb-placement-row {
+    padding: 2px 4px;
+    gap: 3px;
+  }
+  .sb-placement-row fieldset {
+    gap: 4px;
+  }
+  .sb-placement-row label {
+    flex-basis: 56px;
+  }
+  .sb-placement-row label.sb-proposed-name {
+    flex-basis: 99px;
+  }
+  .sb-placement-row label.sb-proposed-link {
+    flex-basis: 115px;
+  }
+  .sb-placement-row :is(input, select) {
+    height: 30px;
+  }
+}
+@container plant-map (max-width: 455px) {
+  .sb-placement-row fieldset {
+    gap: 2px;
+    scroll-snap-type: x proximity;
+  }
+  .sb-placement-row label {
+    flex: 1 0 36px;
+    scroll-snap-align: start;
+  }
+  .sb-placement-row label.sb-proposed-name {
+    flex-basis: 74px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sb-placement-row label:is(:nth-child(4), :nth-child(5)) {
+    flex-basis: 54px;
+  }
+  .sb-placement-row :is(input, select) {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 720px) and (max-height: 850px) {
+  .sb-stage:has(.sb-placement) .sb-surface {
+    container: placement / size;
+  }
+  @container placement (max-height:230px) {
+    .sb-stage .sb-view,
+    .sb-stage .sb-scale,
+    .sb-stage .sb-week-start {
+      display: none;
+    }
+    .sb-stage .sb-zoom {
+      bottom: 4px;
+      right: 5px;
+      flex-direction: column;
+      padding: 0;
+    }
+    .sb-stage .sb-zoom button {
+      min-height: 31px;
+      height: 31px;
+      min-width: 34px;
+    }
+    .sb-stage .sb-zoom button:nth-child(2) {
+      font-size: 0;
+    }
+    .sb-stage .sb-zoom button:nth-child(2)::after {
+      content: "Fit";
+      font-size: 12px;
+    }
+  }
+}
+
+/* Keep the position and the drawing in view together on short phones.
+   The full map toolbar returns when the drawer closes. */
+@media (max-width: 720px) and (max-height: 760px) {
+  .sb:has(.fta) .sb-stage:has(.sb-placement) :is(.sb-strip, .sb-status) {
+    display: none;
+  }
+}
+.sb-placement-row .sb-proposed-area {
+  display: block;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 600;
+  padding: 6px;
+  max-height: 56px;
+  overflow: auto;
+}
+.sb .sb-proposed-gate .sb-gate-marker {
+  color: var(--mark);
+}

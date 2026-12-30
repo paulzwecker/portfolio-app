@@ -32,6 +32,8 @@ test("edit provenance, combine two decisions and reopen a private experiment wit
     .getByRole("combobox", { name: "Decision 2", exact: true })
     .selectOption("vehicles");
   await panel.getByRole("textbox", { name: "Values to test · 2" }).fill("1,2");
+  await panel.getByLabel("Run mode").selectOption("fixed");
+  await panel.getByLabel("Convergence method").selectOption("rate");
   await panel.getByLabel("Trials per setting").fill("2");
   await panel.getByRole("button", { name: /^Browse inputs/ }).click();
   await panel.getByLabel("Search inputs").fill("Inbound delay");
@@ -71,6 +73,8 @@ test("edit provenance, combine two decisions and reopen a private experiment wit
   await expect(panel.getByRole("button", { name: /^Open source/ })).toHaveCount(
     0,
   );
+  await expect(panel.getByLabel("Run mode")).toHaveValue("fixed");
+  await expect(panel.getByLabel("Convergence method")).toHaveValue("rate");
   await button(page, "Run Monte Carlo").click();
   const goals = panel.getByRole("table", { name: "Objective attainment" });
   await expect(goals).toContainText("All targets in the same trial", {
@@ -195,6 +199,8 @@ test("filter measured shift rates and retain the same provenance in a reopened e
   const path = await (await file).path();
   await button(page, "Restore all model defaults").click();
   await panel.locator("input[type=file]").setInputFiles(path!);
+  await expect(panel.getByLabel("Run mode")).toHaveValue("automatic");
+  await expect(panel.getByLabel("Trials per setting")).toHaveCount(0);
   await expect(panel).toContainText("December roster");
   await expect(panel).toContainText("Empirical · n = 5");
   await fits(page);

@@ -1,16 +1,27 @@
+import { minimumRemainder } from "./material-policy";
 import { fitsMixerSlot } from "./nominal-mixer";
 import { MaintenanceRuntime } from "./maintenance-runtime";
-import { eventDraw, runningRecipe, shiftAttendance } from "./event-draws";
+import {
+  physicalDrawId,
+  eventDraw,
+  runningRecipe,
+  shiftAttendance,
+} from "./event-draws";
+import { weekStorage } from "./week-storage";
 import { KanbanRuntime } from "./kanban-runtime";
 import {
   ShiftCalendar,
   type ShiftAssignment as Assignment,
 } from "./shift-calendar";
-import { effectiveShiftPolicy, type ShiftPolicy } from "./shift-policy";
+import {
+  phaseStaffing,
+  effectiveShiftPolicy,
+  type ShiftPolicy,
+} from "./shift-policy";
 import type { PhaseAttendance } from "./model";
 import { WeekLogistics, type Load, type Transport } from "./week-logistics";
 import { defaultDefectMinutes } from "./flow-settings";
-import type { WeekProcesses } from "./week-process-runtime";
+import { WeekProcesses } from "./week-process-runtime";
 import { shiftName } from "./model";
 import { SupportRuntime } from "./support-runtime";
 import { recordRest } from "./material-balance";
@@ -18,6 +29,7 @@ import {
   isMachine,
   isProductionPhase,
   type Asset,
+  type LabWork,
   type Site,
   type Recipe,
   type Shift,
@@ -27,6 +39,7 @@ import { canStaff, staffing } from "./staffing";
 import { stopped, stoppedAt } from "./week-isolation";
 import {
   WEEK,
+  type ProcessStage,
   type WeekResult,
   type WeekEvent,
   type WeekOptions,
@@ -66,8 +79,10 @@ type Active = Task &
       stopIndex?: number;
       phase?: string;
       attendance?: PhaseAttendance;
+      people?: number;
     }[];
     setup: number;
+    resinCleaning?: ReturnType<typeof changeTime>["resinCleaning"];
     transition: string;
     started: boolean;
     processing: boolean;
@@ -124,10 +139,12 @@ function workSegments(task: Task, options: WeekOptions): Active["work"] {
 function staffedSegments(
   task: Task,
   options: WeekOptions,
-  policy: ShiftPolicy,
+  policy?: ShiftPolicy,
 ) {
   const work = workSegments(task, options);
   const phases = task.recipe.phases;
+  if (!policy && !phases.some((p) => p.people !== undefined || p.attendance))
+    return work;
   const total = phases.reduce((v, p) => v + p.minutes, 0);
   if (!total) return work;
   const duration = work.reduce((v, p) => v + (p.stopIndex ? 0 : p.left), 0);
@@ -148,21 +165,17 @@ function staffedSegments(
           ? duration
           : Math.round((duration * nominal) / total);
       const n = Math.min(left, end - elapsed);
-      const automatic =
-        policy.autonomousMixing &&
-        task.machine.kind === "mixer" &&
-        isProductionPhase(phase);
-      const cleaning = /^(cleaning|reinigen|reinigung)$/i.test(
-        phase.name.trim(),
-      );
-      const attendance =
-        phase.attendance ??
-        (automatic
-          ? "automatic"
-          : cleaning && !policy.interruptSetup
-            ? "continuous"
-            : "manual");
-      if (n > 0) segments.push({ left: n, phase: phase.name, attendance });
+      const { attendance, people } = phaseStaffing(phase, task.machine, policy);
+      if (n > 0)
+        segments.push({
+          left: n,
+          phase: phase.name,
+          attendance,
+          people:
+            attendance === "automatic" || phase.people !== undefined
+              ? people
+              : undefined,
+        });
       left -= n;
       elapsed += n;
       if (elapsed >= end && index < phases.length - 1)
@@ -295,24 +308,53 @@ export class WeekCalendar {
   // Work already on the machine and jobs with released inputs can push
   // a booking back. Future bookings do not reserve the machine. Only the
   // current changeover is known, so queued setups are observed on recheck.
-  machineReadyAt(machine: Asset, target = this.now): number {
+  machineReadyAt(
+    machine: Asset,
+    target = this.now,
+    recipe?: Pick<Recipe, "phases">,
+  ): number {
     if (!Number.isFinite(target)) return Infinity;
     const { id, crew } = machine;
     const active = this.active.get(id);
-    let work =
-      active && runnable(active)
-        ? active.work.reduce((n, part) => n + part.left, active.setup)
-        : 0;
+    // Forecast each remaining segment using its own staffing requirement.
+    // Copy durations so calculating a pull can never advance the actual job.
+    const queue: { left: number; people: number }[] = [];
+    const append = (minutes: number, people = crew) => {
+      if (minutes <= 0) return;
+      const previous = queue.at(-1);
+      if (previous?.people === people) previous.left += minutes;
+      else queue.push({ left: minutes, people });
+    };
+    if (active && runnable(active)) {
+      const cleaning = Math.min(
+        active.setup,
+        active.resinCleaning?.minutes ?? 0,
+      );
+      append(active.setup - cleaning);
+      append(cleaning, active.resinCleaning?.people);
+      for (const part of active.work) append(part.left, part.people);
+    }
     for (const task of this.queued.get(id) ?? []) {
       if (runnable(task))
-        for (const part of workSegments(task, this.options)) work += part.left;
+        for (const part of staffedSegments(
+          task,
+          this.options,
+          this.shifts?.policy,
+        ))
+          append(part.left, part.people);
     }
-
+    const first = recipe?.phases.find((p) => p.minutes > 0);
+    const startCrew = first
+      ? phaseStaffing(first, machine, this.shifts?.policy).people
+      : crew;
+    let index = 0;
     // Forecast against the shift roster without claiming shared workers.
     // Actual dispatch still arbitrates competing stations and sampling.
-    const available = (team: Site["people"], shift: Shift) =>
-      team.filter((p) => p.shift === shift && canStaff(p, id)).length >= crew;
-    if (!shifts.some((shift) => available(this.workers, shift)))
+    const available = (team: Site["people"], shift: Shift, need: number) =>
+      need === 0 ||
+      team.filter((p) => p.shift === shift && canStaff(p, id)).length >= need;
+    const peak = queue.reduce((n, part) => Math.max(n, part.people), startCrew);
+    if (!shifts.some((shift) => available(this.workers, shift, peak)))
       return Infinity;
     const stop =
       this.options.outageAsset === id && this.options.outageMinutes
@@ -323,6 +365,7 @@ export class WeekCalendar {
     if (this.held.has(id) && next !== undefined && Number.isFinite(next))
       at = Math.max(at, next);
     for (;;) {
+      const work = queue[index];
       if (!work) at = Math.max(at, target);
       if (this.technicalStop(id, at)) {
         at = stop + this.options.outageMinutes!;
@@ -338,14 +381,21 @@ export class WeekCalendar {
       }
       // Future absences are unknown at the time of this forecast.
       const team = at < shiftEnd(this.now) ? this.rosterAt(at) : this.workers;
-      if (!available(this.support.workersForShift(team, at), shiftAt(at))) {
+      if (
+        !available(
+          this.support.workersForShift(team, at),
+          shiftAt(at),
+          work?.people ?? startCrew,
+        )
+      ) {
         at = shiftEnd(at);
         continue;
       }
       if (!work) return at;
       const until = Math.min(shiftEnd(at), at < stop ? stop : Infinity);
-      const used = Math.min(work, until - at);
-      work -= used;
+      const used = Math.min(work.left, until - at);
+      work.left -= used;
+      if (!work.left) index++;
       at += used;
     }
   }
@@ -370,6 +420,7 @@ export class WeekCalendar {
   private services: QueuedService[] = [];
   private lastEvent = new Map<string, WeekEvent>();
   held = new Set<string>();
+  readonly storage: ReturnType<typeof weekStorage>;
   readonly support: SupportRuntime;
   readonly maintenance: MaintenanceRuntime;
   readonly kanban: KanbanRuntime;
@@ -389,6 +440,7 @@ export class WeekCalendar {
     private campaigns: Record<string, number> = {},
   ) {
     this.byMaterial = new Map(site.materials?.map((m) => [m.id, m]));
+    this.storage = weekStorage(this);
     this.support = new SupportRuntime(site);
     this.rolls = paperRolls(site.materials ?? []);
     this.workers = site.people.slice();
@@ -494,6 +546,38 @@ export class WeekCalendar {
       this.now + work > this.nextStop(this.now)
     );
   }
+  inspect(
+    lot: WeekLot,
+    lab: Asset,
+    duration: number,
+    label: string,
+    done: Call,
+    work: LabWork | undefined,
+    stage: ProcessStage,
+    itemId?: string,
+  ) {
+    if (work) {
+      // Most studies already share a dispatcher with receiving or planning.
+      this.processes ??= new WeekProcesses(this.site, this, new Map());
+      this.processes.inspect(lot, lab, work, minutes(duration), label, done, {
+        stage,
+        itemId,
+      });
+    } else {
+      this.service(
+        lot,
+        "lab",
+        lab,
+        Math.min(this.options.labSlots, lab.capacity),
+        duration,
+        label,
+        done,
+        undefined,
+        itemId,
+      );
+    }
+  }
+
   // Reservations are made only when a request is actually ready.
   // A job that crosses the scheduled stop resumes at the next staffed minute.
   service(
@@ -778,7 +862,7 @@ export class WeekCalendar {
       );
       // Draw once on dispatch. A handover resumes the remaining work with
       // the same speed and planned defect cuts.
-      const operation = task.itemId ?? lot.id;
+      const operation = physicalDrawId(this.site, task.itemId ?? lot.id);
       const recipe = runningRecipe(this.site, id, task.recipe, operation);
       const running = recipe === task.recipe ? task : { ...task, recipe };
       const stops =
@@ -792,17 +876,46 @@ export class WeekCalendar {
               ...this.options,
               slitterStops: Math.min(30, Math.round(stops)),
             };
+      // Consecutive jobs may keep the same asset IDs but require different
+      // crews from their first minute, e.g. a change with zero setup time.
+      this.lastStaff = undefined;
+      this.kanban.reserve(machine, recipe);
       this.active.set(id, {
         ...running,
-        work: this.shifts
-          ? staffedSegments(running, options, this.shifts.policy)
-          : workSegments(running, options),
+        work: staffedSegments(running, options, this.shifts?.policy),
         setup: 0,
         started: false,
         processing: false,
         transition: "",
       });
     }
+  }
+  // The changeover ends with deep cleaning. Only that interval selects
+  // a different staffing row. A shift boundary resumes the same interval.
+  private changeSegment(t: Active) {
+    const { setup, resinCleaning } = t.started
+      ? t
+      : changeTime(
+          t,
+          this.previous.get(t.machine.id),
+          this.now,
+          this.rolls,
+          this.site,
+        );
+    const cleaning =
+      resinCleaning && setup > 0 && setup <= resinCleaning.minutes;
+    return {
+      minutes:
+        cleaning || !resinCleaning || !setup
+          ? setup
+          : setup - resinCleaning.minutes,
+      people: cleaning
+        ? resinCleaning.people
+        : setup
+          ? t.machine.crew
+          : (t.work[0].people ?? t.machine.crew),
+      cleaning,
+    };
   }
   private shiftAssignments(calendar: ShiftCalendar, shift: Shift) {
     const paused = new Map<string, "staff" | "closed" | "outage">();
@@ -847,10 +960,7 @@ export class WeekCalendar {
         paused.set(id, "closed");
         return;
       }
-      const setup = t.started
-        ? t.setup
-        : changeTime(t, this.previous.get(id), this.now, this.rolls, this.site)
-            .setup;
+      const { minutes: setup, people } = this.changeSegment(t);
       const phase = t.work[0];
       if (!setup && phase.attendance === "automatic") {
         t.crew = undefined;
@@ -867,7 +977,7 @@ export class WeekCalendar {
         : phase.attendance === "continuous"
           ? phase.left
           : 0;
-      const crew = reserve(t, t.machine, t.machine.crew, t.lot.id, continuous);
+      const crew = reserve(t, t.machine, people, t.lot.id, continuous);
       if (crew) assigned.set(id, crew);
       else paused.set(id, "staff");
     };
@@ -944,7 +1054,12 @@ export class WeekCalendar {
         paused.set(id, "closed");
         continue;
       }
-      if (!extend(t.machine, t.machine.crew)) {
+      const count =
+        t.machine.changeEvents?.resinCleaningCrew !== undefined ||
+        t.work[0].people !== undefined
+          ? this.changeSegment(t).people
+          : t.machine.crew;
+      if (!extend(t.machine, count)) {
         paused.set(id, "staff");
       }
     }
@@ -989,12 +1104,13 @@ export class WeekCalendar {
         const stock = change.next.paper;
         if (stock && this.result.remainders) {
           const material = this.byMaterial.get(stock.id);
-          if (material && stock.left + 1e-8 < (material.minRest ?? 0)) {
+          if (material && stock.left + 1e-8 < minimumRemainder(material, "m")) {
             recordRest(this.result.remainders, material, stock.left, "m");
             stock.left = 0;
           }
         }
         t.setup = change.setup;
+        t.resinCleaning = change.resinCleaning;
         t.transition = change.transition;
         for (const issue of change.issues)
           if (!this.result.issues.includes(issue))
@@ -1010,7 +1126,10 @@ export class WeekCalendar {
         this.kanban.consume(t.machine, t.recipe, t.lot, t.itemId);
         t.begin();
       }
-      until = Math.min(until, this.now + (t.setup || t.work[0].left));
+      until = Math.min(
+        until,
+        this.now + (t.setup ? this.changeSegment(t).minutes : t.work[0].left),
+      );
     }
     for (const e of this.timers) until = Math.min(until, e.at);
     for (const job of sampling.keys())
@@ -1068,7 +1187,9 @@ export class WeekCalendar {
         id,
         change ? "setup" : "work",
         change
-          ? t.transition
+          ? this.changeSegment(t).cleaning
+            ? "Deep cleaning · " + t.transition
+            : t.transition
           : stopIndex
             ? "Defect cut " + stopIndex
             : t.work[0].phase
@@ -1088,14 +1209,30 @@ export class WeekCalendar {
       if (change) {
         t.setup -= until - this.now;
         if (!t.setup) t.held = false;
+        if (
+          (t.resinCleaning &&
+            (!t.setup || t.setup === t.resinCleaning.minutes)) ||
+          (!t.setup && t.work[0].people !== undefined)
+        ) {
+          // A changed headcount is a planned team change, even in a shift
+          // that forbids spontaneous relief during production.
+          this.lastStaff = undefined;
+          t.held = false;
+          t.workedAt = undefined;
+        }
         this.result.setup += until - this.now;
       } else {
         if (stopIndex === undefined && until > this.now)
           this.maintenance.worked(id, t.lot, this.now, until);
         t.work[0].left -= until - this.now;
         if (!t.work[0].left) {
-          t.work.shift();
+          const previous = t.work.shift()!;
           t.held = false;
+          // A planned headcount change allows new workers even without relief.
+          if (previous.people !== t.work[0]?.people) {
+            this.lastStaff = undefined;
+            t.workedAt = undefined;
+          }
         }
       }
     }
@@ -1161,6 +1298,7 @@ export class WeekCalendar {
       }
       for (const [id, t] of this.active)
         if (!runnable(t)) {
+          this.kanban.unreserve(id);
           this.active.delete(id);
           this.maintenance.released(id, t.lot);
         }
@@ -1200,7 +1338,8 @@ export class WeekCalendar {
     // A service owns its machine and technician, independent of the order
     // that reached the interval. Keep the reservation out of customer lead time.
     this.result.maintenance?.orders.forEach((order, index) => {
-      if (order.start === undefined) return;
+      // Online work appears in the technician log, never as a machine closure.
+      if (order.start === undefined || order.requiresStop === false) return;
       this.result.events.push({
         assetId: order.assetId,
         lotId: "Maintenance " + (index + 1),

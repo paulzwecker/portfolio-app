@@ -5,7 +5,9 @@ boundary: never copy a draft object wholesale, even inside a recipe or a state.
 """
 
 import json
+import math
 import re
+import sys
 from collections.abc import Callable
 from typing import Any
 
@@ -83,6 +85,26 @@ def _department_staff(value: Any) -> Fields:
     return result
 
 
+def _lab_work(value: Any) -> Fields:
+    # Production samples may book the shared Lab team. Never publish named
+    # assignees, notes or observations alongside these four protocol settings.
+    keys = ("people", "preparation", "attended", "review")
+    if (
+        not isinstance(value, dict)
+        or set(value) != set(keys)
+        or type(value["people"]) is not int
+        or not 1 <= value["people"] <= 30
+        or type(value["attended"]) is not bool
+        or any(
+            type(value[k]) is not int or not 0 <= value[k] <= 1_000_000
+            for k in ("preparation", "review")
+        )
+        or not (value["attended"] or value["preparation"] or value["review"])
+    ):
+        raise ValueError("Invalid Lab work settings")
+    return {key: value[key] for key in keys}
+
+
 def _owner(value: Any) -> str:
     name = _text(value)
     if name not in (*_DEPARTMENTS, "Production"):
@@ -131,13 +153,147 @@ def _shift_policy(value: Any) -> Fields:
 
 
 _strings = _list(_text)
+
+
+def validate_absence(source: Any) -> Fields:
+    # Private simulation input. The public roster deliberately excludes it.
+    if not isinstance(source, dict) or set(source) - {"kind", "origin", "params", "note"}:
+        raise ValueError("Invalid absence settings")
+    values = source.get("params")
+    if (
+        source.get("kind") not in ("binomial", "empirical")
+        or source.get("origin") not in ("assumption", "expert", "measured", "fitted")
+        or not isinstance(source.get("note", ""), str)
+        or len(source.get("note", "")) > 200
+        or not isinstance(values, list)
+        or not 1 <= len(values) <= (1 if source["kind"] == "binomial" else 2048)
+        or any(type(n) not in (int, float) or not 0 <= n <= 100 for n in values)
+    ):
+        raise ValueError("Invalid absence settings")
+    return source
+
+
+_worker = _object("id name shift assignment", skills=_strings, training=_strings)
+_roster = _list(_worker)
+
+
+def _private_member(source: Any) -> Fields:
+    member = _worker(source)
+    if "absence" in source:
+        member["absence"] = validate_absence(source["absence"])
+    return member
+
+
 _position = _object("x y")
 _inputs = _list(_object("materialId name amount unit basis"))
-_phases = _list(_object("name minutes", attendance=_attendance))
+
+
+def _phase(source: Any) -> Fields:
+    phase = _object("name minutes people", attendance=_attendance)(source)
+    if "people" in phase:
+        count = phase["people"]
+        if (
+            type(count) is not int
+            or not 0 <= count <= 30
+            or ("attendance" in phase and (phase["attendance"] == "automatic") != (count == 0))
+        ):
+            raise ValueError("Invalid phase staffing")
+    return phase
+
+
+_phases = _list(_phase)
+
+
+def resource_records(site: Fields, *, private: bool = False) -> Fields:
+    """Validate shared references and expose only operational fields and anonymous codes."""
+    roster = _list(_private_member) if private else _roster
+    data = _object(
+        "",
+        teams=_object("", Lab=roster, Warehouse=roster),
+        vehicles=_list(_object("id name status type slots payloadKg speedKmh refrigerated")),
+        labDevices=_list(_object("id name status labId")),
+    )(site)
+    if not data:
+        return data
+    labs = {
+        a["id"]
+        for a in site.get("assets", [])
+        if isinstance(a, dict) and a.get("kind") == "lab" and isinstance(a.get("id"), str)
+    }
+    for team, key, prefix in (("Lab", "labDevices", "L"), ("Warehouse", "vehicles", "W")):
+        ids: set[str] = set()
+        names: set[str] = set()
+        for item in data.get(key, []):
+            identifier = _text(item.get("id"))
+            name = _text(item.get("name"))
+            if (
+                not identifier
+                or identifier != identifier.strip()
+                or identifier in ids
+                or not 1 <= len(name) <= 60
+                or name != name.strip()
+                or name.lower() in names
+                or len(ids) >= 200
+                or item.get("status") not in ("available", "maintenance", "unavailable")
+            ):
+                raise ValueError("Invalid resource")
+            ids.add(identifier)
+            names.add(name.lower())
+            if team == "Lab":
+                if "labId" in item and item["labId"] not in labs:
+                    raise ValueError("Unknown laboratory")
+                continue
+            if (
+                item.get("type")
+                not in (
+                    "walkieStacker",
+                    "van",
+                    "forklift",
+                    "palletTruck",
+                    "tugger",
+                    "truck",
+                    "agv",
+                    "other",
+                )
+                or type(item.get("slots")) is not int
+                or not 1 <= item["slots"] <= 200
+                or type(item.get("refrigerated", False)) is not bool
+            ):
+                raise ValueError("Invalid transport vehicle")
+            for field, limit in (("payloadKg", 1_000_000), ("speedKmh", 200)):
+                if field in item and (
+                    type(item[field]) not in (int, float) or not 0.01 <= item[field] <= limit
+                ):
+                    raise ValueError("Invalid vehicle setting")
+
+        codes: set[str] = set()
+        headcount = {"Früh": 0, "Spät": 0, "Nacht": 0}
+        for person in data.get("teams", {}).get(team, []):
+            code = _text(person.get("id"))
+            shift = _text(person.get("shift"))
+            skills = person.get("skills")
+            training = person.get("training", [])
+            if (
+                not re.fullmatch(prefix + r"[0-9]{3,8}", code)
+                or person.get("name") != code
+                or code in codes
+                or shift not in headcount
+                or headcount[shift] >= 99
+                or skills is None
+                or len(set(skills + training)) != len(skills + training)
+                or not ids.issuperset(skills + training)
+                or ("assignment" in person and person["assignment"] not in skills + training)
+            ):
+                raise ValueError("Invalid anonymous team member or qualification")
+            codes.add(code)
+            headcount[shift] += 1
+    return data
 
 
 def _service_part(source: Any) -> Fields:
-    part = _object("name hours", maintenance=_object("duration elapsed"))(source)
+    part = _object(
+        "name hours", maintenance=_object("duration elapsed requiresStop requiresCleaning")
+    )(source)
     if "maintenance" in part:
         service = part["maintenance"]
         hours, duration, elapsed = (
@@ -153,6 +309,10 @@ def _service_part(source: Any) -> Fields:
             or not 1 <= duration <= 10_080
             or type(elapsed) is not int
             or not 0 <= elapsed <= hours
+            or any(
+                type(service.get(k, False)) is not bool
+                for k in ("requiresStop", "requiresCleaning")
+            )
         ):
             raise ValueError("Invalid maintenance settings")
     return part
@@ -172,19 +332,156 @@ def _replenishment(source: Any) -> Fields:
     return rule
 
 
+_ROOM_KINDS = ("room", "cold", "freezer")
+_STORAGE_ROLES = ("random", "inbound", "outbound", "kanban")
+_STORAGE_HAZARDS = {
+    "Toxic",
+    "Highly flammable",
+    "Water hazardous",
+    "Corrosive",
+    "Environmental hazard",
+}
+
+
+def _place(source: Any) -> Fields:
+    # Top-level handoffs and scoped rack assignments share the same fields.
+    place = _object(
+        "occupied incoming reorderAt",
+        materialId=_text,
+        machineId=_text,
+        material=_text,
+        materialIds=_strings,
+        replenishment=_replenishment,
+    )(source)
+    for field in ("occupied", "incoming", "reorderAt"):
+        count = place.get(field, 0)
+        if type(count) is not int or not 0 <= count <= 1_000_000:
+            raise ValueError("Invalid storage count")
+    return place
+
+
+def _storage_use(source: Any) -> Fields:
+    use = _object("bay level slot role", place=_place)(source)
+    place = use.get("place", {})
+    if (
+        use.get("role") not in _STORAGE_ROLES
+        or not {"material", "occupied", "incoming"} <= place.keys()
+    ):
+        raise ValueError("Invalid rack usage")
+    if (use["role"] == "kanban") != ("reorderAt" in place) or (
+        use["role"] == "kanban" and "materialIds" in place
+    ):
+        raise ValueError("Invalid Kanban assignment")
+    return use
+
+
+def _storage(source: Any) -> Fields:
+    # Keep sparse overrides sparse. An omitted condition inherits from its parent,
+    # while an explicit empty list disallows every listed hazard.
+    settings = _object(
+        "heightM temperatureC mode floorSlots",
+        parentId=_text,
+        allowed=_strings,
+        layout=_object("bays levels slots"),
+        overrides=_list(_object("bay level slot temperatureC", allowed=_strings)),
+        uses=_list(_storage_use),
+    )(source)
+    if settings.get("mode", "random") not in _STORAGE_ROLES:
+        raise ValueError("Invalid storage mode")
+    height = settings.get("heightM", 6)
+    if type(height) not in (int, float) or not 0.1 <= height <= 1000:
+        raise ValueError("Invalid storage height")
+    floor = settings.get("floorSlots", 1)
+    if type(floor) is not int or not 1 <= floor <= 1_000_000:
+        raise ValueError("Invalid room capacity")
+    layout = settings.get("layout", {})
+    if "layout" in settings and (
+        len(layout) != 3
+        or any(type(n) is not int or not 1 <= n <= 1_000_000 for n in layout.values())
+    ):
+        raise ValueError("Invalid rack layout")
+    for row in [settings, *settings.get("overrides", [])]:
+        temperature = row.get("temperatureC", 20)
+        if type(temperature) not in (int, float) or not -273.15 <= temperature <= 1000:
+            raise ValueError("Invalid storage temperature")
+        allowed = row.get("allowed", [])
+        if not set(allowed) <= _STORAGE_HAZARDS or len(set(allowed)) != len(allowed):
+            raise ValueError("Invalid storage hazards")
+    # Conditions and usage can independently target the same address.
+    # A level without a bay spans the rack. Slots need all three coordinates.
+    for field in ("overrides", "uses"):
+        if field in settings and not layout:
+            raise ValueError("Missing rack layout")
+        seen = set()
+        for item in settings.get(field, []):
+            if not ("bay" in item or "level" in item) or (
+                "slot" in item and not {"bay", "level"} <= item.keys()
+            ):
+                raise ValueError("Incomplete rack address")
+            address = tuple(item.get(key, 0) for key in ("bay", "level", "slot"))
+            for key in ("bay", "level", "slot"):
+                if key in item:
+                    n = item[key]
+                    if type(n) is not int or not 1 <= n <= layout[key + "s"]:
+                        raise ValueError("Invalid rack address")
+            if address in seen:
+                raise ValueError("Duplicate rack address")
+            seen.add(address)
+    return settings
+
+
+def _validate_gates(asset: Fields) -> None:
+    gates = asset["gates"]
+    if asset.get("kind") not in _ROOM_KINDS or len(gates) > 100:
+        raise ValueError("Invalid room gates")
+    seen_ids: set[str] = set()
+    seen_names: set[str] = set()
+    openings: list[tuple[str, float, float]] = []
+    for gate in gates:
+        key, name, side = gate.get("id", ""), gate.get("name", ""), gate.get("side")
+        width, offset = gate.get("widthM"), gate.get("offset")
+        length = asset.get("width" if side in ("N", "S") else "height", 0)
+        if (
+            not key.strip()
+            or len(key) > 128
+            or key in seen_ids
+            or not name.strip()
+            or len(name) > 60
+            or name.strip() in seen_names
+            or side not in ("N", "E", "S", "W")
+            or type(length) not in (int, float)
+            or not 0.1 <= length <= 1_000_000
+            or type(width) not in (int, float)
+            or not 0.1 <= width <= length + 1e-8
+            or type(offset) not in (int, float)
+            or not 0 <= offset <= 100
+        ):
+            raise ValueError("Invalid room gate")
+        seen_ids.add(key)
+        seen_names.add(name.strip())
+        centre = length * offset / 100
+        start, end = centre - width / 2, centre + width / 2
+        if start < -1e-8 or end > length + 1e-8:
+            raise ValueError("Gate outside room wall")
+        openings.append((side, start, end))
+    ends: dict[str, float] = {}
+    for wall, start, end in sorted(openings):
+        if start < ends.get(wall, 0) - 1e-8:
+            raise ValueError("Overlapping room gates")
+        ends[wall] = end
+
+
 _assets = _list(
     _object(
         "id name kind x y width height crew capacity groupId",
+        storage=_storage,
         parts=_list(_service_part),
         ports=_list(_object("name type side offset")),
-        place=_object(
-            "materialId machineId material occupied incoming reorderAt",
-            materialIds=_strings,
-            replenishment=_replenishment,
-        ),
+        gates=_list(_object("offset widthM", id=_text, name=_text, side=_text)),
+        place=_place,
         changeovers=_list(_object("from to people setup cleaning")),
         changeEvents=_object(
-            "afterIdleMinutes",
+            "afterIdleMinutes resinCleaningCrew",
             times=_list(_object("from to people activity minutes")),
             mode=_object("film paper fibre"),
         ),
@@ -200,17 +497,125 @@ _assets = _list(
         ),
     )
 )
-_materials = _list(
-    _object(
-        "id name container quantity unit storage thaw warm outtime minRest resinSystem "
-        "spoolLengthM materialType containersPerSlot deliveryLeadDays",
-        hazards=_strings,
-        inspection=_object(
-            "method quantity unit trigger frequency interval intervalUnit "
-            "people sampling measurement"
-        ),
-    )
+_carrier = _object("widthMm depthMm heightMm grossKg tareKg", kind=_text)
+_pack = _object(
+    "container quantity containersPerSlot spoolLengthM massKg twoSigmaPct", carrier=_carrier
 )
+
+
+def _inspection(source: Any) -> Fields:
+    plan = _object(
+        "method quantity unit trigger frequency interval intervalUnit people sampling measurement "
+        "shelfLifeDays agePercent",
+        triggers=_strings,
+    )(source)
+    events = plan.get("triggers", [])
+    if "triggers" in plan and (
+        "trigger" in plan
+        or not events
+        or len(set(events)) != len(events)
+        or set(events) - {"receipt", "production", "dispatch", "age"}
+    ):
+        raise ValueError("Invalid test triggers")
+    for key, bound in (("shelfLifeDays", 1_000_000), ("agePercent", 100)):
+        if "age" in events:
+            if type(plan.get(key)) not in (float, int) or not 0 < plan[key] <= bound:
+                raise ValueError("Invalid shelf life")
+        elif key in plan:
+            raise ValueError("Missing shelf life trigger")
+    return plan
+
+
+_material_fields = _object(
+    "id name container quantity unit storage thaw warm outtime minRest resinSystem "
+    "spoolLengthM materialType containersPerSlot deliveryLeadDays minTemperatureC maxTemperatureC "
+    "minRestUnit massKg twoSigmaPct",
+    hazards=_strings,
+    carrier=_carrier,
+    packVariants=_list(_pack),
+    inspection=_inspection,
+)
+
+
+def _material(source: Any) -> Fields:
+    material = _material_fields(source)
+    minimum = material.get("minTemperatureC", -273.15)
+    maximum = material.get("maxTemperatureC", 1000)
+    if (
+        type(minimum) not in (int, float)
+        or type(maximum) not in (int, float)
+        or not -273.15 <= minimum <= maximum <= 1000
+    ):
+        raise ValueError("Invalid material temperature limits")
+    variants = material.get("packVariants", [])
+    if len(variants) > 100:
+        raise ValueError("Too many packaging variants")
+    for variant in variants:
+        if (
+            not _text(variant.get("container")).strip()
+            or type(variant.get("quantity")) not in (float, int)
+            or not 0 < variant["quantity"] <= 1_000_000
+        ):
+            raise ValueError("Invalid additional pack")
+        _check_load({**variant, "unit": material.get("unit")})
+    _check_load(material)
+    if "minRestUnit" in material:
+        unit = _text(material["unit"]).strip().lower() if "unit" in material else ""
+        remainder = _text(material["minRestUnit"]).strip().lower()
+        field = {"kg": "massKg", "m": "spoolLengthM"}.get(remainder)
+        if not unit or (
+            unit != remainder
+            and (not field or any(field not in pack for pack in [material, *variants]))
+        ):
+            raise ValueError("Incompatible minimum remainder unit")
+    return material
+
+
+def _check_load(material: Fields) -> None:
+    if "twoSigmaPct" in material and (
+        type(material["twoSigmaPct"]) not in (int, float) or not 0 < material["twoSigmaPct"] < 100
+    ):
+        raise ValueError("Invalid pack distribution")
+    if "massKg" in material and _text(material.get("unit")).strip().lower() == "kg":
+        raise ValueError("Duplicate net mass")
+    for key in ("massKg", "spoolLengthM"):
+        if key in material and (
+            type(material[key]) not in (int, float) or not 0 < material[key] <= 1_000_000
+        ):
+            raise ValueError("Invalid pack size")
+    count = material.get("containersPerSlot", 1)
+    if type(count) is not int or not 1 <= count <= 1_000_000:
+        raise ValueError("Invalid container count")
+    if "carrier" not in material:
+        return
+    carrier = material["carrier"]
+    limit = {"ibc": 1, "euro-pallet": 4, "custom": 1_000_000}.get(carrier.get("kind"), 0)
+    if count > limit:
+        raise ValueError("Invalid carrier type or container count")
+    for key in ("widthMm", "depthMm", "heightMm", "grossKg"):
+        value = carrier.get(key)
+        bound = 1_000_000_000 if key == "grossKg" else 1_000_000
+        if type(value) not in (int, float) or not 0 < value <= bound:
+            raise ValueError("Invalid loaded carrier")
+    quantity = material.get("quantity", 0)
+    unit = _text(material.get("unit")).strip().lower()
+    if not unit or type(quantity) not in (int, float) or not 0 < quantity <= 1_000_000:
+        raise ValueError("Invalid container contents")
+    if unit == "kg" and carrier["grossKg"] * (1 + sys.float_info.epsilon) < quantity * count:
+        raise ValueError("Gross weight below net contents")
+    if "tareKg" in carrier:
+        tare = carrier["tareKg"]
+        net = quantity if unit == "kg" else material.get("massKg")
+        if (
+            type(tare) not in (float, int)
+            or not 0 <= tare <= 1_000_000_000
+            or net is None
+            or not math.isclose(carrier["grossKg"], tare + count * net, rel_tol=1e-10)
+        ):
+            raise ValueError("Invalid carrier tare or gross weight")
+
+
+_materials = _list(_material)
 
 
 def _hold(value: Any) -> bool:
@@ -340,7 +745,8 @@ _week_minutes = 7 * 24 * 60
 _horizon = 52 * _week_minutes
 _options = _object(
     "sampleStaff bypass production24 logistics24 lab24 vehicles vehicleSlots returnMinutes "
-    "labSlots labMinutes coldMinutes freezerSlots freezerOpening thawSlots crewBonus fasterAsset "
+    "plantFleet plantStations labSlots labMinutes coldMinutes freezerSlots freezerOpening "
+    "thawSlots crewBonus fasterAsset "
     "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
     "combineRolls prioritizeOuttime protectColdPickup maxQueueHours "
     "reschedulePickup dispatchLeadMinutes followMachine stagingBufferMinutes isolateExpiredRolls "
@@ -517,6 +923,8 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
     if options.get("travelTimes"):
         _validate_travel_times(site, options["travelTimes"])
     for key in (
+        "plantFleet",
+        "plantStations",
         "dynamicLogistics",
         "rollBuffers",
         "combineRolls",
@@ -672,6 +1080,7 @@ def public_twin(document: Fields) -> Fields:
                         "labId people sampling transport notification feedbackChannel channel "
                         "scheduling measurement feedback",
                         recipients=role,
+                        labWork=_lab_work,
                     ),
                 )
             ),
@@ -683,16 +1092,42 @@ def public_twin(document: Fields) -> Fields:
         assets=_assets,
         materials=_materials,
         products=products,
-        people=_list(_object("id name shift assignment", skills=_strings)),
+        people=_roster,
         workflows=_workflows,
         processComponents=_components,
         support=_support,
         shiftPolicy=_shift_policy,
         planner=_planner,
     )(document["site"])
+    site.update(resource_records(document["site"]))
+    kinds = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
+    for asset in site.get("assets", []):
+        if "gates" in asset:
+            _validate_gates(asset)
+        if "storage" in asset:
+            settings = asset["storage"]
+            kind = asset.get("kind")
+            rack = kind == "rack"
+            if kind not in ("rack", "buffer", *_ROOM_KINDS):
+                raise ValueError("Invalid storage location")
+            parents = _ROOM_KINDS if rack else ("hall",)
+            if "parentId" in settings and kinds.get(settings["parentId"]) not in parents:
+                raise ValueError("Invalid storage parent")
+            if (
+                (kind not in _ROOM_KINDS and "floorSlots" in settings)
+                or (not rack and {"layout", "overrides", "uses"}.intersection(settings))
+                or (kind in _ROOM_KINDS and "mode" in settings)
+                or (kind == "buffer" and settings.get("mode") == "kanban")
+            ):
+                raise ValueError("Invalid storage settings")
+        events = asset.get("changeEvents", {})
+        if "resinCleaningCrew" in events:
+            crew = events["resinCleaningCrew"]
+            if asset.get("kind") != "mixer" or type(crew) is not int or not 1 <= crew <= 30:
+                raise ValueError("Invalid resin cleaning crew")
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
-    asset_ids = {a["id"] for a in site.get("assets", []) if "id" in a}
+    asset_ids = set(kinds)
     material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
     for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})

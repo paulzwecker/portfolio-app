@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
+import { createAsset } from "./example";
+import { materialTrial } from "./material-trial";
+import { materialFit } from "./material-fit";
+import { openingQuantity } from "./inventory-ledger";
+import {
+  inventoryIssue,
+  openingLimit,
+  stockLocation,
+} from "./inventory-policy";
+import { plannedPurchases } from "./procurement-plan";
+import { supplySlots, syncStorage } from "./storage-layout";
+import { defaultPlace } from "./places";
 import { processCoverage } from "./process-coverage";
 import { materialFlow } from "./material-flow";
 import { inspectProcess } from "./week-process";
@@ -42,6 +54,194 @@ function fixture() {
   const run = () => simulateWeek(site, plan, options);
   return { site, plan, policy, lab, run, graph, options };
 }
+
+describe("Stored material eligibility across a plant revision", () => {
+  function stored() {
+    const { site, plan, run, policy, graph } = fixture();
+    const rack = createAsset("rack", site.assets, "r1");
+    rack.name = "Rack R1";
+    rack.storage = {
+      temperatureC: 20,
+      layout: { bays: 2, levels: 2, slots: 2 },
+    };
+    site.assets.push(rack);
+    const material = site.materials!.find((m) => m.id === "base")!;
+    material.minTemperatureC = 15;
+    material.maxTemperatureC = 24;
+    material.quantity = 100;
+    material.containersPerSlot = 4;
+    material.carrier = {
+      kind: "euro-pallet",
+      widthMm: 1200,
+      depthMm: 800,
+      heightMm: 1100,
+      grossKg: 420,
+    };
+    policy.opening = 3200;
+    policy.locationId = rack.id;
+    graph.blocks.find((b) => b.id === policy.inventoryId)!.to = rack.id;
+    return { site, plan, run, rack, material, policy };
+  }
+
+  it("uses the same room capacity before and after the first settings edit", () => {
+    const { site, rack, material, policy, run, plan } = stored();
+    const room = createAsset("room", site.assets, rack.id);
+    room.capacity = 1;
+    site.assets[site.assets.indexOf(rack)] = room;
+    expect(room.storage).toBeUndefined();
+    expect(openingLimit(site, room, material)).toBe(400);
+    const issue = inventoryIssue(site, policy);
+    expect(issue).toMatch(/3200 kg saved, 400 kg fit/);
+    expect(plannedPurchases(site, [plan]).issues).toContain(issue);
+    expect(run().issues).toContain(issue);
+    const loaded = parseProject(JSON.stringify(site));
+    expect(loaded.inventory![0].opening).toBe(3200);
+    expect(inventoryIssue(loaded, loaded.inventory![0])).toBe(issue);
+    room.storage = { heightM: 6 };
+    expect(openingLimit(site, room, material)).toBe(400);
+    expect(inventoryIssue(site, policy)).toBe(issue);
+    room.capacity = 8;
+    expect(inventoryIssue(site, policy)).toBeUndefined();
+    expect(run().inventory).toMatchObject([{ source: "stock", issued: 500 }]);
+  });
+
+  it.each(["height", "temperature", "permissions", "reservation"])(
+    "keeps recorded stock but prevents reservations and issues after a %s conflict",
+    (conflict) => {
+      const { site, plan, run, rack, material, policy } = stored();
+      const slots = () =>
+        materialFit(site, material).locations.find((l) => l.asset === rack)
+          ?.slots ?? 0;
+      const purchases = () => plannedPurchases(site, [plan]);
+      const original = structuredClone({ material, rack });
+      expect(slots()).toBe(8);
+      expect(openingLimit(site, rack, material)).toBe(3200);
+      expect(run().inventory).toMatchObject([
+        { source: "stock", quantity: 3200, issued: 500 },
+      ]);
+
+      if (conflict === "height") material.carrier!.heightMm = 1600;
+      if (conflict === "temperature") rack.storage!.temperatureC = -18;
+      if (conflict === "permissions") material.hazards = ["Toxic"];
+      if (conflict === "reservation")
+        rack.place = {
+          ...defaultPlace("rack"),
+          materialId: "add",
+          material: "Additive",
+        };
+
+      expect(slots()).toBe(0);
+      expect(stockLocation(rack, material.id, site)).toBe(false);
+      expect(openingQuantity(site, material)).toBe(0);
+      expect(openingLimit(site, rack, material)).toBe(0);
+      const issue = inventoryIssue(site, policy);
+      expect(issue).toMatch(/Base resin.*Rack R1.*compatible/);
+      const blocked = purchases();
+      expect(blocked.issues).toContain(issue);
+      expect(blocked.lots.some((l) => l.materialId === material.id)).toBe(
+        false,
+      );
+      expect(
+        simulateProcess(
+          site,
+          site.workflows!.find((w) => w.id === "goods")!.graph,
+        ).issues,
+      ).toContain(issue);
+      const result = run();
+      expect(result.issues).toContain(issue);
+      expect(result.lots).toEqual([]);
+      expect(result.inventory).toBeUndefined();
+      expect(parseProject(JSON.stringify(site)).inventory![0].opening).toBe(
+        3200,
+      );
+
+      Object.assign(material, original.material);
+      delete rack.place;
+      Object.assign(rack, original.rack);
+      expect(purchases().issues).toEqual([]);
+      expect(run().inventory).toMatchObject([{ source: "stock", issued: 500 }]);
+      policy.opening = 0;
+      expect(run().inventory).toMatchObject([
+        { source: "purchase", issued: 500 },
+      ]);
+    },
+  );
+
+  it("scopes process trial stock without severing the room link or counting unrelated racks", () => {
+    const { site, material, rack, policy } = stored();
+    const room = createAsset("room", site.assets, "storage");
+    room.storage = { temperatureC: 20, allowed: ["Toxic"] };
+    material.hazards = ["Toxic"];
+    rack.storage = { layout: rack.storage!.layout, parentId: room.id };
+    rack.place = {
+      ...defaultPlace("rack"),
+      occupied: 2,
+      materialId: material.id,
+    };
+    const external = {
+      ...rack,
+      id: "external",
+      storage: { allowed: ["Toxic"] },
+    };
+    const nested = syncStorage({
+      ...site,
+      assets: [...site.assets, room, external],
+    });
+    const graph = nested.workflows!.find((w) => w.id === "goods")!.graph;
+    const trialStock = () =>
+      materialTrial(nested, graph).get("inventory")?.reason;
+    expect(trialStock()).toContain("3200 kg on hand");
+    delete policy.opening;
+    expect(trialStock()).toContain("800 kg on hand");
+    delete nested.inventory;
+    graph.blocks.find((b) => b.id === policy.inventoryId)!.to = room.id;
+    expect(trialStock()).toContain("800 kg on hand");
+    expect(openingQuantity(nested, material)).toBe(1600);
+  });
+
+  it("counts inherited overrides, mixed usage and drum quantities identically for the rack and room", () => {
+    const { site, material, rack, policy, plan } = stored();
+    const room = createAsset("room", site.assets, "room-r1");
+    room.storage = { temperatureC: -18, allowed: ["Toxic"] };
+    material.hazards = ["Toxic"];
+    rack.storage = {
+      layout: rack.storage!.layout,
+      parentId: room.id,
+      overrides: [
+        { level: 1, temperatureC: 15 },
+        { level: 1, bay: 1, slot: 1, allowed: [] },
+        { bay: 2, level: 2, slot: 1, temperatureC: 24 },
+      ],
+      uses: [
+        {
+          level: 1,
+          bay: 2,
+          slot: 2,
+          role: "inbound",
+          place: defaultPlace("inbound"),
+        },
+      ],
+    };
+    const nested = syncStorage({ ...site, assets: [...site.assets, room] });
+    const supply = nested.assets.at(-1)!;
+    expect(
+      materialFit(nested, material).locations.find((l) => l.asset === rack),
+    ).toMatchObject({ slots: 3, handoffSlots: 1 });
+    expect(supplySlots(nested, supply, material)).toBe(3);
+    expect(openingLimit(nested, supply, material)).toBe(1200);
+    expect(openingLimit(nested, rack, material)).toBe(1200);
+    const blocked = plannedPurchases(nested, [plan]);
+    expect(blocked.issues[0]).toMatch(/3200 kg saved, 1200 kg fit/);
+    expect(blocked.lots.some((l) => l.materialId === material.id)).toBe(false);
+    policy.opening = 1200;
+    expect(inventoryIssue(nested, policy)).toBeUndefined();
+    material.containersPerSlot = 2;
+    expect(inventoryIssue(nested, policy)).toMatch(/1200 kg saved, 600 kg fit/);
+    supply.storage!.temperatureC = 20;
+    expect(supplySlots(nested, supply, material)).toBe(6);
+    expect(inventoryIssue(nested, policy)).toBeUndefined();
+  });
+});
 
 describe("Material-linked calendar", () => {
   it("distinguishes an active receipt, a ledger decision and an unlinked copy", () => {

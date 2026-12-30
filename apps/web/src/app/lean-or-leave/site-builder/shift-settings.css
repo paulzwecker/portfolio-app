@@ -50,8 +50,12 @@
 }
 .sbt-break-editor form {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   grid-template-columns: minmax(0, 1fr);
+}
+.sbt-break-editor .srk-help {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
 }
 .sbt-break-editor .sbt-row button {
   min-width: 40px;

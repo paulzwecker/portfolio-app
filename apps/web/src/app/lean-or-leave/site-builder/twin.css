@@ -145,3 +145,17 @@
     margin-left: 6px;
   }
 }
+
+.ft-toolbar a.ft-plants {
+  margin-left: 0;
+  font-weight: 650;
+}
+@media (max-width: 475px) {
+  .ft-toolbar {
+    flex-wrap: wrap;
+  }
+  .ft-toolbar strong {
+    flex: 1;
+    min-width: 60px;
+  }
+}

@@ -1,0 +1,114 @@
+.sb [data-mark="edit"] {
+  --mark: light-dark(#92400e, #ffb57e);
+}
+.sb [data-mark="assumption"] {
+  --mark: light-dark(#6d28ac, #d5afff);
+}
+.sb [data-mark="add"] {
+  --mark: var(--positive-signal);
+}
+.sb [data-mark="remove"] {
+  --mark: light-dark(#af2032, #ff9ca7);
+}
+.sb button.twin-proposal {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  margin-block: 4px;
+  border: 1px solid color-mix(in srgb, var(--mark) 36%, transparent);
+  border-radius: 6px;
+  color: var(--mark);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: color-mix(in srgb, var(--mark) 8%, var(--paper));
+}
+.sb button.twin-proposal[data-mark="remove"] {
+  border-style: dashed;
+}
+.sb button.twin-proposal:hover,
+.sb button.twin-proposal[data-current="true"] {
+  box-shadow: 0 0 0 2px var(--mark);
+}
+.sb .twin-proposal span {
+  color: var(--muted);
+  font-size: inherit;
+}
+.sb .twin-proposal em {
+  font-size: 11px;
+}
+.sb .twin-material-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  max-height: 30%;
+  overflow: auto;
+  flex-shrink: 0;
+  padding: 4px;
+}
+.sb .twin-material-review div {
+  max-width: 100%;
+}
+.sb .twin-field {
+  min-width: 0;
+}
+.sb .sbma-list button[data-mark],
+.sb .sbt-sheet th button[data-mark],
+.sb .sbm-open[data-mark] {
+  box-shadow: inset 4px 0 0 var(--mark);
+  padding-inline-start: 10px;
+}
+.sb .twin-objects {
+  display: flex;
+  gap: 10px;
+  max-width: 1080px;
+  overflow: auto;
+  flex: none;
+  align-items: flex-start;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+.sb .sbma-content .twin-objects {
+  margin: 0 auto 10px;
+}
+@media (max-width: 720px) and (max-height: 760px) {
+  .sb:has(.fta) .sb-stage .sb-status {
+    display: none;
+  }
+}
+.sb .twin-cycle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px;
+  background: var(--canvas);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.sb .twin-cycle p {
+  width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sb:has(.fta, .fta-launch) .sb-toast {
+  z-index: 7;
+  bottom: min(84dvh, calc(var(--assistant-height, 0px) + 10px));
+  pointer-events: none;
+}
+@media (max-width: 810px) {
+  .sb:has(.fta) .sbma-editor aside .sbma-heading {
+    display: none;
+  }
+  .sb:has(.fta) .sbma-editor aside {
+    grid-template-rows: auto;
+    padding: 5px 12px;
+  }
+}

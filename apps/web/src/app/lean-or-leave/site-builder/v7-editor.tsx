@@ -1,4 +1,5 @@
 "use client";
+import { useAssistantLocation } from "./assistant-preview";
 import { processCoverage } from "./process-coverage";
 import { useRef, useState } from "react";
 import {
@@ -6,9 +7,12 @@ import {
   ArrowUpRight,
   Boxes,
   CircleCheck,
-  PanelRight,
-  UnfoldHorizontal,
-  FoldHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelTopClose,
+  PanelTopOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Component,
   Group,
   Layers,
@@ -185,6 +189,18 @@ export function V7Editor({
     (b) => b.id === picked && view.visible.get(b.id) === "b:" + b.id,
   );
 
+  useAssistantLocation(
+    plant?.flow
+      ? plantWorkflows[plant.flow].name
+      : [
+          product?.name,
+          caption,
+          ...tree.path(parent).map((g) => g.name),
+          block?.name,
+        ]
+          .filter(Boolean)
+          .join(" / "),
+  );
   const definitions = site.processComponents ?? [];
   const activeDef = definitions.find((c) => c.id === editingShared?.id);
   const owningGroup = linkedRoot(model, block?.groupId ?? parent);
@@ -817,7 +833,7 @@ export function V7Editor({
       <div className="ve-top">
         <button
           type="button"
-          className="ve-button ve-library-toggle"
+          className="ve-button ve-library-toggle sb-panel-toggle"
           aria-label="Component library"
           aria-expanded={reuse}
           onClick={() => {
@@ -834,7 +850,7 @@ export function V7Editor({
             }
           }}
         >
-          <Layers /> Library
+          {reuse ? <PanelLeftClose /> : <PanelLeftOpen />} Library
         </button>
         <ProcessLevels
           path={tree.path(parent)}
@@ -1066,7 +1082,7 @@ export function V7Editor({
                   setInline(full ? new Set() : expandable);
                 }}
               >
-                {full ? <FoldHorizontal /> : <UnfoldHorizontal />}
+                {full ? <PanelTopClose /> : <PanelTopOpen />}
                 {full ? "Collapse" : "Expand all"}
               </button>
             )}
@@ -1124,7 +1140,7 @@ export function V7Editor({
                 showDetails(true);
               }}
             >
-              <PanelRight />{" "}
+              <PanelRightOpen />{" "}
               <span className="ve-wide">
                 {group ? "Group settings" : "Connections"}
               </span>
@@ -1214,9 +1230,10 @@ export function V7Editor({
               <button
                 type="button"
                 onClick={() => openGroup(parent)}
+                className="sb-panel-toggle"
                 aria-label="Close selection"
               >
-                <X />
+                <PanelRightClose />
               </button>
             </div>
             {coverage && (

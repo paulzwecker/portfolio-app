@@ -1,0 +1,28 @@
+.lab-work-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.lab-work-editor > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: 8px;
+}
+.lab-work-editor > div > label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 600;
+}
+.lab-work-editor :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  padding: 6px;
+  font-size: 13px;
+}
+.lab-work-editor > p {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--muted);
+}

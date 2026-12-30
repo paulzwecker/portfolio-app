@@ -2,6 +2,7 @@ import { weekRoutes } from "./week-routes";
 import { deliveryLeadDays } from "./material-policy";
 import type { Material, Product, Site } from "./model";
 import { stockLocation } from "./inventory-policy";
+import { acceptsMaterial, isStore } from "./places";
 import { laboratory } from "./process-ports";
 import type {
   ProcessBlock,
@@ -102,7 +103,10 @@ function storeFor(
   material: Material,
 ) {
   const policy = site.inventory?.find((p) => p.materialId === material.id);
-  if (policy) return policy.locationId;
+  if (policy)
+    return site.assets.find(
+      (a) => a.id === policy.locationId && stockLocation(a, material.id, site),
+    )?.id;
   const flow = product?.flows?.find(
     (f) =>
       f.kind === "material" &&
@@ -112,11 +116,25 @@ function storeFor(
         (a) =>
           "assetId" in f.from &&
           a.id === f.from.assetId &&
-          (a.kind === "room" || a.kind === "rack"),
+          isStore(a.kind) &&
+          stockLocation(a, material.id, site),
       ),
   );
   if (flow && "assetId" in flow.from) return flow.from.assetId;
-  return site.assets.find((a) => stockLocation(a, material.id))?.id;
+  // Prefer a mapped store over the first generic room on the floor plan.
+  const mapped = site.assets.find(
+    (a) =>
+      isStore(a.kind) &&
+      (acceptsMaterial(a.place, material.id) ||
+        a.storage?.uses?.some(
+          (u) => u.role === "random" && acceptsMaterial(u.place, material.id),
+        )) &&
+      stockLocation(a, material.id, site),
+  );
+  return (
+    mapped?.id ??
+    site.assets.find((a) => stockLocation(a, material.id, site))?.id
+  );
 }
 
 export function materialBlock(

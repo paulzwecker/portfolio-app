@@ -1,3 +1,4 @@
+import { roomCapacity } from "./storage-layout";
 import type { Site } from "./model";
 import {
   WEEK,
@@ -12,6 +13,7 @@ import {
 } from "./week-model";
 import { planningLeadWeeks, scheduleRules } from "./planning-rules";
 import { planningRoutes } from "./week-defaults";
+import { inspectFutureOrders, poolRule } from "./pool-inspections";
 import { repeatedPlan } from "./repeated-plan";
 import { annualPlans } from "./commitment";
 import { simulatePeriod } from "./week-engine";
@@ -23,6 +25,9 @@ export type PlanningInput = WeekStudy & {
   weeks: number;
   backlog: boolean;
   repeat?: boolean;
+  continuous?: boolean;
+  warmupWeeks?: number;
+  poolCheck?: string;
 };
 export type PlanningReport = ReturnType<typeof planningReport>;
 export type PlanningResponse = { report: PlanningReport } | { error: string };
@@ -140,8 +145,19 @@ export function campaignTrial(
 
 export type PlanningHorizon = Pick<
   PlanningInput,
-  "weeks" | "backlog" | "repeat"
+  "weeks" | "backlog" | "repeat" | "continuous" | "warmupWeeks" | "poolCheck"
 >;
+
+export function sameHorizon(a: PlanningHorizon, b: PlanningHorizon) {
+  return (
+    a.weeks === b.weeks &&
+    a.backlog === b.backlog &&
+    !!a.repeat === !!b.repeat &&
+    !!a.continuous === !!b.continuous &&
+    (a.warmupWeeks ?? 0) === (b.warmupWeeks ?? 0) &&
+    a.poolCheck === b.poolCheck
+  );
+}
 
 type SeriesInput = PlanningHorizon &
   Pick<WeekStudy, "site" | "plan" | "options">;
@@ -169,10 +185,27 @@ export function customerSeries({
   weeks,
   backlog,
   repeat,
+  continuous,
+  poolCheck,
+  warmupWeeks = 0,
 }: Omit<SeriesInput, "options">): WeekPlan[] {
+  if (
+    !Number.isInteger(warmupWeeks) ||
+    warmupWeeks < 0 ||
+    warmupWeeks >= weeks ||
+    (warmupWeeks && !repeat && !backlog) ||
+    (continuous && !repeat) ||
+    (poolCheck !== undefined && (!backlog || repeat || weeks === 1))
+  )
+    throw Error("Check demand and keep at least one measurement week.");
   if (weeks === 1) return [plan];
-  if (backlog && !repeat) return annualPlans(site, plan, weeks);
-  const tail = repeat ? repeatTail(site, plan) : 0;
+  if (backlog && !repeat) {
+    const plans = annualPlans(site, plan, weeks);
+    return poolCheck === undefined
+      ? plans
+      : inspectFutureOrders(plans, poolRule({ site, plan }, poolCheck));
+  }
+  const tail = repeat && !continuous ? repeatTail(site, plan) : 0;
   return Array.from({ length: weeks }, (_, i) =>
     i === 0
       ? plan
@@ -282,7 +315,7 @@ export function storageReport(
   return site.assets
     .filter((a) => a.kind === "freezer")
     .map((asset) => {
-      const capacity = options.freezerSlots ?? asset.capacity;
+      const capacity = roomCapacity(site, asset, options.freezerSlots);
       const opening = freezerOpening(asset, options);
       const reserved = run.events.filter(
         (e) =>

@@ -1,3 +1,4 @@
+import { isRoom } from "./storage-layout";
 import type { Asset } from "./model";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekItem, WeekLot } from "./week-model";
@@ -9,7 +10,12 @@ type Hold = {
   units: number;
   item?: WeekItem;
 };
-type Pending = { need: Hold; allocate: () => void };
+type Allocate = (release: () => void) => void;
+type Pending = { need: Hold; allocate: Allocate };
+
+export function sharedHandoff(a: Asset) {
+  return (a.kind === "inbound" || a.kind === "outbound") && !a.place?.machineId;
+}
 
 // Resin moves as a lot, rolls independently. All reservations, including
 // inbound loads and opening stock, compete for the same physical capacity.
@@ -18,10 +24,30 @@ export function weekStorage(calendar: WeekCalendar) {
   const pending: Pending[] = [];
   const held: Hold[] = [];
   const used = new Map<string, number>();
-  const free = (asset: Asset) =>
-    result.capacity[asset.id] -
-    (result.opening?.[asset.id] ?? 0) -
-    (used.get(asset.id) ?? 0);
+  function registerHandoff(asset: Asset) {
+    // All compatible consumers use one address, even when a material
+    // restriction narrows one route to a subset of the available slots.
+    result.capacity[asset.id] = Math.max(
+      result.capacity[asset.id] ?? 0,
+      asset.capacity,
+    );
+    if (asset.place?.occupied)
+      (result.opening ??= Object.create(null))[asset.id] = asset.place.occupied;
+  }
+  const occupied = (asset: Asset) =>
+    (result.opening?.[asset.id] ?? 0) + (used.get(asset.id) ?? 0);
+  const free = (asset: Asset) => {
+    const shared = result.capacity[asset.id];
+    // On a configured room, different routes can have different eligible
+    // slot counts. Never overwrite another route's limit on the shared ID.
+    const limit =
+      sharedHandoff(asset) ||
+      asset.storage?.floorSlots !== undefined ||
+      (isRoom(asset) && asset.capacity === 0)
+        ? Math.min(shared, asset.capacity)
+        : shared;
+    return Math.max(0, limit - occupied(asset));
+  };
   function wait({ lot, since, asset, item }: Hold) {
     calendar.log(
       lot,
@@ -43,25 +69,32 @@ export function weekStorage(calendar: WeekCalendar) {
         continue;
       }
       if (queued.has(asset.id) || free(asset) < units) {
-        if (!options.bypass) queued.add(asset.id);
+        if (!options.bypass || sharedHandoff(asset)) queued.add(asset.id);
         i++;
         continue;
       }
       pending.splice(i, 1);
       wait(need);
-      held.push({ ...need, since: calendar.now });
+      const hold = { ...need, since: calendar.now };
+      held.push(hold);
       used.set(asset.id, (used.get(asset.id) ?? 0) + units);
       result.peak[asset.id] = Math.max(
         result.peak[asset.id] ?? 0,
-        result.capacity[asset.id] - free(asset),
+        occupied(asset),
       );
-      allocate();
+      // One lot can stage several loads of different sizes. Each departure
+      // releases exactly the slots that its own vehicle reserved.
+      allocate(() => {
+        if (!held.includes(hold)) return;
+        resize(hold, 0);
+        if (calendar.now < end) assign();
+      });
     }
   }
   function occupy(
     lot: WeekLot,
     asset: Asset,
-    allocate: () => void,
+    allocate: Allocate,
     item?: WeekItem,
     units = item ? 1 : lot.units.length,
   ) {
@@ -170,6 +203,7 @@ export function weekStorage(calendar: WeekCalendar) {
       asset.id,
       asset.kind === "freezer" ||
         asset.kind === "inbound" ||
+        asset.kind === "outbound" ||
         lot.plannedSaleKg !== undefined ||
         item?.kind === "slit"
         ? "storage"
@@ -227,5 +261,15 @@ export function weekStorage(calendar: WeekCalendar) {
       wait(need);
     }
   }
-  return { free, occupy, shipment, release, withdraw, cancel, isolate, close };
+  return {
+    registerHandoff,
+    free,
+    occupy,
+    shipment,
+    release,
+    withdraw,
+    cancel,
+    isolate,
+    close,
+  };
 }

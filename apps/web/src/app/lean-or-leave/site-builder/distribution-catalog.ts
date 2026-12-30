@@ -1,4 +1,7 @@
-import { eventLabels, type Activity } from "./changeovers";
+import { testsAt, productionTestEnabled } from "./inspection-triggers";
+import { codedRoster, rosterPrefix } from "./coded-roster";
+import { mixerCycle } from "./recipe-scaling";
+import { eventLabels, matrixCrew, type Activity } from "./changeovers";
 import {
   outcomeDistribution,
   validDistribution,
@@ -8,6 +11,7 @@ import {
 import {
   cellField,
   cellKey,
+  cycleKey,
   inspectionKey,
   outcomeKey,
   partKey,
@@ -15,6 +19,7 @@ import {
   sampleKey,
   speedKey,
   staffKey,
+  personalKey,
 } from "./distribution-keys";
 import { shiftName, type Site, type Shift, type Uncertainty } from "./model";
 import { canDistributeDuration } from "./process-duration";
@@ -81,19 +86,56 @@ function visit(site: Site, result?: Variable[]): boolean {
     return { add, finish };
   }
   const workforce = owner(site);
+  const absence = {
+    group: "People",
+    rate: "Per person and shift",
+    nominal: 0,
+    domain: "absence",
+    unit: "%",
+  } as const;
+  const roles = ["Production", "Warehouse", "Lab"] as const;
   for (const shift of Object.keys(shiftName) as Shift[]) {
     const id = staffKey(shift);
     workforce.add(id, {
+      ...absence,
       id,
       label: shiftName[shift] + " shift absence",
       source: "People · " + shiftName[shift],
-      group: "People",
-      rate: "Per person and shift",
-      nominal: 0,
-      domain: "absence",
-      unit: "%",
       shift,
     });
+    for (const role of roles) {
+      const field = staffKey(shift, role);
+      // An inheriting team has no independent experiment input. Its rate
+      // is controlled through the shift until a team override is set.
+      if (!Object.hasOwn(site.uncertainty ?? {}, field)) continue;
+      workforce.add(field, {
+        ...absence,
+        id: field,
+        label: role + " absence · " + shiftName[shift],
+        source: "People · " + shiftName[shift] + " · " + role,
+        shift,
+      });
+    }
+  }
+  for (const role of roles) {
+    const team = role === "Production" ? site.people : site.teams?.[role];
+    if (!team?.some((p) => p.absence !== undefined)) continue;
+    const codes = codedRoster(team, rosterPrefix[role]);
+    for (const [i, p] of team.entries()) {
+      if (p.absence === undefined) continue;
+      if (!validDistribution(p.absence, "absence")) valid = false;
+      const code = codes[i].id;
+      const id = personalKey(role, code);
+      result?.push({
+        ...absence,
+        id,
+        field: id,
+        label: code + " absence",
+        source: "People · " + shiftName[p.shift] + " · " + role,
+        shift: p.shift,
+        value: p.absence,
+      });
+    }
   }
   workforce.finish();
   for (const model of site.workflows ?? []) {
@@ -191,7 +233,7 @@ function visit(site: Site, result?: Variable[]): boolean {
           source: "Equipment · " + asset.name + " · Matrix",
           rate: "Per change",
           nominal,
-          ...(people !== asset.crew
+          ...(people !== matrixCrew(asset, activity, from, to)
             ? { inactive: "Different scheduled crew" }
             : included
               ? { inactive: "Included in recipe" }
@@ -242,6 +284,20 @@ function visit(site: Site, result?: Variable[]): boolean {
       if (!result && recipe.uncertainty === undefined) continue;
       const model = owner(recipe);
       const { productId, stepId, speedMPerMinute } = recipe;
+      const cycle = asset.kind === "mixer" && mixerCycle(recipe);
+      if (cycle)
+        model.add("cycle", {
+          ...minutes,
+          assetId,
+          productId,
+          stepId,
+          id: cycleKey(assetId, productId, stepId),
+          label: "Mixing cycle excluding cleaning · " + recipe.name,
+          source: "Equipment · " + asset.name + " · Recipes",
+          group: "Production",
+          nominal: cycle.minutes,
+          rate: "Per batch",
+        });
       if (speedMPerMinute !== undefined)
         model.add("speed", {
           assetId,
@@ -275,21 +331,30 @@ function visit(site: Site, result?: Variable[]): boolean {
         group: "Quality",
         rate: "Per test",
         nominal: inspection[key],
+        ...(!testsAt(inspection, "receipt") &&
+        !productionTestEnabled(inspection)
+          ? { inactive: "No receiving or production test" }
+          : {}),
       });
     model.finish();
   }
-  const receipts = new Set(
+  const disabled = new Map(
     site.materials
-      ?.filter((m) => m.inspection?.trigger === "receipt")
-      .map((m) => m.id),
+      ?.filter((m) => !productionTestEnabled(m.inspection))
+      .map((m) => [
+        m.id,
+        testsAt(m.inspection, "receipt")
+          ? "Test on receipt"
+          : "No production test",
+      ]),
   );
   for (const product of site.products)
     for (const step of product.steps) {
       const sample = step.sample;
       if (!sample || (!result && sample.uncertainty === undefined)) continue;
       const model = owner(sample);
-      const atReceipt =
-        step.outputMaterialId && receipts.has(step.outputMaterialId);
+      const inactive =
+        step.outputMaterialId && disabled.get(step.outputMaterialId);
       for (const key of fields) {
         const nominal = key === "failure" ? 0 : sample[key];
         // An inherited measurement appears once under Materials, never as a
@@ -307,7 +372,7 @@ function visit(site: Site, result?: Variable[]): boolean {
           rate: key === "failure" ? "Per dispatch" : "Per sample",
           nominal,
           ...(key === "failure" ? { domain: "failure", unit: "%" } : {}),
-          ...(atReceipt ? { inactive: "Test on receipt" } : {}),
+          ...(inactive ? { inactive } : {}),
         });
       }
       model.finish();

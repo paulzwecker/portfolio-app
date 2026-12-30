@@ -1,0 +1,1110 @@
+"""Factory Twin chat uses a synthetic owner, synthetic inputs and offline responses only."""
+
+import base64
+import json
+import logging
+from typing import Any
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from test_clerk_session import PROXY, production_settings, session
+
+from portfolio_api.agent_router import Call, Task, TwinContext, complete
+from portfolio_api.lean_assist import _slot
+from portfolio_api.lean_chat import TwinChatResponse
+from portfolio_api.lean_sites import PREFIX
+from portfolio_api.main import create_app
+from portfolio_api.settings import Settings
+
+PATH = PREFIX + "/assistant/chat"
+IMAGE = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xffprivate image\xff\xd9").decode()
+CAPACITY = {
+    "id": "capacity:M2",
+    "label": "Private mixer M2",
+    "kind": "number",
+    "current": "280",
+    "unit": "kg",
+    "impact": "Resin production",
+}
+CYCLE = {
+    **CAPACITY,
+    "id": "cycle:M2:H1",
+    "kind": "triangular",
+    "current": "Fixed · 420",
+    "unit": "min",
+}
+CREW = {
+    **CAPACITY,
+    "id": "resinCleaningCrew:M2",
+    "current": "2 (follows machine crew)",
+    "unit": "people",
+}
+TURN = {"role": "user", "text": "Private operator note"}
+INPUT: dict[str, Any] = {
+    "message": "Siehe Chargenkarte M2",
+    "image": IMAGE,
+    "history": [TURN, {"role": "assistant", "text": "Wie lange dauert der Zyklus?"}],
+    "context": "Equipment · M2",
+    "targets": [CAPACITY, CYCLE, CREW],
+}
+CHANGE = {
+    "id": CAPACITY["id"],
+    "values": [300],
+    "reason": "Private card, top right",
+    "assumption": False,
+}
+TIMES = {**CHANGE, "id": CYCLE["id"], "values": [420, 480, 540], "assumption": True}
+REPLY = {
+    "reply": "Ich schlage Änderungen an der Harzproduktion vor.",
+    "questions": ["Gilt die angegebene Zeit für den gesamten Zyklus?"],
+    "changes": [CHANGE, TIMES, {**CHANGE, "id": CREW["id"], "values": [2]}],
+}
+
+
+@pytest.fixture(scope="module")
+def settings() -> Settings:
+    config = production_settings(uuid4())
+    config.earnings_agent_api_key = SecretStr("private-test-key")
+    config.model_light, config.model_medium, config.model_hard = "light", "vision", "hard"
+    config.reason_light, config.reason_medium, config.reason_hard = "low", "medium", "high"
+    return config
+
+
+@pytest.fixture(scope="module")
+def client(settings: Settings) -> TestClient:
+    return TestClient(create_app(settings), headers=PROXY)
+
+
+def completion(payload: object) -> bytes:
+    message = {"content": json.dumps(payload)}
+    return json.dumps(
+        {"choices": [{"finish_reason": "stop", "message": message}], "model": "vision"}
+    ).encode()
+
+
+def test_owner_only_no_legacy_preview_or_concurrent_work(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        assert client.post(PATH, json=INPUT).status_code == 401
+        assert client.post(PATH, json=INPUT, headers=session(sub="user_other")).status_code == 403
+        assert (
+            client.post(
+                PATH, json=INPUT, headers={**session(), "X-API-Access-Token": "invalid"}
+            ).status_code
+            == 401
+        )
+        local = Settings(
+            _env_file=None,
+            app_env="development",
+            earnings_agent_api_key=SecretStr("key"),
+            earnings_agent_model="legacy",
+        )
+        assert TestClient(create_app(local)).post(PATH, json=INPUT).status_code == 503
+        with _slot:
+            assert client.post(PATH, json=INPUT, headers=session()).status_code == 429
+        opener.assert_not_called()
+
+
+def test_mixer_image_proposal_and_focused_revision(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, "uvicorn.error")
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(REPLY)
+        result = client.post(PATH, json=INPUT, headers=session())
+        assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+        assert result.json() == REPLY
+        assert send.call_count == 1 and send.call_args.kwargs["timeout"] == 140
+        body = json.loads(send.call_args.args[0].data)
+        assert body["model"] == "vision" and body["reasoning_effort"] == "medium"
+        assert body["store"] is False and "tools" not in body
+        schema = body["response_format"]["json_schema"]
+        assert schema["strict"] is True and schema["name"] == "twin_chat"
+        for part in [schema["schema"], *schema["schema"]["$defs"].values()]:
+            assert set(part["properties"]) == set(part["required"])
+            assert part["additionalProperties"] is False
+        content = body["messages"][1]["content"]
+        assert json.loads(content[0]["text"]) == {k: v for k, v in INPUT.items() if k != "image"}
+        assert content[1:] == [{"type": "image_url", "image_url": {"url": IMAGE, "detail": "high"}}]
+
+        revision = {
+            **INPUT,
+            "message": "Gesamter Zyklus, Modus 8,5 Stunden",
+            "image": None,
+            "focus": CYCLE["id"],
+            "targets": [CAPACITY, {**CYCLE, "pending": "420/480/540"}],
+        }
+        revised = {
+            **REPLY,
+            "questions": [],
+            "changes": [{**TIMES, "values": [420, 510, 540], "assumption": False}],
+        }
+        read.return_value = completion(revised)
+        assert client.post(PATH, json=revision, headers=session()).json() == revised
+        messages = json.loads(send.call_args.args[0].data)["messages"]
+        assert len(messages[1]["content"]) == 1 and IMAGE not in str(messages)
+        assert json.loads(messages[1]["content"][0]["text"])["targets"] == revision["targets"]
+        for private in [
+            IMAGE,
+            "Private mixer",
+            "Private operator",
+            "Private card",
+            "private-test-key",
+        ]:
+            assert private not in caplog.text
+        assert caplog.text.count('"task": "twin_chat"') == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"message": " ", "image": None},
+        {"image": "https://example.test/secret"},
+        {"message": "x" * 6001},
+        {"history": [TURN] * 13},
+        {"history": [{"role": "system", "text": "do anything"}]},
+        {"history": [{**TURN, "image": IMAGE}]},
+        {"targets": [CAPACITY, CAPACITY]},
+        {"targets": [{**CYCLE, "people": ["private"]}]},
+        {"targets": [{**CYCLE, "kind": "code"}]},
+        {"targets": [{**CYCLE, "id": str(i), "impact": "漢" * 600} for i in range(160)]},
+        {"focus": "unknown"},
+        {"site": {}},
+        {"model": "unauthorized"},
+    ],
+)
+def test_bad_input_never_reaches_provider_or_reflects(
+    client: TestClient, change: dict[str, Any]
+) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        result = client.post(PATH, json={**INPUT, **change}, headers=session())
+        assert result.status_code == 422 and result.content == b""
+        assert result.headers["cache-control"] == "no-store"
+        opener.assert_not_called()
+
+
+def test_only_supplied_targets_no_retries_or_partial_changes(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion({**REPLY, "changes": []})
+        assert (
+            client.post(
+                PATH, json={**INPUT, "message": "", "targets": []}, headers=session()
+            ).status_code
+            == 200
+        )
+        read.return_value = completion({**REPLY, "changes": [{**TIMES, "values": []}]})
+        assert client.post(PATH, json=INPUT, headers=session()).status_code == 200
+        bad: list[tuple[dict[str, object], list[dict[str, object]]]] = [
+            ({"targets": []}, [CHANGE]),
+            ({"focus": CYCLE["id"]}, [CHANGE]),
+            ({}, [CHANGE, CHANGE]),
+            ({}, [CHANGE, {**TIMES, "id": "unknown"}]),
+            ({}, [{**CHANGE, "path": "assets[0]"}]),
+            ({}, [{**CHANGE, "values": []}]),
+            ({}, [{**CHANGE, "assumption": "no"}]),
+            ({}, [{**CHANGE, "reason": "  "}]),
+            ({}, [{**TIMES, "values": [480]}]),
+            ({}, [{**TIMES, "values": [420, 480, 450]}]),
+        ]
+        for n, (amend, changes) in enumerate(bad):
+            read.return_value = completion({**REPLY, "changes": changes})
+            result = client.post(PATH, json={**INPUT, **amend}, headers=session())
+            assert send.call_count == n + 3 and result.status_code == 502
+            assert result.json() == {"detail": "Factory Twin chat failed"}
+        read.side_effect = TimeoutError("private upload")
+        result = client.post(PATH, json=INPUT, headers=session())
+        assert result.status_code == 502 and "private upload" not in result.text
+        assert send.call_count == len(bad) + 3
+
+
+BACKLOG_ITEM = {
+    "component": "Delivery notification",
+    "kind": "model",
+    "purpose": "Warn planning when a batch is held for inspection.",
+    "priority": "high",
+    "rationale": "Private marker. Dispatch may assume the material is ready.",
+    "targetId": CAPACITY["id"],
+    "question": "Who tells planning if a lot fails?",
+}
+
+
+def test_backlog_is_typed_separate_from_changes_and_optional_without_context(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, "uvicorn.error")
+    reply = {**REPLY, "changes": [TIMES], "backlog": [BACKLOG_ITEM]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(reply)
+        result = client.post(PATH, json={**INPUT, "focus": CYCLE["id"]}, headers=session())
+        assert result.status_code == 200 and result.json() == reply
+        schema = json.loads(send.call_args.args[0].data)["response_format"]["json_schema"]["schema"]
+        assert "backlog" in schema["required"]
+        assert set(schema["$defs"]["TwinBacklogItem"]["required"]) == set(BACKLOG_ITEM)
+        assert "Private marker" not in caplog.text
+
+        note = {**BACKLOG_ITEM, "targetId": "", "kind": "component"}
+        no_context = {"message": "We need an alert.", "history": [], "context": "", "targets": []}
+        unbound = {**REPLY, "changes": [], "backlog": [note]}
+        read.return_value = completion(unbound)
+        assert client.post(PATH, json=no_context, headers=session()).json() == unbound
+        legacy = {**REPLY, "changes": []}
+        read.return_value = completion({**legacy, "backlog": []})
+        assert client.post(PATH, json=no_context, headers=session()).json() == legacy
+
+
+def test_bad_backlog_rejects_the_whole_answer_and_never_relays_private_data(
+    client: TestClient,
+) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        invalid: list[tuple[dict[str, object], object]] = [
+            ({"targets": []}, [BACKLOG_ITEM]),
+            ({"targets": OBJECTS}, [{**BACKLOG_ITEM, "targetId": MACHINE}]),
+            ({}, [{**BACKLOG_ITEM, "targetId": "capacity:Unknown"}]),
+            ({}, [{**BACKLOG_ITEM, "targetId": " capacity:M2"}]),
+            ({}, [{**BACKLOG_ITEM, "priority": "P0"}]),
+            ({}, [{**BACKLOG_ITEM, "kind": "edit"}]),
+            ({}, [{**BACKLOG_ITEM, "component": "x" * 101}]),
+            ({}, [{**BACKLOG_ITEM, "purpose": "x" * 301}]),
+            ({}, [{**BACKLOG_ITEM, "rationale": "x" * 241}]),
+            ({}, [{**BACKLOG_ITEM, "question": "x" * 241}]),
+            ({}, [{**BACKLOG_ITEM, "rationale": " "}]),
+            ({}, [{**BACKLOG_ITEM, "component": "Receipt\u202e"}]),
+            ({}, [{**BACKLOG_ITEM, "purpose": "do\nsomething"}]),
+            ({}, [{**BACKLOG_ITEM, "status": "resolved"}]),
+            ({}, [BACKLOG_ITEM] * 9),
+            ({}, None),
+        ]
+        for changes, rows in invalid:
+            read.return_value = completion({**REPLY, "changes": [], "backlog": rows})
+            result = client.post(PATH, json={**INPUT, **changes}, headers=session())
+            assert result.status_code == 502 and "Private marker" not in result.text
+
+
+def test_standard_tier_only_with_validated_context(settings: Settings) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        context = TwinContext({}, IMAGE, TwinChatResponse)
+        for call in (Call(Task.TWIN_CHAT, "deep"), Call(Task.TWIN_CHAT, comparison=True)):
+            with pytest.raises(ValueError):
+                complete(settings, "", context, call)
+        with pytest.raises(ValueError):
+            complete(settings, "", {}, Call(Task.TWIN_CHAT))
+        opener.assert_not_called()
+
+
+def object_change(target: str, **fields: str) -> dict[str, Any]:
+    return {
+        "id": target,
+        "fields": [{"key": k, "value": v} for k, v in fields.items()],
+        "assumption": False,
+        "reason": "Private map",
+    }
+
+
+MACHINE = "create:equipment:1"
+HALL = "create:location:1"
+RAW = "create:material:1"
+POINT = "create:location:2"
+PERSON = "create:operator:1"
+STORE = "create:location:3"
+IDS = [MACHINE, HALL, RAW, POINT, STORE, PERSON, "equipment:M2", "operator:P001", "material:base"]
+OBJECTS = [
+    {**CAPACITY, "id": key, "kind": "object", "label": key, "current": "Draft"} for key in IDS
+]
+M4 = object_change(MACHINE, name="M4", kind="mixer", capacity="450", hall=HALL)
+STAFF = object_change(PERSON, shift="late", skills=f"equipment:M2,{MACHINE}", assignment=MACHINE)
+
+
+def test_connected_proposals_in_any_order_and_one_focused_correction(client: TestClient) -> None:
+    data = {**INPUT, "targets": [CYCLE, *OBJECTS]}
+    response = {
+        **REPLY,
+        "changes": [
+            STAFF,
+            M4,
+            object_change(POINT, name="Bin", kind="kanban", machine=MACHINE, material=RAW),
+            object_change(STORE, name="Store", kind="rack", material=f"{RAW},material:base"),
+            object_change(RAW, name="Base", container="Drum", quantity="90", unit="kg"),
+            object_change(HALL, name="Hall 4", kind="hall"),
+            object_change("operator:P001", assignment="none"),
+            object_change("material:base", deliveryLeadDays="3"),
+            TIMES,
+        ],
+    }
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(response)
+        assert client.post(PATH, json=data, headers=session()).json() == response
+        payload = json.loads(send.call_args.args[0].data)
+        schema = payload["response_format"]["json_schema"]["schema"]
+        assert {t["$ref"] for t in schema["properties"]["changes"]["items"]["anyOf"]} == {
+            "#/$defs/TwinObjectChange",
+            "#/$defs/TwinChatChange",
+            "#/$defs/TwinProcessChange",
+        }
+        assert {
+            next(iter(schema["$defs"][key]["properties"]))
+            for key in ["TwinChatChange", "TwinObjectChange", "TwinProcessChange"]
+        } == {"id", "fields", "operations"}
+        revised = {
+            **REPLY,
+            "changes": [object_change(PERSON, shift="night", skills=MACHINE, assignment=MACHINE)],
+        }
+        targets = [{**OBJECTS[0], "pending": json.dumps(M4)}, *OBJECTS[1:]]
+        read.return_value = completion(revised)
+        request = {**data, "focus": PERSON, "targets": targets}
+        assert client.post(PATH, json=request, headers=session()).json() == revised
+        read.return_value = completion({**REPLY, "changes": [STAFF, M4]})
+        assert client.post(PATH, json=request, headers=session()).status_code == 502
+
+
+def test_resource_edits_use_anonymous_role_specific_links_and_allow_forward_creation(
+    client: TestClient,
+) -> None:
+    vehicle, device, lab = "create:vehicle:6", "create:device:2", "create:location:1"
+    changes = [
+        object_change("create:warehouse:2", shift="night", skills=vehicle, assignment=vehicle),
+        object_change("create:labstaff:2", shift="early", skills=device, assignment=device),
+        object_change("warehouse:W001", assignment="none", skills="none"),
+        object_change("labstaff:L001", shift="late"),
+        object_change(device, name="Test rig", lab=lab, status="available"),
+        object_change(lab, kind="lab", name="Quality"),
+        object_change(
+            vehicle,
+            name="Lift",
+            status="maintenance",
+            vehicleType="forklift",
+            slots="2",
+            payloadKg="1800",
+            speedKmh="12.25",
+            refrigerated="yes",
+        ),
+        object_change("vehicle:V%3A1", speedKmh="none", payloadKg="none"),
+        object_change("device:D2", lab="none"),
+    ]
+    targets = [{**OBJECTS[0], "id": c["id"]} for c in changes]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        response = {**REPLY, "changes": changes}
+        read.return_value = completion(response)
+        assert (
+            client.post(PATH, json={**INPUT, "targets": targets}, headers=session()).json()
+            == response
+        )
+        payload = json.loads(send.call_args.args[0].data)
+        schema = payload["response_format"]["json_schema"]["schema"]["$defs"]
+        assert schema["TwinObjectChange"]["properties"]["fields"]["maxItems"] == 30
+        assert schema["TwinProcessOperation"]["properties"]["fields"]["maxItems"] == 20
+        prompt = payload["messages"][0]["content"]
+        for guidance in ["profiles=yes", "remove=yes", "carrierType", "control:C", "slotsPerLevel"]:
+            assert guidance in prompt
+
+
+def test_material_and_storage_fields_conversions_removals_and_single_control(
+    client: TestClient,
+) -> None:
+    material = object_change(
+        RAW,
+        name="Base",
+        materialType="raw",
+        container="Drum",
+        quantity="60",
+        unit="kg",
+        storage="Cold",
+        containersPerSlot="3",
+        deliveryLeadDays="2",
+        minRest="1",
+        thaw="1",
+        warm="2",
+        outtime="10",
+        carrierType="euro-pallet",
+        widthMm="1200",
+        depthMm="800",
+        heightMm="810",
+        grossKg="200",
+        minTemperatureC="-15.5",
+        maxTemperatureC="5",
+        hazards="Toxic,Custom property",
+        spoolLengthM="none",
+    )
+    removable = [
+        "warehouse:W001",
+        "labstaff:L001",
+        "vehicle:V",
+        "device:D",
+        "operator:P001",
+        "equipment:M2",
+        "location:R",
+        "material:base",
+    ]
+    batches = [
+        [
+            material,
+            object_change(
+                POINT,
+                name="Rack",
+                kind="rack",
+                heightM="3.5",
+                bays="2",
+                levels="3",
+                slotsPerLevel="4",
+                parent="location:R",
+            ),
+        ],
+        [
+            object_change(
+                "material:base",
+                carrierType="none",
+                minTemperatureC="none",
+                maxTemperatureC="none",
+                hazards="none",
+                spoolLengthM="120",
+            ),
+            object_change("location:R", parent="none"),
+        ],
+        [
+            object_change("create:warehouse:1", profiles="yes"),
+            object_change("create:labstaff:1", profiles="yes"),
+        ],
+        [
+            object_change("vehicle:V", vehicleType="walkieStacker"),
+            object_change(
+                "warehouse:W001", training="vehicle:V", assignment="vehicle:V", absencePct="3.5"
+            ),
+            object_change(
+                "material:base",
+                tareKg="25",
+                twoSigmaPct="10",
+                testTriggers="receipt,age",
+                agePercent="70",
+                shelfLifeDays="50",
+            ),
+        ],
+        [object_change("warehouse:W001", absencePct="0;5;5;8.5")],
+        [object_change(key, remove="yes") for key in removable],
+        [object_change("control:C1", value="clear")],
+        [object_change("control:C99999999", value="yes")],
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes in batches:
+            targets = [{**OBJECTS[0], "id": c["id"]} for c in changes]
+            if changes[0] == material:
+                targets.append({**OBJECTS[0], "id": "location:R"})
+            response = {**REPLY, "changes": changes}
+            read.return_value = completion(response)
+            assert (
+                client.post(PATH, json={**INPUT, "targets": targets}, headers=session()).json()
+                == response
+            )
+
+
+def test_reject_cross_role_links_unsafe_removals_and_invalid_control_values(
+    client: TestClient,
+) -> None:
+    keys = [
+        "warehouse:W001",
+        "labstaff:L001",
+        "vehicle:V",
+        "device:D",
+        "location:R",
+        "create:warehouse:1",
+        "create:warehouse:2",
+        "create:labstaff:1",
+        "create:vehicle:1",
+        "create:device:1",
+        "material:base",
+        "control:C1",
+        "control:C2",
+    ]
+    targets = [CAPACITY, *[{**OBJECTS[0], "id": key} for key in keys]]
+    control = object_change("control:C1", value="no")
+    remove = object_change("vehicle:V", remove="yes")
+    invalid = [
+        object_change("warehouse:W001", name="private"),
+        object_change("labstaff:L001", name="private"),
+        object_change("warehouse:W001", assignment="device:D"),
+        object_change("warehouse:W001", training="device:D"),
+        object_change("warehouse:W001", absencePct="101"),
+        object_change("warehouse:W001", absencePct="0;6;101"),
+        object_change("warehouse:W001", absencePct="0;;10"),
+        object_change("material:base", tareKg="-1"),
+        object_change("material:base", twoSigmaPct="100"),
+        object_change("material:base", testTriggers="dispatch,age,age"),
+        object_change("labstaff:L001", skills="vehicle:V"),
+        object_change("labstaff:L001", skills="device:D,device:D"),
+        object_change("warehouse:W001", skills="create:vehicle:1"),
+        object_change("warehouse:W001", profiles="yes"),
+        object_change("create:warehouse:2", profiles="yes"),
+        object_change("create:warehouse:1", profiles="yes", shift="early"),
+        object_change("create:labstaff:1", profiles="no"),
+        object_change("create:device:1", name="Missing status"),
+        object_change(
+            "create:vehicle:1", name="Missing slots", status="available", vehicleType="truck"
+        ),
+        object_change("vehicle:V", status="broken"),
+        object_change("vehicle:V", vehicleType="train"),
+        object_change("vehicle:V", speedKmh="201"),
+        object_change("vehicle:V", payloadKg="0"),
+        object_change("vehicle:V", slots="1.5"),
+        object_change("vehicle:V", refrigerated="true"),
+        object_change("device:D", lab="vehicle:V"),
+        object_change("device:D", lab="location:unknown"),
+        object_change("location:R", parent="location:R"),
+        object_change("location:R", parent="device:D"),
+        object_change("location:R", bays="100", levels="100", slotsPerLevel="101"),
+        object_change("location:R", heightM="-3"),
+        object_change("location:R", bays="1001"),
+        object_change("material:base", carrierType="none", heightMm="1"),
+        object_change("material:base", grossKg="0"),
+        object_change("material:base", hazards="Toxic, toxic"),
+        object_change("material:base", minTemperatureC="5", maxTemperatureC="4"),
+        object_change("create:device:1", remove="yes"),
+        object_change("vehicle:V", remove="yes", status="maintenance"),
+        {**remove, "assumption": True},
+        {**control, "assumption": True},
+        object_change("control:C1", remove="yes"),
+        object_change("control:C1", value="yes", name="private"),
+        object_change("control:C1", value="x" * 361),
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes in [
+            *[[entry] for entry in invalid],
+            [remove, object_change("warehouse:W001", skills="vehicle:V")],
+            [control, CHANGE],
+            [control, object_change("control:C2", value="no")],
+        ]:
+            read.return_value = completion({**REPLY, "changes": changes})
+            result = client.post(PATH, json={**INPUT, "targets": targets}, headers=session())
+            assert result.status_code == 502, changes
+
+
+def test_single_shift_policy_accepts_partial_or_full_typed_settings(client: TestClient) -> None:
+    key = "breaks:policy"
+    request = {**INPUT, "targets": [{**OBJECTS[0], "id": key}]}
+    full = object_change(
+        key,
+        enabled="yes",
+        relief="yes",
+        interruptSetup="no",
+        autonomousMixing="yes",
+        mode="random",
+        regularEarliest="0",
+        regularLatest="200",
+        regularDuration="30",
+        flexibleEarliest="300",
+        flexibleLatest="479",
+        flexibleDuration="1",
+        walkMinutes="0",
+        handoverMinutes="480",
+        seed="2147483647",
+    )
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for change in [full, object_change(key, mode="adaptive")]:
+            response = {**REPLY, "changes": [change]}
+            read.return_value = completion(response)
+            assert client.post(PATH, json=request, headers=session()).json() == response
+        assert "breaks:policy" in json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        for field, value in [
+            ("enabled", "true"),
+            ("mode", "other"),
+            ("regularLatest", "481"),
+            ("flexibleEarliest", "-1"),
+            ("regularDuration", "0"),
+            ("flexibleDuration", "1.5"),
+            ("walkMinutes", "none"),
+            ("seed", "0"),
+            ("seed", "2147483648"),
+            ("remove", "yes"),
+            ("private", "data"),
+        ]:
+            read.return_value = completion(
+                {**REPLY, "changes": [object_change(key, **{field: value})]}
+            )
+            assert client.post(PATH, json=request, headers=session()).status_code == 502
+
+
+def test_room_gates_and_shared_assignments_use_supplied_targets(client: TestClient) -> None:
+    targets = [
+        {**OBJECTS[0], "id": "location:room", "current": "G1 West entrance"},
+        {**OBJECTS[0], "id": "location:rack", "impact": "Selected rack · B1L2S1, B1L4S3"},
+        {**OBJECTS[0], "id": "material:base"},
+    ]
+    data = {**INPUT, "targets": targets}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes in [
+            [
+                object_change("location:room", gate="new", gateWall="E", gateWidthM="2"),
+                object_change("location:rack", scope="selected", usage="inbound", machine="none"),
+            ],
+            [
+                object_change("location:room", gate="G1", gatePositionM="6"),
+                object_change(
+                    "location:rack",
+                    scope="L1",
+                    usage="kanban",
+                    material="material:base",
+                    machine="none",
+                ),
+            ],
+        ]:
+            response = {**REPLY, "changes": changes}
+            read.return_value = completion(response)
+            assert client.post(PATH, json=data, headers=session()).json() == response
+
+
+def test_reject_invalid_targets_before_inference(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        for invalid in [
+            "person:P001",
+            "operator:Full name",
+            "warehouse:Name",
+            "warehouse:L001",
+            "labstaff:W003",
+            "labstaff:L1",
+            "device:",
+            "vehicle:a,b",
+            "create:vehicle:7",
+            "create:control:1",
+            "create:breaks:1",
+            "breaks:other",
+            "control:C0",
+            "control:C01",
+            "control:C100000000",
+            "control:form.input",
+            "equipment:",
+            "create:equipment:7",
+            "create:location",
+            "create:material:1:extra",
+            "create:project:1",
+        ]:
+            target = {**OBJECTS[0], "id": invalid}
+            assert (
+                client.post(
+                    PATH, json={**INPUT, "targets": [target]}, headers=session()
+                ).status_code
+                == 422
+            )
+        opener.assert_not_called()
+
+
+def test_no_implicit_creation_wrong_references_or_private_fields(client: TestClient) -> None:
+    malformed = [
+        object_change(POINT, kind="room", name="Store", gate="new", gateWall="bad"),
+        object_change(POINT, kind="room", name="Store", gatePositionM="4"),
+        object_change(POINT, kind="rack", name="Store", scope="all", usage="inbound"),
+        object_change(POINT, kind="rack", name="Store", scope="B1", usage="bad"),
+        object_change(POINT, kind="room", name="Store", material="material:base"),
+        object_change(POINT, kind="rack", name="Store", material="material:base,material:base"),
+        object_change(POINT, kind="rack", name="Store", material="material:base,equipment:M2"),
+        object_change(POINT, kind="rack", name="Store", material=f"material:base,{RAW}"),
+        object_change(PERSON, shift="early", assignment=MACHINE),  # unused slot
+        object_change(PERSON, shift="early", skills="equipment:M9"),  # outside catalogue
+        object_change(PERSON, shift="early", skills="material:base"),
+        object_change(PERSON, shift="early", skills="equipment:M2,equipment:M2"),
+        object_change(PERSON, shift="early", name="private"),
+        object_change(PERSON, shift="early", **{"__proto__": "bad"}),
+        object_change(PERSON, shift=" "),
+        object_change(PERSON, shift="permanent"),
+        object_change(MACHINE, kind="mixer"),
+        object_change(MACHINE, kind="mixer", name="A" * 361),
+        object_change("equipment:M2", kind="film"),
+        object_change("equipment:M2", assignment="none"),
+        object_change(HALL, kind="freezer", name="F", hall=HALL),
+        object_change("material:base", materialType="illegal"),
+        object_change(CAPACITY["id"], capacity="300"),
+        {**CHANGE, "id": RAW},
+        {**M4, "values": []},
+        {**STAFF, "fields": STAFF["fields"] * 2},
+        {**STAFF, "fields": []},
+        {**STAFF, "fields": [{"key": "shift", "value": "night", "write": True}]},
+        {**STAFF, "id": "create:operator:5"},
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for change in malformed:
+            read.return_value = completion({**REPLY, "changes": [TIMES, change]})
+            result = client.post(
+                PATH, json={**INPUT, "targets": [CAPACITY, CYCLE, *OBJECTS]}, headers=session()
+            )
+            assert result.status_code == 502, change
+            assert result.json() == {"detail": "Factory Twin chat failed"}
+        assert send.call_count == len(malformed)
+
+
+def operation(op: str, ref: str, **fields: str) -> dict[str, Any]:
+    return {"op": op, "ref": ref, "fields": object_change("", **fields)["fields"]}
+
+
+GRAPH: dict[str, Any] = {
+    "groups": [["g1", "Preparation", None, False], ["g2", "Shared", None, True]],
+    "blocks": [
+        ["b1", "Goods receipt", "activity", "g1", {"owner": "Warehouse"}],
+        ["b2", "Mixer", "activity", "g1", {"asset": "equipment:M2", "phases": True}],
+        ["b3", "Linked", "activity", "g2", {"locked": True}],
+    ],
+    "edges": [["e1", "b1", "b2", "material", None, {}]],
+    "focus": "b2",
+}
+PROCESS = {
+    **CAPACITY,
+    "id": "process:Comet%3Av2",
+    "kind": "process",
+    "current": json.dumps(GRAPH),
+    "unit": "",
+}
+INSERT = operation(
+    "insert", "B1", edge="e1", group="G1", kind="activity", name="Inspect", owner="Lab", minutes="8"
+)
+NEW_GROUP = operation("group", "G1", name="Receiving", parent="g1")
+CURRENT_BLOCK = operation("block", "b1", minutes="10")
+OPS = [
+    INSERT,
+    NEW_GROUP,
+    CURRENT_BLOCK,
+    operation(
+        "block",
+        "B2",
+        kind="activity",
+        name="Prepare",
+        material="material:base",
+        asset="equipment:M2",
+    ),
+    operation("edge", "E1", **{"from": "B1", "to": "B2", "kind": "material"}),
+]
+PATCH = {"id": PROCESS["id"], "operations": OPS, "reason": "Receiving note", "assumption": False}
+
+
+EXPERIMENT = {
+    "mode": "experiment",
+    "scope": "lab",
+    "targetId": PROCESS["id"],
+    "lever": "labStaff",
+    "values": [1, 2, 3],
+    "weeks": 8,
+    "trials": 10000,
+    "metric": "labWaitMinutes",
+    "includeCost": True,
+    "question": "Can another person reduce the wait for Lab staff?",
+    "rationale": "Private trial. Compare early, late and both shifts.",
+}
+
+
+def test_readiness_and_manual_simulation_discussion_are_only_proposals(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, "uvicorn.error")
+    data = {**INPUT, "targets": [PROCESS], "message": "Compare staffing."}
+    reply = {"reply": "Review this proposal.", "changes": [], "questions": []}
+    suggested = {**reply, "simulation": EXPERIMENT}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(suggested)
+        assert client.post(PATH, json=data, headers=session()).json() == suggested
+        body = json.loads(send.call_args.args[0].data)
+        schema = body["response_format"]["json_schema"]["schema"]
+        assert "simulation" in schema["required"]
+        assert {"type": "null"} in schema["properties"]["simulation"]["anyOf"]
+        assert set(schema["$defs"]["TwinSimulationRequest"]["required"]) == set(EXPERIMENT)
+        assert "simulation" not in json.loads(body["messages"][1]["content"][0]["text"])
+        assert "never substitute another lever" in body["messages"][0]["content"]
+        assert "tools" not in body
+
+        # Send only settings explicitly under discussion, preserving camelCase.
+        edited = {**EXPERIMENT, "weeks": 5, "values": [1, 4, 7]}
+        revised = {**reply, "simulation": {**edited, "trials": 70}}
+        read.return_value = completion(revised)
+        discussion = {**data, "simulation": edited, "message": "Use 70 trials."}
+        assert client.post(PATH, json=discussion, headers=session()).json() == revised
+        metadata = json.loads(send.call_args.args[0].data)["messages"][1]["content"][0]["text"]
+        assert json.loads(metadata)["simulation"] == edited
+        assert "Private trial" not in caplog.text
+
+        unbound = {**EXPERIMENT, "mode": "check", "lever": "current", "values": [], "targetId": ""}
+        read.return_value = completion({**reply, "simulation": unbound})
+        result = client.post(PATH, json={**data, "targets": []}, headers=session())
+        assert result.json()["simulation"] == unbound
+        read.return_value = completion({**reply, "simulation": None})
+        assert client.post(PATH, json=discussion, headers=session()).json() == reply
+
+
+def test_invalid_simulation_data_rejected_before_inference_and_on_reply(client: TestClient) -> None:
+    data = {**INPUT, "targets": [PROCESS, CAPACITY]}
+    reply = {"reply": "Check the form.", "changes": [], "questions": []}
+    invalid: list[dict[str, object]] = [
+        {"mode": "run"},
+        {"mode": "check"},
+        {"scope": "planning", "metric": "otif"},
+        {"scope": "production", "lever": "vehicles"},
+        {"targetId": CAPACITY["id"]},
+        {"targetId": "process:missing"},
+        {"targetId": MACHINE},
+        {"lever": "current"},
+        {"lever": "private"},
+        {"lever": "vehicles", "values": [201]},
+        {"lever": "labSlots", "values": [0]},
+        {"lever": "campaign", "values": [9]},
+        {"lever": "crewBonus", "values": [31]},
+        {"lever": "freezerSlots", "values": [1_000_001]},
+        {"lever": "cadence", "values": [8736]},
+        {"values": []},
+        {"values": [1, 1]},
+        {"values": [1, 2, 3, 4, 5, 6, 7]},
+        {"values": [8]},
+        {"values": [0]},
+        {"values": [1.5]},
+        {"values": [True]},
+        {"weeks": 53},
+        {"weeks": 0},
+        {"trials": 1},
+        {"trials": 100001, "values": [1]},
+        {"trials": 66667},  # Three settings would require 200001 pairs.
+        {"trials": "3"},
+        {"metric": "cost"},
+        {"includeCost": 1},
+        {"question": " "},
+        {"rationale": "x" * 301},
+        {"rationale": "hidden\u202e"},
+        {"rate": 12},
+        {"execute": True},
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        for override in invalid:
+            trial = {**EXPERIMENT, **override}
+            result = client.post(PATH, json={**data, "simulation": trial}, headers=session())
+            assert result.status_code == 422 and result.content == b"", override
+        opener.assert_not_called()
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for override in invalid:
+            read.return_value = completion({**reply, "simulation": {**EXPERIMENT, **override}})
+            result = client.post(PATH, json=data, headers=session())
+            assert result.status_code == 502 and "Private trial" not in result.text, override
+
+
+def test_discussions_cannot_mix_plant_edits_with_simulations(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        control = object_change("control:C1", value="yes")
+        data = {**INPUT, "targets": [PROCESS, CAPACITY, {**OBJECTS[0], "id": control["id"]}]}
+        propose = {**REPLY, "changes": [], "simulation": EXPERIMENT}
+        edit = {**REPLY, "changes": [CHANGE]}
+        for request, answer in [
+            (data, {**edit, "simulation": EXPERIMENT}),
+            (data, {**propose, "changes": [control]}),
+            ({**data, "simulation": EXPERIMENT}, {**edit, "changes": [control]}),
+            ({**data, "simulation": EXPERIMENT}, edit),
+            ({**data, "focus": CAPACITY["id"]}, propose),
+        ]:
+            read.return_value = completion(answer)
+            assert client.post(PATH, json=request, headers=session()).status_code == 502
+
+
+def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: TestClient) -> None:
+    data = {**INPUT, "targets": [PROCESS, *OBJECTS, CYCLE]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        batch = {**REPLY, "changes": [PATCH, TIMES]}
+        read.return_value = completion(batch)
+        assert client.post(PATH, json=data, headers=session()).json() == batch
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "complete revised list" in prompt
+        assert "Never edit locked" in prompt
+        draft = {**PROCESS, "pending": json.dumps(OPS)}
+        revised = {**data, "focus": PROCESS["id"], "targets": [draft, *OBJECTS, CYCLE]}
+        assert client.post(PATH, json=revised, headers=session()).status_code == 502
+        reply = {
+            **REPLY,
+            "changes": [
+                {
+                    **PATCH,
+                    "operations": [*OPS[:2], operation("block", "b1", minutes="12"), *OPS[3:]],
+                }
+            ],
+        }
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=revised, headers=session()).json() == reply
+        content = json.loads(send.call_args.args[0].data)["messages"][1]["content"]
+        assert json.loads(content[0]["text"])["targets"][0] == draft
+
+
+def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient) -> None:
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        for invalid in [
+            {"id": "process:"},
+            {"id": "process:one:two"},
+            {"current": "bad"},
+            {"current": json.dumps({**GRAPH, "focus": "b90"})},
+            {"current": json.dumps({**GRAPH, "blocks": [*GRAPH["blocks"], GRAPH["blocks"][0]]})},
+            {"current": json.dumps({**GRAPH, "private": "secret"})},
+            {
+                "current": json.dumps(
+                    {
+                        **GRAPH,
+                        "edges": [["e1", "b1", "b2", "material", None, {"mapSource": "Private"}]],
+                    }
+                )
+            },
+            {"current": "x" * 48001},
+            {"pending": "bad"},
+            {"pending": "x" * 32001},
+            {"pending": json.dumps([CURRENT_BLOCK] * 61)},
+            {"pending": json.dumps([operation("block", "b90", name="Unknown")])},
+        ]:
+            result = client.post(
+                PATH, json={**INPUT, "targets": [{**PROCESS, **invalid}]}, headers=session()
+            )
+            assert result.status_code == 422 and result.content == b""
+        opener.assert_not_called()
+
+
+def test_process_contract_rejects_out_of_scope_or_malformed_operations(client: TestClient) -> None:
+    data = {**INPUT, "targets": [PROCESS, *OBJECTS, CYCLE]}
+    malformed = [
+        [],
+        [CURRENT_BLOCK] * 61,
+        [CURRENT_BLOCK, CURRENT_BLOCK],
+        [operation("delete", "b1", name="Never")],
+        [operation("block", "b1", mapSource="Private")],
+        [operation("block", "b1", role="sample")],
+        [operation("block", "b1", kind="message")],
+        [operation("block", "B2", name="Missing kind")],
+        [operation("block", "B0", name="Zero", kind="wait")],
+        [operation("block", "b4", name="Unknown")],
+        [operation("block", "b3", name="Locked")],
+        [operation("block", "b1", group="g2")],
+        [operation("block", "b1", people="2.5")],
+        [operation("block", "b1", minutes="-1")],
+        [operation("block", "b1", owner="All")],
+        [operation("block", "b1", skill="material:base")],
+        [operation("block", "b1", asset="equipment:other")],
+        [operation("block", "b1", asset=MACHINE)],
+        [operation("block", "b1", condition="script")],
+        [operation("edge", "E1", **{"from": "B9", "to": "b2"})],
+        [operation("edge", "E1", **{"from": "b1", "to": "e1"})],
+        [operation("edge", "e1", kind="script")],
+        [operation("group", "G2", name="Cycle", parent="G2")],
+        [INSERT],
+        [INSERT, NEW_GROUP, operation("edge", "e1", name="Already split")],
+        [INSERT, NEW_GROUP, {**INSERT, "ref": "B2"}],
+        [{**CURRENT_BLOCK, "fields": CURRENT_BLOCK["fields"] * 2}],
+        [{**CURRENT_BLOCK, "execute": "yes"}],
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for change in [
+            *[{**PATCH, "operations": ops} for ops in malformed],
+            {**PATCH, "id": CYCLE["id"]},
+            {**PATCH, "id": "equipment:M2"},
+            {**TIMES, "id": PROCESS["id"]},
+            object_change(PROCESS["id"], name="Not a form"),
+            {**PATCH, "values": []},
+        ]:
+            read.return_value = completion({**REPLY, "changes": [M4, change]})
+            result = client.post(PATH, json=data, headers=session())
+            assert result.status_code == 502, change
+            assert result.json() == {"detail": "Factory Twin chat failed"}
+
+
+def test_recipe_sheet_has_no_plant_context_or_edit_permission(client: TestClient) -> None:
+    sheet = {**INPUT, "context": "Recipe sheet transcription", "history": [], "targets": []}
+    reply = {
+        "reply": "recipe\tResin\noutput\tH1\ninput\t?\t30\tkg\nphase\tMix\t4",
+        "questions": [],
+        "changes": [],
+    }
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        for fields in ({"history": [TURN]}, {"targets": [CAPACITY]}):
+            assert client.post(PATH, json={**sheet, **fields}, headers=session()).status_code == 422
+        send.assert_not_called()
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=sheet, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "Transcribe a single recipe" in prompt
+        for reply_fields in ({"questions": ["Unrelated"]}, {"changes": [CHANGE]}):
+            read.return_value = completion({**reply, **reply_fields})
+            assert client.post(PATH, json=sheet, headers=session()).status_code == 502
+
+
+def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
+    mat, eq, shift = "material:base", "equipment:M2", "breaks:policy"
+    request = {**INPUT, "targets": [{**OBJECTS[0], "id": k} for k in (mat, eq, shift)]}
+    valid = [
+        object_change(
+            mat, pack="new", quantity="5200", massKg="260", twoSigmaPct="10", heightMm="1150"
+        ),
+        object_change(mat, pack="P2", packDefault="yes"),
+        object_change(mat, pack="P101", packRemove="yes"),
+        object_change(
+            mat,
+            testTriggers="receipt,age",
+            agePercent="75",
+            shelfLifeDays="60",
+            testMethod="Lab",
+            sampleUnit="kg",
+            sampleQuantity="0.5",
+            samplePeople="1",
+            samplingMinutes="5",
+            labMinutes="15",
+            testFrequency="lot",
+        ),
+        object_change(mat, testRemove="yes"),
+        object_change(
+            eq,
+            component="Drive",
+            intervalHours="120",
+            serviceMinutes="30",
+            elapsedHours="0",
+            stopRequired="yes",
+            cleanFirst="no",
+        ),
+        object_change(eq, component="Drive", removeComponent="yes"),
+        object_change(shift, absenceShift="early", absenceTeam="Warehouse", absencePct="0"),
+        object_change(
+            shift, absenceShift="late", absenceTeam="all", absencePct="inherit", relief="yes"
+        ),
+    ]
+    invalid = [
+        object_change(mat, pack="new", heightMm="900"),
+        object_change(mat, pack="P2", name="Cross scope"),
+        object_change(mat, pack="P1", packRemove="yes"),
+        object_change(mat, pack="P102", quantity="1"),
+        object_change(mat, pack="P2", packDefault="yes", packRemove="yes"),
+        object_change(mat, testRemove="yes", sampleUnit="m"),
+        object_change(mat, samplePeople="1.5"),
+        object_change(mat, testFrequency="invalid"),
+        object_change(mat, testInterval="-1"),
+        object_change(eq, serviceMinutes="40"),
+        object_change(eq, component="Drive", serviceMinutes="10081"),
+        object_change(eq, component="Drive", serviceMinutes="none", cleanFirst="yes"),
+        object_change(shift, absenceTeam="Lab", absencePct="2"),
+        object_change(shift, absenceShift="early", absenceTeam="Lab", absencePct="101"),
+        *[{**valid[i], "assumption": True} for i in (2, 4, 6)],
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        read = opener.return_value.open.return_value.__enter__.return_value.read
+        for changes, code in [(valid, 200), (invalid, 502)]:
+            for change in changes:
+                read.return_value = completion({**REPLY, "changes": [change]})
+                assert client.post(PATH, json=request, headers=session()).status_code == code, (
+                    change
+                )

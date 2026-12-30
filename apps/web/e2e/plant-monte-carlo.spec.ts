@@ -12,7 +12,10 @@ async function open(page: Page, example = false) {
   await button(page, "Simulate").click();
   await button(page, "Compare").click();
   await button(page, "Monte Carlo").click();
-  return page.getByRole("region", { name: "Monte Carlo", exact: true });
+  const panel = page.getByRole("region", { name: "Monte Carlo", exact: true });
+  await panel.getByLabel("Run mode").selectOption("fixed");
+  await panel.getByLabel("Convergence method").selectOption("rate");
+  return panel;
 }
 
 test("repeat a seeded week, change a target without recalculation and inspect the same draw", async ({

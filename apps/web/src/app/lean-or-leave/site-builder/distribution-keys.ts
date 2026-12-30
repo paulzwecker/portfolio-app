@@ -1,4 +1,5 @@
 import type { Shift } from "./model";
+import type { Role } from "./team-coverage";
 
 // Model-local keys exclude their owner's ID, so copying an asset, product or
 // material also copies its defaults. The catalog and the runtime use the same
@@ -35,7 +36,16 @@ export const outcomeKey = (
   outcomes: { id: string }[],
 ) => JSON.stringify(["outcome", modelId, blockId, outcomes.map((o) => o.id)]);
 
-export const staffKey = (shift: Shift) => JSON.stringify(["staff", shift]);
+export const staffKey = (shift: Shift, role?: Role) =>
+  JSON.stringify(role ? ["staff", shift, role] : ["staff", shift]);
+
+// Personal overrides travel with a profile when it changes shifts. Only
+// pseudonymous roster codes belong in the experiment catalogue.
+export const personalKey = (role: Role, code: string) =>
+  JSON.stringify(["person", role, code]);
+
+export const cycleKey = (assetId: string, productId: string, stepId: string) =>
+  JSON.stringify(["cycle", assetId, productId, stepId]);
 
 export const speedKey = (assetId: string, productId: string, stepId: string) =>
   JSON.stringify(["speed", assetId, productId, stepId]);

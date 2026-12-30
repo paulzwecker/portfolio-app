@@ -33,11 +33,12 @@ export function packBatch(
   kg: number,
   containerKg: number,
   packaging?: Packaging,
+  containersPerSlot = 1,
 ) {
   const drums = packaging?.kind === "drums" ? packaging : undefined;
   const box = packaging?.kind === "moulds";
   const size = box ? packaging.kgPerBox : (drums?.kgPerDrum ?? containerKg);
-  const perSlot = drums?.drumsPerPallet ?? 1;
+  const perSlot = drums?.drumsPerPallet ?? (box ? 1 : containersPerSlot);
   const containers = batchContainers(kg, size);
   const slots = batchContainers(containers, perSlot);
   const lastKg = Number((kg - (containers - 1) * size).toPrecision(12));
@@ -52,7 +53,11 @@ export function packBatch(
       (slots === 1 ? " Pallet" : " Pallets")
     : box
       ? "Moulds in " + qty(slots) + (slots === 1 ? " Crate" : " Crates")
-      : qty(containers) + " Container";
+      : qty(containers) +
+        (containers === 1 ? " container" : " containers") +
+        (perSlot > 1
+          ? " on " + qty(slots) + (slots === 1 ? " slot" : " slots")
+          : "");
   const detail = drums
     ? "Up to " +
       qty(size) +

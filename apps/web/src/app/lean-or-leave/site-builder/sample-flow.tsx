@@ -1,3 +1,4 @@
+import { productionTestEnabled } from "./inspection-triggers";
 import {
   ArrowDown,
   Check,
@@ -24,6 +25,8 @@ import {
   sampleMaterial,
   applyMaterialDefaults,
 } from "./sample-plan";
+import { LabWorkEditor } from "./lab-work-editor";
+import { exampleLabWork } from "./lab-protocol";
 import "./sample-flow.css";
 import { SourceDistribution } from "./source-distribution";
 import { setDistribution } from "./distribution-keys";
@@ -41,11 +44,11 @@ export function SampleFlow({
   const labs = site.assets.filter((a) => a.kind === "lab");
   const material = sampleMaterial(site, step);
   const inspection = material?.inspection;
-  if (inspection?.trigger === "receipt")
+  if (!productionTestEnabled(inspection))
     return (
       <p className="sbp-note">
-        This material is tested after receipt. To use the production sample
-        flow, change the test trigger in Materials.
+        To use this sample flow, select After production under Test plan in
+        Materials.
       </p>
     );
   const plan = resolvedSample(site, step);
@@ -258,6 +261,33 @@ export function SampleFlow({
             {number("measurement", "Test time in minutes")}
             {profile("measurement", "Lab measurement")}
           </>
+        )}
+      </div>
+      <div className="sbs-source">
+        <label className="sbs-row">
+          Require Lab staff
+          <input
+            type="checkbox"
+            checked={!!plan.labWork}
+            onChange={(e) =>
+              update({
+                labWork: e.target.checked ? { ...exampleLabWork } : undefined,
+              })
+            }
+          />
+        </label>
+        {plan.labWork ? (
+          <LabWorkEditor
+            value={plan.labWork}
+            onChange={(labWork) => update({ labWork })}
+          />
+        ) : (
+          <p>
+            Only a bench is booked. Enable to try {exampleLabWork.preparation}{" "}
+            min of preparation, automatic measurement and{" "}
+            {exampleLabWork.review} min of review. Edit the times to match your
+            Lab. Sample collection is scheduled separately.
+          </p>
         )}
       </div>
       <div className="sbs-row">

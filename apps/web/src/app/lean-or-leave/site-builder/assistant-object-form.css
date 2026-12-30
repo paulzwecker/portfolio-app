@@ -1,0 +1,183 @@
+.sb .twin-objects:has(.twin-form) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+  overflow: visible;
+}
+.sb .twin-form {
+  --edge: color-mix(in srgb, var(--mark) 36%, var(--paper));
+  container-type: inline-size;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 8px 14px 12px;
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--mark);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mark) 6%, var(--paper));
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 8px;
+}
+.sb .twin-form:is([data-current="true"], :focus-within) {
+  border-color: var(--mark);
+}
+.sb .twin-form-head,
+.sb .twin-form button,
+.sb .twin-entry,
+.sb .twin-skills,
+.sb .twin-skills label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sb .twin-form-head {
+  justify-content: space-between;
+}
+.sb .twin-form button {
+  min-height: 30px;
+  border: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mark);
+}
+.sb .twin-form-head button:first-child {
+  text-align: left;
+  background: transparent;
+  padding-inline-start: 0;
+  font-size: 14px;
+  font-weight: 690;
+}
+.sb .twin-form button:hover,
+.sb .twin-form summary:hover {
+  text-decoration: underline;
+}
+.sb .twin-form p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sb .twin-form [role="alert"] {
+  color: var(--mark);
+  font-weight: 600;
+}
+.sb .twin-form fieldset,
+.sb .twin-controls {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+}
+.sb .twin-controls {
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+}
+@container (min-width: 420px) {
+  .sb .twin-form[data-field="equipment"] fieldset > .twin-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 700px) {
+  .sb .twin-form[data-field="equipment"] fieldset > .twin-controls {
+    grid-template-columns: 1.4fr 1.25fr 1.35fr 0.9fr 0.8fr 0.8fr;
+  }
+}
+.sb .twin-controls label,
+.sb .twin-skills > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 550;
+}
+.sb .twin-form select,
+.sb .twin-entry {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  width: 100%;
+  min-width: 0;
+  padding-inline: 8px;
+  min-height: 34px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.sb .twin-entry input {
+  width: 100%;
+  min-height: 32px;
+  outline: none;
+}
+.sb .twin-entry span {
+  max-width: 45%;
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sb .twin-entry:focus-within,
+.sb .twin-form select:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: -1px;
+}
+.sb .twin-form :disabled:not(fieldset) {
+  opacity: 0.62;
+}
+.sb .twin-form summary {
+  font-weight: 600;
+  color: var(--mark);
+  padding-block: 3px;
+}
+.sb .twin-form details[open] summary {
+  margin-bottom: 5px;
+}
+.sb .twin-skills {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sb .twin-skills > span {
+  flex: 0 0 100%;
+}
+.sb .twin-skills label {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-weight: 550;
+  cursor: pointer;
+}
+.sb .twin-skills label:has(input:checked) {
+  color: var(--mark);
+  border-color: var(--mark);
+}
+.sb .twin-skills input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--mark);
+}
+@media (max-width: 760px) {
+  /* The proposed operators sit above the sticky shift selector, so they
+     don't need the space reserved for that selector in the skills matrix. */
+  .sb .sbt-team .twin-form {
+    scroll-margin-top: calc(8px - 106px);
+  }
+  .sb .twin-skills label {
+    padding: 6px 4px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .sb .twin-form {
+    padding: 6px 9px 9px;
+  }
+  .sb .twin-form,
+  .sb .twin-form fieldset,
+  .sb .twin-controls {
+    gap: 6px;
+  }
+  .sb .twin-form select,
+  .sb .twin-entry input {
+    font-size: 16px;
+  }
+}

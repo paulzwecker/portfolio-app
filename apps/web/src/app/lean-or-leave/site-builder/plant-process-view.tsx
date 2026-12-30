@@ -278,7 +278,11 @@ export function PlantProcessView({
           <GitBranch />
           Product flow
         </button>
-        <button aria-label="New product" onClick={onNew}>
+        <button
+          aria-label="New product"
+          data-intake-field="newProduct"
+          onClick={onNew}
+        >
           <Plus />
           New product
         </button>

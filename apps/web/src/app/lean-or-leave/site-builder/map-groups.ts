@@ -1,4 +1,10 @@
-import { assembly, envelope, freeCopyPosition } from "./geometry";
+import {
+  assembly,
+  envelope,
+  freeCopyPosition,
+  withStorageParent,
+} from "./geometry";
+import { syncStorage } from "./storage-layout";
 import { uid, type Asset, type Endpoint, type Site } from "./model";
 
 export function withGroup(site: Site, selection: string[]) {
@@ -77,7 +83,7 @@ export function copySelection(
   const names = new Set(site.assets.map((a) => a.name));
   const groupId = primary.size > 1 ? uid() : undefined;
   const subgroups = new Map<string, string>();
-  const copies = members.map((a): Asset => {
+  const placed = members.map((a): Asset => {
     const copy = structuredClone(a);
     copy.id = ids.get(a.id)!;
     for (let i = 2; names.has(copy.name); i++) copy.name = a.name + " · " + i;
@@ -92,22 +98,28 @@ export function copySelection(
     }
     delete copy.provenance;
     if (!processes) delete copy.recipes;
-    if (copy.place) {
-      const machine = copy.place.machineId;
-      if (machine) copy.place.machineId = ids.get(machine) ?? machine;
+    for (const place of [
+      copy.place,
+      ...(copy.storage?.uses ?? []).map((u) => u.place),
+    ]) {
+      if (!place) continue;
+      const machine = place.machineId;
+      if (machine) place.machineId = ids.get(machine) ?? machine;
       // A standalone copy must not draw the same recipe input twice.
-      if (!machine || !ids.has(machine)) delete copy.place.replenishment;
-      copy.place.occupied = 0;
-      copy.place.incoming = 0;
+      if (!machine || !ids.has(machine)) delete place.replenishment;
+      place.occupied = 0;
+      place.incoming = 0;
     }
     return copy;
   });
+  const assets = [...site.assets, ...placed];
+  const copies = placed.map((copy) => withStorageParent(copy, assets));
   return {
     copies,
-    site: {
+    site: syncStorage({
       ...site,
       assets: [...site.assets, ...copies],
       products: processes ? copyRoutes(site, ids) : site.products,
-    },
+    }),
   };
 }

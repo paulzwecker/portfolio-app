@@ -78,7 +78,7 @@ export function validRecipes(
         (p: Recipe["phases"][number]) =>
           label(p?.name) &&
           positive(p.minutes) &&
-          validAttendance(p.attendance),
+          validAttendance(p.attendance, p.people),
       )
     )
       return false;

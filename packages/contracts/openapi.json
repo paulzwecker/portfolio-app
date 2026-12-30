@@ -26640,6 +26640,114 @@
         "title": "LeanAsset",
         "type": "object"
       },
+      "LeanBacklogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "blockId": {
+            "maxLength": 180,
+            "title": "Blockid",
+            "type": "string"
+          },
+          "component": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Component",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "component",
+              "model",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "rule": {
+            "maxLength": 150,
+            "title": "Rule",
+            "type": "string"
+          },
+          "scope": {
+            "maxLength": 240,
+            "title": "Scope",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "check",
+              "assistant",
+              "manual"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "targetId": {
+            "maxLength": 180,
+            "title": "Targetid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component",
+          "purpose",
+          "priority",
+          "rationale",
+          "kind",
+          "targetId",
+          "question",
+          "id",
+          "source",
+          "status",
+          "scope",
+          "blockId",
+          "rule"
+        ],
+        "title": "LeanBacklogEntry",
+        "type": "object"
+      },
       "LeanBaseline": {
         "additionalProperties": false,
         "properties": {
@@ -26850,6 +26958,21 @@
       "LeanDocument": {
         "additionalProperties": false,
         "properties": {
+          "backlog": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeanBacklogEntry"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backlog"
+          },
           "site": {
             "additionalProperties": true,
             "title": "Site",
@@ -50149,7 +50272,8 @@
           "execution",
           "execution_challenge",
           "plant_photo",
-          "vsm_draft"
+          "vsm_draft",
+          "twin_chat"
         ],
         "title": "Task",
         "type": "string"
@@ -51566,6 +51690,468 @@
         "title": "TransactionRead",
         "type": "object"
       },
+      "TwinBacklogItem": {
+        "additionalProperties": false,
+        "properties": {
+          "component": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Component",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "component",
+              "model",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "targetId": {
+            "maxLength": 180,
+            "title": "Targetid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component",
+          "purpose",
+          "priority",
+          "rationale",
+          "kind",
+          "targetId",
+          "question"
+        ],
+        "title": "TwinBacklogItem",
+        "type": "object"
+      },
+      "TwinChatChange": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "values",
+          "reason",
+          "assumption"
+        ],
+        "title": "TwinChatChange",
+        "type": "object"
+      },
+      "TwinChatRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "maxLength": 240,
+            "title": "Context",
+            "type": "string"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "maxLength": 180,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/TwinChatTurn"
+            },
+            "maxItems": 12,
+            "title": "History",
+            "type": "array"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "maxLength": 2800000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "message": {
+            "maxLength": 6000,
+            "title": "Message",
+            "type": "string"
+          },
+          "simulation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinSimulationRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TwinChatTarget"
+            },
+            "maxItems": 320,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "context",
+          "history",
+          "targets"
+        ],
+        "title": "TwinChatRequest",
+        "type": "object"
+      },
+      "TwinChatResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "backlog": {
+            "items": {
+              "$ref": "#/components/schemas/TwinBacklogItem"
+            },
+            "maxItems": 8,
+            "title": "Backlog",
+            "type": "array"
+          },
+          "changes": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TwinChatChange"
+                },
+                {
+                  "$ref": "#/components/schemas/TwinObjectChange"
+                },
+                {
+                  "$ref": "#/components/schemas/TwinProcessChange"
+                }
+              ]
+            },
+            "maxItems": 30,
+            "title": "Changes",
+            "type": "array"
+          },
+          "questions": {
+            "items": {
+              "maxLength": 600,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Questions",
+            "type": "array"
+          },
+          "reply": {
+            "maxLength": 6000,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          },
+          "simulation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinSimulationRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reply",
+          "questions",
+          "changes"
+        ],
+        "title": "TwinChatResponse",
+        "type": "object"
+      },
+      "TwinChatTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "maxLength": 48000,
+            "title": "Current",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "maxLength": 600,
+            "title": "Impact",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "number",
+              "triangular",
+              "object",
+              "process"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "maxLength": 32000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
+          },
+          "unit": {
+            "maxLength": 40,
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "current",
+          "unit",
+          "impact"
+        ],
+        "title": "TwinChatTarget",
+        "type": "object"
+      },
+      "TwinChatTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 6000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "TwinChatTurn",
+        "type": "object"
+      },
+      "TwinObjectChange": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TwinObjectField"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "id",
+          "reason",
+          "assumption"
+        ],
+        "title": "TwinObjectChange",
+        "type": "object"
+      },
+      "TwinObjectField": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 360,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "TwinObjectField",
+        "type": "object"
+      },
+      "TwinProcessChange": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "boolean"
+          },
+          "id": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/TwinProcessOperation"
+            },
+            "maxItems": 60,
+            "minItems": 1,
+            "title": "Operations",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operations",
+          "id",
+          "reason",
+          "assumption"
+        ],
+        "title": "TwinProcessChange",
+        "type": "object"
+      },
+      "TwinProcessOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TwinObjectField"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "op": {
+            "enum": [
+              "group",
+              "block",
+              "edge",
+              "insert"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "ref": {
+            "maxLength": 5,
+            "minLength": 2,
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "ref",
+          "fields"
+        ],
+        "title": "TwinProcessOperation",
+        "type": "object"
+      },
       "TwinProject": {
         "additionalProperties": false,
         "properties": {
@@ -51710,6 +52296,117 @@
           "document"
         ],
         "title": "TwinSave",
+        "type": "object"
+      },
+      "TwinSimulationRequest": {
+        "additionalProperties": false,
+        "description": "A proposal for the local editor. It grants no access to the plan or simulator.",
+        "properties": {
+          "includeCost": {
+            "title": "Includecost",
+            "type": "boolean"
+          },
+          "lever": {
+            "enum": [
+              "current",
+              "labStaff",
+              "vehicles",
+              "campaign",
+              "labSlots",
+              "crewBonus",
+              "freezerSlots",
+              "film",
+              "tape",
+              "slit",
+              "cadence"
+            ],
+            "title": "Lever",
+            "type": "string"
+          },
+          "metric": {
+            "enum": [
+              "otif",
+              "dueRate",
+              "area",
+              "staffWaitMinutes",
+              "labWaitMinutes",
+              "freezerPeak",
+              "releaseHours",
+              "blocked"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "check",
+              "experiment"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "lab",
+              "receipt",
+              "planning",
+              "production"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "targetId": {
+            "maxLength": 180,
+            "title": "Targetid",
+            "type": "string"
+          },
+          "trials": {
+            "maximum": 100000.0,
+            "minimum": 2.0,
+            "title": "Trials",
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 6,
+            "title": "Values",
+            "type": "array"
+          },
+          "weeks": {
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "scope",
+          "targetId",
+          "lever",
+          "values",
+          "weeks",
+          "trials",
+          "metric",
+          "includeCost",
+          "question",
+          "rationale"
+        ],
+        "title": "TwinSimulationRequest",
         "type": "object"
       },
       "TwinSummary": {
@@ -61761,6 +62458,47 @@
         "summary": "Post Investment Thesis Revision",
         "tags": [
           "Portfolio research"
+        ]
+      }
+    },
+    "/v1/lean-or-leave/assistant/chat": {
+      "post": {
+        "operationId": "discuss_twin_v1_lean_or_leave_assistant_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discuss Twin",
+        "tags": [
+          "Lean or Leave"
         ]
       }
     },

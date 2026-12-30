@@ -1,3 +1,7 @@
+import { resolveResources, resourceSources } from "./resource-sources";
+import { codedRoster } from "./coded-roster";
+import { roomCapacity } from "./storage-layout";
+import { handoffs } from "./storage-uses";
 import { effectiveShiftPolicy } from "./shift-policy";
 import { validPlanDistributions } from "./plan-distributions";
 import { validPlanningRules } from "./planning-rules";
@@ -31,7 +35,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 10;
+export const STUDY_ENGINE = 14;
 const format = {
   kind: "lean-or-leave-week",
   schema: 7,
@@ -96,7 +100,7 @@ export type StudyArchive = {
 function equipmentRules(site: Site) {
   return {
     maintenance: site.assets.some((a) => a.parts.some((p) => p.maintenance)),
-    kanban: site.assets.some((a) => a.place?.replenishment),
+    kanban: handoffs(site).some((a) => a.place?.replenishment),
   };
 }
 function validMetrics(v: unknown, study: WeekStudy): v is StudyMetrics {
@@ -157,11 +161,17 @@ function validRecord(
 // Crew names and their IDs are not needed to reproduce dispatch. Keep roster
 // order, qualifications, assignments and shifts. Plant and process free text is retained.
 function withCodes(site: Site): Site {
-  const people = site.people.map(({ skills, shift, assignment }, i) => {
-    const code = "P" + String(i + 1).padStart(3, "0");
-    return { id: code, name: code, skills, shift, assignment };
-  });
-  return { ...site, people };
+  const people = codedRoster(site.people, "P");
+  if (!site.teams) return { ...site, people };
+  const { Lab, Warehouse } = site.teams;
+  return {
+    ...site,
+    people,
+    teams: {
+      ...(Lab && { Lab: codedRoster(Lab, "L") }),
+      ...(Warehouse && { Warehouse: codedRoster(Warehouse, "W") }),
+    },
+  };
 }
 
 function shape(
@@ -248,7 +258,11 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
   return !!routeId.trim() && (!available || available.has(routeId));
 }
 
-export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
+export function validPlan(
+  p: unknown,
+  available?: Set<string>,
+  mode: "study" | "draft" = "study",
+): p is WeekPlan {
   if (
     !shape(
       p,
@@ -270,7 +284,10 @@ export function validPlan(p: unknown, available?: Set<string>): p is WeekPlan {
             integer(n, 1, 8),
         ))) ||
     !Array.isArray(p.orders) ||
-    !p.orders.length ||
+    // Only an editable project can keep an explicitly empty order book,
+    // e.g. after undoing the first order. Studies and pins require orders.
+    (!p.orders.length &&
+      (mode !== "draft" || p.frozen || !Array.isArray(p.commitments))) ||
     p.orders.length > MAX_BATCHES
   )
     return false;
@@ -370,9 +387,13 @@ export function validOptions(o: unknown): o is WeekOptions {
         ...flowKeys,
         "fasterAsset",
         "sampleStaff",
+        "plantFleet",
+        "plantStations",
         "freezerOpening",
       ],
     ) &&
+    (o.plantFleet === undefined || typeof o.plantFleet === "boolean") &&
+    (o.plantStations === undefined || typeof o.plantStations === "boolean") &&
     validPlanDistributions(o.uncertainty) &&
     validFlowSettings(o) &&
     (o.fasterAsset === undefined || typeof o.fasterAsset === "string") &&
@@ -407,12 +428,15 @@ export function planningIssue(
     )
   )
     return "A planning rule references a missing product.";
-  const issue = flowSettingsIssue(site, options);
+  const resources = resourceSources(site, options, plan.frozen);
+  if (resources.blocking.length) return resources.blocking[0];
+  const issue = flowSettingsIssue(site, resources.options);
   if (issue) return issue;
   for (const asset of site.assets)
     if (
       asset.kind === "freezer" &&
-      freezerOpening(asset, options) > (options.freezerSlots ?? asset.capacity)
+      freezerOpening(asset, options) >
+        roomCapacity(site, asset, options.freezerSlots)
     )
       return "Opening stock exceeds freezer capacity at " + asset.name + ".";
   for (const order of plan.orders) {
@@ -472,6 +496,10 @@ export function readStudy(text: string): StudyArchive {
         (data.engine === 7 ||
           data.engine === 8 ||
           data.engine === 9 ||
+          data.engine === 10 ||
+          data.engine === 11 ||
+          data.engine === 12 ||
+          data.engine === 13 ||
           data.engine === STUDY_ENGINE))
     )
   )
@@ -511,17 +539,83 @@ export function parseStudy(text: string): WeekStudy {
   return readStudy(text).study;
 }
 
+export function isWorkforceKey(key: string) {
+  if (key.startsWith('["person",')) return true;
+  if (!key.startsWith('["staff",')) return false;
+  try {
+    return JSON.parse(key).length === 3;
+  } catch {
+    return false;
+  }
+}
+function requiresEngine14(site: Site) {
+  const phaseCrew = (phase: { people?: number }) => phase.people !== undefined;
+  return (
+    site.assets.some(
+      (a) =>
+        a.parts.some(
+          ({ maintenance }) =>
+            maintenance?.requiresStop !== undefined ||
+            maintenance?.requiresCleaning !== undefined,
+        ) || a.recipes?.some((recipe) => recipe.phases.some(phaseCrew)),
+    ) ||
+    site.products.some((p) =>
+      p.steps.some((step) => step.phases.some(phaseCrew)),
+    ) ||
+    site.materials?.some(
+      (m) =>
+        m.inspection?.triggers ||
+        m.packVariants ||
+        m.massKg !== undefined ||
+        m.twoSigmaPct !== undefined ||
+        m.carrier?.tareKg !== undefined ||
+        m.minRestUnit !== undefined,
+    ) ||
+    [site.people, ...Object.values(site.teams ?? {})].some((roster) =>
+      roster.some((person) => person.training || person.absence),
+    ) ||
+    Object.keys(site.uncertainty ?? {}).some(isWorkforceKey) ||
+    site.vehicles?.some((v) => v.type === "walkieStacker" || v.type === "van")
+  );
+}
+
 function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   if (data.period !== undefined && !validPeriod(data.period))
     throw new Error("Invalid period in the production week file.");
   if (!validOptions(data.options))
     throw new Error("Invalid experiment settings in the production week file.");
+  if (engine < 13 && (data.options.plantFleet || data.options.plantStations))
+    throw new Error("Linked resources require a newer production week file.");
   let site: Site;
   try {
     site = withCodes(parseProject(JSON.stringify(data.site)));
   } catch {
     throw new Error("The plant model in this production week file is invalid.");
   }
+  if (engine < 14 && requiresEngine14(site))
+    throw new Error(
+      "Phase staffing, maintenance conditions, new material settings and workforce rules require a newer production week file.",
+    );
+  if (
+    engine < 12 &&
+    site.products.some((p) =>
+      p.steps.some((step) => step.sample?.labWork !== undefined),
+    )
+  )
+    throw new Error(
+      "Lab work on production samples requires a newer production week file.",
+    );
+  if (
+    engine < 11 &&
+    site.assets.some(
+      (a) =>
+        a.changeEvents?.resinCleaningCrew !== undefined ||
+        a.recipes?.some((r) => r.uncertainty?.cycle),
+    )
+  )
+    throw new Error(
+      "Mixing distributions and dedicated cleaning crews require a newer production week file.",
+    );
   if (engine < 10 && site.planner)
     throw new Error(
       "Production planning requires a newer production week file.",
@@ -566,7 +660,7 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   return {
     site,
     plan: data.plan,
-    options: data.options,
+    options: resolveResources(site, data.options, data.plan.frozen),
     ...(data.period ? { period: data.period } : {}),
   };
 }
@@ -574,7 +668,11 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
 // Each plant is pseudonymised separately. Only the comparison explicitly
 // requested at export may include a second plant. No event log or draft history.
 function inputs({ site, plan, options }: WeekStudy) {
-  return { site: withCodes(site), plan, options };
+  return {
+    site: withCodes(site),
+    plan,
+    options: resolveResources(site, options, plan.frozen),
+  };
 }
 
 export function serializeStudy(

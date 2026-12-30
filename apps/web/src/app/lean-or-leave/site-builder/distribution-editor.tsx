@@ -23,6 +23,8 @@ type Props = {
   nominal: number;
   unit: string;
   value?: Distribution;
+  inherited?: Distribution;
+  resetLabel?: string;
   onChange: (d: Distribution | undefined) => void;
   mode?: "model" | "override";
   compact?: boolean;
@@ -231,6 +233,8 @@ function Editor({
   nominal,
   unit,
   value,
+  inherited,
+  resetLabel,
   onChange,
   mode,
   close,
@@ -239,7 +243,7 @@ function Editor({
 }: Props & { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
-  const initial = value ?? defaultDistribution(domain, nominal);
+  const initial = value ?? inherited ?? defaultDistribution(domain, nominal);
   const [kind, pick] = useState(initial.kind);
   const [values, set] = useState(() => fields(initial));
   const [origin, source] = useState(initial.origin);
@@ -284,7 +288,7 @@ function Editor({
   };
   const issue = distributionIssue(d, domain);
   const kinds = kindsFor[domain];
-  const remove = override ? "Use model" : "Remove distribution";
+  const remove = override ? "Use model" : (resetLabel ?? "Remove distribution");
   function finish(next?: Distribution) {
     close();
     onChange(next);
@@ -362,7 +366,7 @@ function Editor({
         )}
         <p>
           {domain === "absence" && kind === "empirical"
-            ? "Enter historical absence percentages separated by spaces or commas. Each shift draws one rate. The nearest whole number of people is randomly selected from its roster."
+            ? "Enter historical absence percentages separated by spaces or commas. A shift draws one rate. Each team randomly selects the nearest whole number of people who follow that rate. On a personal profile the rate sets that person’s chance of absence."
             : description[kind]}
         </p>
         <div className="ft-dist-fields">

@@ -1,9 +1,13 @@
 import {
   isMachine,
   shiftName,
+  type Asset,
   type Person,
   type Shift,
   type Site,
+  type StorageUse,
+  type Material,
+  type StorageCondition,
 } from "./model";
 import {
   defaultOwner,
@@ -11,17 +15,69 @@ import {
   type Department,
 } from "./department-staff";
 import { canStaff } from "./staffing";
-import { acceptsMaterial } from "./places";
+import { departmentAttendance } from "./event-draws";
+import { acceptsMaterial, transferLocation } from "./places";
+import { conditionsFit, storageProfile, eligibleSlots } from "./storage-layout";
+import { asLocation, visitRegions } from "./storage-uses";
 import type { ProcessGraph, ProcessBlock, ProcessOptions } from "./process-v7";
 
 type Reservation =
   | { crew: string[]; minutes: number }
   | { wait: string; blockers?: string[]; staff?: true };
+type SlotGroup = StorageCondition & {
+  free: number;
+  claims: Map<Material, number>;
+};
 type Stock = {
+  groups?: SlotGroup[];
   initial: number;
   loads: (string | undefined)[];
   inbound: Map<ProcessBlock, string | undefined>;
 };
+
+// A claim must fit the same physical group for both temperature and
+// permissions. An unconstrained load just needs a free physical slot.
+function unclaim(group: SlotGroup, need: Material) {
+  const count = group.claims.get(need)!;
+  if (count === 1) group.claims.delete(need);
+  else group.claims.set(need, count - 1);
+  group.free++;
+}
+
+function claim(
+  groups: SlotGroup[],
+  need: Material,
+  opening: number,
+  seen = new Set<SlotGroup>(),
+): boolean {
+  const candidates = groups.filter(
+    (g) => !seen.has(g) && conditionsFit(g, need),
+  );
+  // Initial loads have no addresses. Conservatively allow for them in
+  // the eligible subset until they have been collected.
+  if (opening && candidates.reduce((n, g) => n + g.free, 0) <= opening)
+    return false;
+  for (const group of candidates) {
+    if (seen.has(group)) continue;
+    seen.add(group);
+    if (!group.free) {
+      // A flexible claim can use another group to leave a rarer permission
+      // available. Change balances only when a free slot has been found.
+      for (const other of group.claims.keys()) {
+        if (other !== need && claim(groups, other, 0, seen)) {
+          unclaim(group, other);
+          break;
+        }
+      }
+    }
+    if (group.free) {
+      group.free--;
+      group.claims.set(need, (group.claims.get(need) ?? 0) + 1);
+      return true;
+    }
+  }
+  return false;
+}
 
 // One pool per trial or production calendar. Material places track load units.
 // Initial occupancy has no unit-level breakdown. Incoming is a capacity test,
@@ -37,16 +93,129 @@ export function processResources(
   let limit =
     Math.min(options.crewLimit ?? people.length, people.length) + helpers;
   const occupied = new Map<string, ProcessBlock>();
-  const stations = new Map(site.assets.map((a) => [a.id, a]));
-  const names = new Map(site.assets.map((a) => [a.id, a.name]));
-  const materials = new Map(site.materials?.map((m) => [m.id, m.name]));
+  const stations = new Map<string, Asset>();
+  const names = new Map<string, string>();
+  const materials = new Map(site.materials?.map((m) => [m.id, m]));
+  function requirement(id?: string) {
+    const m = id && materials.get(id);
+    return m &&
+      (m.hazards.length ||
+        m.minTemperatureC !== undefined ||
+        m.maxTemperatureC !== undefined)
+      ? m
+      : undefined;
+  }
   const slots = new Map<string, number>();
   const stock = new Map<string, Stock>();
-  for (const a of site.assets) {
+  function register(a: Asset) {
     const used = a.place?.occupied ?? 0;
+    stations.set(a.id, a);
+    names.set(a.id, a.name);
     slots.set(a.id, isMachine(a) ? 1 : Math.max(1, a.capacity) - used);
     if (a.place)
       stock.set(a.id, { initial: used, loads: [], inbound: new Map() });
+  }
+  function relinquish(s: Stock, material?: string) {
+    const need = requirement(material);
+    if (!need || !s.groups) return;
+    const group = s.groups.find((g) => g.claims.has(need));
+    if (group) unclaim(group, need);
+  }
+  const pickups = new Map<string, Asset[]>();
+  const roomStores = new Map<string, Asset[]>();
+  for (const a of site.assets) {
+    register(a);
+    if (!a.storage || (a.kind !== "rack" && a.kind !== "buffer")) continue;
+    // A room with racks aliases their ordinary stock. Even a room with
+    // exclusively dedicated handoffs has no independent floor balance.
+    const room = a.kind === "rack" ? a.storage.parentId : undefined;
+    if (room && !roomStores.has(room)) roomStores.set(room, []);
+    // A transfer's eligible count depends on its material. Register the
+    // complete physical capacity of each assignment once, independent of
+    // which material arrives first.
+    const areas = new Map<StorageUse, Map<string, SlotGroup>>();
+    const profile = storageProfile(site, a);
+    visitRegions(
+      a,
+      (
+        use,
+        count,
+        allowed = profile.allowed,
+        temperatureC = profile.temperatureC,
+      ) => {
+        const area = areas.get(use) ?? new Map<string, SlotGroup>();
+        areas.set(use, area);
+        const key = JSON.stringify([allowed?.toSorted(), temperatureC]);
+        const group = area.get(key) ?? {
+          allowed,
+          temperatureC,
+          free: 0,
+          claims: new Map<Material, number>(),
+        };
+        group.free += count;
+        area.set(key, group);
+      },
+      true,
+    );
+    for (const [use, area] of areas) {
+      const groups = [...area.values()];
+      const location = asLocation(
+        a,
+        use,
+        groups.reduce((n, g) => n + g.free, 0),
+      );
+      register(location);
+      stock.get(location.id)!.groups = groups;
+      if (room && use.role === "random") roomStores.get(room)!.push(location);
+      if (use.role === "outbound") {
+        const list = pickups.get(a.id) ?? [];
+        list.push(location);
+        pickups.set(a.id, list);
+      }
+    }
+  }
+
+  // Independent balances share the map object but never each other's
+  // reserved slots. Keep each block on the same balance through release.
+  const endpoints = new Map<ProcessBlock, { from?: string; to?: string }>();
+  function endpoint(b: ProcessBlock, destination: boolean) {
+    const id = destination ? b.to : b.from;
+    if (b.kind !== "transport") return id;
+    const a = site.assets.find((x) => x.id === id);
+    if (!a?.storage || (a.kind !== "rack" && a.kind !== "buffer")) return id;
+    const other = destination ? b.from : b.to;
+    const location = transferLocation(
+      site,
+      a,
+      other,
+      b.materialId,
+      destination,
+    );
+    if (!location) return null;
+    // The second leg of a pickup refers to the rack rather than a
+    // machine. Recheck on retries so it follows the actual delivery.
+    const alternatives = pickups.get(a.id);
+    if (
+      destination ||
+      location.kind !== "outbound" ||
+      !b.materialId ||
+      !alternatives ||
+      alternatives.length < 2 ||
+      site.assets.some((x) => x.id === other && isMachine(x))
+    )
+      return location.id;
+    const material = site.materials?.find((m) => m.id === b.materialId);
+    if (!material) return location.id;
+    const loaded = (x: Asset) => {
+      const balance = stock.get(x.id)!;
+      return balance.loads.includes(material.id) || balance.initial > 0;
+    };
+    if (loaded(location)) return location.id;
+    return (
+      alternatives.find(
+        (x) => loaded(x) && eligibleSlots(site, x, material) > 0,
+      )?.id ?? location.id
+    );
   }
   for (const r of graph.resources ?? []) {
     slots.set(r.id, r.capacity);
@@ -61,6 +230,11 @@ export function processResources(
   );
   const staff = new Map(site.people.map((p) => [p.id, p]));
   const positions = departmentStaff(site);
+  const attendance = {
+    Warehouse: departmentAttendance(site, "Warehouse", positions.Warehouse),
+    Lab: departmentAttendance(site, "Lab", positions.Lab),
+  };
+  let shiftStart = -1;
   const teams = new Map<Department, string[]>();
   const departmentIds = new Set<string>();
   const synthetic = new Set<string>();
@@ -84,12 +258,19 @@ export function processResources(
   function team(owner: Department) {
     const cached = teams.get(owner);
     if (cached) return cached;
-    const ids = Array.from({ length: positions[owner][shift] }, (_, i) => {
-      let id = owner + " · " + shiftName[shift] + " " + (i + 1);
-      while (staff.has(id)) id += "+";
-      departmentIds.add(id);
-      return id;
-    });
+    const present =
+      shiftStart >= 0 && (owner === "Warehouse" || owner === "Lab")
+        ? attendance[owner]?.(shiftStart)
+        : undefined;
+    const ids = Array.from(
+      { length: present?.length ?? positions[owner][shift] },
+      (_, i) => {
+        let id = owner + " · " + shiftName[shift] + " " + (i + 1);
+        while (staff.has(id)) id += "+";
+        departmentIds.add(id);
+        return id;
+      },
+    );
     teams.set(owner, ids);
     return ids;
   }
@@ -130,17 +311,50 @@ export function processResources(
   }
 
   function reserve(b: ProcessBlock): Reservation {
+    let from = endpoint(b, false),
+      to = endpoint(b, true);
+    if (from === null || to === null)
+      return { wait: "No compatible location for " + b.name + "." };
     const asset = b.assetId;
-    const source = b.kind === "transport" ? stock.get(b.from!) : undefined;
-    const destination = b.kind === "transport" ? stock.get(b.to!) : undefined;
+    const transport = b.kind === "transport";
+    const origins = transport ? roomStores.get(from!) : undefined;
+    const targets = transport ? roomStores.get(to!) : undefined;
+    let destination = transport && !targets ? stock.get(to!) : undefined;
     const label = names.get(asset ?? "") ?? asset;
-    const place = destination && stations.get(b.to!)?.place;
+    const place = destination && stations.get(to!)?.place;
     const matches = (m?: string) =>
       b.materialId
         ? m === b.materialId
         : !m || !place?.materialId || acceptsMaterial(place, m);
+    if (origins) {
+      const material = materials.get(b.materialId ?? "");
+      const blockers: string[] = [];
+      const location = origins.find((area) => {
+        if (
+          area.id === to ||
+          (material && !eligibleSlots(site, area, material))
+        )
+          return false;
+        const balance = stock.get(area.id)!;
+        if (
+          balance.loads.some(matches) ||
+          (balance.initial && matches(soleMaterial(area.id) ?? b.materialId))
+        )
+          return true;
+        for (const [incoming, id] of balance.inbound)
+          if (matches(id)) blockers.push(incoming.id);
+        return false;
+      });
+      if (!location)
+        return {
+          wait: "No matching load at " + names.get(from!) + ".",
+          blockers,
+        };
+      from = location.id;
+    }
+    const source = transport ? stock.get(from!) : undefined;
     const slot = source?.loads.findIndex(matches) ?? -1;
-    const pickup = slot >= 0 ? source!.loads[slot] : soleMaterial(b.from!);
+    const pickup = slot >= 0 ? source!.loads[slot] : soleMaterial(from!);
     if (
       source &&
       slot < 0 &&
@@ -148,12 +362,12 @@ export function processResources(
     ) {
       const expected = [...source.inbound].filter(([, m]) => matches(m));
       return {
-        wait: "No matching load at " + names.get(b.from!) + ".",
+        wait: "No matching load at " + names.get(from!) + ".",
         blockers: expected.map(([x]) => x.id),
       };
     }
-    if (destination && !slots.get(b.to!))
-      return { wait: "Destination " + names.get(b.to!) + " full." };
+    if (destination && (slots.get(to!) ?? 0) <= 0)
+      return { wait: "Destination " + names.get(to!) + " full." };
     if (asset && !slots.get(asset) && !(asset === b.from && source)) {
       const users = busy.get(asset);
       return {
@@ -211,16 +425,43 @@ export function processResources(
     }
 
     // Commit personnel, pickup, staging space and equipment as one transaction.
+    let load = b.materialId || pickup || soleMaterial(to!);
+    const claimSlot = (balance: Stock, id?: string) => {
+      const need = requirement(id);
+      return (
+        !balance.groups || !need || claim(balance.groups, need, balance.initial)
+      );
+    };
+    if (targets) {
+      // Try the next rack if the first one's matching positions are busy.
+      // The selected address stays pinned to this trip through release.
+      const location = targets.find((area) => {
+        if (area.id === from || !slots.get(area.id)) return false;
+        const id = load || soleMaterial(area.id);
+        const material = materials.get(id ?? "");
+        return (
+          (!material || eligibleSlots(site, area, material) > 0) &&
+          claimSlot(stock.get(area.id)!, id)
+        );
+      });
+      if (!location)
+        return { wait: "No compatible slot at " + names.get(to!) + "." };
+      to = location.id;
+      destination = stock.get(to);
+      load ||= soleMaterial(to);
+    } else if (destination && !claimSlot(destination, load))
+      return { wait: "No compatible slot at " + names.get(to!) + "." };
+    if (b.kind === "transport") endpoints.set(b, { from, to });
     const crew = candidates.slice(0, choice.people);
     for (const id of crew) occupied.set(id, b);
     if (source) {
-      if (slot >= 0) source.loads.splice(slot, 1);
+      if (slot >= 0) relinquish(source, source.loads.splice(slot, 1)[0]);
       else source.initial--;
-      change(b.from!, 1);
+      change(from!, 1);
     }
     if (destination) {
-      change(b.to!, -1);
-      destination.inbound.set(b, b.materialId || pickup || soleMaterial(b.to!));
+      change(to!, -1);
+      destination.inbound.set(b, load);
     }
     if (asset && !(asset === b.to && destination)) {
       change(asset, -1);
@@ -230,8 +471,10 @@ export function processResources(
     return { crew, minutes: choice.minutes };
   }
   function release(b: ProcessBlock, crew: string[]) {
+    const { from, to } = endpoints.get(b) ?? b;
+    endpoints.delete(b);
     for (const id of crew) occupied.delete(id);
-    const destination = b.kind === "transport" ? stock.get(b.to!) : undefined;
+    const destination = b.kind === "transport" ? stock.get(to!) : undefined;
     if (destination) {
       destination.loads.push(destination.inbound.get(b));
       destination.inbound.delete(b);
@@ -239,18 +482,24 @@ export function processResources(
     if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
     if (b.kind === "transport")
       return (
-        (materials.get(b.materialId ?? "") ?? "Load") +
+        (materials.get(b.materialId ?? "")?.name ?? "Load") +
         " · " +
-        names.get(b.from!) +
+        names.get(from!) +
         " → " +
-        names.get(b.to!)
+        names.get(to!)
       );
     return "";
   }
   function abort(b: ProcessBlock, crew: string[]) {
+    const { to } = endpoints.get(b) ?? b;
     for (const id of crew) occupied.delete(id);
-    if (b.kind === "transport" && stock.get(b.to!)?.inbound.delete(b))
-      change(b.to!, 1);
+    endpoints.delete(b);
+    const destination = b.kind === "transport" ? stock.get(to!) : undefined;
+    if (destination?.inbound.has(b)) {
+      relinquish(destination, destination.inbound.get(b));
+      destination.inbound.delete(b);
+      change(to!, 1);
+    }
     if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
   }
   // A shift change replaces the team, never the material or station locks.
@@ -258,9 +507,13 @@ export function processResources(
     team: Person[],
     currentShift: Shift,
     retainCrew = false,
+    at = -1,
   ) {
-    if (!retainCrew) occupied.clear();
-    if (currentShift !== shift) {
+    if (!retainCrew) {
+      occupied.clear();
+      shiftStart = at;
+    }
+    if (!retainCrew || currentShift !== shift) {
       shift = currentShift;
       teams.clear();
       departmentIds.clear();

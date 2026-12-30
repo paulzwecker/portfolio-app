@@ -2015,6 +2015,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lean-or-leave/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discuss Twin */
+        post: operations["discuss_twin_v1_lean_or_leave_assistant_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/lean-or-leave/demo": {
         parameters: {
             query?: never;
@@ -11890,6 +11907,47 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** LeanBacklogEntry */
+        LeanBacklogEntry: {
+            /** Blockid */
+            blockId: string;
+            /** Component */
+            component: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "component" | "model" | "evidence";
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "high" | "medium" | "low";
+            /** Purpose */
+            purpose: string;
+            /** Question */
+            question: string;
+            /** Rationale */
+            rationale: string;
+            /** Rule */
+            rule: string;
+            /** Scope */
+            scope: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "check" | "assistant" | "manual";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "resolved" | "dismissed";
+            /** Targetid */
+            targetId: string;
+        };
         /** LeanBaseline */
         LeanBaseline: {
             /** Options */
@@ -11950,6 +12008,8 @@ export interface components {
         };
         /** LeanDocument */
         LeanDocument: {
+            /** Backlog */
+            backlog?: components["schemas"]["LeanBacklogEntry"][] | null;
             /** Site */
             site: {
                 [key: string]: unknown;
@@ -19565,7 +19625,7 @@ export interface components {
          * Task
          * @enum {string}
          */
-        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge" | "plant_photo" | "vsm_draft";
+        Task: "translate" | "proofread" | "format" | "rephrase" | "summary" | "chart" | "section" | "discuss" | "challenge" | "breakers" | "paper" | "reconcile" | "extract" | "report" | "guidance" | "business" | "moat" | "growth" | "returns" | "scenarios" | "model_review" | "new_model" | "screen_news" | "classify" | "kpi" | "earnings_summary" | "earnings" | "check_breaker" | "propose" | "paper_impact" | "follow_up" | "counterargument" | "screen" | "fit" | "strategy" | "compare" | "risk" | "allocation" | "execution" | "execution_challenge" | "plant_photo" | "vsm_draft" | "twin_chat";
         /** TemporalAlignedValueRead */
         TemporalAlignedValueRead: {
             /** Analyst Count */
@@ -19936,6 +19996,139 @@ export interface components {
             /** Version Sha256 */
             version_sha256: string;
         };
+        /** TwinBacklogItem */
+        TwinBacklogItem: {
+            /** Component */
+            component: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "component" | "model" | "evidence";
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "high" | "medium" | "low";
+            /** Purpose */
+            purpose: string;
+            /** Question */
+            question: string;
+            /** Rationale */
+            rationale: string;
+            /** Targetid */
+            targetId: string;
+        };
+        /** TwinChatChange */
+        TwinChatChange: {
+            /** Assumption */
+            assumption: boolean;
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Values */
+            values: number[];
+        };
+        /** TwinChatRequest */
+        TwinChatRequest: {
+            /** Context */
+            context: string;
+            /** Focus */
+            focus?: string | null;
+            /** History */
+            history: components["schemas"]["TwinChatTurn"][];
+            /** Image */
+            image?: string | null;
+            /** Message */
+            message: string;
+            simulation?: components["schemas"]["TwinSimulationRequest"] | null;
+            /** Targets */
+            targets: components["schemas"]["TwinChatTarget"][];
+        };
+        /** TwinChatResponse */
+        TwinChatResponse: {
+            /** Backlog */
+            backlog?: components["schemas"]["TwinBacklogItem"][];
+            /** Changes */
+            changes: (components["schemas"]["TwinChatChange"] | components["schemas"]["TwinObjectChange"] | components["schemas"]["TwinProcessChange"])[];
+            /** Questions */
+            questions: string[];
+            /** Reply */
+            reply: string;
+            simulation?: components["schemas"]["TwinSimulationRequest"] | null;
+        };
+        /** TwinChatTarget */
+        TwinChatTarget: {
+            /** Current */
+            current: string;
+            /** Id */
+            id: string;
+            /** Impact */
+            impact: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "number" | "triangular" | "object" | "process";
+            /** Label */
+            label: string;
+            /** Pending */
+            pending?: string | null;
+            /** Unit */
+            unit: string;
+        };
+        /** TwinChatTurn */
+        TwinChatTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
+        };
+        /** TwinObjectChange */
+        TwinObjectChange: {
+            /** Assumption */
+            assumption: boolean;
+            /** Fields */
+            fields: components["schemas"]["TwinObjectField"][];
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
+        /** TwinObjectField */
+        TwinObjectField: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
+        };
+        /** TwinProcessChange */
+        TwinProcessChange: {
+            /** Assumption */
+            assumption: boolean;
+            /** Id */
+            id: string;
+            /** Operations */
+            operations: components["schemas"]["TwinProcessOperation"][];
+            /** Reason */
+            reason: string;
+        };
+        /** TwinProcessOperation */
+        TwinProcessOperation: {
+            /** Fields */
+            fields: components["schemas"]["TwinObjectField"][];
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "group" | "block" | "edge" | "insert";
+            /** Ref */
+            ref: string;
+        };
         /** TwinProject */
         TwinProject: {
             document: components["schemas"]["LeanDocument"];
@@ -19987,6 +20180,46 @@ export interface components {
             name: string;
             /** Revision */
             revision: number;
+        };
+        /**
+         * TwinSimulationRequest
+         * @description A proposal for the local editor. It grants no access to the plan or simulator.
+         */
+        TwinSimulationRequest: {
+            /** Includecost */
+            includeCost: boolean;
+            /**
+             * Lever
+             * @enum {string}
+             */
+            lever: "current" | "labStaff" | "vehicles" | "campaign" | "labSlots" | "crewBonus" | "freezerSlots" | "film" | "tape" | "slit" | "cadence";
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "otif" | "dueRate" | "area" | "staffWaitMinutes" | "labWaitMinutes" | "freezerPeak" | "releaseHours" | "blocked";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "check" | "experiment";
+            /** Question */
+            question: string;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "lab" | "receipt" | "planning" | "production";
+            /** Targetid */
+            targetId: string;
+            /** Trials */
+            trials: number;
+            /** Values */
+            values: number[];
+            /** Weeks */
+            weeks: number;
         };
         /** TwinSummary */
         TwinSummary: {
@@ -24904,6 +25137,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvestmentThesisPublicationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discuss_twin_v1_lean_or_leave_assistant_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinChatResponse"];
                 };
             };
             /** @description Validation Error */

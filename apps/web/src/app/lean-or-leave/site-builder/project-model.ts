@@ -1,6 +1,9 @@
+import { resolveResources } from "./resource-sources";
+import { readBacklog, type BacklogEntry } from "./backlog-records";
 import type { Period } from "./planning-session";
 import type { WeekStudy } from "./week-study";
 import type { Site } from "./model";
+import { codedRoster } from "./coded-roster";
 import { pruneEvidence } from "./intake-provenance";
 import { parseProject } from "./storage";
 import type { WeekPlan, WeekOptions } from "./week-model";
@@ -19,7 +22,11 @@ export type Scenario = {
   period?: Period;
   pinned?: WeekStudy;
 };
-export type ProjectDocument = { site: Site; study?: Scenario };
+export type ProjectDocument = {
+  site: Site;
+  study?: Scenario;
+  backlog?: BacklogEntry[];
+};
 export type ProjectKind = "work" | "draft" | "variant";
 export type ProjectInfo = {
   id: string;
@@ -61,31 +68,18 @@ export function isInfo(v: unknown): v is ProjectInfo {
     typeof v.shared === "boolean"
   );
 }
-// Codes already assigned to an operator stay stable across edits and removals.
-// The system never needs a mapping from these codes to actual people.
 export function codedSite(site: Site): Site {
-  const allowed = (id: string) => /^P[0-9]{3,8}$/.test(id);
-  const taken = new Set(
-    site.people.filter((p) => allowed(p.id)).map((p) => p.id),
-  );
-  let index = 1;
-  const people = site.people.map((p) => {
-    let id = p.id;
-    if (!allowed(id)) {
-      do {
-        id = "P" + String(index++).padStart(3, "0");
-      } while (taken.has(id));
-      taken.add(id);
-    }
-    return {
-      id,
-      name: id,
-      skills: p.skills,
-      shift: p.shift,
-      ...(p.assignment ? { assignment: p.assignment } : {}),
-    };
+  const { Lab, Warehouse } = site.teams ?? {};
+  return pruneEvidence({
+    ...site,
+    people: codedRoster(site.people, "P"),
+    ...(site.teams && {
+      teams: {
+        ...(Lab && { Lab: codedRoster(Lab, "L") }),
+        ...(Warehouse && { Warehouse: codedRoster(Warehouse, "W") }),
+      },
+    }),
   });
-  return pruneEvidence({ ...site, people });
 }
 // Keep outdated plans while the owner repairs a route. Never silently change
 // the order mix or reproduce a study against a different plant.
@@ -96,7 +90,7 @@ export function routesAvailable(
 ) {
   const routes = new Set(choices.map((r) => r.id));
   return (
-    validPlan(study.plan, routes) &&
+    validPlan(study.plan, routes, "draft") &&
     (!study.options.fasterAsset ||
       site.assets.some((a) => a.id === study.options.fasterAsset))
   );
@@ -105,6 +99,7 @@ export function compatible(site: Site, study: Scenario) {
   const choices = planningRoutes(site).routes;
   return (
     routesAvailable(site, study, choices) &&
+    study.plan.orders.length > 0 &&
     !processIssues(site, study.plan).length &&
     !planningIssue(site, study.plan, study.options, choices)
   );
@@ -113,11 +108,20 @@ export function normalizeDocument(data: unknown): ProjectDocument {
   if (!isRecord(data) || !isRecord(data.site))
     throw new Error("Plant data is missing.");
   const site = codedSite(parseProject(JSON.stringify(data.site)));
+  const backlog = readBacklog(data.backlog);
+  const doc: ProjectDocument = backlog ? { site, backlog } : { site };
   const v = data.study;
-  if (v == null) return { site };
-  if (!isRecord(v) || !validPlan(v.plan) || !validOptions(v.options))
+  if (v == null) return doc;
+  if (
+    !isRecord(v) ||
+    !validPlan(v.plan, undefined, "draft") ||
+    !validOptions(v.options)
+  )
     throw new Error("Check the weekly plan.");
-  const study: Scenario = { plan: v.plan, options: v.options };
+  const study: Scenario = {
+    plan: v.plan,
+    options: resolveResources(site, v.options, v.plan.frozen),
+  };
   const { period, pinned } = v;
   if (period != null) {
     if (!validPeriod(period)) throw new Error("Check the planning horizon.");
@@ -131,13 +135,14 @@ export function normalizeDocument(data: unknown): ProjectDocument {
       !isRecord(pinned.site)
     )
       throw new Error("Check the pinned comparison.");
+    const pinnedSite = codedSite(parseProject(JSON.stringify(pinned.site)));
     study.pinned = {
-      site: codedSite(parseProject(JSON.stringify(pinned.site))),
+      site: pinnedSite,
       plan: pinned.plan,
-      options: pinned.options,
+      options: resolveResources(pinnedSite, pinned.options, pinned.plan.frozen),
     };
   }
-  return { site, study };
+  return { ...doc, study };
 }
 export function asProject(data: unknown): Project {
   if (!isInfo(data) || !("document" in data))
@@ -171,10 +176,31 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
   compare("Material", a.materials ?? [], b.materials ?? []);
   compare("Product", a.products, b.products);
   compare("People", a.people, b.people);
+  for (const team of ["Lab", "Warehouse"] as const) {
+    const old = a.teams?.[team],
+      next = b.teams?.[team];
+    if (Boolean(old) !== Boolean(next))
+      lines.push(team + (next ? " roster enabled" : " roster removed"));
+    compare(team, old ?? [], next ?? []);
+  }
+  for (const [field, label] of [
+    ["vehicles", "Vehicle"],
+    ["labDevices", "Lab device"],
+  ] as const) {
+    const old = a[field],
+      next = b[field];
+    // An empty register means zero tracked resources. An omitted one leaves
+    // the plant's original scenario assumptions in place.
+    if (!old?.length && !next?.length && Boolean(old) !== Boolean(next))
+      lines.push(label + (next ? " tracking enabled" : " tracking removed"));
+    compare(label, old ?? [], next ?? []);
+  }
   if (!same(a.inventory, b.inventory))
     lines.push("Material supply, supplier checks or purchases changed");
   if (!same(a.departmentStaff, b.departmentStaff))
     lines.push("Department staffing changed");
+  if (!same(a.uncertainty, b.uncertainty))
+    lines.push("Shift or team absence changed");
   if (!same(a.planner, b.planner))
     lines.push("Production planning or rescheduling changed");
   if (!same(a.shiftPolicy, b.shiftPolicy))
@@ -185,6 +211,8 @@ export function differences(before: ProjectDocument, after: ProjectDocument) {
     b.processComponents ?? [],
   );
   compare("Process model", a.workflows ?? [], b.workflows ?? []);
+  if (!same(before.backlog, after.backlog))
+    lines.push("Private component backlog changed");
   if (!same(before.study, after.study))
     lines.push("Weekly plan or trial settings changed");
   return lines;

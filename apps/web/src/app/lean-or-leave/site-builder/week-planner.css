@@ -82,6 +82,14 @@
 .wplan .wplan-add:hover:enabled {
   background: var(--action);
 }
+.wplan .wplan-example {
+  background: var(--paper);
+  color: var(--action);
+  border: 1px solid var(--rule);
+}
+.wplan .wplan-example:hover:enabled {
+  background: var(--alert);
+}
 .wplan .wplan-remove {
   color: var(--signal);
 }

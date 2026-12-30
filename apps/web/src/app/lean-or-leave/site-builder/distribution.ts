@@ -82,6 +82,7 @@ export const parameterLabels: Record<Kind, string[]> = {
 export const observationLimit = 2048;
 export const noteLimit = 200;
 const limit = 1_000_000;
+export { limit as distributionLimit };
 
 export function distributionIssue(d: Distribution, domain?: Domain) {
   const { kind, params } = d;

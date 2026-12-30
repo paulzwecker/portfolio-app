@@ -1,3 +1,5 @@
+import { handoffs, sourceId } from "./storage-uses";
+import { matchingHandoff } from "./places";
 import type { Site, Asset, Recipe, Step } from "./model";
 import type {
   ProcessGraph,
@@ -5,6 +7,7 @@ import type {
   ProcessEdge,
   ProcessState,
 } from "./process-v7";
+import { inspectionSteps } from "./lab-protocol";
 import { activeProductionSample } from "./sample-plan";
 import { supportSettings } from "./support";
 import type { WeekRoute } from "./week-model";
@@ -134,9 +137,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     b.lab?.id ??
     site.assets.find((a) => a.kind === "lab")?.id ??
     local("test-bench");
-  const pick = site.assets.find(
-    (a) => a.place?.machineId === f.id && a.kind === "outbound",
-  )?.id;
+  const pickups = handoffs(site).filter((a) => a.kind === "outbound");
   blocks.push(
     {
       id: "planned",
@@ -216,7 +217,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     "crate",
     "Drop off containers",
     m.id,
-    b.outbound.id,
+    sourceId(b.outbound.id),
     b.unload,
     b.material.id,
     undefined,
@@ -227,7 +228,7 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     "cold",
     "store",
     "Put away",
-    b.outbound.id,
+    sourceId(b.outbound.id),
     b.freezer.id,
     b.inbound,
     b.material.id,
@@ -321,11 +322,26 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
       assetId: local("lab-team"),
       minutes: p.scheduling,
     });
-    add(group, key + "Test", label + " · Measure", "activity", {
-      owner: "Lab",
-      assetId: target,
-      minutes: p.measurement,
-    });
+    const protocol = inspectionSteps(
+      target,
+      p.labWork,
+      p.measurement,
+      "Measure",
+    );
+    const id = (name: string) =>
+      key +
+      (name === "inspect"
+        ? "Test"
+        : name === "lab-prep"
+          ? "Prepare"
+          : "Review");
+    for (const block of protocol.blocks)
+      blocks.push({
+        ...block,
+        groupId: group,
+        id: id(block.id),
+        name: label + " · " + block.name,
+      });
     add(group, key + "Report", label + " · Report result", "message", {
       owner: "Lab",
       minutes: p.feedback,
@@ -336,8 +352,10 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     connect(key + "Sample", key + "Notice", "information");
     connect(key + "Notice", key + "Schedule", "information");
     connect(key + "Move", key + "Schedule", "material");
-    connect(key + "Schedule", key + "Test");
-    connect(key + "Test", key + "Report", "information");
+    connect(key + "Schedule", id(protocol.start));
+    for (const edge of protocol.edges)
+      connect(id(edge.from), id(edge.to), edge.kind);
+    connect(id(protocol.release), key + "Report", "information");
     return key + "Report";
   }
   const rqc = qc("charge", "resinQc", "mix", b.mixStep, m, b.material.id);
@@ -349,6 +367,9 @@ export function productionModel(site: Site, route: WeekRoute): ProcessGraph {
     material: string,
     label: string,
   ) {
+    const output = site.materials?.find((m) => m.id === material);
+    const pickup = output && matchingHandoff(site, pickups, f.id, output);
+    const pick = pickup && sourceId(pickup.id);
     const off = key + "Off";
     if (pick) {
       move(

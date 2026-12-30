@@ -1,5 +1,12 @@
-import { qualifyGroup } from "./machines";
-import { type Asset, type Site } from "./model";
+import { qualifyGroup, requiredKg } from "./machines";
+import {
+  uid,
+  type Asset,
+  type Material,
+  type Product,
+  type Site,
+  type Step,
+} from "./model";
 import { outputLabel, qualificationGroups } from "./recipe-groups";
 import { storedRecipe } from "./recipes";
 import { planningRoutes } from "./week-defaults";
@@ -86,5 +93,69 @@ export function previewApproval(
     after: after.size,
     orders,
     next,
+  };
+}
+
+export function mixerOutputIssue(machine: Asset, output: Material) {
+  if (output.unit.trim().toLowerCase() !== "kg")
+    return (
+      output.name +
+      " uses " +
+      output.unit +
+      ". Check the container quantity and set the unit to kg in Materials."
+    );
+  if (
+    !Number.isFinite(machine.capacity) ||
+    machine.capacity < 0.01 ||
+    machine.capacity > 1_000_000 ||
+    machine.capacity + 1e-8 < requiredKg(machine)
+  )
+    return "Check the maximum batch size against the existing recipes.";
+}
+
+// Approvals live on operations. Stage just that operation for review before a
+// recipe exists. Future mixers use the existing group for this same material.
+export function previewMixerOutput(
+  site: Site,
+  machine: Asset,
+  outputId: string,
+  plan?: WeekPlan,
+) {
+  const output = site.materials?.find((m) => m.id === outputId);
+  if (
+    !output ||
+    machine.kind !== "mixer" ||
+    site.recipeVersion !== 6 ||
+    !site.assets.includes(machine)
+  )
+    throw Error("Choose an existing mixer and output material.");
+  const issue = mixerOutputIssue(machine, output);
+  if (issue) throw Error(issue);
+  if (
+    qualificationGroups(site, machine).some(
+      (g) => g[0].step.outputMaterialId === outputId,
+    )
+  )
+    throw Error("Use the existing material approval.");
+  const step: Step = {
+    id: uid(),
+    name: "Mix " + output.name,
+    kind: "mixer",
+    outputMaterialId: output.id,
+    machines: [],
+    inputs: [],
+    phases: [],
+    rework: [],
+  };
+  const product: Product = {
+    id: uid(),
+    name: output.name,
+    steps: [step],
+    links: [],
+  };
+  const staged = { ...site, products: [...site.products, product] };
+  return {
+    ...previewApproval(staged, machine, [{ product, step }], true, plan),
+    newOperation: step.name,
   };
 }

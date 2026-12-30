@@ -237,10 +237,15 @@
   text-align: center;
   background: var(--canvas);
 }
+.sb [data-intake-field]:focus {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
 .intake-findings {
   padding: 18px;
 }
-.intake-findings > div {
+.intake-findings > section > div {
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: 1fr 2fr auto;
   align-items: center;
@@ -432,7 +437,7 @@
     min-height: 40px;
     min-width: 48px;
   }
-  .intake-findings > div {
+  .intake-findings > section > div {
     grid-template-columns: 1fr;
   }
   .intake-values {
@@ -475,4 +480,9 @@
   .intake-tools select {
     width: 100%;
   }
+}
+
+.intake-findings h4 {
+  margin: 18px 0 6px;
+  font-size: 15px;
 }

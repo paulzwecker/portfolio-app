@@ -2,6 +2,7 @@ import {
   useState,
   useRef,
   useEffect,
+  useMemo,
   useLayoutEffect,
   type PointerEvent,
 } from "react";
@@ -11,6 +12,7 @@ import {
   Magnet,
   Group,
   ImagePlus,
+  Info,
   MapPinned,
   Warehouse,
   Play,
@@ -19,14 +21,32 @@ import {
   Waypoints,
   Hand,
   X,
-  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import { PlantTip } from "./plant-tip";
 import { GroupPanel } from "./map-panel";
 import { PlanLayer, PlanPanel, useMapPlan } from "./map-plan";
 import "./map-tools.css";
-import { AssetSymbol } from "./symbols";
+import { AssetSymbol, GateSymbol } from "./symbols";
+import { useGateEditor } from "./room-gates";
+import {
+  createGate,
+  gateLocation,
+  horizontalWall,
+  snapGate,
+  validGates,
+} from "./room-gate-geometry";
+import { isRoom } from "./storage-layout";
+import { storageMarker } from "./storage-map";
+import { StorageMapKey } from "./storage-map-key";
+import { BlockPreview, draggedBlock } from "./block-placement";
+import {
+  PlacementBar,
+  ProposedFootprints,
+  usePlacement,
+} from "./assistant-placement";
 import {
   clamp,
   contained,
@@ -44,6 +64,7 @@ import {
 import {
   isMachine,
   names,
+  uid,
   type Asset,
   type Site,
   type Point,
@@ -62,6 +83,8 @@ type Props = {
   onPick: (id?: string) => void;
   onChange: (s: Site) => void;
   onPlace: (kind: Kind, p: Point, grid: number) => void;
+  onTool?: (kind: Kind) => void;
+  showSite?: boolean;
   onAbort: () => void;
   onSite: () => void;
 };
@@ -73,11 +96,22 @@ type Drag = {
   pan: boolean;
   moved: boolean;
   pending?: Asset;
+  gateId?: string;
+  drawing?: boolean;
+  proposal?: string;
   tool?: Kind;
   measure: boolean;
 };
 const layers = (a: Asset) =>
-  a.kind === "hall" ? 0 : a.kind === "road" ? 1 : a.kind === "wall" ? 2 : 3;
+  a.kind === "hall"
+    ? 0
+    : a.kind === "road"
+      ? 1
+      : a.kind === "wall"
+        ? 2
+        : isRoom(a)
+          ? 3
+          : 4;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const metric = (n: number) =>
   n.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " m";
@@ -87,15 +121,40 @@ const far = (site: Site) => ({
   width: site.width,
   height: site.height,
 });
-function frame(view: Size, site: Site, focus?: Asset) {
+// The ordinary fit reserves space for floating toolbars. On short screens
+// the open conversation can leave less height than that fixed allowance.
+function fitPlant(site: Site, view: Size) {
+  const allowance = view.width < 630 ? 108 : 32;
+  return fit(far(site), {
+    ...view,
+    height: view.height + clamp(360 - view.height, 0, 137 - allowance),
+  });
+}
+function frame(view: Size, site: Site, focus?: Asset, inspect = true) {
   const prod = site.assets.find((a) => a.id === "prod" && a.kind === "hall");
   if (focus) {
     const c = fit(focus, view);
     if (!view.width || !view.height) return c;
+    // A proposed location has no inspector. Keep its outline centred in
+    // the space left by the conversation, including on compact screens.
+    if (!inspect)
+      return {
+        ...c,
+        scale: Math.min(
+          24,
+          (view.width * 0.5) / focus.width,
+          (view.height * 0.38) / focus.height,
+        ),
+      };
     const mobile = window.innerWidth <= 720;
     const scale = Math.min(
       c.scale,
-      view.width / 125,
+      view.width /
+        (focus.kind === "rack"
+          ? 22
+          : isRoom(focus) && focus.storage
+            ? 32
+            : 125),
       (view.height * (mobile ? 0.25 : 0.48)) / focus.height,
     );
     return {
@@ -116,7 +175,7 @@ function frame(view: Size, site: Site, focus?: Asset) {
       scale,
     };
   }
-  return fit(prod ?? far(site), view);
+  return prod ? fit(prod, view) : fitPlant(site, view);
 }
 export function Canvas({
   planKey = "local",
@@ -128,6 +187,8 @@ export function Canvas({
   onPick,
   onChange,
   onPlace,
+  onTool,
+  showSite: inspectingSite,
   onAbort,
   onSite,
   palette,
@@ -135,28 +196,61 @@ export function Canvas({
 }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<Size>({ width: 0, height: 0 });
-  const [current, move] = useState<Camera | "site">();
-  const c =
-    current === "site"
-      ? fit(far(site), view)
-      : (current ?? frame(view, site, focus));
+  const [current, move] = useState<Camera | "site" | { placement: Camera }>();
+  const c = useMemo(() => {
+    if (!current) return frame(view, site, focus, !!asset);
+    if (current === "site") return fitPlant(site, view);
+    if ("scale" in current) return current;
+    // The mobile inspector covers the lower half of the map. Only offset
+    // the view while it is open so successive placements don't drift.
+    const { placement } = current;
+    if (!asset || window.innerWidth > 720) return placement;
+    return {
+      ...placement,
+      y: placement.y + (view.height * 0.265) / placement.scale,
+    };
+  }, [current, view, site, focus, asset]);
   const { scale } = c;
   const [ports, showPorts] = useState(true);
   const [snap, setSnap] = useState(true);
-  const [hand, setHand] = useState(false);
-  const [measuring, setMeasure] = useState(false);
+  const { editor, show: showGates } = useGateEditor();
+  const drawing =
+    !tool && asset && editor?.drawing && editor.roomId === asset.id
+      ? asset
+      : undefined;
+  const [panMode, setHand] = useState(false);
+  const [measureMode, setMeasure] = useState(false);
+  const hand = panMode && !drawing;
+  const measuring = measureMode && !drawing;
   const [points, mark] = useState<Point[]>([]);
   const [ghost, preview] = useState<Asset>();
-  const [panel, setPanel] = useState<"plan" | "group">();
+  const placement = usePlacement();
+  const [panel, setPanel] = useState<"plan" | "group" | "key">();
   const localPlan = useMapPlan(planKey);
   const plan = localPlan.plan;
   const activeGroup = (ghost ?? asset)?.groupId;
-  const [over, setOver] = useState(false);
+  const [drop, setDrop] = useState<{ kind: Kind; at: Point }>();
+  const [cursor, setCursor] = useState<Point>();
+  const over = !!drop;
+  const block = drop?.kind ?? tool;
   const drag = useRef<Drag | null>(null);
   const touches = useRef(new Map<number, Point>());
   const anchor = useRef<Camera | null>(null);
   const original = ghost && site.assets.find((a) => a.id === ghost.id);
-  const map = ghost && original ? replaceAsset(site, original, ghost) : site;
+  const map = useMemo(
+    () => (ghost && original ? replaceAsset(site, original, ghost) : site),
+    [site, original, ghost],
+  );
+  const storage = useMemo(
+    () =>
+      new Map(
+        map.assets.flatMap((a) => {
+          const marker = storageMarker(map, a);
+          return marker ? [[a.id, marker] as const] : [];
+        }),
+      ),
+    [map],
+  );
   // A building acts as a zoom target when the tools inside would be too
   // small to hit. Keep the whole campus at one level of detail on a phone.
   const tinyHalls = map.assets.filter(
@@ -174,6 +268,20 @@ export function Canvas({
     )
     .sort((a, b) => layers(a) - layers(b));
   const grid = snap ? 1 : 0.1;
+  function gateAt(p: Point) {
+    if (!drawing) return;
+    const gate = createGate(drawing, "");
+    if (!gate) return;
+    const candidate = snapGate(drawing, gate, p, grid, true);
+    if (!candidate) return;
+    const centre = gateLocation(drawing, candidate);
+    const horizontal = horizontalWall(candidate.side);
+    const dx = Math.abs(p.x - centre.x),
+      dy = Math.abs(p.y - centre.y);
+    const along = Math.max(0, (horizontal ? dx : dy) - candidate.widthM / 2);
+    if (Math.hypot(along, horizontal ? dy : dx) * scale <= 26) return candidate;
+  }
+  const gatePreview = cursor && gateAt(world(cursor, c, view));
   const step = gridStep(scale) * scale;
   const origin = project({ x: 0, y: 0 }, c, view);
   const center = { x: view.width / 2, y: view.height / 2 };
@@ -182,6 +290,12 @@ export function Canvas({
     const r = holder.current!.getBoundingClientRect();
     return { x: event.clientX - r.left, y: event.clientY - r.top };
   };
+  useEffect(() => {
+    if (!over) return;
+    const clear = () => setDrop(undefined);
+    window.addEventListener("dragend", clear);
+    return () => window.removeEventListener("dragend", clear);
+  }, [over]);
   useLayoutEffect(() => {
     const el = holder.current!;
     const ob = new ResizeObserver(([entry]) =>
@@ -200,7 +314,7 @@ export function Canvas({
       const p = local(e);
       move((old) =>
         zoomAt(
-          typeof old === "object" ? old : c,
+          typeof old === "object" && "scale" in old ? old : c,
           view,
           p,
           Math.exp(-clamp(e.deltaY, -150, 150) * 0.002),
@@ -215,21 +329,36 @@ export function Canvas({
     const at = local(e);
     touches.current.set(e.pointerId, at);
     const target = e.target as SVGElement;
-    const selected = target.closest("[data-asset]")?.getAttribute("data-asset");
-    const a = site.assets.find((a) => a.id === selected);
+    const marker = target.closest("[data-gate-room]");
+    const selected =
+      marker?.getAttribute("data-gate-room") ??
+      target.closest("[data-asset]")?.getAttribute("data-asset");
+    const proposal =
+      e.button === 0
+        ? target.closest("[data-proposal]")?.getAttribute("data-proposal")
+        : undefined;
+    const draft = placement.items.find((item) => item.id === proposal);
+    const a = draft?.asset ?? site.assets.find((a) => a.id === selected);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (touches.current.size > 1) {
       drag.current = null;
+      setCursor(undefined);
       preview(undefined);
+      placement.show(undefined);
       anchor.current = c;
       return;
     }
     const pan = hand || e.button === 1;
+    if (tool || drawing) setCursor(at);
+    if (draft) placement.show(draft);
     drag.current = {
       at,
       c,
       a,
       pan,
+      proposal: draft?.id,
+      gateId: marker?.getAttribute("data-gate-id") ?? undefined,
+      drawing: !!drawing && !pan,
       resize: target.hasAttribute("data-resize"),
       moved: false,
       tool,
@@ -237,7 +366,10 @@ export function Canvas({
     };
   }
   function motion(e: PointerEvent<SVGSVGElement>) {
-    if (!touches.current.has(e.pointerId)) return;
+    if (!touches.current.has(e.pointerId)) {
+      if ((tool || drawing) && !touches.current.size) setCursor(local(e));
+      return;
+    }
     const at = local(e),
       d = drag.current;
     const [p, q] = touches.current.values();
@@ -260,12 +392,19 @@ export function Canvas({
       move(cam);
       return;
     }
+    if (d?.tool || d?.drawing) setCursor(at);
+    if (d?.drawing) return;
     if (!d || (!d.moved && distance(d.at, at) < 4)) return;
     d.moved = true;
     const dx = (at.x - d.at.x) / d.c.scale,
-      dy = (at.y - d.at.y) / d.c.scale,
-      // Pointerdown precedes the field blur that commits any unfinished edit.
-      a = site.assets.find((item) => item.id === d.a?.id);
+      dy = (at.y - d.at.y) / d.c.scale;
+    if (d.proposal && d.a) {
+      d.pending = place(d.a, { x: d.a.x + dx, y: d.a.y + dy }, site, grid);
+      placement.show({ id: d.proposal, asset: d.pending });
+      return;
+    }
+    // Pointerdown precedes the field blur that commits any unfinished edit.
+    const a = site.assets.find((item) => item.id === d.a?.id);
     if (
       !a ||
       d.pan ||
@@ -274,6 +413,18 @@ export function Canvas({
       ((a.kind === "hall" || a.kind === "road") && asset?.id !== a.id)
     ) {
       move({ ...d.c, x: d.c.x - dx, y: d.c.y - dy });
+      return;
+    }
+    if (d.gateId) {
+      const current = a.gates?.find((g) => g.id === d.gateId);
+      const gate = current && snapGate(a, current, world(at, d.c, view), grid);
+      if (gate) {
+        d.pending = {
+          ...a,
+          gates: a.gates?.map((g) => (g.id === gate.id ? gate : g)),
+        };
+        preview(d.pending);
+      }
       return;
     }
     const resize = (n: number, max: number) =>
@@ -289,7 +440,7 @@ export function Canvas({
           height: resize(a.height + dy, site.height - a.y),
         }
       : place(a, { x: a.x + dx, y: a.y + dy }, site, grid);
-    preview(d.pending);
+    if (validGates(d.pending)) preview(d.pending);
   }
   function reveal(p: Point) {
     if (
@@ -301,16 +452,43 @@ export function Canvas({
   }
   function up(e: PointerEvent<SVGSVGElement>, cancel = false) {
     touches.current.delete(e.pointerId);
+    setCursor(undefined);
     const d = drag.current;
     drag.current = null;
     preview(undefined);
+    if (d?.proposal) {
+      if (cancel) placement.show(undefined);
+      else placement.finish(d.proposal, d.pending);
+      return;
+    }
     if (!d || cancel) return;
     const p = world(local(e), d.c, view);
+    if (d.drawing) {
+      const gate = gateAt(p);
+      if (drawing && gate) {
+        const next = { ...gate, id: uid() };
+        onChange(
+          replaceAsset(site, drawing, {
+            ...drawing,
+            gates: [...(drawing.gates ?? []), next],
+          }),
+        );
+        showGates({ roomId: drawing.id, gateId: next.id });
+        setHand(false);
+        setMeasure(false);
+      }
+      return;
+    }
     if (d.moved) {
       const currentAsset = site.assets.find((item) => item.id === d.a?.id);
       if (d.pending && currentAsset) {
         const { x, y, width, height } = d.pending;
-        const geometry = d.resize ? { width, height } : { x, y };
+        const geometry = d.gateId
+          ? { gates: d.pending.gates }
+          : d.resize
+            ? { width, height }
+            : { x, y };
+        if (d.gateId) showGates({ roomId: currentAsset.id, gateId: d.gateId });
         onChange(
           replaceAsset(site, currentAsset, { ...currentAsset, ...geometry }),
         );
@@ -319,7 +497,7 @@ export function Canvas({
       }
       return;
     }
-    if (d.tool) {
+    if (d.tool && d.tool === tool && e.button === 0) {
       reveal(local(e));
       onPlace(d.tool, p, grid);
       return;
@@ -329,6 +507,7 @@ export function Canvas({
       return;
     }
     if (d.pan) return;
+    if (d.a && d.gateId) showGates({ roomId: d.a.id, gateId: d.gateId });
     if (d.a) selectAsset(d.a, local(e));
     else onPick();
   }
@@ -371,8 +550,25 @@ export function Canvas({
     move("site");
     onPick();
   }
+  function showPlan() {
+    resetTool();
+    setPanel("plan");
+  }
+  function placeAtCentre(kind: Kind) {
+    // A user who has panned off the plant can always return to its centre.
+    const placement =
+      c.x < 0 || c.x > site.width || c.y < 0 || c.y > site.height
+        ? fitPlant(site, view)
+        : c;
+    if (window.innerWidth <= 720) move({ placement });
+    else if (placement !== c) move("site");
+    onPlace(kind, { x: placement.x, y: placement.y }, grid);
+    resetTool();
+  }
   function resetTool() {
+    if (editor?.drawing) showGates({ ...editor, drawing: false });
     onAbort();
+    setCursor(undefined);
     mark([]);
     setMeasure(false);
     setHand(false);
@@ -382,6 +578,7 @@ export function Canvas({
       <span id="sb-building-hint" hidden>
         Zoom in to see contents
       </span>
+      {panel === "key" && <StorageMapKey onClose={() => setPanel(undefined)} />}
       {panel === "group" && (
         <GroupPanel
           site={site}
@@ -416,22 +613,19 @@ export function Canvas({
         />
       )}
       <div className="sb-strip">
-        <button
-          className="sb-icon sb-toggle"
-          aria-label={palette ? "Hide objects" : "Add object"}
-          title={palette ? "Hide objects" : "Add or locate objects"}
-          aria-pressed={palette}
-          onClick={onPalette}
-        >
-          {palette ? (
-            <PanelLeftClose size={18} />
-          ) : (
-            <>
-              <Plus size={17} />
-              <span>Add object</span>
-            </>
-          )}
-        </button>
+        {!palette && (
+          <button
+            type="button"
+            className="sb-icon sb-toggle sb-panel-toggle"
+            aria-label="Open Blocks"
+            title="Open Blocks"
+            aria-expanded="false"
+            onClick={onPalette}
+          >
+            <PanelLeftOpen size={18} aria-hidden />
+            <span>Blocks</span>
+          </button>
+        )}
         <button
           className="sb-place"
           onClick={onSite}
@@ -465,12 +659,10 @@ export function Canvas({
             aria-label="Local floor plan"
             aria-pressed={!!plan}
             disabled={localPlan.loading}
-            onClick={() => {
-              resetTool();
-              setPanel("plan");
-            }}
+            onClick={showPlan}
           >
             <ImagePlus size={17} />
+            <span>Floor plan</span>
           </button>
         )}
         <button
@@ -520,10 +712,45 @@ export function Canvas({
           <span>Points</span>
         </button>
       </div>
+      <span id="sb-position-keys" hidden>
+        Drag to position or use the arrow keys. Hold Shift to move ten grid
+        steps. Changes apply to the proposal only.
+      </span>
+      <PlacementBar
+        placement={placement}
+        locate={(a) => move(frame(view, site, a, false))}
+      />
       <div
         ref={holder}
         className={"sb-surface" + (over ? " sb-over" : "")}
-        data-tool={tool || measuring ? "place" : hand ? "pan" : "move"}
+        data-editing-gates={!!editor}
+        data-tool={
+          tool || measuring || drawing ? "place" : hand ? "pan" : "move"
+        }
+        onDragOver={(e) => {
+          const kind = draggedBlock(e.dataTransfer);
+          if (!kind) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDrop({ kind, at: local(e) });
+        }}
+        onDragLeave={(e) => {
+          if (
+            e.relatedTarget instanceof Node &&
+            e.currentTarget.contains(e.relatedTarget)
+          )
+            return;
+          setDrop(undefined);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrop(undefined);
+          const kind = draggedBlock(e.dataTransfer);
+          if (kind) {
+            resetTool();
+            onPlace(kind, world(local(e), c, view), grid);
+          }
+        }}
       >
         <svg
           width="100%"
@@ -534,23 +761,7 @@ export function Canvas({
           onPointerMove={motion}
           onPointerUp={(e) => up(e)}
           onPointerCancel={(e) => up(e, true)}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes("application/x-werk")) {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "copy";
-              setOver(true);
-            }
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            const kind = e.dataTransfer.getData("application/x-werk") as Kind;
-            if (Object.hasOwn(names, kind)) {
-              resetTool();
-              onPlace(kind, world(local(e), c, view), grid);
-            }
-          }}
+          onPointerLeave={() => setCursor(undefined)}
         >
           <defs>
             <pattern
@@ -618,6 +829,7 @@ export function Canvas({
                   view={view}
                   active={a.id === (ghost?.id ?? asset?.id)}
                   ports={ports}
+                  storage={storage.get(a.id)}
                   underlay={!!plan?.opacity}
                   compact={tinyHalls.includes(a)}
                   overviewKind={
@@ -644,6 +856,61 @@ export function Canvas({
                   }
                 />
               ))}
+              {all.map((room) =>
+                room.gates?.map((gate) => (
+                  <GateSymbol
+                    key={gate.id}
+                    room={room}
+                    gate={gate}
+                    c={c}
+                    view={view}
+                    active={
+                      editor?.roomId === room.id &&
+                      gate.id === (editor.gateId ?? room.gates?.[0]?.id)
+                    }
+                    choose={
+                      tool || hand || measuring || drawing
+                        ? undefined
+                        : () => {
+                            selectAsset(
+                              room,
+                              project(gateLocation(room, gate), c, view),
+                            );
+                            showGates({ roomId: room.id, gateId: gate.id });
+                          }
+                    }
+                  />
+                )),
+              )}
+              {drawing && (
+                <rect
+                  {...project(drawing, c, view)}
+                  width={drawing.width * scale}
+                  height={drawing.height * scale}
+                  stroke="var(--orange)"
+                  strokeWidth="3"
+                  strokeDasharray="8 4"
+                  fill="none"
+                  pointerEvents="none"
+                />
+              )}
+              {drawing && gatePreview && (
+                <GateSymbol
+                  room={drawing}
+                  gate={gatePreview}
+                  c={c}
+                  view={view}
+                  active
+                />
+              )}
+              <ProposedFootprints
+                placement={placement}
+                site={site}
+                enabled={!measuring && !tool && !hand}
+                grid={grid}
+                camera={c}
+                view={view}
+              />
               {activeGroup &&
                 all
                   .filter((a) => a.groupId === activeGroup)
@@ -665,16 +932,15 @@ export function Canvas({
                       />
                     );
                   })}
-              {!all.length && !plan && (
-                <text
-                  x="50%"
-                  y="50%"
-                  fill="var(--muted)"
-                  textAnchor="middle"
-                  fontSize="13"
-                >
-                  Select an object and place it
-                </text>
+              {block && (
+                <BlockPreview
+                  kind={block}
+                  point={world(drop?.at ?? cursor ?? center, c, view)}
+                  camera={c}
+                  view={view}
+                  site={site}
+                  grid={grid}
+                />
               )}
               {measuring && !tool && (
                 <g pointerEvents="none">
@@ -711,6 +977,45 @@ export function Canvas({
             </>
           )}
         </svg>
+        {!all.length &&
+          !placement.items.length &&
+          !plan &&
+          !panel &&
+          !inspectingSite &&
+          !tool &&
+          !hand &&
+          !measuring &&
+          !over &&
+          onTool &&
+          view.height >= 94 && (
+            <section
+              className="sb-map-start"
+              aria-label="Start your map"
+              data-short={view.height < 214}
+            >
+              <PlantTip step="start" title="Start your plant map">
+                {palette ? "Pick a building or machine from " : "Open "}
+                <b>Blocks</b>
+                {palette
+                  ? " and place it on the map"
+                  : " to place a building or machine"}
+                , or describe your plant to the assistant below.
+              </PlantTip>
+              <button onClick={() => onTool("hall")}>
+                <Plus size={16} aria-hidden /> Place a building
+              </button>
+              <div>
+                <button onClick={onSite}>
+                  <SlidersHorizontal size={15} aria-hidden /> Set dimensions
+                </button>
+                {planKey !== null && (
+                  <button disabled={localPlan.loading} onClick={showPlan}>
+                    <ImagePlus size={15} aria-hidden /> Use a floor plan
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
         <div className="sb-view">
           <button onClick={showSite} title="Fit entire plant">
             <MapPinned size={15} />
@@ -753,6 +1058,7 @@ export function Canvas({
           )}
           {focusHall && halls.length <= 3 && (
             <button
+              aria-label={"Fit building · " + focusHall.name}
               onClick={() => {
                 move(fit(focusHall, view));
                 if (window.innerWidth <= 720) onPick();
@@ -763,8 +1069,20 @@ export function Canvas({
               Building
             </button>
           )}
+          {storage.size > 0 && (
+            <button
+              type="button"
+              className="sb-storage-map-info"
+              aria-label="Map key"
+              title="Map key"
+              onClick={() => setPanel("key")}
+            >
+              <Info size={16} /> <span>Map key</span>
+            </button>
+          )}
         </div>
         {onWeek &&
+          site.products.length > 0 &&
           !asset &&
           !tool &&
           !measuring &&
@@ -779,7 +1097,7 @@ export function Canvas({
             </div>
           )}
         {(tool || measuring || ghost || hand) && (
-          <div className="sb-guide" role="status">
+          <div className="sb-guide" role="status" data-placing={!!tool}>
             {ghost
               ? ghost.name +
                 " · " +
@@ -791,7 +1109,7 @@ export function Canvas({
                 " / Y " +
                 metric(ghost.y)
               : tool
-                ? names[tool] + " · Place"
+                ? names[tool] + " · Tap the map"
                 : measuring
                   ? points.length === 2
                     ? "Distance " + metric(distance(points[0], points[1]))
@@ -799,6 +1117,11 @@ export function Canvas({
                       ? "Select endpoint"
                       : "Select starting point"
                   : "Pan map"}
+            {!ghost && tool && (
+              <button className="sb-centre" onClick={() => placeAtCentre(tool)}>
+                Place at centre
+              </button>
+            )}
             {!ghost && (
               <button aria-label="Exit tool" onClick={resetTool}>
                 <X size={16} />
@@ -819,7 +1142,7 @@ export function Canvas({
             <Minus size={17} />
           </button>
           <button title="Fit plant" onClick={showSite}>
-            {Math.round((100 * c.scale) / fit(far(site), view).scale)} %
+            {Math.round((100 * c.scale) / fitPlant(site, view).scale)} %
           </button>
           <button
             title="Zoom in"
@@ -829,13 +1152,6 @@ export function Canvas({
             <Plus size={17} />
           </button>
         </div>
-        <button
-          className="sb-add-float"
-          onClick={onPalette}
-          aria-label="Add object"
-        >
-          <Plus size={22} />
-        </button>
       </div>
       <div className="sb-status">
         {tinyHalls.length > 0 && tinyHalls.length === halls.length ? (
@@ -856,7 +1172,9 @@ export function Canvas({
         )}
         <span className="sb-spacer" />
         <span>Grid {snap ? "1" : "0.1"} m</span>
-        <span>{site.assets.length} Objects</span>
+        <span>
+          {site.assets.length} {site.assets.length === 1 ? "Object" : "Objects"}
+        </span>
       </div>
     </section>
   );

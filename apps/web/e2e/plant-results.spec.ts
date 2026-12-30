@@ -140,8 +140,9 @@ test("test only the selected group without changing the product", async ({
   await button(page, "Open group · Sample release and retest").click();
   await button(page, "Test group").click();
   const trial = page.getByRole("dialog", { name: "Test group", exact: true });
+  // A failed sample legitimately routes this draw to quarantine.
   await expect(trial).toContainText(
-    /Complete · [0-9]+ min|Retry limit reached/,
+    /(?:Complete|Lot on hold · Quarantine lot) · [0-9]+ min|Retry limit reached/,
   );
   await expect(trial).toContainText("Laboratory test");
   await button(page, "Next draw").click();

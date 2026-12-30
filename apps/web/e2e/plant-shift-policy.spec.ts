@@ -10,9 +10,18 @@ test("edit both break windows in People and override the strategy only for a pla
     page.getByRole("button", { name, exact: true });
   await page.goto("/lean-lab/factory-twin/plant#planning");
   await openModel(page, "People");
+  await button("Shift settings").click();
   await button("Breaks and relief").click();
   const dialog = page.getByRole("dialog", { name: "Breaks and relief" });
   await expect(dialog).toContainText("Early start 09:00–10:30");
+  const help = button("About Coverage and handovers");
+  const hint = dialog.getByText(/Handover reserves the incoming operator/);
+  await expect(hint).toBeHidden();
+  await help.click();
+  await expect(hint).toBeVisible();
+  await help.press("Escape");
+  await expect(hint).toBeHidden();
+  await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Regular duration")).toHaveValue("30");
   await expect(dialog.getByLabel("Flexible duration")).toHaveValue("15");
   await dialog.getByLabel("Apply to all shifts in this model").check();
@@ -49,6 +58,7 @@ test("edit both break windows in People and override the strategy only for a pla
     "From model · Random",
   );
   await openModel(page, "People");
+  await button("Shift settings").click();
   await expect(page.getByText(/Plan uses a separate model/)).toBeVisible();
   await button("Breaks and relief").click();
   await expect(dialog.getByLabel("Random seed")).toHaveValue("32");

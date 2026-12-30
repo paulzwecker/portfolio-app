@@ -12,9 +12,10 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from test_clerk_session import PROXY, production_settings, session
 
-from portfolio_api.agent_router import Call, Task, VsmContext, complete
+from portfolio_api.agent_router import Call, Task, TwinContext, complete
+from portfolio_api.lean_assist import _slot
 from portfolio_api.lean_sites import PREFIX
-from portfolio_api.lean_vsm import VsmResponse, _slot
+from portfolio_api.lean_vsm import VsmResponse
 from portfolio_api.main import create_app
 from portfolio_api.settings import Settings
 
@@ -227,7 +228,7 @@ def test_provider_failures_are_generic_and_never_retried(client: TestClient) -> 
 
 def test_restricted_router_context(settings: Settings) -> None:
     with patch("portfolio_api.agent_router.build_opener") as opener:
-        context = VsmContext({}, JPEG, VsmResponse)
+        context = TwinContext({}, JPEG, VsmResponse)
         for call in (Call(Task.PAPER), Call(Task.VSM_DRAFT, comparison=True)):
             with pytest.raises(ValueError):
                 complete(settings, "", context, call)

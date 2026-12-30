@@ -1,20 +1,21 @@
 import { useState } from "react";
+import type { Base } from "./recipe-library";
 import type { Asset, Material, Step } from "./model";
 
 export type RecipeDraft = {
   name: string;
-  operation: string;
   output: string;
-  minutes: string;
+  phases: Step["phases"];
+  base?: Base;
+  siblings?: Base[];
   inputs: Step["inputs"];
   materials: Material[];
 };
 
 export const emptyRecipe: RecipeDraft = {
   name: "",
-  operation: "",
   output: "",
-  minutes: "",
+  phases: [],
   inputs: [],
   materials: [],
 };
@@ -29,7 +30,7 @@ export function useRecipeDrafts(epoch: number, assets: Asset[]) {
   let drafts =
     state.epoch === epoch ? state.drafts : new Map<string, RecipeDraft>();
   for (const id of drafts.keys()) {
-    if (assets.some((a) => a.id === id)) continue;
+    if (id.startsWith("library:") || assets.some((a) => a.id === id)) continue;
     if (drafts === state.drafts) drafts = new Map(drafts);
     drafts.delete(id);
   }

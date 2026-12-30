@@ -79,6 +79,31 @@ describe("Maintenance and Kanban comparisons", () => {
       ).toThrow(/summary/);
     }
   });
+  it("round-trips metrics from a rack with Kanban on only one slot", () => {
+    const { study, bin } = fixture();
+    const rack = study.site.assets.find((a) => a.id === "KB2")!;
+    delete rack.place;
+    rack.kind = "rack";
+    rack.storage = {
+      layout: { bays: 1, levels: 1, slots: rack.capacity },
+      uses: [
+        {
+          bay: 1,
+          level: 1,
+          slot: 1,
+          role: "kanban",
+          place: { ...bin, reorderAt: 0 },
+        },
+      ],
+    };
+    expect(study.site.assets.some((a) => a.place?.replenishment)).toBe(false);
+    const { outcome } = calculateStudy({ study });
+    expect(outcome.variant).toHaveProperty("kanbanSignals");
+    const opened = readStudy(serializeStudy(study, { ...outcome, savedAt }));
+    expect(opened.recorded?.variant).toEqual(outcome.variant);
+    expect(calculateStudy(opened).outcome).toEqual(outcome);
+  });
+
   it("retains version 6 shift results and rejects a new rule under a legacy engine", () => {
     const {
       study,

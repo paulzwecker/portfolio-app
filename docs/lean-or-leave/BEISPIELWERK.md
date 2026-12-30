@@ -57,6 +57,90 @@ H2 ist um 18:40 Uhr bereit. Zehn Minuten später nutzt die Planung die Lücke. D
 
 Weitere Varianten lassen sich unter „Plant workflows → Receiving“ einsehen und trennen. „Disconnect“ entfernt die Zuordnung samt offenen Testbestellungen. Der gezeichnete Strang bleibt zum Bearbeiten erhalten. Beim Test eines einzelnen Prozesses werden die hierfür benötigten Lieferungen gemeinsam geprüft. Die Werkswoche rechnet je Lieferlos mit dem gemeinsamen Personal und Labor.
 
+### Verknüpfte Änderungen testen
+
+In der Vercel-Vorschau unter `/lean-lab/factory-twin/plant?view=assistant-preview` öffnet sich eine Kopie des Beispielwerks. Die sieben englischen Beispiele lassen sich vor dem Senden anpassen. Die lokale Vorschau erkennt die vorgegebenen Satzmuster. Sie ruft kein Sprachmodell auf und überträgt keine Werksdaten. Freie Fragen und Bildanalyse gehören zur verbundenen Eigentümeransicht. Ein Neuladen setzt die Kopie zurück.
+
+1. **Add a mixer and crew** wählen, bei Bedarf den Namen, die Kapazität oder die Besetzung ändern und absenden. In **Maximum batch size** direkt `375` eintragen. Das Leeren des Felds sperrt die Übernahme, **Reset** bringt die 350 kg zurück. M4 umbenennen und über den Pfeil zu P073 wechseln. **Shift** auf **Late** setzen. P074 bleibt in der Frühschicht. Beide zeigen den neuen Anlagennamen. Zurück am Mischer über **Discuss** etwa `400 kg` eingeben. Die Schichtänderung bleibt erhalten.
+2. Unter **Changes** die Vorschläge prüfen. Zuerst M4 mit **Accept**, anschließend die Besetzung übernehmen. Alternativ alle mit **Accept all** bestätigen. **Undo assistant edit** nimmt jeweils die letzte Übernahme zurück. Die neue Anlage hat noch keine Produktfreigabe. Die vorhandenen Rezeptmengen und der Produktionsplan bleiben unabhängig von der neuen Kapazität.
+3. Über **Examples** zu **Connect a material delivery** wechseln. Der Vorschlag umfasst ein neues Rohmaterial in 50-kg-Fässern und einen Anlieferpunkt an M2. Die Lieferzeit direkt im Formular ändern. Auf der Karte den gestrichelten Umriss an eine freie Stelle ziehen oder die Koordinaten eingeben. Unter **Equipment** eine andere Anlage wählen. Der Materialverweis bleibt bestehen. Das Material mit **Decline** verwerfen. Der davon abhängige Punkt kann nun nicht mehr übernommen werden. Beide Vorschläge verwerfen und erneut anfordern, um den vollständigen Ablauf zu prüfen.
+4. Eine neue Anlieferstelle erhöht weder den Anfangsbestand noch den Materialverbrauch. Für einen realen Auftrag die Stückliste, die Bestandsregel und den Transport im Prozess prüfen. Bei **Place a freezer** die freie Fläche und bei **Adjust a mixing cycle** die Wirkung auf die Nennzeit prüfen. In **Most likely** 510 Minuten eintragen. Ein Wert oberhalb von 540 Minuten erfordert eine Korrektur des Bereichs.
+
+### Wareneingang mit dem Assistenten testen
+
+1. In der [Vorschau](#verknüpfte-änderungen-testen) **Goods receipt to M2** wählen und den Beispielsatz senden. Der Entwurf ergänzt den Ablauf von Boreal am Mischer M2 um einen Wareneingang mit Laborprüfung für ein Los. Die Anlieferzeit von 60 Minuten, die Zeiten der Abteilungen und die Laborergebnisse sind Beispielannahmen.
+2. **Test draft** öffnen. Bei **Check incoming lot** zunächst **Passed** wählen. Mit Startwert 1 beginnt das Mischen bei Minute 710. Der bisherige Ablauf startet bei Minute 565. Die Gesamtdauer steigt von 2.957 auf 3.102 Minuten. Bei **Failed** bleibt das Los nach 130 Minuten in Quarantäne. Die Vorbereitung am Mischer genügt alleine nicht für den Start. **Make resin** zeigt **skipped**.
+3. Den Test schließen. **Take sample** auf neun Minuten setzen und unter **Discuss** mit `15 min` die Annahmezeit ändern. Die Probenahme bleibt bei neun Minuten. Zwischen **Original** und **View draft** wechseln. Auf kleinen Bildschirmen mit **Show diagram** und **Show fields** zwischen Diagramm und Formular wechseln.
+4. **Accept** übernimmt die Gruppe mit allen Verbindungen in einem Schritt. **Undo assistant edit** nimmt sie wieder zurück. Das Beispiel prüft einen isolierten Prozess. Eine Übernahme ändert weder den Anfangsbestand noch verknüpft sie automatisch einen Wochenauftrag.
+5. Als Gegenprobe nach dem Neuladen **Insert a mixer check** senden. **Verify lot identity** beansprucht vor dem Mischstart eine für M2 qualifizierte Produktionskraft. Der Ablauf dauert bei gleicher Ziehung fünf Minuten länger. Mit **Decline** bleibt das Original erhalten.
+
+Im verbundenen Werk zuerst das gewünschte Produkt unter **Processes** öffnen und den freigegebenen Kontext prüfen. Eine mögliche Nachricht lautet „Füge direkt vor Make resin eine fünfminütige Identitätsprüfung für eine am Mischer qualifizierte Produktionskraft ein.“ Das Ergebnis anhand der vorgeschlagenen Verbindung und der Personalzuordnung kontrollieren.
+
+### Wirkt der Wareneingang auf die Werkswoche?
+
+1. In der Assistentenvorschau **Goods receipt to M2** senden und den Vorschlag mit **Accept** übernehmen. Unter **Examples** jetzt **Check simulation readiness** senden. Alternativ unter **Simulate → Experiments** die Frage **Goods receipt** und den Boreal-Prozess an M2 wählen.
+2. **Simulation readiness** meldet den fehlenden Bezug zum Auftrag. Über **Add findings to backlog** lassen sich offene Fragen festhalten. Der Vergleich bleibt blockiert, obwohl der Einzelversuch den Mischstart nach Freigabe um 145 Minuten verschiebt.
+3. Unter **Link a receiving check** einen passenden Boreal-Auftrag wählen, Prüfgruppe und Freigabe ansehen und erst dann **Apply to order** anklicken. Das ist eine eigene Änderung in Plan. Nur der ausgewählte Auftrag erhält die Prüfung. Sie legt weder ein Einkaufslos an noch reserviert sie vorhandenes Material. Die erneute Prüfung zeigt den Umfang der Zuordnung.
+4. Über **Prepare experiment** die Entscheidungen und den Versuchszeitraum wählen. Ohne zusätzliche Entscheidung zeigt die Standardeinstellung die Streuung des bestehenden Modells. Die Planänderung kann separat über die Planhistorie zurückgenommen werden.
+
+### Laborbesetzung vergleichen
+
+1. Im frischen Beispiel **Compare Lab shifts** senden. Der Beispielsatz fordert die Eingangsprüfung ausdrücklich an. Mit **Review experiment** öffnet sich die startklare Versuchskopie. Bestehende Auftragsprüfungen und Bestandsregeln haben Vorrang. Beim eigenen Werk prüft die App immer den aktuellen Plan.
+2. Über **Return to current plant** kann man die Kopie verlassen. Ohne verknüpfte Arbeit für die Abteilung Lab bleibt **Run Monte Carlo** gesperrt. Die Vorschau bietet dann auch am Startknopf **Use sample inspections** an. Nur für diesen Versuch erhalten die bisherigen Aufträge eine Eingangsprüfung je Charge. Der Probentransport beansprucht das Lager. Die Laborzeit folgt einer angenommenen Dreiecksverteilung mit 150, 180 und 210 Minuten. Im Laborbeispiel ist die Prüfung auch für geeignete Neuaufträge im Auftragsvorrat vorausgewählt. Bei einem eigenen Werk wählt die Planerin die Regel ausdrücklich aus.
+3. Bei Bedarf die wöchentlichen Mehrkosten je zusätzlich besetzter Schichtposition eintragen. Im Beispiel kosten bei 450 Euro pro Woche und Position zwei zusätzliche Schichtpositionen für eine Woche zusammen 900 Euro. Der Satz dient nur zur Illustration und bleibt lokal. Ohne Eingabe ist die Kostenaussage offen.
+4. **Until convergence** ist vorausgewählt. Unter **Live convergence** die Eingangs- und Ergebnisgenauigkeit prüfen. Für den kurzen Bedienungstest unten **Fixed trial count** wählen und drei Wiederholungen eintragen. Im festen Modus kann man die Zahl auch über **Discuss experiment** ändern.
+5. Mit **Run Monte Carlo** starten. Die Tabelle vergleicht Baseline und Varianten bei gleicher Nachfrage und gepaarten Ziehungen. Weniger Wartezeit garantiert weder mehr freigegebene Fläche noch bessere Liefertreue. Eine Handvoll Durchläufe eignet sich zum Prüfen der Bedienung.
+6. Im einwöchigen Beispiel mit Startwert 42 und drei Durchläufen die Variante **+1 Lab · Early + Late** unter **Analysis setting** wählen. Über **Analyze with assistant** die lokale Erklärung anfordern. Im Chat etwa „Wohin hat sich der Engpass verschoben?“ fragen. Für die aktuell gewählte Variante sind auch Nachfragen zur Reihenfolge, Verspätung und Stabilität möglich. Die Antworten nutzen die aufgezeichneten Ergebnisse im geöffneten Tab.
+7. **Inspect evidence · Run 2** mit Startwert 43 öffnen. In **Order changes** nach **A22-1** filtern. Die Laborarbeit endet nach 3.415 statt 3.582 Minuten. A23-1 zieht vorbei. M3 startet A22-1 nach 7.503 statt 5.339 Minuten. In beiden Plänen endet die Woche mit 31 gemischten Chargen und 60 % OTIF. Die freigegebene Gesamtfläche sinkt von 55.000 auf 52.000 m². Eine einzelne Charge und die Summe aller Lieferungen können unterschiedliche Effekte zeigen.
+8. Die Wiederholung schließen und **Test the campaign rule on M3** öffnen. Zwei Chargen auswählen und mit **Run campaign check** für beide Besetzungen neu rechnen. Bei Startwert 43 erreichen beide 55.000 m². Eine Kampagnenregel kann den Unterschied beeinflussen. Vor einer Entscheidung weitere Stichproben und unabhängige Startwerte prüfen.
+9. Unter **Edit settings** für den längeren Test acht Wochen, **Order pool** und zwei **Warm-up weeks** wählen. Die Abdeckung bei **Simulation readiness** prüfen. Mit **Repeat schedule** lässt sich alternativ bis zum Stichtag wöchentlich Nachfrage erzeugen. Bei späteren Lieferzusagen zusätzlich OTIF der fälligen Aufträge ansehen. Unter **Lab work in this experiment** die Eingangskontrolle auf 15 Minuten Vorbereitung, automatische Messung und 15 Minuten Freigabe umstellen. Die Prüfung dauert vor Wartezeiten weiterhin 150 bis 210 Minuten. Personal für Produktionsproben lässt sich separat aktivieren. Diese Werte sind Annahmen.
+10. Für den [automatischen Versuch](ARCHITEKTUR.md#automatisch-bis-zur-konvergenz) unter **Run mode** wieder **Until convergence** wählen. Zusatzbesetzung jeweils früh, spät und in beiden Schichten prüfen. Für die Produktionsproben je fünf Minuten Vorbereitung und Freigabe mit einer Person, die Messung automatisch einstellen. Startwert 42, drei Prüfplätze. Die Eingangsanteile sollen höchstens fünf Prozentpunkte vom Soll abweichen. Mit acht Prozentpunkten Toleranz für die vier Ergebnisgrößen ist über alle drei Varianten frühestens nach 1.000 Durchläufen je Variante eine Bestätigung möglich.
+11. **Pause & keep results** zeigt einen Zwischenstand. Über **Resume until convergence** mit denselben Kriterien fortfahren. Am Ende die drei Prüfergebnisse und die Auswirkung von zusätzlichem Personal auf Termine und Menge vergleichen.
+
+#### Referenz für den einwöchigen Laborversuch
+
+Engine 12, 25 Aufträge, voll betreute Eingangsprüfung, drei Prüfplätze, unveränderte Produktionsproben, Startwerte 42 bis 1.041. Der Test vergleicht die Ausgangsbesetzung mit einer zusätzlichen Person in Früh- und Spätschicht. Für beide Kampagnengrenzen gibt es jeweils 1.000 Paare mit identischen Startwerten. Die Werte sind Mittelwerte pro Woche.
+
+| Laborbesetzung | Grenze auf M3 | Warten auf Personal | Warten auf Prüfplätze | Freigegebene Fläche |    OTIF |
+| -------------- | ------------: | ------------------: | --------------------: | ------------------: | ------: |
+| Bisher         |     4 Chargen |        7.075,01 min |            886,15 min |           54.893 m² | 59,22 % |
+| Verstärkt      |     4 Chargen |               0 min |          6.800,80 min |         53.279,5 m² | 58,92 % |
+| Bisher         |     2 Chargen |        7.075,01 min |            886,15 min |           54.893 m² | 59,22 % |
+| Verstärkt      |     2 Chargen |               0 min |          6.800,80 min |         55.017,5 m² | 58,92 % |
+
+Mit der bisherigen Regel ist A23-1 vor A22-1 in 666 von 1.000 Läufen das markierte Beispiel. In 838 Läufen sinkt die freigegebene Fläche. Die kürzere Kampagne verbessert das Mittel bei verstärkter Besetzung um 1.738 m². Gegenüber der Ausgangsbesetzung liegen dann 197 Läufe höher und 243 niedriger. 560 bleiben gleich. Die 124,5 m² mittlerer Mehrmenge allein rechtfertigen daher keine Empfehlung. Das ist ein Befund über die gewählten Modellannahmen und die untersuchten Startwerte.
+
+### Vom Befund zum Backlog
+
+In der [Vorschau](#verknüpfte-änderungen-testen) **Backlog** öffnen, **Boreal · H2-A Carbon · M2 · F2 · T2 · S2** auswählen und **Check process** anklicken. Die Prüfung läuft lokal. Unter **Goods receipt · Base resin B** zeigt die Tabelle, welches Material ohne modellierten Wareneingang bereitgestellt wird. Bereits freigegebener Anfangsbestand kann eine plausible Erklärung sein.
+
+1. Den Eintrag öffnen und **Discuss** wählen. Im Beispiel steht die passende Nachricht schon im Eingabefeld. Vor dem Senden kann man die Annahmezeit ändern.
+2. Den Prozessentwurf prüfen. Ohne **Accept** bleibt der ursprüngliche Hinweis offen. **Decline** lässt den bestätigten Ablauf unverändert. **Accept** prüft den gerade übernommenen Prozess erneut.
+3. Unter **Backlog** sind nun sechs Einträge offen. **Resolved** enthält den ursprünglichen Hinweis. Mit **Undo assistant edit** wird er wieder aktiv. **Check process** wiederholen, um die Prüfung ohne doppelte Einträge nachzuvollziehen.
+
+| Offener Punkt                              | Einordnung               | Priorität | Was ist zu klären?                                                                                               |
+| ------------------------------------------ | ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| Stock and purchase coverage                | Modelllücke              | Hoch      | Wie decken vorhandene und bestellte Mengen den Bedarf vor einer weiteren Bestellung?                             |
+| Quarantine notice to Planning              | Modelllücke              | Mittel    | Wer informiert die Planung wann über die Sperre?                                                                 |
+| Replacement lot after quarantine           | Mögliche neue Komponente | Mittel    | Bleibt der Auftrag gesperrt oder soll eine wiederverwendbare Regel ein Ersatzlos auswählen und freigeben lassen? |
+| Sample transport to the lab                | Modelllücke              | Mittel    | Erfolgt die Probenahme direkt im Labor oder fehlen Weg und Transportpersonal?                                    |
+| Delivery delay evidence                    | Nachweis                 | Mittel    | Was war der zugesagte Termin und wie häufig war die Lieferung tatsächlich verspätet?                             |
+| Outcome probabilities · Check incoming lot | Nachweis                 | Niedrig   | Welche Messdaten oder fachlichen Einschätzungen belegen die Laborwahrscheinlichkeiten?                           |
+
+Über **Missing component** lässt sich der mögliche Entwicklungsbedarf getrennt betrachten. **Edit** ändert zum Beispiel die Priorität und ihre Begründung. **Show in model** führt zum verknüpften Werkselement. Für ein rein aus dem Gespräch erfasstes Anliegen unter **Examples** den Satz **Record a missing component** senden. Das Beispiel schlägt eine Meldung an den Einkauf nach wiederholten Lieferverzögerungen vor. **Export backlog CSV** enthält auch erledigte und verworfene Einträge. Die Datei kann interne Prozessinformationen enthalten.
+
+### Mit dem Assistenten am Mischer arbeiten
+
+Im privaten Werk **Assistant** am unteren Bildschirmrand öffnen. **What goes to OpenAI?** zeigt die auswählbaren Eingaben. **Include plant context** für diese Sitzung aktivieren, um konkrete Änderungen vorzuschlagen. Eine geeignete erste Nachricht lautet
+
+> Prüfe an M2 die maximale Chargenmasse von 300 kg. Für Harz H1 dauert der Mischzyklus einschließlich Dosieren und Abfüllen 7 bis 9 Stunden, meistens 8. Die Reinigung bei einem Wechsel des Harzsystems soll fest zwei Produktionsmitarbeiter erfordern. Welche Produkte sind betroffen?
+
+1. Im unveränderten Beispielwerk beträgt die Obergrenze bereits 300 kg. Die H1-Rezeptmenge bleibt 250 kg. Im Vorschlag für H1 müssen die vier gemeinsam verwendenden Comet-Produkte erkennbar sein. Unter **Changes** die Zeit in Minuten prüfen. Die feste Besetzung von zwei Personen ist eine eigene Regel, auch wenn am Mischer ohnehin zwei arbeiten.
+2. **Follow assistant** führt zum ersten geänderten Feld. Mit den Pfeilen durch die Änderungen gehen oder eine Karte auswählen. **Discuss** am H1-Vorschlag öffnen und nachfragen, warum die Reinigung zusätzlich anfällt. Für eine Korrektur „Ändere nur den wahrscheinlichsten Wert auf 490 Minuten“ eingeben. Die vorgeschlagene Reinigungsbesetzung bleibt stehen.
+3. **Decline** entfernt einen Vorschlag. **Accept** übernimmt einen Wert, **Accept all** die ganze sichtbare Auswahl. **Undo assistant edit** nimmt die letzte Übernahme zurück. Beim manuellen Ändern eines vorgeschlagenen Werts vor der Übernahme den Konflikthinweis kontrollieren.
+4. Zum Gegencheck die ursprüngliche Verteilung 420/480/540 übernehmen. Das H1-Rezept auf M2 hat jetzt [480 Minuten Nennzeit und weitere 25 Minuten Reinigung](ARCHITEKTUR.md#mischzyklen-und-schichtbelegung-ab-engine-11). In Simulate für einen neuen Versuch den Mischzyklus als Eingabe wählen. Ein bereits gestarteter Vergleich verwendet seinen eingefrorenen Modellstand.
+5. Als zweiten Test das Bild einer Wertstromkarte anhängen. **Review as VSM** öffnet die Vorschau des [Kartenimports](#mit-der-ki-einen-ablauf-entwerfen). Erst **Generate draft** übergibt die Karte an den VSM-Dienst. Ein normales Absenden im Chat dient der Besprechung und Vorschlägen für vorhandene Felder.
+
 ### Mit der KI einen Ablauf entwerfen
 
 1. Im eigenen Werk **Model → Processes → Review VSM → Draft with AI** öffnen. Als ersten Versuch die folgenden fiktiven Prozessnotizen eintragen.
@@ -259,6 +343,8 @@ Wie wirkt sich eine zusätzliche Person auf die Liefertreue aus, wenn die Verfü
 5. Mit **Save experiment** die private Eingabedatei sichern. Über **Open experiment** als eigene Kopie öffnen und erneut berechnen. **Return to active plan** führt zum bisherigen Entwurf zurück. Der CSV-Export enthält die numerischen Ergebnisse. Für die spätere Wiederholung auch die JSON-Datei aufbewahren.
 
 ### Reichen die bisherigen Durchläufe?
+
+Für diese Übung zur Trefferquote unter **Run mode** die Option **Fixed trial count** wählen und bei **Check for** auf **Target hit rates** wechseln.
 
 1. Unter **Simulate → Compare → Monte Carlo** für eine Werkswoche die zusätzliche Besetzung `0, 1` und die Fahrzeuge `1, 2` vergleichen. Für die Varianten über **Browse inputs** zwei Annahmen einstellen. Der Personalausfall in der Frühschicht beträgt 5 % je Person. Der Lieferverzug folgt einer Dreiecksverteilung von 0 bis 12 Stunden mit dem wahrscheinlichsten Wert 2.
 2. Unter **Objectives & constraints** mindestens 80 % OTIF und höchstens zehn belegte Freezer-Plätze eintragen. Beide Ziele sollen jeweils in mindestens 95 % der Fälle gelten. Mit 30 Durchläufen je Einstellung ab Startwert 42 beginnen. Die Schwellen dienen zur Übung.

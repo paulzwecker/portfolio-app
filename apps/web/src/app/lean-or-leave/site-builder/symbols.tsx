@@ -1,3 +1,12 @@
+import { gateLocation, horizontalWall } from "./room-gate-geometry";
+import { isRoom, layoutFor } from "./storage-layout";
+import {
+  storageFlags,
+  temperatureColor,
+  type StorageMarker,
+} from "./storage-map";
+import { StorageFlags, GateOpening } from "./storage-map-key";
+import { useAssetMark } from "./assistant-preview";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -12,14 +21,20 @@ import {
   Scissors,
   Spool,
   ThermometerSnowflake,
-  Archive,
+  Grid2x2,
   SquareKanban,
   PackageOpen,
   Blend,
-  Thermometer,
+  DoorOpen,
   type LucideIcon,
 } from "lucide-react";
-import { type Asset, type Kind, isMachine, names } from "./model";
+import {
+  type Asset,
+  type Kind,
+  type RoomGate,
+  isMachine,
+  names,
+} from "./model";
 import { type Camera, type Size, portLocation, project } from "./geometry";
 
 export const icons: Record<Kind, LucideIcon> = {
@@ -32,11 +47,11 @@ export const icons: Record<Kind, LucideIcon> = {
   slitter: Scissors,
   rewinder: Spool,
   freezer: ThermometerSnowflake,
-  room: Thermometer,
+  room: DoorOpen,
   cold: Refrigerator,
   lab: FlaskConical,
   buffer: PackageOpen,
-  rack: Archive,
+  rack: Grid2x2,
   inbound: ArrowDownToLine,
   outbound: ArrowUpFromLine,
   kanban: SquareKanban,
@@ -138,6 +153,7 @@ type SymbolProps = {
   view: Size;
   active: boolean;
   ports: boolean;
+  storage?: StorageMarker;
   underlay?: boolean;
   compact: boolean;
   overviewKind?: Kind;
@@ -149,11 +165,13 @@ export function AssetSymbol({
   view,
   active,
   ports,
+  storage,
   underlay,
   compact,
   overviewKind,
   onChoose,
 }: SymbolProps) {
+  const mark = useAssetMark(a.id);
   const { x, y } = project(a, c, view),
     w = a.width * c.scale,
     h = a.height * c.scale;
@@ -163,17 +181,34 @@ export function AssetSymbol({
     wall = a.kind === "wall";
   const [bg, ink, outline] = marker(a, active);
   const Icon = icons[overviewKind ?? a.kind] ?? Boxes;
-  const show = w > 29 && h > 36;
-  const slots = a.place ? a.place.occupied + "/" + a.capacity : "";
+  const nestedRoom = isRoom(a) && a.storage?.floorSlots !== undefined;
+  const rack = a.kind === "rack" && !!a.storage;
+  const flags = storageFlags(storage, w, h, active || ports);
+  const contentWidth = w - (flags?.right ?? 0);
+  const show = contentWidth > 29 && h > 36;
+  const slots = a.place && !storage ? a.place.occupied + "/" + a.capacity : "";
+  const bayCount = rack ? layoutFor(a).bays : 0;
+  const temperature = storage?.temperature;
+  const roomName =
+    temperature === undefined ? a.name : a.name + " · " + temperature + " °C";
+  const roomLabel = roomName + " · " + a.capacity + " slots";
+  const radius = nestedRoom
+    ? 4
+    : rack
+      ? Math.min(3, h / 5)
+      : Math.min(6, w / 8, h / 8);
+  const edgeWidth = Math.min(w, h) < 14 ? 1.4 : 2.5;
   const label =
-    a.place && h >= 20 && w > (a.name.length + slots.length + 2) * 7
+    slots && h >= 20 && w > (a.name.length + slots.length + 2) * 7
       ? a.name + " · " + slots
-      : show && machine && w > 112
-        ? names[a.kind] + " " + a.name
-        : a.name;
+      : rack && h >= 24 && contentWidth > roomName.length * 8 + 14
+        ? roomName
+        : show && machine && w > 112
+          ? names[a.kind] + " " + a.name
+          : a.name;
   const font = Math.min(
     13,
-    Math.max(9, w / Math.max(3, label.length * 0.65)),
+    Math.max(9, contentWidth / Math.max(3, label.length * 0.65)),
     Math.max(8, h * 0.55),
   );
   const compactName = a.name.split(" · ").at(-1) ?? a.name;
@@ -192,12 +227,14 @@ export function AssetSymbol({
   const sw = active ? 2 : 1.15;
   const handle = active && w > 8 && h > 8;
   const visible = w >= 13 && h >= 11;
-  const showName = visible && w > font * 0.52 * label.length;
+  const showName = visible && contentWidth > font * 0.52 * label.length;
   const margin = hall ? 1 : 3;
   return (
     <g
       transform={"translate(" + x + " " + y + ")"}
       data-asset={a.id}
+      data-temperature={temperature}
+      data-mark={mark?.tone}
       aria-label={title}
       aria-pressed={active}
       role="button"
@@ -220,14 +257,17 @@ export function AssetSymbol({
           " × " +
           a.height +
           " m" +
-          (a.place
-            ? " · " +
-              (a.place.material || "Material unspecified") +
-              " · " +
-              slots +
-              " occupied"
-            : "")}
+          (storage
+            ? " · " + storage.description
+            : a.place
+              ? " · " +
+                (a.place.material || "Material unspecified") +
+                " · " +
+                slots +
+                " occupied"
+              : "")}
       </title>
+      {storage && <desc>{storage.description}</desc>}
       {hall ? (
         <g>
           <rect
@@ -334,6 +374,74 @@ export function AssetSymbol({
             </>
           )}
         </g>
+      ) : nestedRoom ? (
+        <g>
+          <rect
+            width={w}
+            height={h}
+            rx={radius}
+            fill={bg}
+            fillOpacity={active ? 0.22 : 0.12}
+            stroke={outline}
+            strokeWidth={sw}
+          />
+          {contentWidth > 32 && h > 22 && (
+            <text
+              x={7}
+              y={h - 7}
+              fill="var(--ink)"
+              fontWeight="650"
+              fontSize={12}
+            >
+              {contentWidth > roomLabel.length * 7 + 14
+                ? roomLabel
+                : contentWidth > roomName.length * 7 + 14
+                  ? roomName
+                  : a.name.slice(0, Math.floor((contentWidth - 14) / 7))}
+            </text>
+          )}
+        </g>
+      ) : rack ? (
+        <g>
+          <rect
+            width={w}
+            height={h}
+            fill={active ? bg : "#e6eef7"}
+            stroke={active ? outline : "#738eb2"}
+            strokeWidth={sw}
+            rx={radius}
+          />
+          {w / bayCount >= 9 &&
+            h > 9 &&
+            Array.from({ length: Math.min(bayCount, 120) }, (_, i) => (
+              <rect
+                key={i}
+                x={(i * w) / bayCount + 2}
+                y={3}
+                width={w / bayCount - 4}
+                height={h - 6}
+                fill="none"
+                stroke={active ? ink : "#46607a"}
+                strokeOpacity=".4"
+                rx={1.5}
+              />
+            ))}
+          {showName && (
+            <text
+              x={contentWidth / 2}
+              y={h / 2 + font / 3}
+              fontSize={font}
+              fontWeight="700"
+              fill={active ? ink : "#20354c"}
+              textAnchor="middle"
+              stroke={active ? bg : "#e6eef7"}
+              strokeWidth={3}
+              paintOrder="stroke"
+            >
+              {label}
+            </text>
+          )}
+        </g>
       ) : road || wall ? (
         <g>
           <rect
@@ -377,7 +485,7 @@ export function AssetSymbol({
             fill={bg}
             stroke={outline}
             strokeWidth={sw}
-            rx={Math.min(6, w / 8, h / 8)}
+            rx={radius}
           />
           {show && machine && (
             <svg x="3" y={3} width={w - 6} height={h - 22}>
@@ -386,16 +494,16 @@ export function AssetSymbol({
           )}
           {show && !machine && (
             <Icon
-              x={w / 2 - Math.min(w - 8, h - 24, 24) / 2}
-              y={(h - 15) / 2 - Math.min(w - 8, h - 24, 24) / 2}
-              width={Math.min(w - 8, h - 24, 24)}
-              height={Math.min(w - 8, h - 24, 24)}
+              x={contentWidth / 2 - Math.min(contentWidth - 8, h - 24, 24) / 2}
+              y={(h - 15) / 2 - Math.min(contentWidth - 8, h - 24, 24) / 2}
+              width={Math.min(contentWidth - 8, h - 24, 24)}
+              height={Math.min(contentWidth - 8, h - 24, 24)}
               strokeWidth={1.75}
             />
           )}
           {showName && (
             <text
-              x={w / 2}
+              x={contentWidth / 2}
               y={show ? h - 6 : h / 2 + font / 3}
               fontSize={font}
               fontWeight="700"
@@ -406,6 +514,29 @@ export function AssetSymbol({
             </text>
           )}
         </g>
+      )}
+      {temperature !== undefined && (
+        <g pointerEvents="none" fill="none">
+          <rect
+            width={w}
+            height={h}
+            rx={radius}
+            stroke="var(--ink)"
+            strokeOpacity={0.45}
+            strokeWidth={edgeWidth + 1.5}
+          />
+          <rect
+            data-storage-outline=""
+            width={w}
+            height={h}
+            rx={radius}
+            stroke={temperatureColor(temperature)}
+            strokeWidth={edgeWidth}
+          />
+        </g>
+      )}
+      {flags && (
+        <StorageFlags flags={flags} width={w} height={h} room={nestedRoom} />
       )}
       {(active || (ports && w > 29 && h > 23)) &&
         visible &&
@@ -441,6 +572,18 @@ export function AssetSymbol({
             </g>
           );
         })}
+      {mark && (
+        <rect
+          width={w}
+          height={h}
+          rx={4}
+          fill="none"
+          stroke="var(--mark)"
+          strokeWidth={3}
+          strokeDasharray="6 2"
+          pointerEvents="none"
+        />
+      )}
       {handle && (
         <g stroke="var(--orange)" fill="white">
           <rect
@@ -473,6 +616,76 @@ export function AssetSymbol({
             style={{ cursor: "nwse-resize" }}
           />
         </g>
+      )}
+    </g>
+  );
+}
+
+// Draw after the racks so the opening remains visible on a full room.
+export function GateSymbol({
+  room,
+  gate,
+  c,
+  view,
+  active,
+  choose,
+}: {
+  room: Asset;
+  gate: RoomGate;
+  c: Camera;
+  view: Size;
+  active: boolean;
+  choose?: () => void;
+}) {
+  const { x, y } = project(gateLocation(room, gate), c, view);
+  const half = Math.max(3, (gate.widthM * c.scale) / 2);
+  const hit = Math.max(10, half);
+  const label = room.name + " · " + gate.name + " · " + gate.widthM + " m";
+  return (
+    <g
+      className="sb-gate-marker"
+      data-active={active}
+      transform={
+        "translate(" +
+        x +
+        " " +
+        y +
+        ") rotate(" +
+        (horizontalWall(gate.side) ? 0 : 90) +
+        ")"
+      }
+      data-gate-room={choose && room.id}
+      data-gate-id={choose && gate.id}
+      role={choose ? "button" : undefined}
+      aria-label={choose && label}
+      tabIndex={
+        choose
+          ? x + hit > 0 &&
+            y + hit > 0 &&
+            x - hit < view.width &&
+            y - hit < view.height
+            ? 0
+            : -1
+          : undefined
+      }
+      pointerEvents={choose ? undefined : "none"}
+      onKeyDown={(e) => {
+        if (choose && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          choose();
+        }
+      }}
+    >
+      <title>{label}</title>
+      <rect x={-hit} y={-11} width={2 * hit} height={22} fill="transparent" />
+      <GateOpening half={half} />
+      {active && (
+        <circle
+          r={4.5}
+          fill="var(--orange)"
+          stroke="var(--paper)"
+          strokeWidth="1.5"
+        />
       )}
     </g>
   );

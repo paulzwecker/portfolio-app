@@ -9,6 +9,10 @@ test("the visitor edits a shared material inspection and can reset a local excep
     page.getByRole("button", { name, exact: true });
   await openModel(page, "Materials");
   await button("Carbon fibre · Edit").click();
+  await page
+    .locator(".sbm-plan summary")
+    .filter({ hasText: "Handling & delivery" })
+    .click();
   const length = page.getByLabel("Length per container (m)");
   await expect(length).toHaveValue("3500");
   await length.fill("4000");
@@ -50,5 +54,25 @@ test("the visitor edits a shared material inspection and can reset a local excep
     await probe.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
   await button("Revert to test plan").click();
+  await expect(probe.getByText("80 min", { exact: true })).toBeVisible();
+  const staffed = probe.getByLabel("Require Lab staff");
+  await expect(staffed).not.toBeChecked();
+  await staffed.check();
+  await expect(probe.getByLabel("Lab measurement staffing")).toHaveValue(
+    "automatic",
+  );
+  const prep = probe.getByLabel("Lab preparation (min)");
+  await prep.fill("15");
+  await prep.press("Enter");
+  await expect(probe.getByText("100 min", { exact: true })).toBeVisible();
+  await probe.getByLabel("Lab measurement staffing").selectOption("attended");
+  await expect(probe.getByLabel("Lab measurement staffing")).toHaveValue(
+    "attended",
+  );
+  await expect(probe).toContainText("Test plan · Resin H1");
+  expect(
+    await probe.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await staffed.uncheck();
   await expect(probe.getByText("80 min", { exact: true })).toBeVisible();
 });

@@ -4,6 +4,7 @@ import {
   processStages,
   productionProcessStages,
 } from "./week-model";
+import { isPlace, transferLocation } from "./places";
 import { isMachine, type Site } from "./model";
 import { effectiveBlock } from "./process-v7-validation";
 import type {
@@ -144,8 +145,25 @@ export function inspectProcess(
         : [block.assetId]
       ).some((id) => {
         const a = assets.get(id ?? "");
+        if (!a) return false;
+        // A shared handoff is already scheduled by production, too. Resolve
+        // the actual endpoint so another area of a mixed rack stays usable.
+        const location =
+          block.kind === "transport" && (id === block.from || id === block.to)
+            ? transferLocation(
+                site,
+                a,
+                id === block.to ? block.from : block.to,
+                block.materialId,
+                id === block.to,
+              )
+            : a;
         return (
-          a && (a.kind === "freezer" || a.kind === "cold" || a.place?.machineId)
+          !!location &&
+          (location.kind === "freezer" ||
+            location.kind === "cold" ||
+            isPlace(location.kind) ||
+            !!location.place?.machineId)
         );
       })
     ) {

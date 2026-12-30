@@ -1,3 +1,7 @@
+import { validResources, validSkills } from "./resources";
+import { validGates } from "./room-gate-geometry";
+import { validStorage } from "./storage-layout";
+import { readBacklog, type BacklogEntry } from "./backlog-records";
 import { validInventory } from "./inventory-policy";
 import { validDepartmentStaff } from "./department-staff";
 import { validUncertainty } from "./distribution-catalog";
@@ -71,6 +75,8 @@ function checkAsset(a: Asset, site: Site) {
     "Floor plan",
   );
   const machine = isMachine(a);
+  check(validGates(a), "Room gates");
+  check(validStorage(a, site), "Room or rack settings");
   check(validPlace(a, site), "Material location");
   check(
     a.changeovers === undefined || (machine && validChangeovers(a.changeovers)),
@@ -102,7 +108,18 @@ function checkAsset(a: Asset, site: Site) {
           (machine &&
             a.kind !== "rewinder" &&
             !!service &&
-            Object.keys(service).length === 2 &&
+            Object.keys(service).every((key) =>
+              [
+                "elapsed",
+                "duration",
+                "requiresStop",
+                "requiresCleaning",
+              ].includes(key),
+            ) &&
+            (service.requiresStop === undefined ||
+              typeof service.requiresStop === "boolean") &&
+            (service.requiresCleaning === undefined ||
+              typeof service.requiresCleaning === "boolean") &&
             Number.isInteger(service.elapsed) &&
             inRange(service.elapsed, 0, p.hours) &&
             Number.isInteger(service.duration) &&
@@ -170,7 +187,7 @@ function checkProduct(
             label(p?.name) &&
             Number.isFinite(p.minutes) &&
             p.minutes > 0 &&
-            validAttendance(p.attendance),
+            validAttendance(p.attendance, p.people),
         ),
       "Phases",
     );
@@ -217,7 +234,7 @@ function checkProduct(
   check(queue.length === steps.size, "Process loop");
 }
 
-function validate(site: Site) {
+export function validateProject(site: Site) {
   check(
     label(site?.name) &&
       inRange(site.width, 1, 10000) &&
@@ -242,6 +259,7 @@ function validate(site: Site) {
   check(validPlanner(site.planner), "Production planning");
   const assets = index(site.assets, "Objects");
   for (const asset of assets.values()) checkAsset(asset, site);
+  check(validResources(site), "Teams, transport vehicles and lab equipment");
   for (const product of index(site.products, "Products").values())
     checkProduct(product, assets, site);
   for (const a of assets.values())
@@ -316,18 +334,14 @@ function validate(site: Site) {
   for (const person of index(site.people, "People").values()) {
     check(["Früh", "Spät", "Nacht"].includes(person.shift), "Shift");
     check(
-      refs(person.skills, (id) => {
+      validSkills(person, (id) => {
         const asset = assets.get(id);
         return !!asset && isMachine(asset);
       }),
-      "Qualifications",
-    );
-    check(
-      person.assignment === undefined ||
-        person.skills.includes(person.assignment),
-      "Assigned equipment",
+      "Qualifications / Assigned equipment",
     );
   }
+  check(validUncertainty(site), "Distributions and origins");
 }
 
 export function parseProject(json: string): Site {
@@ -337,18 +351,41 @@ export function parseProject(json: string): Site {
   } catch {
     throw new Error("The file does not contain valid JSON.");
   }
-  validate(site);
-  check(validUncertainty(site), "Distributions and origins");
+  validateProject(site);
   return site;
 }
 
-export function readProject(): Site | null {
+// Keep the archive's single local write atomic. Older drafts are plain sites.
+// A site file import/export deliberately excludes the private review table.
+export function readLocalDraft(): {
+  site: Site;
+  backlog?: BacklogEntry[];
+} | null {
   const json = localStorage.getItem(key);
-  return json === null ? null : parseProject(json);
+  if (json === null) return null;
+  let data;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw Error("The file does not contain valid JSON.");
+  }
+  if (data?.format === "private-plant-draft/1") {
+    validateProject(data.site);
+    return { site: data.site, backlog: readBacklog(data.backlog) };
+  }
+  validateProject(data);
+  return { site: data };
 }
-
-export function saveProject(site: Site) {
-  validate(site);
-  check(validUncertainty(site), "Distributions and origins");
-  localStorage.setItem(key, JSON.stringify(site));
+export function readProject(): Site | null {
+  return readLocalDraft()?.site ?? null;
+}
+export function saveProject(site: Site, backlog?: BacklogEntry[]) {
+  validateProject(site);
+  const items = readBacklog(backlog);
+  localStorage.setItem(
+    key,
+    JSON.stringify(
+      items ? { format: "private-plant-draft/1", site, backlog: items } : site,
+    ),
+  );
 }
