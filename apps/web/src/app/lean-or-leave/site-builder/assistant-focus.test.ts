@@ -89,6 +89,9 @@ describe("Plant context for a single request", () => {
         "equipment:F1",
         "equipment:F2",
       ]);
+      expect(JSON.stringify(targets)).not.toMatch(
+        /Components|Comet|Pressure roller/,
+      );
       expect(updated.people.length).toBe(site.people.length + 1);
       expect(updated.people[0]).toMatchObject({
         shift: "Früh",
@@ -138,6 +141,19 @@ describe("Plant context for a single request", () => {
       ).toBeUndefined();
     },
   );
+  it("resolves the last departments even when there are no individual rosters", () => {
+    const catalogue = assistantTargets(emptySite());
+    const rows = sharedTargets(
+      catalogue,
+      [],
+      undefined,
+      undefined,
+      "Shift settings",
+      "Set Maintenance night shift to 2",
+      "People",
+    );
+    expect(rows.map((t) => t.id)).toContain("department:Maintenance:night");
+  });
   it("keeps the previous topic for clarification turns only", () => {
     const rows = assistantTargets(werkSite());
     const previous = "Add a new worker to the early shift.";

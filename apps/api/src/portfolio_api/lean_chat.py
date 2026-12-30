@@ -1101,6 +1101,7 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
         text,
     ):
         return None
+    creating = re.search(r"\b(add|new|füge|erstelle|lege|neues|hinzufügen)\b", text)
     if len(ids) == 1:
         if ids[0].startswith("capacity:") and "kg" in text:
             return _LimitResponse, (
@@ -1109,7 +1110,9 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
                 "Existing recipe quantities stay fixed."
             )
         if (
-            ids[0].startswith("location:")
+            creating
+            and not re.search(r"\bg[0-9]+\b", text)
+            and ids[0].startswith("location:")
             and value.targets[0].impact.startswith("Selected room")
             and re.search(r"\b(gate|tor)\b", text)
         ):
@@ -1119,7 +1122,9 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
                 "gatePositionM (centre in m) or gateWidthM. Do not invent a position."
             )
         if (
-            ids[0].startswith("material:")
+            creating
+            and not re.search(r"\bp[0-9]+\b", text)
+            and ids[0].startswith("material:")
             and re.search(r"\b(pack|gebinde)\b", text)
             and ("±" in text or "+/-" in text)
         ):
@@ -1129,7 +1134,9 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
                 "Existing packaging and the default pack stay unchanged."
             )
     if (
-        len(ids) > 1
+        creating
+        and len(ids) > 1
+        and not re.search(r"\b(assign|training|zuweisen|einarbeitung)\b", text)
         and sum(k.startswith("create:operator:") for k in ids) == 1
         and all(k.startswith(("create:operator:", "equipment:")) for k in ids)
         and re.search(r"qualified|qualifiziert|qualifikation", text)
@@ -1503,6 +1510,17 @@ def chat_about_twin(value: TwinChatRequest, settings: Settings) -> TwinChatRespo
             )
         result = TwinChatResponse.model_validate_json(reply)
         result.verify(value)
+        if focused and result.changes:
+            # Existing machines in a worker request are qualification references,
+            # never independent edit targets.
+            proposed = result.changes[0]
+            if len(value.targets) > 1 and not proposed.id.startswith("create:operator:"):
+                raise ValueError("Only a new operator can be proposed")
+            if isinstance(proposed, TwinObjectChange) and any(
+                f.key in {"remove", "removeComponent", "packRemove", "gateRemove"}
+                for f in proposed.fields
+            ):
+                raise ValueError("A focused edit cannot remove a record")
         if sheet and (result.simulation or result.backlog or result.questions or result.changes):
             raise ValueError("A transcription cannot include actions")
         return result

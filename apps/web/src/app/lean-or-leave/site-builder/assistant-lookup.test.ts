@@ -1,6 +1,21 @@
 import { describe, it, expect } from "vitest";
 import { directLookup } from "./assistant-lookup";
 describe("Fast saved queries", () => {
+  it("looks up one named record, including legacy room kinds and coded staff", () => {
+    for (const [q, topic, search] of [
+      ["Show the components of M1", "equipment", "m1"],
+      ["Liste Gebinde für Base resin", "materials", "base resin"],
+      ["Zeige die Tore von Kühlraum 3", "map", "kühlraum 3"],
+      ["Show skills for W001", "people", "w001"],
+    ])
+      expect(directLookup(q)).toMatchObject({ topic, search, exact: true });
+    expect(directLookup("Show skills for W001")?.role).toBe("warehouse");
+    expect(directLookup("Show skills for Peter")).toBeUndefined();
+    expect(directLookup("Show rack R1 and R2")).toBeUndefined();
+    expect(directLookup("Welche Materialien sind ätzend?")?.hazard).toBe(
+      "Corrosive",
+    );
+  });
   it("separates questions from edits and retains intersections", () => {
     for (const prompt of [
       "Who is qualified for F1 and F2 in the early shift?",

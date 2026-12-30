@@ -28,6 +28,42 @@ export function directLookup(raw: string): Lookup | undefined {
     /^(?:what(?:'s| is) (?:the )?(?:maximum |max\.? )?(?:capacity|batch size) (?:of|for)|wie (?:groß|hoch) ist die (?:maximale )?(?:kapazität|chargengröße) von|welche (?:maximale )?(?:kapazität|chargengröße) hat) (?:mixer |mischer )?([\p{L}\d_-]+)$/u,
   );
   if (cap) return { ...base, topic: "equipment", search: cap[1], exact: true };
+  const details = text.match(
+    /^(?:show|list|zeige|liste) (?:me |mir )?(?:the |die |das |den )?(equipment|mixer|anlage|mischer|components (?:of|for)|bauteile von|maintenance (?:of|for)|wartung von|material|packs for|gebinde für|rack|regal|room|raum|gates (?:of|for)|tore von|operator|person|skills (?:of|for)|qualifikationen von) [„“"]?([\p{L}\d][\p{L}\d_ .-]{0,119})[”"“]?$/u,
+  );
+  if (
+    details &&
+    !/\b(and|or|und|oder|with|without|mit|ohne|where|except|außer)\b/u.test(
+      details[2],
+    )
+  ) {
+    const [, subject, search] = details;
+    if (/^(operator|person|skills|qualifikationen)/.test(subject)) {
+      if (!/^[pwl]\d{3,8}$/.test(search)) return;
+      return {
+        ...base,
+        search,
+        exact: true,
+        role: search.startsWith("w")
+          ? "warehouse"
+          : search.startsWith("l")
+            ? "lab"
+            : "production",
+      };
+    }
+    const exact = { ...base, search, exact: true };
+    if (/^(material|packs|gebinde)/.test(subject))
+      return { ...exact, topic: "materials" };
+    if (/^(room|raum|gates|tore)/.test(subject))
+      return { ...exact, topic: "map", kind: "room" };
+    if (/^(rack|regal)/.test(subject))
+      return { ...exact, topic: "map", kind: "rack" };
+    return {
+      ...exact,
+      topic: "equipment",
+      kind: /^(mixer|mischer)/.test(subject) ? "mixer" : null,
+    };
+  }
   const who = text.match(
     /^(?:who|which (?:operators|workers)|how many (?:operators|workers)|wer|welche (?:mitarbeiter|operatoren)|wie viele (?:mitarbeiter|operatoren)) (?:is |are |ist |sind )?(?:(?:on the |in the |in der )?(early shift|late shift|night shift|frühschicht|spätschicht|nachtschicht) )?(?:(?:is |are |ist |sind )?(?:qualified for|für)) ([a-z]+\d+(?:(?:, | and | und )[a-z]+\d+)*)(?: qualifiziert)?(?: (?:on the|in the|in der) (early shift|late shift|night shift|frühschicht|spätschicht|nachtschicht))?$/u,
   );
@@ -67,17 +103,21 @@ export function directLookup(raw: string): Lookup | undefined {
     };
   }
   const toxic = text.match(
-    /^(?:which materials are|list|show|welche materialien sind|zeige|liste) (?:all |alle )?(toxic|giftig|toxisch|wassergefährdend|umweltgefährdend|water hazardous|environmental hazard)(?: materials|e materialien)?$/u,
+    /^(?:which materials are|list|show|welche materialien sind|zeige|liste) (?:all |alle )?(toxic|giftig|toxisch|wassergefährdend|umweltgefährdend|water hazardous|environmental hazard|highly flammable|corrosive|ätzend|leicht entzündlich)(?: materials|e materialien)?$/u,
   );
   if (toxic)
     return {
       ...base,
       topic: "materials",
-      hazard: /water|wasser/.test(toxic[1])
-        ? "Water hazardous"
-        : /umwelt|environment/.test(toxic[1])
-          ? "Environmental hazard"
-          : "Toxic",
+      hazard: /corrosive|ätzend/.test(toxic[1])
+        ? "Corrosive"
+        : /flammable|entzündlich/.test(toxic[1])
+          ? "Highly flammable"
+          : /water|wasser/.test(toxic[1])
+            ? "Water hazardous"
+            : /umwelt|environment/.test(toxic[1])
+              ? "Environmental hazard"
+              : "Toxic",
     };
 }
 

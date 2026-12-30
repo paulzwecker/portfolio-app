@@ -15,6 +15,9 @@ type Starter = {
     "guide" | "add" | "details" | "recipe" | "matrix" | "sketch" | "materials";
   title: string;
   detail?: string;
+  // Include only these matching targets on an unedited starter. Keep names
+  // out of the user's message when plant context is off.
+  contextIds?: string[];
   message: string;
 };
 
@@ -60,6 +63,7 @@ function resourceStarters(
       kind: "details",
       title: "Return to service",
       detail: off.name,
+      contextIds: [targetId(field, off.id)],
       message: preview
         ? "Return “" + off.name + "” to service."
         : "Help me return a " +
@@ -202,6 +206,7 @@ function teamStarters(
       result.push({
         kind: "details",
         title: "Enable optional shifts",
+        contextIds: [targetId("rotation", extra.id)],
         detail: extra.name + " · All optional shifts",
         message: preview
           ? "Enable optional shifts for " + extra.name
@@ -228,6 +233,7 @@ function teamStarters(
         kind: "details",
         title: "Confirm assignment",
         detail: candidate.id + " · " + match.name,
+        contextIds: [targetId(kind, candidate.id), targetId(station, match.id)],
         message: preview
           ? "Assign " + candidate.id + " to “" + match.name + "”."
           : "Check the selected coverage. Suggest a fixed assignment for a qualified person currently covering a station without an assignment.",
@@ -242,6 +248,10 @@ function teamStarters(
               ? "Add shift cover"
               : "Add a person",
         detail: fixed + (vacancy ? " · " + vacancy.name : ""),
+        contextIds: [
+          first.id,
+          ...(vacancy ? [targetId(station, vacancy.id)] : []),
+        ],
         message: preview
           ? "Add " +
             label +
@@ -251,7 +261,9 @@ function teamStarters(
             "."
           : "Help me add " +
             label +
-            " to cover the selected time. Confirm the schedule and qualifications before suggesting an assignment.",
+            " on the fixed " +
+            fixed.toLowerCase() +
+            ". Confirm the schedule and qualifications before suggesting an assignment.",
       });
     if (at !== undefined) {
       result.push({

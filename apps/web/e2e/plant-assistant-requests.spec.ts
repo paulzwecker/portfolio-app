@@ -38,7 +38,7 @@ test("a provider 502 preserves only the requested edits as reviewable local prop
     requests.push(data.targets.map((t: { id: string }) => t.id).sort());
     await route.fulfill({
       status: 502,
-      headers: { "X-Twin-Error": "provider" },
+      headers: { "X-Twin-Error": "provider-access" },
       body: "",
     });
   });
@@ -52,6 +52,9 @@ test("a provider 502 preserves only the requested edits as reviewable local prop
     "Could you please increase the maximum capacity of M1 to 350kg?",
   );
   await expect(button(page, "Accept")).toBeEnabled();
+  await expect(page.getByRole("log")).toContainText(
+    "Model access denied. Prepared locally for review.",
+  );
   expect(requests).toEqual([["capacity:M1"]]);
   expect((await read()).assets.find((a) => a.id === "M1")?.capacity).toBe(280);
   await click("Accept");

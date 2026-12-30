@@ -33,7 +33,10 @@ const fail = (status: number, cause?: string | null) =>
     {
       status,
       headers:
-        cause && ["provider", "timeout", "invalid-reply"].includes(cause)
+        cause &&
+        ["provider", "provider-access", "timeout", "invalid-reply"].includes(
+          cause,
+        )
           ? { ...headers, "X-Twin-Error": cause }
           : headers,
     },

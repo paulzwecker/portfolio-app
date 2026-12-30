@@ -63,7 +63,15 @@ export function focusedTargets(
         !t.create &&
         intent.skills.includes(nameOf(t)),
     );
-    matches.forEach(add);
+    // A qualification only needs the reference. Do not send maintenance,
+    // map coordinates, product routes or other equipment details.
+    for (const t of matches)
+      if (!priority.has(t.id))
+        add({
+          ...t,
+          current: "Existing equipment",
+          impact: "Qualification reference only.",
+        });
     if (
       intent.skills.every(
         (skill) => matches.filter((t) => nameOf(t) === skill).length === 1,
@@ -161,6 +169,12 @@ export function focusedTargets(
   // A complete object name takes precedence over a stale UI selection.
   // Never use a substring of a coded ID (M1 vs M10 or P001 vs P0012).
   for (const t of rows) {
+    if (
+      t.field === "department" &&
+      t.department &&
+      query.includes(words(t.department))
+    )
+      add(t);
     if (t.create || t.kind !== "object" || t.field === "breaks") continue;
     const name = words(nameOf(t));
     if (name.trim() && query.includes(name)) add(t);
@@ -214,7 +228,7 @@ export function focusedTargets(
     if (create && ["operator", "warehouse", "labstaff"].includes(t.field))
       continue;
     const count = counts.get(t.field) ?? 0;
-    if (count >= 12) continue;
+    if (count >= 12 && t.field !== "department") continue;
     counts.set(t.field, count + 1);
     add(t);
   }

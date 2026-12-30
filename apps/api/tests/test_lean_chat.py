@@ -1207,6 +1207,16 @@ def test_private_transport_diagnostics_do_not_repeat_provider_text(
             (
                 HTTPError(
                     "private-url",
+                    401,
+                    "secret-token",
+                    Message(),
+                    BytesIO(b'{"error":{"message":"Missing scopes: secret-token"}}'),
+                ),
+                "provider-access",
+            ),
+            (
+                HTTPError(
+                    "private-url",
                     400,
                     "secret-token",
                     Message(),
@@ -1222,5 +1232,6 @@ def test_private_transport_diagnostics_do_not_repeat_provider_text(
             assert result.status_code == 502
             assert "secret-token" not in result.text + caplog.text
             assert "private-url" not in result.text + caplog.text
-        assert send.call_count == 3
+        assert send.call_count == 4
+        assert "upstream_status=401 fault=missing_scope" in caplog.text
         assert "upstream_status=400 fault=invalid_json_schema" in caplog.text

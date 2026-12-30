@@ -1562,14 +1562,18 @@ describe("Revision-scoped assistant queries", () => {
         await call("assistant/chat", "POST", { ...input, allowLookup: true })
       ).json(),
     ).toEqual(answer);
-    upstream.mockResolvedValueOnce(
-      new Response("private", {
-        status: 502,
-        headers: { "X-Twin-Error": "timeout" },
-      }),
-    );
-    const failure = await call("assistant/chat", "POST", input);
-    expect(failure.headers.get("x-twin-error")).toBe("timeout");
-    expect(await failure.text()).not.toContain("private");
+    for (const category of ["timeout", "provider-access", "arbitrary"]) {
+      upstream.mockResolvedValueOnce(
+        new Response("private", {
+          status: 502,
+          headers: { "X-Twin-Error": category },
+        }),
+      );
+      const failure = await call("assistant/chat", "POST", input);
+      expect(failure.headers.get("x-twin-error")).toBe(
+        category === "arbitrary" ? null : category,
+      );
+      expect(await failure.text()).not.toContain("private");
+    }
   });
 });

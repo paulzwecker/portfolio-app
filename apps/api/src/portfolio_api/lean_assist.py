@@ -49,6 +49,16 @@ def _fault_code(error: HTTPError) -> str:
     """Only log known provider codes, never a response message or parameter value."""
     try:
         fault = json.loads(error.read(8192)).get("error") or {}
+        message = str(fault.get("message", "")).casefold()
+        for phrase, reason in (
+            ("missing scopes", "missing_scope"),
+            ("insufficient permissions", "missing_permission"),
+            ("incorrect api key", "invalid_api_key"),
+            ("invalid api key", "invalid_api_key"),
+            ("organization has been deactivated", "organization_inactive"),
+        ):
+            if phrase in message:
+                return reason
         for key in ("code", "param", "type"):
             code = fault.get(key)
             if isinstance(code, str) and code in {
@@ -93,7 +103,9 @@ def paid_review(settings: Settings, operation: str) -> Iterator[None]:
         # Keep upstream bodies, request payloads and private values out of logs.
         status = exc.code if isinstance(exc, HTTPError) else None
         category = (
-            "timeout"
+            "provider-access"
+            if status in (401, 403)
+            else "timeout"
             if isinstance(exc, TimeoutError)
             else "provider"
             if isinstance(exc, (OSError, HTTPClientError))

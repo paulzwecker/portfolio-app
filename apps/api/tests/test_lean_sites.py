@@ -1390,7 +1390,7 @@ def test_saved_plant_lookup_projects_only_requested_revision(
                 "kind": "cold",
                 "name": "Cold room",
                 "gates": [{"name": "Gate A", "widthM": 3}],
-                "storage": {"temperatureC": 2},
+                "storage": {"temperatureC": 2, "allowed": ["Toxic"], "heightM": 2.5},
             },
             {
                 "id": "s",
@@ -1398,6 +1398,13 @@ def test_saved_plant_lookup_projects_only_requested_revision(
                 "name": "R1",
                 "capacity": 24,
                 "storage": {"parentId": "room", "layout": {"bays": 2, "levels": 4, "slots": 3}},
+            },
+            {
+                "id": "s2",
+                "kind": "rack",
+                "name": "R2",
+                "capacity": 12,
+                "storage": {"parentId": "room", "allowed": [], "heightM": 2},
             },
         ],
         "teams": {"Warehouse": [{"id": "W001", "name": "W001", "skills": ["v"], "shift": "Nacht"}]},
@@ -1456,6 +1463,10 @@ def test_saved_plant_lookup_projects_only_requested_revision(
     )
     rack = query("map", kind="rack")["rows"][0]
     assert "24 slots" in rack and "Cold room" in rack and "2 °C" in rack
+    assert "base allows Toxic" in rack and "height 2.5 m" in rack
+    custom = query("map", kind="rack", search="R2", exact=True)["rows"][0]
+    assert "Toxic" not in custom and "height 2 m" in custom
+    assert query("map", kind="room")["total"] == 1
     assert "Gate A 3 m" in query("map", search="Cold room")["rows"][0]
     base_pack = query("materials", hazard="any")
     assert base_pack["total"] == 1 and "205 kg" in base_pack["rows"][0]

@@ -6,6 +6,7 @@ Exercise the real chat boundary using synthetic focused targets, without a proje
 import os
 
 import pytest
+from fastapi import HTTPException
 
 from portfolio_api.lean_chat import (
     TwinChatChange,
@@ -60,8 +61,18 @@ _CASES: dict[str, tuple[TwinChatRequest, TwinChatChange | TwinObjectChange]] = {
             context="People",
             history=[],
             targets=[
-                _target("equipment:F1", "Equipment · F1", "F1 · Film Line"),
-                _target("equipment:F2", "Equipment · F2", "F2 · Film Line"),
+                _target(
+                    "equipment:F1",
+                    "Equipment · F1",
+                    "Existing equipment",
+                    "Qualification reference only.",
+                ),
+                _target(
+                    "equipment:F2",
+                    "Equipment · F2",
+                    "Existing equipment",
+                    "Qualification reference only.",
+                ),
                 _target(
                     "create:operator:1",
                     "New operator · 1",
@@ -116,7 +127,12 @@ def test_focused_chat_fixtures() -> None:
 @pytest.mark.parametrize("area", _CASES)
 def test_live_focused_chat(area: str) -> None:
     prompt, expected = _CASES[area]
-    reply = chat_about_twin(prompt, Settings(_env_file=None))
+    try:
+        reply = chat_about_twin(prompt, Settings(_env_file=None))
+    except HTTPException as error:
+        if (error.headers or {}).get("X-Twin-Error") == "provider-access":
+            pytest.exit("Provider access denied. Stopping before additional calls.", returncode=1)
+        raise
     assert not reply.questions and not reply.backlog
     assert len(reply.changes) == 1
     change = reply.changes[0]
@@ -168,3 +184,32 @@ def test_provider_scope_has_one_action_and_no_unrelated_context() -> None:
             properties = context.schema.model_json_schema()["properties"]
             assert set(properties) == {"reply", "questions", "changes"}
             assert properties["changes"]["maxItems"] == 1
+
+
+def test_existing_gates_and_packs_do_not_receive_add_instructions() -> None:
+    from portfolio_api.lean_chat import _focused_turn
+
+    for area, text in [
+        ("map", "Set gate G1 width to 3 m"),
+        ("materials", "Change pack P2 to 160 kg ±10%"),
+    ]:
+        prompt, _ = _CASES[area]
+        assert _focused_turn(prompt.model_copy(update={"message": text})) is None
+
+
+def test_worker_qualifications_never_authorize_equipment_changes() -> None:
+    from unittest.mock import patch
+
+    from pydantic import SecretStr
+
+    prompt, _ = _CASES["people"]
+    settings = Settings(
+        _env_file=None, earnings_agent_api_key=SecretStr("offline"), earnings_agent_model="offline"
+    )
+    with patch("portfolio_api.lean_chat.complete") as complete:
+        complete.return_value = TwinChatResponse(
+            reply="Proposed", questions=[], changes=[_edit("equipment:F1", name="Wrong target")]
+        ).model_dump_json(exclude_unset=True)
+        with pytest.raises(HTTPException) as caught:
+            chat_about_twin(prompt, settings)
+        assert caught.value.status_code == 502

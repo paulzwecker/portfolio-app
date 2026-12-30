@@ -135,12 +135,22 @@ def _references(
     )
     if query.topic == "map":
         refs = refs.add_columns(
-            row["storage"]["temperatureC"].label("temperature"), row["kind"].astext.label("kind")
+            row["storage"]["temperatureC"].label("temperature"),
+            row["kind"].astext.label("kind"),
+            row["storage"]["allowed"].label("allowed"),
+            row["storage"]["heightM"].label("heightM"),
         ).where(row["kind"].astext.in_(_ROOMS))
     elif key == "assets":
         refs = refs.where(row["kind"].astext.in_(_MACHINES))
     return {
-        r[0]: {"name": r[1], **({"temperature": r[2], "kind": r[3]} if len(r) > 2 else {})}
+        r[0]: {
+            "name": r[1],
+            **(
+                {"temperature": r[2], "kind": r[3], "allowed": r[4], "heightM": r[5]}
+                if query.topic == "map"
+                else {}
+            ),
+        }
         for r in conn.execute(refs)
         if r[0] and r[1]
     }
@@ -219,7 +229,10 @@ def lookup_twin(
         stmt = stmt.where(sa.func.jsonb_typeof(entry["name"]) == "string")
     if query.topic == "equipment":
         stmt = stmt.where(entry["kind"].astext.in_(_MACHINES))
-    if query.kind:
+    if query.kind == "room":
+        # Cold and freezer are still present in earlier saved works.
+        stmt = stmt.where(entry["kind"].astext.in_(_ROOMS))
+    elif query.kind:
         stmt = stmt.where(entry["kind"].astext == query.kind)
     if query.hazard:
         hazards = entry["hazards"]
@@ -391,8 +404,12 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
         fields.append(_number(default if temperature is None else temperature, "°C base"))
         if row["mode"]:
             fields.append("base use " + _text(row["mode"]))
-        if row["allowed"]:
-            fields.append("allows " + ", ".join(_text(x) for x in row["allowed"]))
+        allowed = row["allowed"] if row["allowed"] is not None else parent.get("allowed")
+        if allowed:
+            fields.append("base allows " + ", ".join(_text(x) for x in allowed))
+        if row["heightM"] is None:
+            height = min(3, parent.get("heightM") or 6) if kind == "rack" else 6
+            fields.append("height " + _number(height, "m"))
         if layout := row["layout"]:
             fields.extend(_number(layout.get(k), k) for k in ("bays", "levels"))
             fields.append(_number(layout.get("slots"), "slots per bay-level"))

@@ -773,7 +773,14 @@ const failures: Record<number, string> = {
   503: "The assistant is unavailable in this workspace.",
 };
 
-export class AssistantUnavailable extends Error {}
+export class AssistantUnavailable extends Error {
+  constructor(
+    message: string,
+    readonly accessDenied = false,
+  ) {
+    super(message);
+  }
+}
 export async function chat(
   request: {
     message: string;
@@ -805,16 +812,18 @@ export async function chat(
   if (!res.ok) {
     const cause = res.headers.get("X-Twin-Error");
     const detail =
-      cause === "invalid-reply"
-        ? "The model returned an invalid proposal. No changes were made."
-        : cause === "timeout" || res.status === 504
-          ? "The model timed out. No second request was sent."
-          : cause === "provider"
-            ? "The model service did not return a response. Your draft is unchanged."
-            : (failures[res.status] ??
-              "The assistant service did not complete the request. Your plant is unchanged.");
+      cause === "provider-access"
+        ? "The model provider denied access. Check the workspace’s model credentials and permissions."
+        : cause === "invalid-reply"
+          ? "The model returned an invalid proposal. No changes were made."
+          : cause === "timeout" || res.status === 504
+            ? "The model timed out. No second request was sent."
+            : cause === "provider"
+              ? "The model service did not return a response. Your draft is unchanged."
+              : (failures[res.status] ??
+                "The assistant service did not complete the request. Your plant is unchanged.");
     if (res.status >= 500 || res.status === 429)
-      throw new AssistantUnavailable(detail);
+      throw new AssistantUnavailable(detail, cause === "provider-access");
     throw Error(detail);
   }
   try {

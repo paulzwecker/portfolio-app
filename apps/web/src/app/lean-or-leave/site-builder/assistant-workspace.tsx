@@ -252,41 +252,6 @@ export function AssistantWorkspace({
     section,
     rackSelection,
   ]);
-  const queryEnabled =
-    !!saved &&
-    !preview &&
-    !fieldTarget &&
-    !review &&
-    !discussing &&
-    !pending.length;
-  function targetsFor(text: string, image?: string, floorPlan?: boolean) {
-    if (floorPlan) return layoutTargets(targets);
-    if (preview || image || fieldTarget || review || !text.trim())
-      return targets;
-    if (queryEnabled && directLookup(text)) return [];
-    const prior = questions.length
-      ? messages.findLast((m) => m.role === "user")
-      : undefined;
-    const priorMessage = prior?.shared && !prior.local ? prior.text : undefined;
-    const shared = sharedTargets(
-      catalogue,
-      pending,
-      activeId,
-      processFocus,
-      section === "People" ? location : undefined,
-      text,
-      section,
-      priorMessage,
-    );
-    return section === "Materials"
-      ? shareMaterialFit(site, shared)
-      : shareStorageFocus(
-          site,
-          shared,
-          section === "Plant map" ? activeId : undefined,
-          rackSelection,
-        );
-  }
   const starters = useMemo(
     () =>
       enabled
@@ -311,6 +276,52 @@ export function AssistantWorkspace({
       rackSelection,
     ],
   );
+  const queryEnabled =
+    !!saved &&
+    !preview &&
+    !fieldTarget &&
+    !review &&
+    !discussing &&
+    !pending.length;
+  function targetsFor(text: string, image?: string, floorPlan?: boolean) {
+    if (floorPlan) return layoutTargets(targets);
+    if (preview || image || fieldTarget || review || !text.trim())
+      return targets;
+    if (queryEnabled && directLookup(text)) return [];
+    const prior = questions.length
+      ? messages.findLast((m) => m.role === "user")
+      : undefined;
+    const priorMessage = prior?.shared && !prior.local ? prior.text : undefined;
+    const starter = starters.find((s) => s.message === text.trim());
+    const keys = starter?.contextIds;
+    if (keys?.length && !pending.length) {
+      const ids = new Set(keys);
+      for (const row of catalogue)
+        if (keys.includes(row.id)) row.links?.forEach((id) => ids.add(id));
+      return sharedTargets(
+        catalogue.filter((t) => ids.has(t.id)),
+        [],
+      );
+    }
+    const shared = sharedTargets(
+      catalogue,
+      pending,
+      activeId,
+      processFocus,
+      section === "People" ? location : undefined,
+      text,
+      section,
+      priorMessage,
+    );
+    return section === "Materials"
+      ? shareMaterialFit(site, shared)
+      : shareStorageFocus(
+          site,
+          shared,
+          section === "Plant map" ? activeId : undefined,
+          rackSelection,
+        );
+  }
   const gaps = useMemo(
     () => (enabled ? setupGaps(site, findings, section, activeId) : []),
     [enabled, site, findings, section, activeId],
@@ -528,7 +539,10 @@ export function AssistantWorkspace({
             return {
               ...candidate,
               reply:
-                "Model response unavailable. Prepared locally for review. " +
+                (e.accessDenied
+                  ? "Model access denied. "
+                  : "Model response unavailable. ") +
+                "Prepared locally for review. " +
                 candidate.reply,
             };
           });

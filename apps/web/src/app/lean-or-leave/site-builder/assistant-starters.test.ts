@@ -509,6 +509,10 @@ describe("People starters at the selected coverage time", () => {
       (s) => s.title === "Confirm assignment",
     )!;
     expect(match.message).toBe("Assign P001 to “Private mixer”.");
+    expect(
+      forTime(site, late, false).find((s) => s.title === "Confirm assignment")
+        ?.contextIds,
+    ).toEqual(["operator:P001", "equipment:m1"]);
     expect(apply(site, match.message).people[0]).toMatchObject({
       assignment: "m1",
       shift: "Früh",
