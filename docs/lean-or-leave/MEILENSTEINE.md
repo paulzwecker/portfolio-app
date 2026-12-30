@@ -34,7 +34,13 @@ Der [separate Modelltest](../../apps/api/tests/test_lean_twin_live.py) verwendet
 
 **Vier Modellaufrufe auf Render mit V21.7.** Die Backend-Funktion erhielt synthetische Daten ohne Zugriff auf ein gespeichertes Werk. Nur M1 lieferte einen gültigen Vorschlag über 350 kg. Die Antwort für die Frühschichtkraft scheiterte an der Validierung. Die genaue Ursache ist offen. Bei Raum und Material stimmten die Zielkennungen, doch das Modell lieferte jeweils eine leere Zahlenliste anstelle der Objektfelder. Keine Änderung wurde übernommen.
 
-**Korrektur in V21.8.** Für Objektänderungen beschränkt die API das Antwortformat auf Felder, wenn ausschließlich Objekte bearbeitet werden können. Beim Anlegen prüft sie zusätzlich das neue Tor, das alternative Gebinde mit Streuung sowie die gewünschte Schicht und die vollständige Liste der Qualifikationen. Die automatisierten Gegenproben verwenden kontrollierte Antworten. Die vier Modellaufrufe mit dieser Fassung und die Abnahme im verbundenen Werk stehen noch aus.
+**Korrektur in V21.8.** Für Objektänderungen beschränkt die API das Antwortformat auf Felder, wenn ausschließlich Objekte bearbeitet werden können. Beim Anlegen prüft sie zusätzlich das neue Tor, das alternative Gebinde mit Streuung sowie die gewünschte Schicht und die vollständige Liste der Qualifikationen. Die automatisierten Gegenproben verwenden kontrollierte Antworten. Die Praxisprobe im verbundenen Werk folgte nach dem Deployment.
+
+**Produktionsprobe vom 30. Dezember 2026 auf [7e183ad](https://github.com/paulzwecker/portfolio-app/commit/7e183ad239f6dd8a82419d6a3520a8dd80ea05ef).** In einer privaten Beispielkopie gelangen drei von vier Änderungen beim ersten Versuch. Für die Frühschicht meldete das Modell zunächst ein fehlendes Ziel. Die Vorschau enthielt beide Filmlinien und einen freien Platz für die neue Person. Die unveränderte Anfrage lieferte beim zweiten Versuch den korrekten Vorschlag. Alle fünf Aufrufe erreichten das Modell. Die vier bestätigten Änderungen stammten jeweils aus einer Modellantwort.
+
+Nach dem Neuladen zeigten vier gefilterte Abfragen in derselben Revision M1 mit 350 kg, die neue Frühschichtkraft mit F1 und F2, ein mittiges 3-m-Tor an der Nordwand von Thaw und das zusätzliche 160-kg-Gebinde mit ±10 % bei 2σ neben dem 200-kg-Standard. Die Abfragen liefen ohne weiteren Modellaufruf.
+
+**Nacharbeit für People.** Die Anweisung an das Modell nennt die vollständige nummerierte Zielkennung. Bleibt die Antwort trotz eindeutiger Anfrage ohne Vorschlag und Rückfrage, kann der Editor einen ausdrücklich lokalen Vorschlag zur Prüfung vorbereiten. Die Freigabe bleibt erforderlich. Diese Nacharbeit muss separat im Produktivsystem verifiziert werden.
 
 ## V21.8 · Abnahme vor V22
 

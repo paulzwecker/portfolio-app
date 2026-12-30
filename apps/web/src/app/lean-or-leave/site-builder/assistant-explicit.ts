@@ -189,3 +189,31 @@ export function explicitRequest(message: string, targets: ChatTarget[]) {
     targets,
   );
 }
+
+// A valid chat reply can still miss a fully specified creation request.
+// Only recover a single operator from the same unambiguous draft targets.
+export function unansweredWorker(
+  message: string,
+  targets: ChatTarget[],
+  answer: ReturnType<typeof assistantReply>,
+) {
+  if (
+    answer.changes.length ||
+    answer.questions.length ||
+    /[?？]/u.test(answer.reply) ||
+    answer.backlog?.length ||
+    answer.simulation ||
+    answer.lookup ||
+    targets.some((t) => t.pending) ||
+    targets.filter((t) => t.id.startsWith("create:operator:")).length !== 1
+  )
+    return;
+  const candidate = explicitRequest(message, targets);
+  if (!candidate?.changes[0]?.id.startsWith("create:operator:")) return;
+  return {
+    ...candidate,
+    reply:
+      "The model returned no proposal. Prepared locally for review. " +
+      candidate.reply,
+  };
+}

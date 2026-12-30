@@ -1174,6 +1174,7 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
         creating
         and len(ids) > 1
         and not re.search(r"\b(assign|training|zuweisen|einarbeitung)\b", text)
+        and all(t.kind == "object" for t in value.targets)
         and sum(k.startswith("create:operator:") for k in ids) == 1
         and all(
             t.id.startswith("create:operator:")
@@ -1183,8 +1184,12 @@ def _focused_turn(value: TwinChatRequest) -> tuple[type[TwinPayload], str] | Non
         and re.search(r"qualified|qualifications|qualifiziert|qualifikation", text)
         and _requested_shift(text)
     ):
+        # Object validation restricts the creation slot to a numeric suffix.
+        # The bare prefix is not an editable ID. Keep labels out of the instructions.
+        slot = next(k for k in ids if k.startswith("create:operator:"))
         return _WorkerResponse, (
-            "Use the create:operator target id to add one anonymous production worker. "
+            f'Add one anonymous production worker. The available target id is exactly "{slot}". '
+            "Copy it in full, including the final number. "
             "Use shift (early, late or night) and skills (comma-separated exact equipment "
             "target ids, including their equipment: prefix). Include all requested skills. "
             "Do not assign, name or mark the worker in training. Machine ids are references only."
@@ -1479,10 +1484,11 @@ To convert planned positions into profiles send only profiles=yes to
 create:warehouse:1 or create:labstaff:1. Review conversion before changing
 individual profiles. Never replace a roster with a department count.
 For a request to add a worker qualified for F1 and F2 on the early shift use the
-available create:operator slot, shift=early and skills=equipment:F1,equipment:F2
-with the actual supplied IDs. Do not assign a qualified worker unless explicitly
-asked. To increase M1 maximum capacity to 350 kg return a single numeric change
-using its actual capacity target ID and values [350], never a recipe change.
+complete numbered slot ID (e.g. create:operator:1), shift=early and
+skills=equipment:F1,equipment:F2 with the actual supplied IDs. Do not assign a
+qualified worker unless explicitly asked. To increase M1 maximum capacity to
+350 kg return a single numeric change using its actual capacity target ID and
+values [350], never a recipe change.
 For an isolated change to existing mixer capacity or lead days prefer the dedicated
 numeric target if present. Never propose the same property via both targets.
 - breaks:policy also handles an explicit absence change. Supply all three fields

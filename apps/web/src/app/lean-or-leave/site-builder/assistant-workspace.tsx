@@ -1,5 +1,5 @@
 import { directLookup, savedAnswer, type SavedPlant } from "./assistant-lookup";
-import { explicitRequest } from "./assistant-focus";
+import { explicitRequest, unansweredWorker } from "./assistant-explicit";
 import { AssistantUnavailable } from "./assistant-review";
 import type { Finding } from "./intake-summary";
 import { setupGaps } from "./assistant-gaps";
@@ -518,19 +518,21 @@ export function AssistantWorkspace({
         focus: discussing,
         simulation: include ? review : undefined,
       };
+      const canPrepare =
+        include &&
+        !image &&
+        !fieldTarget &&
+        !discussing &&
+        !review &&
+        !pending.length;
       let fallback = false;
-      const answer = preview
+      let answer = preview
         ? (await import("./assistant-local")).previewReply(turn)
         : await chat(turn, controller.signal).catch((e: unknown) => {
             if (
               controller.signal.aborted ||
               !(e instanceof AssistantUnavailable) ||
-              !include ||
-              image ||
-              fieldTarget ||
-              discussing ||
-              review ||
-              pending.length
+              !canPrepare
             )
               throw e;
             const candidate = explicitRequest(turn.message, turn.targets);
@@ -549,6 +551,13 @@ export function AssistantWorkspace({
       if ("lookup" in answer && answer.lookup)
         return await displayLookup(answer.lookup);
       if (controller.signal.aborted) return false;
+      if (!preview && !fallback && canPrepare && !questions.length) {
+        const candidate = unansweredWorker(turn.message, turn.targets, answer);
+        if (candidate) {
+          answer = candidate;
+          fallback = true;
+        }
+      }
       if (floorPlan && (answer.backlog?.length || answer.simulation))
         throw Error(
           "Request a layout separately from backlog items and experiments.",

@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V21.8](docs/lean-or-leave/MEILENSTEINE.md#v218--abnahme-vor-v22) begrenzt Objektänderungen auf passende Felder. Nach der Schlüsselaktualisierung lieferte V21.7 auf Render einen von vier gültigen Vorschlägen. Mit V21.8 die [vier Praxisfälle](docs/lean-or-leave/MEILENSTEINE.md#v218--praxisprobe-des-assistenten) im Eigentümerzugang wiederholen und [die Übergabe bei fehlender Lagerqualifikation nachstellen](docs/lean-or-leave/ROADMAP.md#v22--menschen-und-prozesse).
+**Lean Lab** · [Factory Twin V21.8](docs/lean-or-leave/MEILENSTEINE.md#v218--praxisprobe-des-assistenten) ist live. Vier Änderungen wurden im privaten Beispielwerk übernommen und nach dem Neuladen gezielt ausgelesen. Die Frühschichtkraft brauchte zwei Versuche. Den korrigierten People-Auftrag nach Freigabe erneut prüfen und [die Übergabe bei fehlender Lagerqualifikation nachstellen](docs/lean-or-leave/ROADMAP.md#v22--menschen-und-prozesse).
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 
