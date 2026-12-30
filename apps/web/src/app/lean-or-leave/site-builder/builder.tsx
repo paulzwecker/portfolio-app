@@ -701,6 +701,7 @@ function Editor({
         "labstaff",
         "vehicle",
         "device",
+        "rotation",
         "breaks",
       ].includes(field.field)
     )

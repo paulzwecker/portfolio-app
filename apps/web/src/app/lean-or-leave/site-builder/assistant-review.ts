@@ -1,3 +1,4 @@
+import { shiftLabel } from "./assistant-rotation";
 import { breaksTarget, localAbsenceRates } from "./assistant-breaks";
 import { componentReview } from "./assistant-maintenance";
 import { removalImpact } from "./assistant-removal";
@@ -23,13 +24,7 @@ import type {
   ChatTarget,
   ReviewChange,
 } from "./assistant-types";
-import {
-  shiftName,
-  type Asset,
-  type Site,
-  type Person,
-  type Material,
-} from "./model";
+import { type Asset, type Site, type Person, type Material } from "./model";
 import { codedSite } from "./project-model";
 import type { InputPatch } from "./assistant-edit";
 
@@ -43,6 +38,7 @@ export type Proposal = {
   result: string;
   resultId: string;
   previewAsset?: Asset;
+  previewRotation?: import("./shift-model").ShiftModel;
   previewBreaks?: Site["shiftPolicy"];
   process?: ProcessDraft;
   previewPerson?: Person;
@@ -67,6 +63,17 @@ function absenceLabel(absence: NonNullable<Person["absence"]>) {
 // names and shift labels as the People matrix in the human-facing diff.
 function displayValue(site: Site, t: ModelTarget) {
   if (t.create || !t.configured) return withUnit(t);
+  if (t.field === "rotation") {
+    const model = site.shiftModels?.find((m) => m.id === t.modelId);
+    return Object.entries(model?.absence ?? {}).reduce(
+      (label, [role, value]) =>
+        label.replace(
+          role + " absence override",
+          role + " " + absenceLabel(value),
+        ),
+      t.current,
+    );
+  }
   if (t.field === "device") {
     const d = site.labDevices?.find((d) => d.id === t.resourceId);
     if (d)
@@ -94,7 +101,7 @@ function displayValue(site: Site, t: ModelTarget) {
         (warehouse ? site.vehicles : site.labDevices)?.find((r) => r.id === id)
           ?.name ?? "Missing";
       return [
-        shiftName[person.shift],
+        shiftLabel(site, person),
         person.assignment
           ? "Assigned to " + resource(person.assignment)
           : "Unassigned",
@@ -124,6 +131,9 @@ function linkedIds(change: ChatChange) {
   if ("operations" in change) return graphReferences(change.operations);
   if ("values" in change) return [];
   return [
+    ...change.fields
+      .filter((f) => f.key === "shift" && f.value.startsWith("rotation:"))
+      .map((f) => f.value.split("/")[0]),
     ...new Set(
       change.fields
         .filter((f) => objectLinks.has(f.key))
@@ -164,6 +174,7 @@ export function previewChanges(
         ![
           "operator",
           "equipment",
+          "rotation",
           "breaks",
           "warehouse",
           "labstaff",
@@ -207,6 +218,9 @@ export function previewChanges(
           "stopRequired",
           "cleanFirst",
           "elapsedHours",
+          "scheduleService",
+          "lastService",
+          "serviceStaff",
           "removeComponent",
         ].includes(f.key),
       );
@@ -233,6 +247,10 @@ export function previewChanges(
       result: process ? target.fingerprint : target.current,
       resultId: target.id,
       previewAsset: asset,
+      previewRotation:
+        target.field === "rotation"
+          ? applied.shiftModels?.find((m) => m.id === target.modelId)
+          : undefined,
       previewBreaks:
         target.field === "breaks" ? applied.shiftPolicy : undefined,
       previewMaterial: material,
@@ -654,7 +672,8 @@ export function sharedTargets(
     t.field === "control" || priority.has(t.id)
       ? 0
       : peoplePage &&
-          (teamFields.includes(t.field) ||
+          (t.field === "rotation" ||
+            teamFields.includes(t.field) ||
             (t.field === "location" && t.current.includes(" · Lab · ")))
         ? 1
         : t.id === activeProcess || (focusId && t.assetId === focusId)

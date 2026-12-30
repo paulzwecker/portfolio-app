@@ -1074,6 +1074,9 @@ def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
             intervalHours="120",
             serviceMinutes="30",
             elapsedHours="0",
+            lastService="2024-02-29",
+            serviceStaff="3",
+            scheduleService="no",
             stopRequired="yes",
             cleanFirst="no",
         ),
@@ -1095,6 +1098,11 @@ def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
         object_change(mat, testInterval="-1"),
         object_change(eq, serviceMinutes="40"),
         object_change(eq, component="Drive", serviceMinutes="10081"),
+        object_change(eq, component="Drive", lastService="2025-02-29"),
+        object_change(eq, component="Drive", lastService="20250512"),
+        object_change(eq, component="Drive", serviceStaff="0"),
+        object_change(eq, component="Drive", serviceStaff="1.5"),
+        object_change(eq, component="Drive", scheduleService="maybe"),
         object_change(eq, component="Drive", serviceMinutes="none", cleanFirst="yes"),
         object_change(shift, absenceTeam="Lab", absencePct="2"),
         object_change(shift, absenceShift="early", absenceTeam="Lab", absencePct="101"),
@@ -1108,3 +1116,31 @@ def test_v21_equipment_shift_and_material_proposals(client: TestClient) -> None:
                 assert client.post(PATH, json=request, headers=session()).status_code == code, (
                     change
                 )
+
+
+def test_assistant_rotation_targets_and_team_references() -> None:
+    from portfolio_api.lean_chat import TwinObjectChange
+
+    def verify(key: str, **values: str) -> None:
+        change = TwinObjectChange.model_validate(
+            {
+                "id": key,
+                "fields": [{"key": k, "value": v} for k, v in values.items()],
+                "reason": "Operator roster",
+                "assumption": False,
+            }
+        )
+        change.verify_fields({"rotation:continuous": "rotation"})
+
+    verify("create:rotation:1", template="24/7", name="Continuous")
+    verify(
+        "rotation:continuous", duty1="06:00-14:00 RRRRRX-", absenceTeam="Production", absencePct="3"
+    )
+    for key in ["operator:P001", "labstaff:L001", "warehouse:W001"]:
+        verify(key, shift="rotation:continuous/D")
+        with pytest.raises(ValueError):
+            verify(key, shift="rotation:missing/A")
+    with pytest.raises(ValueError):
+        verify("rotation:continuous", duty1="25:00-14:00 ----")
+    with pytest.raises(ValueError):
+        verify("rotation:continuous", absenceTeam="Lab", absencePct="120")

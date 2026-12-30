@@ -616,6 +616,7 @@ export function AssistantWorkspace({
               ),
             review,
             asset: p.previewAsset,
+            rotation: p.previewRotation,
             breaks: p.previewBreaks,
             // Isolate the graph comparison from other pending or declined suggestions.
             process: p.process && { ...p.process, site },

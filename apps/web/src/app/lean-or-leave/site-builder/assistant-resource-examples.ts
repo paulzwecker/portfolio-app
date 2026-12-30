@@ -1,3 +1,4 @@
+import { serviceDate } from "./maintenance-policy";
 import { hazardOptions } from "./storage-layout";
 import type { ChatTarget, ObjectChange } from "./assistant-types";
 import { vehicleTypes } from "./resources";
@@ -480,10 +481,22 @@ export function previewResources(
     );
   }
   const service = text.match(
-    /^(?:service|warte) (.+?) (?:on|an) (.+?) (?:every|alle) (\d+) (?:hours?|stunden|h) (?:for|für) (\d+) (?:minutes?|minuten|min)$/i,
+    /^(?:service|warte) (.+?) (?:on|an) (.+?) (?:every|alle) (\d+) (?:hours?|stunden|h) (?:for|für) (\d+) (?:minutes?|minuten|min)(?: (?:with|mit) (\d+) (?:technicians?|staff|technikern?|personen))?(?:,? (?:last service|letzte wartung) (\d{4}-\d{2}-\d{2}))?$/i,
   );
   if (service && !focus) {
-    const [, component, machine, intervalHours, serviceMinutes] = service;
+    const [
+      ,
+      component,
+      machine,
+      intervalHours,
+      serviceMinutes,
+      serviceStaff,
+      lastService,
+    ] = service;
+    if (serviceStaff && !/^[1-9]\d?$/.test(serviceStaff))
+      return clarify("How many maintenance staff are needed? Enter 1–99.");
+    if (lastService && !serviceDate(lastService))
+      return clarify("Enter the last service date as YYYY-MM-DD.");
     const target = matching(targets, machine, ["equipment"]);
     if (!target)
       return clarify("Which machine? Use the exact name from Equipment.");
@@ -499,7 +512,13 @@ export function previewResources(
     return propose(
       change(
         target.id,
-        { component, intervalHours, serviceMinutes },
+        {
+          component,
+          intervalHours,
+          serviceMinutes,
+          ...(serviceStaff && { serviceStaff }),
+          ...(lastService && { lastService }),
+        },
         "Review the service interval, duration and downtime in Equipment.",
       ),
     );

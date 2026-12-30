@@ -82,12 +82,64 @@ describe("Reviewed service schedules and absence defaults", () => {
       applyAssistant(adjusted, [
         patch({ component: "Drive", serviceMinutes: "none" }),
       ]).assets[0].parts[0].maintenance,
-    ).toBeUndefined();
+    ).toMatchObject({ scheduled: false, elapsed: 50, duration: 45 });
     expect(() =>
       applyAssistant(adjusted, [
         patch({ component: "Drive", serviceMinutes: "-30" }),
       ]),
     ).toThrow();
+  });
+  it("records the maintenance crew and date without turning history into hours", () => {
+    const site = plant();
+    const staged = applyAssistant(site, [
+      patch({
+        component: "Drive",
+        lastService: "2024-02-29",
+        serviceStaff: "2",
+        cleanFirst: "yes",
+      }),
+    ]);
+    expect(staged.assets[0].parts[0].maintenance).toMatchObject({
+      lastService: "2024-02-29",
+      staff: 2,
+      scheduled: false,
+      elapsed: 0,
+    });
+    const proposals = preview(
+      staged,
+      "Service Drive on M1 every 450 hours for 35 minutes with 3 technicians, last service 2026-03-19",
+    );
+    expect(proposals[0].review.after).toContain("2026-03-19");
+    expect(proposals[0].review.after).toContain("3 staff");
+    const result = acceptChanges(staged, proposals);
+    expect(result.assets[0].parts[0].maintenance).toMatchObject({
+      lastService: "2026-03-19",
+      staff: 3,
+      scheduled: true,
+      elapsed: 0,
+      requiresCleaning: true,
+      duration: 35,
+    });
+    const paused = applyAssistant(result, [
+      patch({ component: "Drive", scheduleService: "no", lastService: "none" }),
+    ]);
+    const part = parseProject(JSON.stringify(paused)).assets[0].parts[0];
+    expect(part.maintenance?.lastService).toBeUndefined();
+    expect(part.maintenance).toMatchObject({
+      staff: 3,
+      scheduled: false,
+      duration: 35,
+    });
+    for (const [key, value] of [
+      ["lastService", "2025-02-29"],
+      ["serviceStaff", "0"],
+      ["serviceStaff", "2.5"],
+      ["scheduleService", "true"],
+    ] as const) {
+      expect(() =>
+        applyAssistant(site, [patch({ component: "Drive", [key]: value })]),
+      ).toThrow();
+    }
   });
   it("reviews new parts, requires explicit removal and avoids ambiguous names", () => {
     const site = plant();

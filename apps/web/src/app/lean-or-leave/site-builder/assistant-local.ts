@@ -1,3 +1,4 @@
+import { previewRotation } from "./assistant-rotation";
 import { previewPack } from "./assistant-pack-examples";
 import { previewResources } from "./assistant-resource-examples";
 import { previewGuide } from "./assistant-guides";
@@ -172,6 +173,7 @@ export function previewReply(input: unknown) {
     const result =
       previewControl(message, targets, focus) ??
       (!focus ? previewPack(message, targets) : undefined) ??
+      (!focus ? previewRotation(message, targets) : undefined) ??
       previewResources(message, targets, focus);
     if (result) return assistantReply(result, targets, focus);
   }

@@ -38,7 +38,9 @@ export type TransportVehicle = Resource & {
 
 export function rosterCounts(people: Person[]) {
   const counts: Record<Shift, number> = { Früh: 0, Spät: 0, Nacht: 0 };
-  for (const p of people) counts[p.shift]++;
+  // Only fixed profiles consume a fixed position. Team D must not fill
+  // the Early shift simply because both use the same legacy band.
+  for (const p of people) if (!p.rotation) counts[p.shift]++;
   return counts;
 }
 
@@ -175,6 +177,7 @@ function validTeam<T extends Resource>(
         "training",
         "absence",
         "shift",
+        "rotation",
         "assignment",
       ]) ||
       !clean(p.id) ||

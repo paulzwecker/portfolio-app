@@ -63,12 +63,22 @@ test("the component review updates Equipment only after confirmation", async ({
   await page.getByRole("tab", { name: "Equipment details" }).click();
   await send(page, "Service Agitator on M1 every 450 hours for 35 minutes");
   await page.getByLabel("Proposed service duration").fill("55");
+  await page.getByLabel("Proposed maintenance staff").fill("3");
+  await page.getByLabel("Proposed last service").fill("2026-03-19");
   await button(page, "Accept").click();
-  await page
-    .getByText("Components & maintenance", { exact: false })
-    .first()
-    .click();
   await expect(
-    page.getByLabel("Service duration", { exact: true }),
+    page
+      .getByRole("row")
+      .filter({ has: page.getByLabel("Schedule maintenance for Agitator") })
+      .getByLabel("Service duration", { exact: true }),
   ).toHaveValue("55");
+  await expect(
+    page.getByLabel("Schedule maintenance for Agitator"),
+  ).toBeChecked();
+  await expect(page.getByLabel("Maintenance staff for Agitator")).toHaveValue(
+    "3",
+  );
+  await expect(page.getByLabel("Last service for Agitator")).toHaveValue(
+    "2026-03-19",
+  );
 });

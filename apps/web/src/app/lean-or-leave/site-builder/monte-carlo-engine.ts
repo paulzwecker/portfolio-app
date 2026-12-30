@@ -115,6 +115,8 @@ export function applySetting(source: WeekStudy, setting?: Setting) {
         roster && codedRoster(roster, "L").map((p) => p.id),
       );
       for (const shift of labCoverage(d.value)) {
+        if (extended && extended.length >= 297)
+          throw Error("Extra Lab staff would exceed the 297-profile limit.");
         if (Lab[shift] >= 99)
           throw Error("Extra Lab staff would exceed 99 people on a shift.");
         Lab[shift]++;

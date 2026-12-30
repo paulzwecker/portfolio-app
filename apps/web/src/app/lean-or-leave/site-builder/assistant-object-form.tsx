@@ -1,3 +1,5 @@
+import { rotationValues, rotationDraft } from "./assistant-rotation";
+import { RotationFields } from "./rotation-fields";
 import { byAmount, frequencies } from "./sample-plan";
 import type { Inspection } from "./model";
 import { useLayoutEffect, useRef } from "react";
@@ -53,7 +55,12 @@ function entry(
           }
           onChange={(e) => {
             const value = e.currentTarget.value;
-            if (key === "x" || key === "y") {
+            if (key === "serviceMinutes") {
+              form.edit({
+                serviceMinutes: value,
+                scheduleService: form.values.scheduleService,
+              });
+            } else if (key === "x" || key === "y") {
               form.edit({ x: form.values.x, y: form.values.y, [key]: value });
             } else {
               const optional = ["minRest", "storage", "outtime"].includes(key);
@@ -121,6 +128,41 @@ function Equipment({ form }: { form: Editor }) {
             )}
             {values.serviceMinutes && values.serviceMinutes !== "none" && (
               <>
+                {kind !== "rewinder" && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      aria-label="Proposed scheduled maintenance"
+                      checked={values.scheduleService === "yes"}
+                      onChange={(e) =>
+                        edit({
+                          scheduleService: e.currentTarget.checked
+                            ? "yes"
+                            : "no",
+                        })
+                      }
+                    />
+                    Scheduled
+                  </label>
+                )}
+                <label>
+                  Last service
+                  <input
+                    type="date"
+                    min="0001-01-01"
+                    max="9999-12-31"
+                    aria-label="Proposed last service"
+                    value={
+                      values.lastService === "none"
+                        ? ""
+                        : (values.lastService ?? "")
+                    }
+                    onChange={(e) =>
+                      edit({ lastService: e.currentTarget.value || "none" })
+                    }
+                  />
+                </label>
+                {entry(form, "serviceStaff", "Maintenance staff", "numeric")}
                 {entry(
                   form,
                   "serviceMinutes",
@@ -150,7 +192,7 @@ function Equipment({ form }: { form: Editor }) {
               </>
             )}
             {values.serviceMinutes === "none" && (
-              <span>Service schedule removed</span>
+              <span>Service paused. Component history is retained.</span>
             )}
           </div>
         </fieldset>
@@ -538,6 +580,13 @@ function Operator({ form }: { form: Editor }) {
             value={values.shift}
             onChange={(e) => edit({ shift: e.currentTarget.value })}
           >
+            {options
+              .filter((o) => o.field === "rotation")
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
             {Object.values(shiftName).map((name) => (
               <option key={name} value={name.toLowerCase()}>
                 {name}
@@ -724,6 +773,24 @@ export function ObjectForm({ id }: { id: string }) {
           <p>
             {review.after} · {review.impact}
           </p>
+        ) : target.field === "rotation" && form.rotation ? (
+          <>
+            <RotationFields
+              model={rotationDraft(form.rotation, form.values)}
+              change={(m) => form.edit(rotationValues(m))}
+            />
+            {form.values.absenceTeam && (
+              <label>
+                {form.values.absenceTeam} absence (%)
+                <input
+                  value={form.values.absencePct}
+                  onChange={(e) =>
+                    form.edit({ absencePct: e.currentTarget.value })
+                  }
+                />
+              </label>
+            )}
+          </>
         ) : target.field === "vehicle" || target.field === "device" ? (
           <Resource form={form} />
         ) : ["operator", "warehouse", "labstaff"].includes(target.field) ? (

@@ -1,13 +1,61 @@
-.sbma-grid .sbi-group > div:has(.sbma-parts) {
+.sbma-service {
+  display: grid;
+  min-width: 0;
   grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  gap: 10px;
+}
+.sbma-service-title {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.sbma-service-title h3 span {
+  font-size: 12px;
+  border-radius: 12px;
+  padding: 2px 6px;
+  background: var(--canvas);
+}
+.sbma-service .srk-help > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sbma-service .srk-help button {
+  color: var(--twin-action);
+}
+.sbma-parts td[data-field="lastService"] input {
+  min-width: 118px;
+  font-size: 13px;
+}
+.sbma-parts td[data-field="staff"] .sbi-control {
+  min-width: 54px;
 }
 .sb .sbma-parts thead th,
 .sb .sbma-parts thead th > div > span {
   overflow-wrap: normal;
   word-break: normal;
 }
-.sb .sbma-parts td :is(.sbi-control, .sbi-control > span) {
-  color: var(--muted-foreground);
+.sb .sbma-parts tbody td {
+  --muted: var(--muted-foreground);
+}
+.sb .sbma-parts thead th > div {
+  justify-content: center;
+}
+.sb .sbma-parts thead th:first-child > div {
+  justify-content: flex-start;
+}
+@container portfolio-table (max-width: 62rem) {
+  .sb .sbma-parts thead th > div {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-content: center;
+  }
 }
 .sbma-parts tbody td {
   text-align: center;
@@ -17,7 +65,7 @@
   background: var(--paper);
 }
 .sbma-parts tbody td[data-field="name"] {
-  min-width: clamp(118px, 26cqw, 170px);
+  min-width: clamp(118px, 17cqw, 160px);
   text-align: left;
   position: sticky;
   left: 0;
@@ -42,18 +90,18 @@
 .sbma-parts
   td:is([data-field="hours"], [data-field="elapsed"], [data-field="duration"])
   .sbi-field {
-  width: 92px;
+  width: 80px;
   flex: 1;
 }
 .sbma-parts td:not([data-field="name"]) input[inputmode] {
   text-align: right;
 }
 .sbma-parts tbody input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   accent-color: var(--twin-action);
 }
-.sbma-parts small {
+.sb .sbma-parts small {
   display: block;
   color: var(--twin-action);
   font-size: 11px;

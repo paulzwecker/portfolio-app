@@ -1,3 +1,4 @@
+import { rosterAt } from "./shift-model";
 import {
   isMachine,
   shiftName,
@@ -12,6 +13,7 @@ import {
 import {
   defaultOwner,
   departmentStaff,
+  trialAt,
   type Department,
 } from "./department-staff";
 import { canStaff } from "./staffing";
@@ -88,7 +90,7 @@ export function processResources(
   options: ProcessOptions,
 ) {
   let shift = options.shift ?? "Früh";
-  const people = site.people.filter((p) => p.shift === shift);
+  const people = rosterAt(site, site.people, trialAt[shift]);
   const helpers = options.extraPeople ?? 0;
   let limit =
     Math.min(options.crewLimit ?? people.length, people.length) + helpers;
@@ -234,7 +236,7 @@ export function processResources(
     Warehouse: departmentAttendance(site, "Warehouse", positions.Warehouse),
     Lab: departmentAttendance(site, "Lab", positions.Lab),
   };
-  let shiftStart = -1;
+  let shiftStart = trialAt[shift];
   const teams = new Map<Department, string[]>();
   const departmentIds = new Set<string>();
   const synthetic = new Set<string>();
@@ -259,8 +261,10 @@ export function processResources(
     const cached = teams.get(owner);
     if (cached) return cached;
     const present =
-      shiftStart >= 0 && (owner === "Warehouse" || owner === "Lab")
-        ? attendance[owner]?.(shiftStart)
+      owner === "Warehouse" || owner === "Lab"
+        ? shiftStart >= 0
+          ? attendance[owner]?.(shiftStart)
+          : site.teams?.[owner] && rosterAt(site, site.teams[owner], shiftStart)
         : undefined;
     const ids = Array.from(
       { length: present?.length ?? positions[owner][shift] },
@@ -507,7 +511,7 @@ export function processResources(
     team: Person[],
     currentShift: Shift,
     retainCrew = false,
-    at = -1,
+    at = trialAt[currentShift],
   ) {
     if (!retainCrew) {
       occupied.clear();

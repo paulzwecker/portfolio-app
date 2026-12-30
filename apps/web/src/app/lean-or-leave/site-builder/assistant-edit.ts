@@ -1,3 +1,6 @@
+import { shiftValue } from "./assistant-rotation";
+import { teamLetter } from "./shift-model";
+import { defaultService, scheduled } from "./maintenance-policy";
 import { inspectionEvents } from "./inspection-triggers";
 import { testFields } from "./assistant-inspection";
 import { heightOf, isRoom } from "./storage-layout";
@@ -6,13 +9,7 @@ import type { ProcessDraft } from "./assistant-process";
 import type { ModelTarget } from "./assistant-model";
 import type { Proposal } from "./assistant-review";
 import type { ReviewChange } from "./assistant-types";
-import {
-  shiftName,
-  type Asset,
-  type Person,
-  type Material,
-  type Site,
-} from "./model";
+import { type Asset, type Person, type Material, type Site } from "./model";
 import {
   containersPerSlot,
   deliveryLeadDays,
@@ -32,6 +29,7 @@ type Editor = {
   target: ModelTarget;
   review: ReviewChange;
   asset?: Asset;
+  rotation?: import("./shift-model").ShiftModel;
   breaks?: Site["shiftPolicy"];
   process?: ProcessDraft & { site: Site };
   material?: Material;
@@ -70,6 +68,17 @@ export function editorOptions(
     const proposed =
       index >= 0 && !reviews[index].conflict ? proposals[index] : undefined;
     if ((t.create && !proposed) || proposed?.review.kind === "remove") continue;
+    if (t.field === "rotation") {
+      const model = site.shiftModels?.find((m) => m.id === t.modelId);
+      if (model)
+        for (let i = 0; i < model.teams; i++)
+          options.push({
+            id: t.id + "/" + teamLetter(i),
+            label: model.name + " · Team " + teamLetter(i),
+            field: "rotation",
+          });
+      continue;
+    }
     const resource =
       proposed?.previewResource ??
       (t.resourceId
@@ -140,8 +149,11 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
             component.trim().normalize("NFC").toLowerCase(),
         );
         if (part) values.intervalHours = String(part.hours);
-        const service = part?.maintenance;
-        if (service) {
+        if (part) {
+          const service = part.maintenance ?? defaultService;
+          values.lastService = service.lastService ?? "none";
+          values.serviceStaff = String(service.staff ?? 1);
+          values.scheduleService = scheduled(service) ? "yes" : "no";
           values.serviceMinutes = String(service.duration);
           values.elapsedHours = String(service.elapsed);
           values.stopRequired = service.requiresStop === false ? "no" : "yes";
@@ -243,7 +255,7 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
       } else values.lab = link(resource.labId);
     }
     if (person) {
-      values.shift = shiftName[person.shift].toLowerCase();
+      values.shift = shiftValue(person);
       values.assignment = link(person.assignment);
       values.training = person.training?.map(link).join(",") || "none";
       if (person.absence) values.absencePct = person.absence.params.join(";");

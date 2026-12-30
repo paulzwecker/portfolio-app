@@ -12,7 +12,7 @@ import { canDistributeDuration } from "./process-duration";
 import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
 import { flowOwners, isMachine, uid, type Site } from "./model";
-import { defaultOwner, departmentStaff } from "./department-staff";
+import { defaultOwner, trialDepartment, trialTime } from "./department-staff";
 import { effectiveBlock } from "./process-v7-validation";
 import type {
   ProcessGraph,
@@ -315,7 +315,7 @@ export function BlockFields({
       assets.find((a) => a.id === b.assetId),
     );
   const owner = b.owner ?? automatic;
-  const staff = owner !== "Production" && departmentStaff(site)[owner];
+  const staff = owner !== "Production" && trialDepartment(site, owner);
   return (
     <>
       {b.outcomes && (
@@ -621,8 +621,14 @@ export function BlockFields({
           />
           {staff && (
             <p>
-              {owner} staffing · Early {staff.Früh} · Late {staff.Spät} · Night{" "}
-              {staff.Nacht}. Edit in People →{" "}
+              {owner} staffing ·{" "}
+              {staff.rotating
+                ? "First Monday · " +
+                  (["Früh", "Spät", "Nacht"] as const)
+                    .map((s) => staff.counts[s] + " at " + trialTime(s))
+                    .join(" · ")
+                : `Early ${staff.counts.Früh} · Late ${staff.counts.Spät} · Night ${staff.counts.Nacht}`}
+              . Edit in People →{" "}
               {(owner === "Warehouse" || owner === "Lab") && site.teams?.[owner]
                 ? owner
                 : "Shift settings"}

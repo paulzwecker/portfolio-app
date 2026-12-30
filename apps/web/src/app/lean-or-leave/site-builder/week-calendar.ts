@@ -23,6 +23,11 @@ import { WeekLogistics, type Load, type Transport } from "./week-logistics";
 import { defaultDefectMinutes } from "./flow-settings";
 import { WeekProcesses } from "./week-process-runtime";
 import { shiftName } from "./model";
+import {
+  legacyShiftAt as shiftAt,
+  nextDutyChange,
+  rosterAt,
+} from "./shift-model";
 import { SupportRuntime } from "./support-runtime";
 import { recordRest } from "./material-balance";
 import {
@@ -50,8 +55,6 @@ export const SAT22 = 5 * 1440 + 16 * 60;
 export const SUN22 = SAT22 + 1440;
 export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
-const shiftAt = (time: number) => shifts[Math.floor(time / 480) % 3];
-const shiftEnd = (time: number) => (Math.floor(time / 480) + 1) * 480;
 type Call = () => void;
 type Task = {
   runMinutes?: number;
@@ -219,13 +222,17 @@ export class WeekCalendar {
   }
 
   get currentShift() {
-    return shiftAt(this.now < 0 ? ((this.now % WEEK) + WEEK) % WEEK : this.now);
+    return shiftAt(this.now);
+  }
+
+  get dutyEnd() {
+    return nextDutyChange(this.site, this.now);
   }
 
   processTeam() {
     const shift = this.currentShift;
     if (this.now < 0) {
-      return this.workers.filter((p) => p.shift === shift);
+      return rosterAt(this.site, this.workers, this.now);
     }
     const reserved = this.shifts && this.protectedCrew();
     return this.support
@@ -354,7 +361,12 @@ export class WeekCalendar {
       need === 0 ||
       team.filter((p) => p.shift === shift && canStaff(p, id)).length >= need;
     const peak = queue.reduce((n, part) => Math.max(n, part.people), startCrew);
-    if (!shifts.some((shift) => available(this.workers, shift, peak)))
+    const rotating = this.workers.some((p) => p.rotation);
+    if (
+      rotating
+        ? this.workers.filter((p) => canStaff(p, id)).length < peak
+        : !shifts.some((shift) => available(this.workers, shift, peak))
+    )
       return Infinity;
     const stop =
       this.options.outageAsset === id && this.options.outageMinutes
@@ -364,11 +376,15 @@ export class WeekCalendar {
     const next = this.processes?.next;
     if (this.held.has(id) && next !== undefined && Number.isFinite(next))
       at = Math.max(at, next);
+    // Teams with cycles of 1–4 weeks repeat together after at most 12.
+    // Individually qualified people may never be on duty together.
+    let waitingSince = at;
     for (;;) {
       const work = queue[index];
       if (!work) at = Math.max(at, target);
       if (this.technicalStop(id, at)) {
         at = stop + this.options.outageMinutes!;
+        waitingSince = at;
         continue;
       }
       if (
@@ -380,7 +396,15 @@ export class WeekCalendar {
         continue;
       }
       // Future absences are unknown at the time of this forecast.
-      const team = at < shiftEnd(this.now) ? this.rosterAt(at) : this.workers;
+      if (rotating && at > Math.max(waitingSince, this.end, target) + 12 * WEEK)
+        return Infinity;
+      const untilDuty = nextDutyChange(this.site, at);
+      const team =
+        at < this.dutyEnd
+          ? this.rosterAt(at)
+          : rotating
+            ? rosterAt(this.site, this.workers, at)
+            : this.workers;
       if (
         !available(
           this.support.workersForShift(team, at),
@@ -388,15 +412,16 @@ export class WeekCalendar {
           work?.people ?? startCrew,
         )
       ) {
-        at = shiftEnd(at);
+        at = untilDuty;
         continue;
       }
       if (!work) return at;
-      const until = Math.min(shiftEnd(at), at < stop ? stop : Infinity);
+      const until = Math.min(untilDuty, at < stop ? stop : Infinity);
       const used = Math.min(work.left, until - at);
       work.left -= used;
       if (!work.left) index++;
       at += used;
+      waitingSince = at;
     }
   }
 
@@ -463,6 +488,7 @@ export class WeekCalendar {
         this.workers,
         this.end,
         this.attendance,
+        site,
       );
       this.result.shifts = this.shifts.report;
     }
@@ -1005,7 +1031,7 @@ export class WeekCalendar {
   private assignments(shift: Shift) {
     if (this.shifts) return this.shiftAssignments(this.shifts, shift);
     const key = JSON.stringify([
-      Math.floor(this.now / 480),
+      this.dutyEnd,
       ...this.active.keys(),
       ...(this.processes?.occupied.keys() ?? []),
     ]);
@@ -1082,7 +1108,7 @@ export class WeekCalendar {
 
     let until = Math.min(
       this.end,
-      shiftEnd(this.now),
+      this.dutyEnd,
       this.shifts?.next ?? Infinity,
       this.processes?.next ?? Infinity,
     );

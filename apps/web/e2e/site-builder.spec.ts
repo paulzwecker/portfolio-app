@@ -42,12 +42,8 @@ test("edit the plant without changing the game, save, undo and reload", async ({
   await button("Edit in Equipment").click();
   await page.getByRole("tab", { name: "Equipment details" }).click();
   await edit("Usable quantity per batch", "600");
-  await page
-    .getByText("Components & maintenance", { exact: false })
-    .first()
-    .click();
   await expect(
-    page.getByText(/Operating hours do not trigger downtime/),
+    page.getByRole("table", { name: "Components", exact: true }),
   ).toBeVisible();
   await input("Maintenance interval").first().fill("360");
   await input("Maintenance interval").first().press("Enter");
@@ -57,10 +53,6 @@ test("edit the plant without changing the game, save, undo and reload", async ({
   await button("Edit in Equipment").click();
   await page.getByRole("tab", { name: "Equipment details" }).click();
   await expect(input("Usable quantity per batch")).toHaveValue("600");
-  await page
-    .getByText("Components & maintenance", { exact: false })
-    .first()
-    .click();
   await expect(input("Maintenance interval").first()).toHaveValue("360");
   expect(
     await page.evaluate(() => localStorage.getItem("lean-or-leave.prepreg.v1")),

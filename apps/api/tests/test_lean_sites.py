@@ -1213,12 +1213,30 @@ def test_twin_projection_preserves_pack_sets_triggers_and_phase_requirements() -
         ],
     }
     phase = {"name": "Fill", "minutes": 10, "attendance": "manual", "people": 2}
-    service = {"duration": 45, "elapsed": 20, "requiresStop": False, "requiresCleaning": True}
+    service = {
+        "duration": 45,
+        "elapsed": 20,
+        "requiresStop": False,
+        "requiresCleaning": True,
+        "lastService": "2024-02-29",
+        "staff": 3,
+        "scheduled": False,
+    }
     part = {"name": "Drive", "hours": 100, "maintenance": service}
     auto = {"name": "Wait", "minutes": 10, "people": 0}
     asset = {"recipes": [{"phases": [phase, auto]}], "parts": [part]}
     site = {**SITE, "assets": [asset], "materials": [material]}
     assert public_twin({"site": site}) == {"site": site}
+    for invalid in (
+        {"staff": 0},
+        {"staff": True},
+        {"scheduled": "no"},
+        {"lastService": "2025-02-29"},
+        {"lastService": "20251230"},
+    ):
+        bad_part = {**part, "maintenance": {**service, **invalid}}
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "assets": [{**asset, "parts": [bad_part]}]}})
     for change in (
         {"carrier": {**carrier, "grossKg": 180}},
         {"minRestUnit": "l"},
@@ -1228,3 +1246,61 @@ def test_twin_projection_preserves_pack_sets_triggers_and_phase_requirements() -
     ):
         with pytest.raises(ValueError):
             public_twin({"site": {**site, "materials": [{**material, **change}]}})
+
+
+def test_shift_model_links_and_private_absence_round_trip() -> None:
+    model = {
+        "id": "workday",
+        "name": "Weekday",
+        "teams": 1,
+        "offset": 0,
+        "cadence": "fixed",
+        "sundayNight": False,
+        "reverse": False,
+        "duties": [{"start": 540, "end": 1020, "days": "RRRRRO-"}],
+        "absence": {
+            "Production": {
+                "kind": "binomial",
+                "origin": "expert",
+                "params": [7],
+                "note": "private rate",
+            }
+        },
+    }
+    person = {**PERSON, "rotation": {"modelId": "workday", "team": 0}}
+    site = {
+        **SITE,
+        "people": [person],
+        "shiftModels": [model],
+        "teams": {"Lab": [{**person, "name": "L001", "id": "L001", "skills": []}]},
+    }
+    doc = LeanDocument(site=site).model_dump(exclude_unset=True)
+    assert doc["site"] == site
+    public = public_twin(doc)
+    assert public["site"]["people"] == [person]
+    assert public["site"]["teams"] == site["teams"]
+    assert "absence" not in public["site"]["shiftModels"][0]
+    assert public_twin(public) == public
+    invalid: list[dict[str, Any]] = [
+        {"shiftModels": []},
+        {"shiftModels": [model, model]},
+        {"shiftModels": [{**model, "absence": {"Lab": {"kind": "private"}}}]},
+        {"shiftModels": [{**model, "duties": [{"start": 540, "end": 540, "days": "-------"}]}]},
+        {
+            "shiftModels": [
+                {
+                    **model,
+                    "teams": 2,
+                    "duties": [
+                        {"start": 1320, "end": 540, "days": "------R"},
+                        {"start": 480, "end": 840, "days": "ORRRR--"},
+                    ],
+                }
+            ]
+        },
+        {"people": [{**person, "rotation": {"modelId": "workday", "team": 1}}]},
+        {"people": [{**person, "shift": "Spät"}]},
+    ]
+    for patch in invalid:
+        with pytest.raises(ValueError):
+            LeanDocument(site={**site, **patch})

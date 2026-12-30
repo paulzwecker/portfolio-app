@@ -41,7 +41,7 @@ function inspect(node: EventTarget | null) {
     return;
   if (
     node instanceof HTMLInputElement &&
-    !["text", "number", "checkbox", "range"].includes(node.type)
+    !["text", "number", "checkbox", "range", "date"].includes(node.type)
   )
     return;
   if (node instanceof HTMLSelectElement && node.multiple) return;

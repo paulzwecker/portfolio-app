@@ -78,13 +78,18 @@ export function useRowMarks(field: RowKind) {
 
 // Show the proposal even when a filtered table hides an existing record, or
 // when adding a new object for which there is no editable row yet.
-export function ObjectPreviews({ field }: { field: RowKind | "equipment" }) {
+export function ObjectPreviews({
+  field,
+}: {
+  field: RowKind | "equipment" | "rotation";
+}) {
   const { marks } = useContext(PreviewContext);
   const list = marks.filter(({ target }) => target.field === field);
   if (!list.length) return null;
   const labels = {
     equipment: "Proposed equipment",
     material: "Proposed materials",
+    rotation: "Proposed shift models",
     operator: "Proposed production operators",
     vehicle: "Proposed transport vehicles",
     device: "Proposed lab devices",

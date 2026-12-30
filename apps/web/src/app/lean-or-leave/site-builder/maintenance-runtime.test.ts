@@ -251,6 +251,30 @@ describe("Component service on the shared production calendar", () => {
     expect(order.end).toBe(lot.mixerFree! + 45);
     expect(part.maintenance.elapsed).toBe(part.hours - 1);
   });
+  it("keeps an unscheduled service profile out of the calendar and carries the active crew requirement", () => {
+    const due = component(20, 1),
+      paused = component(15, 1);
+    due.maintenance = {
+      ...due.maintenance!,
+      lastService: "2026-03-19",
+      staff: 3,
+    };
+    paused.maintenance = {
+      ...paused.maintenance!,
+      scheduled: false,
+      lastService: "2026-02-27",
+      staff: 2,
+    };
+    const { cal, result } = fixture({ M1: [due], M2: [paused] });
+    cal.run();
+    expect(result.maintenance?.counters).toHaveLength(1);
+    expect(result.maintenance?.orders).toMatchObject([
+      { assetId: "M1", start: 0, end: 20, staff: 3 },
+    ]);
+    const inactive = fixture({ M1: [paused] });
+    inactive.cal.run();
+    expect(inactive.result.maintenance).toBeUndefined();
+  });
   it("round trips valid meters and rejects an impossible opening state or duration", () => {
     const site = weekExample();
     const part = site.assets.find((a) => a.id === "M1")!.parts[0];
@@ -265,6 +289,11 @@ describe("Component service on the shared production calendar", () => {
       { duration: 1, elapsed: part.hours + 1 },
       { duration: 1, elapsed: 0, requiresStop: "false" },
       { duration: 1, elapsed: 0, requiresCleaning: 1 },
+      { duration: 1, elapsed: 0, staff: 0 },
+      { duration: 1, elapsed: 0, staff: 1.5 },
+      { duration: 1, elapsed: 0, scheduled: "no" },
+      { duration: 1, elapsed: 0, lastService: "2026-02-29" },
+      { duration: 1, elapsed: 0, lastService: "2026-13-01" },
       { duration: 0, elapsed: 0 },
       { duration: 1.5, elapsed: 0 },
       { duration: 10081, elapsed: 0 },

@@ -9,6 +9,7 @@ import math
 import re
 import sys
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 type Fields = dict[str, Any]
@@ -173,7 +174,98 @@ def validate_absence(source: Any) -> Fields:
     return source
 
 
-_worker = _object("id name shift assignment", skills=_strings, training=_strings)
+def _duty_windows(duties: list[Any]) -> None:
+    windows: list[tuple[int, int]] = []
+    for row in duties:
+        if not isinstance(row, dict) or set(row) != {"start", "end", "days"}:
+            raise ValueError("Invalid shift")
+        start, end, days = row["start"], row["end"], row["days"]
+        if (
+            any(type(t) is not int or not 0 <= t < 1440 for t in (start, end))
+            or start == end
+            or not isinstance(days, str)
+            or not re.fullmatch("[-ROX]{7}", days)
+            or days == "-------"
+        ):
+            raise ValueError("Invalid weekly pattern")
+        for day in range(-1, 8):
+            if days[day % 7] != "-":
+                at = day * 1440 + start
+                windows.append((at, at + (end - start) % 1440))
+    windows.sort()
+    if any(windows[i - 1][1] > windows[i][0] for i in range(1, len(windows))):
+        raise ValueError("Shifts may not overlap")
+
+
+def validate_shift_models(site: Fields) -> None:
+    models = site.get("shiftModels", [])
+    if not isinstance(models, list) or len(models) > 24:
+        raise ValueError("Invalid shift models")
+    sizes: dict[str, int] = {}
+    names: set[str] = set()
+    for model in models:
+        if not isinstance(model, dict) or model.keys() - {
+            "id",
+            "name",
+            "teams",
+            "cadence",
+            "reverse",
+            "offset",
+            "sundayNight",
+            "duties",
+            "absence",
+        }:
+            raise ValueError("Invalid shift model")
+        key, name, size = model.get("id"), model.get("name"), model.get("teams")
+        offset, cadence, duties = model.get("offset"), model.get("cadence"), model.get("duties")
+        if (
+            not isinstance(key, str)
+            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}", key)
+            or key in sizes
+            or not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 60
+            or re.search(r"[\x00-\x1f\x7f-\x9f]", name)
+            or name.strip().lower() in names
+            or type(size) is not int
+            or not 1 <= size <= 4
+            or type(offset) is not int
+            or not 0 <= offset < size
+            or cadence not in ("weekly", "fixed", "blocks")
+            or type(model.get("reverse")) is not bool
+            or type(model.get("sundayNight")) is not bool
+            or not isinstance(duties, list)
+            or not 1 <= len(duties) <= min(3, size)
+            or (cadence == "fixed" and len(duties) != size)
+        ):
+            raise ValueError("Invalid shift model")
+        _duty_windows(duties)
+        rates = model.get("absence", {})
+        if not isinstance(rates, dict) or rates.keys() - {"Production", "Lab", "Warehouse"}:
+            raise ValueError("Invalid team")
+        for rate in rates.values():
+            validate_absence(rate)
+        sizes[key] = size
+        names.add(name.strip().lower())
+    for roster in [site.get("people", []), *site.get("teams", {}).values()]:
+        for person in roster:
+            if "rotation" not in person:
+                continue
+            link = person["rotation"]
+            if (
+                not isinstance(link, dict)
+                or set(link) != {"modelId", "team"}
+                or not isinstance(link["modelId"], str)
+                or type(link["team"]) is not int
+                or not 0 <= link["team"] < sizes.get(link["modelId"], 0)
+                or person.get("shift") != ("Früh", "Spät", "Nacht")[link["team"] % 3]
+            ):
+                raise ValueError("Invalid team assignment")
+
+
+_worker = _object(
+    "id name shift assignment", skills=_strings, training=_strings, rotation=_object("modelId team")
+)
 _roster = _list(_worker)
 
 
@@ -278,7 +370,8 @@ def resource_records(site: Fields, *, private: bool = False) -> Fields:
                 or person.get("name") != code
                 or code in codes
                 or shift not in headcount
-                or headcount[shift] >= 99
+                or len(codes) >= 297
+                or ("rotation" not in person and headcount[shift] >= 99)
                 or skills is None
                 or len(set(skills + training)) != len(skills + training)
                 or not ids.issuperset(skills + training)
@@ -286,16 +379,26 @@ def resource_records(site: Fields, *, private: bool = False) -> Fields:
             ):
                 raise ValueError("Invalid anonymous team member or qualification")
             codes.add(code)
-            headcount[shift] += 1
+            if "rotation" not in person:
+                headcount[shift] += 1
     return data
 
 
 def _service_part(source: Any) -> Fields:
     part = _object(
-        "name hours", maintenance=_object("duration elapsed requiresStop requiresCleaning")
+        "name hours",
+        maintenance=_object(
+            "duration elapsed requiresStop requiresCleaning lastService staff scheduled"
+        ),
     )(source)
     if "maintenance" in part:
         service = part["maintenance"]
+        last = service.get("lastService")
+        staff = service.get("staff", 1)
+        if last is not None and (
+            not isinstance(last, str) or date.fromisoformat(last).isoformat() != last
+        ):
+            raise ValueError("Invalid service date")
         hours, duration, elapsed = (
             part.get("hours"),
             service.get("duration"),
@@ -309,9 +412,11 @@ def _service_part(source: Any) -> Fields:
             or not 1 <= duration <= 10_080
             or type(elapsed) is not int
             or not 0 <= elapsed <= hours
+            or type(staff) is not int
+            or not 1 <= staff <= 99
             or any(
                 type(service.get(k, False)) is not bool
-                for k in ("requiresStop", "requiresCleaning")
+                for k in ("requiresStop", "requiresCleaning", "scheduled")
             )
         ):
             raise ValueError("Invalid maintenance settings")
@@ -1097,9 +1202,16 @@ def public_twin(document: Fields) -> Fields:
         processComponents=_components,
         support=_support,
         shiftPolicy=_shift_policy,
+        shiftModels=_list(
+            _object(
+                "id name teams offset cadence reverse sundayNight",
+                duties=_list(_object("start end days")),
+            )
+        ),
         planner=_planner,
     )(document["site"])
     site.update(resource_records(document["site"]))
+    validate_shift_models(site)
     kinds = {a["id"]: a.get("kind") for a in site.get("assets", []) if "id" in a}
     for asset in site.get("assets", []):
         if "gates" in asset:

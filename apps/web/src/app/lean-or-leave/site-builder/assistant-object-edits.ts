@@ -1,3 +1,4 @@
+import { applyShift, editRotation } from "./assistant-rotation";
 import {
   checkObjectChange,
   type Editor,
@@ -43,14 +44,7 @@ import {
   isResourceField,
 } from "./assistant-resources";
 import { objectLinks } from "./assistant-master-data";
-import {
-  shiftName,
-  type Asset,
-  type Kind,
-  type Person,
-  type Shift,
-  type Site,
-} from "./model";
+import { type Asset, type Kind, type Person, type Site } from "./model";
 import { isStore } from "./places";
 import { codedSite } from "./project-model";
 import { validateProject } from "./storage";
@@ -389,10 +383,7 @@ function editOperator(site: Site, { source, values }: Edit, resolve: Resolve) {
   const person: Person = previous
     ? { ...previous }
     : { id, name: id, shift: "Früh", skills: [] };
-  if (shift)
-    person.shift = (Object.keys(shiftName) as Shift[]).find(
-      (k) => shiftName[k].toLowerCase() === shift,
-    )!;
+  applyShift(site, person, shift);
   editQualifications(person, values, resolve);
   return {
     ...site,
@@ -457,7 +448,8 @@ export function applyObjectEdits(
     if (e.values.has("remove")) return 7;
     if (e.source.field === "warehouse" || e.source.field === "labstaff")
       return 6;
-    if (e.source.field === "material") return 0;
+    if (e.source.field === "material" || e.source.field === "rotation")
+      return 0;
     if (e.source.field === "equipment") return 2;
     if (e.source.field !== "location") return 5;
     const kind =
@@ -470,6 +462,10 @@ export function applyObjectEdits(
     (a, b) => rank(a) - rank(b) || a.source.id.localeCompare(b.source.id),
   )) {
     const { source, values } = edit;
+    if (source.field === "rotation") {
+      next = editRotation(next, source, values);
+      continue;
+    }
     if (source.field === "breaks") {
       next = editBreaks(next, values);
       continue;

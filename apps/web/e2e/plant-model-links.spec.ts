@@ -37,7 +37,8 @@ test("the recipe editor returns to the selected product, mixer and diagram zoom"
   await expect(zoom).toHaveText(scale);
   await expect(button("Make resin")).toBeVisible();
   await openModel(page, "People");
-  await expect(page.getByRole("columnheader").nth(1)).toContainText("M2");
+  await expect(page.getByRole("columnheader").nth(1)).toContainText("Skills");
+  await expect(page.getByRole("columnheader").nth(2)).toContainText("M2");
   await openModel(page, "Plant map");
   await expect(focus).toHaveValue("h2-a-c");
 });

@@ -51,6 +51,7 @@ export type ModelTarget = ChatTarget & {
     | "device"
     | "warehouse"
     | "labstaff"
+    | "rotation"
     | "breaks"
     | "control"
     | "operator"

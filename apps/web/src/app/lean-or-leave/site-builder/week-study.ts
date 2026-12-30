@@ -1,3 +1,4 @@
+import { scheduled } from "./maintenance-policy";
 import { resolveResources, resourceSources } from "./resource-sources";
 import { codedRoster } from "./coded-roster";
 import { roomCapacity } from "./storage-layout";
@@ -99,7 +100,9 @@ export type StudyArchive = {
 
 function equipmentRules(site: Site) {
   return {
-    maintenance: site.assets.some((a) => a.parts.some((p) => p.maintenance)),
+    maintenance: site.assets.some((a) =>
+      a.parts.some((p) => scheduled(p.maintenance)),
+    ),
     kanban: handoffs(site).some((a) => a.place?.replenishment),
   };
 }
@@ -540,7 +543,8 @@ export function parseStudy(text: string): WeekStudy {
 }
 
 export function isWorkforceKey(key: string) {
-  if (key.startsWith('["person",')) return true;
+  if (key.startsWith('["rotation",') || key.startsWith('["person",'))
+    return true;
   if (!key.startsWith('["staff",')) return false;
   try {
     return JSON.parse(key).length === 3;
@@ -555,6 +559,9 @@ function requiresEngine14(site: Site) {
       (a) =>
         a.parts.some(
           ({ maintenance }) =>
+            maintenance?.scheduled !== undefined ||
+            maintenance?.lastService !== undefined ||
+            maintenance?.staff !== undefined ||
             maintenance?.requiresStop !== undefined ||
             maintenance?.requiresCleaning !== undefined,
         ) || a.recipes?.some((recipe) => recipe.phases.some(phaseCrew)),
@@ -571,6 +578,7 @@ function requiresEngine14(site: Site) {
         m.carrier?.tareKg !== undefined ||
         m.minRestUnit !== undefined,
     ) ||
+    site.shiftModels?.length ||
     [site.people, ...Object.values(site.teams ?? {})].some((roster) =>
       roster.some((person) => person.training || person.absence),
     ) ||

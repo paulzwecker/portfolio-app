@@ -9,12 +9,10 @@ import {
   Check,
   CircleAlert,
   CircleCheck,
-  Moon,
+  CalendarDays,
   Pencil,
   Pin,
   GraduationCap,
-  Sun,
-  Sunrise,
   Trash2,
   UserPlus,
   X,
@@ -27,8 +25,8 @@ import {
   PreviewContext,
   useRowMarks,
 } from "./assistant-preview";
-import { codedSite } from "./project-model";
 import {
+  coverageAt,
   coverageContext,
   rosterCoverage,
   shifts,
@@ -42,9 +40,18 @@ import { ResourceInventory } from "./resource-inventory";
 import { StorageHelp } from "./storage-help";
 import { profilesFromPositions, codeFor, resourceStatuses } from "./resources";
 import type { BreakMode } from "./shift-policy";
+import { assignTeam } from "./shift-model";
+import { codedRoster, rosterPrefix } from "./coded-roster";
+import {
+  CoverageTime,
+  FixedCards,
+  matchesTeam,
+  ModelCards,
+  ShiftPicker,
+  teamLabel,
+  type TeamFilter,
+} from "./team-shifts";
 import "./team.css";
-
-const shiftIcons = { Früh: Sunrise, Spät: Sun, Nacht: Moon };
 
 function SkillMark({ state }: { state: ReturnType<typeof qualification> }) {
   return (
@@ -108,8 +115,7 @@ function SkillControl({
 
 function Legend() {
   return (
-    <div className="sbt-legend">
-      <b>Click to cycle</b>
+    <div className="sbt-skill-key">
       {(["Empty", "In training", "Qualified", "Assigned"] as const).map(
         (state) => (
           <span key={state}>
@@ -152,8 +158,11 @@ function Profile({
   const [confirm, setConfirm] = useState(false);
   const full =
     role !== "Production" &&
-    roster.filter((p) => p.shift === person.shift && p.id !== person.id)
-      .length >= 99;
+    ((!exists && roster.length >= 297) ||
+      (!person.rotation &&
+        roster.filter(
+          (p) => !p.rotation && p.shift === person.shift && p.id !== person.id,
+        ).length >= 99));
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -210,41 +219,34 @@ function Profile({
               />
             </label>
             <label>
-              Shift
-              <select
-                value={person.shift}
-                onChange={(event) =>
-                  setPerson({ ...person, shift: event.target.value as Shift })
-                }
-              >
-                {shifts.map((shift) => (
-                  <option key={shift} value={shift}>
-                    {shiftName[shift]} shift
-                  </option>
-                ))}
-              </select>
+              Shift model and team
+              <ShiftPicker
+                {...{ site, person, roster, role }}
+                update={setPerson}
+              />
             </label>
             {starting && (
               <p className="sbt-note">
                 This starts a new {role} roster. Only people you add will count
-                across all three shifts.
+                across all shifts.
               </p>
             )}
             {full && (
               <p role="alert">
-                This shift already has 99 people. Choose another shift.
+                This shift or roster is full. Check the assignment before
+                saving.
               </p>
             )}
-            <PersonAbsence
-              site={site}
-              role={role}
-              person={person}
-              save={(absence) => setPerson({ ...person, absence })}
-            />
             {machines.length > 0 && (
               <fieldset>
-                <legend>Qualifications and assignment</legend>
-                <Legend />
+                <legend className="sr-only">
+                  Qualifications and assignment
+                </legend>
+                <StorageHelp label="Qualifications and assignment">
+                  Click to cycle through Empty, In training, Qualified and
+                  Assigned. Assign trainees in the dropdown below. They can
+                  assist a qualified person but cannot cover a position alone.
+                </StorageHelp>
                 <div className="sbt-skills">
                   {machines.map((asset) => (
                     <SkillControl
@@ -327,14 +329,19 @@ export function Team({
   onChange,
 }: {
   planCopy?: boolean;
-  target?: Pick<Variable, "shift"> & { group?: string };
+  target?: Pick<Variable, "shift" | "rotationId" | "team"> & { group?: string };
   planMode?: BreakMode;
   coded?: boolean;
   machineId?: string;
   site: Site;
   onChange: (site: Site) => void;
 }) {
-  const [shift, setShift] = useState<Shift>("Früh");
+  const [shift, chooseShift] = useState<Shift>("Früh");
+  const [minute, setMinute] = useState(0);
+  function setShift(s: Shift) {
+    chooseShift(s);
+    setMinute(shifts.indexOf(s) * 480);
+  }
   const [page, select] = useState<TeamPage>("Production");
   const [collapsed, collapse] = useState(false);
   const { active, marks } = useContext(PreviewContext);
@@ -350,6 +357,7 @@ export function Team({
     operator: "Production",
     department: "settings",
     breaks: "settings",
+    rotation: "settings",
   };
   const focus = marks.find(
     (m) => m.review.id === active?.id && pages[m.target.field],
@@ -357,17 +365,20 @@ export function Team({
   if (active && focus && active !== lastFocus) {
     rememberFocus(active);
     select(pages[focus.target.field]!);
-    if (focus.target.shift) setShift(focus.target.shift);
+    // The stored legacy shift of a rotating worker is not the selected time.
+    if (focus.target.shift && !site.shiftModels?.length)
+      setShift(focus.target.shift);
   }
   const [lastTarget, rememberTarget] = useState<typeof target>();
   if (target?.shift && target !== lastTarget) {
     rememberTarget(target);
     select(
-      target.group === "Warehouse" || target.group === "Lab"
-        ? target.group
-        : target.group === "People"
-          ? "settings"
-          : "Production",
+      target.team ??
+        (target.group === "Warehouse" || target.group === "Lab"
+          ? target.group
+          : target.group === "People"
+            ? "settings"
+            : "Production"),
     );
     setShift(target.shift);
   }
@@ -381,11 +392,23 @@ export function Team({
     page === "Warehouse" || page === "Lab" || page === "Production"
       ? shift
       : undefined;
+  const sample = useMemo(
+    () =>
+      selected && model && !model.assumed && site.shiftModels?.length
+        ? {
+            at: minute,
+            row: coverageAt(site, model.machines, model.roster, minute),
+          }
+        : undefined,
+    [selected, model, site, minute],
+  );
   useAssistantLocation(
     [
       teamPages[page].label,
-      selected && shiftName[selected] + " shift",
-      model && role !== "Production" && coverageContext(model, selected),
+      !sample && selected && shiftName[selected] + " shift",
+      model &&
+        (sample || role !== "Production") &&
+        coverageContext(model, selected, sample),
     ]
       .filter(Boolean)
       .join(" · "),
@@ -418,7 +441,18 @@ export function Team({
           />
         ) : (
           <Roster
-            {...{ site, onChange, shift, setShift, coded, select, machineId }}
+            {...{
+              site,
+              onChange,
+              shift,
+              setShift,
+              coded,
+              select,
+              machineId,
+              minute,
+              setMinute,
+            }}
+            sample={sample?.row}
             model={model!}
           />
         )}
@@ -436,7 +470,13 @@ function Roster({
   select,
   coded,
   machineId,
+  sample,
+  minute,
+  setMinute,
 }: {
+  sample?: ReturnType<typeof coverageAt>;
+  minute: number;
+  setMinute: (time: number) => void;
   site: Site;
   onChange: (s: Site) => void;
   model: ReturnType<typeof rosterCoverage>;
@@ -454,13 +494,23 @@ function Roster({
     : role === "Lab"
       ? "labstaff"
       : "warehouse";
+  const [picked, pick] = useState<TeamFilter>();
+  const rotating = !!site.shiftModels?.length;
+  const filter =
+    picked?.model && !site.shiftModels?.some((m) => m.id === picked.model)
+      ? undefined
+      : picked;
   const operatorMarks = useRowMarks(field);
-  const operatorCodes =
-    operatorMarks.size && !coded
-      ? production
-        ? codedSite(site).people
-        : codedSite(site).teams?.[role]
-      : undefined;
+  const codes = useMemo(
+    () =>
+      new Map(
+        codedRoster(roster, rosterPrefix[role]).map((p, i) => [
+          roster[i].id,
+          p.id,
+        ]),
+      ),
+    [roster, role],
+  );
   const [profile, setProfile] = useState<Person | null>(null);
   const [first, prioritize] = useState(
     production && machineId ? "station." + machineId : "",
@@ -468,14 +518,18 @@ function Roster({
   const table = useRef<HTMLDivElement>(null);
   const resourcePage = role === "Lab" ? "devices" : "vehicles";
   const {
-    people,
+    people: onDuty,
     assigned,
     required,
     filled,
     reserve,
     available,
     gaps: missing,
-  } = coverage[shifts.indexOf(shift)];
+  } = sample ?? coverage[shifts.indexOf(shift)];
+  // Duty snapshots can contain temporary shift overrides. Only edit the original roster.
+  const people = rotating
+    ? roster.filter((p) => matchesTeam(p, filter))
+    : onDuty;
   const trainees = reserve.filter(
     (p) => p.assignment && p.training?.includes(p.assignment),
   ).length;
@@ -483,6 +537,10 @@ function Roster({
     ({ station, missing }) => `${station.name} (−${missing})`,
   );
   const placement = new Map<string, string>();
+  if (rotating) {
+    for (const p of roster) placement.set(p.id, "Off shift");
+    for (const p of onDuty) placement.set(p.id, "Unassigned");
+  }
   for (const { id, name } of machines) {
     for (const p of assigned.get(id)!) {
       placement.set(p.id, (p.assignment ? "Assigned" : "Auto") + " · " + name);
@@ -496,7 +554,7 @@ function Roster({
         : "Reserve · ") + machines.find((a) => a.id === p.assignment)?.name,
     );
   }
-  for (const p of people) {
+  for (const p of onDuty) {
     const assignedTo = machines.find((m) => m.id === p.assignment);
     if (assignedTo?.status && assignedTo.status !== "available")
       placement.set(
@@ -512,6 +570,12 @@ function Roster({
       label: "Skills",
       kind: "number",
       read: (p) => String(p.skills.length),
+    },
+    {
+      id: "team",
+      label: "Shift model & team",
+      kind: "category",
+      read: (p) => teamLabel(site, p),
     },
     ...Array.from(station, ([id, m]): TableColumn<Person> => ({
       id,
@@ -534,22 +598,23 @@ function Roster({
     })),
   ];
   const controls = usePortfolioTable(
-    "factory-twin:people:" + (production ? "" : role + ":") + shift,
+    "factory-twin:people:" +
+      (production ? "" : role + ":") +
+      (rotating ? "models" : shift),
     columns.map((c) => c.id),
     "person",
     "ascending",
   );
-  // Place the chosen machine next to the pinned name without changing saved
-  // columns, the shift's staffing order, or the user's active filters.
+  // Keep skills next to the pinned name when a station is promoted.
   const visibleStations = columns.filter(
     ({ id }) => station.has(id) && controls.selected.includes(id),
   );
   const preferred = visibleStations.find(({ id }) => id === first);
   const ordered = preferred
     ? [
-        columns[0],
+        ...columns.slice(0, 2),
         preferred,
-        ...columns.slice(1).filter((c) => c !== preferred),
+        ...columns.slice(2).filter((c) => c !== preferred),
       ]
     : columns;
   function saveRoster(next: Person[]) {
@@ -560,6 +625,7 @@ function Roster({
     );
   }
   function update(person: Person) {
+    if (rotating && !matchesTeam(person, filter)) pick(undefined);
     saveRoster(
       roster.some(({ id }) => id === person.id)
         ? roster.map((item) => (item.id === person.id ? person : item))
@@ -575,80 +641,59 @@ function Roster({
     <>
       <div className="sbt-row sbt-title">
         <h2>{production ? "Production operators" : role + " team"}</h2>
-        <button
-          type="button"
-          className="sbt-primary"
-          aria-label="Add person"
-          onClick={() => {
-            let n = 1;
-            const ids = new Set(roster.map((p) => p.id));
-            while (ids.has(codeFor(role, n))) n++;
-            const id = coded ? codeFor(role, n) : uid();
-            setProfile({ id, name: coded ? id : "", shift, skills: [] });
-          }}
-        >
-          <UserPlus size={17} /> <span>Add person</span>
-        </button>
+        <div className="sbt-row sbt-title-actions">
+          <button
+            type="button"
+            className="sbt-model-link"
+            onClick={() => select("settings")}
+          >
+            <CalendarDays size={16} />
+            Shift models
+          </button>
+          <button
+            type="button"
+            className="sbt-primary"
+            aria-label="Add person"
+            onClick={() => {
+              let n = 1;
+              const ids = new Set(roster.map((p) => p.id));
+              while (ids.has(codeFor(role, n))) n++;
+              const id = coded ? codeFor(role, n) : uid();
+              const person = { id, name: coded ? id : "", shift, skills: [] };
+              const selectedModel = site.shiftModels?.find(
+                (m) => m.id === filter?.model,
+              );
+              setProfile(
+                rotating && filter
+                  ? assignTeam(person, selectedModel, filter.team ?? 0)
+                  : person,
+              );
+            }}
+          >
+            <UserPlus size={17} /> <span>Add person</span>
+          </button>
+        </div>
       </div>
       <ObjectPreviews field={field} />
-      <div className="sbt-shifts" role="group" aria-label="Select shift">
-        {coverage.map(({ shift: label, required, filled, people }) => {
-          const Icon = shiftIcons[label];
-          return (
-            <button
-              type="button"
-              key={label}
-              aria-pressed={shift === label}
-              onClick={() => setShift(label)}
-            >
-              <span>
-                <Icon size={16} />{" "}
-                <b>
-                  {shiftName[label]}
-                  <span> shift</span>
-                </b>{" "}
-                {required > 0 && !starting && (
-                  <small>
-                    {people.length} {people.length === 1 ? "person" : "people"}
-                  </small>
-                )}
-              </span>
-              {starting || !required ? (
-                <>
-                  <strong>{assumed?.[label] ?? people.length}</strong>{" "}
-                  <span>
-                    {starting
-                      ? "planned"
-                      : people.length === 1
-                        ? "person"
-                        : "people"}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <strong>
-                    {filled} / {required}
-                  </strong>{" "}
-                  <span>
-                    {production
-                      ? "covered"
-                      : role === "Lab"
-                        ? "devices covered"
-                        : "vehicles covered"}
-                  </span>
-                  <span className="sbt-meter">
-                    <span
-                      style={{
-                        width: `${required ? (100 * filled) / required : 0}%`,
-                      }}
-                    />
-                  </span>
-                </>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {rotating ? (
+        <>
+          <ModelCards {...{ site, model, filter, onChange }} select={pick} />
+          {!starting && (
+            <div className="sbt-row sbt-snapshot">
+              <CoverageTime at={minute} setAt={setMinute} />
+              <button
+                type="button"
+                aria-pressed={!filter}
+                onClick={() => pick(undefined)}
+              >
+                All people · {roster.length}
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <FixedCards {...{ site, model, shift, setShift, onChange }} />
+      )}
       {starting ? (
         <div className="sbt-start">
           <strong>Start a {role.toLowerCase()} roster</strong>
@@ -692,6 +737,11 @@ function Roster({
               )}
               <div>
                 <strong>
+                  {rotating && required > 0 && (
+                    <span>
+                      {filled} / {required} covered ·{" "}
+                    </span>
+                  )}
                   {!required
                     ? production
                       ? "No staffing requirements set"
@@ -732,6 +782,8 @@ function Roster({
                   assign a trainee to assist a qualified operator. Trainees
                   cannot cover a position alone. Each person can be assigned to
                   one station.{" "}
+                  {rotating &&
+                    "Coverage uses all scheduled people at the selected time, even when filtering the table. "}{" "}
                   {production
                     ? "Coverage includes qualified people before breaks."
                     : "Coverage assumes one qualified person per available resource. Process blocks use total headcount by shift. Assignments to unavailable resources are saved and excluded from coverage."}
@@ -781,41 +833,56 @@ function Roster({
               searchLabel="Filter people"
               searchValues={(p) => [
                 p.name,
+                teamLabel(site, p),
                 placement.get(p.id) ?? "Unassigned",
                 ...[...p.skills, ...(p.training ?? [])].map(
                   (id) => station.get("station." + id)?.name,
                 ),
               ]}
-              tableLabel={`Qualifications for the ${shiftName[shift]} shift`}
+              tableLabel={
+                rotating
+                  ? "Qualifications by shift model"
+                  : `Qualifications for the ${shiftName[shift]} shift`
+              }
               paginationLabel="people"
-              empty="No one is assigned to this shift yet."
+              empty={
+                rotating
+                  ? "No one is assigned to this team yet."
+                  : "No one is assigned to this shift yet."
+              }
               noMatches="No people match your filters."
               renderRow={(person, displayed) => (
                 <tr key={person.id}>
                   {displayed.map(({ id }) => {
                     if (id === "person") {
-                      const code =
-                        operatorCodes?.[roster.indexOf(person)]?.id ??
-                        person.id;
+                      const code = codes.get(person.id)!;
                       const mark = operatorMarks.get(code);
                       return (
                         <th scope="row" key={id}>
-                          <button
-                            type="button"
-                            aria-label={`${person.name} · Edit profile and shift`}
-                            data-mark={mark?.tone}
-                            title={mark?.label}
-                            onClick={() => setProfile(person)}
-                          >
-                            <span>
-                              {person.name}
-                              {mark && person.name !== code && " · " + code}
-                              <small>
-                                {placement.get(person.id) ?? "Unassigned"}
-                              </small>
-                            </span>
-                            <Pencil size={13} />
-                          </button>
+                          <div className="sbt-person">
+                            <button
+                              type="button"
+                              aria-label={`${person.name} · Edit profile and shift`}
+                              data-mark={mark?.tone}
+                              title={mark?.label}
+                              onClick={() => setProfile(person)}
+                            >
+                              <span>
+                                {person.name}
+                                {mark && person.name !== code && " · " + code}
+                                <small>
+                                  {placement.get(person.id) ?? "Unassigned"}
+                                </small>
+                              </span>
+                              <Pencil size={13} />
+                            </button>
+                            <PersonAbsence
+                              {...{ site, role, person }}
+                              code={code}
+                              inline
+                              save={(absence) => update({ ...person, absence })}
+                            />
+                          </div>
                         </th>
                       );
                     }
@@ -823,6 +890,15 @@ function Roster({
                       <td key={id}>
                         {id === "skills" ? (
                           person.skills.length
+                        ) : id === "team" ? (
+                          <ShiftPicker
+                            {...{ site, role, person, roster }}
+                            inline
+                            update={(p) => {
+                              update(p);
+                              if (!rotating) setShift(p.shift);
+                            }}
+                          />
                         ) : (
                           <SkillControl
                             asset={station.get(id)!}
@@ -847,7 +923,7 @@ function Roster({
           exists={roster.some(({ id }) => id === profile.id)}
           save={(person) => {
             update(person);
-            setShift(person.shift);
+            if (!rotating) setShift(person.shift);
             setProfile(null);
           }}
           cancel={() => setProfile(null)}

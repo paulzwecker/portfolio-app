@@ -3,6 +3,7 @@
 import json
 import re
 import unicodedata
+from datetime import date
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, TypeAdapter, field_validator, model_validator
@@ -56,12 +57,29 @@ _SERVICE_FIELDS = {
     "intervalHours",
     "serviceMinutes",
     "elapsedHours",
+    "lastService",
+    "scheduleService",
+    "serviceStaff",
     "stopRequired",
     "cleanFirst",
     "removeComponent",
 }
 _ABSENCE_FIELDS = {"absenceShift", "absenceTeam", "absencePct"}
 _FIELDS = {
+    "rotation": {
+        "template",
+        "name",
+        "teams",
+        "offset",
+        "cadence",
+        "reverse",
+        "sundayNight",
+        "duty1",
+        "duty2",
+        "duty3",
+        "absenceTeam",
+        "absencePct",
+    },
     "breaks": _BREAK_FLAGS | set(_BREAK_LIMITS) | {"mode"} | _ABSENCE_FIELDS,
     "equipment": _LAYOUT | {"crew"} | _SERVICE_FIELDS,
     "location": _LAYOUT
@@ -124,6 +142,7 @@ _FIELDS = {
     "control": {"value"},
 }
 _REQUIRED = {
+    "rotation": {"template", "name"},
     "equipment": {"name", "kind"},
     "location": {"name", "kind"},
     "operator": {"shift"},
@@ -167,6 +186,8 @@ def _category(target_id: str) -> str:
     category, _, suffix = target_id.partition(":")
     if category == "create":
         category, _, slot = suffix.partition(":")
+        if category == "rotation" and slot != "1":
+            raise ValueError("Invalid model slot")
         if category not in _REQUIRED or slot not in {"1", "2", "3", "4", "5", "6"}:
             raise ValueError("Invalid creation slot")
     elif (
@@ -174,6 +195,7 @@ def _category(target_id: str) -> str:
         or not suffix.strip()
         or ":" in suffix
         or (category in {"vehicle", "device"} and "," in suffix)
+        or (category == "rotation" and not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}", suffix))
         or (category == "breaks" and suffix != "policy")
         or (category == "control" and not re.fullmatch(r"C[1-9][0-9]{0,7}", suffix))
         or (
@@ -600,7 +622,14 @@ class TwinObjectChange(TwinPayload):
             raise ValueError("Cannot change an existing type")
         if (
             ("kind" in fields and fields["kind"] not in _KINDS[category])
-            or ("shift" in fields and fields["shift"] not in {"early", "late", "night"})
+            or (
+                "shift" in fields
+                and fields["shift"] not in {"early", "late", "night"}
+                and not (
+                    re.fullmatch(r"rotation:[a-zA-Z0-9_-]{1,60}/[A-D]", fields["shift"])
+                    and references.get(fields["shift"].split("/")[0]) == "rotation"
+                )
+            )
             or (
                 "materialType" in fields
                 and fields["materialType"] not in {"raw", "wip", "finished", "consumable"}
@@ -613,6 +642,8 @@ class TwinObjectChange(TwinPayload):
             raise ValueError("Removal requires an explicit request")
         if category == "equipment":
             _check_maintenance(fields, self.id.startswith("create:"))
+        if category == "rotation":
+            _check_rotation(fields, self.id.startswith("create:"))
         if category == "breaks":
             _check_breaks(fields)
         if category == "material":
@@ -623,7 +654,7 @@ class TwinObjectChange(TwinPayload):
             _check_resource(fields)
         qualification = _QUALIFICATIONS.get(category)
         if (
-            (qualification or category == "breaks")
+            (qualification or category in {"breaks", "rotation"})
             and "absencePct" in fields
             and fields["absencePct"] != "inherit"
             and any(
@@ -708,11 +739,39 @@ def _check_maintenance(fields: dict[str, str], creating: bool) -> None:
             and (not re.fullmatch(r"[0-9]+", raw) or not low <= int(raw) <= high)
         ):
             raise ValueError("Invalid service time")
-    flags = {"stopRequired", "cleanFirst"}
+    last = fields.get("lastService")
+    if last is not None and last != "none" and date.fromisoformat(last).isoformat() != last:
+        raise ValueError("Invalid service date")
+    if "serviceStaff" in fields and not re.fullmatch(r"[1-9][0-9]?", fields["serviceStaff"]):
+        raise ValueError("Invalid maintenance staff count")
+    flags = {"stopRequired", "cleanFirst", "scheduleService"}
     if any(fields[k] not in {"yes", "no"} for k in flags.intersection(fields)) or (
-        fields.get("serviceMinutes") == "none" and fields.keys() & (flags | {"elapsedHours"})
+        fields.get("serviceMinutes") == "none"
+        and fields.keys() & (flags | {"elapsedHours", "serviceStaff", "lastService"})
     ):
         raise ValueError("Invalid service options")
+
+
+def _check_rotation(fields: dict[str, str], create: bool) -> None:
+    if create != ("template" in fields) or ("absenceTeam" in fields) != ("absencePct" in fields):
+        raise ValueError("Check shift model template and absence scope")
+    patterns = {
+        "name": r".{1,60}",
+        "template": r"24/5\.5|24/7|16/5|8/5",
+        "teams": "[1-4]",
+        "offset": "[0-3]",
+        "cadence": "fixed|weekly|blocks",
+        "reverse": "yes|no",
+        "sundayNight": "yes|no",
+        "absenceTeam": "Production|Warehouse|Lab",
+    }
+    for i in range(1, 4):
+        patterns[f"duty{i}"] = (
+            r"none|(?:[01][0-9]|2[0-3]):[0-5][0-9]-(?:[01][0-9]|2[0-3]):[0-5][0-9] [-ROX]{7}"
+        )
+    for key, pattern in patterns.items():
+        if key in fields and not re.fullmatch(pattern, fields[key]):
+            raise ValueError("Invalid shift model change")
 
 
 def _check_breaks(fields: dict[str, str]) -> None:
@@ -1081,7 +1140,7 @@ Omit unlabelled capacities and staffing. Do not invent routes, demand or materia
 
 For kind object send fields, a list of {key,value} pairs with string values. No paths,
 code, new IDs, private data or extra fields. Only for explicit removal of an existing
-equipment, location, material, operator, warehouse, labstaff, vehicle or device target
+equipment, location, material, rotation, operator, warehouse, labstaff, vehicle or device target
 send the sole field remove=yes and assumption=false. Explain affected links. Never
 reference a removed item in another proposal. Maintenance preserves qualifications,
 removal clears them. Never remove for a temporary outage. Use decimal points and units
@@ -1098,10 +1157,14 @@ Use only these fields for each category:
 - equipment requires name and kind (mixer, film, tape, slitter, rewinder) on creation.
 Optional crew and capacity (kg for mixers, m/min otherwise). No automatic recipe,
 qualification or production routing. For maintenance, component is one exact part
-name. New parts need intervalHours (1–1000000). serviceMinutes (integer 1–10080)
-schedules maintenance, none unschedules it. Optional elapsedHours since service
-(whole hours within the interval), stopRequired and cleanFirst (yes/no). Do not
-schedule service on rewinders. To remove an existing part send only component
+name. New parts need intervalHours (1–1000000). Set scheduleService=yes or no
+to schedule or pause while retaining all service data. serviceMinutes (integer
+1–10080) schedules by default. Include scheduleService=no to keep an inactive
+component unscheduled when editing duration, including all rewinders. Optional
+lastService (YYYY-MM-DD or none to clear), serviceStaff (integer 1–99),
+elapsedHours (meter at plan start, whole operating hours within the interval),
+stopRequired and cleanFirst (yes/no). Never infer hours from a date.
+Do not schedule service on rewinders. To remove an existing part send only component
 and removeComponent=yes on explicit request, never as an assumption.
 - location requires name and kind (hall, wall, road, freezer, cold, rack, buffer, lab,
 inbound, outbound, kanban, room) on creation. Optional capacity in slots or test stations
@@ -1178,9 +1241,19 @@ two decimals or none to clear, and refrigerated (yes or no). Keep drivers separa
 location ID of kind lab or none for an unassigned device. Only available devices
 assigned to a mapped lab count for linked test capacity. Resource names up to 60
 characters. Status updates affect linked draft capacity, not fixed or locked plans.
+- rotation models. Create with name and template (24/5.5 starts Sunday night,
+24/7, 16/5 or 8/5). Assign after acceptance. Optional edits are teams 1–4,
+cadence weekly, blocks (Mon/Wed/Fri), fixed, offset 0-based first team, reverse
+and sundayNight yes/no. duty1 to duty3 use "06:00-14:00 RRRRRO-" Monday
+through Sunday, R required, O optional inactive, X optional enabled, - off.
+Use none to remove trailing rows. Keep other days unchanged. To override absence
+for a model supply absenceTeam Production, Lab or Warehouse and absencePct.
+Only remove unassigned models. Never guess team membership or absence rates.
 - operator (P codes) is production, warehouse (W codes) is warehouse, labstaff
 (L codes) is laboratory personnel. Never include personal names or infer identities.
-Create with shift (early, late, night). skills replaces the complete list of
+Create with shift (early, late, night or existing rotation target ID
+followed by /A, /B, /C or /D for a valid team, e.g. rotation:week/B).
+skills replaces the complete list of
 comma-separated target IDs. Preserve existing skills on additions. For operator use
 equipment IDs, warehouse vehicle IDs, labstaff device IDs. training is a separate
 complete list in the same format as skills. An ID can occur in only one list.

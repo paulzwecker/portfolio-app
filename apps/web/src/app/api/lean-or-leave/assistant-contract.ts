@@ -1,3 +1,4 @@
+import { serviceDate } from "@/app/lean-or-leave/site-builder/maintenance-policy";
 import type { components } from "@portfolio/contracts";
 
 type Input = components["schemas"]["TwinChatRequest"];
@@ -71,12 +72,29 @@ const serviceFields = [
   "intervalHours",
   "serviceMinutes",
   "elapsedHours",
+  "scheduleService",
+  "lastService",
+  "serviceStaff",
   "stopRequired",
   "cleanFirst",
   "removeComponent",
 ];
 const absenceFields = ["absenceShift", "absenceTeam", "absencePct"];
 const fieldsByEditor = {
+  rotation: [
+    "template",
+    "name",
+    "teams",
+    "cadence",
+    "offset",
+    "reverse",
+    "sundayNight",
+    "duty1",
+    "duty2",
+    "duty3",
+    "absenceTeam",
+    "absencePct",
+  ],
   breaks: [
     ...breakFlags,
     ...breakMinutes,
@@ -164,6 +182,7 @@ const required: Record<Editor, string[]> = {
   device: ["name", "status"],
   material: ["name", "container", "quantity", "unit"],
   control: [],
+  rotation: ["template", "name"],
   breaks: [],
 };
 const links = {
@@ -184,6 +203,7 @@ const qualifications = {
   labstaff: "device",
 };
 const removable = new Set([
+  "rotation",
   "operator",
   "warehouse",
   "labstaff",
@@ -206,6 +226,10 @@ function objectEditor(id: string): Editor | undefined {
     return;
   if ((editor === "vehicle" || editor === "device") && key.includes(","))
     return;
+  if (editor === "rotation")
+    return (create ? key === "1" : /^[a-zA-Z0-9_-]{1,60}$/.test(key))
+      ? editor
+      : undefined;
   if (editor === "breaks") return id === "breaks:policy" ? editor : undefined;
   if (editor === "control")
     return !create && /^C[1-9][0-9]{0,7}$/.test(key) ? editor : undefined;
@@ -290,13 +314,22 @@ function checkMaintenance(values: Map<string, string>, creating: boolean) {
       Number(duration) > 10080)
   )
     throw Error();
-  for (const key of ["stopRequired", "cleanFirst"]) {
+  const last = values.get("lastService");
+  const staff = values.get("serviceStaff");
+  if (last && last !== "none" && !serviceDate(last)) throw Error();
+  if (staff && !/^[1-9]\d?$/.test(staff)) throw Error();
+  for (const key of ["stopRequired", "cleanFirst", "scheduleService"]) {
     if (values.has(key) && !["yes", "no"].includes(values.get(key)!))
       throw Error();
   }
   if (
     duration === "none" &&
-    (elapsed || values.has("stopRequired") || values.has("cleanFirst"))
+    (elapsed ||
+      last ||
+      staff ||
+      values.has("scheduleService") ||
+      values.has("stopRequired") ||
+      values.has("cleanFirst"))
   )
     throw Error();
 }
@@ -520,7 +553,42 @@ export function checkObjectChange(
   }
   if (type && !["raw", "wip", "finished", "consumable"].includes(type))
     throw Error();
-  if (shift && !["early", "late", "night"].includes(shift)) throw Error();
+  if (
+    shift &&
+    !["early", "late", "night"].includes(shift) &&
+    !(
+      /^rotation:[a-zA-Z0-9_-]{1,60}[/][A-D]$/.test(shift) &&
+      references.get(shift.split("/")[0]) === "rotation"
+    )
+  )
+    throw Error();
+  if (editor === "rotation") {
+    if (
+      keys.has("template") !== id.startsWith("create:") ||
+      keys.has("absenceTeam") !== keys.has("absencePct")
+    )
+      throw Error();
+    const patterns: Record<string, RegExp> = {
+      template: /^(24\/5\.5|24\/7|16\/5|8\/5)$/,
+      teams: /^[1-4]$/,
+      cadence: /^(fixed|weekly|blocks)$/,
+      offset: /^[0-3]$/,
+      reverse: /^(yes|no)$/,
+      sundayNight: /^(yes|no)$/,
+      absenceTeam: /^(Production|Warehouse|Lab)$/,
+      name: /^.{1,60}$/,
+    };
+    for (const [k, v] of keys) {
+      if (patterns[k] && !patterns[k].test(v)) throw Error();
+      if (
+        k.startsWith("duty") &&
+        !/^(?:none|(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d [-ROX]{7})$/.test(
+          v,
+        )
+      )
+        throw Error();
+    }
+  }
   if (editor === "breaks") {
     if (id !== "breaks:policy") throw Error();
     checkBreaks(keys);

@@ -1,3 +1,4 @@
+import { shiftLabel, rotationTargets } from "./assistant-rotation";
 import { inspectionEvents } from "./inspection-triggers";
 import { packContext } from "./assistant-packs";
 import { maintenanceSummary } from "./assistant-maintenance";
@@ -339,14 +340,18 @@ export function objectTargets(site: Site): ModelTarget[] {
       ],
     );
   }
-  targets.push(breaksTarget(site), ...resourceTargets(site));
+  targets.push(
+    breaksTarget(site),
+    ...rotationTargets(site),
+    ...resourceTargets(site),
+  );
   for (const [i, p] of people.entries()) {
     add(
       "operator",
       p.id,
       p.id,
       [
-        shiftName[p.shift],
+        shiftLabel(site, p),
         p.absence && "Personal absence override",
         p.training?.length
           ? "Training " +
@@ -363,6 +368,9 @@ export function objectTargets(site: Site): ModelTarget[] {
         p.training,
         p.assignment,
         p.absence,
+        p.rotation,
+        p.rotation &&
+          site.shiftModels?.find((m) => m.id === p.rotation?.modelId),
       ],
       p.shift,
     );
@@ -448,7 +456,9 @@ export function objectResult(
     };
   }
   const id =
-    source.assetId ?? source.materialId ?? personId ?? source.resourceId;
+    source.field === "rotation"
+      ? source.modelId
+      : (source.assetId ?? source.materialId ?? personId ?? source.resourceId);
   if (!id) throw Error("The referenced object is no longer available.");
   const key = targetId(source.field, id);
   const result = preview.find((t) => t.id === key);
