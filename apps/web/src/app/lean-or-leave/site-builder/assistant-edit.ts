@@ -1,9 +1,12 @@
 import { shiftValue } from "./assistant-rotation";
+import { nestedRows } from "./assistant-nested";
 import { teamLetter } from "./shift-model";
 import { defaultService, scheduled } from "./maintenance-policy";
 import { inspectionEvents } from "./inspection-triggers";
 import { testFields } from "./assistant-inspection";
 import { heightOf, isRoom } from "./storage-layout";
+import { rackArea } from "./assistant-storage";
+import { usageAt } from "./storage-uses";
 import { createContext, useContext } from "react";
 import type { ProcessDraft } from "./assistant-process";
 import type { ModelTarget } from "./assistant-model";
@@ -69,7 +72,9 @@ export function editorOptions(
       index >= 0 && !reviews[index].conflict ? proposals[index] : undefined;
     if ((t.create && !proposed) || proposed?.review.kind === "remove") continue;
     if (t.field === "rotation") {
-      const model = site.shiftModels?.find((m) => m.id === t.modelId);
+      const model =
+        proposed?.previewRotation ??
+        site.shiftModels?.find((m) => m.id === t.modelId);
       if (model)
         for (let i = 0; i < model.teams; i++)
           options.push({
@@ -106,7 +111,11 @@ export function editorOptions(
   }
   return options;
 }
-export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
+export function editorValues(
+  site: Site,
+  p: Proposal,
+  options: EditorOption[],
+): Record<string, string> {
   const {
     change,
     previewAsset: asset,
@@ -115,6 +124,22 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
     previewResource: resource,
   } = p;
   const values: Record<string, string> = {};
+  const rows = nestedRows(change, asset, original);
+  if (rows && "fields" in change) {
+    for (const [i, row] of rows.entries()) {
+      const fields = Array.from(row, ([key, value]) => ({ key, value }));
+      const entry = editorValues(
+        site,
+        { ...p, draft: undefined, change: { ...change, fields } },
+        options,
+      );
+      for (const [key, value] of Object.entries(entry))
+        values[key + (i ? "#" + (i + 1) : "")] = value;
+    }
+    for (const [key, value] of Object.entries(p.draft?.input ?? {}))
+      if (value !== undefined) values[key] = value;
+    return values;
+  }
   const link = (id?: string) =>
     options.find(
       (o) =>
@@ -175,8 +200,17 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
           });
         }
       }
-      if (asset.place) {
-        const place = asset.place;
+      const scope = change.fields.find((f) => f.key === "scope")?.value.trim();
+      const area =
+        scope && asset.kind === "rack"
+          ? rackArea(asset, scope, change.rackSelection)
+          : undefined;
+      const place = area
+        ? area.length === 1
+          ? usageAt(asset, area[0]).place
+          : undefined
+        : asset.place;
+      if (place) {
         values.machine = link(place.machineId);
         values.material =
           (place.materialIds ?? [place.materialId])
@@ -188,6 +222,15 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
             .join(",") || "none";
         for (const k of ["occupied", "incoming", "reorderAt"] as const)
           if (place[k] != null) values[k] = String(place[k]);
+        if (
+          place.replenishment &&
+          change.fields.some((f) =>
+            ["replenishment", "unitsPerSlot", "leadMinutes"].includes(f.key),
+          )
+        ) {
+          values.unitsPerSlot = String(place.replenishment.unitsPerSlot);
+          values.leadMinutes = String(place.replenishment.leadMinutes);
+        }
       }
     }
     if (original) {
@@ -215,6 +258,7 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
         "quantity",
         "unit",
         "storage",
+        "resinSystem",
         "thaw",
         "warm",
         "minRest",
@@ -272,4 +316,29 @@ export function editorValues(site: Site, p: Proposal, options: EditorOption[]) {
   for (const [k, v] of Object.entries(p.draft?.input ?? {}))
     if (v !== undefined) values[k] = v;
   return values;
+}
+
+// Reuse the ordinary form for every entry, writing corrections back only to
+// the corresponding row of this single proposal.
+export function entryEditors(form: Editor): Editor[] {
+  const editors = [form];
+  for (let i = 2; ; i++) {
+    const suffix = "#" + i;
+    const fields = Object.entries(form.values).filter(([key]) =>
+      key.endsWith(suffix),
+    );
+    if (!fields.length) return editors;
+    editors.push({
+      ...form,
+      values: Object.fromEntries(
+        fields.map(([key, value]) => [key.slice(0, -suffix.length), value]),
+      ),
+      edit: (patch) =>
+        form.edit(
+          Object.fromEntries(
+            Object.entries(patch).map(([key, value]) => [key + suffix, value]),
+          ),
+        ),
+    });
+  }
 }

@@ -1,6 +1,6 @@
 import { useContext, useState, type KeyboardEvent } from "react";
 import { LocateFixed, Move, RotateCcw } from "lucide-react";
-import { useProposalEditor } from "./assistant-edit";
+import { entryEditors, useProposalEditor } from "./assistant-edit";
 import { PreviewContext } from "./assistant-preview";
 import { place, project, type Camera, type Size } from "./geometry";
 import { names, units, type Asset, type Site } from "./model";
@@ -147,7 +147,9 @@ export function PlacementBar({
         {label}
         <input
           aria-label={"Proposed " + label}
-          inputMode={key === "heightM" ? "decimal" : "numeric"}
+          inputMode={
+            key === "heightM" || key === "unitsPerSlot" ? "decimal" : "numeric"
+          }
           value={v[key] ?? defaultValue ?? ""}
           onChange={(event) => form.edit({ [key]: event.target.value })}
         />
@@ -255,7 +257,9 @@ export function PlacementBar({
         </button>
         <fieldset disabled={form.disabled} aria-label="Edit proposed placement">
           {storage ? (
-            <StorageProposal form={form} asset={a} />
+            entryEditors(form).map((row, i) => (
+              <StorageProposal key={i} form={row} asset={a} />
+            ))
           ) : (
             <>
               <label className="sb-proposed-name">
@@ -272,6 +276,11 @@ export function PlacementBar({
               {numberField("y", "Y (m)")}
               {numberField("width", "Width (m)")}
               {numberField("height", "Depth (m)")}
+              {v.gate &&
+                !v.gateRemove &&
+                entryEditors(form).map((row, i) => (
+                  <StorageProposal key={i} form={row} asset={a} />
+                ))}
               {(layout || isRoom(a)) && (
                 <>
                   {storageField("heightM", "Height (m)")}
@@ -347,6 +356,13 @@ export function PlacementBar({
               )}
             </>
           )}
+          {(v.unitsPerSlot != null || v.leadMinutes != null) && (
+            <>
+              {storageField("reorderAt", "Reorder level")}
+              {storageField("unitsPerSlot", "Quantity per slot")}
+              {storageField("leadMinutes", "Loaded trip (min)")}
+            </>
+          )}
         </fieldset>
         {form.changed && (
           <button
@@ -404,7 +420,7 @@ function FootprintControl({
   const w = asset.width * camera.scale,
     h = asset.height * camera.scale;
   const active = placement.current?.id === id;
-  const gate = gateProposal(asset, form);
+  const gates = entryEditors(form).map((row) => gateProposal(asset, row));
   const interactive = enabled && !form.disabled && !storageOnly(form);
   const title = "Proposed footprint · " + asset.name;
   const previous =
@@ -449,20 +465,24 @@ function FootprintControl({
           </text>
         )}
       </g>
-      {gate && (
-        <g
-          className="sb-proposed-gate"
-          transform={`translate(${-x},${-y})`}
-          pointerEvents="none"
-        >
-          <GateSymbol
-            room={asset}
-            gate={gate}
-            c={camera}
-            view={view}
-            active={false}
-          />
-        </g>
+      {gates.map(
+        (gate) =>
+          gate && (
+            <g
+              key={gate.id}
+              className="sb-proposed-gate"
+              transform={`translate(${-x},${-y})`}
+              pointerEvents="none"
+            >
+              <GateSymbol
+                room={asset}
+                gate={gate}
+                c={camera}
+                view={view}
+                active={false}
+              />
+            </g>
+          ),
       )}
       {interactive && (
         <rect

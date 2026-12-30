@@ -126,7 +126,7 @@ export function packContext(item: Material) {
   );
 }
 
-function packInfo(p: MaterialPack, unit: string) {
+export function packInfo(p: MaterialPack, unit: string) {
   const c = p.carrier;
   return [
     p.container + " · " + p.quantity + " " + unit,

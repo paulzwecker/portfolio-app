@@ -22,6 +22,7 @@ import { usageAt } from "./storage-uses";
 import { parseProject } from "./storage";
 import type { RackSelection } from "./rack-selection";
 import { editProposal } from "./assistant-input";
+import { editorValues } from "./assistant-edit";
 
 const edit = (id: string, data: Record<string, string>): ObjectChange => ({
   id,
@@ -228,6 +229,121 @@ describe("Room and rack assistant proposals", () => {
       local(initial, "buffer").stage("Shared delivery"),
     );
     expect(usageAt(sharedBuffer.assets[2]).role).toBe("inbound");
+  });
+
+  it("reviews, corrects and reloads one Kanban supply, then disables and resets just its usage", () => {
+    const initial = model();
+    const material = targetId("material", initial.materials![0].id);
+    const site = applyObjects(initial, [
+      edit("create:equipment:1", { kind: "mixer", name: "Consumer" }),
+      edit("location:buffer", {
+        usage: "inbound",
+        material,
+        machine: "create:equipment:1",
+      }),
+    ]);
+    const id = "location:rack";
+    const setup = {
+      scope: "L1",
+      usage: "kanban",
+      material,
+      reorderAt: "1",
+      replenishment: "yes",
+      temperatureC: "18",
+    };
+    const catalogue = assistantTargets(site);
+    const draft = previewChanges(site, catalogue, [edit(id, setup)]);
+    expect(draft[0].review.after).toContain("80 kg/slot");
+    expect(draft[0].review.after).toContain("60 min loaded trip");
+    expect(editorValues(site, draft[0], [])).toMatchObject({
+      reorderAt: "1",
+      unitsPerSlot: "80",
+      leadMinutes: "60",
+    });
+    expect(usageAt(site.assets[1], a).role).toBe("random");
+    const adjusted = editProposal(site, catalogue, draft, id, {
+      unitsPerSlot: "7,5",
+      leadMinutes: "22",
+    });
+    expect(adjusted[0].review.after).toContain("Reorder at 1 slot");
+    expect(adjusted[0].review.after).toContain("7.5 kg/slot");
+    const saved = parseProject(JSON.stringify(acceptChanges(site, adjusted)));
+    const supply = usageAt(saved.assets[1], a).place;
+    expect(supply.replenishment).toEqual({
+      unitsPerSlot: 7.5,
+      leadMinutes: 22,
+    });
+    expect(usageAt(saved.assets[1], b).role).toBe("random");
+    const adjust = applyObjects(saved, [
+      edit(id, { scope: "L1", leadMinutes: "25" }),
+    ]);
+    expect(usageAt(adjust.assets[1], a).place.replenishment).toEqual({
+      unitsPerSlot: 7.5,
+      leadMinutes: 25,
+    });
+    expect(supply.replenishment?.leadMinutes).toBe(22);
+    const reset = edit(id, { scope: "L1", usage: "inherit" });
+    expect(() => applyObjects(saved, [reset])).toThrow(
+      /Turn off replenishment/,
+    );
+    expect(() =>
+      applyObjects(saved, [edit(id, { ...setup, scope: "L2" })]),
+    ).toThrow(/Already supplied/);
+    expect(() =>
+      applyObjects(site, [edit(id, { ...setup, reorderAt: "4" })]),
+    ).toThrow(/below/);
+    const off = local(saved, "rack", [{ level: 1 }]).stage(
+      "Kanban-Nachschub aus",
+    );
+    expect(() => acceptChanges(adjust, off)).toThrow();
+    const disabled = acceptChanges(saved, off);
+    expect(usageAt(disabled.assets[1], a).place.replenishment).toBeUndefined();
+    const inherited = local(disabled, "rack", [{ level: 1 }]).stage(
+      "Inherit usage",
+    );
+    expect(inherited[0].review.after).toContain("Usage from rack");
+    const restored = acceptChanges(disabled, inherited);
+    expect(restored.assets[1].storage?.uses).toBeUndefined();
+    expect(
+      storageConditions(restored, restored.assets[1], a).temperatureC,
+    ).toBe(18);
+    usageAt(disabled.assets[1], a).place.occupied = 1;
+    expect(() => applyObjects(disabled, [reset])).toThrow(/saved stock/);
+  });
+
+  it("rejects invalid, ambiguous or incomplete supply settings without changing the model", () => {
+    const site = model();
+    const id = "location:rack";
+    const setup = {
+      scope: "L1",
+      usage: "kanban",
+      material: targetId("material", site.materials![0].id),
+    };
+    expect(() =>
+      applyObjects(site, [edit(id, { ...setup, replenishment: "yes" })]),
+    ).toThrow(/consuming machine/);
+    const invalid: Record<string, string>[] = [
+      { scope: "L1", usage: "inherit", machine: "none" },
+      { scope: "rack", usage: "inherit" },
+      { scope: "L1", replenishment: "yes" },
+      { replenishment: "yes" },
+      { ...setup, unitsPerSlot: "12" },
+      { ...setup, reorderAt: "1.5" },
+      { ...setup, replenishment: "no", leadMinutes: "40" },
+      { ...setup, replenishment: "yes", unitsPerSlot: "0.001" },
+      { ...setup, replenishment: "yes", leadMinutes: "10081" },
+    ];
+    for (const fields of invalid)
+      expect(() => applyObjects(site, [edit(id, fields)])).toThrow();
+    for (const fields of [
+      { scope: "L1", usage: "inherit" },
+      { scope: "L1", replenishment: "no" },
+    ] as Record<string, string>[]) {
+      expect(() =>
+        applyObjects(site, [{ ...edit(id, fields), assumption: true }]),
+      ).toThrow();
+    }
+    expect(usageAt(site.assets[1], a).role).toBe("random");
   });
 
   it("rejects forged selections, unknown addresses and Kanban with no material", () => {

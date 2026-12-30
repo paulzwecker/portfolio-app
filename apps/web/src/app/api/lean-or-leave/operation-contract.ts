@@ -1,0 +1,192 @@
+// Named operations only. The model never chooses a storage path or a persisted ID.
+export const recipeFields = [
+  "recipe",
+  "recipeName",
+  "recipeOutput",
+  "recipeSource",
+  "removeRecipe",
+  "ingredient",
+  "amount",
+  "basis",
+  "removeInput",
+  "bottomPaper",
+  "phase",
+  "phaseName",
+  "phaseMinutes",
+  "phaseMode",
+  "phasePeople",
+  "removePhase",
+  "webSpeed",
+  "runLength",
+  "rollWidth",
+  "rolls",
+  "minLength",
+  "maxLength",
+];
+export const matrixFields = [
+  "changeFrom",
+  "changeTo",
+  "changePeople",
+  "activity",
+  "changeMinutes",
+  "timing",
+  "afterIdleMinutes",
+];
+export const destructiveField = (key: string, value: string) =>
+  [
+    "remove",
+    "gateRemove",
+    "removeComponent",
+    "packRemove",
+    "testRemove",
+    "removeRecipe",
+    "removeInput",
+    "removePhase",
+  ].includes(key.split("#")[0]) ||
+  (key === "changeMinutes" && value.trim() === "none") ||
+  (key === "usage" && value.trim() === "inherit") ||
+  (key === "replenishment" && value.trim() === "no");
+
+export function checkOperation(f: Map<string, string>, creating: boolean) {
+  const has = (key: string) => f.has(key);
+  const all = (...keys: string[]) => keys.every(has);
+  const only = (...keys: string[]) =>
+    [...f.keys()].every((k) => keys.includes(k));
+  const require = (condition: boolean) => {
+    if (!condition) throw Error();
+  };
+  if (recipeFields.some(has)) {
+    const fresh = f.get("recipe") === "new";
+    require(!creating && has("recipe") && f.size > 1 && only(...recipeFields));
+    if (has("recipeSource")) {
+      require(
+        !fresh &&
+          only("recipe", "recipeSource") &&
+          f.get("recipeSource") !== "none",
+      );
+      return;
+    }
+    if (has("removeRecipe")) {
+      require(
+        !fresh &&
+          only("recipe", "removeRecipe") &&
+          f.get("removeRecipe") === "yes",
+      );
+      return;
+    }
+    require(fresh === has("recipeOutput"));
+    if (fresh)
+      require(
+        all("recipeName", "ingredient", "amount", "phaseMinutes") &&
+          f.get("recipeOutput") !== "none" &&
+          only(
+            "recipe",
+            "recipeOutput",
+            "recipeName",
+            "ingredient",
+            "amount",
+            "phaseMinutes",
+          ),
+      );
+    if (has("ingredient")) {
+      const inputs = f
+        .get("ingredient")!
+        .split(",")
+        .map((i) => i.trim());
+      require(
+        fresh
+          ? !inputs.includes(f.get("recipeOutput")!) &&
+              inputs.length === f.get("amount")!.split(";").length
+          : inputs.length === 1,
+      );
+      require(
+        f.get("ingredient") !== "none" && (has("amount") || has("removeInput")),
+      );
+      if (has("removeInput"))
+        require(
+          f.get("removeInput") === "yes" &&
+            only("recipe", "ingredient", "removeInput"),
+        );
+    } else require(!["amount", "basis", "removeInput"].some(has));
+    if (has("phase")) {
+      require(
+        [
+          "phaseName",
+          "phaseMinutes",
+          "phaseMode",
+          "phasePeople",
+          "removePhase",
+        ].some(has),
+      );
+      if (f.get("phase") === "new") require(all("phaseName", "phaseMinutes"));
+      if (has("removePhase"))
+        require(
+          f.get("removePhase") === "yes" &&
+            only("recipe", "phase", "removePhase"),
+        );
+    } else if (!fresh)
+      require(
+        ![
+          "phaseName",
+          "phaseMinutes",
+          "phaseMode",
+          "phasePeople",
+          "removePhase",
+        ].some(has),
+      );
+  }
+  if (matrixFields.some(has)) {
+    require(!creating && only(...matrixFields));
+    if (has("timing")) require(has("activity") && only("activity", "timing"));
+    else if (!only("afterIdleMinutes"))
+      require(
+        all(
+          "changeFrom",
+          "changeTo",
+          "changePeople",
+          "activity",
+          "changeMinutes",
+        ),
+      );
+  }
+  for (const [key, choices] of Object.entries({
+    phaseMode: ["manual", "continuous", "automatic"],
+    basis: ["roll", "m", "m2"],
+    activity: ["setup", "cleaning", "film", "paper", "fibre"],
+    timing: ["included", "extra", "parallel"],
+  }))
+    if (has(key)) require(choices.includes(f.get(key)!));
+  for (const [key, min, max, integer] of [
+    ["amount", 0.000000001, 1e9, false],
+    ["phaseMinutes", 0.01, 1e6, false],
+    ["phasePeople", 0, 30, true],
+    ["webSpeed", 0.01, 10000, false],
+    ["rolls", 1, 1000, true],
+    ["runLength", 0.01, 1e6, false],
+    ["rollWidth", 0.01, 1e6, false],
+    ["minLength", 0.01, 1e6, false],
+    ["maxLength", 0.01, 1e6, false],
+    ["changePeople", 1, 30, true],
+    ["changeMinutes", 0, 999999, false],
+    ["afterIdleMinutes", 1, 10080, true],
+  ] as const) {
+    const raw = f.get(key);
+    if (
+      raw === undefined ||
+      (raw === "none" &&
+        ["changeMinutes", "afterIdleMinutes", "webSpeed"].includes(key))
+    )
+      continue;
+    for (const part of key === "amount" && f.get("recipe") === "new"
+      ? raw.split(";")
+      : [raw]) {
+      const value = Number(part.trim().replace(",", "."));
+      require(
+        /^\d+(?:[.,]\d+)?$/.test(part.trim()) &&
+          value >= min &&
+          value <= max &&
+          (!integer || Number.isInteger(value)),
+      );
+    }
+  }
+}

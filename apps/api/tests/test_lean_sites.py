@@ -1318,9 +1318,18 @@ def test_lookup_requires_owner_and_typed_filters(unavailable: TestClient) -> Non
         {"query": "private SQL"},
         {"search": "private\u0000x"},
         {"topic": "people", "hazard": "any"},
+        {"topic": "people", "search": "private name"},
+        {"topic": "people", "search": "L001", "role": "warehouse"},
+        {"topic": "people", "search": "P00", "exact": True},
         {"skills": ["M1"]},
         {"kind": "rack"},
         {"topic": "private"},
+        {"topic": "vehicles", "kind": "mixer"},
+        {"topic": "devices", "hazard": "any"},
+        {"topic": "map", "kind": "available"},
+        {"topic": "materials", "kind": "maintenance"},
+        {"topic": "shiftModels", "shift": "early"},
+        {"topic": "recipes", "kind": "tested"},
         {"exact": True},
     ):
         result = unavailable.post(LOOKUP, json={**base, **changes})
@@ -1368,7 +1377,22 @@ def test_saved_plant_lookup_projects_only_requested_revision(
                 "capacity": 280,
                 "crew": 2,
                 "notes": "private",
-                "recipes": [{"name": "private recipe"}],
+                "recipes": [
+                    {
+                        "name": "Blend",
+                        "notes": "private",
+                        "inputs": [{"name": "Base resin", "amount": 100, "unit": "kg"}],
+                        "phases": [{"name": "Mix", "minutes": 120, "people": 2}],
+                    },
+                    {"name": "Alternative"},
+                ],
+                "changeovers": [{"from": "A", "to": "B", "people": 2, "setup": 0, "cleaning": 25}],
+                "changeEvents": {
+                    "resinCleaningCrew": 3,
+                    "times": [
+                        {"from": "B", "to": "A", "people": 3, "activity": "cleaning", "minutes": 30}
+                    ],
+                },
                 "parts": [
                     {
                         "name": "Drive",
@@ -1383,7 +1407,10 @@ def test_saved_plant_lookup_projects_only_requested_revision(
                     }
                 ],
             },
-            {"id": "x", "kind": "film", "name": "F1"},
+            {"id": "x", "kind": "film", "name": "F1", "recipes": [{"name": "Film A"}]},
+            {"id": "lab", "kind": "lab", "name": "QA"},
+            {"id": "pickup", "kind": "buffer", "name": "Bay", "storage": {"mode": "outbound"}},
+            {"id": "older", "kind": "outbound", "name": "Dispatch"},
             {"id": "y", "kind": "film", "name": "F2"},
             {
                 "id": "room",
@@ -1397,7 +1424,11 @@ def test_saved_plant_lookup_projects_only_requested_revision(
                 "kind": "rack",
                 "name": "R1",
                 "capacity": 24,
-                "storage": {"parentId": "room", "layout": {"bays": 2, "levels": 4, "slots": 3}},
+                "storage": {
+                    "mode": "kanban",
+                    "parentId": "room",
+                    "layout": {"bays": 2, "levels": 4, "slots": 3},
+                },
             },
             {
                 "id": "s2",
@@ -1409,7 +1440,20 @@ def test_saved_plant_lookup_projects_only_requested_revision(
         ],
         "teams": {"Warehouse": [{"id": "W001", "name": "W001", "skills": ["v"], "shift": "Nacht"}]},
         "vehicles": [
-            {"id": "v", "name": "Forklift", "status": "available", "type": "forklift", "slots": 1}
+            {"id": "v", "name": "Forklift", "status": "available", "type": "forklift", "slots": 1},
+            {
+                "id": "private",
+                "name": "Van",
+                "status": "maintenance",
+                "type": "van",
+                "slots": 2,
+                "payloadKg": 750,
+                "refrigerated": True,
+            },
+        ],
+        "labDevices": [
+            {"id": "private", "name": "DSC", "status": "available", "labId": "lab"},
+            {"id": "d", "name": "Scale", "status": "unavailable"},
         ],
         "materials": [
             {
@@ -1418,6 +1462,17 @@ def test_saved_plant_lookup_projects_only_requested_revision(
                 "unit": "kg",
                 "storage": "private",
                 "hazards": ["Toxic"],
+                "resinSystem": "RX-1",
+                "inspection": {
+                    "trigger": "receipt",
+                    "method": "DSC",
+                    "sampling": 5,
+                    "measurement": 20,
+                    "quantity": 3,
+                    "unit": "g",
+                    "frequency": "lot",
+                    "notes": "private",
+                },
                 "packVariants": [{"container": "Drum", "quantity": 165}],
             },
             {
@@ -1447,7 +1502,26 @@ def test_saved_plant_lookup_projects_only_requested_revision(
     assert equipment["rows"][0].startswith("M1 · mixer · 280 kg")
     assert "45 min · 3 staff · 2026-03-19" in equipment["rows"][0]
     assert "unscheduled" in equipment["rows"][0] and "clean first" in equipment["rows"][0]
+    machine = equipment["rows"][0]
+    assert "A → B · 2 staff · 0 min setup · 25 min cleaning" in machine
+    assert "B → A · 3 staff · 30 min cleaning" in machine
     assert query("equipment", search="M1", exact=True)["total"] == 1
+    assert query("recipes", kind="film")["rows"] == ["F1 · Film A"]
+    recipes = query("recipes", search="M1", exact=True, limit=1)
+    assert recipes["total"] == 2
+    assert recipes["rows"] == ["M1 · Blend · Base resin · 100 kg · Mix · 120 min · 2 staff"]
+    assert query("devices", kind="available")["rows"] == ["DSC · available · QA"]
+    assert query("devices", kind="unavailable")["rows"] == ["Scale · unavailable · No linked lab"]
+    assert query("vehicles", kind="maintenance")["rows"] == [
+        "Van · van · maintenance · 2 slots · 750 kg payload · refrigerated"
+    ]
+    assert query("vehicles", search="Van", kind="available")["total"] == 0
+    assert "09:00–17:00 RRRRR--" in query("shiftModels")["rows"][0]
+    plan = query("materials", kind="tested", hazard="Toxic")
+    assert plan["total"] == 1 and "RX-1" in plan["rows"][0]
+    assert "test receipt · DSC · 3 g · lot · 5 min sampling · 20 min measurement" in plan["rows"][0]
+    assert query("materials", kind="untested")["total"] == 1
+    assert query("materials", kind="untested", hazard="Toxic")["total"] == 0
     assert query("equipment", kind="film")["total"] == 2
     assert query("equipment", search="%_")["total"] == 0
     assert query("people", skills=["F1", "f2"], shift="early")["rows"] == [
@@ -1467,6 +1541,10 @@ def test_saved_plant_lookup_projects_only_requested_revision(
     custom = query("map", kind="rack", search="R2", exact=True)["rows"][0]
     assert "Toxic" not in custom and "height 2 m" in custom
     assert query("map", kind="room")["total"] == 1
+    assert query("map", kind="kanban")["rows"] == [rack]
+    assert query("map", kind="outbound")["total"] == 2
+    assert "base use outbound" in query("map", kind="outbound")["rows"][0]
+    assert query("map", kind="inbound")["total"] == 0
     assert "Gate A 3 m" in query("map", search="Cold room")["rows"][0]
     base_pack = query("materials", hazard="any")
     assert base_pack["total"] == 1 and "205 kg" in base_pack["rows"][0]

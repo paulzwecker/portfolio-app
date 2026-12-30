@@ -94,7 +94,12 @@ type Creation = { name: string } & (
     ))
 );
 
-export function createRecipe(site: Site, machine: Asset, draft: Creation) {
+export function createRecipe(
+  site: Site,
+  machine: Asset,
+  draft: Creation,
+  identity?: RecipeUse,
+) {
   const name = draft.name.trim();
   if (!name || !isMachine(machine)) throw new Error("Enter a recipe name.");
   const finish = (base: Site, recipe: Recipe) =>
@@ -141,13 +146,20 @@ export function createRecipe(site: Site, machine: Asset, draft: Creation) {
     }
     return finish(site, { ...template, name });
   }
-  const created = saveBase(site, machine.kind, {
-    ...draft,
-    phases:
-      "phases" in draft
-        ? draft.phases
-        : [{ name: "Production", minutes: draft.minutes }],
-  });
+  const created = saveBase(
+    site,
+    machine.kind,
+    {
+      ...draft,
+      phases:
+        "phases" in draft
+          ? draft.phases
+          : [{ name: "Production", minutes: draft.minutes }],
+    },
+    undefined,
+    [],
+    identity,
+  );
   return createRecipe(created.site, machine, {
     name,
     operation: created.operation,

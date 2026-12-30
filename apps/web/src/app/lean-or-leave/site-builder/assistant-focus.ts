@@ -1,4 +1,5 @@
 import { explicitIntent } from "./assistant-explicit";
+import { targetId } from "./assistant-types";
 import type { ModelTarget } from "./assistant-model";
 export { explicitRequest } from "./assistant-explicit";
 
@@ -12,6 +13,80 @@ const words = (s: string) =>
   " ";
 const nameOf = (t: ModelTarget) =>
   fold(t.label.slice(t.label.indexOf(" · ") + 3));
+
+// A named phase or ingredient can be far beyond the equipment summary.
+// Keep full names and values together, never transmit raw recipe metadata.
+function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
+  if (!t.recipes?.length) return t;
+  const named = (row: { name: string }) =>
+    !!row.name.trim() && query.includes(words(row.name));
+  const recipes = t.recipes
+    .map((recipe) => {
+      const phases = recipe.phases.map((p) => ({
+        rank: named(p) ? 0 : bom ? 3 : 2,
+        text: [
+          "Phase",
+          p.name,
+          p.minutes + " min",
+          p.attendance,
+          p.people !== undefined ? p.people + " people" : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        materialId: undefined,
+      }));
+      const inputs = recipe.inputs.map((i) => ({
+        rank: named(i) ? 0 : bom ? 2 : 3,
+        text: ["Input", i.name, i.amount, i.unit, i.basis]
+          .filter((v) => v !== undefined)
+          .join(" "),
+        materialId: i.materialId,
+      }));
+      const details = [...phases, ...inputs].sort((a, b) => a.rank - b.rank);
+      const web = recipe.web;
+      return {
+        rank: named(recipe) ? 0 : details[0]?.rank === 0 ? 1 : 2,
+        text:
+          "Recipe " +
+          recipe.name +
+          (web
+            ? " · " +
+              web.lengthM +
+              " × " +
+              web.widthM +
+              " m, " +
+              web.rolls +
+              " rolls"
+            : ""),
+        details,
+      };
+    })
+    .sort((a, b) => a.rank - b.rank);
+  let current = t.current.split(" · ").slice(0, 4).join(" · ");
+  if (current.length > 360) current = t.label;
+  const links = new Set(t.links);
+  const append = (line: string) => {
+    if (current.length + line.length + 3 > 1196) return false;
+    current += " · " + line;
+    return true;
+  };
+  for (const recipe of recipes) {
+    if (!append(recipe.text)) {
+      current += " …";
+      break;
+    }
+    for (const detail of recipe.details) {
+      if (!append(detail.text)) {
+        current += " …";
+        break;
+      }
+      if (detail.materialId && (bom || detail.rank === 0))
+        links.add(targetId("material", detail.materialId));
+    }
+    if (current.endsWith(" …")) break;
+  }
+  return { ...t, current, links: [...links] };
+}
 
 // Fingerprints and the dependency index stay local. Select from the
 // *entire* permitted catalogue before imposing the transport limits.
@@ -100,7 +175,15 @@ export function focusedTargets(
   const capacity =
     /capacity|batch size|kapazit|chargengr/.test(text) ||
     (/\d\s*kg\b/.test(text) && /\bm\d+\b|mixer|mischer/.test(text));
-  const recipe = /recipe|rezept|cycle|zyklus|bom\b/.test(text);
+  const bom =
+    /bom\b|stückliste|ingredient|zutat|bottom paper|unterpapier|roll width|run length|bahnbreite|laufmeter|rohstoff/.test(
+      text,
+    );
+  const recipe =
+    bom ||
+    /recipe|rezept|cycle|zyklus|phase|procedure|arbeitsschritt|web speed|bahngeschwindigkeit/.test(
+      text,
+    );
   const map =
     /\bmap\b|room|hall|\brack|gate|building|buffer|kanban|pickup|delivery|location|slot|freezer|wall|road|karte|raum|regal|\btor\b|gebäude|platz|anlieferung|abholung|puffer|wand|straße/.test(
       text,
@@ -123,8 +206,9 @@ export function focusedTargets(
     ) || /^(Warehouse|Transport)/.test(peoplePage ?? "");
   if (capacity) include("capacity");
   if (recipe) include("cycle", "equipment");
+  if (bom) include("material");
   if (/cleaning|reinig|changeover|wechsel/.test(text))
-    include("resinCleaningCrew");
+    include("resinCleaningCrew", "equipment");
   if (
     capacity ||
     /machine|mixer|equipment|mischer|anlage|maintenance|wartung|crew|film ?line|tape ?line|slitter|rewinder|\b[mfstue]\d+\b/.test(
@@ -181,10 +265,28 @@ export function focusedTargets(
   }
   const direct = [...result.values()].filter((t) => !priority.has(t.id));
   const selected = /selected|current|this |diese|ausgewähl|aktuell/.test(text);
-  if (focusId && (selected || !direct.length))
+  if (
+    focusId &&
+    (selected ||
+      !direct.length ||
+      (recipe && !direct.some((t) => t.field === "equipment")))
+  )
     for (const t of rows)
       if (t.assetId === focusId && t.kind === "object" && !t.create) add(t);
 
+  if (recipe) {
+    const equipment = rows.filter((t) => t.field === "equipment" && !t.create);
+    if (
+      ![...result.values()].some((t) => t.field === "equipment" && !t.create)
+    ) {
+      // A named recipe may be the only reference to equipment on another page.
+      for (const row of equipment)
+        if (row.recipes?.some((r) => query.includes(words(r.name)))) add(row);
+    }
+    for (const t of result.values())
+      if (t.field === "equipment" && !t.create)
+        add(focusRecipes(t, query, bom));
+  }
   if (!terms.size && !result.size) {
     if (section === "People") include("operator", "rotation", "breaks");
     else if (section === "Materials") include("material");
@@ -199,6 +301,7 @@ export function focusedTargets(
   const assets = new Set([...result.values()].map((t) => t.assetId));
   const materials = new Set([...result.values()].map((t) => t.materialId));
   for (const t of rows) {
+    if (result.has(t.id)) continue;
     if (t.create) {
       // Keep slots for linked records (e.g. delivery for a new mixer).
       if (

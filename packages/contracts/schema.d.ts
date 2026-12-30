@@ -20124,7 +20124,7 @@ export interface components {
             /** Hazard */
             hazard: ("any" | "Toxic" | "Highly flammable" | "Water hazardous" | "Corrosive" | "Environmental hazard") | null;
             /** Kind */
-            kind: ("mixer" | "film" | "tape" | "slitter" | "rewinder" | "hall" | "room" | "rack" | "buffer" | "cold" | "freezer" | "wall" | "road" | "lab" | "inbound" | "outbound" | "kanban") | null;
+            kind: ("mixer" | "film" | "tape" | "slitter" | "rewinder" | "hall" | "room" | "rack" | "buffer" | "cold" | "freezer" | "wall" | "road" | "lab" | "inbound" | "outbound" | "kanban" | "available" | "maintenance" | "unavailable" | "tested" | "untested") | null;
             /** Role */
             role: ("production" | "warehouse" | "lab") | null;
             /** Search */
@@ -20137,7 +20137,7 @@ export interface components {
              * Topic
              * @enum {string}
              */
-            topic: "map" | "equipment" | "people" | "materials";
+            topic: "map" | "equipment" | "people" | "materials" | "vehicles" | "devices" | "shiftModels" | "recipes";
         };
         /** TwinLookupRequest */
         TwinLookupRequest: {
@@ -20149,7 +20149,7 @@ export interface components {
             /** Hazard */
             hazard?: ("any" | "Toxic" | "Highly flammable" | "Water hazardous" | "Corrosive" | "Environmental hazard") | null;
             /** Kind */
-            kind?: ("mixer" | "film" | "tape" | "slitter" | "rewinder" | "hall" | "room" | "rack" | "buffer" | "cold" | "freezer" | "wall" | "road" | "lab" | "inbound" | "outbound" | "kanban") | null;
+            kind?: ("mixer" | "film" | "tape" | "slitter" | "rewinder" | "hall" | "room" | "rack" | "buffer" | "cold" | "freezer" | "wall" | "road" | "lab" | "inbound" | "outbound" | "kanban" | "available" | "maintenance" | "unavailable" | "tested" | "untested") | null;
             /**
              * Limit
              * @default 12
@@ -20174,7 +20174,7 @@ export interface components {
              * Topic
              * @enum {string}
              */
-            topic: "map" | "equipment" | "people" | "materials";
+            topic: "map" | "equipment" | "people" | "materials" | "vehicles" | "devices" | "shiftModels" | "recipes";
         };
         /** TwinLookupResult */
         TwinLookupResult: {
@@ -20186,7 +20186,7 @@ export interface components {
              * Topic
              * @enum {string}
              */
-            topic: "map" | "equipment" | "people" | "materials";
+            topic: "map" | "equipment" | "people" | "materials" | "vehicles" | "devices" | "shiftModels" | "recipes";
             /** Total */
             total: number;
         };

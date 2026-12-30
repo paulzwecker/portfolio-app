@@ -16,7 +16,9 @@ from sqlalchemy.engine import Connection
 
 from portfolio_api.lean_schema import projects
 
-Topic = Literal["map", "equipment", "people", "materials"]
+Topic = Literal[
+    "map", "equipment", "people", "materials", "vehicles", "devices", "shiftModels", "recipes"
+]
 Text = Annotated[
     str,
     StringConstraints(
@@ -25,6 +27,8 @@ Text = Annotated[
 ]
 _MACHINES = ("mixer", "film", "tape", "slitter", "rewinder")
 _ROOMS = ("room", "freezer", "cold")
+_STATUSES = ("available", "maintenance", "unavailable")
+_HANDOFFS = ("inbound", "outbound", "kanban")
 _SHIFTS = {"early": "Früh", "late": "Spät", "night": "Nacht"}
 
 
@@ -46,6 +50,11 @@ Kind = Literal[
     "inbound",
     "outbound",
     "kanban",
+    "available",
+    "maintenance",
+    "unavailable",
+    "tested",
+    "untested",
 ]
 Hazard = Literal[
     "any",
@@ -75,11 +84,23 @@ class TwinLookupFilter(BaseModel):
 
     @model_validator(mode="after")
     def check_filter(self) -> Self:
+        if self.topic == "people" and self.search:
+            prefix = {"warehouse": "w", "lab": "l"}.get(self.role or "", "p")
+            digits = r"[0-9]{3,8}" if self.exact else r"[0-9]{0,8}"
+            if not re.fullmatch(prefix + digits, self.search.lower()):
+                raise ValueError("Choose a profile code for this team")
         if (
             (self.topic != "people" and (self.role or self.skills or self.shift))
             or (self.topic != "materials" and self.hazard)
-            or (self.kind and self.topic not in ("equipment", "map"))
-            or (self.topic == "equipment" and self.kind and self.kind not in _MACHINES)
+            or (self.kind and self.topic in ("people", "shiftModels"))
+            or (
+                self.kind
+                and self.topic == "map"
+                and self.kind in (*_STATUSES, "tested", "untested")
+            )
+            or (self.kind and self.topic in ("equipment", "recipes") and self.kind not in _MACHINES)
+            or (self.kind and self.topic in ("vehicles", "devices") and self.kind not in _STATUSES)
+            or (self.kind and self.topic == "materials" and self.kind not in ("tested", "untested"))
             or (self.exact and not self.search)
         ):
             raise ValueError("Choose filters for this topic")
@@ -124,7 +145,9 @@ def _references(
     scope: sa.ColumnElement[bool],
     query: TwinLookupRequest,
 ) -> dict[str, dict[str, Any]]:
-    if query.topic != "people" and not (query.topic == "map" and query.kind in (None, "rack")):
+    if query.topic not in ("people", "devices") and not (
+        query.topic == "map" and query.kind in (None, "rack", *_HANDOFFS)
+    ):
         return {}
     key = {"warehouse": "vehicles", "lab": "labDevices"}.get(query.role or "", "assets")
     row = _items(_site[key]).c.value
@@ -140,6 +163,8 @@ def _references(
             row["storage"]["allowed"].label("allowed"),
             row["storage"]["heightM"].label("heightM"),
         ).where(row["kind"].astext.in_(_ROOMS))
+    elif query.topic == "devices":
+        refs = refs.where(row["kind"].astext == "lab")
     elif key == "assets":
         refs = refs.where(row["kind"].astext.in_(_MACHINES))
     return {
@@ -180,23 +205,43 @@ def lookup_twin(
             else _site["people"]
         )
         keys = "id shift skills training assignment rotation"
+    elif query.topic == "vehicles":
+        source = _site["vehicles"]
+        keys = "name status type slots payloadKg speedKmh refrigerated"
+    elif query.topic == "devices":
+        source = _site["labDevices"]
+        keys = "name status labId"
+    elif query.topic == "shiftModels":
+        source = _site["shiftModels"]
+        keys = "name teams cadence reverse offset sundayNight duties"
+    elif query.topic == "recipes":
+        source = _site["assets"]
+        keys = "name kind"
     elif query.topic == "materials":
         source = _site["materials"]
         keys = (
             "name materialType unit container quantity packVariants carrier containersPerSlot "
             "massKg spoolLengthM twoSigmaPct hazards minTemperatureC maxTemperatureC "
-            "deliveryLeadDays"
+            "deliveryLeadDays resinSystem thaw warm outtime"
         )
     else:
         source = _site["assets"]
         keys = (
-            "name kind capacity crew parts"
+            "name kind capacity crew parts changeovers changeEvents"
             if query.topic == "equipment"
             else "name kind capacity width height x y gates"
         )
     items = _items(source)
     entry = items.c.value
     columns = [entry[k].label(k) for k in keys.split()]
+    order = [items.c.ordinality]
+    if query.topic == "recipes":
+        # Each stored recipe is one record, even when shared between product routes.
+        # Explicit FROM order keeps the nested array correlated to its machine.
+        recipes = _items(entry["recipes"])
+        recipe = recipes.c.value
+        columns.extend(recipe[k].label("recipe_" + k) for k in ("name", "inputs", "phases"))
+        order.append(recipes.c.ordinality)
     if query.topic == "equipment":
         columns.append(sa.func.jsonb_array_length(entry["recipes"]).label("recipes"))
     if query.topic == "map":
@@ -206,8 +251,22 @@ def lookup_twin(
         )
     if query.topic == "materials":
         columns.extend(
-            entry["inspection"][k].label(k)
-            for k in ("trigger", "triggers", "shelfLifeDays", "agePercent")
+            entry["inspection"][k].label("test_" + k)
+            for k in (
+                "trigger",
+                "triggers",
+                "shelfLifeDays",
+                "agePercent",
+                "method",
+                "quantity",
+                "unit",
+                "frequency",
+                "interval",
+                "intervalUnit",
+                "people",
+                "sampling",
+                "measurement",
+            )
         )
     if query.topic == "people":
         models = _items(_site["shiftModels"]).c.value
@@ -222,16 +281,33 @@ def lookup_twin(
     # Count before limiting, so a first page is never mistaken for a complete roster.
     stmt = (
         sa.select(*columns, sa.func.count().over().label("total"))
-        .select_from(projects)
+        .select_from(projects, items)
         .where(scope)
     )
     if query.topic != "people":
         stmt = stmt.where(sa.func.jsonb_typeof(entry["name"]) == "string")
-    if query.topic == "equipment":
+    if query.topic in ("equipment", "recipes"):
         stmt = stmt.where(entry["kind"].astext.in_(_MACHINES))
     if query.kind == "room":
         # Cold and freezer are still present in earlier saved works.
         stmt = stmt.where(entry["kind"].astext.in_(_ROOMS))
+    elif query.kind in _HANDOFFS:
+        # The map stores new handoffs as a base role on a rack or buffer.
+        # An individual slot override does not change the base kind.
+        stmt = stmt.where(
+            sa.or_(
+                entry["kind"].astext == query.kind,
+                sa.and_(
+                    entry["kind"].astext.in_(("rack", "buffer")),
+                    entry["storage"]["mode"].astext == query.kind,
+                ),
+            )
+        )
+    elif query.kind in _STATUSES:
+        stmt = stmt.where(entry["status"].astext == query.kind)
+    elif query.kind in ("tested", "untested"):
+        has_plan = sa.func.jsonb_typeof(entry["inspection"]) == "object"
+        stmt = stmt.where(has_plan if query.kind == "tested" else has_plan.is_not(True))
     elif query.kind:
         stmt = stmt.where(entry["kind"].astext == query.kind)
     if query.hazard:
@@ -257,7 +333,7 @@ def lookup_twin(
             _check_revision(conn, project, query.revision)
         stmt = stmt.where(entry["skills"].contains(_skill_ids(refs, query.skills)))
 
-    rows = conn.execute(stmt.order_by(items.c.ordinality).limit(query.limit)).mappings().all()
+    rows = conn.execute(stmt.order_by(*order).limit(query.limit)).mappings().all()
     if not rows:
         _check_revision(conn, project, query.revision)
     try:
@@ -330,7 +406,7 @@ def _person(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]:
 def _material(row: dict[str, Any]) -> list[str]:
     fields = [_text(row["name"])]
     unit = _text(row["unit"])
-    fields += [_text(row["materialType"]), "default " + _pack(row, unit)]
+    fields += [_text(row["materialType"]), _text(row["resinSystem"]), "default " + _pack(row, unit)]
     variants = row["packVariants"] or []
     if variants:
         fields.append(
@@ -343,15 +419,25 @@ def _material(row: dict[str, Any]) -> list[str]:
         _number(row["minTemperatureC"], "°C min"),
         _number(row["maxTemperatureC"], "°C max"),
         _number(row["deliveryLeadDays"], "days lead time"),
+        _number(row["thaw"], "h thaw"),
+        _number(row["warm"], "h preheat"),
+        _number(row["outtime"], "h outtime"),
     ]
     fields.extend(_text(h) for h in row["hazards"] or [])
-    triggers = [_text(t) for t in row["triggers"] or [row["trigger"]] if t]
-    if triggers:
-        fields.append("test " + ", ".join(triggers))
+    triggers = [_text(t) for t in row["test_triggers"] or [row["test_trigger"]] if t]
+    if triggers or row["test_method"]:
+        fields.append("test " + (", ".join(triggers) or "inherited"))
         fields.extend(
             [
-                _number(row["shelfLifeDays"], "days shelf life"),
-                _number(row["agePercent"], "% shelf life"),
+                _text(row["test_method"]),
+                _number(row["test_quantity"], _text(row["test_unit"])),
+                _text(row["test_frequency"]),
+                _number(row["test_interval"], _text(row["test_intervalUnit"])),
+                _number(row["test_people"], "staff"),
+                _number(row["test_sampling"], "min sampling"),
+                _number(row["test_measurement"], "min measurement"),
+                _number(row["test_shelfLifeDays"], "days shelf life"),
+                _number(row["test_agePercent"], "% shelf life"),
             ]
         )
     return fields
@@ -359,6 +445,16 @@ def _material(row: dict[str, Any]) -> list[str]:
 
 def _machine(row: dict[str, Any]) -> list[str]:
     fields = [_number(row["crew"], "crew"), _number(row["recipes"], "stored recipes")]
+    events = row["changeEvents"] or {}
+    fields.extend(
+        [
+            _number(events.get("resinCleaningCrew"), "resin cleaning crew"),
+            _number(events.get("afterIdleMinutes"), "min idle limit"),
+        ]
+    )
+    changes = [*(row["changeovers"] or []), *(events.get("times") or [])]
+    if changes:
+        fields.append(_number(len(changes), "changeover entries"))
     parts = row["parts"] or []
     if parts:
         fields.append(_number(len(parts), "component" if len(parts) == 1 else "components"))
@@ -378,6 +474,18 @@ def _machine(row: dict[str, Any]) -> list[str]:
             )
     if len(parts) > 5:
         fields.append("…")
+    for cell in changes[:5]:
+        fields.extend(
+            [
+                _text(cell.get("from")) + " → " + _text(cell.get("to")),
+                _number(cell.get("people"), "staff"),
+                _number(cell.get("setup"), "min setup"),
+                _number(cell.get("cleaning"), "min cleaning"),
+                _number(cell.get("minutes"), "min " + _text(cell.get("activity"))),
+            ]
+        )
+    if len(changes) > 5:
+        fields.append("…")
     return fields
 
 
@@ -393,6 +501,8 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
     ):
         if row[key] is not None:
             fields.append(label + " " + _number(row[key], "m"))
+    if row["mode"]:
+        fields.append("base use " + _text(row["mode"]))
     if kind in (*_ROOMS, "rack"):
         parent = refs.get(row["parentId"] or "", {})
         if parent:
@@ -402,8 +512,6 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
             row["temperatureC"] if row["temperatureC"] is not None else parent.get("temperature")
         )
         fields.append(_number(default if temperature is None else temperature, "°C base"))
-        if row["mode"]:
-            fields.append("base use " + _text(row["mode"]))
         allowed = row["allowed"] if row["allowed"] is not None else parent.get("allowed")
         if allowed:
             fields.append("base allows " + ", ".join(_text(x) for x in allowed))
@@ -435,11 +543,64 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
     return fields
 
 
+def _recipe(row: dict[str, Any]) -> list[str]:
+    fields = [_text(row["name"]), _text(row["recipe_name"])]
+    for item in row["recipe_inputs"] or []:
+        unit = _text(item.get("unit"))
+        if basis := _text(item.get("basis")):
+            unit += " per run (" + basis + " basis)"
+        fields.extend([_text(item.get("name")), _number(item.get("amount"), unit)])
+    for phase in row["recipe_phases"] or []:
+        fields.extend(
+            [
+                _text(phase.get("name")),
+                _number(phase.get("minutes"), "min"),
+                _text(phase.get("attendance")),
+                _number(phase.get("people"), "staff"),
+            ]
+        )
+    return fields
+
+
+def _pattern(row: dict[str, Any]) -> list[str]:
+    def clock(value: int) -> str:
+        return f"{value // 60:02}:{value % 60:02}"
+
+    fields = [
+        _text(row["name"]),
+        _number(row["teams"], "teams"),
+        _text(row["cadence"]),
+        "reverse" if row["reverse"] else "",
+        _number(row["offset"], "offset"),
+        "Sunday night starts week" if row["sundayNight"] else "",
+    ]
+    for duty in row["duties"] or []:
+        fields.append(f"{clock(duty['start'])}–{clock(duty['end'])} {_text(duty['days'])}")
+    return fields
+
+
 def _summary(topic: Topic, row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> str:
     if topic == "people":
         fields = _person(row, refs)
     elif topic == "materials":
         fields = _material(row)
+    elif topic == "vehicles":
+        fields = [
+            _text(row["name"]),
+            _text(row["type"]),
+            _text(row["status"]),
+            _number(row["slots"], "slots"),
+            _number(row["payloadKg"], "kg payload"),
+            _number(row["speedKmh"], "km/h"),
+            "refrigerated" if row["refrigerated"] else "",
+        ]
+    elif topic == "devices":
+        lab = refs.get(row["labId"] or "", {}).get("name")
+        fields = [_text(row["name"]), _text(row["status"]), _text(lab) or "No linked lab"]
+    elif topic == "shiftModels":
+        fields = _pattern(row)
+    elif topic == "recipes":
+        fields = _recipe(row)
     else:
         fields = [_text(row["name"])]
         kind = _text(row["kind"])

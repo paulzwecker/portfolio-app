@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assistantRequest } from "@/app/api/lean-or-leave/assistant-contract";
 import { baselineV7Study } from "./baseline-v7";
-import { explicitRequest, unansweredWorker } from "./assistant-explicit";
+import { explicitRequest, recoverExplicit } from "./assistant-explicit";
 import { assistantTargets } from "./assistant-model";
 import { previewReply } from "./assistant-local";
 import {
@@ -101,6 +101,112 @@ describe("Plant context for a single request", () => {
       expect(updated.people.slice(1)).toEqual(site.people);
     },
   );
+  it("replaces partial or incorrect focused replies with the exact request for review", () => {
+    const worker = prepare(operator, "People");
+    const proposal = explicitRequest(operator, worker.targets)!;
+    const partial = structuredClone(proposal);
+    const change = partial.changes[0];
+    if (!("fields" in change)) throw Error("Expected an object");
+    change.fields[1].value = "equipment:F1";
+    const recovered = recoverExplicit(operator, worker.targets, partial);
+    expect(recovered?.reply).toContain("did not match");
+    expect(recovered?.changes).toEqual(proposal.changes);
+    const equipment = prepare(capacity, "Equipment");
+    const wrong = {
+      reply: "Check the value.",
+      questions: [],
+      changes: [
+        {
+          id: "capacity:M1",
+          values: [349],
+          assumption: false,
+          reason: "Wrong number",
+        },
+      ],
+    };
+    expect(
+      recoverExplicit(capacity, equipment.targets, wrong)?.changes[0],
+    ).toMatchObject({ values: [350] });
+    for (const [text, area] of [
+      ["Add a gate", "Plant map"],
+      ["Neues Gebinde 160 kg für Base resin", "Materials"],
+    ]) {
+      const { targets } = prepare(text, area);
+      expect(
+        recoverExplicit(text, targets, { ...wrong, changes: [] })?.changes,
+      ).toEqual(explicitRequest(text, targets)?.changes);
+    }
+  });
+  it("prioritizes exact recipe, phase and ingredient names outside preview limits", () => {
+    const { site } = baselineV7Study();
+    const machine = site.assets.find((a) => a.id === "M2")!;
+    const original = machine.recipes![0];
+    const distant = {
+      ...original,
+      name: "Last blend",
+      productId: "local-private-recipe-key",
+      stepId: "private-step-key",
+      phases: [
+        ...Array.from({ length: 100 }, (_, i) => ({
+          name: "Mix stage " + i,
+          minutes: 3,
+        })),
+        { name: "Slow cooling", minutes: 17, people: 2 },
+      ],
+      inputs: [
+        ...original.inputs,
+        {
+          name: "Test material",
+          materialId: "late-entry",
+          amount: 3,
+          unit: "kg",
+        },
+      ],
+    };
+    machine.recipes = [
+      ...Array.from({ length: 45 }, (_, i) => ({
+        ...original,
+        name: "Sample blend " + i,
+      })),
+      distant,
+    ];
+    site.materials = [
+      ...site.materials!,
+      { ...site.materials![0], id: "late-entry", name: "Test material" },
+    ];
+    const catalogue = assistantTargets(site);
+    const share = (text: string, id = "M1") =>
+      sharedTargets(catalogue, [], id, undefined, undefined, text, "Equipment");
+    const phase = share(
+      "Set phase Slow cooling for recipe Last blend on M2 to 18 minutes",
+    );
+    const target = phase.find((t) => t.id === "equipment:M2")!;
+    expect(target.current).toContain("Recipe Last blend");
+    expect(target.current).toContain("Phase Slow cooling 17 min 2 people");
+    expect(target.current.length).toBeLessThanOrEqual(1200);
+    expect(phase.find((t) => t.id === "equipment:M1")).toBeUndefined();
+    expect(JSON.stringify(target)).not.toMatch(
+      /local-private|private-step|fingerprint|"recipes"/,
+    );
+    expect(
+      assistantRequest({
+        message: "Review the phase",
+        context: "Equipment",
+        history: [],
+        targets: phase,
+      }),
+    ).toBeTruthy();
+    const bom = share("Edit the BOM of Last blend", "M2");
+    expect(bom.find((t) => t.id === "equipment:M2")?.current).toContain(
+      "Input Test material 3 kg",
+    );
+    expect(bom.some((t) => t.id === "material:late-entry")).toBe(true);
+    expect(
+      share("Edit the Slow cooling phase", "M2").find(
+        (t) => t.id === "equipment:M2",
+      )?.current,
+    ).toContain("Recipe Last blend");
+  });
   it("recovers a missed worker proposal without bypassing review", () => {
     const { targets, site } = prepare(operator, "People");
     const empty = {
@@ -108,22 +214,22 @@ describe("Plant context for a single request", () => {
       questions: [],
       changes: [],
     };
-    const proposal = unansweredWorker(operator, targets, empty)!;
+    const proposal = recoverExplicit(operator, targets, empty)!;
     expect(proposal.reply).toContain("Prepared locally for review");
     const expected = explicitRequest(operator, targets)!;
     expect(proposal.changes).toEqual(expected.changes);
-    expect(unansweredWorker(operator, targets, proposal)).toBeUndefined();
+    expect(recoverExplicit(operator, targets, proposal)).toBeUndefined();
     expect(
-      unansweredWorker(operator, targets, { ...empty, questions: ["Which?"] }),
+      recoverExplicit(operator, targets, { ...empty, questions: ["Which?"] }),
     ).toBeUndefined();
     expect(
-      unansweredWorker(operator, targets, {
+      recoverExplicit(operator, targets, {
         ...empty,
         reply: "Which team? Please confirm.",
       }),
     ).toBeUndefined();
     expect(
-      unansweredWorker(operator, targets.slice(0, 2), empty),
+      recoverExplicit(operator, targets.slice(0, 2), empty),
     ).toBeUndefined();
     const before = site.people.length;
     const catalog = assistantTargets(site);

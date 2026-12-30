@@ -1,6 +1,13 @@
+import {
+  destructiveField,
+  matrixFields,
+} from "@/app/api/lean-or-leave/operation-contract";
+import { editOperation } from "./assistant-operations";
+import { mixerOutputs } from "./materials-resin";
 import { applyShift, editRotation } from "./assistant-rotation";
 import {
   checkObjectChange,
+  objectFieldGroups,
   type Editor,
 } from "@/app/api/lean-or-leave/assistant-contract";
 import type { ModelTarget } from "./assistant-model";
@@ -53,6 +60,7 @@ type Edit = {
   source: ModelTarget;
   rackSelection?: ObjectChange["rackSelection"];
   values: Map<string, string>;
+  repeated: Map<string, string>[];
   assumption: boolean;
 };
 type Resolve = (key: string) => string;
@@ -100,6 +108,15 @@ function editMaterial(site: Site, edit: Edit) {
   const item = previous ? { ...previous } : blankMaterial(id);
   if (values.has("pack")) return additionalPack(site, item, values);
   if (previous && values.has("unit")) switchPackUnit(item, values.get("unit")!);
+  if (values.has("resinSystem")) {
+    if (
+      site.recipeVersion !== 6 ||
+      !previous ||
+      (!previous.resinSystem && !mixerOutputs(site).has(previous.id))
+    )
+      throw Error("Choose an existing mixer output to set its resin system.");
+    item.resinSystem = values.get("resinSystem");
+  }
   const type = values.get("materialType") as MaterialType | undefined;
   if (type) item.materialType = type;
   for (const key of [
@@ -242,7 +259,8 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
       }),
     );
   }
-  if (source.field === "equipment") editMaintenance(asset, values);
+  if (source.field === "equipment")
+    for (const row of [values, ...edit.repeated]) editMaintenance(asset, row);
   const hallRef = values.get("hall");
   const hall = hallRef
     ? site.assets.find((a) => a.id === resolve(hallRef))
@@ -273,7 +291,7 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
   }
   if (asset.kind !== "rack" || !rackFields(values))
     editPlace(site, asset, values, resolve);
-  else if (["occupied", "incoming", "reorderAt"].some((k) => values.has(k)))
+  else if (["occupied", "incoming"].some((k) => values.has(k)))
     throw Error("Review stock values separately from rack assignments.");
   const updated = stageRow(site, asset, cells(asset, edit));
   const result = updated.assets.find((a) => a.id === id)!;
@@ -285,6 +303,8 @@ function editMap(site: Site, edit: Edit, resolve: Resolve) {
       layout: layoutFor(result),
     };
   editStorage(updated, result, values, resolve, edit.rackSelection);
+  if (source.field === "location")
+    for (const row of edit.repeated) editStorage(updated, result, row, resolve);
   const autoPlace =
     (!previous ||
       (parent && !contained(result, parent)) ||
@@ -419,7 +439,11 @@ export function applyObjectEdits(
     ({ id, fields, assumption, rackSelection }): Edit => {
       try {
         checkObjectChange(id, fields, references);
-        if (assumption && removed.has(id)) throw Error();
+        if (
+          assumption &&
+          fields.some(({ key, value }) => destructiveField(key, value))
+        )
+          throw Error();
         if (
           fields.some(
             (f) =>
@@ -433,11 +457,47 @@ export function applyObjectEdits(
           "Check the editor fields and accept linked new objects together.",
         );
       }
+      const [values, ...repeated] = objectFieldGroups(
+        new Map(fields.map(({ key, value }) => [key, value.trim()])),
+      );
+      const source = byId.get(id)!;
+      // An existing gate/pack reference must have been on the original
+      // object. Never let a later row overwrite an earlier addition.
+      for (const row of repeated) {
+        const gate = row.get("gate"),
+          pack = row.get("pack");
+        if (
+          gate &&
+          gate !== "new" &&
+          !site.assets.find((a) => a.id === source.assetId)?.gates?.[
+            Number(gate.slice(1)) - 1
+          ]
+        )
+          throw Error("Choose an existing gate or add another new gate.");
+        if (
+          pack &&
+          pack !== "new" &&
+          !site.materials?.find((m) => m.id === source.materialId)
+            ?.packVariants?.[Number(pack.slice(1)) - 2]
+        )
+          throw Error("Choose an existing pack or add another new pack.");
+      }
+      // Resolve only selected slots. A team must never attach to a later
+      // model occupying the same slot after a partial decision.
+      const shift = values.get("shift");
+      if (shift?.includes("/")) {
+        const [ref, team] = shift.split("/");
+        const model = byId.get(ref);
+        if (!model?.modelId || removed.has(ref))
+          throw Error("Review the linked shift model before assigning a team.");
+        values.set("shift", "rotation:" + model.modelId + "/" + team);
+      }
       return {
-        source: byId.get(id)!,
+        source,
         rackSelection,
         assumption,
-        values: new Map(fields.map(({ key, value }) => [key, value.trim()])),
+        values,
+        repeated,
       };
     },
   );
@@ -497,9 +557,28 @@ export function applyObjectEdits(
       } else throw Error("Check the selected object.");
       continue;
     }
+    if (
+      source.field === "equipment" &&
+      (values.has("recipe") || matrixFields.some((k) => values.has(k)))
+    ) {
+      next = editOperation(
+        next,
+        source.assetId!,
+        values,
+        resolve,
+        changes.find((c) => c.id === source.id)!,
+      );
+      continue;
+    }
     switch (edit.source.field) {
       case "material":
         next = editMaterial(next, edit);
+        for (const row of edit.repeated)
+          next = additionalPack(
+            next,
+            { ...next.materials!.find((m) => m.id === source.materialId)! },
+            row,
+          );
         break;
       case "operator":
         next = editOperator(next, edit, resolve);

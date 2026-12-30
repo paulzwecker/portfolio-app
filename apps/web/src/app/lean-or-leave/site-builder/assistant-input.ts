@@ -86,9 +86,13 @@ export function editProposal(
   const original = item.draft?.original ?? item.change;
   const input = patch ? { ...item.draft?.input, ...patch } : {};
   try {
-    const next = reviseProposals(site, catalogue, previous, [
-      patch ? revise(original, input) : original,
-    ]);
+    const next = reviseProposals(
+      site,
+      catalogue,
+      previous,
+      [patch ? revise(original, input) : original],
+      "editor",
+    );
     if (!next.some((p) => p.source.id === id))
       throw Error(
         "This already matches the plant. Decline the suggestion to keep the current value.",

@@ -60,7 +60,7 @@ export function rotationTargets(site: Site): ModelTarget[] {
       current: "Not added",
       unit: "",
       impact:
-        "Choose a template and name. Assign people to the model after review.",
+        "Choose a template and name. People can join a specific team in this review.",
       fingerprint: "rotation-" + n,
     });
   }

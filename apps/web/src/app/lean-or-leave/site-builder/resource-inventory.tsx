@@ -26,6 +26,7 @@ type Resource = TransportVehicle | LabDevice;
 type Props = {
   site: Site;
   kind: TeamKind;
+  destination?: import("./intake-summary").Finding["people"];
   onChange: (site: Site) => void;
 };
 
@@ -314,12 +315,22 @@ function ResourceDialog({
   );
 }
 
-export function ResourceInventory({ site, kind, onChange }: Props) {
+export function ResourceInventory({
+  site,
+  kind,
+  destination,
+  onChange,
+}: Props) {
   const [editing, edit] = useState<Resource | "new">();
   const fleet = kind === "Warehouse";
   const title = fleet ? "Transport vehicles" : "Lab equipment";
   const unit = fleet ? "vehicle" : "device";
   const rows: Resource[] = (fleet ? site.vehicles : site.labDevices) ?? [];
+  const [opened, markOpened] = useState<typeof destination>();
+  if (destination?.resourceId && destination !== opened) {
+    markOpened(destination);
+    edit(rows.find((row) => row.id === destination.resourceId));
+  }
   const available = rows.filter((r) => r.status === "available").length;
   const labs = new Map(
     site.assets.filter((a) => a.kind === "lab").map((a) => [a.id, a.name]),

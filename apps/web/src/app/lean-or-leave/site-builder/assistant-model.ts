@@ -65,6 +65,7 @@ export type ModelTarget = ChatTarget & {
   configured: boolean;
   // Local links for assembling a request, never serialized as fields.
   links?: string[];
+  recipes?: Recipe[];
   fingerprint: string;
   assetId?: string;
   productId?: string;
@@ -374,12 +375,26 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
       throw Error("Object is no longer available.");
     if (!target.create)
       for (const { key } of pairs) {
+        if (
+          key === "recipe" &&
+          target.assetId &&
+          changes.some(
+            (c) =>
+              "values" in c &&
+              targets.get(c.id)?.field === "cycle" &&
+              targets.get(c.id)?.assetId === target.assetId,
+          )
+        )
+          throw Error(
+            "Review recipe and cycle changes on this machine separately.",
+          );
         if (key === "capacity" && target.assetId)
           fields.add(targetId("capacity", target.assetId));
         if (key === "deliveryLeadDays" && target.materialId)
           fields.add(targetId("leadDays", target.materialId));
       }
   }
+  const selectedCrews = new Map<string, number>();
   let next = site;
   for (const change of changes) {
     if (!("values" in change)) continue;
@@ -441,10 +456,7 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
         });
         next = replaceAsset(next, asset, updated);
       } else if (target.field === "resinCleaningCrew") {
-        if (!canSetResinCleaningCrew(asset, value))
-          throw Error(
-            "Add the missing cleaning times for this crew and each resin change in Equipment first.",
-          );
+        selectedCrews.set(asset.id, value);
         if (asset.changeEvents?.resinCleaningCrew !== value)
           next = replaceAsset(next, asset, {
             ...asset,
@@ -467,9 +479,18 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
       }
     }
   }
-  return stageProcesses(
+  const batch = stageProcesses(
     site,
     objects.length ? applyObjects(next, objects) : next,
     changes.filter((c) => "operations" in c),
   );
+  // A matrix edit in this batch may add or remove a required directed time.
+  for (const [id, crew] of selectedCrews) {
+    const machine = batch.site.assets.find((a) => a.id === id);
+    if (!machine || !canSetResinCleaningCrew(machine, crew))
+      throw Error(
+        "Add the missing cleaning times for this crew and each resin change in Equipment first.",
+      );
+  }
+  return batch;
 }

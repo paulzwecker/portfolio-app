@@ -14,8 +14,9 @@ import {
   storageConditions,
   validStorage,
 } from "./storage-layout";
-import { sameScope, usageAt } from "./storage-uses";
+import { capacityAt, sameScope, usageAt } from "./storage-uses";
 import { validPlace } from "./places";
+import { kanbanSetup } from "./kanban-setup";
 
 // Either a single structural scope (including the root), or distinct exact slots.
 // A selection is transient. Persist only standard usage and condition overrides.
@@ -32,6 +33,12 @@ export type RackEdit = {
   allowed?: string[] | null;
   property?: { name: string; allowed: boolean };
   inheritUsage?: boolean;
+  kanban?: {
+    reorderAt?: number;
+    replenishment?: boolean;
+    unitsPerSlot?: number;
+    leadMinutes?: number;
+  };
 };
 
 export function describeScope(x: UseScope) {
@@ -194,7 +201,8 @@ export function applyRackEdit(
       patch.role !== undefined ||
       patch.machineId !== undefined ||
       patch.materialIds !== undefined ||
-      patch.inheritUsage
+      patch.inheritUsage ||
+      patch.kanban
     )
       next = changeUsage(site, next, scope, patch);
     const changes: StorageCondition = {};
@@ -222,6 +230,56 @@ export function applyRackEdit(
     ...site,
     assets: site.assets.map((x) => (x.id === a.id ? next : x)),
   };
+  if (patch.kanban) {
+    if (patch.inheritUsage || selection.length !== 1)
+      throw new Error("Choose one Kanban area for this supply setup.");
+    const scope = selection[0];
+    // changeUsage made a private copy of this assignment. Check the proposed
+    // conditions and the actual remaining capacity, excluding child overrides.
+    const { role, place } = usageAt(next, scope);
+    if (role !== "kanban" || !place.materialId)
+      throw new Error("Choose a Kanban area with one material.");
+    const { reorderAt, replenishment, unitsPerSlot, leadMinutes } =
+      patch.kanban;
+    const capacity = capacityAt(next, scope);
+    if (reorderAt !== undefined) {
+      if (reorderAt >= capacity)
+        throw new Error("Keep the reorder level below the available slots.");
+      place.reorderAt = reorderAt;
+    }
+    if (replenishment === false) {
+      if (
+        !place.replenishment ||
+        unitsPerSlot !== undefined ||
+        leadMinutes !== undefined
+      )
+        throw new Error("Select an active supply to turn off replenishment.");
+      place.replenishment = undefined;
+    } else if (
+      replenishment ||
+      unitsPerSlot !== undefined ||
+      leadMinutes !== undefined
+    ) {
+      const { issue, defaults } = kanbanSetup(
+        updated,
+        next,
+        scope,
+        place,
+        capacity,
+      );
+      if (issue) throw new Error(issue);
+      const supply =
+        place.replenishment ?? (replenishment ? defaults : undefined);
+      if (!supply)
+        throw new Error(
+          "Enable replenishment before setting quantity or trip time.",
+        );
+      place.replenishment = {
+        unitsPerSlot: unitsPerSlot ?? supply.unitsPerSlot,
+        leadMinutes: leadMinutes ?? supply.leadMinutes,
+      };
+    }
+  }
   if (!validStorage(next, updated) || !validPlace(next, updated))
     throw new Error(
       "Check storage conditions, saved stock and reorder levels before applying this change.",

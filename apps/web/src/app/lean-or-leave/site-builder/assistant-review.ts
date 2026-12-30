@@ -1,7 +1,9 @@
+import { rebindOperation } from "./assistant-operations";
 import { focusedTargets } from "./assistant-focus";
 import { shiftLabel } from "./assistant-rotation";
 import { breaksTarget, localAbsenceRates } from "./assistant-breaks";
 import { componentReview } from "./assistant-maintenance";
+import { nestedReview } from "./assistant-nested";
 import { removalImpact } from "./assistant-removal";
 import { masterDataReview, objectLinks } from "./assistant-master-data";
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
@@ -133,8 +135,8 @@ function linkedIds(change: ChatChange) {
   if ("values" in change) return [];
   return [
     ...change.fields
-      .filter((f) => f.key === "shift" && f.value.startsWith("rotation:"))
-      .map((f) => f.value.split("/")[0]),
+      .filter((f) => f.key === "shift" && f.value.includes("/"))
+      .map((f) => f.value.trim().split("/")[0]),
     ...new Set(
       change.fields
         .filter((f) => objectLinks.has(f.key))
@@ -304,6 +306,14 @@ export function previewChanges(
         reason: change.reason,
         assumption: change.assumption,
         ...masterDataReview(site, applied, source, change, material, asset),
+        ...nestedReview(
+          site,
+          change,
+          source.current,
+          target.current,
+          asset,
+          material,
+        ),
         ...(replacesPositions && {
           note: "Starting a new roster replaces the planned positions across all three shifts. Convert the positions to profiles first to keep their counts.",
         }),
@@ -409,8 +419,41 @@ export function reviseProposals(
   catalogue: ModelTarget[],
   previous: Proposal[],
   changes: ChatChange[],
+  origin: "assistant" | "editor" = "assistant",
 ) {
   if (!changes.length) return previous;
+  if (origin === "assistant") {
+    const reviews = reviewProposals(catalogue, previous);
+    changes = changes.map((change) => {
+      if (!("fields" in change)) return change;
+      const index = previous.findIndex((p) => p.source.id === change.id);
+      const prior = previous[index];
+      if (!prior || reviews[index].conflict || !("fields" in prior.change))
+        return change;
+      // A terse follow-up must not silently erase the second gate or pack.
+      const omitted = prior.change.fields.some(
+        ({ key }) =>
+          /^(gate|pack|component)#/.test(key) &&
+          !change.fields.some((f) => f.key === key),
+      );
+      if (omitted)
+        throw Error(
+          "Keep all proposed entries together. Revise individual rows in the editor or decline the group first.",
+        );
+      // A personal rate is deliberately absent from the model's context.
+      // Preserve a local correction when the reply changes e.g. the shift.
+      const rate = prior.change.fields.find((f) => f.key === "absencePct");
+      if (
+        rate &&
+        prior.source.personId &&
+        !change.fields.some((f) =>
+          ["absencePct", "remove", "profiles"].includes(f.key),
+        )
+      )
+        return { ...change, fields: [...change.fields, rate] };
+      return change;
+    });
+  }
   const keep = mergeProposals(previous, changes, []);
   const reviews = reviewProposals(catalogue, keep);
   const blocked = keep.filter((_, i) => reviews[i].conflict);
@@ -431,17 +474,34 @@ export function reviseProposals(
 
 function sameResult(a: Proposal, b?: Proposal) {
   if (!b || a.resultId !== b.resultId || a.result !== b.result) return false;
-  const box = a.previewAsset;
-  return (
-    !box ||
-    (!!b.previewAsset &&
-      box.x === b.previewAsset.x &&
-      box.y === b.previewAsset.y &&
-      box.width === b.previewAsset.width &&
-      box.height === b.previewAsset.height &&
-      JSON.stringify(box.gates) === JSON.stringify(b.previewAsset.gates) &&
-      JSON.stringify(box.storage) === JSON.stringify(b.previewAsset.storage))
-  );
+  // The text sent to the model is deliberately incomplete, e.g. two
+  // different absence rates both read "Personal absence override". Compare
+  // the actual local values the owner reviewed, including nested entries.
+  const details = (p: Proposal) => {
+    const box = p.previewAsset;
+    return JSON.stringify([
+      p.previewPerson,
+      p.previewResource,
+      p.previewMaterial,
+      p.previewRotation,
+      p.previewBreaks,
+      p.source.field === "breaks" && p.review.after,
+      box && [
+        box.x,
+        box.y,
+        box.width,
+        box.height,
+        box.parts,
+        box.gates,
+        box.storage,
+        box.place,
+        box.recipes,
+        box.changeovers,
+        box.changeEvents,
+      ],
+    ]);
+  };
+  return details(a) === details(b);
 }
 
 // Re-evaluate the exact selection against the current site. Never restore
@@ -486,38 +546,25 @@ export function remainingProposals(
   if (!rest.length) return rest;
   const ids = new Map(
     decided
-      // An accepted material correction can precede a location that uses
-      // the same persisted ID. Refresh its fingerprint as well as new IDs.
-      .filter(
-        (p) =>
-          p.source.create ||
-          (accepted &&
-            ["material", "device", "vehicle"].includes(p.source.field) &&
-            p.review.kind !== "remove"),
-      )
+      .filter((p) => p.source.create)
       .map((p) => [p.change.id, p.resultId]),
   );
-  // Accepting a driver changes the vehicle's list of qualifications. A
-  // confirmed rename also changes the display names in the team matrix.
-  // Refresh only records that were still current before this decision.
-  const related = new Set<string>();
-  if (accepted && unchanged) {
-    for (const { source } of decided) {
-      if (["vehicle", "warehouse"].includes(source.field))
-        related.add("vehicle").add("warehouse");
-      if (["device", "labstaff"].includes(source.field))
-        related.add("device").add("labstaff");
-    }
-  }
+  // The action just approved can affect any linked target, e.g. the team
+  // list on a rotation, the name in a qualification or a material's uses.
+  // Only refresh if it was current immediately before this decision and
+  // we can reproduce the same result. Deletions can reassign roster codes.
   const prior =
-    related.size && unchanged
+    accepted && unchanged && decided.every((p) => p.review.kind !== "remove")
       ? reviewProposals(assistantTargets(unchanged, new Set()), rest)
       : undefined;
-  // Even declining an existing link can remove a unit constraint from
-  // another proposal, without consuming a creation slot.
+  // Declining a rename restores the old label on an assignment. A declined
+  // link can also remove a unit constraint without consuming a creation slot.
+  const linkedToDecision = (p: Proposal) =>
+    p.references.some((t) => decided.some((d) => d.source.id === t.id));
   if (
     !ids.size &&
     !prior &&
+    !rest.some(linkedToDecision) &&
     !decided.some(
       (p) => p.source.field === "location" || p.source.field === "material",
     )
@@ -538,27 +585,32 @@ export function remainingProposals(
         "A linked proposal changed. Revise this suggestion or decline it.",
     },
   });
-  const rebind = (key: string, value: string) =>
-    objectLinks.has(key)
+  const rebind = (key: string, value: string) => {
+    if (key === "shift" && value.includes("/")) {
+      const [model, team] = value.trim().split("/");
+      return (ids.get(model) ?? model) + "/" + team;
+    }
+    return objectLinks.has(key)
       ? value
           .split(",")
           .map((part) => ids.get(part.trim()) ?? part.trim())
           .join(",")
       : value;
+  };
   const rebindChange = (c: ChatChange): ChatChange =>
     "fields" in c
-      ? {
-          ...c,
-          fields: c.fields.map((f) => ({
-            ...f,
-            value: rebind(f.key, f.value),
-          })),
-        }
+      ? rebindOperation(
+          c,
+          c.fields.map((f) => ({ ...f, value: rebind(f.key, f.value) })),
+        )
       : c;
   const mapped = rest.map((p, i) => {
     if (!("fields" in p.change)) return p;
     const linked = p.references.some((t) => ids.has(t.id));
-    if (linked && (!accepted || !current || p.review.conflict))
+    if (
+      linked &&
+      (!accepted || !current || p.review.conflict || prior?.[i].conflict)
+    )
       return invalid(p);
     if (!accepted || !current) {
       // Reset must never point at a slot whose owner was declined. A user
@@ -587,12 +639,11 @@ export function remainingProposals(
     };
     const refresh = !!prior && !prior[i].conflict && p.review.kind !== "remove";
     function updated(t: ModelTarget) {
-      const id =
-        ids.get(t.id) ?? (refresh && related.has(t.field) ? t.id : undefined);
+      const id = ids.get(t.id) ?? (refresh ? t.id : undefined);
       return current?.find((candidate) => candidate.id === id) ?? t;
     }
     const references = p.references.map(updated);
-    const source = refresh && !p.source.create ? updated(p.source) : p.source;
+    const source = refresh ? updated(p.source) : p.source;
     return { ...p, source, references, change: rebindChange(p.change), draft };
   });
   if (!current || !next) return mapped;
@@ -609,8 +660,10 @@ export function remainingProposals(
       const updated = revised.find((v) => v.source.id === p.source.id);
       // Declining an independent footprint frees its space. Show the
       // new suggested position before a later explicit confirmation.
-      const relocating = !accepted && p.source.create && p.previewAsset;
-      return updated && (relocating || sameResult(p, updated))
+      const changedByDecline =
+        !accepted &&
+        (linkedToDecision(p) || (p.source.create && p.previewAsset));
+      return updated && (changedByDecline || sameResult(p, updated))
         ? { ...updated, draft: p.draft }
         : invalid(p);
     });
