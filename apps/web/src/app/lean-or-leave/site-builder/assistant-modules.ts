@@ -37,6 +37,10 @@ export function moduleCatalogue(site: Site, graph: ProcessGraph) {
     const params = moduleParameters(def);
     const blocks = new Map(def.graph.blocks.map((b) => [b.id, b]));
     const local = def.graph.resources ?? [];
+    const resourceRef = (id: string) => {
+      const index = local.findIndex((r) => r.id === id);
+      return index >= 0 ? "r" + (index + 1) : assets.get(id);
+    };
     const uses: ModuleDescription["uses"] = {};
     graph.groups.forEach((g, i) => {
       if (g.shared?.componentId !== def.id) return;
@@ -51,17 +55,15 @@ export function moduleCatalogue(site: Site, graph: ProcessGraph) {
       parameters: params.map(({ key, field }, i) => {
         const block = blocks.get(key)!;
         const value = block[field];
-        const resource = local.findIndex((r) => r.id === value);
-        const initial =
-          value === undefined
+        const initial = Array.isArray(value)
+          ? value.map(resourceRef).filter(Boolean).join(",") || "empty"
+          : value === undefined
             ? null
             : typeof value === "number"
               ? String(value)
               : field === "materialId"
                 ? targetId("material", value)
-                : resource >= 0
-                  ? "r" + (resource + 1)
-                  : (assets.get(value) ?? null);
+                : (resourceRef(value) ?? null);
         // The catalogue is also available before the first use has any block refs.
         const display =
           field === "minutes" && block.maxMinutes !== undefined
@@ -156,15 +158,21 @@ export function stageModules(
       const value = values["p" + (i + 1)];
       if (!value) return;
       const binding = settings.get(key) ?? { key };
+      const resourceId = (token: string) => {
+        const id = /^r[1-9]\d*$/.test(token)
+          ? def.graph.resources?.[Number(token.slice(1)) - 1]?.id
+          : resources.get(token);
+        if (!id) throw Error("Choose a confirmed resource in this plant.");
+        return id;
+      };
       if (value === "none") delete binding[field];
       else if (field === "minutes") binding.minutes = Number(value);
-      else {
-        const id =
-          resources.get(value) ??
-          def.graph.resources?.[Number(value.slice(1)) - 1]?.id;
-        if (!id) throw Error("Choose a confirmed resource in this plant.");
-        binding[field] = id;
-      }
+      else if (field === "alternatives")
+        binding.alternatives =
+          value === "empty"
+            ? []
+            : value.split(",").map((v) => resourceId(v.trim()));
+      else binding[field] = resourceId(value);
       if (Object.keys(binding).some((k) => k !== "key"))
         settings.set(key, binding);
       else settings.delete(key);

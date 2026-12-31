@@ -20219,10 +20219,17 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** TwinProcessField */
+        TwinProcessField: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
+        };
         /** TwinProcessOperation */
         TwinProcessOperation: {
             /** Fields */
-            fields: components["schemas"]["TwinObjectField"][];
+            fields: components["schemas"]["TwinProcessField"][];
             /**
              * Op
              * @enum {string}

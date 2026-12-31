@@ -23,7 +23,9 @@ export function VisitReplay({
       .flatMap((g) => g.shared!.members.map((m) => m.id)),
   );
   const sources = new Set(
-    graph.blocks.filter((b) => traced.has(b.id)).map((b) => b.assetId),
+    graph.blocks
+      .filter((b) => traced.has(b.id))
+      .flatMap((b) => [b.assetId, ...(b.alternatives ?? [])]),
   );
   const mapped = site.assets.filter((a) => sources.has(a.id));
   return (
@@ -51,6 +53,7 @@ export function VisitReplay({
               </strong>
               <span>{v.status}</span>
               {v.location && <b>{v.location}</b>}
+              {v.equipment && <span>{v.equipment}</span>}
               {v.requested && !v.status.includes(v.requested) && (
                 <small>Requested · {v.requested}</small>
               )}

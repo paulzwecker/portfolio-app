@@ -46,6 +46,8 @@ export function trialTimings(site: Site, model: Workflow, plan: WeekPlan) {
       !b ||
       b.kind !== original.kind ||
       b.assetId !== original.assetId ||
+      b.holdUntil ||
+      b.alternatives?.length ||
       b.from !== original.from ||
       b.to !== original.to ||
       b.skillId !== original.skillId ||

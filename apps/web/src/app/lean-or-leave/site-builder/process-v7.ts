@@ -3,7 +3,8 @@ import type { DataKey, ProcessFacts } from "./process-data";
 
 // Module interfaces reference definition IDs. Only the projected workflow
 // knows which instance owns the actual execution IDs.
-export type ModuleField = "materialId" | "from" | "to" | "assetId" | "minutes";
+export type ModuleField =
+  "materialId" | "from" | "to" | "assetId" | "minutes" | "alternatives";
 export type ModuleParameter = { key: string; field: ModuleField };
 export type ModulePort = {
   key: string;
@@ -95,6 +96,10 @@ export type ProcessBlock = {
   minutes?: number;
   people?: number;
   assetId?: string;
+  /** Ordered eligible fallback resources, after the preferred asset. */
+  alternatives?: string[];
+  /** Release the actual chosen resource when this downstream step finishes. */
+  holdUntil?: string;
   skillId?: string;
   from?: string;
   to?: string;
@@ -148,6 +153,7 @@ export type ProcessOptions = {
 export type ProcessStatus =
   "idle" | "ready" | "waiting" | "active" | "done" | "blocked" | "skipped";
 export type ProcessStep = {
+  resourceId?: string;
   blockId: string;
   ready?: number;
   blockedBy?: string[];
@@ -160,6 +166,8 @@ export type ProcessStep = {
   outcome?: ProcessOutcome;
 };
 export type ProcessEvent = {
+  resourceId?: string;
+  releases?: { blockId: string; resourceId: string }[];
   blockId: string;
   at: number;
   state: ProcessStatus;

@@ -52478,12 +52478,35 @@
         "title": "TwinProcessChange",
         "type": "object"
       },
+      "TwinProcessField": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 32000,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "TwinProcessField",
+        "type": "object"
+      },
       "TwinProcessOperation": {
         "additionalProperties": false,
         "properties": {
           "fields": {
             "items": {
-              "$ref": "#/components/schemas/TwinObjectField"
+              "$ref": "#/components/schemas/TwinProcessField"
             },
             "maxItems": 20,
             "minItems": 1,

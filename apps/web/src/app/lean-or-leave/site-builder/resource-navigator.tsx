@@ -29,7 +29,12 @@ export function resourceUses(site: Site, model: ProcessGraph) {
       b.kind === "transport" && b.inputRequired
         ? resolveMaterial(model, b).from
         : b.from;
-    for (const id of new Set([b.assetId, from, b.to])) {
+    for (const id of new Set([
+      b.assetId,
+      ...(b.alternatives ?? []),
+      from,
+      b.to,
+    ])) {
       if (!id) continue;
       const a = assets.get(id);
       const r = local.get(id);
@@ -55,9 +60,6 @@ export function resourceUses(site: Site, model: ProcessGraph) {
           b,
         );
     }
-    const asset = b.assetId && assets.get(b.assetId);
-    const skill =
-      b.skillId ?? (asset && isMachine(asset) ? asset.id : undefined);
     const owners = new Set([
       b.owner,
       ...model.edges.filter((e) => e.from === b.id).map((e) => e.owner),
@@ -73,7 +75,16 @@ export function resourceUses(site: Site, model: ProcessGraph) {
           },
           b,
         );
-    if (b.people || b.times?.length || b.skillId)
+    if (!b.people && !b.times?.length && !b.skillId) continue;
+    // Without an explicit qualification the runtime checks the actual
+    // machine, which may be any one of the eligible alternatives.
+    const skills = new Set(
+      [b.assetId, ...(b.alternatives ?? [])].map((id) => {
+        const asset = id && assets.get(id);
+        return b.skillId ?? (asset && isMachine(asset) ? asset.id : undefined);
+      }),
+    );
+    for (const skill of skills)
       add(
         {
           key: "crew:" + (skill ?? ""),

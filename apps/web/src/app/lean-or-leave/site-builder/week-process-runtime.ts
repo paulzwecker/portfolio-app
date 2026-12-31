@@ -39,6 +39,7 @@ export function processJob(id: string, product: string): WeekLot {
 type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
+  chooses?: boolean;
   lot: WeekLot;
   engine: Run;
   run: Partial<Pick<WeekProcessRun, "stage" | "itemId">>;
@@ -83,6 +84,10 @@ export class WeekProcesses {
   private shift = -Infinity;
   private jobs = new Set<Job>();
   private slots = new Map<ProcessBlock, Slot>();
+  private holds = new Map<
+    ProcessBlock,
+    Pick<Slot, "job" | "station" | "resource">
+  >();
   private waiting = new Map<
     ProcessBlock,
     {
@@ -260,7 +265,8 @@ export class WeekProcesses {
       {
         ...this.pool,
         reserve: (block) => this.reserve(job, block),
-        release: (block) => this.free(block, false),
+        release: (block, _crew, until) => this.free(block, false, until),
+        releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
           this.free(block, true);
         },
@@ -323,7 +329,8 @@ export class WeekProcesses {
       {
         ...pool,
         reserve: (block) => this.reserve(job, block),
-        release: (block) => this.free(block, false),
+        release: (block, _crew, until) => this.free(block, false, until),
+        releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
           this.free(block, true);
         },
@@ -358,6 +365,7 @@ export class WeekProcesses {
     if (deliveryId)
       this.receipts.set(deliveryId, { lotId: lot.id, run, followers: [] });
     const job: Job = {
+      chooses: graph.blocks.some((b) => b.alternatives?.length),
       lot,
       run,
       start,
@@ -383,9 +391,24 @@ export class WeekProcesses {
     this.jobs.add(job);
   }
 
-  private closed(block: ProcessBlock) {
-    const { options, now } = this.cal;
+  // An operation completing a reservation depends on the equipment it
+  // releases, even when it also needs its own personnel or a second tool.
+  private interrupted(block: ProcessBlock, job: Job) {
     if (this.cal.technicalStop(block.assetId)) return true;
+    if (!this.cal.options.outageAsset) return false;
+    for (const [held, slot] of this.holds)
+      if (
+        slot.job === job &&
+        held.holdUntil === block.id &&
+        this.cal.technicalStop(held.assetId)
+      )
+        return true;
+    return false;
+  }
+
+  private closed(block: ProcessBlock, job: Job) {
+    const { options, now } = this.cal;
+    if (this.interrupted(block, job)) return true;
     if (!this.cal.weekend(now)) return false;
     const asset = this.assets.get(block.assetId ?? "");
     return (
@@ -399,57 +422,62 @@ export class WeekProcesses {
     );
   }
 
-  private reserve(job: Job, block: ProcessBlock) {
-    const previous = this.waiting.get(block);
+  private reserve(job: Job, request: ProcessBlock) {
+    const previous = this.waiting.get(request);
     const since = previous?.since ?? this.cal.now;
-    const wait = (reason: string, service?: "lab", staff?: boolean) => {
-      this.waiting.set(block, {
-        job,
-        reason,
-        staff,
-        since,
-        service,
-        deferredAt: service ? undefined : this.cal.now,
-      });
-      return { wait: reason };
-    };
-    if (
-      this.closed(block) &&
-      (block.minutes || block.states?.length || block.times?.length)
-    )
-      return wait(
-        this.cal.technicalStop(block.assetId)
-          ? "Technical stop"
-          : "Weekend shutdown",
-      );
-    const asset = this.assets.get(block.assetId ?? "");
-    const station =
-      asset && (asset.kind === "lab" || isMachine(asset)) ? asset : undefined;
-    const resource = station && this.cal.processSlot(station, since);
-    if (station && !resource)
-      return station.kind === "lab"
-        ? wait("Test station busy", "lab")
-        : wait(station.name + " occupied");
-    if (station?.kind === "lab") {
-      // A process can start early but reach the lab late. Give earlier
-      // arrivals first refusal, then retry younger jobs at this same minute
-      // if qualification or staffing prevents them taking a free bench.
-      for (const [other, prior] of this.waiting)
-        if (
-          other.assetId === station.id &&
-          prior.since < since &&
-          prior.deferredAt !== this.cal.now &&
-          prior.job.lot.status === "open"
-        )
-          return wait("Test station busy", "lab");
-      if (previous && previous.deferredAt !== this.cal.now) this.changed = true;
-    }
-    const reservation = this.pool.reserve(block);
+    let station: Asset | undefined;
+    let resource: string | undefined;
+    const reservation = this.pool.reserve(request, (block) => {
+      if (
+        (block.minutes ||
+          block.states?.length ||
+          block.times?.length ||
+          block.holdUntil ||
+          block.alternatives?.length) &&
+        this.closed(block, job)
+      )
+        return {
+          wait: this.interrupted(block, job)
+            ? "Technical stop"
+            : "Weekend shutdown",
+        };
+      const asset = this.assets.get(block.assetId ?? "");
+      station =
+        asset && (asset.kind === "lab" || isMachine(asset)) ? asset : undefined;
+      resource = station && this.cal.processSlot(station, since);
+      if (station && !resource)
+        return station.kind === "lab"
+          ? { wait: "Test station busy", service: "lab" }
+          : { wait: station.name + " occupied" };
+      if (station?.kind === "lab") {
+        // Earlier eligible requests get first refusal. A deferred attempt
+        // (e.g. no lab crew) lets the next job try at this same instant.
+        for (const [other, prior] of this.waiting)
+          if (
+            (other.assetId === station.id ||
+              other.alternatives?.includes(station.id)) &&
+            prior.since < since &&
+            prior.deferredAt !== this.cal.now &&
+            prior.job.lot.status === "open"
+          )
+            return { wait: "Test station busy", service: "lab" };
+        if (previous && previous.deferredAt !== this.cal.now)
+          this.changed = true;
+      }
+    });
     if ("wait" in reservation) {
-      wait(reservation.wait, undefined, reservation.staff);
+      this.waiting.set(request, {
+        job,
+        reason: reservation.wait,
+        staff: reservation.staff,
+        since,
+        service: reservation.service,
+        deferredAt: reservation.service ? undefined : this.cal.now,
+      });
       return reservation;
     }
-    this.waiting.delete(block);
+    const block = reservation.selected ?? request;
+    this.waiting.delete(request);
     if (station && resource) this.cal.processLock(station, resource, true);
     job.visits.set(block.id, (job.visits.get(block.id) ?? 0) + 1);
     const crew = reservation.crew;
@@ -457,8 +485,17 @@ export class WeekProcesses {
     if (block.kind === "transport") this.changed = true;
     return reservation;
   }
-  private free(block: ProcessBlock, cancel: boolean) {
-    const { crew, station, previous, resource } = this.slots.get(block)!;
+  private releaseAsset(block: ProcessBlock) {
+    const held = this.holds.get(block);
+    if (!held) return; // A cancelled acquisition was already returned by abort.
+    const { station, resource } = held;
+    if (station && resource) this.cal.processLock(station, resource, false);
+    this.holds.delete(block);
+    this.pool.releaseAsset(block);
+    this.changed = true;
+  }
+  private free(block: ProcessBlock, cancel: boolean, until?: string) {
+    const { crew, station, previous, resource, job } = this.slots.get(block)!;
     if (
       this.cal.now >= 0 &&
       !cancel &&
@@ -467,10 +504,13 @@ export class WeekProcesses {
       previous
     )
       this.cal.shifts?.arrive(previous, block.to);
-    if (station && resource) this.cal.processLock(station, resource, false);
+    if (block.holdUntil && !cancel)
+      this.holds.set(block, { job, station, resource });
+    else if (station && resource)
+      this.cal.processLock(station, resource, false);
     this.slots.delete(block);
     this.changed = true;
-    if (!cancel) return this.pool.release(block, crew);
+    if (!cancel) return this.pool.release(block, crew, until);
     this.pool.abort(block, crew);
     return "";
   }
@@ -513,16 +553,24 @@ export class WeekProcesses {
         true,
       );
     }
+    // A later order can be returning a preferred station exactly when
+    // an earlier order would otherwise take its second choice. Return
+    // all due reservations first, without starting new work in this pass.
+    if (this.jobs.size > 1 && [...this.jobs].some((job) => job.chooses))
+      for (const { lot, engine, start } of this.jobs) {
+        if (lot.status !== "open") engine.stop(now - start);
+        else engine.advance(now - start, true);
+      }
     // A block that resumes after a shift handover keeps its machine and
     // its chosen time/crew row. Only the people on duty can take it over.
     do {
       this.changed = false;
       for (const [b, s] of this.slots) {
-        if (s.crew.length && this.cal.technicalStop(b.assetId)) {
+        if (s.crew.length && this.interrupted(b, s.job)) {
           for (const id of s.crew) this.pool.occupied.delete(id);
           s.crew = [];
         }
-        if (s.crew.length < s.count && !this.closed(b)) {
+        if (s.crew.length < s.count && !this.closed(b, s.job)) {
           const replacements = this.pool.takeOver(
             b,
             s.count - s.crew.length,
@@ -569,7 +617,7 @@ export class WeekProcesses {
         if (
           !s.count ||
           s.crew.length < s.count ||
-          this.closed(b) ||
+          this.closed(b, s.job) ||
           this.pool.ownerOf(b) !== "Production"
         )
           continue;
@@ -611,9 +659,33 @@ export class WeekProcesses {
         },
       );
     }
+    // Retention consumes capacity, but does not book the arrival crew a
+    // second time or charge any handover/shift minutes to them.
+    for (const [b, { job, station: asset, resource }] of this.holds) {
+      this.cal.log(
+        job.lot,
+        station(b),
+        this.cal.technicalStop(b.assetId)
+          ? "closed"
+          : asset?.kind === "lab"
+            ? "lab"
+            : "work",
+        "Reserved · " + b.name,
+        now,
+        until,
+        {
+          crew: [],
+          resource,
+          blockId: b.id,
+          processStage: job.run.stage,
+          processOwner: b.owner,
+          itemId: job.run.itemId,
+        },
+      );
+    }
     for (const [b, slot] of this.slots) {
       const { job, crew, count, resource, station: asset, approaching } = slot;
-      const pause = this.closed(b)
+      const pause = this.closed(b, job)
         ? "closed"
         : crew.length < count || approaching
           ? "staff"
@@ -639,7 +711,7 @@ export class WeekProcesses {
         b.name +
           (retry ? " · Retry " + retry : "") +
           (pause === "closed"
-            ? this.cal.technicalStop(b.assetId)
+            ? this.interrupted(b, job)
               ? " · Technical stop"
               : " · Weekend shutdown"
             : pause

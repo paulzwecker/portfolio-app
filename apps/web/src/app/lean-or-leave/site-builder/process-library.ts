@@ -76,6 +76,32 @@ export function flowBlock(flow: Flow): ProcessBlock {
       };
 }
 
+export function usesResource(block: ProcessBlock, id: string) {
+  return (
+    block.assetId === id ||
+    block.from === id ||
+    block.to === id ||
+    !!block.alternatives?.includes(id)
+  );
+}
+
+// Sharing and isolated scheduling must never separate a held resource
+// from the step that returns its slot.
+export function splitReservation(source: ProcessGraph, ids: Set<string>) {
+  const request = source.blocks.find(
+    (b) => b.holdUntil && ids.has(b.id) !== ids.has(b.holdUntil),
+  );
+  if (request) {
+    const target = source.blocks.find((b) => b.id === request.holdUntil);
+    return (
+      request.name +
+      " · Select a group containing both the reservation and its release at " +
+      (target?.name ?? "the missing step") +
+      "."
+    );
+  }
+}
+
 // Keep transitions internal to the selected subtree. External transitions
 // belong to the old route, including any decision that crossed the boundary.
 export function fragment(source: ProcessGraph, key: string): ProcessGraph {
@@ -90,7 +116,7 @@ export function fragment(source: ProcessGraph, key: string): ProcessGraph {
   const ids = new Set(blocks.map((b) => b.id));
   const edges = source.edges.filter((e) => ids.has(e.from) && ids.has(e.to));
   const resources = source.resources?.filter((r) =>
-    blocks.some((b) => [b.assetId, b.from, b.to].includes(r.id)),
+    blocks.some((b) => usesResource(b, r.id)),
   );
   return { groups, blocks, edges, resources };
 }
@@ -107,6 +133,7 @@ export function addFragment(
   const ids = new Map(
     [...copy.groups, ...copy.blocks].map((b) => [b.id, uid()]),
   );
+  if (copy.blocks.some((b) => b.holdUntil && !ids.has(b.holdUntil))) return;
   const resources = [...(target.resources ?? [])];
   const mapped = new Map<string, string>();
   for (const resource of copy.resources ?? []) {
@@ -135,6 +162,8 @@ export function addFragment(
     groupId: group(b.groupId),
     position: undefined,
     assetId: ref(b.assetId),
+    holdUntil: b.holdUntil && ids.get(b.holdUntil),
+    alternatives: b.alternatives?.map((id) => ref(id)!),
     from: ref(b.from),
     to: ref(b.to),
   }));

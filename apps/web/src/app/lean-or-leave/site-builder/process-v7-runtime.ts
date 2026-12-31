@@ -201,7 +201,11 @@ export function createScheduledProcess(
         : { ...block, minutes };
     if (minutes === undefined && block.maxMinutes !== undefined)
       options.observeDraw?.(block, attempt, "minutes", visit.minutes ?? 0);
-    const owner = resources.ownerOf(visit);
+    // If the operator did not specify a department, derive it from the
+    // asset actually selected, which can vary across simultaneous visits.
+    const owner = visit.alternatives?.length
+      ? visit.owner
+      : resources.ownerOf(visit);
     const t: Task = {
       block: pool || visit.owner !== owner ? { ...visit, owner } : visit,
       step,
@@ -235,14 +239,34 @@ export function createScheduledProcess(
   let transitions = 0;
   let finished = false;
 
+  // Ownership is confined to this run. Even two uses of the same model
+  // on the same calendar must release only their own capacity units.
+  const holds = new Map<string, ProcessBlock[]>();
+  function releaseHolds(id: string) {
+    const held = holds.get(id);
+    if (!held) return;
+    holds.delete(id);
+    return held.map((block) => {
+      resources.releaseAsset(block);
+      return { blockId: block.id, resourceId: block.assetId! };
+    });
+  }
+
   function record(
     t: Task,
     state: ProcessStatus,
     reason: string,
     outcome?: ProcessEvent["outcome"],
   ) {
+    const releases =
+      !t.handover &&
+      (state === "done" || state === "skipped" || state === "blocked")
+        ? releaseHolds(t.block.id)
+        : undefined;
     t.step.state = state;
     events.push({
+      ...(t.step.resourceId && { resourceId: t.step.resourceId }),
+      ...(releases && { releases }),
       blockId: t.handover?.to ?? t.block.id,
       state,
       at: now,
@@ -428,7 +452,11 @@ export function createScheduledProcess(
     const { block, step } = t;
     running.delete(t);
     dispatch = true;
-    const move = resources.release(block, step.crew);
+    const move = resources.release(
+      block,
+      step.crew,
+      block.holdUntil && byId.get(block.holdUntil)?.name,
+    );
     step.end = now;
     account(t);
     let summary = move || stock.get(block.id)?.reason || "Complete";
@@ -567,6 +595,13 @@ export function createScheduledProcess(
     step.crew = slot.crew;
     queue.delete(t);
     running.add(t);
+    if (slot.selected) t.block = slot.selected;
+    if (t.block.assetId) step.resourceId = t.block.assetId;
+    if (t.block.holdUntil) {
+      const owned = holds.get(t.block.holdUntil) ?? [];
+      owned.push(t.block);
+      holds.set(t.block.holdUntil, owned);
+    }
     const first = block.states?.[0];
     if (first) enterState(t, first);
     else {
@@ -586,7 +621,7 @@ export function createScheduledProcess(
     return next;
   }
 
-  function dispatchNow() {
+  function dispatchNow(completionsOnly: boolean) {
     // Limit instantaneous work, not the number of unrelated plant events.
     let iterations = 0;
     while ((queue.size || running.size) && !issues.length) {
@@ -643,6 +678,9 @@ export function createScheduledProcess(
         for (const t of gates) start(t);
         continue;
       }
+      // A shared calendar can settle the work and routing due in every
+      // process before a new request chooses between possible resources.
+      if (completionsOnly) return nextDeadline();
       let pickup = false;
       for (const t of ready) {
         start(t);
@@ -672,13 +710,14 @@ export function createScheduledProcess(
         "Process time must be finite and cannot move backwards.",
       );
   }
-  function advance(minute: number): number {
+  function advance(minute: number, completionsOnly = false): number {
     if (finished) return Infinity;
     checkTime(minute);
+    if (completionsOnly && due !== minute) return due;
     do {
       now = Math.min(due, minute);
       if (pool) dispatch = true;
-      due = dispatchNow();
+      due = dispatchNow(completionsOnly);
       result.duration = now;
       if (issues.length || (!queue.size && !running.size)) {
         stop();
@@ -738,11 +777,15 @@ export function createScheduledProcess(
     checkTime(atMinute);
     now = atMinute;
     finished = true;
-    for (const t of running) pool?.abort?.(t.block, t.step.crew);
+    for (const t of running) resources.abort(t.block, t.step.crew);
     for (const t of tasks.values()) {
       const step = t.step;
       stopWaiting(t);
       if (step.end === undefined) account(t);
+      // A discarded branch may be awaiting a second input when the run
+      // is cancelled. It has not yet emitted its terminal skip event.
+      if (step.state === "skipped" && holds.has(t.block.id))
+        record(t, "skipped", "Path skipped");
       if (
         step.state === "done" ||
         step.state === "skipped" ||

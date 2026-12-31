@@ -180,6 +180,11 @@
   background: var(--paper);
   z-index: 1;
 }
+@media (max-width: 580px) {
+  .tp-compare:has(.reservation-log) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .tp-compare section {
   display: grid;
   gap: 4px;

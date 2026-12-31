@@ -9,6 +9,7 @@ import {
 import { deliveryLeadDays } from "./material-policy";
 import { flowOwners, isMachine, type Site } from "./model";
 import { defaultOwner, validDepartmentStaff } from "./department-staff";
+import { reservationIssues } from "./process-reservations";
 import { retryPaths } from "./process-results";
 import { validDistribution, validEvidence } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
@@ -79,6 +80,15 @@ function identified(
     return valid(x);
   });
 }
+function validAlternatives(v: unknown) {
+  return (
+    v === undefined ||
+    (Array.isArray(v) &&
+      v.length <= 128 &&
+      new Set(v).size === v.length &&
+      v.every((x) => text(x) && !!x.trim()))
+  );
+}
 function validInstance(value: unknown) {
   if (value === undefined) return true;
   const id = (v: unknown) => text(v) && !!v.trim();
@@ -92,10 +102,17 @@ function validInstance(value: unknown) {
         512,
         (b) =>
           id(b.key) &&
+          validAlternatives(b.alternatives) &&
           Object.keys(b).every((key) =>
-            ["key", "from", "to", "assetId", "materialId", "minutes"].includes(
-              key,
-            ),
+            [
+              "key",
+              "from",
+              "to",
+              "assetId",
+              "materialId",
+              "minutes",
+              "alternatives",
+            ].includes(key),
           ) &&
           [b.from, b.to, b.assetId, b.materialId].every(
             (v) => v === undefined || id(v),
@@ -149,6 +166,9 @@ function block(x: Record<string, unknown>) {
     [x.groupId, x.assetId, x.skillId, x.from, x.to, x.materialId].every(
       optional,
     ) &&
+    (x.holdUntil === undefined ||
+      (text(x.holdUntil) && !!x.holdUntil.trim())) &&
+    validAlternatives(x.alternatives) &&
     position(x.position) &&
     validOwner(x.owner) &&
     (x.hold === undefined || x.hold === true) &&
@@ -320,7 +340,7 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   if (!graph.blocks.length) return ["Add a process block first."];
   if (!validDepartmentStaff(site.departmentStaff))
     return ["Check department staffing in People."];
-  const issues: string[] = [];
+  const issues = reservationIssues(site, graph);
   const chains = graph.blocks.some((b) => b.flowRole === "inventory")
     ? materialChains(graph)
     : undefined;

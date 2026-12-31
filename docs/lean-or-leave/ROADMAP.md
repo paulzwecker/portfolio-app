@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**31. Dezember 2026 · [V22.1 im Entwicklungszweig](MEILENSTEINE.md#v221--vom-werkstor-zur-rampe).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**31. Dezember 2026 · [V22.2 im Entwicklungszweig](MEILENSTEINE.md#v222--bis-zum-ende-der-entladung).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -37,9 +37,11 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.1 · [Vom Werkstor zur Entladerampe](V22-PROZESSMODELLE.md#v221--vom-werkstor-zur-entladerampe).** Die Fachkraft legt je Modul die lokal veränderbaren Parameter und benannten Ein- und Ausgänge fest. Drei Lkw teilen eine Anmeldung und zwei Rampen. Der Einzelversuch zeigt Plan, Prognose und Ist-Zeit. Editor und Assistent können gezielt eine Verwendung ändern.
 
-**V22.2 · Ressourcen anfordern, belegen und freigeben.** Eine passende Rampe wählen und vom Aufruf über mehrere Schritte bis zur Freigabe halten. Bei einer Störung wartet der zweite Lkw nur, wenn ihm keine zulässige Alternative bleibt. Ablehnung und Abbruch müssen die Belegung zuverlässig auflösen.
+**V22.2 · [Bis zum Ende der Entladung](V22-PROZESSMODELLE.md#v222--bis-zum-ende-der-entladung).** Im Prozessversuch und in der Werkswoche die erste verfügbare, ausdrücklich zugelassene Ressource wählen. Die Rampe bleibt bei Rückfrage oder Warten auf den Stapler belegt. Entladeende, endgültige Ablehnung und Abbruch geben sie frei. Die Fachkraft kann die Alternativen pro Verwendung im Editor und über den Assistenten ändern.
 
-**Danach vorgesehen.** V22.3 führt Lose und Gebinde durch den Ablauf, V22.4 trennt Bestand und Freigabe. V22.5 ergänzt wiederholte Teilvorgänge. V22.6 verbindet die Abschnitte zu einer vollständigen Warenannahme. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Jedes Inkrement bekommt bereits eigene automatisierte Gegenproben mit Demoantworten.
+**Als Nächstes · V22.3.** Zwei Lose auf einem Fahrzeug und mehrere Gebinde eines Loses verfolgen. Nach der Übergabe müssen Herkunft, Menge und Einheit je Gebinde stimmen. Bei verweigerter Entladung darf kein Gebinde im Werk ankommen.
+
+**Danach vorgesehen.** V22.4 trennt Bestand und Freigabe. V22.5 ergänzt wiederholte Teilvorgänge. V22.6 verbindet die Abschnitte zu einer vollständigen Warenannahme. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Jedes Inkrement bekommt bereits eigene automatisierte Gegenproben mit Demoantworten.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

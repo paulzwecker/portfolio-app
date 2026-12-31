@@ -89,6 +89,7 @@ function patchBlock(
   f: Fields,
   groups: Map<string, string>,
   resources: Map<string, string>,
+  blocks: Map<string, string>,
 ) {
   const b = { ...block };
   if (f.group) {
@@ -124,6 +125,12 @@ function patchBlock(
   if (f.minutes && b.maxMinutes !== undefined)
     b.maxMinutes = Math.max(b.minutes!, b.maxMinutes);
   if (f.asset) b.assetId = resources.get(f.asset);
+  if (f.holdUntil) b.holdUntil = blocks.get(f.holdUntil);
+  if (f.alternatives)
+    b.alternatives =
+      f.alternatives === "none"
+        ? undefined
+        : f.alternatives.split(",").map((v) => resources.get(v.trim())!);
   if (f.skill) b.skillId = resources.get(f.skill);
   if (f.material) {
     if (
@@ -319,7 +326,25 @@ export function editProcess(
   );
   const locks = graphLocks(before);
   const modules = moduleScope(site, before, locks);
-  checkProcessChange(operations, { locks, events, modules }, kinds, assumption);
+  const activities = new Map<string, string | undefined>();
+  const locals = new Set<string>();
+  const handles = new Map([...resources].map(([key, id]) => [id, key]));
+  before.resources?.forEach((r, i) => {
+    const ref = "a" + (i + 1);
+    locals.add(ref);
+    resources.set(ref, r.id);
+    handles.set(r.id, ref);
+  });
+  before.blocks.forEach((b, i) => {
+    if (b.kind === "activity" && !b.read)
+      activities.set("b" + (i + 1), handles.get(b.assetId ?? ""));
+  });
+  checkProcessChange(
+    operations,
+    { locks, events, modules, locals, activities },
+    kinds,
+    assumption,
+  );
   const groups = new Map(before.groups.map((g, i) => ["g" + (i + 1), g.id]));
   const blocks = new Map(before.blocks.map((b, i) => ["b" + (i + 1), b.id]));
   const taken = new Set([...groups.values(), ...blocks.values()]);
@@ -413,7 +438,7 @@ export function editProcess(
     } else {
       const old = ref.startsWith("b") ? before.blocks[index] : undefined;
       const base = old ?? newBlock(site, model, blocks.get(ref)!, f);
-      const block = patchBlock(base, f, groups, resources);
+      const block = patchBlock(base, f, groups, resources, blocks);
       if (op === "insert") {
         const connection = connections[Number(f.edge.slice(1)) - 1];
         const edge = connection.edge;

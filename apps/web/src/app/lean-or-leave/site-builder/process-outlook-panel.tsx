@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Site } from "./model";
 import type { ProcessGraph, ProcessOptions, ProcessResult } from "./process-v7";
+import { ReservationLog } from "./reservation-log";
 import { processOutlook } from "./process-outlook";
 import "./process-outlook.css";
 
@@ -37,7 +38,13 @@ export function ProcessOutlook({
     () => processOutlook(site, graph, options ?? {}, actual, minute),
     [site, graph, options, actual, minute],
   );
-  if (!actual.steps.length || (!rows.length && !children)) return null;
+  if (
+    !actual.steps.length ||
+    (!rows.length &&
+      !children &&
+      !graph.blocks.some((b) => b.holdUntil || b.alternatives?.length))
+  )
+    return null;
   const delta =
     forecastEnd !== undefined && planEnd !== undefined
       ? forecastEnd - planEnd
@@ -73,6 +80,12 @@ export function ProcessOutlook({
         />
       </label>
       {children?.(minute)}
+      <ReservationLog
+        site={site}
+        graph={graph}
+        result={actual}
+        minute={minute}
+      />
       {notice && <p>{notice}</p>}
       {!!rows.length && (
         <details>

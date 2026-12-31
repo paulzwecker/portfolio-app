@@ -21,7 +21,11 @@ export function assertRemovalSafe(site: Site, id: string) {
     if (
       graph.groups.some((g) =>
         g.shared?.bindings?.some(
-          (b) => b.to === id || b.from === id || b.assetId === id,
+          (b) =>
+            b.to === id ||
+            b.from === id ||
+            b.assetId === id ||
+            b.alternatives?.includes(id),
         ),
       ) ||
       (!graph.resources?.some((r) => r.id === id) &&

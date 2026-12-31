@@ -37,9 +37,27 @@ Die gleiche Regel kann vor einer Anlagenbeschickung oder beim Versand gelten. Im
 | 2      | Lkw 2 wartet eine Minute an der Anmeldung.                                                  | Bei einer Ablehnung endet sein Besuch ohne Rampenbelegung.                                                     |
 | 3      | Lkw 1 erhält den Aufruf für Rampe A. Aufruf und Andocken dauern zusammen 10 bis 18 Minuten. | Bei Rückfrage zu Lkw 1 kann Lkw 2 zuerst an A kommen.                                                          |
 | 6      | Lkw 2 wartet auf A. Lkw 3 meldet sich an.                                                   | Eine Verzögerung an A sperrt die Anmeldung nicht.                                                              |
-| 9      | Lkw 3 nutzt Rampe B für Trockenware.                                                        | Wird für ihn lokal ebenfalls A gewählt, reiht er sich dort ein.                                                |
+| 9      | Lkw 3 nutzt Rampe B für Trockenware.                                                        | Ohne die Alternative B wartet er ebenfalls auf A.                                                              |
 
-Die drei Eingänge liegen außerhalb der Vorlage. Der Bearbeiter kann sie durch andere auslösende Ereignisse ersetzen. Die Zuordnung zur geeigneten Rampe erfolgt je Verwendung. Die erste freie **passende** Rampe aus mehreren Alternativen automatisch auszuwählen und über das Andocken hinaus zu halten, gehört zum nächsten Ressourcenschritt. Hier endet die Belegung mit der Übergabemeldung. Entladen, Buchen und Laborprüfung folgen später.
+Die drei Eingänge liegen außerhalb der Vorlage. Der Bearbeiter kann sie durch andere auslösende Ereignisse ersetzen. Die erste Version der Vorlage endete nach dem Andocken. Für den erweiterten Ablauf „Truck arrivals“ in ein neues leeres Modell einsetzen. Bereits gespeicherte Vorlagen und deren Verwendungen bleiben erhalten.
+
+## V22.2 · Bis zum Ende der Entladung
+
+„Processes → New product → Blank canvas → Component library → Shared processes → Truck arrivals“ fügt drei Verwendungen derselben Vorlage ein. Die beiden ersten Lkw bringen Flüssigware und dürfen im Beispiel ausschließlich an A. Das dritte Fahrzeug bringt verschlossene Trockenware. Es bevorzugt A und darf auf B ausweichen. Diese Zuordnung legt die Fachkraft fest. Automatische Ableitungen aus Material- und Gebindedaten sind noch offen.
+
+| Schritt                     | Belegung und Entscheidung                                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Aufruf und Andocken         | Die erste passende freie Rampe wird reserviert. Noch während des Andockens von Lkw 1 kann Lkw 3 an B beginnen.                                                                 |
+| Meldung an die Warenannahme | Nach 10 bis 18 Minuten ist das Fahrzeug angedockt. Die Rampe bleibt belegt.                                                                                                    |
+| Plombe und Ladung prüfen    | Eine Lagerkraft prüft vier Minuten. „Discrepancy“ bindet anschließend für zwölf Minuten die Qualitätssicherung. Bei „Refuse load“ endet der Besuch über „Unloading cancelled“. |
+| Entladen                    | Alle drei Lkw teilen einen Stapler. Erst wenn auch eine Lagerkraft verfügbar ist, startet die Entladung. Sie dauert 16 bis 24 Minuten.                                         |
+| Entladeende                 | Rampe, Stapler und Lagerkraft sind wieder verfügbar. Nur dieser Pfad meldet „Unloading complete“.                                                                              |
+
+**Gegenprobe mit festen Zeiten.** In der gemeinsamen Vorlage die Untergrenzen für Andocken und Entladen auf die Obergrenzen von 18 und 24 Minuten setzen. Bei positiven Antworten beginnt Lkw 1 in Minute 3 an A und entlädt von Minute 25 bis 49. Lkw 3 hält B ab Minute 9 und wartet dort von Minute 31 bis 49 auf den Stapler. In Minute 49 fährt Lkw 2 an A, während Lkw 3 den Stapler erhält. Bei variablen Zeiten verschieben sich diese Zeitpunkte.
+
+**Eigene Abläufe.** An einer Tätigkeit unter „Reserve resource“ eine Ressource wählen. Mit „Add alternative“ weitere zulässige Ressourcen in Wunschreihenfolge eintragen. Unter „Release resource after“ die letzte Tätigkeit oder ein nachgelagertes Ereignis wählen. „This step“ gibt die Ressource sofort am Schrittende frei. Bei einem verknüpften Modul gehört der Freigabeschritt zur gemeinsamen Definition. Die Alternativen können als lokaler Parameter angeboten werden. Im Beispiel für Lkw 3 unter „Linked process settings“ die Alternative B entfernen oder im Assistenten „Try the preferred resource only“ wählen. Vor der Übernahme den Entwurf testen. Jetzt wartet auch das dritte Fahrzeug auf A.
+
+**Wiedergabe.** Unter „Test this process → Schedule outlook → Resource reservations“ die Zeit bewegen. Der Verlauf zeigt die tatsächlich gewählte Ressource, eine Ausweichentscheidung, die bisherige Dauer und den Freigabegrund. Eine spätere Ablehnung ist vorher nicht erkennbar. Für das Beispiel sind Rampen und Stapler lokale Prozessressourcen. Wer einen Standort auf der Karte sehen möchte, weist einen geeigneten vorhandenen Werksort zu. Die Entlademeldung erzeugt noch keinen Bestand und keine Qualitätsfreigabe.
 
 ### Selbst prüfen
 
@@ -77,7 +95,7 @@ Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die b
 
 Der Einzelversuch und eine vollständig zugewiesene Gruppe in der Werkswoche können die Übergabe ausführen. Beim isolierten Gruppentest gelten äußere Eingänge als bereit. Eine Wochenzuordnung, die dadurch eine Voraussetzung des Material gate erfinden würde, wird mit einem Hinweis auf die fehlende Quelle abgewiesen. Die bestehende Bestandslogik des Wareneingangs führt die Freigabe weiterhin vor der abschließenden Bestandsbuchung. Die physische Belegung eines Stellplatzes durch schon eingelagerte, noch gesperrte Ware ist eine eigene Integrationsaufgabe.
 
-1. **Ressourcen über mehrere Schritte.** Wie lange bleibt die Rampe für denselben Besuch belegt? In V22.2 sollen Anfordern, Belegen und Freigeben auch über mehrere Tätigkeiten getrennt prüfbar sein. Bei Ablehnung, Störung oder Abbruch dürfen keine Reservierungen liegen bleiben.
+1. **Lose und Gebinde.** Wie werden beim Entladen mehrere Gebinde und Lose demselben Besuch zugeordnet? Die Identität muss bei der Übergabe erhalten bleiben. Eine verweigerte Ladung darf keine Menge erzeugen.
 2. **Bestand und Status.** Wie bindet man physische Ankunft, Qualitätsentscheidung und erlaubte Entnahme an dasselbe Los? Die Gegenprobe ist ein einziger belegter Platz, der trotz vorhandener Menge noch keine Entnahme erlaubt. Ein späterer Statuswechsel darf die Menge nicht nochmals einbuchen.
 3. **Arbeit und Verfügbarkeit.** Wie sieht die Fachkraft, welche Person gerade gebunden ist und welches Ereignis sie freigibt? Die Gegenprobe ist ein fehlendes qualifiziertes Lagerteam bei freiem Produktionspersonal.
 4. **Prüfbarkeit.** Für jeden neuen Baustein dieselbe Aufgabe manuell und per Assistenz vormerken. Positive und negative Verzweigungen, Wiederöffnen, Konflikte, Varianten und die Wirkung im verknüpften Wochenplan prüfen. Für stochastische Parameter bleibt der Ursprung der Verteilung nachvollziehbar.

@@ -800,6 +800,8 @@ const blockFields = [
   "people",
   "owner",
   "asset",
+  "alternatives",
+  "holdUntil",
   "skill",
   "material",
   "from",
@@ -924,7 +926,7 @@ export type ModuleDescription = {
   parameters: [
     string,
     string,
-    "minutes" | "materialId" | "assetId" | "from" | "to",
+    "minutes" | "materialId" | "assetId" | "from" | "to" | "alternatives",
     string | null,
   ][];
   ports: [
@@ -974,8 +976,16 @@ export function moduleIndex(
       !pairs(entry.resources, "r", 2) ||
       entry.parameters.some(
         ([, , field, value]) =>
-          !["minutes", "materialId", "assetId", "from", "to"].includes(field) ||
-          (value !== null && !text(value, 360)),
+          ![
+            "minutes",
+            "materialId",
+            "assetId",
+            "from",
+            "to",
+            "alternatives",
+          ].includes(field) ||
+          (value !== null &&
+            !text(value, field === "alternatives" ? 48000 : 360)),
       ) ||
       entry.ports.some(
         ([, , direction, kind, when]) =>
@@ -1005,6 +1015,34 @@ export function moduleIndex(
   return index;
 }
 
+// A list always belongs to exactly one namespace: the graph's a handles
+// or a module's r handles. Confirmed plant objects can be used in either.
+function checkAlternatives(
+  value: string,
+  local: ReadonlySet<string>,
+  references?: ReadonlyMap<string, string>,
+  preferred?: string,
+) {
+  const values = value.split(",").map((v) => v.trim());
+  if (
+    values.length > 128 ||
+    new Set(values).size !== values.length ||
+    values.some(
+      (v) =>
+        v.length > 360 ||
+        v === preferred ||
+        (!local.has(v) &&
+          (v.startsWith("create:") ||
+            !processResources.asset.includes(objectEditor(v) ?? "") ||
+            (references &&
+              !processResources.asset.includes(references.get(v) ?? "")))),
+    )
+  )
+    throw Error(
+      "Choose distinct, confirmed alternatives other than the preferred resource.",
+    );
+}
+
 function checkModule(
   ref: string,
   values: Map<string, string>,
@@ -1022,9 +1060,17 @@ function checkModule(
     if (creating && key === "start" && value === "independent" && !assumption)
       continue;
     const field = entry.parameters.find(([p]) => p === key)?.[2];
-    if (!field) throw Error("Change only a parameter exposed by this module.");
+    if (!field || (field !== "alternatives" && value.length > 360))
+      throw Error("Change only a parameter exposed by this module.");
     if (value === "none") continue;
-    if (field === "minutes") {
+    if (field === "alternatives") {
+      if (value !== "empty")
+        checkAlternatives(
+          value,
+          new Set(entry.resources.map(([id]) => id)),
+          references,
+        );
+    } else if (field === "minutes") {
       if (!/^\d{1,7}$/.test(value) || Number(value) > 1_000_000)
         throw Error("Enter whole minutes between 0 and 1,000,000.");
     } else {
@@ -1045,8 +1091,27 @@ function checkModule(
 
 function processReferences(current: string) {
   const graph: unknown = JSON.parse(current);
-  if (!only(graph, "groups", "blocks", "edges", "focus", "modules"))
+  if (
+    !only(graph, "groups", "blocks", "edges", "focus", "modules", "resources")
+  )
     throw Error();
+  const locals = new Set<string>();
+  if ("resources" in graph) {
+    if (!Array.isArray(graph.resources) || graph.resources.length > 128)
+      throw Error();
+    for (const entry of graph.resources) {
+      if (
+        !Array.isArray(entry) ||
+        entry.length !== 2 ||
+        entry[0] !== "a" + (locals.size + 1) ||
+        !text(entry[1], 240, true)
+      )
+        throw Error();
+      locals.add(entry[0]);
+    }
+  }
+  const activities = new Map<string, string | undefined>();
+  const releases: string[] = [];
   const refs = new Map<string, boolean>();
   const events = new Set<string>();
   for (const [key, pattern, width] of [
@@ -1085,6 +1150,38 @@ function processReferences(current: string) {
         if ("inputRequired" in last && typeof last.inputRequired !== "boolean")
           throw Error();
         if (row[2] === "event" && !("role" in last)) events.add(row[0]);
+        if (row[2] === "activity")
+          activities.set(
+            row[0],
+            typeof last.asset === "string" ? last.asset : undefined,
+          );
+        if (
+          ("holdUntil" in last || last.alternatives?.length) &&
+          !activities.get(row[0])
+        )
+          throw Error();
+        if ("holdUntil" in last) {
+          if (
+            !text(last.holdUntil, 5) ||
+            !last.holdUntil.startsWith("b") ||
+            last.holdUntil === row[0]
+          )
+            throw Error();
+          releases.push(last.holdUntil);
+        }
+        if ("alternatives" in last) {
+          const options = last.alternatives;
+          if (
+            !Array.isArray(options) ||
+            options.length > 128 ||
+            options.some((v: unknown) => !text(v, 360) || v.includes(",")) ||
+            new Set(options).size !== options.length ||
+            options.includes(last.asset)
+          )
+            throw Error();
+          if (!locked && options.length)
+            checkAlternatives(options.join(","), locals);
+        }
       }
       refs.set(row[0], locked);
     }
@@ -1096,7 +1193,14 @@ function processReferences(current: string) {
       !refs.has(graph.focus))
   )
     throw Error();
-  return { locks: refs, events, modules: moduleIndex(graph.modules, refs) };
+  if (releases.some((ref) => !refs.has(ref))) throw Error();
+  return {
+    locks: refs,
+    events,
+    modules: moduleIndex(graph.modules, refs),
+    locals,
+    activities,
+  };
 }
 
 // Confirmed object references are optional when reading a local pending
@@ -1107,10 +1211,14 @@ export function checkProcessChange(
     locks: existing,
     events,
     modules: catalogue,
+    locals,
+    activities,
   }: {
     locks: ReadonlyMap<string, boolean>;
     events: ReadonlySet<string>;
     modules?: ModuleIndex;
+    locals: ReadonlySet<string>;
+    activities: ReadonlyMap<string, string | undefined>;
   },
   references?: ReadonlyMap<string, string>,
   assumption = false,
@@ -1155,7 +1263,13 @@ export function checkProcessChange(
       if (
         !only(field, "key", "value") ||
         !text(field.key, 40) ||
-        !text(field.value, 360) ||
+        !text(
+          field.value,
+          field.key === "alternatives" ||
+            (op === "module" && /^p[1-9]\d{0,3}$/.test(field.key))
+            ? 32000
+            : 360,
+        ) ||
         (!rule.fields.includes(field.key) &&
           !(op === "module" && /^p[1-9]\d{0,3}$/.test(field.key))) ||
         values.has(field.key)
@@ -1251,8 +1365,34 @@ export function checkProcessChange(
           throw Error("Choose a block in this process.");
       }
     } else {
+      if (values.has("holdUntil") || values.has("alternatives")) {
+        const activity =
+          activities.has(ref) || values.get("kind") === "activity";
+        const asset = values.get("asset") ?? activities.get(ref);
+        const until = values.get("holdUntil");
+        const alternatives = values.get("alternatives");
+        if (
+          !activity ||
+          ((!asset || asset === "none") &&
+            ((until && until !== "none") ||
+              (alternatives && alternatives !== "none")))
+        )
+          throw Error("Choose an activity and a preferred resource.");
+        if (
+          until &&
+          until !== "none" &&
+          (until === ref ||
+            !/^[bB]/.test(until) ||
+            !slots.has(until) ||
+            existing.get(until))
+        )
+          throw Error("Choose a downstream editable step for release.");
+        if (alternatives && alternatives !== "none")
+          checkAlternatives(alternatives, locals, references, asset);
+      }
       for (const [key, categories] of Object.entries(processResources)) {
         const id = values.get(key);
+        if (key === "asset" && id && locals.has(id)) continue;
         if (
           id &&
           id !== "none" &&

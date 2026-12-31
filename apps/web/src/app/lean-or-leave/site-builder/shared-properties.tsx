@@ -1,4 +1,7 @@
 "use client";
+import { AlternativeResources } from "./alternative-resources";
+import { reservationOptions } from "./reservation-fields";
+import { reservationIssues } from "./process-reservations";
 import { InterfacePorts, ModuleFields } from "./module-fields";
 import { fieldLabel, parameterFields } from "./module-interface";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -104,6 +107,7 @@ export function LinkedSettings({
     ...site.assets.filter((a) => a.kind !== "wall" && a.kind !== "road"),
   ];
   const materials = site.materials ?? [];
+  const reservations = reservationOptions(site, model);
   const { count, names } = useAffectedModels(site, def.id);
   const inputs = def.graph.blocks.filter((b) => parameterFields(def, b).length);
   return (
@@ -135,8 +139,22 @@ export function LinkedSettings({
             ) ?? { key: b.id };
             const fields = parameterFields(def, b);
             const overrides = fields.filter((f) => settings[f] !== undefined);
-            function set(key: ModuleField, value?: string | number) {
-              save(bindStep(model, root, def, { ...settings, [key]: value }));
+            const preferred = settings.assetId ?? b.assetId;
+            const alternatives = settings.alternatives ?? b.alternatives ?? [];
+            function set(key: ModuleField, value?: string | number | string[]) {
+              const next = bindStep(model, root, def, {
+                ...settings,
+                [key]: value,
+              });
+              if (typeof next === "string") return save(next);
+              if (key === "assetId" || key === "alternatives") {
+                const prior = new Set(reservationIssues(site, model));
+                const issue = reservationIssues(site, next).find(
+                  (msg) => !prior.has(msg),
+                );
+                if (issue) return save(issue);
+              }
+              save(next);
             }
             return (
               <details
@@ -149,7 +167,50 @@ export function LinkedSettings({
                     ? overrides.length + " local"
                     : "Shared defaults"}
                 </summary>
+                {b.holdUntil && (
+                  <p>
+                    Release after{" "}
+                    {def.graph.blocks.find((item) => item.id === b.holdUntil)
+                      ?.name ?? "missing step"}{" "}
+                    · shared rule
+                  </p>
+                )}
                 {fields.map((field) => {
+                  if (field === "alternatives")
+                    return (
+                      <div className="sc-reservation" key={field}>
+                        <AlternativeResources
+                          options={reservations}
+                          preferred={preferred}
+                          value={alternatives}
+                          save={(values) => set(field, values)}
+                        />
+                        {settings.alternatives === undefined && (
+                          <small>
+                            Shared alternatives · {alternatives.length}
+                          </small>
+                        )}
+                        {(alternatives.length > 0 ||
+                          settings.alternatives === undefined) && (
+                          <button
+                            className="ve-link"
+                            type="button"
+                            onClick={() => set(field, [])}
+                          >
+                            Preferred resource only
+                          </button>
+                        )}
+                        {settings.alternatives !== undefined && (
+                          <button
+                            className="ve-link"
+                            type="button"
+                            onClick={() => set(field)}
+                          >
+                            Use shared alternatives
+                          </button>
+                        )}
+                      </div>
+                    );
                   if (field === "minutes")
                     return (
                       <label key={field}>
@@ -193,7 +254,14 @@ export function LinkedSettings({
                   const options =
                     field === "materialId"
                       ? materials
-                      : places.filter((a) => a.id !== exclude);
+                      : field === "assetId" &&
+                          (b.holdUntil ||
+                            alternatives.length ||
+                            fields.includes("alternatives"))
+                        ? reservations.filter(
+                            (r) => !alternatives.includes(r.id),
+                          )
+                        : places.filter((a) => a.id !== exclude);
                   const fallback =
                     field === "materialId"
                       ? b.read

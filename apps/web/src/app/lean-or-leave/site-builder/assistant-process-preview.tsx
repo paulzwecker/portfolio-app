@@ -10,6 +10,9 @@ import {
   X,
 } from "lucide-react";
 import { moduleMember, moduleParameters } from "./assistant-modules";
+import { AlternativeResources } from "./alternative-resources";
+import { reservationOptions, ReservationFields } from "./reservation-fields";
+import { ReservationLog } from "./reservation-log";
 import { fieldLabel } from "./module-interface";
 import { usesOf } from "./shared-process";
 import { visitLabels } from "./process-visits";
@@ -145,6 +148,14 @@ function DraftDiagram({
   );
 }
 
+// "none" inherits the module list, "empty" excludes every fallback.
+function reservationList(value: string, defaults: string[] = []) {
+  if (value === "none") return defaults;
+  return !value || value === "empty"
+    ? []
+    : value.split(",").map((token) => token.trim());
+}
+
 type Option = { id: string; label: string };
 function Fields({
   draft,
@@ -240,6 +251,13 @@ function Fields({
   );
   const materials = options.filter((o) => o.field === "material");
   const machines = places.filter((o) => o.field === "equipment");
+  const processResources = (model.graph.resources ?? []).map((r, i) => ({
+    id: "a" + (i + 1),
+    label: r.name,
+    resource: r.id,
+  }));
+  const resourceRef = (id?: string) =>
+    processResources.find((o) => o.resource === id)?.id ?? assetRef(id);
   const assetRef = (id?: string) =>
     id
       ? (places.find((o) => o.asset?.id === id)?.id ??
@@ -393,8 +411,13 @@ function Fields({
                   })),
                   ...places,
                 ];
-          const display = (v?: string | number) => {
-            if (v === undefined) return "Not set";
+          const display = (v?: string | number | string[]): string => {
+            if (Array.isArray(v))
+              return (
+                v.map((id) => display(id)).join(" → ") || "No alternatives"
+              );
+            if (v === undefined)
+              return field === "alternatives" ? "No alternatives" : "Not set";
             if (typeof v === "number") return v + " min";
             return (
               local.find((r) => r.id === v)?.name ??
@@ -409,7 +432,49 @@ function Fields({
           const defaultLabel = "Default · " + display(step[field]);
           return (
             <div key={k}>
-              {field === "minutes" ? (
+              {field === "alternatives" ? (
+                <>
+                  <AlternativeResources
+                    label={"Proposed " + label.toLowerCase()}
+                    options={reservationOptions(site, definition.graph).map(
+                      (r) => ({ name: r.name, id: fieldRef(r.id)! }),
+                    )}
+                    preferred={fieldRef(
+                      graph.blocks.find((b) => b.id === memberId)?.assetId,
+                    )}
+                    value={reservationList(
+                      value(
+                        k,
+                        (Array.isArray(binding)
+                          ? binding
+                          : (step.alternatives ?? [])
+                        )
+                          .map(fieldRef)
+                          .join(","),
+                      ),
+                      step.alternatives?.map((id) => fieldRef(id)!),
+                    )}
+                    save={(list) => edit(k, list.join(",") || "empty")}
+                  />
+                  {step.holdUntil && (
+                    <p>
+                      Held through{" "}
+                      {
+                        definition.graph.blocks.find(
+                          (b) => b.id === step.holdUntil,
+                        )?.name
+                      }
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="ve-link"
+                    onClick={() => edit(k, "none")}
+                  >
+                    {defaultLabel}
+                  </button>
+                </>
+              ) : field === "minutes" ? (
                 <>
                   <label>
                     {label}
@@ -419,7 +484,12 @@ function Fields({
                       value={
                         reset
                           ? String(proposed ?? 0)
-                          : value(k, binding ?? proposed ?? 0)
+                          : value(
+                              k,
+                              typeof binding === "number"
+                                ? binding
+                                : (proposed ?? 0),
+                            )
                       }
                       onChange={(e) => edit(k, e.target.value)}
                     />
@@ -668,10 +738,40 @@ function Fields({
             select(
               "asset",
               "Reserve resource",
-              places,
-              assetRef(b.assetId),
+              [...processResources, ...places],
+              resourceRef(b.assetId),
               "No reservation",
+              (next) =>
+                edit(
+                  "asset",
+                  next,
+                  next === "none" && b.kind === "activity"
+                    ? {
+                        [ref + ".holdUntil"]: "none",
+                        [ref + ".alternatives"]: "none",
+                      }
+                    : {},
+                ),
             )}
+          {b.kind === "activity" && !b.read && (
+            <ReservationFields
+              site={site}
+              model={{ ...graph, resources: model.graph.resources }}
+              block={b}
+              change={(patch) => {
+                if ("holdUntil" in patch)
+                  edit(
+                    "holdUntil",
+                    reference(draft.blocks, patch.holdUntil) ?? "none",
+                  );
+                if ("alternatives" in patch)
+                  edit(
+                    "alternatives",
+                    patch.alternatives?.map(resourceRef).join(",") || "none",
+                  );
+              }}
+            />
+          )}
           {select(
             "group",
             "Group",
@@ -746,7 +846,7 @@ function DraftTest({
       : result.complete
         ? "Complete"
         : "Incomplete";
-    return { result, status, names, title };
+    return { graph: g, result, status, names, title };
   }
   const original = run(model.graph, "Original");
   const proposed = run(graph, "Draft");
@@ -793,12 +893,18 @@ function DraftTest({
         </label>
       ))}
       <div className="tp-compare">
-        {[original, proposed].map(({ title, status, result }) => (
-          <section key={title}>
+        {[original, proposed].map(({ title, status, result, graph }) => (
+          <section key={title} aria-label={title}>
             <strong>{title}</strong>
             <span>{status}</span>
             <b>{result.duration} min</b>
             <span>{result.personMinutes} person-min</span>
+            <ReservationLog
+              site={site}
+              graph={graph}
+              result={result}
+              minute={result.duration}
+            />
           </section>
         ))}
       </div>

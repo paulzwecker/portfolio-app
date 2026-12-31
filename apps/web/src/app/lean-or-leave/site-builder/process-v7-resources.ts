@@ -23,9 +23,14 @@ import { conditionsFit, storageProfile, eligibleSlots } from "./storage-layout";
 import { asLocation, visitRegions } from "./storage-uses";
 import type { ProcessGraph, ProcessBlock, ProcessOptions } from "./process-v7";
 
+type Unavailable = {
+  wait: string;
+  blockers?: string[];
+  staff?: true;
+  service?: "lab";
+};
 type Reservation =
-  | { crew: string[]; minutes: number }
-  | { wait: string; blockers?: string[]; staff?: true };
+  { crew: string[]; minutes: number; selected?: ProcessBlock } | Unavailable;
 type SlotGroup = StorageCondition & {
   free: number;
   claims: Map<Material, number>;
@@ -314,7 +319,39 @@ export function processResources(
     if ((place?.materialIds?.length ?? 0) <= 1) return place?.materialId;
   }
 
-  function reserve(b: ProcessBlock): Reservation {
+  // Only the winning candidate is committed. A failed staffing or calendar
+  // check cannot partially occupy a slot or enter another waiting queue.
+  function reserve(
+    request: ProcessBlock,
+    unavailable?: (candidate: ProcessBlock) => Unavailable | undefined,
+  ): Reservation {
+    if (!request.alternatives?.length)
+      return unavailable?.(request) ?? attempt(request);
+    const reasons = new Set<string>();
+    const blockers = new Set<string>();
+    let staff: true | undefined;
+    let allLabBusy = true;
+    for (const assetId of [request.assetId!, ...request.alternatives]) {
+      const candidate = { ...request, assetId };
+      candidate.owner = ownerOf(candidate);
+      const slot = unavailable?.(candidate) ?? attempt(candidate);
+      if (!("wait" in slot)) return { ...slot, selected: candidate };
+      reasons.add(slot.wait);
+      for (const id of slot.blockers ?? []) blockers.add(id);
+      staff ||= slot.staff;
+      allLabBusy &&= slot.service === "lab";
+    }
+    return {
+      wait: [...reasons].join(" · "),
+      blockers: [...blockers],
+      staff,
+      service: allLabBusy ? "lab" : undefined,
+    };
+  }
+
+  const retained = new Map<ProcessBlock, string>();
+
+  function attempt(b: ProcessBlock): Reservation {
     let from = endpoint(b, false),
       to = endpoint(b, true);
     if (from === null || to === null)
@@ -373,13 +410,16 @@ export function processResources(
     if (destination && (slots.get(to!) ?? 0) <= 0)
       return { wait: "Destination " + names.get(to!) + " full." };
     if (asset && !slots.get(asset) && !(asset === b.from && source)) {
-      const users = busy.get(asset);
+      const users = [...(busy.get(asset) ?? [])];
+      const first = users[0];
+      const until = first && retained.get(first);
       return {
-        blockers: users ? [...users].map((x) => x.id) : [],
-        wait:
-          label +
-          (users?.size ? " occupied by " + [...users][0].name : " full") +
-          ".",
+        blockers: users.map((x) => (retained.has(x) ? x.holdUntil! : x.id)),
+        wait: !first
+          ? label + " full."
+          : until
+            ? label + " occupied · reserved through " + until + "."
+            : label + " occupied by " + first.name + ".",
       };
     }
     const candidates = b.people || b.times?.length ? available(b) : [];
@@ -474,7 +514,11 @@ export function processResources(
     }
     return { crew, minutes: choice.minutes };
   }
-  function release(b: ProcessBlock, crew: string[]) {
+  function releaseAsset(b: ProcessBlock) {
+    retained.delete(b);
+    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+  }
+  function release(b: ProcessBlock, crew: string[], until?: string) {
     const { from, to } = endpoints.get(b) ?? b;
     endpoints.delete(b);
     for (const id of crew) occupied.delete(id);
@@ -483,7 +527,8 @@ export function processResources(
       destination.loads.push(destination.inbound.get(b));
       destination.inbound.delete(b);
     }
-    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+    if (b.holdUntil) retained.set(b, until ?? b.name);
+    else releaseAsset(b);
     if (b.kind === "transport")
       return (
         (materials.get(b.materialId ?? "")?.name ?? "Load") +
@@ -504,7 +549,7 @@ export function processResources(
       destination.inbound.delete(b);
       change(to!, 1);
     }
-    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+    releaseAsset(b);
   }
   // A shift change replaces the team, never the material or station locks.
   function changeShift(
@@ -544,6 +589,7 @@ export function processResources(
     ownerOf,
     reserve,
     release,
+    releaseAsset,
     available,
     abort,
     changeShift,

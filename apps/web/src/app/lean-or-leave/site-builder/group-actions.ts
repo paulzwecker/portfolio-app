@@ -39,6 +39,10 @@ export function groupRemoval(
     edges: model.edges.filter((e) => !blocks.has(e.from) && !blocks.has(e.to)),
   };
   const reasons = new Set<string>();
+  for (const b of graph.blocks) {
+    if (b.holdUntil && blocks.has(b.holdUntil))
+      reasons.add("Change the resource release step on " + b.name + " first.");
+  }
   let ungroupIssue: string | undefined;
   const uses = definitionId ? usesOf(site, definitionId) : [];
   // A definition uses stable keys, whereas each product and order refers

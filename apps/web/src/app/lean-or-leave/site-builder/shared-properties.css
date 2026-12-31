@@ -205,3 +205,13 @@
   color: var(--muted);
   font-weight: 500;
 }
+
+.sc-reservation {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.sc-reservation > small {
+  color: var(--muted);
+  font-size: 12px;
+}

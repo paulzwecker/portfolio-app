@@ -13,6 +13,7 @@ import { requestsInspections } from "./lab-example";
 import {
   localProcess,
   previewModuleDuration,
+  previewPreferredOnly,
 } from "./assistant-process-examples";
 import type {
   ChatChange,
@@ -646,9 +647,10 @@ export function previewReply(input: unknown) {
       "Use the backlog question to confirm how the plant works. Edit the item to capture the answer or change its priority. Open Examples to try a process change. Free-form discussion needs the connected assistant.",
     );
   }
-  const localDuration = previewModuleDuration(text, targets);
-  if (localDuration) {
-    changes.push(localDuration);
+  const localChange =
+    previewModuleDuration(text, targets) ?? previewPreferredOnly(text, targets);
+  if (localChange) {
+    changes.push(localChange);
     return done(
       "Compare both runs with Test draft. The shared definition and other uses keep their settings.",
     );

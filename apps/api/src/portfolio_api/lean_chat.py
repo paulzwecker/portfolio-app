@@ -223,10 +223,16 @@ class TwinObjectField(TwinPayload):
     value: str = Field(min_length=1, max_length=360)
 
 
+class TwinProcessField(TwinObjectField):
+    # Ordered alternatives can exceed one object's 360-character value limit.
+    # The complete set of operations still shares the process size budget.
+    value: str = Field(min_length=1, max_length=32_000)
+
+
 class TwinProcessOperation(TwinPayload):
     op: Literal["group", "block", "edge", "insert", "module"]
     ref: str = Field(min_length=2, max_length=5)
-    fields: list[TwinObjectField] = Field(min_length=1, max_length=20)
+    fields: list[TwinProcessField] = Field(min_length=1, max_length=20)
 
 
 class TwinProcessChange(TwinPayload):
@@ -249,6 +255,8 @@ _BLOCK_FIELDS = {
     "people",
     "owner",
     "asset",
+    "holdUntil",
+    "alternatives",
     "skill",
     "material",
     "from",
@@ -326,7 +334,12 @@ class _Module(TwinPayload):
     ref: str = Field(pattern=r"^m[1-9][0-9]{0,3}$")
     name: str = Field(min_length=1, max_length=240)
     parameters: list[
-        tuple[str, str, Literal["minutes", "materialId", "assetId", "from", "to"], str | None]
+        tuple[
+            str,
+            str,
+            Literal["minutes", "materialId", "assetId", "from", "to", "alternatives"],
+            str | None,
+        ]
     ]
     ports: list[
         tuple[
@@ -373,6 +386,28 @@ def _modules(entries: object, locks: dict[str, bool]) -> dict[str, _Module]:
     return index
 
 
+def _check_alternatives(
+    value: str,
+    local: set[str],
+    references: dict[str, str] | None,
+    preferred: str | None = None,
+) -> None:
+    options = [item.strip() for item in value.split(",")]
+    if len(options) > 128 or len(set(options)) != len(options) or preferred in options:
+        raise ValueError("Invalid resource order")
+    for option in options:
+        if len(option) > 360:
+            raise ValueError("Invalid resource reference")
+        if option in local:
+            continue
+        if (
+            option.startswith("create:")
+            or _category(option) not in _RESOURCES["asset"]
+            or (references is not None and references.get(option) not in _RESOURCES["asset"])
+        ):
+            raise ValueError("Unknown alternative resource")
+
+
 def _check_module(
     ref: str,
     fields: dict[str, str],
@@ -392,13 +427,16 @@ def _check_module(
         if creating and key == "start" and value == "independent" and not assumption:
             continue
         field = allowed.get(key)
-        if not field:
+        if not field or (field != "alternatives" and len(value) > 360):
             raise ValueError("Invalid module parameter")
         if value == "none":
             continue
         if field == "minutes":
             if not re.fullmatch(r"[0-9]{1,7}", value) or int(value) > 1_000_000:
                 raise ValueError("Invalid module duration")
+        elif field == "alternatives":
+            if value != "empty":
+                _check_alternatives(value, {r[0] for r in module.resources}, references)
         elif field == "materialId" or not any(r[0] == value for r in module.resources):
             kinds = {"material"} if field == "materialId" else {"equipment", "location"}
             if (
@@ -428,7 +466,9 @@ def _check_port(
         raise ValueError("Incompatible module port")
 
 
-def _process_refs(current: str) -> tuple[dict[str, bool], set[str], dict[str, _Module]]:
+def _process_refs(
+    current: str,
+) -> tuple[dict[str, bool], set[str], dict[str, _Module], set[str], dict[str, str | None]]:
     """Collect locks and editable event handles from the scoped graph only."""
     try:
         data = json.loads(current)
@@ -440,8 +480,25 @@ def _process_refs(current: str) -> tuple[dict[str, bool], set[str], dict[str, _M
         "edges",
         "focus",
         "modules",
+        "resources",
     }:
         raise ValueError("Invalid process context")
+    resources = data.get("resources", [])
+    if not isinstance(resources, list) or len(resources) > 128:
+        raise ValueError("Invalid resource catalogue")
+    local: set[str] = set()
+    for i, entry in enumerate(resources, 1):
+        if (
+            not isinstance(entry, list)
+            or len(entry) != 2
+            or entry[0] != f"a{i}"
+            or not isinstance(entry[1], str)
+            or len(entry[1]) > 240
+        ):
+            raise ValueError("Invalid process resource")
+        local.add(entry[0])
+    activities: dict[str, str | None] = {}
+    releases: set[str] = set()
     refs: dict[str, bool] = {}
     ordinary_events: set[str] = set()
     for key, prefix, size in (("groups", "g", 4), ("blocks", "b", 5), ("edges", "e", 6)):
@@ -472,6 +529,36 @@ def _process_refs(current: str) -> tuple[dict[str, bool], set[str], dict[str, _M
                     raise ValueError("Invalid duration limit")
                 if "inputRequired" in details and not isinstance(details["inputRequired"], bool):
                     raise ValueError("Invalid input requirement")
+                if row[2] == "activity":
+                    asset = details.get("asset")
+                    activities[row[0]] = asset if isinstance(asset, str) else None
+                if ("holdUntil" in details or details.get("alternatives")) and not activities.get(
+                    row[0]
+                ):
+                    raise ValueError("A reservation requires an activity and resource")
+                if "holdUntil" in details:
+                    until = details["holdUntil"]
+                    if not isinstance(until, str) or not until.startswith("b") or until == row[0]:
+                        raise ValueError("Invalid release step")
+                    releases.add(until)
+                if "alternatives" in details:
+                    options = details["alternatives"]
+                    if (
+                        not isinstance(options, list)
+                        or len(options) > 128
+                        or any(
+                            not isinstance(option, str)
+                            or not option.strip()
+                            or "," in option
+                            or len(option) > 360
+                            for option in options
+                        )
+                        or len(set(options)) != len(options)
+                        or activities.get(row[0]) in options
+                    ):
+                        raise ValueError("Invalid resource alternatives")
+                    if options and not locked:
+                        _check_alternatives(",".join(options), local, None)
                 if not locked and row[2] == "event" and "role" not in details:
                     ordinary_events.add(row[0])
             refs[row[0]] = locked
@@ -481,7 +568,9 @@ def _process_refs(current: str) -> tuple[dict[str, bool], set[str], dict[str, _M
         or data["focus"] not in refs
     ):
         raise ValueError("Unknown process focus")
-    return refs, ordinary_events, _modules(data.get("modules", []), refs)
+    if releases - refs.keys():
+        raise ValueError("Unknown release step")
+    return refs, ordinary_events, _modules(data.get("modules", []), refs), local, activities
 
 
 def _check_operations(
@@ -493,7 +582,7 @@ def _check_operations(
 ) -> None:
     if not 1 <= len(operations) <= 60:
         raise ValueError("Invalid operation count")
-    existing, ordinary_events, modules = _process_refs(current)
+    existing, ordinary_events, modules, local, activities = _process_refs(current)
     proposed = {op.ref for op in operations}
     if len(proposed) != len(operations):
         raise ValueError("Duplicate process change")
@@ -506,6 +595,12 @@ def _check_operations(
             not re.fullmatch(f"[{prefix}][1-9][0-9]{{0,3}}", op.ref)
             or (op.op != "module" and op.ref[0].islower() and existing.get(op.ref, True))
             or len(fields) != len(op.fields)
+            or any(
+                len(f.value) > 360
+                and f.key != "alternatives"
+                and not (op.op == "module" and re.fullmatch(r"p[1-9][0-9]{0,3}", f.key))
+                for f in op.fields
+            )
             or (op.op != "module" and not fields.keys() <= allowed)
             or not all(fields.values())
             or (op.ref[0].isupper() and not fields.keys() >= required)
@@ -568,8 +663,27 @@ def _check_operations(
                 elif key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
                     raise ValueError("Invalid block reference")
         else:
+            if "holdUntil" in fields or "alternatives" in fields:
+                asset = fields.get("asset", activities.get(op.ref))
+                release = fields.get("holdUntil", "none")
+                alternatives = fields.get("alternatives", "none")
+                if op.ref not in activities and fields.get("kind") != "activity":
+                    raise ValueError("Choose an activity for a reservation")
+                if (not asset or asset == "none") and (release != "none" or alternatives != "none"):
+                    raise ValueError("Choose a preferred resource")
+                if release != "none" and (
+                    release == op.ref
+                    or release[0] not in "bB"
+                    or release not in slots
+                    or existing.get(release)
+                ):
+                    raise ValueError("Choose a release step in the same process")
+                if alternatives != "none":
+                    _check_alternatives(alternatives, local, references, asset)
             for key, categories in _RESOURCES.items():
                 ref = fields.get(key, "none")
+                if key == "asset" and ref in local:
+                    continue
                 if ref != "none" and (
                     ref.startswith("create:")
                     or (references is not None and references.get(ref) not in categories)
@@ -1816,6 +1930,9 @@ with its g ref and only local p fields. Example for a duration parameter:
 {"op":"module","ref":"g1","fields":[{"key":"p1","value":"8"}]}. Only use listed
 parameters. Values are whole minutes, exact confirmed target IDs, listed local r
 resources for locations or assets, or none to restore the shared default.
+An alternatives parameter takes an ordered comma-separated list like r2,r3.
+Use empty for no alternatives on just that use, none to inherit the shared list.
+Never change a locked release point. Ask the user to edit the shared definition.
 When a block lists maxMinutes, minutes is the minimum time. Never promise a fixed
 duration for that block or exceed its upper limit.
 Use M1.v1 or g1.v1 as an edge endpoint, matching its kind and direction. Include
@@ -1832,6 +1949,15 @@ replace the time of a phased block. Keep approvals and physical work separate. B
 decision conditions can test warm, suspect, crew (value is a count), signal (value is a
 signal name), or product (value requires the exact product ID). Use inventory only on
 inventory decision roles. Never guess a product ID or a condition threshold.
+- Activity reservations: asset is preferred. For ordinary block asset and
+alternatives only, graph resources [a ref, name] also identify available local
+resources. Choose approved alternatives in preference order (comma-separated
+confirmed IDs or listed graph handles, e.g. a2,a3). Exclude the preferred asset.
+If all are busy the activity waits. Use holdUntil with an editable downstream b
+or B ref to keep the chosen resource through that step, including waits. People
+are released after each task. Do not book the resource again before release.
+Only on request, use none for alternatives to clear them or holdUntil to release
+at the end of the acquiring step. Never guess which equipment or docks are suitable.
 - Use split for parallel work. A join waits for active paths and ignores skipped paths.
 For an ordinary event without a library role, inputRequired=yes requires exactly one
 material input and all connected information and control inputs. If a required path

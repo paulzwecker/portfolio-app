@@ -1,4 +1,7 @@
-import { durationExamples } from "./assistant-process-examples";
+import {
+  durationExamples,
+  alternativeExamples,
+} from "./assistant-process-examples";
 import { guide } from "./assistant-guides";
 import { machinesWithBaseRecipes } from "./assistant-gaps";
 import { codedRoster, rosterPrefix } from "./coded-roster";
@@ -304,6 +307,24 @@ export function conversationStarters(
       guide(site.products.length ? "process" : "operations"),
     ];
     if (preview) {
+      const alternatives = alternativeExamples(targets);
+      const option = alternatives.find((v) => v.focused) ?? alternatives[0];
+      if (option) {
+        suggestions.push({
+          kind: "details",
+          title: "Try the preferred resource only",
+          detail:
+            option.moduleName + " · Use " + option.use + " · " + option.name,
+          message:
+            "Use only the preferred resource for “" +
+            option.name +
+            "” in use " +
+            option.use +
+            " of “" +
+            option.moduleName +
+            "”.",
+        });
+      }
       const examples = durationExamples(targets);
       const sample = examples.find((v) => v.focused) ?? examples[0];
       if (sample) {

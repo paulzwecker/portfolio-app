@@ -4,7 +4,8 @@ import {
   interfaceIssue,
 } from "./module-interface";
 import { uid, type Point, type Site } from "./model";
-import { fragment } from "./process-library";
+import { fragment, splitReservation } from "./process-library";
+import { reservationIssues } from "./process-reservations";
 import { hierarchy } from "./v7-editor-layout";
 import {
   isProcessGraph,
@@ -32,6 +33,8 @@ export function definitionOf(
 ): ProcessComponent | string {
   const part = fragment(model, "g:" + root.id);
   if (!part.blocks.length) return "Add a block before sharing this group.";
+  const issue = splitReservation(model, new Set(part.blocks.map((b) => b.id)));
+  if (issue) return issue;
   if (linkedRoot(model, root.id) || part.groups.some((g) => g.shared))
     return "Detach the linked group first. Shared processes cannot contain other links.";
   const parent = (id?: string) => (id === root.id ? undefined : id);
@@ -118,6 +121,8 @@ export function projectInstance(
       from: params?.from ?? b.from,
       minutes: params?.minutes ?? b.minutes,
       assetId: params?.assetId ?? b.assetId,
+      holdUntil: b.holdUntil && ref(b.holdUntil),
+      alternatives: (params?.alternatives ?? b.alternatives)?.slice(),
     };
   });
   const owned = new Set(blocks.map((b) => b.id));
@@ -254,6 +259,15 @@ export function updateShared(site: Site, def: ProcessComponent): Site | string {
     )
   )
     return "Choose a unique name for this shared process.";
+  // An override on every existing use must not hide an invalid default
+  // from the next model that inserts this definition.
+  const priorReservations = new Set(reservationIssues(site, previous.graph));
+  const invalid = reservationIssues(site, def.graph).find(
+    (issue) => !priorReservations.has(issue),
+  );
+  if (invalid) return invalid;
+  const retained = new Set(def.graph.resources?.map((r) => r.id));
+  const removed = previous.graph.resources?.filter((r) => !retained.has(r.id));
   const workflows = [];
   for (const w of site.workflows ?? []) {
     let graph = w.graph;
@@ -277,6 +291,22 @@ export function updateShared(site: Site, def: ProcessComponent): Site | string {
       };
     for (const g of w.graph.groups) {
       if (g.shared?.componentId !== def.id) continue;
+      const stillUsed = removed?.find((r) =>
+        g.shared?.bindings?.some(
+          (b) =>
+            b.assetId === r.id ||
+            b.from === r.id ||
+            b.to === r.id ||
+            b.alternatives?.includes(r.id),
+        ),
+      );
+      if (stillUsed)
+        return (
+          w.name +
+          " · Reset local settings that use " +
+          stillUsed.name +
+          " before removing this resource."
+        );
       const result = projectInstance(graph, g, def);
       if (typeof result === "string") return w.name + " · " + result;
       graph = result;

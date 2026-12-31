@@ -934,14 +934,27 @@ function Editor({
   }
   function remove() {
     if (!asset) return;
-    const binding = site.workflows?.find((w) =>
-      w.graph.groups.some((g) =>
-        g.shared?.bindings?.some((b) => b.to === asset.id),
-      ),
+    const binding = [
+      ...(site.workflows ?? []),
+      ...(site.processComponents ?? []),
+    ].find(
+      ({ graph }) =>
+        graph.groups.some((g) =>
+          g.shared?.bindings?.some((b) =>
+            [b.to, b.from, b.assetId, ...(b.alternatives ?? [])].includes(
+              asset.id,
+            ),
+          ),
+        ) ||
+        graph.blocks.some(
+          (b) =>
+            b.alternatives?.includes(asset.id) ||
+            ((b.holdUntil || b.alternatives?.length) && b.assetId === asset.id),
+        ),
     );
     if (binding) {
       notify(
-        "Change the linked destination in Processes · " +
+        "Change the linked resource in Processes · " +
           binding.name +
           " before removing " +
           asset.name +

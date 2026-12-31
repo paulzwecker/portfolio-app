@@ -17,7 +17,8 @@ import {
 export function arrivalModule(name = "Gate to dock"): ProcessComponent {
   const gate = uid(),
     bay = uid(),
-    other = uid();
+    other = uid(),
+    forklift = uid();
   return {
     id: uid(),
     name,
@@ -28,6 +29,11 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
       { key: "clarify", field: "minutes" },
       { key: "dock", field: "assetId" },
       { key: "dock", field: "minutes" },
+      { key: "dock", field: "alternatives" },
+      { key: "inspect", field: "minutes" },
+      { key: "unload", field: "assetId" },
+      { key: "unload", field: "alternatives" },
+      { key: "unload", field: "minutes" },
     ],
     ports: [
       {
@@ -37,10 +43,10 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
         name: "Vehicle arrived",
       },
       {
-        key: "assigned",
+        key: "complete",
         direction: "out",
         kind: "information",
-        name: "Dock assigned",
+        name: "Unloading complete",
       },
       {
         key: "declined",
@@ -48,13 +54,20 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
         kind: "information",
         name: "Entry denied",
       },
+      {
+        key: "cancelled",
+        direction: "out",
+        kind: "information",
+        name: "Unloading cancelled",
+      },
     ],
     graph: {
       groups: [],
       resources: [
         { id: gate, name: "Gatehouse", capacity: 1 },
-        { id: bay, name: "Dock A · Liquid", capacity: 1 },
+        { id: bay, name: "Dock A · Liquid and sealed goods", capacity: 1 },
         { id: other, name: "Dock B · Dry goods", capacity: 1 },
+        { id: forklift, name: "Inbound forklift", capacity: 1 },
       ],
       blocks: [
         {
@@ -86,6 +99,7 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
           kind: "activity",
           name: "Call forward and dock",
           assetId: bay,
+          holdUntil: "unload",
           minutes: 10,
           maxMinutes: 18,
         },
@@ -94,6 +108,54 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
           kind: "message",
           name: "Notify receiving team",
           signal: "dock-assigned",
+          owner: "Warehouse",
+        },
+        {
+          id: "inspect",
+          kind: "activity",
+          name: "Check seal and load",
+          owner: "Warehouse",
+          minutes: 4,
+          people: 1,
+          outcomes: [
+            { id: "ready", name: "Ready to unload", probability: 100 },
+            { id: "delay", name: "Discrepancy", probability: 0 },
+            { id: "refuse", name: "Refuse load", probability: 0 },
+          ],
+        },
+        { id: "permission", kind: "decision", name: "Accept load?" },
+        {
+          id: "resolve",
+          kind: "activity",
+          name: "Resolve discrepancy",
+          owner: "Quality",
+          minutes: 12,
+          people: 1,
+        },
+        { id: "allowed", kind: "join", name: "Cleared to unload" },
+        {
+          id: "unload",
+          kind: "activity",
+          name: "Unload shipment",
+          assetId: forklift,
+          owner: "Warehouse",
+          people: 1,
+          minutes: 16,
+          maxMinutes: 24,
+        },
+        {
+          id: "complete",
+          kind: "message",
+          name: "Confirm unloading complete",
+          signal: "unloaded",
+          owner: "Warehouse",
+        },
+        {
+          id: "cancelled",
+          kind: "message",
+          name: "Cancel unloading",
+          signal: "load-refused",
+          hold: true,
           owner: "Warehouse",
         },
         {
@@ -113,6 +175,19 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
         { from: "admit", to: "declined", kind: "control", when: "denied" },
         { from: "cleared", to: "dock", kind: "control" },
         { from: "dock", to: "assigned", kind: "information" },
+        { from: "assigned", to: "inspect", kind: "information" },
+        { from: "inspect", to: "permission", kind: "information" },
+        { from: "permission", to: "allowed", kind: "control", when: "ready" },
+        { from: "permission", to: "resolve", kind: "control", when: "delay" },
+        { from: "resolve", to: "allowed", kind: "control" },
+        {
+          from: "permission",
+          to: "cancelled",
+          kind: "control",
+          when: "refuse",
+        },
+        { from: "allowed", to: "unload", kind: "control" },
+        { from: "unload", to: "complete", kind: "information" },
       ],
     },
   };
@@ -160,12 +235,16 @@ export function addTruckArrivals(
       use.graph,
       group,
       def,
-      i === 2 ? [{ key: "dock", assetId: def.graph.resources![2].id }] : [],
+      // Liquid drums require A. Sealed dry goods may also use B when A is busy.
+      i === 2
+        ? [{ key: "dock", alternatives: [def.graph.resources![2].id] }]
+        : [],
     );
     if (typeof linked === "string") return linked;
     const arrival = uid(),
       success = uid(),
-      rejected = uid();
+      rejected = uid(),
+      cancelled = uid();
     graph = {
       ...linked,
       blocks: [
@@ -190,11 +269,19 @@ export function addTruckArrivals(
           hold: true,
           groupId: root,
         },
+        {
+          id: cancelled,
+          name: truck + " · Load refused",
+          kind: "event",
+          hold: true,
+          groupId: root,
+        },
       ],
       edges: [
         ...linked.edges,
         { from: arrival, to: id("papers"), kind: "control" },
-        { from: id("assigned"), to: success, kind: "information" },
+        { from: id("complete"), to: success, kind: "information" },
+        { from: id("cancelled"), to: cancelled, kind: "information" },
         { from: id("declined"), to: rejected, kind: "information" },
       ],
     };

@@ -1,3 +1,4 @@
+import { reservationHistory } from "./reservation-history";
 import { visitsAt } from "./process-visits";
 import { describe, it, expect } from "vitest";
 import { addTruckArrivals } from "./arrival-module";
@@ -62,10 +63,34 @@ describe("Linked arrivals", () => {
       wait: 1,
     });
     expect(step(0, "dock").start).toBe(3);
-    expect(step(1, "dock").start).toBe(step(0, "dock").end);
+    expect(step(1, "dock").start).toBe(step(0, "unload").end);
+    expect(step(0, "dock").resourceId).toBe(def.graph.resources![1].id);
+    expect(step(2, "dock").resourceId).toBe(def.graph.resources![2].id);
     expect(step(2, "dock").start).toBe(9);
     expect(step(2, "dock").start!).toBeLessThan(step(0, "dock").end!);
-    expect(run.ownerMinutes?.Warehouse).toBe(9);
+    const unload = [0, 1, 2]
+      .map((n) => step(n, "unload"))
+      .sort((a, b) => a.start! - b.start!);
+    expect(
+      unload.every(
+        (s, i) =>
+          s.resourceId === def.graph.resources![3].id &&
+          (!i || s.start! >= unload[i - 1].end!),
+      ),
+    ).toBe(true);
+    expect(run.ownerMinutes?.Warehouse).toBe(
+      9 + 3 * 4 + unload.reduce((sum, s) => sum + s.end! - s.start!, 0),
+    );
+    const uses = reservationHistory(graph, run, run.duration);
+    expect(uses).toHaveLength(3);
+    for (const n of [0, 1, 2]) {
+      expect(uses.find((u) => u.stepId === local(n, "dock"))).toMatchObject({
+        start: step(n, "dock").start,
+        end: step(n, "unload").end,
+        cancelled: false,
+      });
+      expect(step(n, "complete").end).toBe(step(n, "unload").end);
+    }
   });
   it("releases the gate during clarification and never allocates a dock to a rejected visit", () => {
     const { site, graph, local } = demo();
@@ -81,8 +106,91 @@ describe("Linked arrivals", () => {
     expect(step(0, "clarify")).toMatchObject({ start: 3, end: 15 });
     expect(step(1, "declined")).toMatchObject({ state: "done", end: 6 });
     expect(step(1, "dock").state).toBe("skipped");
-    expect(step(0, "dock").start).toBe(15);
+    // When the second truck is rejected and the first still needs paperwork,
+    // the flexible third truck can take its preferred dock A.
+    expect(step(0, "dock").ready).toBe(15);
+    expect(step(0, "dock").start).toBe(step(2, "unload").end);
+    expect(step(2, "dock").resourceId).toBe(step(0, "dock").resourceId);
     expect(step(2, "dock").start).toBe(9);
+  });
+  it("keeps the dock on the map while waiting for the forklift and shows the actual device during unloading", () => {
+    const { site, graph, def, local } = demo();
+    const fixed = structuredClone(def);
+    for (const block of fixed.graph.blocks)
+      if (block.maxMinutes) block.minutes = block.maxMinutes;
+    const updated = updateShared(site, fixed);
+    if (typeof updated === "string") throw Error(updated);
+    const model = updated.workflows![0].graph;
+    const run = simulateProcess(updated, model);
+    expect(run.issues).toEqual([]);
+    const [, a, b, lift] = def.graph.resources!;
+    const at = (minute: number) => visitsAt(updated, model, run, minute);
+    expect(reservationHistory(graph, run, 8)).toHaveLength(1);
+    // The blocker changes from docking to a retained reservation. The
+    // vehicle is still in the very same queue, waiting since minute 6.
+    expect(at(30)[1]).toMatchObject({ waiting: true, when: 6 });
+    expect(at(30)[0]).toMatchObject({
+      occupied: [a.id, lift.id],
+      location: a.name,
+      equipment: lift.name,
+    });
+    expect(at(31)[2]).toMatchObject({
+      occupied: [b.id],
+      location: b.name,
+      waiting: true,
+      requested: lift.name,
+    });
+    expect(at(49)[2].occupied).toEqual([b.id, lift.id]);
+    expect(at(49)[1].occupied).toEqual([a.id]);
+    expect(at(49)[0]).toMatchObject({
+      status: "Unloading complete",
+      occupied: [],
+      when: 49,
+      present: false,
+    });
+    expect(run.steps.find((s) => s.blockId === local(2, "unload"))?.wait).toBe(
+      18,
+    );
+    for (let i = 0; i <= run.duration; i++) {
+      const occupied = at(i).flatMap((v) => v.occupied);
+      expect(new Set(occupied).size).toBe(occupied.length);
+    }
+    expect(at(run.duration).flatMap((v) => v.occupied)).toEqual([]);
+  });
+  it("distinguishes pausing at a dock from cancelling before the forklift is taken", () => {
+    const { site, graph, local } = demo();
+    for (const outcome of ["delay", "refuse"]) {
+      const run = simulateProcess(site, graph, {
+        forcedOutcomes: { [local(0, "inspect")]: outcome },
+      });
+      expect(run.issues).toEqual([]);
+      const step = (key: string, n = 0) =>
+        run.steps.find((s) => s.blockId === local(n, key))!;
+      const when = step("inspect").end!;
+      const [first] = visitsAt(site, graph, run, when);
+      if (outcome === "refuse") {
+        expect(first).toMatchObject({
+          status: "Unloading cancelled",
+          occupied: [],
+          present: false,
+        });
+        expect(step("dock", 1).start).toBe(when);
+        expect(step("unload").state).toBe("skipped");
+        expect(step("complete").state).toBe("skipped");
+        expect(reservationHistory(graph, run, when)[0]).toMatchObject({
+          cancelled: true,
+          end: when,
+        });
+      } else {
+        expect(first).toMatchObject({
+          status: "Resolve discrepancy",
+          occupied: [step("dock").resourceId],
+          present: true,
+        });
+        expect(step("unload").start!).toBeGreaterThanOrEqual(when + 12);
+        expect(step("dock", 1).start).toBe(step("unload").end);
+      }
+    }
   });
   it("reroutes one visit, then propagates a shared edit without losing the booking or named ports", () => {
     const { site, graph, groups, def, local } = demo();
@@ -151,7 +259,26 @@ describe("Linked arrivals", () => {
       true,
       true,
     ]);
-    expect(week.lots[0].end).toBeGreaterThan(60);
+    const operations = orders.map((order, i) => {
+      const run = week.lots.find((l) => l.orderId === order.id)!.process!;
+      const step = (key: string) =>
+        run.result.steps.find((s) => s.blockId === local(i, key))!;
+      const [held] = reservationHistory(
+        site.workflows[0].graph,
+        run.result,
+        run.result.duration,
+      );
+      expect(held.end).toBe(step("unload").end);
+      return {
+        id: held.resourceId,
+        at: run.started + held.start,
+        end: run.started + held.end!,
+      };
+    });
+    expect(operations[0].end).toBeGreaterThan(60);
+    expect(operations[1].at).toBe(operations[0].end);
+    expect(operations[1].id).toBe(operations[0].id);
+    expect(operations[2].id).not.toBe(operations[0].id);
 
     // All uses still share one rule. Choose reproducible draws against their
     // generated member IDs so only the second vehicle is turned away.

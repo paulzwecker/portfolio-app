@@ -322,7 +322,12 @@ export function validateProject(site: Site) {
             (g) =>
               !g.shared?.bindings?.some(
                 (binding) =>
-                  [binding.to, binding.from, binding.assetId].some(
+                  [
+                    binding.to,
+                    binding.from,
+                    binding.assetId,
+                    ...(binding.alternatives ?? []),
+                  ].some(
                     (id) =>
                       id &&
                       !assets.has(id) &&

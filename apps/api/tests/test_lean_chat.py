@@ -956,6 +956,109 @@ def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: Te
         assert json.loads(content[0]["text"])["targets"][0] == draft
 
 
+def test_reservations_cannot_escape_their_process_or_module(client: TestClient) -> None:
+    module = {
+        "ref": "m1",
+        "name": "Dock visit",
+        "parameters": [["p1", "Dock", "alternatives", "r1"]],
+        "ports": [],
+        "resources": [["r1", "Covered"], ["r2", "Outside"]],
+        "uses": {"g2": ["b3"]},
+    }
+    graph = {
+        **GRAPH,
+        "blocks": [*GRAPH["blocks"], ["b4", "Unload", "event", "g1", {}]],
+        "resources": [["a1", "Door 1"], ["a2", "Door 2"]],
+        "modules": [module],
+    }
+    target = {**PROCESS, "current": json.dumps(graph)}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    change = operation("block", "b1", asset="a1", alternatives="a2,equipment:M2", holdUntil="b4")
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [
+            [change, operation("module", "g2", p1="r2,r1")],
+            [operation("module", "g2", p1="empty")],
+            [operation("module", "g2", p1="none")],
+            [
+                operation("block", "B1", kind="activity", name="Dock", asset="a1", holdUntil="B2"),
+                operation("block", "B2", kind="event", name="Done"),
+            ],
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "holdUntil" in prompt and "alternatives" in prompt
+        resources = [[f"a{i}", f"Door {i}"] for i in range(1, 129)]
+        large = {**target, "current": json.dumps({**graph, "resources": resources})}
+        ordered = ",".join(r[0] for r in resources)
+        full = operation("block", "b1", asset="equipment:M2", alternatives=ordered)
+        reply = {**REPLY, "changes": [{**PATCH, "operations": [full]}]}
+        read.return_value = completion(reply)
+        assert (
+            client.post(PATH, json={**data, "targets": [large, *OBJECTS]}, headers=session()).json()
+            == reply
+        )
+        oversized = [
+            operation(
+                "block",
+                f"B{i}",
+                kind="activity",
+                name="Hold",
+                asset="equipment:M2",
+                alternatives=ordered,
+            )
+            for i in range(1, 61)
+        ]
+        read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": oversized}]})
+        assert (
+            client.post(
+                PATH, json={**data, "targets": [large, *OBJECTS]}, headers=session()
+            ).status_code
+            == 502
+        )
+        for bad in [
+            operation("block", "b1", name="A" * 361),
+            operation("block", "b1", holdUntil="b4"),
+            operation("block", "b1", asset="a1", holdUntil="b1"),
+            operation("block", "b1", asset="a1", holdUntil="b3"),
+            operation("block", "b1", asset="a1", holdUntil="B2"),
+            operation("block", "b1", asset="a1", holdUntil="g1"),
+            operation("block", "b4", asset="a1", holdUntil="b1"),
+            operation("block", "b1", asset="a3"),
+            operation("block", "b1", asset="a1", alternatives="a1"),
+            operation("block", "b1", asset="a1", alternatives="a2,a2"),
+            operation("block", "b1", asset="a1", alternatives="a2,r1"),
+            operation("block", "b1", asset="a1", alternatives="equipment:unshared"),
+            operation("module", "g2", p1="r2,r2"),
+            operation("module", "g2", p1="a1"),
+            operation("module", "g2", p1="r1,material:base"),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad
+        send.reset_mock()
+        invalid_graphs: list[dict[str, Any]] = [
+            {"resources": [["a2", "out of sequence"]]},
+            {"resources": [["a1", "Door", "private"]]},
+            {"blocks": [["b1", "Door", "activity", None, {"holdUntil": "b7"}]]},
+            {"blocks": [["b1", "Door", "activity", None, {"asset": "a1", "alternatives": [{}]}]]},
+            {"blocks": [["b1", "Door", "activity", None, {"asset": "a1", "alternatives": ["r1"]}]]},
+            {"blocks": [["b1", "Door", "activity", None, {"asset": "a1", "alternatives": ["a1"]}]]},
+            {"blocks": [["b1", "Door", "event", None, {"asset": "a1", "alternatives": ["a2"]}]]},
+        ]
+        for malformed in invalid_graphs:
+            invalid = {**target, "current": json.dumps({**graph, **malformed})}
+            assert (
+                client.post(
+                    PATH, json={**data, "targets": [invalid]}, headers=session()
+                ).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
 def test_module_links_are_local_to_the_shared_process(client: TestClient) -> None:
     definition = {
         "ref": "m1",

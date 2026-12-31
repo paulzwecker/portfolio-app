@@ -271,7 +271,9 @@ function approvalGraph(
         blocks,
         edges,
         resources: graph.resources?.filter((r) =>
-          blocks.some((b) => b.assetId === r.id),
+          blocks.some(
+            (b) => b.assetId === r.id || b.alternatives?.includes(r.id),
+          ),
         ),
       },
     },

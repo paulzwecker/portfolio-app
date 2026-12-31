@@ -10,7 +10,7 @@ Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepr
 
 ### Ankünfte am Werkstor ausprobieren
 
-Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v221--vom-werkstor-zur-entladerampe) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein.
+Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v222--bis-zum-ende-der-entladung) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein. Anschließend unter „Resource reservations“ prüfen, ob sie auch während der Ladungsprüfung und des Wartens auf den gemeinsamen Stapler belegt bleibt. Bei „Refuse load“ endet die Reservierung vor der Entladung.
 
 ### Produkt und Besetzung wechseln
 

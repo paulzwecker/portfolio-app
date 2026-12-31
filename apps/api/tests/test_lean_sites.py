@@ -1618,3 +1618,52 @@ def test_public_module_interface_and_visit_are_typed_and_operational_only() -> N
                     }
                 }
             )
+
+
+def test_public_reservations_preserve_scope_without_private_history() -> None:
+    step: dict[str, Any] = {
+        "id": "dock",
+        "kind": "activity",
+        "assetId": "A",
+        "holdUntil": "unload",
+        "alternatives": ["B"],
+    }
+    binding = {"key": "dock", "alternatives": []}
+    graph: dict[str, Any] = {
+        "resources": [{"id": "A", "capacity": 1}, {"id": "B", "capacity": 1}],
+        "blocks": [
+            {**step, "resourceId": "private", "releases": [{"comment": "private"}]},
+            {"id": "unload", "kind": "activity"},
+        ],
+        "edges": [{"from": "dock", "to": "unload"}],
+    }
+    template = {
+        "id": "receive",
+        "graph": graph,
+        "parameters": [{"key": "dock", "field": "alternatives"}],
+    }
+    shared = {"componentId": "receive", "bindings": [binding]}
+    model = {"graph": {**graph, "groups": [{"id": "use", "shared": shared}]}}
+    draft = {"site": {**SITE, "processComponents": [template], "workflows": [model]}}
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    for key in ("workflows", "processComponents"):
+        assert stable["site"][key][0]["graph"]["blocks"][0] == step
+    assert stable["site"]["workflows"][0]["graph"]["groups"][0]["shared"]["bindings"] == [binding]
+    invalid: dict[str, Any]
+    for invalid in (
+        {"holdUntil": "private"},
+        {"holdUntil": "dock"},
+        {"alternatives": ["A"]},
+        {"alternatives": ["private"]},
+        {"alternatives": ["B", "B"]},
+        {"alternatives": [{}]},
+        {"alternatives": "B"},
+    ):
+        graph["blocks"][0] = {**step, **invalid}
+        with pytest.raises(ValueError):
+            public_twin(draft)
+    graph["blocks"][0] = step
+    shared["bindings"] = [{**binding, "alternatives": ["Private destination"]}]
+    with pytest.raises(ValueError):
+        public_twin(draft)

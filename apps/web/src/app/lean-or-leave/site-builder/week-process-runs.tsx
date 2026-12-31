@@ -10,6 +10,7 @@ import type {
 } from "./week-model";
 import { reachedHold } from "./process-ports";
 import { inspectProcess } from "./week-process";
+import { ReservationLog } from "./reservation-log";
 import { stageName } from "./week-process-editor";
 
 type Props = {
@@ -129,6 +130,19 @@ export function WeekProcessRuns({
                 .map(([owner, n]) => owner + " · " + n + " person-min")
                 .join(" / ")}
             </p>
+          )}
+          {model && (
+            <ReservationLog
+              site={site}
+              graph={model.graph}
+              result={process.result}
+              minute={process.result.duration}
+              format={
+                process.preparedInAdvance
+                  ? undefined
+                  : (at) => clock(process.started + at)
+              }
+            />
           )}
           {process.result.events.map((event, i) => {
             if (!event.outcome) return null;

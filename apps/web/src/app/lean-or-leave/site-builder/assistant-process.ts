@@ -73,6 +73,9 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
       targetId(isMachine(a) ? "equipment" : "location", a.id),
     ]),
   );
+  const processResources = new Map(
+    graph.resources?.map((resource, i) => [resource.id, "a" + (i + 1)]),
+  );
   const locals = new Map<string, Map<string, string>>();
   for (const g of graph.groups) {
     if (!g.shared) continue;
@@ -90,6 +93,12 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
     return id;
   }
   const context = {
+    ...(processResources.size && {
+      resources: graph.resources?.map((r) => [
+        processResources.get(r.id),
+        r.name,
+      ]),
+    }),
     groups: graph.groups.map((g, i) => {
       const ref = "g" + (i + 1);
       const visit = visits.get(g.id);
@@ -104,7 +113,9 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
       const ref = "b" + (i + 1);
       const resource = (id?: string) =>
         id
-          ? (locals.get(b.id)?.get(id) ?? reference(assets.get(id)))
+          ? (locals.get(b.id)?.get(id) ??
+            processResources.get(id) ??
+            reference(assets.get(id)))
           : undefined;
       return [
         ref,
@@ -119,6 +130,8 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
           role: b.flowRole,
           inputRequired: b.inputRequired,
           asset: resource(b.assetId),
+          alternatives: b.alternatives?.map(resource).filter(Boolean),
+          holdUntil: b.holdUntil ? blocks.get(b.holdUntil) : undefined,
           skill: reference(assets.get(b.skillId ?? "")),
           material: b.materialId
             ? reference(targetId("material", b.materialId))
@@ -168,7 +181,8 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
     remaining -= size;
     visible.push(entry);
     for (const [, , , value] of entry.parameters)
-      if (value?.includes(":")) links.add(value);
+      for (const token of value?.split(",") ?? [])
+        if (token.includes(":")) links.add(token);
   }
   return JSON.stringify({
     ...context,
@@ -226,20 +240,29 @@ export function processTargets(
 export function graphReferences(operations: GraphOperation[]) {
   return [
     ...new Set(
-      operations.flatMap((op) =>
-        op.op === "module"
-          ? op.fields.map((f) => f.value.trim()).filter((v) => v.includes(":"))
-          : op.op === "block" || op.op === "insert"
+      operations.flatMap((op) => {
+        if (op.op !== "module" && op.op !== "block" && op.op !== "insert")
+          return [];
+        const fields =
+          op.op === "module"
             ? op.fields
-                .filter(
-                  (f) =>
-                    ["asset", "skill", "material", "from", "to"].includes(
-                      f.key,
-                    ) && f.value !== "none",
-                )
-                .map((f) => f.value)
-            : [],
-      ),
+            : op.fields.filter((f) =>
+                [
+                  "asset",
+                  "alternatives",
+                  "skill",
+                  "material",
+                  "from",
+                  "to",
+                ].includes(f.key),
+              );
+        return fields.flatMap((f) =>
+          f.value
+            .split(",")
+            .map((x) => x.trim())
+            .filter((v) => v.includes(":")),
+        );
+      }),
     ),
   ];
 }

@@ -15,6 +15,7 @@ export const fieldLabels: Record<ModuleField, string> = {
   from: "Pickup",
   to: "Storage / destination",
   assetId: "Resource",
+  alternatives: "Alternative resources",
   minutes: "Duration (min)",
 };
 
@@ -33,6 +34,7 @@ export function availableFields(b: ProcessBlock): ModuleField[] {
   if (b.kind === "activity" && !b.outcomes && !b.measurement)
     fields.push("materialId");
   if (b.kind === "activity" || b.kind === "transport") fields.push("assetId");
+  if (b.kind === "activity" && b.assetId) fields.push("alternatives");
   if (!b.states?.length && !b.times?.length && !b.durationDistribution)
     fields.push("minutes");
   return fields;
@@ -92,10 +94,12 @@ export function interfaceIssue(def: ProcessComponent): string | undefined {
   )
     return "Choose truck, van or visitor for a temporary visit.";
   const blocks = new Map(graph.blocks.map((b) => [b.id, b]));
+  if (graph.blocks.some((b) => b.holdUntil && !blocks.has(b.holdUntil)))
+    return "Include the resource release step in the same module.";
   if (parameters !== undefined) {
     if (
       !Array.isArray(parameters) ||
-      parameters.length > graph.blocks.length * 5
+      parameters.length > graph.blocks.length * 6
     )
       return "Check the number of local parameters.";
     const seen = new Set<string>();
@@ -170,6 +174,21 @@ export function bindingIssue(def: ProcessComponent, bindings: Binding[]) {
       if (!allowed.includes(field as ModuleField))
         return (
           b.name + " · Reset the local setting before locking this parameter."
+        );
+    }
+    const alternatives = settings.alternatives ?? b.alternatives;
+    if (alternatives !== undefined) {
+      const preferred = settings.assetId ?? b.assetId;
+      if (
+        !Array.isArray(alternatives) ||
+        alternatives.length > 128 ||
+        alternatives.some((id) => !id || typeof id !== "string") ||
+        new Set(alternatives).size !== alternatives.length
+      )
+        return b.name + " · Choose up to 128 distinct alternative resources.";
+      if (preferred && alternatives.includes(preferred))
+        return (
+          b.name + " · Remove the preferred resource from the alternatives."
         );
     }
     if (

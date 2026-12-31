@@ -1,3 +1,4 @@
+import { reservationHistory } from "./reservation-history";
 import type { Site } from "./model";
 import type { ProcessEvent, ProcessGraph, ProcessResult } from "./process-v7";
 
@@ -53,10 +54,13 @@ function visitStates(
       e.at < (ready.get(e.blockId) ?? Infinity)
     )
       continue;
-    // On a final stop, a real resource wait keeps its original start time.
+    // A change of blocker updates the explanation, not the queue entry time.
+    // This also preserves a real wait when the trial stops.
     states.set(
       e.blockId,
-      e.state === "blocked" && prior?.state === "waiting"
+      prior?.state === "waiting" &&
+        (e.state === "blocked" ||
+          (e.state === "waiting" && prior.stateId === e.stateId))
         ? { ...e, at: prior.at }
         : e,
     );
@@ -85,6 +89,11 @@ export function visitsAt(
     [...site.assets, ...(graph.resources ?? [])].map((a) => [a.id, a.name]),
   );
   const { states, prevented } = visitStates(graph, result, minute);
+  const held = new Map(
+    reservationHistory(graph, result, minute)
+      .filter((r) => r.end === undefined)
+      .map((r) => [r.stepId, r.resourceId]),
+  );
   return graph.groups.flatMap((group) => {
     const link = group.shared;
     const def = link && defs.get(link.componentId);
@@ -115,7 +124,7 @@ export function visitsAt(
       inProgress.find((m) => m.event!.state === "waiting") ??
       inProgress[0];
     const event = active?.event;
-    const resource = active?.block.assetId;
+    const resource = event?.resourceId ?? active?.block.assetId;
     const pending = !!seen.length && !finished && !active;
     const waiting =
       pending || event?.state === "waiting" || event?.state === "blocked";
@@ -129,9 +138,19 @@ export function visitsAt(
     else if (active && event)
       status = waiting ? event.reason : active.block.name;
     else status = "Waiting for remaining inputs";
-    const occupied = inProgress.flatMap((m) =>
-      holdsResource(m.event) && m.block.assetId ? [m.block.assetId] : [],
+    const retained = members.flatMap((m) =>
+      held.has(m.block.id) ? [held.get(m.block.id)!] : [],
     );
+    const occupied = [
+      ...new Set([
+        ...retained,
+        ...inProgress.flatMap((m) => {
+          const id = m.event?.resourceId ?? m.block.assetId;
+          return id && holdsResource(m.event) ? [id] : [];
+        }),
+      ]),
+    ];
+    const location = occupied[0];
     return [
       {
         id: group.id,
@@ -141,10 +160,12 @@ export function visitsAt(
         waiting,
         occupied,
         present: seen.length > 0 && !finished,
-        location:
-          resource && holdsResource(event)
-            ? locations.get(resource)
-            : undefined,
+        location: location ? locations.get(location) : undefined,
+        equipment: occupied
+          .slice(1)
+          .map((id) => locations.get(id))
+          .filter(Boolean)
+          .join(" · "),
         requested:
           waiting && resource && !holdsResource(event)
             ? locations.get(resource)

@@ -18,6 +18,7 @@ type Summary = {
       minutes?: number;
       maxMinutes?: number;
       asset?: string;
+      alternatives?: string[];
       role?: string;
       material?: string;
       to?: string;
@@ -181,7 +182,10 @@ export function previewCheckPrompt(graph: ProcessGraph, rule: string) {
 
 // Resolve the selected module member against the same scoped catalogue that
 // the connected assistant receives. The suggestion names the use explicitly.
-export function durationExamples(targets: ChatTarget[]) {
+function parameterExamples(
+  targets: ChatTarget[],
+  parameter: "alternatives" | "minutes",
+) {
   return targets.flatMap((t) => {
     if (t.kind !== "process" || t.pending) return [];
     const graph = JSON.parse(t.current) as Summary & {
@@ -193,8 +197,10 @@ export function durationExamples(targets: ChatTarget[]) {
       Object.entries(def.uses).flatMap(([ref, ids], n) =>
         def.parameters.flatMap(([p, name, field], i) => {
           if (
-            field !== "minutes" ||
-            byId.get(ids[i])?.maxMinutes !== undefined ||
+            field !== parameter ||
+            (field === "minutes"
+              ? byId.get(ids[i])?.maxMinutes !== undefined
+              : !byId.get(ids[i])?.alternatives?.length) ||
             !name ||
             /[“”]/.test(name + def.name) ||
             def.parameters.filter((row) => row[1] === name && row[2] === field)
@@ -218,6 +224,42 @@ export function durationExamples(targets: ChatTarget[]) {
       ),
     );
   });
+}
+
+export const durationExamples = (targets: ChatTarget[]) =>
+  parameterExamples(targets, "minutes");
+export const alternativeExamples = (targets: ChatTarget[]) =>
+  parameterExamples(targets, "alternatives");
+
+// Compare the same workflow with the fallback removed. Do not invent a
+// substitute asset or assume a truck fits an unconfirmed dock.
+export function previewPreferredOnly(
+  text: string,
+  targets: ChatTarget[],
+): ProcessChange | undefined {
+  const request =
+    text.match(
+      /^Use only the preferred resource for “([^“”]+)” in use (\d+) of “([^“”]+)”$/i,
+    ) ??
+    text.match(
+      /^Nutze nur die bevorzugte Ressource für „([^„“]+)“ in Verwendung (\d+) von „([^„“]+)“$/i,
+    );
+  if (!request) return;
+  const [, step, index, definition] = request;
+  const choices = alternativeExamples(targets).filter(
+    (v) =>
+      v.name === step && v.use === Number(index) && v.moduleName === definition,
+  );
+  if (choices.length !== 1)
+    throw Error("Choose one linked use with existing alternatives.");
+  const { id, ref, p } = choices[0];
+  return {
+    id,
+    reason:
+      "Wait for the preferred resource on this use even if an alternative is free.",
+    assumption: false,
+    operations: [op("module", ref, { [p]: "empty" })],
+  };
 }
 
 export function previewModuleDuration(

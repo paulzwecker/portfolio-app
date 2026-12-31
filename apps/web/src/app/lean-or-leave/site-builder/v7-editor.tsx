@@ -45,7 +45,7 @@ import { V7Canvas, kinds, ProcessLevels } from "./v7-editor-canvas";
 import { BlockFields, Choice, Field, StateMachine } from "./v7-editor-fields";
 import { BlockLinks, GroupLinks, linkBlocks } from "./v7-editor-links";
 import { ComponentLibrary, COMPONENT_DRAG } from "./component-library";
-import { addFragment } from "./process-library";
+import { addFragment, fragment, splitReservation } from "./process-library";
 import { isProcessGraph } from "./process-v7";
 import {
   definitionOf,
@@ -237,6 +237,11 @@ export function V7Editor({
     if (!group) return;
     if (library && !library.canAdd)
       return warn("Remove an unused process variant first.");
+    const reservationIssue = splitReservation(
+      model,
+      new Set(review?.part.blocks.map((b) => b.id)),
+    );
+    if (reservationIssue) return warn(reservationIssue);
     const result = linked
       ? linkCopy(model, group, site)
       : duplicateGroup(model, group);
@@ -368,6 +373,15 @@ export function V7Editor({
     position?: Point,
     target?: string,
   ) {
+    if (
+      part.blocks.some(
+        (b) =>
+          b.holdUntil && !part.blocks.some((end) => end.id === b.holdUntil),
+      )
+    )
+      return warn(
+        "Include the release step when copying a reservation. Choose the enclosing group.",
+      );
     // A linked group is a view of one shared definition. Adding a block
     // starts a draft there and still requires the explicit Apply to all.
     const shared = linkedRoot(model, target);
@@ -692,6 +706,14 @@ export function V7Editor({
     } else if (group) onChange(changeLevel(model, "g:" + group.id, value));
   }
   function removeBlock() {
+    const owner =
+      block && blocks.find((b) => b.holdUntil === block.id && b !== block);
+    if (owner)
+      return warn(
+        "Change the resource release step on " +
+          owner.name +
+          " before removing this step.",
+      );
     if (
       !block ||
       !window.confirm(
@@ -763,6 +785,22 @@ export function V7Editor({
       labels.set(
         b.id,
         material ? material.name + " · " + material.unit : "Missing material",
+      );
+    } else if (
+      b.kind === "activity" &&
+      (b.holdUntil || b.alternatives?.length)
+    ) {
+      const first =
+        asset?.name ??
+        model.resources?.find((r) => r.id === b.assetId)?.name ??
+        "Missing resource";
+      const release =
+        b.holdUntil && blocks.find((item) => item.id === b.holdUntil);
+      labels.set(
+        b.id,
+        first +
+          (b.alternatives?.length ? " + " + b.alternatives.length : "") +
+          (release ? " · Until " + release.name : ""),
       );
     } else if (asset && b.kind === "activity") {
       const minutes =
@@ -1126,7 +1164,15 @@ export function V7Editor({
                 type="button"
                 aria-label="Test group"
                 title="Test this group in isolation"
-                onClick={() => testGroup(true)}
+                onClick={() => {
+                  const part = fragment(model, "g:" + group.id);
+                  const issue = splitReservation(
+                    model,
+                    new Set(part.blocks.map((b) => b.id)),
+                  );
+                  if (issue) return warn(issue);
+                  testGroup(true);
+                }}
               >
                 <FlaskConical />
                 <span className="ve-wide">Test group</span>

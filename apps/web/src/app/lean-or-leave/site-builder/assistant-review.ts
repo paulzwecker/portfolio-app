@@ -197,6 +197,39 @@ export function previewChanges(
         );
       return row;
     });
+    // A proposed hold can extend an existing reservation without naming
+    // the asset again. Inspect both snapshots, including inherited choices.
+    if (process) {
+      const equipment = new Set<string>();
+      for (const graph of [process.model.graph, process.graph]) {
+        const members = new Set<string>();
+        for (const { op, ref } of process.operations) {
+          if (op === "module") {
+            const group = graph.groups.find(
+              (g) => g.id === process.groups.get(ref),
+            );
+            group?.shared?.members.forEach((m) => members.add(m.id));
+          } else if (op === "block" || op === "insert") {
+            members.add(process.blocks.get(ref)!);
+          }
+        }
+        for (const b of graph.blocks) {
+          if (!members.has(b.id) || (!b.holdUntil && !b.alternatives?.length))
+            continue;
+          if (b.assetId) equipment.add(b.assetId);
+          b.alternatives?.forEach((id) => equipment.add(id));
+        }
+      }
+      for (const row of catalogue) {
+        if (
+          row.assetId &&
+          equipment.has(row.assetId) &&
+          (row.field === "location" || row.field === "equipment") &&
+          !references.includes(row)
+        )
+          references.push(row);
+      }
+    }
     const replacesPositions =
       source.create &&
       (source.field === "warehouse" || source.field === "labstaff") &&

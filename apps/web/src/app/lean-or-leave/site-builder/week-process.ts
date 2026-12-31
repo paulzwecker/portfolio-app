@@ -159,11 +159,16 @@ export function inspectProcess(
   );
   for (const original of graph.blocks) {
     const block = effectiveBlock(graph, original);
-    const asset = assets.get(block.assetId ?? "");
+    const stations = [block.assetId, ...(block.alternatives ?? [])];
     if (
-      asset &&
-      isMachine(asset) &&
-      (binding.stage !== "delivery" || asset.kind === "rewinder")
+      stations.some((id) => {
+        const asset = assets.get(id ?? "");
+        return (
+          asset &&
+          isMachine(asset) &&
+          (binding.stage !== "delivery" || asset.kind === "rewinder")
+        );
+      })
     ) {
       issues.push(
         block.name +
@@ -174,7 +179,7 @@ export function inspectProcess(
     if (
       (block.kind === "transport"
         ? [block.from, block.to, block.assetId]
-        : [block.assetId]
+        : stations
       ).some((id) => {
         const a = assets.get(id ?? "");
         if (!a) return false;
@@ -248,6 +253,7 @@ function receiptKey(site: Site, b: ProcessBinding, checked: Inspection) {
                   x.from,
                   x.assetId,
                   x.minutes,
+                  x.alternatives,
                 ] as const,
             )
             .sort(([a], [b]) => a!.localeCompare(b!)),

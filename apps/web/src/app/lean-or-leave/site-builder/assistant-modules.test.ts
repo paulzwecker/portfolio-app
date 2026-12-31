@@ -3,7 +3,7 @@ import { conversationStarters } from "./assistant-starters";
 import { describe, expect, it } from "vitest";
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
 import { addTruckArrivals, arrivalModule } from "./arrival-module";
-import { emptySite } from "./example";
+import { createAsset, emptySite } from "./example";
 import { processId, processTargets } from "./assistant-process";
 import { assistantTargets } from "./assistant-model";
 import {
@@ -191,7 +191,7 @@ describe("Shared module proposals", () => {
     const changes = reply([
       op("edge", "E1", { from: "b1", to: "M1.v1" }),
       op("edge", "E2", { from: "M1.v2", to: "B1" }),
-      op("block", "B1", { kind: "event", name: "Begin unloading" }),
+      op("block", "B1", { kind: "event", name: "Begin receiving" }),
       op("module", "M1", { module: "m1", parent: "G1", p2: "5" }),
       op("group", "G1", { name: "Reception" }),
     ]);
@@ -210,7 +210,7 @@ describe("Shared module proposals", () => {
     );
     expect(saved.edges).toContainEqual(
       expect.objectContaining({
-        from: moduleMember(root, "assigned"),
+        from: moduleMember(root, "complete"),
         kind: "information",
       }),
     );
@@ -258,7 +258,7 @@ describe("Shared module proposals", () => {
     for (const bad of [
       op("module", "M1", { module: "m2" }),
       op("module", "M1", { module: "m1", p1: "equipment:unshared" }),
-      op("module", "M1", { module: "m1", p1: "r4" }),
+      op("module", "M1", { module: "m1", p1: "r5" }),
       op("module", "M1", { module: "m1", p2: "r2" }),
       op("module", "M1", { module: "m1", p6: "0" }),
       op("module", "M1", { module: "m1", name: "Rename" }),
@@ -276,5 +276,258 @@ describe("Shared module proposals", () => {
     const broken = JSON.parse(target.current);
     broken.modules[0].parameters[0][2] = "name";
     expect(() => reply([independent], false, JSON.stringify(broken))).toThrow();
+  });
+});
+
+describe("Resource reservations in assistant drafts", () => {
+  function reserved() {
+    const graph: ProcessGraph = {
+      groups: [],
+      resources: [
+        { id: "private-1", name: "North", capacity: 1 },
+        { id: "private-2", name: "South", capacity: 1 },
+      ],
+      blocks: [
+        { id: "start", kind: "activity", name: "Approach", minutes: 2 },
+        { id: "end", kind: "activity", name: "Unloading", minutes: 5 },
+        {
+          id: "next",
+          kind: "activity",
+          name: "Next truck",
+          assetId: "private-1",
+          minutes: 5,
+        },
+        { id: "arrival", kind: "event", name: "Notify" },
+      ],
+      edges: [
+        { from: "start", to: "end" },
+        { from: "end", to: "arrival" },
+      ],
+    };
+    return setup(emptySite(), graph);
+  }
+  it("uses only scoped handles for resources, keeps them until the downstream step, and lets the user correct the draft", () => {
+    const { site, catalogue, target, reply } = reserved();
+    expect(target.current).not.toContain("private-");
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      reply([
+        op("block", "b1", { asset: "a1", alternatives: "a2", holdUntil: "b2" }),
+      ]),
+    );
+    const edited = editProposal(site, catalogue, proposal, id, {
+      "b1.alternatives": "none",
+    });
+    const applied = acceptChanges(site, edited);
+    const graph = applied.workflows![0].graph;
+    expect(graph.blocks[0]).toMatchObject({
+      assetId: "private-1",
+      holdUntil: "end",
+    });
+    expect(graph.blocks[0].alternatives).toBeUndefined();
+    const run = simulateProcess(applied, graph);
+    expect(run.issues).toEqual([]);
+    expect(run.steps.find((s) => s.blockId === "next")!.start).toBe(7);
+    const revision = setup(applied, graph);
+    expect(JSON.parse(revision.target.current).blocks[0][4]).toMatchObject({
+      holdUntil: "b2",
+      asset: "a1",
+    });
+    const remove = previewChanges(
+      applied,
+      revision.catalogue,
+      revision.reply([op("block", "b1", { holdUntil: "none" })]),
+    );
+    expect(
+      acceptChanges(applied, remove).workflows![0].graph.blocks[0].holdUntil,
+    ).toBeUndefined();
+    const stale = structuredClone(site);
+    stale.workflows![0].graph.resources!.reverse();
+    expect(() => acceptChanges(stale, proposal)).toThrow(/changed/);
+    const invalid = editProposal(site, catalogue, proposal, id, {
+      "b1.holdUntil": "b3",
+    });
+    expect(() => acceptChanges(site, invalid)).toThrow(/Correct/);
+  });
+  it("keeps the full local preference order within the overall proposal budget", () => {
+    const { model } = reserved();
+    const resources = Array.from({ length: 128 }, (_, i) => ({
+      id: "private-" + (i + 1),
+      name: "Door " + (i + 1),
+      capacity: 1,
+    }));
+    const { site, catalogue, reply } = setup(emptySite(), {
+      ...model.graph,
+      resources,
+    });
+    const alternatives = resources
+      .slice(1)
+      .map((_, i) => "a" + (i + 2))
+      .join(",");
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      reply([op("block", "b1", { asset: "a1", alternatives })]),
+    );
+    expect(
+      acceptChanges(site, proposal).workflows![0].graph.blocks[0].alternatives,
+    ).toEqual(resources.slice(1).map((r) => r.id));
+    const oversized = Array.from({ length: 60 }, (_, i) =>
+      op("block", "B" + (i + 1), {
+        kind: "activity",
+        name: "Hold",
+        asset: "a1",
+        alternatives,
+      }),
+    );
+    expect(() => reply(oversized)).toThrow(/32,000/);
+    expect(() =>
+      reply([op("block", "b1", { name: "x".repeat(361) })]),
+    ).toThrow();
+  });
+  it("rejects duplicate, invented and cross-scope alternatives and non-downstream releases", () => {
+    const { site, model, reply } = reserved();
+    for (const bad of [
+      op("block", "b1", { holdUntil: "b2" }),
+      op("block", "b1", { asset: "a1", holdUntil: "b1" }),
+      op("block", "b1", { asset: "a1", holdUntil: "b9" }),
+      op("block", "b4", { asset: "a1", holdUntil: "b3" }),
+      op("block", "b1", { asset: "a1", alternatives: "a1" }),
+      op("block", "b1", { asset: "a1", alternatives: "a2,a2" }),
+      op("block", "b1", { asset: "a1", alternatives: "a2,location:unknown" }),
+      op("block", "b1", { asset: "a1", alternatives: "r2" }),
+      op("block", "b1", { asset: "a1", alternatives: "a8" }),
+    ]) {
+      expect(() => reply([bad])).toThrow();
+      expect(() => editProcess(site, model, [bad])).toThrow();
+    }
+    expect(() =>
+      editProcess(site, model, [
+        op("block", "b2", { asset: "a1", holdUntil: "b1" }),
+      ]),
+    ).toThrow(/downstream/i);
+    const inserted = editProcess(site, model, [
+      op("block", "b1", { asset: "a1", holdUntil: "B1" }),
+      op("insert", "B1", {
+        edge: "e1",
+        kind: "activity",
+        name: "Verify",
+        minutes: "2",
+      }),
+    ]);
+    expect(inserted.graph.blocks[0].holdUntil).toBe(inserted.blocks.get("B1"));
+  });
+  it("offers a demo comparison on the flexible visit without guessing compatibility for any other visit", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const { site, catalogue, target, reply } = setup(sample.site, sample.graph);
+    const groups = sample.graph.groups.filter((g) => g.shared);
+    const states = JSON.parse(target.current);
+    const refs = Object.keys(states.modules[0].uses);
+    const dock = moduleMember(groups[2], "dock");
+    const targets = sharedTargets(catalogue, [], undefined, {
+      modelId: "dispatch",
+      blockId: dock,
+    });
+    const message = conversationStarters(
+      site,
+      targets,
+      undefined,
+      true,
+      "Processes",
+    ).find((s) => s.title === "Try the preferred resource only")!.message;
+    expect(message).toContain("use 3");
+    const changes = previewReply({
+      history: [],
+      context: "Processes",
+      message,
+      targets,
+    }).changes;
+    const draft = previewChanges(site, catalogue, changes);
+    const changed = acceptChanges(site, draft);
+    const setting = (s: Site) =>
+      s.workflows![0].graph.blocks.find((b) => b.id === dock)!;
+    expect(setting(site).alternatives).toHaveLength(1);
+    expect(setting(changed).alternatives).toEqual([]);
+    expect(setting(changed).holdUntil).toBe(moduleMember(groups[2], "unload"));
+    const trial = (plant: Site) => {
+      const result = simulateProcess(plant, plant.workflows![0].graph, {
+        seed: 1,
+      });
+      expect(result.complete).toBe(true);
+      return result.steps.find((s) => s.blockId === dock)!;
+    };
+    const original = trial(site),
+      proposed = trial(changed);
+    expect(original.resourceId).toBe(setting(site).alternatives![0]);
+    expect(proposed.resourceId).toBe(setting(site).assetId);
+    expect(proposed.start).toBeGreaterThan(original.start!);
+    expect(changed.processComponents).toEqual(site.processComponents);
+    for (const invalid of ["a2", "r7", "r3,r3", "equipment:unknown", "r3,"]) {
+      expect(() => reply([op("module", refs[2], { p6: invalid })])).toThrow();
+    }
+    const back = editProposal(site, catalogue, draft, id, {
+      [refs[2] + ".p6"]: "none",
+    });
+    expect(
+      acceptChanges(site, back)
+        .workflows![0].graph.groups.find((g) => g.id === groups[2].id)
+        ?.shared?.bindings?.some((b) => b.alternatives !== undefined),
+    ).toBe(false);
+  });
+  it("requires another review when a previously bound resource was changed while proposing a hold", () => {
+    const { model } = reserved();
+    const graph = structuredClone(model.graph);
+    graph.blocks[0].assetId = "north";
+    const { site, catalogue, reply } = setup(
+      { ...emptySite(), assets: [createAsset("hall", [], "north")] },
+      graph,
+    );
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      reply([op("block", "b1", { holdUntil: "b2" })]),
+    );
+    expect(
+      acceptChanges(site, proposal).workflows![0].graph.blocks[0].holdUntil,
+    ).toBe("end");
+    const stale = structuredClone(site);
+    stale.assets[0].name = "Changed";
+    expect(() => acceptChanges(stale, proposal)).toThrow(/changed/);
+  });
+  it("preserves ordered local and mapped alternatives and rejects a stale map reference", () => {
+    const sample = addTruckArrivals(
+      { ...emptySite(), assets: [createAsset("hall", [], "north")] },
+      blank,
+    );
+    if (typeof sample === "string") throw Error(sample);
+    const { site, catalogue, target } = setup(sample.site, sample.graph);
+    const def = JSON.parse(target.current).modules[0];
+    const ref = Object.keys(def.uses)[0];
+    const changes = assistantReply(
+      {
+        reply: "Try these doors.",
+        questions: [],
+        changes: [
+          {
+            id,
+            operations: [op("module", ref, { p6: "r3, location:north" })],
+            assumption: false,
+            reason: "Try the next eligible door.",
+          },
+        ],
+      },
+      [target, ...catalogue.filter((t) => t.id === "location:north")],
+    ).changes;
+    const proposal = previewChanges(site, catalogue, changes);
+    const graph = acceptChanges(site, proposal).workflows![0].graph;
+    expect(
+      graph.blocks.find((b) => b.name === "Call forward and dock")
+        ?.alternatives,
+    ).toEqual([sample.def.graph.resources![2].id, "north"]);
+    const stale = structuredClone(site);
+    stale.assets[0].name = "Changed";
+    expect(() => acceptChanges(stale, proposal)).toThrow(/changed/);
   });
 });

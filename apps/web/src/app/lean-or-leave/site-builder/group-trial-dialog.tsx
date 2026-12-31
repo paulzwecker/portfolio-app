@@ -1,3 +1,4 @@
+import { ReservationLog } from "./reservation-log";
 import { reachedHold } from "./process-ports";
 import {
   trialFields,
@@ -233,6 +234,12 @@ export function GroupTrialDialog({
             <p>No outgoing connections leave this group.</p>
           )}
         </div>
+        <ReservationLog
+          site={site}
+          graph={trial.graph}
+          result={result}
+          minute={result.duration}
+        />
         <details className="ve-box" open={events.length <= 5}>
           <summary>Completed steps · {events.length}</summary>
           <section>

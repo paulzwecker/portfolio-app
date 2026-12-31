@@ -790,6 +790,17 @@ def _predicate(value: Any) -> Fields:
     return rule
 
 
+def _alternatives(value: Any) -> list[str]:
+    ids = _list(_text)(value)
+    if (
+        len(ids) > 128
+        or len(set(ids)) != len(ids)
+        or any(not item.strip() or len(item) > 160 for item in ids)
+    ):
+        raise ValueError("Invalid resource alternatives")
+    return ids
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -800,6 +811,8 @@ def _graph(group: Project) -> Project:
                 "signal condition value priority inputRequired maxMinutes",
                 owner=_owner,
                 hold=_hold,
+                holdUntil=_text,
+                alternatives=_alternatives,
                 flowRole=_material_role,
                 amount=_amount,
                 outcomes=_list(_object("id name probability")),
@@ -819,7 +832,13 @@ def _graph(group: Project) -> Project:
 
 def _binding(source: Any) -> Fields:
     fields = _object(
-        "minutes", key=_text, materialId=_text, to=_text, assetId=_text, **{"from": _text}
+        "minutes",
+        key=_text,
+        materialId=_text,
+        to=_text,
+        assetId=_text,
+        alternatives=_alternatives,
+        **{"from": _text},
     )(source)
     duration = fields.get("minutes", 0)
     if type(duration) is not int or not 0 <= duration <= 1_000_000:
@@ -848,6 +867,7 @@ def _interface(source: Any) -> Fields:
             "materialId",
             "assetId",
             "minutes",
+            "alternatives",
         ):
             raise ValueError("Invalid module parameter")
     for port in definition.get("ports", []):
@@ -1291,9 +1311,30 @@ def public_twin(document: Fields) -> Fields:
                     binding[k] not in locations for k in ("to", "from", "assetId") if k in binding
                 ):
                     raise ValueError("Invalid linked destination")
+                if any(
+                    alt not in locations or alt == binding.get("assetId")
+                    for alt in binding.get("alternatives", [])
+                ):
+                    raise ValueError("Invalid linked alternative")
                 if "materialId" in binding and binding["materialId"] not in material_ids:
                     raise ValueError("Invalid linked material")
+        steps = {step["id"] for step in graph.get("blocks", []) if "id" in step}
         for block in graph.get("blocks", []):
+            preferred = block.get("assetId")
+            if ("holdUntil" in block or block.get("alternatives")) and (
+                block.get("kind") != "activity"
+                or block.get("read")
+                or preferred not in locations
+                or any(
+                    alt not in locations or alt == preferred
+                    for alt in block.get("alternatives", [])
+                )
+                or (
+                    "holdUntil" in block
+                    and (block["holdUntil"] == block.get("id") or block["holdUntil"] not in steps)
+                )
+            ):
+                raise ValueError("Invalid process reservation")
             if block.get("kind") == "message":
                 for field in ("from", "to"):
                     if field in block and block[field] not in locations:
