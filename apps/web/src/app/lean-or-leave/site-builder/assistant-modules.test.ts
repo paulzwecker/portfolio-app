@@ -743,6 +743,191 @@ describe("Unloading proposals", () => {
   });
 });
 
+describe("Scoped cycle and trip proposals", () => {
+  it("tries two carriers per trip on the first arrival and compares the same stock", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const { site, catalogue, reply, target } = setup(sample.site, sample.graph);
+    const group = sample.graph.groups.find((g) => g.shared)!;
+    const unload = moduleMember(group, "unload")!;
+    const putaway = moduleMember(group, "putaway")!;
+    const targets = sharedTargets(catalogue, []);
+    const message = conversationStarters(
+      site,
+      targets,
+      undefined,
+      true,
+      "Processes",
+    ).find((s) => s.title === "Try larger trips")!.message;
+    expect(message).toContain(
+      "2 carriers per trip for “Store received carriers” in use 1",
+    );
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      assistantReply(
+        previewReply({ history: [], context: "Processes", message, targets }),
+        targets,
+      ).changes,
+    );
+    const after = proposal[0].process!.graph;
+    const sizes = (graph: ProcessGraph) =>
+      graph.blocks
+        .filter((b) => b.cargoAction === "store")
+        .map((b) => b.carriersPerTrip);
+    expect(sizes(sample.graph)).toEqual([1, 1, 1]);
+    expect(sizes(after)).toEqual([2, 1, 1]);
+    const before = simulateProcess(site, sample.graph);
+    const draft = simulateProcess(site, after);
+    const trips = (run: typeof before) =>
+      run.cycles!.filter((c) => c.blockId === putaway);
+    expect(trips(before).map((c) => c.carrierIds!.length)).toEqual([1, 1, 1]);
+    expect(trips(draft).map((c) => c.carrierIds!.length)).toEqual([2, 1]);
+    expect(trips(draft).flatMap((c) => c.carrierIds)).toEqual(
+      trips(before).flatMap((c) => c.carrierIds),
+    );
+    const at = trips(draft)[0].end!;
+    const stored = (run: typeof before) =>
+      new Set(
+        cargoStockAt(run, at)
+          .filter(
+            (u) =>
+              u.sourceId === unload &&
+              u.state === "stored" &&
+              u.quality === "testing" &&
+              u.available === 0,
+          )
+          .map((u) => u.carrierId),
+      );
+    expect(stored(before).size).toBe(1);
+    expect(stored(draft).size).toBe(2);
+    const totals = (run: typeof before) =>
+      cargoStockAt(run).map((u) => [u.id, u.actual, u.available]);
+    expect(totals(draft)).toEqual(totals(before));
+    const saved = parseProject(JSON.stringify(acceptChanges(site, proposal)));
+    expect(saved.workflows![0].graph).toEqual(
+      bindStep(sample.graph, group, sample.def, {
+        key: "putaway",
+        carriersPerTrip: 2,
+      }),
+    );
+    expect(saved.processComponents).toEqual(site.processComponents);
+
+    const descriptor = JSON.parse(target.current).modules[0];
+    const ref = Object.keys(descriptor.uses)[0];
+    const [param] = descriptor.parameters.find(
+      (p: string[]) => p[2] === "carriersPerTrip",
+    );
+    const changed = (count: string) =>
+      editProposal(site, catalogue, proposal, id, {
+        [ref + "." + param]: count,
+      })[0].process!.graph;
+    expect(sizes(changed("0"))).toEqual([undefined, 1, 1]);
+    const committed = setup(saved, saved.workflows![0].graph);
+    const inherited = previewChanges(
+      saved,
+      committed.catalogue,
+      committed.reply([op("module", ref, { [param]: "none" })]),
+    );
+    expect(sizes(inherited[0].process!.graph)).toEqual([1, 1, 1]);
+    expect(() => reply([op("module", ref, { [param]: "65" })])).toThrow();
+    expect(() => reply([op("module", ref, { [param]: "0.5" })])).toThrow();
+    descriptor.parameters.find((p: string[]) => p[2] === "carriersPerTrip")[3] =
+      "0";
+    expect(() =>
+      reply(
+        [op("module", ref, { [param]: "2" })],
+        false,
+        JSON.stringify({
+          ...JSON.parse(target.current),
+          modules: [descriptor],
+        }),
+      ),
+    ).toThrow();
+  });
+
+  it("distinguishes a one-off override from inheriting three cycles", () => {
+    const def = arrivalModule();
+    def.graph.blocks.find((b) => b.id === "clarify")!.repeatCount = 3;
+    def.parameters = [{ key: "clarify", field: "repeatCount" }];
+    const { site, catalogue, reply } = setup(
+      { ...emptySite(), processComponents: [def] },
+      blank,
+    );
+    const instantiate = (value: string) =>
+      previewChanges(
+        site,
+        catalogue,
+        reply([op("module", "M1", { module: "m1", p1: value })]),
+      )[0].process!.graph;
+    const count = (input: string) => {
+      const graph = instantiate(input);
+      const step = moduleMember(graph.groups[0], "clarify");
+      return graph.blocks.find((b) => b.id === step)?.repeatCount;
+    };
+    expect(count("none")).toBe(3);
+    expect(count("1")).toBeUndefined();
+    expect(count("4")).toBe(4);
+    expect(() => instantiate("0")).toThrow();
+  });
+
+  it("can edit and clear a fixed cycle count without retaining an invalid duration", () => {
+    const source = {
+      ...blank,
+      blocks: [
+        { id: "work", name: "Wrap", kind: "activity" as const, minutes: 2 },
+      ],
+    };
+    const { site, catalogue, reply } = setup(emptySite(), source);
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      reply([op("block", "b1", { minutes: "3", repeatCount: "3" })]),
+    );
+    const work = proposal[0].process!.graph;
+    expect(simulateProcess(site, work).duration).toBe(9);
+    const change = (repeatCount: string) =>
+      editProposal(site, catalogue, proposal, id, {
+        "b1.repeatCount": repeatCount,
+      })[0].process!.graph;
+    expect(change("4").blocks[0].repeatCount).toBe(4);
+    expect(change("none").blocks[0].repeatCount).toBeUndefined();
+    const updated = setup(site, work);
+    const invalid: Record<string, string>[] = [
+      { repeatCount: "1" },
+      { repeatCount: "65" },
+      { repeatCount: "3.5" },
+      { carriersPerTrip: "2" },
+      { minutes: "0" },
+      { minutes: "1", repeatCount: "2", carriersPerTrip: "2" },
+    ];
+    for (const fields of invalid)
+      expect(() => updated.reply([op("block", "b1", fields)])).toThrow();
+    expect(() =>
+      updated.reply([op("block", "b1", { repeatCount: "none", minutes: "0" })]),
+    ).not.toThrow();
+    const graph = JSON.parse(updated.target.current);
+    for (const fields of [
+      { repeatCount: true },
+      { repeatCount: "2" },
+      { repeatCount: 1 },
+      { repeatCount: null },
+      { minutes: 0 },
+      { phases: true },
+      { singleRun: true },
+    ]) {
+      graph.blocks[0][4] = { minutes: 3, repeatCount: 3, ...fields };
+      expect(() =>
+        updated.reply(
+          [op("block", "b1", { minutes: "4" })],
+          false,
+          JSON.stringify(graph),
+        ),
+      ).toThrow();
+    }
+  });
+});
+
 describe("Stock proposals during quality control", () => {
   it("can extend a single trial inspection without changing the model or the other trucks", () => {
     const sample = addTruckArrivals(emptySite(), blank);
@@ -858,6 +1043,7 @@ describe("Stock proposals during quality control", () => {
       kind: "activity",
       name: "Store",
       minutes: "5",
+      carriersPerTrip: "2",
       cargoAction: "store",
       cargoSource: "b1",
       to: "a1",
@@ -881,7 +1067,27 @@ describe("Stock proposals during quality control", () => {
       ]),
     );
     const graph = proposal[0].process!.graph;
-    expect(graph.blocks[1]).toMatchObject({ cargoSource: "drop", to: "store" });
+    expect(graph.blocks[1]).toMatchObject({
+      cargoSource: "drop",
+      to: "store",
+      carriersPerTrip: 2,
+    });
+    expect(
+      editProposal(site, catalogue, proposal, id, {
+        "B1.carriersPerTrip": "none",
+      })[0].process!.graph.blocks[1].carriersPerTrip,
+    ).toBeUndefined();
+    expect(
+      editProposal(site, catalogue, proposal, id, {
+        "B1.carriersPerTrip": "0",
+      })[0].draft?.error,
+    ).toBeTruthy();
+    expect(
+      editProposal(site, catalogue, proposal, id, {
+        "B2.carriersPerTrip": "1",
+      })[0].draft?.error,
+    ).toBeTruthy();
+    expect(() => reply([op("block", "b1", { repeatCount: "2" })])).toThrow();
     expect(cargoStockAt(simulateProcess(site, graph), 10)[0]).toMatchObject({
       state: "stored",
       quality: "testing",

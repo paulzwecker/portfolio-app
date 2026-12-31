@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { addTruckArrivals } from "./arrival-module";
 import { CargoLog } from "./cargo-log";
+import { cargoStockAt } from "./cargo-stock";
 import { CargoStockLog } from "./cargo-stock-log";
 import { emptySite } from "./example";
 import { simulateProcess, type ProcessBlock } from "./process-v7";
@@ -37,7 +38,9 @@ describe("Cargo in storage", () => {
       );
     expect(stockAt(0)).not.toContain("IBC-01");
     const moving = stockAt(end("store") - 1);
-    expect(moving).toContain("3 slots reserved");
+    expect(moving).toContain("1 slot reserved");
+    expect(moving).toContain("2 occupied slots");
+    expect(moving).toContain("Stored 2000 kg");
     expect(moving).toContain("Stored 0 kg");
     expect(moving).toContain("In transit · Receiving store");
     const receiving = stockAt(end("store"));
@@ -69,6 +72,22 @@ describe("Cargo in storage", () => {
     );
     expect(combined).toContain("Stock by unit");
     expect(combined).not.toContain("No stock or quality release");
+  });
+
+  it("keeps a legacy putaway atomic when the trip size is absent", () => {
+    const { site, graph } = example();
+    for (const block of graph.blocks) delete block.carriersPerTrip;
+    const result = simulateProcess(site, graph);
+    expect(result.issues).toEqual([]);
+    const store = graph.blocks.find((block) => block.cargoAction === "store")!;
+    const step = result.steps.find((s) => s.blockId === store.id)!;
+    const states = (minute: number) =>
+      cargoStockAt(result, minute)
+        .filter((row) => row.sourceId === store.cargoSource)
+        .map((row) => row.state);
+    expect(states(step.end! - 1)).toEqual(Array(4).fill("moving"));
+    expect(states(step.end!)).toEqual(Array(4).fill("stored"));
+    expect(result.cycles ?? []).toHaveLength(0);
   });
 
   it("accounts for stock reserved by a running withdrawal until physical pickup", () => {

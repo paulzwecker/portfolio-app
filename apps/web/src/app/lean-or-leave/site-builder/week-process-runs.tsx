@@ -10,6 +10,7 @@ import type {
 } from "./week-model";
 import { reachedHold } from "./process-ports";
 import { inspectProcess } from "./week-process";
+import { CycleLog } from "./cycle-log";
 import { CargoLog } from "./cargo-log";
 import { ReservationLog } from "./reservation-log";
 import { stageName } from "./week-process-editor";
@@ -150,6 +151,17 @@ export function WeekProcessRuns({
                 }
               />
               <CargoLog
+                site={site}
+                graph={model.graph}
+                result={process.result}
+                minute={process.result.duration}
+                format={
+                  process.preparedInAdvance
+                    ? undefined
+                    : (at) => clock(process.started + at)
+                }
+              />
+              <CycleLog
                 site={site}
                 graph={model.graph}
                 result={process.result}

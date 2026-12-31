@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Site } from "./model";
 import type { ProcessGraph, ProcessOptions, ProcessResult } from "./process-v7";
+import { CycleLog } from "./cycle-log";
 import { CargoLog } from "./cargo-log";
 import { ReservationLog } from "./reservation-log";
 import { processOutlook } from "./process-outlook";
@@ -44,7 +45,12 @@ export function ProcessOutlook({
     (!rows.length &&
       !children &&
       !graph.blocks.some(
-        (b) => b.cargo?.length || b.holdUntil || b.alternatives?.length,
+        (b) =>
+          b.cargo?.length ||
+          b.repeatCount ||
+          b.carriersPerTrip ||
+          b.holdUntil ||
+          b.alternatives?.length,
       ))
   )
     return null;
@@ -90,6 +96,7 @@ export function ProcessOutlook({
         minute={minute}
       />
       <CargoLog site={site} graph={graph} result={actual} minute={minute} />
+      <CycleLog site={site} graph={graph} result={actual} minute={minute} />
       {notice && <p>{notice}</p>}
       {!!rows.length && (
         <details>

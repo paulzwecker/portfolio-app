@@ -1,3 +1,4 @@
+import { maxCycles, repetitionIssue } from "./process-repeat";
 import { cargoActionIssue, isCargoAction } from "./cargo-stock";
 import { acceptsCargo, cargoIssue, isCargo } from "./process-cargo";
 import { dataKeys, readMaterial, dataIssue } from "./process-data";
@@ -106,6 +107,9 @@ function validInstance(value: unknown) {
         (b) =>
           id(b.key) &&
           validAlternatives(b.alternatives) &&
+          (b.repeatCount === undefined || int(b.repeatCount, maxCycles, 1)) &&
+          (b.carriersPerTrip === undefined ||
+            int(b.carriersPerTrip, maxCycles)) &&
           (b.cargo === undefined || isCargo(b.cargo)) &&
           Object.keys(b).every((key) =>
             [
@@ -117,6 +121,8 @@ function validInstance(value: unknown) {
               "minutes",
               "alternatives",
               "cargo",
+              "repeatCount",
+              "carriersPerTrip",
             ].includes(key),
           ) &&
           [b.from, b.to, b.assetId, b.materialId].every(
@@ -174,6 +180,12 @@ function block(x: Record<string, unknown>) {
     (x.holdUntil === undefined ||
       (text(x.holdUntil) && !!x.holdUntil.trim())) &&
     validAlternatives(x.alternatives) &&
+    (x.repeatCount === undefined ||
+      (x.kind === "activity" &&
+        x.carriersPerTrip === undefined &&
+        int(x.repeatCount, maxCycles, 2))) &&
+    (x.carriersPerTrip === undefined ||
+      (x.kind === "activity" && int(x.carriersPerTrip, maxCycles, 1))) &&
     (x.cargo === undefined || isCargo(x.cargo)) &&
     (x.cargoAction === undefined ||
       (isCargoAction(x.cargoAction) &&
@@ -414,6 +426,12 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
 
   for (const original of graph.blocks) {
     const b = effectiveBlock(graph, original);
+    if (b.repeatCount || b.carriersPerTrip) {
+      const problem = repetitionIssue(b);
+      if (problem) issues.push(b.name + " · " + problem);
+      if ([...retries.values()].some((r) => r.members.includes(b.id)))
+        issues.push(b.name + " · Keep repeated work outside retry paths.");
+    }
     if (b.cargoAction) {
       const problem = cargoActionIssue(site, graph, b);
       if (problem) issues.push(b.name + " · " + problem);

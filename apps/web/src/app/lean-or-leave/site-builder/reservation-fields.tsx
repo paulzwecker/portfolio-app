@@ -40,36 +40,44 @@ export function ReservationFields({
   );
   return (
     <>
-      <label>
-        Release resource after
-        <select
-          aria-label="Release resource after"
-          value={block.holdUntil ?? ""}
-          onChange={(e) => change({ holdUntil: e.target.value || undefined })}
-        >
-          <option value="">This step</option>
-          {block.holdUntil &&
-            !targets.some((b) => b.id === block.holdUntil) && (
-              <option value={block.holdUntil} disabled>
-                Unavailable · {names.get(block.holdUntil) ?? "Missing step"}
-              </option>
-            )}
-          {targets.map((b) => (
-            <option key={b.id} value={b.id}>
-              {names.get(b.id)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p>
-        {block.holdUntil
-          ? "The resource stays reserved until the selected step finishes. People are released at the end of each step."
-          : targets.length
-            ? "Choose a later step to keep the resource across tasks and waits."
-            : "Connect a later step to keep this resource after the activity."}
-      </p>
+      {((!block.repeatCount && !block.carriersPerTrip) || block.holdUntil) && (
+        <>
+          <label>
+            Release resource after
+            <select
+              aria-label="Release resource after"
+              value={block.holdUntil ?? ""}
+              onChange={(e) =>
+                change({ holdUntil: e.target.value || undefined })
+              }
+            >
+              <option value="">This step</option>
+              {block.holdUntil &&
+                !targets.some((b) => b.id === block.holdUntil) && (
+                  <option value={block.holdUntil} disabled>
+                    Unavailable · {names.get(block.holdUntil) ?? "Missing step"}
+                  </option>
+                )}
+              {targets.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {names.get(b.id)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            {block.holdUntil
+              ? "The resource stays reserved until the selected step finishes. People are released at the end of each step."
+              : targets.length
+                ? "Choose a later step to keep the resource across tasks and waits."
+                : "Connect a later step to keep this resource after the activity."}
+          </p>
+        </>
+      )}
       <AlternativeResources
-        options={available}
+        options={available.filter(
+          (a) => block.cargoAction !== "store" || a.id !== block.to,
+        )}
         preferred={block.assetId}
         value={block.alternatives ?? []}
         save={(ids) => change({ alternatives: ids.length ? ids : undefined })}

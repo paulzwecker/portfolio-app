@@ -397,6 +397,33 @@ describe("Stock and release on a shared process clock", () => {
     const places = cargoStockAt(run).map((u) => u.locationId);
     expect(places[0]).toBe("rack1");
     expect(places.slice(1).sort()).toEqual(["rack0", "rack2"]);
+
+    // A small forklift still needs to keep the flexible rack available for
+    // Water. Later trips cannot hold slots against a concurrent request.
+    for (const limit of [1, 2]) {
+      store.carriersPerTrip = limit;
+      const plant = syncStorage(site);
+      const pool = processResources(plant, graph, {});
+      const incoming = createScheduledProcess(plant, graph, {}, pool);
+      incoming.advance(2);
+      expect(cargoStockAt(incoming.result)[0]).toMatchObject({
+        state: "moving",
+        locationId: "rack1",
+      });
+      const other = pool.claimCargo("room", Array(3 - limit).fill("water"));
+      if ("wait" in other) throw Error(other.wait);
+      expect(other).toHaveLength(3 - limit);
+      other.forEach((place) => place.free());
+      incoming.advance(11);
+      expect(incoming.result.complete).toBe(true);
+      expect(incoming.result.cycles).toHaveLength(Math.ceil(3 / limit));
+      const stored = cargoStockAt(incoming.result);
+      expect(stored.map((row) => row.locationId).sort()).toEqual([
+        "rack0",
+        "rack1",
+        "rack2",
+      ]);
+    }
   });
 
   it("counts a transfer arriving before the first cargo model starts in the week", () => {

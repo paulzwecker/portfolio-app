@@ -49,6 +49,8 @@ export function trialTimings(site: Site, model: Workflow, plan: WeekPlan) {
       b.holdUntil ||
       b.cargo ||
       b.cargoAction ||
+      b.repeatCount ||
+      b.carriersPerTrip ||
       b.alternatives?.length ||
       b.from !== original.from ||
       b.to !== original.to ||

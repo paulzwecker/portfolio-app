@@ -58,6 +58,18 @@ export const kinds: Record<ProcessKind, [string, LucideIcon, string]> = {
   event: ["Event", Flag, "Set a time or signal"],
 };
 
+export function cycleDuration(item: ProcessBlock) {
+  if (!item.repeatCount && !item.carriersPerTrip) return;
+  const duration = item.durationDistribution
+    ? "Variable"
+    : String(item.minutes) +
+      (item.maxMinutes !== undefined ? "–" + item.maxMinutes : "") +
+      " min";
+  return item.repeatCount
+    ? item.repeatCount + " × " + duration
+    : duration + "/trip · up to " + item.carriersPerTrip;
+}
+
 function subtitle(item: ProcessBlock) {
   if (item.read)
     return item.read === "crew"
@@ -91,8 +103,7 @@ function subtitle(item: ProcessBlock) {
   if (item.kind === "split") return "All outputs";
   if (item.kind === "join") return "All active inputs";
   return (
-    (item.minutes ?? 0) +
-    " min" +
+    (cycleDuration(item) ?? (item.minutes ?? 0) + " min") +
     (item.people
       ? " · " + item.people + (item.people === 1 ? " person" : " people")
       : "")

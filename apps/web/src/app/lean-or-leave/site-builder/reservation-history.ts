@@ -34,6 +34,11 @@ export function reservationHistory(
     if (event.at > minute) continue;
     const id = event.blockId;
     const block = tracked.get(id);
+    if (
+      event.state === "ready" &&
+      (block?.repeatCount || block?.carriersPerTrip)
+    )
+      release(id, event.at, false);
     if (block && event.resourceId) {
       if (
         !held.has(id) &&

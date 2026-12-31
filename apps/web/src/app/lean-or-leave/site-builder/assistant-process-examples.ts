@@ -22,6 +22,8 @@ type Summary = {
       alternatives?: string[];
       cargo?: CargoUnit[];
       cargoAction?: string;
+      cargoSource?: string;
+      carriersPerTrip?: number;
       role?: string;
       material?: string;
       to?: string;
@@ -187,7 +189,7 @@ export function previewCheckPrompt(graph: ProcessGraph, rule: string) {
 // the connected assistant receives. The suggestion names the use explicitly.
 function parameterExamples(
   targets: ChatTarget[],
-  parameter: "alternatives" | "minutes" | "cargo",
+  parameter: "alternatives" | "minutes" | "cargo" | "carriersPerTrip",
 ) {
   return targets.flatMap((t) => {
     if (t.kind !== "process" || t.pending) return [];
@@ -199,7 +201,9 @@ function parameterExamples(
     return (graph.modules ?? []).flatMap((def) =>
       Object.entries(def.uses).flatMap(([ref, ids], n) =>
         def.parameters.flatMap(([p, name, field], i) => {
-          const cargo = byId.get(ids[i])?.cargo;
+          if (field !== parameter) return [];
+          const step = byId.get(ids[i]);
+          const cargo = step?.cargo;
           const short = cargo?.find(
             (u) =>
               u.actual !== undefined &&
@@ -208,19 +212,25 @@ function parameterExamples(
               !u.damaged,
           );
           if (
-            field !== parameter ||
-            (field === "minutes"
-              ? byId.get(ids[i])?.maxMinutes !== undefined
-              : field === "cargo"
-                ? !short || /[“”]/.test(short.id)
-                : !byId.get(ids[i])?.alternatives?.length) ||
+            (field === "minutes" && step?.maxMinutes !== undefined) ||
+            (field === "cargo" && (!short || /[“”]/.test(short.id))) ||
+            (field === "alternatives" && !step?.alternatives?.length) ||
+            (field === "carriersPerTrip" &&
+              (step?.cargoAction !== "store" ||
+                step.carriersPerTrip !== 1 ||
+                new Set(
+                  byId
+                    .get(step.cargoSource ?? "")
+                    ?.cargo?.filter((u) => (u.actual ?? u.expected) > 0)
+                    .map((u) => u.carrierId.trim()),
+                ).size < 2)) ||
             !name ||
             /[“”]/.test(name + def.name) ||
             def.parameters.filter((row) => row[1] === name && row[2] === field)
               .length !== 1
           )
             return [];
-          const minutes = byId.get(ids[i])?.minutes ?? 0;
+          const minutes = step?.minutes ?? 0;
           return [
             {
               id: t.id,
@@ -232,7 +242,7 @@ function parameterExamples(
               moduleName: def.name,
               use: n + 1,
               minutes,
-              inspection: byId.get(ids[i])?.cargoAction === "inspect",
+              inspection: step?.cargoAction === "inspect",
               focused: ids[i] === graph.focus,
             },
           ];
@@ -306,6 +316,40 @@ export function previewCargoCorrection(
 
 export const durationExamples = (targets: ChatTarget[]) =>
   parameterExamples(targets, "minutes");
+export const largerTripExamples = (targets: ChatTarget[]) =>
+  parameterExamples(targets, "carriersPerTrip");
+
+export function previewLargerTrip(
+  text: string,
+  targets: ChatTarget[],
+): ProcessChange | undefined {
+  const request =
+    text.match(
+      /^Try up to 2 carriers per trip for “([^“”]+)” in use (\d+) of “([^“”]+)”$/i,
+    ) ??
+    text.match(
+      /^Teste bis zu 2 Ladungsträger pro Fahrt für „([^„“]+)“ in Verwendung (\d+) von „([^„“]+)“$/i,
+    );
+  if (!request) return;
+  const [, step, index, definition] = request;
+  const choices = largerTripExamples(targets).filter(
+    (v) =>
+      v.name === step && v.use === Number(index) && v.moduleName === definition,
+  );
+  if (choices.length !== 1)
+    throw Error(
+      "Choose one linked use that stores several carriers one at a time.",
+    );
+  const { id, ref, p } = choices[0];
+  return {
+    id,
+    reason:
+      "Compare up to two carriers per trip on this use. The duration applies to each trip, including the last partial load.",
+    assumption: false,
+    operations: [op("module", ref, { [p]: "2" })],
+  };
+}
+
 export const alternativeExamples = (targets: ChatTarget[]) =>
   parameterExamples(targets, "alternatives");
 

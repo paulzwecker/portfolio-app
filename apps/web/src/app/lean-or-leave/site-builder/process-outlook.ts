@@ -3,6 +3,8 @@ import type { Site } from "./model";
 import {
   simulateProcess,
   type ProcessGraph,
+  type ProcessBlock,
+  type ProcessCycle,
   type ProcessOptions,
   type ProcessResult,
   type ProcessStep,
@@ -70,6 +72,7 @@ function project(
   known = new Map<string, Window>(),
   minute = 0,
   observations?: ProcessResult["cargo"],
+  cycles?: ProcessCycle[],
 ) {
   const choices: Record<string, string> = Object.create(null);
   // Forecast from the declared load. A short or damaged unit becomes known
@@ -79,6 +82,33 @@ function project(
     if (row.at > minute) continue;
     if (!checked.has(row.blockId)) checked.set(row.blockId, new Map());
     checked.get(row.blockId)!.set(row.id, row);
+  }
+  // Remaining trips can have very different durations. An aggregate interval
+  // would also include time spent waiting for space between two trips.
+  type Observation = { start: number; end?: number };
+  const draws = new Map<string, Map<number, Observation>>();
+  for (const { blockId, index, start, end } of cycles ?? []) {
+    if (start > minute) continue;
+    const series = draws.get(blockId) ?? new Map<number, Observation>();
+    series.set(index - 1, {
+      start,
+      end: end !== undefined && end <= minute ? end : undefined,
+    });
+    draws.set(blockId, series);
+  }
+  function cycleDuration(block: ProcessBlock, index: number) {
+    if (
+      block.maxMinutes === undefined ||
+      !(block.repeatCount || block.carriersPerTrip)
+    )
+      return;
+    const seen = draws.get(block.id)?.get(index);
+    if (seen?.end !== undefined) return seen.end - seen.start;
+    const low = Math.max(
+      block.minutes ?? 0,
+      seen ? minute - seen.start + 1 : 0,
+    );
+    return Math.round((low + Math.max(low, block.maxMinutes)) / 2);
   }
   const blocks = graph.blocks.map((source) => {
     const block = source.cargo
@@ -97,7 +127,12 @@ function project(
         block.outcomes.reduce((best, item) =>
           item.probability > best.probability ? item : best,
         ).id;
-    if (block.maxMinutes === undefined) return block;
+    if (
+      block.maxMinutes === undefined ||
+      block.repeatCount ||
+      block.carriersPerTrip
+    )
+      return block;
     const min = block.minutes ?? 0;
     let low = min,
       high = block.maxMinutes;
@@ -140,6 +175,7 @@ function project(
       forcedOutcomes: choices,
       observeDraw: undefined,
     },
+    cycleDuration,
   );
 }
 
@@ -163,7 +199,15 @@ export function processOutlook(
     return { rows: [], notice: "Choose an elapsed minute for the forecast." };
   const known = observed(actual, asOf);
   const plan = project(site, graph, options);
-  const forecast = project(site, graph, options, known, asOf, actual.cargo);
+  const forecast = project(
+    site,
+    graph,
+    options,
+    known,
+    asOf,
+    actual.cargo,
+    actual.cycles,
+  );
   const replay = observed(forecast, asOf);
   // An interrupted trial or an inconsistent history cannot be projected
   // safely. In particular, never show an unobserved completion in the past.

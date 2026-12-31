@@ -1,3 +1,4 @@
+import { localRepetition } from "./process-repeat";
 import { cargoActionIssue } from "./cargo-stock";
 import {
   bindingIssue,
@@ -121,6 +122,7 @@ export function projectInstance(
       to: params?.to ?? b.to,
       from: params?.from ?? b.from,
       minutes: params?.minutes ?? b.minutes,
+      ...localRepetition(b, params),
       assetId: params?.assetId ?? b.assetId,
       holdUntil: b.holdUntil && ref(b.holdUntil),
       cargoSource: b.cargoSource && ref(b.cargoSource),

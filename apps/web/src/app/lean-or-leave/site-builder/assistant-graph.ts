@@ -29,6 +29,31 @@ import { validLinks } from "./shared-process";
 import { hierarchy } from "./v7-editor-layout";
 import type { Workflow } from "./werk-process";
 
+// Keep inspection details and measurement values private. A single flag is
+// enough to tell a reviewer that the underlying result must be produced once.
+export function timingSummary(
+  b: ProcessBlock,
+  blocks: ReadonlyMap<string, string>,
+) {
+  return {
+    minutes: b.minutes,
+    repeatCount: b.repeatCount,
+    carriersPerTrip: b.carriersPerTrip,
+    holdUntil: b.holdUntil ? blocks.get(b.holdUntil) : undefined,
+    role: b.flowRole,
+    phases: b.states?.length || b.times?.length ? true : undefined,
+    condition: b.condition,
+    singleRun:
+      b.kind === "activity" &&
+      (b.read ||
+        b.measurement ||
+        b.compare ||
+        (b.outcomes && b.cargoAction !== "inspect"))
+        ? true
+        : undefined,
+  };
+}
+
 // Refs identify positions in the unmodified graph. A product can connect to
 // a shared process at its boundary but cannot rewrite its internal steps.
 export function graphLocks(graph: ProcessGraph) {
@@ -124,6 +149,11 @@ function patchBlock(
   if (f.inputRequired === "no") delete b.inputRequired;
   if (f.name) b.name = f.name;
   patchWork(b, f);
+  for (const key of ["repeatCount", "carriersPerTrip"] as const) {
+    if (f[key] === undefined) continue;
+    if (f[key] === "none") delete b[key];
+    else b[key] = Number(f[key]);
+  }
   if (f.minutes && b.maxMinutes !== undefined)
     b.maxMinutes = Math.max(b.minutes!, b.maxMinutes);
   if (f.asset) b.assetId = resources.get(f.asset);
@@ -387,9 +417,12 @@ export function editProcess(
     if (b.kind === "activity" && !b.read)
       activities.set("b" + (i + 1), handles.get(b.assetId ?? ""));
   });
+  const timing = new Map(
+    before.blocks.map((b) => [refs.get(b.id)!, timingSummary(b, refs)]),
+  );
   checkProcessChange(
     operations,
-    { locks, events, modules, locals, activities, manifests, actions },
+    { locks, events, modules, locals, activities, manifests, actions, timing },
     kinds,
     assumption,
   );

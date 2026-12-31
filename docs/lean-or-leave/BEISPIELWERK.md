@@ -16,6 +16,8 @@ Beim Einfügen legt „Truck arrivals“ drei bearbeitbare Beispielmaterialien i
 
 Bei einem neu eingesetzten Beispiel mit Standardbesetzung zeigt „Storage & quality“ in Minute 115 fünf belegte Plätze und 3.490 kg eingelagerten Bestand. Zu diesem Zeitpunkt sind noch 0 kg entnehmbar. Am Ende sind 3.100 kg verfügbar. Beide Fässer bleiben gesperrt und belegen weiter einen Platz. Für den Vergleich beim ersten Lkw die Laborprüfung über „Linked process settings“ auf 120 Minuten verlängern. In Minute 140 wartet das Harz R-101 dann noch auf das Ergebnis. Die Rampenbelegung ändert sich dadurch nicht.
 
+[„One-slot receiving“](V22-PROZESSMODELLE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten) auf einer eigenen leeren Zeichenfläche einsetzen. In Minute 40 unter „Cycle history“ die zweite Leerpalettenfahrt suchen. „Storage & quality“ zeigt zwei eingelagerte und vier wartende Fässer in Prüfung. In Minute 56 startet die zweite Einlagerung auf dem gerade geräumten Platz. Nach 74 Minuten sind alle sechs Fässer ausgegeben. Mit negativem Laborergebnis wiederholen und prüfen, dass alle sechs Fässer als „Removed“ enden.
+
 ### Produkt und Besetzung wechseln
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.

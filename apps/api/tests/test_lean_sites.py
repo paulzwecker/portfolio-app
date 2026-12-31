@@ -1763,6 +1763,7 @@ def test_public_stock_actions_preserve_local_references_and_omit_trial_events() 
         "minutes": 2,
         "cargoSource": "arrival",
         "cargoAction": "store",
+        "carriersPerTrip": 1,
         "to": "warehouse",
     }
     lab = {
@@ -1810,6 +1811,13 @@ def test_public_stock_actions_preserve_local_references_and_omit_trial_events() 
         public = stable["site"][collection][0]["graph"]
         assert public["blocks"][1:] == [store, lab, issue]
         assert "stock" not in public and "private" not in str(public)
+    for value in (0, False, 65):
+        graph["blocks"][1] = {**store, "carriersPerTrip": value}
+        with pytest.raises(ValueError, match="repetition"):
+            public_twin(draft)
+    graph["blocks"][1] = {**store, "repeatCount": 3}
+    with pytest.raises(ValueError, match="repetition"):
+        public_twin(draft)
     for patch in (
         {"minutes": 0},
         {"cargoSource": "private reference"},
@@ -1820,7 +1828,7 @@ def test_public_stock_actions_preserve_local_references_and_omit_trial_events() 
         {"assetId": "warehouse"},
     ):
         graph["blocks"][1] = {**store, **patch}
-        with pytest.raises(ValueError, match="Invalid cargo stock"):
+        with pytest.raises(ValueError, match="Invalid cargo stock|Invalid repeated activity"):
             public_twin(draft)
     graph["blocks"][1] = store
     edge = graph["edges"].pop(0)
@@ -1830,3 +1838,55 @@ def test_public_stock_actions_preserve_local_references_and_omit_trial_events() 
     graph["blocks"][2] = {**lab, "outcomes": [{"id": "approved"}, {"id": "rejected"}]}
     with pytest.raises(ValueError, match="Invalid cargo inspection"):
         public_twin(draft)
+
+
+def test_public_repeated_activities_keep_settings_and_strip_cycle_history() -> None:
+    work: dict[str, Any] = {
+        "id": "cycle",
+        "kind": "activity",
+        "minutes": 4,
+        "repeatCount": 3,
+        "cycles": [{"crew": ["Private cycle crew"]}],
+    }
+    binding: dict[str, Any] = {"key": "cycle", "repeatCount": 1}
+    template: dict[str, Any] = {
+        "id": "mod",
+        "name": "Pallets",
+        "graph": {"blocks": [work]},
+        "parameters": [{"key": "cycle", "field": "repeatCount"}],
+    }
+    projected = {"id": "occurrence", "kind": "activity", "minutes": 4}
+    shared = {
+        "componentId": "mod",
+        "members": [{"key": "cycle", "id": "occurrence"}],
+        "bindings": [binding],
+    }
+    graph = {
+        "groups": [{"id": "use", "shared": shared}],
+        "blocks": [projected],
+        "cycles": [{"resourceId": "Private cycle crew"}],
+    }
+    draft = {"site": {**SITE, "processComponents": [template], "workflows": [{"graph": graph}]}}
+    result = public_twin(draft)
+    assert public_twin(result) == result
+    assert "Private cycle crew" not in str(result)
+    assert result["site"]["processComponents"][0]["graph"]["blocks"][0]["repeatCount"] == 3
+    assert result["site"]["workflows"][0]["graph"]["groups"][0]["shared"]["bindings"] == [binding]
+    for patch in (
+        {"repeatCount": 1},
+        {"repeatCount": 65},
+        {"repeatCount": True},
+        {"repeatCount": 2.5},
+        {"kind": "message"},
+        {"minutes": 0},
+        {"carriersPerTrip": 1},
+        {"holdUntil": "occurrence"},
+    ):
+        template["graph"]["blocks"][0] = {**work, **patch}
+        with pytest.raises(ValueError, match="repeat|repetition"):
+            public_twin(draft)
+    template["graph"]["blocks"][0] = work
+    for invalid in (0, -1, 65, False, "1"):
+        binding["repeatCount"] = invalid
+        with pytest.raises(ValueError, match="repetition"):
+            public_twin(draft)

@@ -1,3 +1,4 @@
+import { CycleLog } from "./cycle-log";
 import { CargoLog } from "./cargo-log";
 import { ReservationLog } from "./reservation-log";
 import { reachedHold } from "./process-ports";
@@ -242,6 +243,12 @@ export function GroupTrialDialog({
           minute={result.duration}
         />
         <CargoLog
+          site={site}
+          graph={model}
+          result={result}
+          minute={result.duration}
+        />
+        <CycleLog
           site={site}
           graph={model}
           result={result}

@@ -1,4 +1,5 @@
 "use client";
+import { ModuleRepeatField } from "./repeat-fields";
 import { cargoDestinations } from "./cargo-stock";
 import { CargoEditor } from "./cargo-editor";
 import { AlternativeResources } from "./alternative-resources";
@@ -181,6 +182,15 @@ export function LinkedSettings({
                     · shared rule
                   </p>
                 )}
+                {b.repeatCount && !fields.includes("repeatCount") && (
+                  <p>{b.repeatCount} cycles · Duration applies per cycle.</p>
+                )}
+                {b.carriersPerTrip && !fields.includes("carriersPerTrip") && (
+                  <p>
+                    Carriers per trip · {b.carriersPerTrip}. Duration applies
+                    per trip.
+                  </p>
+                )}
                 {fields.map((field) => {
                   if (field === "cargo")
                     return (
@@ -207,7 +217,11 @@ export function LinkedSettings({
                     return (
                       <div className="sc-reservation" key={field}>
                         <AlternativeResources
-                          options={reservations}
+                          options={reservations.filter(
+                            (r) =>
+                              b.cargoAction !== "store" ||
+                              r.id !== (settings.to ?? b.to),
+                          )}
                           preferred={preferred}
                           value={alternatives}
                           save={(values) => set(field, values)}
@@ -238,6 +252,16 @@ export function LinkedSettings({
                         )}
                       </div>
                     );
+                  if (field === "repeatCount" || field === "carriersPerTrip")
+                    return (
+                      <ModuleRepeatField
+                        key={field}
+                        field={field}
+                        value={settings[field]}
+                        block={b}
+                        save={(v) => set(field, v)}
+                      />
+                    );
                   if (field === "minutes")
                     return (
                       <label key={field}>
@@ -246,7 +270,12 @@ export function LinkedSettings({
                           type="number"
                           key={settings.minutes ?? "default"}
                           min={
-                            settings.cargo || b.cargo || b.cargoAction ? 1 : 0
+                            settings.cargo ||
+                            b.cargo ||
+                            b.cargoAction ||
+                            (settings.repeatCount ?? b.repeatCount ?? 1) > 1
+                              ? 1
+                              : 0
                           }
                           step={1}
                           max={b.maxMinutes ?? 1_000_000}

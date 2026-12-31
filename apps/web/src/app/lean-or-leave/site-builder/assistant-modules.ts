@@ -170,7 +170,12 @@ export function stageModules(
         return id;
       };
       if (value === "none") delete binding[field];
-      else if (field === "minutes") binding.minutes = Number(value);
+      else if (
+        field === "minutes" ||
+        field === "repeatCount" ||
+        field === "carriersPerTrip"
+      )
+        binding[field] = Number(value);
       else if (field === "cargo")
         binding.cargo = proposedCargo(value, resources);
       else if (field === "alternatives")

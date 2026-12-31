@@ -41,7 +41,12 @@ import {
   groupTiles,
   type Tile,
 } from "./v7-editor-layout";
-import { V7Canvas, kinds, ProcessLevels } from "./v7-editor-canvas";
+import {
+  V7Canvas,
+  kinds,
+  ProcessLevels,
+  cycleDuration,
+} from "./v7-editor-canvas";
 import { BlockFields, Choice, Field, StateMachine } from "./v7-editor-fields";
 import { BlockLinks, GroupLinks, linkBlocks } from "./v7-editor-links";
 import { ComponentLibrary, COMPONENT_DRAG } from "./component-library";
@@ -289,14 +294,14 @@ export function V7Editor({
     showDetails(true);
     warn("");
   }
-  function arrivals(target = parent, position?: Point) {
+  function arrivals(target = parent, position?: Point, singleSlot = false) {
     if (!library?.canAdd)
       return warn("Open an editable process with space for a new group.");
     if (start || attach)
       return warn(
-        "The three visits have their own schedule. Cancel the current connection first.",
+        "The example has its own schedule. Cancel the current connection first.",
       );
-    const demo = addTruckArrivals(site, model, target, position);
+    const demo = addTruckArrivals(site, model, target, position, singleSlot);
     if (typeof demo === "string") return warn(demo);
     library.changeGraph(demo.graph, demo.site);
     openGroup(demo.root);
@@ -516,9 +521,9 @@ export function V7Editor({
       part &&
       typeof part === "object" &&
       "arrivals" in part &&
-      part.arrivals === true
+      (part.arrivals === true || part.arrivals === "one-slot")
     ) {
-      arrivals(target, position);
+      arrivals(target, position, part.arrivals === "one-slot");
       return;
     }
     if (
@@ -826,10 +831,10 @@ export function V7Editor({
         b.id,
         asset.name +
           " · " +
-          (b.times?.length
-            ? b.times.map((t) => t.minutes).join(" / ")
-            : (minutes ?? 0)) +
-          " min",
+          (cycleDuration(b) ??
+            (b.times?.length
+              ? b.times.map((t) => t.minutes).join(" / ")
+              : (minutes ?? 0)) + " min"),
       );
     }
   }
@@ -1073,7 +1078,9 @@ export function V7Editor({
               product={product}
               model={model}
               onLink={library && !localGroup ? addLinkedGroup : undefined}
-              onArrivals={() => arrivals()}
+              onArrivals={(singleSlot) =>
+                arrivals(parent, undefined, singleSlot)
+              }
               shared={!!localGroup}
               onInsert={(part) => insertComponent(part, undefined, parent)}
               onWorkflow={

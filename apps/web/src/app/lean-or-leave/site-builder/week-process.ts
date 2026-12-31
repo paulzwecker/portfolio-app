@@ -283,6 +283,8 @@ function receiptKey(site: Site, b: ProcessBinding, checked: Inspection) {
                   x.from,
                   x.assetId,
                   x.minutes,
+                  x.repeatCount,
+                  x.carriersPerTrip,
                   x.alternatives,
                   x.cargo,
                 ] as const,

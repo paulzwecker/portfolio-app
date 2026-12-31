@@ -13,7 +13,11 @@ import { isMachine, type Asset, type LabWork, type Site } from "./model";
 import type { ProcessBlock, ProcessResource } from "./process-v7";
 import { reachedHold } from "./process-ports";
 import { processResources, type CargoGate } from "./process-v7-resources";
-import { createScheduledProcess, simulateProcess } from "./process-v7-runtime";
+import {
+  createScheduledProcess,
+  simulateProcess,
+  visitName,
+} from "./process-v7-runtime";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot, WeekProcessRun } from "./week-model";
 import type { ProcessSchedule, ScheduledProcess } from "./week-process";
@@ -39,7 +43,7 @@ export function processJob(id: string, product: string): WeekLot {
 type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
-  chooses?: boolean;
+  settleFirst?: boolean;
   lot: WeekLot;
   engine: Run;
   run: Partial<Pick<WeekProcessRun, "stage" | "itemId">>;
@@ -274,6 +278,7 @@ export class WeekProcesses {
       {
         ...this.pool,
         reserve: (block, cargo) => this.reserve(job, block, cargo),
+        cancelWait: (block) => this.waiting.delete(block),
         release: (block, _crew, until) => this.free(block, false, until),
         releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
@@ -338,6 +343,7 @@ export class WeekProcesses {
       {
         ...pool,
         reserve: (block, cargo) => this.reserve(job, block, cargo),
+        cancelWait: (block) => this.waiting.delete(block),
         release: (block, _crew, until) => this.free(block, false, until),
         releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
@@ -347,7 +353,7 @@ export class WeekProcesses {
       (block, attempt) => {
         if (!canDistributeDuration(block)) return;
         // A shared receipt has one visit even when the first consuming order
-        // differs across plans. A retry is a fresh physical visit.
+        // differs across plans. Each retry or cycle is a fresh visit.
         const event = JSON.stringify([
           stage,
           deliveryId,
@@ -374,7 +380,9 @@ export class WeekProcesses {
     if (deliveryId)
       this.receipts.set(deliveryId, { lotId: lot.id, run, followers: [] });
     const job: Job = {
-      chooses: graph.blocks.some((b) => b.alternatives?.length),
+      settleFirst: graph.blocks.some(
+        (b) => b.alternatives?.length || b.repeatCount || b.carriersPerTrip,
+      ),
       lot,
       run,
       start,
@@ -565,11 +573,20 @@ export class WeekProcesses {
     // A later order can be returning a preferred station exactly when
     // an earlier order would otherwise take its second choice. Return
     // all due reservations first, without starting new work in this pass.
-    if (this.jobs.size > 1 && [...this.jobs].some((job) => job.chooses))
-      for (const { lot, engine, start } of this.jobs) {
+    const pending = this.jobs.size > 1 ? [...this.jobs] : undefined;
+    if (pending?.some((job) => job.settleFirst)) {
+      // Return repeating jobs to the back of the queue. This preserves the
+      // order of older waiters even with three or more competing lots.
+      for (const job of pending) {
+        const { lot, engine, start } = job;
         if (lot.status !== "open") engine.stop(now - start);
         else engine.advance(now - start, true);
+        if (engine.requeuedAt === now - start && !engine.finished) {
+          this.jobs.delete(job);
+          this.jobs.add(job);
+        }
       }
+    }
     // A block that resumes after a shift handover keeps its machine and
     // its chosen time/crew row. Only the people on duty can take it over.
     do {
@@ -712,13 +729,12 @@ export class WeekProcesses {
         slot.workedInShift = true;
       }
       const move = b.kind === "transport";
-      const retry = job.visits.get(b.id)! - 1;
+      const visit = job.visits.get(b.id)!;
       this.cal.log(
         job.lot,
         station(b),
         pause ?? (move ? "move" : asset?.kind === "lab" ? "lab" : "work"),
-        b.name +
-          (retry ? " · Retry " + retry : "") +
+        visitName(b, visit) +
           (pause === "closed"
             ? this.interrupted(b, job)
               ? " · Technical stop"

@@ -51,6 +51,8 @@ export function CargoStockFields({
     const next = isCargoAction(value) ? value : undefined;
     change({
       cargoAction: next,
+      carriersPerTrip:
+        !next || next === "inspect" ? undefined : block.carriersPerTrip,
       cargoSource: next ? (source ?? sources[0])?.id : undefined,
       to: undefined,
       materialId: undefined,

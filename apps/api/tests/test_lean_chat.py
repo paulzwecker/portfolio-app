@@ -1072,7 +1072,13 @@ def test_cargo_storage_and_quality_use_scoped_manifest_references(client: TestCl
             "Store",
             "activity",
             None,
-            {"cargoAction": "store", "cargoSource": "b4", "to": "a1"},
+            {
+                "cargoAction": "store",
+                "cargoSource": "b4",
+                "to": "a1",
+                "minutes": 4,
+                "carriersPerTrip": 1,
+            },
         ],
     ]
     module = {
@@ -1100,6 +1106,7 @@ def test_cargo_storage_and_quality_use_scoped_manifest_references(client: TestCl
                     cargoSource="B1",
                     to="a1",
                     minutes="5",
+                    carriersPerTrip="2",
                 ),
                 operation(
                     "block",
@@ -1121,6 +1128,8 @@ def test_cargo_storage_and_quality_use_scoped_manifest_references(client: TestCl
             ],
             [operation("block", "b1", cargoAction="remove", cargoSource="b4")],
             [operation("block", "b5", cargoAction="none")],
+            [operation("block", "b6", carriersPerTrip="2")],
+            [operation("block", "b6", carriersPerTrip="none", cargoAction="none")],
             [operation("module", "g2", p1="a1")],
         ]:
             reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
@@ -1139,6 +1148,12 @@ def test_cargo_storage_and_quality_use_scoped_manifest_references(client: TestCl
             operation("block", "b5", releasePercent="100.1"),
             operation("block", "b6", releasePercent="99"),
             operation("block", "b6", cargoSource="B1"),
+            operation("block", "b6", carriersPerTrip="0"),
+            operation("block", "b6", minutes="0"),
+            operation("block", "b6", cargoAction="none"),
+            operation("block", "b6", repeatCount="3"),
+            operation("block", "b5", minutes="1", carriersPerTrip="2"),
+            operation("block", "b4", minutes="1", repeatCount="2"),
             operation("module", "g2", p1="a2"),
         ]:
             read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
@@ -1153,6 +1168,73 @@ def test_cargo_storage_and_quality_use_scoped_manifest_references(client: TestCl
         for invalid in invalid_cases:
             rows = [*blocks, ["b7", "Inspection", "activity", None, {**inspection, **invalid}]]
             broken = {**target, "current": json.dumps({**graph, "blocks": rows})}
+            assert (
+                client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
+def test_repetition_is_bounded_and_scoped_to_each_proposal(client: TestClient) -> None:
+    module = {
+        "ref": "m1",
+        "name": "Incoming",
+        "parameters": [
+            ["p1", "Store", "carriersPerTrip", "1"],
+            ["p2", "Label", "repeatCount", "3"],
+        ],
+        "ports": [],
+        "resources": [],
+        "uses": {"g2": ["b3", "b3"]},
+    }
+    work = {"minutes": 3, "repeatCount": 2}
+
+    def target(details: dict[str, Any]) -> dict[str, Any]:
+        rows = [*GRAPH["blocks"], ["b4", "Label", "activity", None, details]]
+        graph = {**GRAPH, "blocks": rows, "modules": [module]}
+        return {**PROCESS, "current": json.dumps(graph)}
+
+    data = {**INPUT, "targets": [target(work), *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for valid in [
+            operation("block", "b1", minutes="5", repeatCount="64"),
+            operation("block", "b4", minutes="0", repeatCount="none"),
+            operation("module", "g2", p1="2", p2="4"),
+            operation("module", "g2", p1="0", p2="1"),
+            operation("module", "g2", p1="none", p2="none"),
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": [valid]}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "repeatCount" in prompt and "carriersPerTrip" in prompt
+        for bad in [
+            operation("block", "b1", repeatCount="2"),
+            operation("block", "b2", minutes="3", repeatCount="2"),
+            operation("block", "b4", repeatCount="1"),
+            operation("block", "b4", repeatCount="1.5"),
+            operation("block", "b4", repeatCount="65"),
+            operation("block", "b4", carriersPerTrip="1"),
+            operation("block", "b4", asset="equipment:M2", holdUntil="b1"),
+            operation("module", "g2", p1="65"),
+            operation("module", "g2", p2="0"),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502
+        send.reset_mock()
+        invalid_cases: list[dict[str, Any]] = [
+            {"minutes": 0},
+            {"repeatCount": True},
+            {"repeatCount": "2"},
+            {"repeatCount": 1},
+            {"carriersPerTrip": 1},
+            {"phases": True},
+            {"singleRun": True},
+        ]
+        for invalid in invalid_cases:
+            broken = target({**work, **invalid})
             assert (
                 client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
                 == 422

@@ -10,6 +10,8 @@ export type ModuleField =
   | "assetId"
   | "minutes"
   | "alternatives"
+  | "repeatCount"
+  | "carriersPerTrip"
   | "cargo";
 export type ModuleParameter = { key: string; field: ModuleField };
 export type ModulePort = {
@@ -76,6 +78,10 @@ export type ProcessState = {
   otherwise?: string;
 };
 export type ProcessBlock = {
+  /** Plain timed work. Release resources before acquiring them for each next cycle. */
+  repeatCount?: number;
+  /** A trip may carry fewer if space or stock is scarce. Absent = one atomic transfer. */
+  carriersPerTrip?: number;
   /** Stock actions reference the local manifest activity, never a global lot label. */
   cargoAction?: import("./cargo-stock").CargoAction;
   cargoSource?: string;
@@ -186,7 +192,20 @@ export type ProcessEvent = {
   stateId?: string;
   outcome?: ProcessOutcome;
 };
+export type ProcessCycle = {
+  blockId: string;
+  index: number;
+  ready: number;
+  start: number;
+  end?: number;
+  cancelledAt?: number;
+  resourceId?: string;
+  crew: string[];
+  carrierIds?: string[];
+  paused?: number;
+};
 export type ProcessResult = {
+  cycles?: ProcessCycle[];
   stock?: import("./cargo-stock").CargoStockEvent[];
   /** Observed checks only. Cancelled or pending units do not create a receipt. */
   cargo?: import("./process-cargo").CargoTransfer[];

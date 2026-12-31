@@ -203,7 +203,7 @@ describe("Linked arrivals", () => {
       ),
     ).toBe(true);
     expect(run.ownerMinutes?.Warehouse).toBe(
-      9 + 3 * (4 + 8) + unload.reduce((sum, s) => sum + s.end! - s.start!, 0),
+      9 + 3 * 4 + 5 * 4 + unload.reduce((sum, s) => sum + s.end! - s.start!, 0),
     );
     const uses = reservationHistory(graph, run, run.duration);
     expect(uses).toHaveLength(3);

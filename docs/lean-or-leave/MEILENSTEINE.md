@@ -13,6 +13,17 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.5 · Einzelne Fahrten und wiederholte Tätigkeiten
+
+**31. Dezember 2026 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann im [Beispiel mit einem Stellplatz](V22-PROZESSMODELLE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten) drei Paletten einlagern und wieder entnehmen. Sie sieht, wann der Stapler eine andere Arbeit übernehmen kann. Die V22.4-Gegenprobe mit einer gemeinsamen Bewegung der drei Paletten bleibt bei einem Platz stehen.
+
+- **Manuell.** Bei „Truck arrivals“ in der ersten Verwendung die Träger je Fahrt von eins auf zwei setzen. Die erste Fahrt nimmt beide IBC mit, die zweite die Fasspalette. Die Zuordnung zu den einzelnen Verwendungen bleibt beim Speichern und Laden erhalten. „Reset to shared defaults“ setzt die Änderung zurück.
+- **Mit Assistenz.** „Try larger trips“ erzeugt die gleiche lokale Änderung. Die Vorschau zeigt je Variante die Fahrten und den Bestand. Die Fachkraft kann den Wert korrigieren, den Entwurf testen und nach der Übernahme im Editor weiterarbeiten. Beide Wege benötigen zwei statt drei Fahrten für den ersten Lkw.
+- **Gegenprobe.** In „One-slot receiving“ sieht man in Minute 40 zwei Fässer im Lager und vier am Wareneingang. Der Stapler bewegt Leerpaletten. Die nächste Einlagerung wartet insgesamt 19 Minuten. Das Laborergebnis entscheidet zwischen Ausgabe und gesondertem Abtransport. Die Prüfung allein räumt den Platz nicht. Im Wochenversuch nutzen zwei Lieferungen mit zwei Minuten Abstand denselben Stapler und Stellplatz. Ein abgelehntes Los gibt den Folgeauftrag auch nach dem Abtransport nicht frei.
+- **Bedienung.** Auf Desktop und Smartphone zuerst „Test this process → Schedule outlook“ öffnen. „Cycle history“ zeigt je Fahrt Träger, Menge, Arbeitsmittel und Zeit. „Storage & quality“ beantwortet, was auf dem Platz liegt. Die gemeinsame Zeitachse der Assistenzvorschau erleichtert den Vergleich. Escape verwirft eine noch nicht bestätigte Eingabe. Übernommene Vorschläge lassen sich rückgängig machen.
+
+**Reifegrad und nächste Probe.** Automatisierte Vergleiche mit hypothetischen Werten und Demoantworten. Keine kostenpflichtigen Modelltests oder realen Werksdaten. Die Bewertung bleibt bis zur Bedienprobe mit einer Fachkraft unverändert. V22.6 soll die Einzelabschnitte mit dem anschließenden Bedarf verbinden und den gesamten Wareneingang bei mehreren Lieferungen prüfen.
+
 ## V22.4 · Einlagerung und Qualitätsprüfung
 
 **31. Dezember 2026 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann für dasselbe Gebinde Lagerbereich, Istmenge, Prüfstatus und entnehmbare Menge getrennt verfolgen. Im [Lkw-Beispiel](V22-PROZESSMODELLE.md#v224--einlagerung-und-qualitätsprüfung) fahren die Lkw nach dem Entladen ab. Während die Laborarbeit weiterläuft, belegen neun Gebinde fünf Plätze.

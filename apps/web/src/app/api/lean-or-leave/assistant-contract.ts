@@ -1,3 +1,4 @@
+import { maxCycles } from "@/app/lean-or-leave/site-builder/process-repeat";
 import { isCargoAction } from "@/app/lean-or-leave/site-builder/cargo-stock";
 import { isCargo } from "@/app/lean-or-leave/site-builder/process-cargo";
 import {
@@ -808,6 +809,8 @@ const blockFields = [
   "cargoAction",
   "cargoSource",
   "releasePercent",
+  "repeatCount",
+  "carriersPerTrip",
   "skill",
   "material",
   "from",
@@ -922,6 +925,7 @@ const blockDetailKeys = [
   "ports",
   "locked",
   "phases",
+  "singleRun",
   "maxMinutes",
 ];
 const edgeDetailKeys = ["name", "owner", "minutes", "people", "locked"];
@@ -935,6 +939,8 @@ export type ModuleDescription = {
     string,
     (
       | "minutes"
+      | "repeatCount"
+      | "carriersPerTrip"
       | "materialId"
       | "assetId"
       | "from"
@@ -993,6 +999,8 @@ export function moduleIndex(
         ([, , field, value]) =>
           ![
             "minutes",
+            "repeatCount",
+            "carriersPerTrip",
             "materialId",
             "assetId",
             "from",
@@ -1015,9 +1023,12 @@ export function moduleIndex(
     )
       throw Error();
     const definition = entry as ModuleDescription;
-    for (const [, , field, initial] of definition.parameters)
-      if (field === "cargo" && initial !== null)
-        checkCargo(JSON.parse(initial));
+    for (const [, , field, initial] of definition.parameters) {
+      if (initial === null) continue;
+      if (field === "cargo") checkCargo(JSON.parse(initial));
+      if (field === "repeatCount" || field === "carriersPerTrip")
+        repeatValue(field, initial);
+    }
     index.set(definition.ref, definition);
     for (const [ref, members] of Object.entries(definition.uses)) {
       if (
@@ -1112,6 +1123,8 @@ function checkModule(
           new Set(entry.resources.map(([id]) => id)),
           references,
         );
+    } else if (field === "repeatCount" || field === "carriersPerTrip") {
+      repeatValue(field, value, true);
     } else if (field === "minutes") {
       if (!/^\d{1,7}$/.test(value) || Number(value) > 1_000_000)
         throw Error("Enter whole minutes between 0 and 1,000,000.");
@@ -1178,6 +1191,83 @@ function checkStockChange(
   actions.set(ref, { action, source });
 }
 
+const repeatFields = ["repeatCount", "carriersPerTrip"] as const;
+type Timing = {
+  minutes?: number;
+  repeatCount?: number;
+  carriersPerTrip?: number;
+  role?: string;
+  holdUntil?: string;
+  phases?: boolean;
+  singleRun?: boolean;
+  condition?: string;
+};
+
+function repeatValue(
+  field: (typeof repeatFields)[number],
+  value: string,
+  linked = false,
+) {
+  const minimum = (field === "repeatCount" ? 2 : 1) - Number(linked);
+  if (
+    !/^(0|[1-9]\d?)$/.test(value) ||
+    Number(value) < minimum ||
+    Number(value) > maxCycles
+  )
+    throw Error(
+      "Enter a whole number between " + minimum + " and " + maxCycles + ".",
+    );
+  return Number(value);
+}
+
+// Validate the final state, including a change to the duration, reservation
+// or stock action of a step that already repeats.
+function checkRepetition(
+  activity: boolean,
+  timing: Timing,
+  cargo: boolean,
+  action?: string,
+  values?: Map<string, string>,
+) {
+  for (const field of repeatFields) {
+    const input = values?.get(field);
+    if (input !== undefined && !activity)
+      throw Error("Repeat an activity only.");
+    if (input === "none") continue;
+    const count =
+      input === undefined ? timing[field] : repeatValue(field, input);
+    if (count === undefined) continue;
+    const duration = values?.has("minutes")
+      ? Number(values.get("minutes"))
+      : timing.minutes;
+    const hold = values?.get("holdUntil") ?? timing.holdUntil;
+    if (
+      !activity ||
+      duration === undefined ||
+      !Number.isInteger(duration) ||
+      duration <= 0 ||
+      duration > 1_000_000 ||
+      !Number.isInteger(count) ||
+      count > maxCycles ||
+      count < (field === "repeatCount" ? 2 : 1) ||
+      cargo ||
+      timing.phases ||
+      timing.singleRun ||
+      timing.role ||
+      values?.has("role") ||
+      timing.condition ||
+      values?.has("condition") ||
+      (hold && hold !== "none") ||
+      (field === "repeatCount"
+        ? !!action
+        : !["store", "issue", "remove"].includes(action ?? ""))
+    )
+      throw Error(
+        "Repeat a timed activity or split a timed stock action into trips. Release resources between cycles.",
+      );
+  }
+}
+
 function processReferences(current: string) {
   const graph: unknown = JSON.parse(current);
   if (
@@ -1202,6 +1292,7 @@ function processReferences(current: string) {
   const activities = new Map<string, string | undefined>();
   const manifests = new Set<string>();
   const actions: CargoLinks = new Map();
+  const timing = new Map<string, Timing>();
   const releases: string[] = [];
   const refs = new Map<string, boolean>();
   const events = new Set<string>();
@@ -1237,6 +1328,8 @@ function processReferences(current: string) {
             last.maxMinutes < 0 ||
             last.maxMinutes > 1_000_000)
         )
+          throw Error();
+        if ("singleRun" in last && typeof last.singleRun !== "boolean")
           throw Error();
         if ("inputRequired" in last && typeof last.inputRequired !== "boolean")
           throw Error();
@@ -1276,6 +1369,13 @@ function processReferences(current: string) {
             source: last.cargoSource,
           });
         }
+        checkRepetition(
+          row[2] === "activity",
+          last,
+          manifests.has(row[0]),
+          actions.get(row[0])?.action,
+        );
+        timing.set(row[0], last);
         if ("holdUntil" in last) {
           if (
             !text(last.holdUntil, 5) ||
@@ -1314,6 +1414,7 @@ function processReferences(current: string) {
   return {
     manifests,
     actions,
+    timing,
     locks: refs,
     events,
     modules: moduleIndex(graph.modules, refs),
@@ -1332,6 +1433,7 @@ export function checkProcessChange(
     modules: catalogue,
     manifests: currentManifests,
     actions: currentActions,
+    timing,
     locals,
     activities,
   }: {
@@ -1340,6 +1442,7 @@ export function checkProcessChange(
     modules?: ModuleIndex;
     manifests: ReadonlySet<string>;
     actions: CargoLinks;
+    timing: ReadonlyMap<string, Timing>;
     locals: ReadonlySet<string>;
     activities: ReadonlyMap<string, string | undefined>;
   },
@@ -1500,15 +1603,16 @@ export function checkProcessChange(
           manifests.add(ref);
         } else manifests.delete(ref);
       }
-      checkStockChange(
-        actions,
-        ref,
-        activities.has(ref) || values.get("kind") === "activity",
+      const activity = activities.has(ref) || values.get("kind") === "activity";
+      checkStockChange(actions, ref, activity, values);
+      checkRepetition(
+        activity,
+        timing.get(ref) ?? {},
+        manifests.has(ref),
+        actions.get(ref)?.action,
         values,
       );
       if (values.has("holdUntil") || values.has("alternatives")) {
-        const activity =
-          activities.has(ref) || values.get("kind") === "activity";
         const asset = values.get("asset") ?? activities.get(ref);
         const until = values.get("holdUntil");
         const alternatives = values.get("alternatives");

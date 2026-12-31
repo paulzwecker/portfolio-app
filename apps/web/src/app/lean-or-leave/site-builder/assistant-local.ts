@@ -12,6 +12,7 @@ import {
 import { requestsInspections } from "./lab-example";
 import {
   localProcess,
+  previewLargerTrip,
   previewModuleDuration,
   previewCargoCorrection,
   previewPreferredOnly,
@@ -649,6 +650,7 @@ export function previewReply(input: unknown) {
     );
   }
   const localChange =
+    previewLargerTrip(text, targets) ??
     previewModuleDuration(text, targets) ??
     previewPreferredOnly(text, targets) ??
     previewCargoCorrection(text, targets);

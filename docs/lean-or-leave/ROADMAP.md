@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**31. Dezember 2026 · [V22.4 im Entwicklungszweig](MEILENSTEINE.md#v224--einlagerung-und-qualitätsprüfung).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**31. Dezember 2026 · [V22.5 im Entwicklungszweig](MEILENSTEINE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -43,9 +43,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.4 · [Einlagerung und Qualitätsprüfung](V22-PROZESSMODELLE.md#v224--einlagerung-und-qualitätsprüfung).** Neun Gebinde belegen während der Prüfung fünf Plätze. Nach den Ergebnissen bleiben 3.490 kg eingelagert. 3.100 kg sind entnehmbar. Der Vergleich mit einem einzigen Platz zeigt, dass die zweite Lieferung erst nach der physischen Entnahme oder Auslagerung einlagern kann. Editor und Assistent verwenden dieselben Aktionen.
 
-**Als Nächstes · V22.5.** Wiederholte Teilvorgänge am Beispiel einzelner Staplerfahrten. Bei drei Paletten und nur einem freien Platz zunächst die erste einlagern. Während des Wartens auf die Entnahme muss der Stapler für andere Aufgaben verfügbar sein. Keine Ladung doppelt zählen oder überspringen, auch nach einem Schichtwechsel.
+**V22.5 · [Einzelne Fahrten und wiederholte Tätigkeiten](V22-PROZESSMODELLE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten).** Bei einer freien Position passen drei Paletten nacheinander durch das Lager. Die Prüfung läuft parallel. Personal und Stapler werden je Fahrt neu angefordert. Die Wiedergabe unterscheidet Arbeitszeit, Warten und abgebrochene Durchläufe.
 
-**Danach vorgesehen.** V22.6 verbindet die Abschnitte zu einer vollständigen Warenannahme. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Jedes Inkrement bekommt bereits eigene automatisierte Gegenproben mit Demoantworten.
+**Als Nächstes · V22.6.** Den kompletten Wareneingang von der Terminprüfung bis zum richtigen Folgeauftrag aus vorhandenen Bausteinen zusammensetzen. Zwei Lieferungen im selben Schichtplan konkurrieren um Rampe, Stapler, Prüfung und Plätze. Mit und ohne Assistenz prüfen, ob Sperre, Teilfreigabe und ein verspäteter Abtransport dieselben Folgen für den Bedarf haben und keine doppelte Buchung entsteht. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Automatische Versuche nutzen weiterhin ausschließlich Demoantworten.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

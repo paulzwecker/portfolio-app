@@ -3,6 +3,8 @@ import { cargoDestinations } from "./cargo-stock";
 import { cargoValue } from "./assistant-cargo";
 import { acceptsCargo, type CargoUnit } from "./process-cargo";
 import { CargoEditor } from "./cargo-editor";
+import { CycleLog } from "./cycle-log";
+import { RepeatFields, ModuleRepeatField } from "./repeat-fields";
 import { CargoLog } from "./cargo-log";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -224,6 +226,12 @@ function Fields({
     form.values[ref + "." + key] ?? String(fallback ?? "");
   const edit = (key: string, v: string, extra: Record<string, string> = {}) =>
     form.edit({ [ref + "." + key]: v, ...extra });
+  // Keep a pending reset visible even when the editor retains the last
+  // valid preview until the user finishes another field.
+  function count(key: string, fallback?: number) {
+    const input = value(key, fallback);
+    return input && input !== "none" ? Number(input) : undefined;
+  }
   const currentName =
     ref.toLowerCase() === ref
       ? b
@@ -456,6 +464,33 @@ function Fields({
           ];
           const k = "p" + (i + 1);
           const label = step.name + " · " + fieldLabel(field, step);
+          if (field === "repeatCount" || field === "carriersPerTrip")
+            return (
+              <div key={k}>
+                <ModuleRepeatField
+                  block={step}
+                  field={field}
+                  label={"Proposed " + label.toLowerCase()}
+                  value={count(
+                    k,
+                    typeof binding === "number" ? binding : undefined,
+                  )}
+                  save={(next) =>
+                    edit(k, next === undefined ? "none" : String(next))
+                  }
+                />
+                <p>
+                  {before &&
+                    "Current · " +
+                      (before[field] ??
+                        (field === "repeatCount" ? "Once" : "Whole manifest")) +
+                      " · "}
+                  {binding === undefined
+                    ? "Uses shared default"
+                    : "Local override"}
+                </p>
+              </div>
+            );
           if (field === "cargo") {
             const proposed = graph.blocks.find((b) => b.id === memberId)?.cargo;
             return (
@@ -694,6 +729,10 @@ function Fields({
             "none")
           : undefined,
       ...(patch.minutes && { [ref + ".minutes"]: String(patch.minutes) }),
+      ...(next.cargoAction &&
+        stockBlock?.repeatCount && { [ref + ".repeatCount"]: "none" }),
+      ...((!next.cargoAction || next.cargoAction === "inspect") &&
+        stockBlock?.carriersPerTrip && { [ref + ".carriersPerTrip"]: "none" }),
     });
   }
   return (
@@ -875,6 +914,26 @@ function Fields({
           {b.flowRole === "inventory" &&
             select("to", "Storage location", places, assetRef(b.to))}
           {b.kind === "activity" && stockBlock && (
+            <RepeatFields
+              block={{
+                ...stockBlock,
+                repeatCount: count("repeatCount", stockBlock.repeatCount),
+                carriersPerTrip: count(
+                  "carriersPerTrip",
+                  stockBlock.carriersPerTrip,
+                ),
+              }}
+              change={(patch) => {
+                for (const key of ["repeatCount", "carriersPerTrip"] as const)
+                  if (key in patch)
+                    edit(
+                      key,
+                      patch[key] === undefined ? "none" : String(patch[key]),
+                    );
+              }}
+            />
+          )}
+          {b.kind === "activity" && stockBlock && (
             <CargoStockFields
               site={site}
               model={{ ...graph, resources: model.graph.resources }}
@@ -1036,6 +1095,10 @@ function DraftTest({
   }, [site, model.graph, graph, seed, productId, forcedOutcomes]);
   const end = Math.max(original.result.duration, proposed.result.duration);
   const at = Math.min(minute ?? end, end);
+  const stock = original.result.stock?.length || proposed.result.stock?.length;
+  const cycles =
+    original.result.cycles?.length || proposed.result.cycles?.length;
+  const compare = stock ? "Compare stock" : "Compare cycles";
   return (
     <dialog
       className="ve-dialog tp-trial"
@@ -1078,13 +1141,12 @@ function DraftTest({
           </select>
         </label>
       ))}
-      {end > 0 &&
-      (original.result.stock?.length || proposed.result.stock?.length) ? (
+      {end > 0 && (stock || cycles) ? (
         <label>
-          Compare stock · Minute {at} of {end}
+          {compare} · Minute {at} of {end}
           <input
             type="range"
-            aria-label="Compare stock at minute"
+            aria-label={compare + " at minute"}
             min={0}
             max={end}
             value={at}
@@ -1105,6 +1167,12 @@ function DraftTest({
             <span>{status}</span>
             <b>{result.duration} min</b>
             <span>{result.personMinutes} person-min</span>
+            <CycleLog
+              site={site}
+              graph={graph}
+              result={result}
+              minute={Math.min(at, result.duration)}
+            />
             <CargoLog
               site={site}
               graph={graph}

@@ -1,5 +1,5 @@
 import { describeCargo, processReferences } from "./assistant-cargo";
-import { editProcess, graphLocks } from "./assistant-graph";
+import { editProcess, graphLocks, timingSummary } from "./assistant-graph";
 import { moduleCatalogue } from "./assistant-modules";
 import type { ModelTarget } from "./assistant-model";
 import {
@@ -126,7 +126,7 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
         b.kind,
         groups.get(b.groupId ?? ""),
         {
-          minutes: b.minutes,
+          ...timingSummary(b, blocks),
           cargo,
           cargoAction: b.cargoAction,
           cargoSource: b.cargoSource ? blocks.get(b.cargoSource) : undefined,
@@ -137,11 +137,9 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
           maxMinutes: b.maxMinutes,
           people: b.people,
           owner: b.owner,
-          role: b.flowRole,
           inputRequired: b.inputRequired,
           asset: resource(b.assetId),
           alternatives: b.alternatives?.map(resource).filter(Boolean),
-          holdUntil: b.holdUntil ? blocks.get(b.holdUntil) : undefined,
           skill: reference(assets.get(b.skillId ?? "")),
           material: b.materialId
             ? reference(targetId("material", b.materialId))
@@ -149,14 +147,12 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
           from: resource(b.from),
           to: resource(b.to),
           signal: b.signal,
-          condition: b.condition,
           value: b.value,
           ports:
             b.kind === "decision"
               ? outputs(graph, b).map((o) => o.id)
               : undefined,
           locked: locks.get(ref) || undefined,
-          phases: b.states?.length || b.times?.length ? true : undefined,
         },
       ];
     }),

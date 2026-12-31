@@ -139,6 +139,14 @@ Der [Ressourcenspeicher](../../apps/web/src/app/lean-or-leave/site-builder/proce
 
 Die Werkswoche teilt die physischen Kapazitäten zwischen Lieferaufträgen. Der Lieferschluss ist kein Laborurteil. Lagerbereiche eines parallel geführten Einkaufsbestands sowie die eigenständig geplante Kühlkette und Maschinenpuffer bleiben in der Wochenzuordnung ausgeschlossen. Bestehende Modelle ohne Bestandsaktionen und die automatische Rezeptversorgung bleiben erhalten. Öffentliche Kopien enthalten die geprüften Aktionen und lokalen Verweise. Ausführungszustände gehören ausschließlich zum jeweiligen Versuch.
 
+### Wiederholungen ab V22.5
+
+[Regeln](../../apps/web/src/app/lean-or-leave/site-builder/process-repeat.ts) unterscheiden eine feste Anzahl von Durchläufen (`repeatCount`) von der Höchstzahl ganzer Ladungsträger je Fahrt (`carriersPerTrip`). Nur gebundene Parameter dürfen mit 1 bzw. 0 eine gemeinsame Wiederholung abschalten. Die Projektion entfernt diese Werte vor der Ausführung. Fehlen die Felder, behalten gespeicherte Modelle ihre frühere Bedeutung. Prüfung, Zustandsfolgen, Ladelisten, begrenzte Rücksprünge und über mehrere Schritte gehaltene Ressourcen haben eigene Regeln und dürfen nicht zusätzlich wiederholt werden.
+
+Der [Ablauf](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-runtime.ts) führt einen Schritt mit einzelnen Zeitabschnitten. Nach jedem Abschnitt wird Arbeit verbucht und die Ressource freigegeben. Verbleibende Arbeit stellt sich erneut an. Dauerziehung, Personal und Gerät gehören zum jeweiligen Abschnitt. Die [Bestandsführung](../../apps/web/src/app/lean-or-leave/site-builder/cargo-stock-runtime.ts) führt jede Palette als Einheit. Einlagerung reserviert pro Fahrt nur tatsächlich nutzbare Plätze. Die Belegung endet mit der physischen Abholung. Ein Abbruch der aktuellen Fahrt lässt frühere Buchungen bestehen. Erst der letzte Abschnitt gibt die ausgehenden Verbindungen frei.
+
+Die [Prognose](../../apps/web/src/app/lean-or-leave/site-builder/process-outlook.ts) setzt abgeschlossene Fahrten mit der beobachteten Dauer erneut an. Bei einer laufenden Fahrt begrenzt die verstrichene Arbeitszeit die möglichen Restzeiten. Für noch nicht begonnene Fahrten gilt der Planwert aus dem Zeitbereich. Wartezeiten entstehen erneut aus Belegung und Konkurrenz. Die [Wiedergabe](../../apps/web/src/app/lean-or-leave/site-builder/cycle-log.tsx) zeigt den Stand am gewählten Zeitpunkt. Die öffentliche Kopie enthält ausschließlich die Modellparameter.
+
 ### Ein Durchlauf im Detail
 
 Die [Modellprüfung](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-validation.ts) unterscheidet speicherbare Entwürfe von ausführbaren Abläufen. Die [Simulation](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-runtime.ts) aktiviert jeden Baustein einmal je erreichtem Pfad. Ein begrenzter Nachprüfpfad kann die Prüfung wiederholen. Sie protokolliert Bereitschaft, Wartegrund, Beginn, Zustände, Entscheidung und Ende.

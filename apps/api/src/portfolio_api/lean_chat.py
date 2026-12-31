@@ -262,6 +262,8 @@ _BLOCK_FIELDS = {
     "cargoAction",
     "cargoSource",
     "releasePercent",
+    "repeatCount",
+    "carriersPerTrip",
     "skill",
     "material",
     "from",
@@ -328,7 +330,7 @@ _RESOURCES = {
 
 _DETAIL_KEYS = {
     "blocks": (_BLOCK_FIELDS - {"name", "kind", "group"})
-    | {"ports", "locked", "phases", "maxMinutes"},
+    | {"ports", "locked", "phases", "singleRun", "maxMinutes"},
     "edges": {"name", "owner", "minutes", "people", "locked"},
 }
 
@@ -342,7 +344,17 @@ class _Module(TwinPayload):
         tuple[
             str,
             str,
-            Literal["minutes", "materialId", "assetId", "from", "to", "alternatives", "cargo"],
+            Literal[
+                "minutes",
+                "repeatCount",
+                "carriersPerTrip",
+                "materialId",
+                "assetId",
+                "from",
+                "to",
+                "alternatives",
+                "cargo",
+            ],
             str | None,
         ]
     ]
@@ -381,6 +393,8 @@ def _modules(entries: object, locks: dict[str, bool]) -> dict[str, _Module]:
         for _, _, field, initial in module.parameters:
             if field == "cargo" and initial is not None:
                 _check_cargo(json.loads(initial))
+            if field in _REPEAT_MIN and initial is not None:
+                _repeat_value(field, initial)
         for ref, members in module.uses.items():
             if (
                 ref in index
@@ -471,6 +485,8 @@ def _check_module(
         if field == "minutes":
             if not re.fullmatch(r"[0-9]{1,7}", value) or int(value) > 1_000_000:
                 raise ValueError("Invalid module duration")
+        elif field in _REPEAT_MIN:
+            _repeat_value(field, value, linked=True)
         elif field == "cargo":
             _check_cargo(json.loads(value), references)
         elif field == "alternatives":
@@ -552,6 +568,59 @@ def _check_stock_change(
     actions[ref] = (action, source)
 
 
+_REPEAT_MIN = {"repeatCount": 2, "carriersPerTrip": 1}
+
+
+def _repeat_value(field: str, value: str, *, linked: bool = False) -> int:
+    minimum = _REPEAT_MIN[field] - int(linked)
+    if not re.fullmatch(r"0|[1-9][0-9]?", value) or not minimum <= int(value) <= 64:
+        raise ValueError("Invalid cycle count or trip size")
+    return int(value)
+
+
+def _check_repetition(
+    activity: bool,
+    timing: dict[str, object],
+    cargo: bool,
+    action: str,
+    changes: dict[str, str],
+) -> None:
+    for field, minimum in _REPEAT_MIN.items():
+        if field in changes:
+            if not activity:
+                raise ValueError("Only activities can repeat")
+            if changes[field] == "none":
+                continue
+            count: object = _repeat_value(field, changes[field])
+        elif field in timing:
+            count = timing[field]
+        else:
+            continue
+        duration = int(changes["minutes"]) if "minutes" in changes else timing.get("minutes")
+        hold = changes.get("holdUntil", timing.get("holdUntil"))
+        if (
+            not activity
+            or type(duration) is not int
+            or not 1 <= duration <= 1_000_000
+            or type(count) is not int
+            or not minimum <= count <= 64
+            or cargo
+            or timing.get("phases")
+            or timing.get("singleRun")
+            or timing.get("role")
+            or timing.get("condition")
+            or "role" in changes
+            or "condition" in changes
+            or (hold and hold != "none")
+            or (
+                bool(action)
+                if field == "repeatCount"
+                else action not in ("store", "issue", "remove")
+            )
+        ):
+            raise ValueError("Choose timed work or a stock movement that releases its resource")
+
+
 def _process_refs(
     current: str,
 ) -> tuple[
@@ -562,6 +631,7 @@ def _process_refs(
     dict[str, str | None],
     set[str],
     _CargoLinks,
+    dict[str, dict[str, object]],
 ]:
     """Collect locks and editable event handles from the scoped graph only."""
     try:
@@ -594,6 +664,7 @@ def _process_refs(
     activities: dict[str, str | None] = {}
     manifests: set[str] = set()
     actions: _CargoLinks = {}
+    timing: dict[str, dict[str, object]] = {}
     releases: set[str] = set()
     refs: dict[str, bool] = {}
     ordinary_events: set[str] = set()
@@ -623,6 +694,8 @@ def _process_refs(
                     or not 0 <= details["maxMinutes"] <= 1_000_000
                 ):
                     raise ValueError("Invalid duration limit")
+                if "singleRun" in details and not isinstance(details["singleRun"], bool):
+                    raise ValueError("Invalid repetition restriction")
                 if "inputRequired" in details and not isinstance(details["inputRequired"], bool):
                     raise ValueError("Invalid input requirement")
                 if row[2] == "activity":
@@ -653,6 +726,14 @@ def _process_refs(
                     ):
                         raise ValueError("Invalid stock activity")
                     actions[row[0]] = (action, source)
+                timing[row[0]] = details
+                _check_repetition(
+                    row[2] == "activity",
+                    details,
+                    row[0] in manifests,
+                    actions.get(row[0], ("", ""))[0],
+                    {},
+                )
                 if "holdUntil" in details:
                     until = details["holdUntil"]
                     if not isinstance(until, str) or not until.startswith("b") or until == row[0]:
@@ -696,6 +777,7 @@ def _process_refs(
         activities,
         manifests,
         actions,
+        timing,
     )
 
 
@@ -708,8 +790,8 @@ def _check_operations(
 ) -> None:
     if not 1 <= len(operations) <= 60:
         raise ValueError("Invalid operation count")
-    existing, ordinary_events, modules, local, activities, manifests, actions = _process_refs(
-        current
+    existing, ordinary_events, modules, local, activities, manifests, actions, timing = (
+        _process_refs(current)
     )
     proposed = {op.ref for op in operations}
     if len(proposed) != len(operations):
@@ -800,8 +882,14 @@ def _check_operations(
                     manifests.add(op.ref)
                 else:
                     manifests.discard(op.ref)
-            _check_stock_change(
-                actions, op.ref, op.ref in activities or fields.get("kind") == "activity", fields
+            activity = op.ref in activities or fields.get("kind") == "activity"
+            _check_stock_change(actions, op.ref, activity, fields)
+            _check_repetition(
+                activity,
+                timing.get(op.ref, {}),
+                op.ref in manifests,
+                actions.get(op.ref, ("", ""))[0],
+                fields,
             )
             if "holdUntil" in fields or "alternatives" in fields:
                 asset = fields.get("asset", activities.get(op.ref))
@@ -2073,6 +2161,9 @@ with its g ref and only local p fields. Example for a duration parameter:
 {"op":"module","ref":"g1","fields":[{"key":"p1","value":"8"}]}. Only use listed
 parameters. Values are whole minutes, exact confirmed target IDs, listed local r
 resources for locations or assets, or none to restore the shared default.
+An exposed repeatCount or carriersPerTrip takes a whole number. Only on a
+module parameter, repeatCount=1 runs once and carriersPerTrip=0 moves the
+whole manifest in one trip. Use none instead to follow the shared setting.
 An exposed storage destination (to on a store activity) may also use a listed
 process resource (a ref). Do not use the handling equipment as its destination.
 An alternatives parameter takes an ordered comma-separated list like r2,r3.
@@ -2120,6 +2211,14 @@ explicit physical removal of blocked carriers on request only. Both may restrict
 material using a confirmed material ID. Do not equate physical stock with
 available stock. Never invent release, add an inventory credit or silently
 remove a hold. Use cargoAction=none only when asked to detach an action.
+- Repeated work requires positive minutes per cycle. Use repeatCount (total
+cycles, 2 to 64) only for a plain activity. For store, issue or remove use
+carriersPerTrip instead (1 to 64, maximum whole carriers per trip, including
+a final partial trip). Keep all units on a carrier together. Crew and equipment
+are released and claimed anew each cycle. Never combine either setting with
+the other, a manifest on that step, inspection, a test, singleRun, phases, role or holdUntil.
+Ask when the count or capacity is unknown. To clear a setting on a direct
+block use none. Never duplicate a manifest or repeat a lab test.
 - Activity reservations: asset is preferred. For ordinary block asset,
 alternatives and storage destinations, graph resources [a ref, name] also identify available local
 resources. Choose approved alternatives in preference order (comma-separated

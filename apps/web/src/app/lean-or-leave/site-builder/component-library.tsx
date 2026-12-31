@@ -56,7 +56,7 @@ type Props = {
   shared?: boolean;
   product?: Product;
   onLink?: (id: string) => void;
-  onArrivals?: () => void;
+  onArrivals?: (singleSlot: boolean) => void;
   model: ProcessGraph;
   onInsert: (part: ProcessGraph) => void;
   onClose: () => void;
@@ -106,6 +106,14 @@ export function ComponentLibrary({
           "Example · 3 trucks, 2 docks, 5 storage slots · Adds sample materials, putaway and lab checks",
         icon: "group",
         arrivals: true,
+        part: () => ({ groups: [], blocks: [], edges: [] }),
+      });
+      entries.items.push({
+        name: "One-slot receiving",
+        detail:
+          "Example · 3 pallets, 1 slot, 1 shared forklift · Adds sample materials and repeated trips",
+        icon: "group",
+        arrivals: "one-slot",
         part: () => ({ groups: [], blocks: [], edges: [] }),
       });
       categories.splice(2, 0, entries);
@@ -244,9 +252,9 @@ export function ComponentLibrary({
             section={section}
             simple={section.name === sections[0].name}
             searching={searching}
-            onArrivals={() => {
+            onArrivals={(singleSlot) => {
               setBrowse(false);
-              onArrivals?.();
+              onArrivals?.(singleSlot);
             }}
             onLink={
               onLink &&
@@ -321,7 +329,7 @@ function Category({
                   aria-label={"Add " + name + " · " + detail}
                   onClick={() =>
                     arrivals
-                      ? onArrivals?.()
+                      ? onArrivals?.(arrivals === "one-slot")
                       : sharedId !== undefined
                         ? onLink?.(sharedId)
                         : onInsert(part())

@@ -1,5 +1,6 @@
 import {
   durationExamples,
+  largerTripExamples,
   cargoExamples,
   alternativeExamples,
 } from "./assistant-process-examples";
@@ -354,6 +355,24 @@ export function conversationStarters(
             option.use +
             " of “" +
             option.moduleName +
+            "”.",
+        });
+      }
+      const trips = largerTripExamples(targets);
+      const trip = trips.find((v) => v.focused) ?? trips[0];
+      if (trip) {
+        const { name, use, moduleName } = trip;
+        suggestions.push({
+          kind: "details",
+          title: "Try larger trips",
+          detail: moduleName + " · Use " + use + " · 1 → 2 carriers per trip",
+          message:
+            "Try up to 2 carriers per trip for “" +
+            name +
+            "” in use " +
+            use +
+            " of “" +
+            moduleName +
             "”.",
         });
       }

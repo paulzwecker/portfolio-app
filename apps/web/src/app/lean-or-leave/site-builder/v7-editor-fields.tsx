@@ -1,3 +1,4 @@
+import { RepeatFields } from "./repeat-fields";
 import { CargoStockFields } from "./cargo-stock-fields";
 import { Choice } from "./process-choice";
 import { CargoEditor } from "./cargo-editor";
@@ -328,10 +329,17 @@ export function BlockFields({
   const eligible = reservationOptions(site, model);
   const reservable =
     kind === "activity" && eligible.some((r) => r.id === b.assetId);
+  const repeating = !!(b.repeatCount || b.carriersPerTrip);
   const reserved = !!(b.holdUntil || b.alternatives?.length);
   const control = ["decision", "split", "join"].includes(kind);
   const times = b.times ?? [],
     states = b.states ?? [];
+  const canVaryCrew =
+    kind === "activity" &&
+    !states.length &&
+    !b.cargo &&
+    !b.cargoAction &&
+    !repeating;
   const upstream: { materialId?: string; from?: string } = b.inputRequired
     ? resolveMaterial(model, { ...b, materialId: undefined, from: undefined })
     : {};
@@ -410,7 +418,9 @@ export function BlockFields({
         !b.cargo &&
         !b.cargoAction && (
           <>
-            <ActivityResults model={model} block={b} change={change} />
+            {!b.repeatCount && (
+              <ActivityResults model={model} block={b} change={change} />
+            )}
             {!b.measurement && !b.outcomes && (
               <Choice
                 label="Output material"
@@ -422,8 +432,10 @@ export function BlockFields({
             )}
           </>
         )}
-      <CargoStockFields site={site} model={model} block={b} change={change} />
-      {!b.cargoAction && (b.cargo || acceptsCargo(b)) && (
+      {!b.repeatCount && (
+        <CargoStockFields site={site} model={model} block={b} change={change} />
+      )}
+      {!b.repeatCount && !b.cargoAction && (b.cargo || acceptsCargo(b)) && (
         <CargoEditor
           key={b.id}
           site={site}
@@ -434,6 +446,7 @@ export function BlockFields({
       )}
       {kind === "activity" &&
         b.materialId &&
+        !b.repeatCount &&
         !b.cargoAction &&
         !b.flowRole &&
         !states.length &&
@@ -578,7 +591,7 @@ export function BlockFields({
                       ? "Minimum duration (min)"
                       : "Duration (min)"
                   }
-                  min={b.cargo || b.cargoAction ? 1 : 0}
+                  min={b.cargo || b.cargoAction || repeating ? 1 : 0}
                   value={b.minutes ?? 0}
                   save={(minutes) =>
                     change({
@@ -598,6 +611,7 @@ export function BlockFields({
               />
             </div>
           )}
+          <RepeatFields block={b} change={change} />
           {kind === "activity" && !states.length && !times.length && (
             <>
               <label>
@@ -640,7 +654,13 @@ export function BlockFields({
                 <>
                   <DistributionEditor
                     label={b.name + " · Duration"}
-                    rate="Per block visit"
+                    rate={
+                      b.repeatCount
+                        ? "Per cycle"
+                        : b.carriersPerTrip
+                          ? "Per trip"
+                          : "Per block visit"
+                    }
                     domain="time"
                     nominal={b.minutes}
                     unit="min"
@@ -768,7 +788,7 @@ export function BlockFields({
         value={b.priority ?? 0}
         save={(priority) => change({ priority })}
       />
-      {kind === "activity" && !states.length && !b.cargo && !b.cargoAction && (
+      {canVaryCrew && (
         <details className="ve-box" open={times.length > 0}>
           <summary>
             Times by crew size {times.length ? "· " + times.length : ""}
@@ -841,6 +861,8 @@ export function BlockFields({
 
 export function StateMachine({ site, block, change }: Properties) {
   const states = block.states ?? [];
+  if (block.repeatCount)
+    return <p>Clear Cycles per activity under Block before adding states.</p>;
   if (block.cargoAction)
     return (
       <p>

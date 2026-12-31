@@ -81,5 +81,5 @@ export function arrivalCargo(site: Site) {
     [unit(liquid, "R-102", "IBC-03")],
     [1, 2, 3, 4].map((n) => unit(dry, "F-301", "BAG-0" + n, "EUR-02")),
   ];
-  return { materials, manifests };
+  return { materials, manifests, additive: unit(additive, "A-301", "DRUM") };
 }

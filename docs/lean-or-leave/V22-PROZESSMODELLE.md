@@ -118,9 +118,30 @@ Die 3.100 kg setzen sich aus 3.000 kg Harz und 100 kg Füllstoff zusammen. Bei d
 - **Issue released stock** wartet auf eingelagerten, freigegebenen Bestand. Die Auswahl kann auf ein Material der Ladeliste begrenzt werden. Beim Start sind die gewählten Träger für die Ausgabe reserviert. Erst am Ende werden die Plätze frei.
 - **Remove blocked stock** lagert gesperrte Träger ausdrücklich aus. Ein negatives Prüfergebnis allein verändert weder die physische Menge noch die Belegung.
 
-**Parameter und Assistenz.** Das Beispiel verwendet fünf lokale Plätze, einen zweiten Stapler, acht Minuten für die gemeinsame Einlagerung je Lkw und 90 Minuten für die Laborprüfung. Das sind veränderbare Annahmen. Im ersten Besuch unter „Linked process settings → Inspect incoming material“ 120 Minuten einsetzen oder denselben Wert in der Vorschau des Assistenten prüfen. In Minute 140 liegen die ersten beiden IBC in beiden Varianten im Lager. Nur die kürzere Variante gibt sie bereits frei. „Reset to shared defaults“ entfernt eine lokale Änderung.
+**Parameter und Assistenz.** Das Beispiel aus V22.4 verwendet fünf lokale Plätze, einen zweiten Stapler, acht Minuten für die gemeinsame Einlagerung je Lkw und 90 Minuten für die Laborprüfung. Seit V22.5 arbeiten neu eingefügte Beispiele mit vier Minuten je Ladungsträger. Das sind veränderbare Annahmen. Im ersten Besuch unter „Linked process settings → Inspect incoming material“ 120 Minuten einsetzen oder denselben Wert in der Vorschau des Assistenten prüfen. In Minute 140 liegen die ersten beiden IBC in beiden Varianten im Lager. Nur die kürzere Variante gibt sie bereits frei. „Reset to shared defaults“ entfernt eine lokale Änderung.
 
 **Werkswoche.** Eine Verwendung je eigenständigem Lieferauftrag wählen, „Receipt recorded“ als Abschluss verwenden. Aufträge teilen die Kapazitäten. Der Ablauf führt identifizierte Ladungsträger in seinem Durchlauf. Das bestehende Bestandskonto für Einkauf und automatische Rezeptversorgung bleibt getrennt. Eine gemeinsame Buchung auf demselben Lagerort wird in der Wochenzuordnung verhindert.
+
+## V22.5 · Einzelne Fahrten und wiederholte Tätigkeiten
+
+**Beispiel mit Platzmangel.** „Processes → New product → Blank canvas → Shared processes → One-slot receiving“ einsetzen und „Test this process“ öffnen. Ein Lkw bringt sechs Fässer zu je 200 kg auf drei Paletten. Ein Stapler teilt sich Entladung, Einlagerung, Leerpaletten und Auslagerung. In „Schedule outlook“ die Bereiche „Cycle history“ und „Storage & quality“ aufklappen. Die folgenden Zeiten gelten für das unveränderte Beispiel mit Standardbesetzung und positiver Prüfung.
+
+| Minute | Stapler und Labor                                                         | Physischer Zustand                                                  |
+| ------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 33     | Entladung fertig. Erste Fahrt und Laborprüfung beginnen.                  | Der Lkw fährt ab. Ein Platz ist reserviert.                         |
+| 37     | Erste Fahrt abgeschlossen. Zwei Leerpalettenfahrten folgen bis Minute 43. | 400 kg eingelagert, 800 kg am Wareneingang, 0 kg entnehmbar.        |
+| 43–51  | Stapler frei. Die zweite Palette wartet auf Platz.                        | Der belegte Platz bleibt bis zum Ende der ersten Abholung gesperrt. |
+| 51–56  | Freigabe und erste Abholung.                                              | Die erste Palette ist für die Entnahme reserviert.                  |
+| 56–65  | Zweite Einlagerung und Abholung.                                          | 19 Minuten Wartezeit vor der zweiten Einlagerung.                   |
+| 65–74  | Dritte Einlagerung und Abholung.                                          | Alle 1.200 kg einmal ausgegeben. Der Stellplatz ist frei.           |
+
+**Gegenprobe.** „Scenario inputs → Truck 1 · Inspect incoming material → Rejected“ wählen. Nun holt „Collect rejected pallets“ alle drei Paletten ab. „Rejected lot removed“ setzt eine Sperre für den Wochenauftrag. Auch nach dem physischen Abschluss gibt es keine Freigabe zur Produktion. Das Labor prüft in dieser Variante ein Los als Ganzes. Für die spätere Einlagerung der übrigen Paletten bleibt dessen Urteil erhalten. Die Zeiten sind hypothetisch.
+
+**Eigene Modelle.** Eine Tätigkeit mit positiver Dauer kann unter „Cycles per activity“ zwei bis 64 Durchläufe ausführen. Für „Put away cargo“, „Issue released stock“ und „Remove blocked stock“ begrenzt „Carriers per trip“ die Ladung je Fahrt auf einen bis 64 Träger. Die Anzahl der Fahrten folgt aus Istladung, Freigabe und freien Plätzen. Bei einem freien Platz und einer Obergrenze von zwei Trägern fährt der Stapler mit einem. Gebinde auf derselben Palette bleiben zusammen. Ohne Einstellung gelten der einmalige Durchlauf bzw. die gemeinsame Bewegung wie bisher. In einer verknüpften Verwendung übernimmt ein leeres Feld den gemeinsamen Wert. Eine lokale 1 bei Durchläufen oder 0 bei Trägern hebt dort die Wiederholung auf.
+
+Die Dauer gilt je Durchlauf. Vor jedem Start konkurriert die Tätigkeit erneut um Personal und Gerät. Nachfolgeschritte werden nach der letzten Fahrt freigegeben. Bei knappem Lagerplatz muss die Abholung deshalb unabhängig vom Abschluss der ganzen Einlagerung starten können. Im Beispiel löst das Laborergebnis die Abholung aus. Ein Schichtwechsel kann die Arbeit unterbrechen. Er erzeugt keine neue Palette und keine zusätzliche Fahrt.
+
+**Vergleich mit Assistenz.** Im neu eingefügten Beispiel „Truck arrivals“ beim ersten Lkw unter „Linked process settings → Store received carriers“ zwei Träger je Fahrt einstellen. Den Ausgangszustand wiederherstellen und mit „Try larger trips“ denselben Entwurf prüfen. Drei Träger benötigen zwei statt drei Fahrten. Die erste transportiert 2.000 kg, die zweite 390 kg. Das spart vier Minuten Staplerzeit. Die gemeinsame Definition und die anderen beiden Lkw bleiben unverändert. Eine unveränderte Laborzeit kann weiterhin den Abschluss bestimmen.
 
 ## Was gehört wohin?
 

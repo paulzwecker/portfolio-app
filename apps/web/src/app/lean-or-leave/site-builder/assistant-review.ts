@@ -223,7 +223,12 @@ export function previewChanges(
               ?.cargo?.forEach((u) => materials.add(u.materialId));
             if (b.to) equipment.add(b.to);
           }
-          if (!b.cargoAction && !b.holdUntil && !b.alternatives?.length)
+          if (
+            !b.repeatCount &&
+            !b.cargoAction &&
+            !b.holdUntil &&
+            !b.alternatives?.length
+          )
             continue;
           if (b.assetId) equipment.add(b.assetId);
           b.alternatives?.forEach((id) => equipment.add(id));

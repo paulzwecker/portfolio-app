@@ -1,3 +1,4 @@
+import { oneSlotReceiving, palletLoad } from "./one-slot-receiving";
 import { inspectionOutcomes } from "./cargo-stock";
 import { arrivalCargo } from "./arrival-cargo";
 import type { CargoUnit } from "./process-cargo";
@@ -38,7 +39,8 @@ export function arrivalModule(
           kind: "activity",
           owner: "Warehouse",
           people: 1,
-          minutes: 8,
+          minutes: 4,
+          carriersPerTrip: 1,
           assetId: lift,
           cargoAction: "store",
           cargoSource: "unload",
@@ -76,6 +78,7 @@ export function arrivalModule(
         { key: "putaway", field: "to" },
         { key: "putaway", field: "assetId" },
         { key: "putaway", field: "minutes" },
+        { key: "putaway", field: "carriersPerTrip" },
         { key: "lab", field: "minutes" },
       ]
     : [];
@@ -324,17 +327,25 @@ export function addTruckArrivals(
   model: ProcessGraph,
   parentId?: string,
   position?: Point,
+  singleSlot = false,
 ) {
   const existing = site.processComponents ?? [];
   if (existing.length >= limit) return "The library is full.";
   if (linkedRoot(model, parentId))
     return "Add the example outside a linked module.";
   const names = new Set(existing.map((c) => c.name.toLowerCase()));
-  let name = "Gate to dock";
-  for (let n = 2; names.has(name.toLowerCase()); n++)
-    name = "Gate to dock " + n;
-  const { materials, manifests } = arrivalCargo(site);
-  const def = arrivalModule(name, manifests[1]);
+  const base = singleSlot ? "Pallet shuttle" : "Gate to dock";
+  let name = base;
+  for (let n = 2; names.has(name.toLowerCase()); n++) name = base + " " + n;
+  const { materials: all, manifests, additive } = arrivalCargo(site);
+  const materials = singleSlot
+    ? all.filter(
+        (m) => m.id === additive.materialId || site.materials?.includes(m),
+      )
+    : all;
+  const def = singleSlot
+    ? oneSlotReceiving(arrivalModule(name, palletLoad(additive)))
+    : arrivalModule(name, manifests[1]);
   const truckDefs = new Set(
     existing.filter((c) => c.visit === "truck").map((c) => c.id),
   );
@@ -346,10 +357,15 @@ export function addTruckArrivals(
     ...model,
     groups: [
       ...model.groups,
-      { id: root, name: "Truck arrivals", parentId, position },
+      {
+        id: root,
+        name: singleSlot ? "One-slot receiving" : "Truck arrivals",
+        parentId,
+        position,
+      },
     ],
   };
-  for (const [i, minutes] of [0, 2, 6].entries()) {
+  for (const [i, minutes] of (singleSlot ? [0] : [0, 2, 6]).entries()) {
     const truck = "Truck " + (count + i + 1);
     const use = insertShared(graph, def, root);
     if (typeof use === "string") return use;
@@ -365,7 +381,9 @@ export function addTruckArrivals(
         ...(i === 2
           ? [{ key: "dock", alternatives: [def.graph.resources![2].id] }]
           : []),
-        ...(i === 1 ? [] : [{ key: "unload", cargo: manifests[i] }]),
+        ...(singleSlot || i === 1
+          ? []
+          : [{ key: "unload", cargo: manifests[i] }]),
       ],
     );
     if (typeof linked === "string") return linked;
@@ -415,7 +433,7 @@ export function addTruckArrivals(
     };
   }
   if (!isProcessGraph(graph))
-    return "Make space for three arrivals or open a blank process.";
+    return "Make space for arrivals or open a blank process.";
   const processComponents = [...existing, def];
   const issue = linkIssue(graph, processComponents);
   if (issue) return issue;

@@ -859,6 +859,49 @@ def _stock_action(
         raise ValueError("Unexpected cargo test")
 
 
+def _repeat_settings(fields: Fields, *, binding: bool = False) -> None:
+    # Binding-only sentinels (1 cycle, 0 carriers) can turn off a shared
+    # repetition. Executable blocks carry only positive, effective settings.
+    for field, minimum in (("repeatCount", 2), ("carriersPerTrip", 1)):
+        if field not in fields:
+            continue
+        value = fields[field]
+        if (
+            type(value) is not int
+            or not minimum - int(binding) <= value <= 64
+            or ("repeatCount" in fields and "carriersPerTrip" in fields)
+        ):
+            raise ValueError("Invalid process repetition")
+        if binding:
+            continue
+        if (
+            fields.get("kind") != "activity"
+            or type(fields.get("minutes")) is not int
+            or not 1 <= fields["minutes"] <= 1_000_000
+            or any(
+                fields.get(k)
+                for k in (
+                    "states",
+                    "times",
+                    "read",
+                    "holdUntil",
+                    "flowRole",
+                    "cargo",
+                    "outcomes",
+                    "measurement",
+                    "condition",
+                    "compare",
+                )
+            )
+            or (field == "repeatCount" and "cargoAction" in fields)
+            or (
+                field == "carriersPerTrip"
+                and fields.get("cargoAction") not in ("store", "issue", "remove")
+            )
+        ):
+            raise ValueError("Invalid repeated activity")
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -866,7 +909,8 @@ def _graph(group: Project) -> Project:
         blocks=_list(
             _object(
                 "id name groupId kind minutes people assetId skillId from to materialId "
-                "signal condition value priority inputRequired maxMinutes",
+                "signal condition value priority inputRequired maxMinutes "
+                "repeatCount carriersPerTrip",
                 owner=_owner,
                 hold=_hold,
                 holdUntil=_text,
@@ -893,7 +937,7 @@ def _graph(group: Project) -> Project:
 
 def _binding(source: Any) -> Fields:
     fields = _object(
-        "minutes",
+        "minutes repeatCount carriersPerTrip",
         key=_text,
         materialId=_text,
         to=_text,
@@ -902,6 +946,7 @@ def _binding(source: Any) -> Fields:
         cargo=_cargo,
         **{"from": _text},
     )(source)
+    _repeat_settings(fields, binding=True)
     duration = fields.get("minutes", 0)
     if type(duration) is not int or not 0 <= duration <= 1_000_000:
         raise ValueError("Invalid linked duration")
@@ -931,6 +976,8 @@ def _interface(source: Any) -> Fields:
             "minutes",
             "alternatives",
             "cargo",
+            "repeatCount",
+            "carriersPerTrip",
         ):
             raise ValueError("Invalid module parameter")
     for port in definition.get("ports", []):
@@ -1416,6 +1463,7 @@ def public_twin(document: Fields) -> Fields:
                 if not edge.get("retryLimit") and "from" in edge and "to" in edge:
                     stock_parents.setdefault(edge["to"], []).append(edge["from"])
         for block in graph.get("blocks", []):
+            _repeat_settings(block)
             _stock_action(block, manifests, locations, stock_parents)
             public_cargo(block.get("cargo", []))
             preferred = block.get("assetId")

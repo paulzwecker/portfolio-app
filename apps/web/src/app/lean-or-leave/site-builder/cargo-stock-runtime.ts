@@ -5,6 +5,7 @@ import type { processResources } from "./process-v7-resources";
 
 type Place = { locationId: string; free(): void };
 type Carrier = {
+  carrierId: string;
   sourceId: string;
   units: string[];
   materialId: string;
@@ -23,6 +24,8 @@ export function cargoStockRuntime(
 ) {
   const sources = new Map<string, Map<string, Carrier>>();
   const active = new Map<string, Carrier[]>();
+  // A putaway started on a given manifest must finish its own pending work.
+  const puttingAway = new Map<string, string>();
 
   function record(carrier: Carrier, blockId: string, at: number) {
     const { sourceId, quality, state, place, reserved } = carrier;
@@ -47,6 +50,7 @@ export function cargoStockRuntime(
     let carrier = manifest.get(key);
     if (!carrier) {
       carrier = {
+        carrierId: key,
         sourceId: blockId,
         materialId,
         units: [],
@@ -70,23 +74,56 @@ export function cargoStockRuntime(
     });
   }
 
+  function loadsFor(b: ProcessBlock) {
+    const source = sources.get(b.cargoSource!);
+    if (!source) return;
+    return [...source.values()].filter(
+      (c) => c.units.length && (!b.materialId || b.materialId === c.materialId),
+    );
+  }
+
+  function emptyPutaway(b: ProcessBlock) {
+    return b.cargoAction === "store" && loadsFor(b)?.length === 0;
+  }
+
+  function carrierIds(b: ProcessBlock) {
+    return active.get(b.id)?.map((c) => c.carrierId);
+  }
+
+  // Inspect covers the whole manifest. By the time the first withdrawal
+  // starts, its disposition is known for both stored and pending carriers.
+  function more(b: ProcessBlock) {
+    return loadsFor(b)!.some((c) =>
+      b.cargoAction === "store"
+        ? c.state === "dock"
+        : c.state !== "issued" &&
+          c.state !== "removed" &&
+          !c.reserved &&
+          c.quality === (b.cargoAction === "remove" ? "blocked" : "released"),
+    );
+  }
+
   // Invoked only once personnel, equipment and the calendar are all ready.
   // If a capacity or stock gate fails, the scheduler commits nothing.
   function begin(b: ProcessBlock, now: number) {
-    const source = sources.get(b.cargoSource!);
-    if (!source) return { wait: "Waiting for cargo at the dock." };
-    let loads = [...source.values()].filter(
-      (c) => c.units.length && (!b.materialId || b.materialId === c.materialId),
-    );
+    const manifest = loadsFor(b);
+    if (!manifest) return { wait: "Waiting for cargo at the dock." };
+    let loads = manifest;
+    const limit = b.carriersPerTrip;
     switch (b.cargoAction) {
       case "store": {
-        if (loads.some((c) => c.state !== "dock"))
+        const owner = puttingAway.get(b.cargoSource!);
+        if (owner && owner !== b.id)
           return { wait: "Cargo already moving or in storage." };
+        if (limit) loads = loads.filter((c) => c.state === "dock");
         const slots = resources.claimCargo(
           b.to!,
           loads.map((c) => c.materialId),
+          limit,
         );
         if ("wait" in slots) return slots;
+        if (loads.length) puttingAway.set(b.cargoSource!, b.id);
+        loads = loads.slice(0, slots.length);
         loads.forEach((c, i) => {
           c.place = slots[i];
           c.state = "moving";
@@ -115,7 +152,11 @@ export function cargoStockRuntime(
               ? "No blocked cargo to remove."
               : "No matching cargo to issue.",
           };
-        if (loads.some((c) => c.state !== "stored"))
+        if (
+          limit
+            ? !loads.some((c) => c.state === "stored")
+            : loads.some((c) => c.state !== "stored")
+        )
           return { wait: "Waiting for cargo to reach storage.", blockers };
         if (
           loads.some(
@@ -139,6 +180,16 @@ export function cargoStockRuntime(
               ? "No blocked cargo to remove."
               : "Cargo blocked by quality control.",
           };
+        if (limit) {
+          loads = loads
+            .filter((c) => c.state === "stored" && !c.reserved)
+            .slice(0, limit);
+          if (!loads.length)
+            return {
+              wait: "Waiting for available cargo in storage.",
+              blockers,
+            };
+        }
         if (loads.some((c) => c.reserved))
           return { wait: "Cargo already reserved for withdrawal." };
         for (const c of loads) c.reserved = true;
@@ -188,5 +239,5 @@ export function cargoStockRuntime(
     }
   }
 
-  return { receive, begin, finish };
+  return { receive, begin, finish, emptyPutaway, carrierIds, more };
 }

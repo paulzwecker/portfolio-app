@@ -1,3 +1,10 @@
+import {
+  canBatch,
+  canRepeat,
+  localRepetition,
+  maxCycles,
+  repetitionIssue,
+} from "./process-repeat";
 import { isCargo } from "./process-cargo";
 import { readMaterial } from "./process-data";
 import { outputs } from "./process-ports";
@@ -19,6 +26,8 @@ export const fieldLabels: Record<ModuleField, string> = {
   alternatives: "Alternative resources",
   cargo: "Cargo manifest",
   minutes: "Duration (min)",
+  repeatCount: "Cycles per activity",
+  carriersPerTrip: "Carriers per trip",
 };
 
 export function fieldLabel(field: ModuleField, step?: ProcessBlock) {
@@ -41,6 +50,8 @@ export function availableFields(b: ProcessBlock): ModuleField[] {
   if (b.kind === "activity" && b.assetId) fields.push("alternatives");
   if (!b.states?.length && !b.times?.length && !b.durationDistribution)
     fields.push("minutes");
+  if (canRepeat(b)) fields.push("repeatCount");
+  if (canBatch(b)) fields.push("carriersPerTrip");
   return fields;
 }
 
@@ -106,10 +117,14 @@ export function interfaceIssue(def: ProcessComponent): string | undefined {
     return "Include the source cargo manifest in the same module.";
   if (graph.blocks.some((b) => b.holdUntil && !blocks.has(b.holdUntil)))
     return "Include the resource release step in the same module.";
+  for (const block of graph.blocks) {
+    const problem = repetitionIssue(block);
+    if (problem) return block.name + " · " + problem;
+  }
   if (parameters !== undefined) {
     if (
       !Array.isArray(parameters) ||
-      parameters.length > graph.blocks.length * 7
+      parameters.length > graph.blocks.length * Object.keys(fieldLabels).length
     )
       return "Check the number of local parameters.";
     const seen = new Set<string>();
@@ -186,6 +201,23 @@ export function bindingIssue(def: ProcessComponent, bindings: Binding[]) {
           b.name + " · Reset the local setting before locking this parameter."
         );
     }
+    if (
+      (settings.repeatCount !== undefined &&
+        (!Number.isInteger(settings.repeatCount) ||
+          settings.repeatCount < 1 ||
+          settings.repeatCount > maxCycles)) ||
+      (settings.carriersPerTrip !== undefined &&
+        (!Number.isInteger(settings.carriersPerTrip) ||
+          settings.carriersPerTrip < 0 ||
+          settings.carriersPerTrip > maxCycles))
+    )
+      return b.name + " · Check the number of cycles or carriers per trip.";
+    const problem = repetitionIssue({
+      ...b,
+      minutes: settings.minutes ?? b.minutes,
+      ...localRepetition(b, settings),
+    });
+    if (problem) return b.name + " · " + problem;
     if (settings.cargo !== undefined && !isCargo(settings.cargo))
       return b.name + " · Check the cargo manifest and unit IDs.";
     if (

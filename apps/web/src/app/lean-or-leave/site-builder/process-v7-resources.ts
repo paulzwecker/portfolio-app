@@ -344,8 +344,19 @@ export function processResources(
   // Putaway is atomic at carrier level. Reuse exactly the slots and material
   // permissions that ordinary transports claim. A room is an alias for its
   // racks, excluding delivery points, pickup points and Kanban positions.
-  function claimCargo(destination: string, materialIds: string[]) {
+  function claimCargo(
+    destination: string,
+    pending: string[],
+    tripSize?: number,
+  ) {
     const areas = roomStores.get(destination) ?? rackStores.get(destination);
+    // When several racks can take the first load, include the other docked
+    // carriers in the matching pass. A flexible rack may be the only one
+    // suitable for a later material. Single-area stores need no lookahead.
+    const matchAcrossTrips =
+      (areas?.length ?? 0) > 1 && pending.some((id) => id !== pending[0]);
+    const materialIds =
+      tripSize && !matchAcrossTrips ? pending.slice(0, tripSize) : pending;
     const choices = new Map<string, string[]>();
     for (const id of new Set(materialIds)) {
       const material = materials.get(id)!;
@@ -400,9 +411,24 @@ export function processResources(
     }
     for (let i = 0; i < materialIds.length; i++) {
       if (place(i, new Set())) continue;
+      // A repeated trip may depart with an ordered prefix of this load.
+      // Never skip an incompatible pallet, or split one across several slots.
+      if (tripSize && assigned.length) break;
       assigned.forEach(free);
-      return { wait: "No compatible slot at " + names.get(destination) + "." };
+      return {
+        wait:
+          "No compatible slot currently free at " +
+          names.get(destination) +
+          ".",
+      };
     }
+    // Only the departing trip holds capacity. Every other provisional match
+    // goes back to the shared pool before any competing request runs.
+    if (tripSize)
+      while (assigned.length > tripSize) {
+        const key = assigned.pop()!;
+        free(key, assigned.length);
+      }
     return assigned.map((locationId, i) => ({
       locationId,
       free: () => free(locationId, i),
