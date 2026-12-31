@@ -124,6 +124,29 @@ export function outputs(graph: ProcessGraph, b: ProcessBlock): OutputPort[] {
   return [{ id: "control", name: "Connect", kind: "control" }];
 }
 
+// Follow the wiring, including an approval relayed through another message.
+// Event names and step order do not identify a prerequisite.
+export function materialGatePaths(graph: ProcessGraph) {
+  const pending = graph.blocks
+    .filter((b) => b.kind === "event" && b.inputRequired && !b.flowRole)
+    .map((b) => b.id);
+  const paths = new Set<string>();
+  if (!pending.length) return paths;
+  const parents = new Map<string, string[]>();
+  for (const edge of graph.edges) {
+    const incoming = parents.get(edge.to) ?? [];
+    incoming.push(edge.from);
+    parents.set(edge.to, incoming);
+  }
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (paths.has(id)) continue;
+    paths.add(id);
+    pending.push(...(parents.get(id) ?? []));
+  }
+  return paths;
+}
+
 export function missingInput(graph: ProcessGraph, b: ProcessBlock) {
   if (
     b.inputRequired &&
@@ -196,6 +219,7 @@ function connection(
   from: ProcessBlock,
   to: ProcessBlock,
   port?: string,
+  requestedKind?: ProcessEdge["kind"],
 ): ProcessEdge | string {
   if (graph.edges.length >= 1024)
     return "Maximum of 1,024 transitions per model.";
@@ -250,8 +274,21 @@ function connection(
     to.kind === "event" &&
     to.inputRequired &&
     (output.kind === "information" || from.kind === "event");
+  // An acknowledgment can come from an ordinary activity. An explicit
+  // workflow or information edge must not claim the gate's material input.
+  const prerequisite =
+    to.kind === "event" &&
+    to.inputRequired &&
+    (requestedKind === "control" ||
+      requestedKind === "information" ||
+      (!requestedKind &&
+        output.kind === "control" &&
+        graph.edges.some((e) => e.to === to.id && e.kind === "material")));
   const material =
-    !choice && !notification && (to.kind === "transport" || to.inputRequired);
+    !choice &&
+    !notification &&
+    !prerequisite &&
+    (to.kind === "transport" || to.inputRequired);
   if (material && !retest && output.kind === "information")
     return "This input needs material. Connect a lot or a sample instead of a message.";
   if (
@@ -271,17 +308,16 @@ function connection(
         graph.edges.some((e) => e.to === to.id)))
   )
     return "This decision already has a result. Use another decision for this test.";
+  let kind = output.kind;
+  if (repeat || retest) kind = "control";
+  else if (material) kind = "material";
+  else if (prerequisite && requestedKind) kind = requestedKind;
+  else if ((to.kind === "message" || notification) && output.kind === "control")
+    kind = "information";
   return {
     from: from.id,
     to: to.id,
-    kind:
-      repeat || retest
-        ? "control"
-        : material
-          ? "material"
-          : (to.kind === "message" || notification) && output.kind === "control"
-            ? "information"
-            : output.kind,
+    kind,
     when: choice ? output.id : undefined,
     retryLimit: repeat ? 1 : undefined,
   };
@@ -292,10 +328,11 @@ export function linkBlocks(
   block: ProcessBlock,
   to: string,
   port?: string,
+  requestedKind?: ProcessEdge["kind"],
 ): ProcessGraph | string {
   const target = graph.blocks.find((b) => b.id === to);
   if (!target) return "Select a destination in this model.";
-  const edge = connection(graph, block, target, port);
+  const edge = connection(graph, block, target, port, requestedKind);
   if (typeof edge === "string") return edge;
   // A test may be reached again through a single unbranched retest request.
   // Limit the decision branch itself, even when the last segment was drawn last.

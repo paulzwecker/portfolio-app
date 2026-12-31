@@ -25,7 +25,7 @@ import {
 } from "./process-v7";
 import { hierarchy, inlineGraph, projectGraph } from "./v7-editor-layout";
 import { V7Canvas, kinds } from "./v7-editor-canvas";
-import { conditions } from "./v7-editor-fields";
+import { conditions, RequiredInputs } from "./v7-editor-fields";
 import "./assistant-process-preview.css";
 
 type Form = NonNullable<ReturnType<typeof useProposalEditor>>;
@@ -429,6 +429,24 @@ function Fields({
                     "Automatic",
                   )
                 : null}
+            </>
+          )}
+          {b.kind === "event" && !b.flowRole && (
+            <>
+              {select(
+                "inputRequired",
+                "Input rule",
+                [
+                  { id: "yes", label: "One material and all signals" },
+                  { id: "no", label: "Active paths only" },
+                ],
+                b.inputRequired ? "yes" : "no",
+              )}
+              {b.inputRequired ? (
+                <RequiredInputs model={graph} block={b} />
+              ) : (
+                <p>Skipped paths do not prevent this event from firing.</p>
+              )}
             </>
           )}
           {["wait", "message", "event"].includes(b.kind) &&

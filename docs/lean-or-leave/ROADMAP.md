@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**30. Dezember 2026 · [V21.9 im Entwicklungszweig](MEILENSTEINE.md#v219--abdeckung-des-assistenten).** Auf der Frühschichtkorrektur aus [#198](https://github.com/paulzwecker/portfolio-app/pull/198) bauen gemeinsame Tests für Web und API auf. Sie prüfen die Werkzeuge unabhängig von der Antwortqualität des verbundenen Modells. Die letzte Veröffentlichung bleibt unverändert.
+**31. Dezember 2026 · [V22.0 im Entwicklungszweig](MEILENSTEINE.md#v220--modulare-übergaben).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -33,9 +33,11 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 ### V22 · Menschen und Prozesse
 
-**V22.0 · Gemeinsame Konzeptarbeit.** Zuerst für einen angelieferten IBC klären, wann eine Probe gezogen wird, wo gesperrtes Material wartet und wer die Freigabe erfährt. Danach Bereitstellung am Mischer, Verbrauch und Rückweg der Restmenge nachvollziehen. Gegenprobe mit fehlender Lagerqualifikation. Die Fachkraft soll am wartenden Schritt den Grund und die zuständige Rolle erkennen. Die Abfolge ist ein Vorschlag zur Besprechung.
+**V22.0 · [Modulare Prozessmodelle](V22-PROZESSMODELLE.md).** Ein Ereignis kann auf einen Materialeingang und alle verbundenen Bestätigungen warten. Die Fachkraft legt die Regel in der Bibliothek oder mit dem Assistenten an und prüft sie vor der Übernahme. Zwei Verwendungen derselben Gruppe müssen eine geänderte Dauer übernehmen und dürfen unterschiedliche Prüfergebnisse haben.
 
-Eine Schicht vom Wareneingang über Bereitstellung, Mischen und Abfüllen bis zur Übergabe an die Film Line nachbauen. Je Tätigkeit Verantwortliche, Qualifikation, tatsächliche Personalbindung, Maschinenlauf und Meldungen festlegen. Der Assistent übersetzt eine Wertstromkarte in verknüpfte Schritte und fragt nach fehlenden Übergaben. Die Fachkraft kann denselben Ablauf selbst zeichnen. Bei einem fehlenden Lagerteam wartet die Bereitstellung trotz freier Produktionskräfte. Der Editor zeigt, welche Regel im Einzelversuch und welche im Werkskalender wirkt.
+**Nächste gemeinsame Entscheidung.** Welche Parameter gehören der gemeinsamen Definition, welche dürfen je Verwendung abweichen? Vorschlag für die Abnahme sind zwei Produkte, dieselbe Transportgruppe und verschiedene Materialien und Lagerziele. Im Editor und per Chat die Zuordnung genau einer Verwendung ändern. Die Änderung an den gemeinsamen Schritten anschließend für beide Produkte prüfen.
+
+**Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 
 ### V23 · Planung, Abteilungen und Kapazitäten
 

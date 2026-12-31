@@ -479,6 +479,18 @@ export function componentCatalog(
               minutes: 10,
             }),
         },
+        {
+          name: "Material gate",
+          icon: "event",
+          detail: "Wait for one material input and all connected signals",
+          part: () =>
+            single({
+              id: "gate",
+              name: "Material gate",
+              kind: "event",
+              inputRequired: true,
+            }),
+        },
       ],
     },
     dataSection(input),

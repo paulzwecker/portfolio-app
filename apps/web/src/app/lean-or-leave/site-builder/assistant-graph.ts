@@ -8,7 +8,12 @@ import {
   type MaterialRole,
 } from "./material-flow";
 import { isMachine, type Site } from "./model";
-import { linkBlocks, outputs, signalChange } from "./process-ports";
+import {
+  linkBlocks,
+  materialGatePaths,
+  outputs,
+  signalChange,
+} from "./process-ports";
 import {
   isProcessGraph,
   validateProcess,
@@ -111,6 +116,8 @@ function patchBlock(
       b.name +
         " · Remove the duration distribution before setting zero minutes.",
     );
+  if (f.inputRequired === "yes") b.inputRequired = true;
+  if (f.inputRequired === "no") delete b.inputRequired;
   if (f.name) b.name = f.name;
   patchWork(b, f);
   if (f.minutes && b.maxMinutes !== undefined)
@@ -181,7 +188,7 @@ function connect(graph: ProcessGraph, connections: Connection[]) {
       throw Error(source.name + " · Select an output for each decision path.");
     if (edge.when && source.kind !== "decision")
       throw Error("Only a decision has result paths.");
-    const linked = linkBlocks(current, source, edge.to, edge.when);
+    const linked = linkBlocks(current, source, edge.to, edge.when, edge.kind);
     if (typeof linked === "string") throw Error(source.name + " · " + linked);
     // Connecting a read, measurement or signal can turn an unconfigured
     // decision into a rule. Use that resolved rule for its outgoing paths.
@@ -285,6 +292,7 @@ export function editProcess(
   site: Site,
   model: Workflow,
   operations: GraphOperation[],
+  assumption = false,
 ) {
   const before = model.graph;
   const kinds = new Map<string, string>(),
@@ -298,7 +306,17 @@ export function editProcess(
     if (a.kind !== "wall" && a.kind !== "road")
       available(isMachine(a) ? "equipment" : "location", a.id);
   for (const m of site.materials ?? []) available("material", m.id);
-  checkProcessChange(operations, graphLocks(before), kinds);
+  const events = new Set(
+    before.blocks.flatMap((b, i) =>
+      b.kind === "event" && !b.flowRole ? ["b" + (i + 1)] : [],
+    ),
+  );
+  checkProcessChange(
+    operations,
+    { locks: graphLocks(before), events },
+    kinds,
+    assumption,
+  );
   const groups = new Map(before.groups.map((g, i) => ["g" + (i + 1), g.id]));
   const blocks = new Map(before.blocks.map((b, i) => ["b" + (i + 1), b.id]));
   const taken = new Set([...groups.values(), ...blocks.values()]);
@@ -316,6 +334,7 @@ export function editProcess(
     groups: [...before.groups],
     blocks: [...before.blocks],
   };
+  const protectedPaths = assumption ? materialGatePaths(before) : undefined;
   const connections: Connection[] = before.edges.map((edge, i) => ({
     ref: "e" + (i + 1),
     edge,
@@ -351,6 +370,14 @@ export function editProcess(
       if (f.kind) edge.kind = f.kind as ProcessEdge["kind"];
       if (f.when) edge.when = optional(f.when);
       const wire = old?.from !== from || old.to !== to;
+      if (
+        old &&
+        protectedPaths?.has(old.to) &&
+        (wire ||
+          old.when !== edge.when ||
+          (old.kind ?? "control") !== (edge.kind ?? "control"))
+      )
+        throw Error("Confirm the change to a required input path explicitly.");
       if (old) connections[index] = { ref, edge, wire };
       else connections.push({ ref, edge, wire });
     } else {
@@ -362,6 +389,14 @@ export function editProcess(
         const edge = connection.edge;
         if (edge.retryLimit)
           throw Error("Edit a retry path in the process editor.");
+        if (
+          block.kind === "event" &&
+          block.inputRequired &&
+          edge.kind !== "material"
+        )
+          throw Error(
+            "Insert a material gate on an existing material connection.",
+          );
         if (block.inputRequired && edge.kind === "information")
           throw Error("Choose a material input for this step.");
         const source = before.blocks.find((b) => b.id === edge.from);

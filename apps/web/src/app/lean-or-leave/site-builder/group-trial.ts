@@ -1,6 +1,11 @@
 import { leadsToPurchase } from "./purchase-workflow";
 import { fragment } from "./process-library";
-import { holdsLot, labelFor, resolveMaterial } from "./process-ports";
+import {
+  holdsLot,
+  labelFor,
+  materialGatePaths,
+  resolveMaterial,
+} from "./process-ports";
 import type { ProcessBlock, ProcessGraph, ProcessGroup } from "./process-v7";
 
 type Boundary = { id: string; name: string };
@@ -95,4 +100,17 @@ export function groupTrial(source: ProcessGraph, group: ProcessGroup | string) {
     }
   }
   return { graph, inputs, outputs };
+}
+
+// Isolated tests assume boundary inputs are supplied. A scheduled assignment
+// must not treat a synthetic event as a real material delivery or approval.
+export function gateBoundaryIssue(part: ReturnType<typeof groupTrial>) {
+  if (!part.inputs.length) return;
+  const paths = materialGatePaths(part.graph);
+  const external = part.inputs.find((i) => paths.has(i.id));
+  if (external)
+    return (
+      external.name +
+      " · A material gate depends on an input outside this group. Assign the enclosing process or include the source step."
+    );
 }

@@ -15,7 +15,7 @@ import type {
   ProductionRoute,
 } from "./week-model";
 import { holdsLot } from "./process-ports";
-import { groupTrial } from "./group-trial";
+import { groupTrial, gateBoundaryIssue } from "./group-trial";
 import { validateProcess, type ProcessGraph } from "./process-v7";
 import { workflowProduct } from "./werk-process";
 import { weekRoutes } from "./week-routes";
@@ -49,6 +49,8 @@ export function inspectProcess(
   const issues = validateProcess(site, graph);
   const boundary = new Map<string, string>();
   if (part) {
+    const issue = gateBoundaryIssue(part);
+    if (issue) issues.push(issue);
     const inside = new Set(graph.blocks.map((b) => b.id));
     if (
       model.graph.edges.some(

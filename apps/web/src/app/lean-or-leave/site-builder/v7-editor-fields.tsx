@@ -9,7 +9,12 @@ import { DistributionEditor } from "./distribution-editor";
 import { processKey, outcomeKey } from "./distribution-keys";
 import { outcomeDistribution } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
-import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
+import {
+  isHoldSignal,
+  labelFor,
+  resolveMaterial,
+  signalChange,
+} from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
 import { flowOwners, isMachine, uid, type Site } from "./model";
 import { defaultOwner, trialDepartment, trialTime } from "./department-staff";
@@ -214,6 +219,41 @@ type Properties = {
   onLocate?: (id: string) => void;
   saveGraph?: (m: ProcessGraph) => void;
 };
+
+export function RequiredInputs({
+  model,
+  block,
+}: Pick<Properties, "model" | "block">) {
+  const inputs = model.edges.filter((edge) => edge.to === block.id);
+  const sources = new Map(model.blocks.map((b) => [b.id, b]));
+  const materials = inputs.filter((e) => e.kind === "material").length;
+  return (
+    <section className="ve-coverage" aria-label="Required inputs">
+      <strong>Required inputs</strong>
+      {materials !== 1 && <p>Connect exactly one material input.</p>}
+      {inputs.map((edge, i) => {
+        const source = sources.get(edge.from);
+        const type =
+          edge.kind === "material"
+            ? "Material"
+            : edge.kind === "information"
+              ? "Information"
+              : "Workflow";
+        const branch =
+          edge.when && source && labelFor(model, source, edge.when);
+        return (
+          <p key={i}>
+            {[type, source?.name ?? "Missing step", branch, edge.name]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        );
+      })}
+      <p>If any input is skipped, this event is skipped too.</p>
+    </section>
+  );
+}
+
 export function BlockFields({
   site,
   model,
@@ -456,6 +496,15 @@ export function BlockFields({
           />
           Require material and all incoming signals
         </label>
+      )}
+      {kind === "event" && b.inputRequired && (
+        <RequiredInputs model={model} block={b} />
+      )}
+      {kind === "join" && (
+        <p>
+          Join waits for all active paths. Use a Material gate if a skipped
+          input must prevent the next step.
+        </p>
       )}
       {(kind === "message" || kind === "event" || kind === "wait") && (
         <>

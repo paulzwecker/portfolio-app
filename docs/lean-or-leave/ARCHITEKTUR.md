@@ -89,6 +89,14 @@ Das Werksmodell enthält optional mehrere [Prozessmodelle](../../apps/web/src/ap
 
 Anlagen, Qualifikationen, Transportorte und Materialien beziehen sich über Kennungen auf das Werk. Zusätzliche Ressourcen wie ein Probendienst haben eigene Kapazitäten im Modell. Die Karte zeigt die verknüpften Bausteine eines Objekts. Der Editor kann die zugeordnete Anlage auf der Karte öffnen. Gruppen haben einen frei wählbaren Namen und optional eine übergeordnete Gruppe. Ein Wechsel der Gruppe ändert nur den Ausschnitt. Die Verbindungen zwischen den Bausteinen bleiben auch über Gruppengrenzen hinweg wirksam.
 
+### Modulare Übergaben ab V22.0
+
+„Material gate“ ist ein [Bibliothekseintrag](../../apps/web/src/app/lean-or-leave/site-builder/component-catalog.ts) für ein Ereignis mit `inputRequired`. Der [Editor](../../apps/web/src/app/lean-or-leave/site-builder/v7-editor-fields.tsx) und die [Vorschau](../../apps/web/src/app/lean-or-leave/site-builder/assistant-process-preview.tsx) zeigen die eingehenden Wege aus demselben Prozessmodell. Die [Laufzeit](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-runtime.ts) benötigt genau eine Materialverbindung und die tatsächliche Ausführung aller zusätzlichen Bestätigungen. Ein ausgelassener Weg überspringt dieses Ereignis. Ein Join wartet auf die aktiven Wege.
+
+Für gewöhnliche Ereignisse kann der Assistent die vorhandene Eigenschaft auf dem ausgewählten Modell ändern. Die Schnittstelle transportiert `yes` oder `no` im Änderungsvorschlag und einen booleschen Wert im Modellkontext. Die App prüft die tatsächlichen Verbindungen, bevor sie den Vorschlag zeigt. Gesperrte Vorlagenschritte und spezielle Materialrollen behalten ihre Regeln.
+
+Der [Gruppentest](../../apps/web/src/app/lean-or-leave/site-builder/group-trial.ts) nimmt äußere Eingänge für den isolierten Test als gegeben an. [Wochenzuordnung](../../apps/web/src/app/lean-or-leave/site-builder/week-process.ts) und [Wirkungsanzeige](../../apps/web/src/app/lean-or-leave/site-builder/process-coverage.ts) prüfen, ob eine solche Annahme direkt oder über weitere Schritte in eine Pflichtübergabe einfließt. In diesem Fall muss die Zuordnung den auslösenden Schritt mit einschließen. Der Baustein kann weder einen Stellplatz buchen noch die Bestandsfreigabe eines Loses ersetzen.
+
 ### Ein Durchlauf im Detail
 
 Die [Modellprüfung](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-validation.ts) unterscheidet speicherbare Entwürfe von ausführbaren Abläufen. Die [Simulation](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-runtime.ts) aktiviert jeden Baustein einmal je erreichtem Pfad. Ein begrenzter Nachprüfpfad kann die Prüfung wiederholen. Sie protokolliert Bereitschaft, Wartegrund, Beginn, Zustände, Entscheidung und Ende.

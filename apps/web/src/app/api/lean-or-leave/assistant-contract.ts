@@ -808,6 +808,7 @@ const blockFields = [
   "condition",
   "value",
   "role",
+  "inputRequired",
 ];
 const processFields = {
   group: {
@@ -913,6 +914,7 @@ function processReferences(current: string) {
   const graph: unknown = JSON.parse(current);
   if (!only(graph, "groups", "blocks", "edges", "focus")) throw Error();
   const refs = new Map<string, boolean>();
+  const events = new Set<string>();
   for (const [key, pattern, width] of [
     ["groups", /^g[1-9]\d{0,3}$/, 4],
     ["blocks", /^b[1-9]\d{0,3}$/, 5],
@@ -938,6 +940,11 @@ function processReferences(current: string) {
       const locked =
         key === "groups" ? last : "locked" in last ? last.locked : false;
       if (typeof locked !== "boolean") throw Error();
+      if (key === "blocks") {
+        if ("inputRequired" in last && typeof last.inputRequired !== "boolean")
+          throw Error();
+        if (row[2] === "event" && !("role" in last)) events.add(row[0]);
+      }
       refs.set(row[0], locked);
     }
   }
@@ -948,15 +955,19 @@ function processReferences(current: string) {
       !refs.has(graph.focus))
   )
     throw Error();
-  return refs;
+  return { locks: refs, events };
 }
 
 // Confirmed object references are optional when reading a local pending
 // draft. Model output must reference only the resources on the sent list.
 export function checkProcessChange(
   operations: unknown,
-  existing: ReadonlyMap<string, boolean>,
+  {
+    locks: existing,
+    events,
+  }: { locks: ReadonlyMap<string, boolean>; events: ReadonlySet<string> },
   references?: ReadonlyMap<string, string>,
+  assumption = false,
 ): asserts operations is Operation[] {
   if (
     !Array.isArray(operations) ||
@@ -1018,6 +1029,16 @@ export function checkProcessChange(
       (values.has("kind") || values.has("role"))
     )
       throw Error("The kind and role of an existing block are fixed.");
+    const requirement = values.get("inputRequired");
+    if (requirement !== undefined) {
+      const editable =
+        events.has(ref) ||
+        (values.get("kind") === "event" && !values.has("role"));
+      if (!editable || !["yes", "no"].includes(requirement))
+        throw Error("Set the input rule on an ordinary event only.");
+      if (assumption && requirement === "no")
+        throw Error("Confirm the removal of an input requirement explicitly.");
+    }
     for (const [key, choices] of [
       ["kind", op === "edge" ? edgeKinds : blockKinds],
       ["role", roles],
@@ -1454,6 +1475,7 @@ export function assistantReply(
         item.operations,
         processReferences(graph.current),
         references,
+        item.assumption,
       );
       continue;
     }

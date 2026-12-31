@@ -956,6 +956,63 @@ def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: Te
         assert json.loads(content[0]["text"])["targets"][0] == draft
 
 
+def test_required_event_inputs_use_scoped_refs_and_explicit_relaxation(client: TestClient) -> None:
+    graph = {
+        **GRAPH,
+        "blocks": [
+            *GRAPH["blocks"],
+            ["b4", "Handover", "event", "g1", {}],
+            ["b5", "Approval", "message", "g1", {}],
+            ["b6", "Delivery", "transport", "g1", {"inputRequired": True}],
+            ["b7", "Linked event", "event", "g2", {"locked": True}],
+            ["b8", "Order", "event", "g1", {"role": "order"}],
+        ],
+        "edges": [
+            *GRAPH["edges"],
+            ["e2", "b6", "b4", "material", None, {}],
+            ["e3", "b5", "b4", "information", None, {}],
+        ],
+    }
+    data = {**INPUT, "targets": [{**PROCESS, "current": json.dumps(graph)}]}
+    require = operation("block", "b4", inputRequired="yes")
+    relax = operation("block", "b4", inputRequired="no")
+    create = operation("block", "B1", kind="event", name="Ready", inputRequired="yes")
+    insert = operation("insert", "B1", kind="event", name="Ready", inputRequired="yes", edge="e1")
+    delivery = operation("edge", "E1", **{"from": "b6", "to": "B1", "kind": "material"})
+    approval = operation("edge", "E2", **{"from": "b5", "to": "B1", "kind": "information"})
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [[require], [create, delivery, approval], [insert, approval]]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "inputRequired=yes" in prompt and "ignores skipped paths" in prompt
+        graph["blocks"][3][-1] = {"inputRequired": True}
+        data["targets"][0]["current"] = json.dumps(graph)
+        reply = {**REPLY, "changes": [{**PATCH, "operations": [relax]}]}
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=data, headers=session()).json() == reply
+        for invalid, assumed in [
+            (relax, True),
+            (operation("block", "b4", inputRequired="true"), False),
+            (operation("block", "b6", inputRequired="yes"), False),
+            (operation("block", "b7", inputRequired="yes"), False),
+            (operation("block", "b8", inputRequired="yes"), False),
+            (operation("block", "B1", name="All", kind="join", inputRequired="yes"), False),
+            (
+                operation(
+                    "block", "B1", name="Start", kind="event", role="order", inputRequired="yes"
+                ),
+                False,
+            ),
+        ]:
+            change = {**PATCH, "operations": [invalid], "assumption": assumed}
+            read.return_value = completion({**REPLY, "changes": [change]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502
+
+
 def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient) -> None:
     with patch("portfolio_api.agent_router.build_opener") as opener:
         for invalid in [
@@ -969,6 +1026,14 @@ def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient)
                 "current": json.dumps(
                     {
                         **GRAPH,
+                        "blocks": [["b2", "Gate", "event", "g1", {"inputRequired": "yes"}]],
+                    }
+                )
+            },
+            {
+                "current": json.dumps(
+                    {
+                        **GRAPH,
                         "edges": [["e1", "b1", "b2", "material", None, {"mapSource": "Private"}]],
                     }
                 )
@@ -978,6 +1043,7 @@ def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient)
             {"pending": "x" * 32001},
             {"pending": json.dumps([CURRENT_BLOCK] * 61)},
             {"pending": json.dumps([operation("block", "b90", name="Unknown")])},
+            {"pending": json.dumps([operation("block", "b1", inputRequired="yes")])},
         ]:
             result = client.post(
                 PATH, json={**INPUT, "targets": [{**PROCESS, **invalid}]}, headers=session()

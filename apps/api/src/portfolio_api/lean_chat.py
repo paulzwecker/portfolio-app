@@ -257,6 +257,7 @@ _BLOCK_FIELDS = {
     "condition",
     "value",
     "role",
+    "inputRequired",
 }
 _OPERATIONS = {
     "group": ("gG", {"name", "parent"}, {"name"}),
@@ -317,8 +318,8 @@ _DETAIL_KEYS = {
 }
 
 
-def _process_refs(current: str) -> dict[str, bool]:
-    """Collect handles and lock flags without sending or accepting a plant document."""
+def _process_refs(current: str) -> tuple[dict[str, bool], set[str]]:
+    """Collect locks and editable event handles from the scoped graph only."""
     try:
         data = json.loads(current)
     except RecursionError:
@@ -326,6 +327,7 @@ def _process_refs(current: str) -> dict[str, bool]:
     if not isinstance(data, dict) or data.keys() - {"groups", "blocks", "edges", "focus"}:
         raise ValueError("Invalid process context")
     refs: dict[str, bool] = {}
+    ordinary_events: set[str] = set()
     for key, prefix, size in (("groups", "g", 4), ("blocks", "b", 5), ("edges", "e", 6)):
         rows = data.get(key)
         if not isinstance(rows, list):
@@ -345,6 +347,12 @@ def _process_refs(current: str) -> dict[str, bool]:
             locked = row[-1] if key == "groups" else row[-1].get("locked", False)
             if not isinstance(locked, bool):
                 raise ValueError("Invalid process lock")
+            if key == "blocks":
+                details = row[-1]
+                if "inputRequired" in details and not isinstance(details["inputRequired"], bool):
+                    raise ValueError("Invalid input requirement")
+                if not locked and row[2] == "event" and "role" not in details:
+                    ordinary_events.add(row[0])
             refs[row[0]] = locked
     if "focus" in data and (
         not isinstance(data["focus"], str)
@@ -352,15 +360,19 @@ def _process_refs(current: str) -> dict[str, bool]:
         or data["focus"] not in refs
     ):
         raise ValueError("Unknown process focus")
-    return refs
+    return refs, ordinary_events
 
 
 def _check_operations(
-    operations: list[TwinProcessOperation], current: str, references: dict[str, str] | None = None
+    operations: list[TwinProcessOperation],
+    current: str,
+    references: dict[str, str] | None = None,
+    *,
+    assumption: bool = False,
 ) -> None:
     if not 1 <= len(operations) <= 60:
         raise ValueError("Invalid operation count")
-    existing = _process_refs(current)
+    existing, ordinary_events = _process_refs(current)
     proposed = {op.ref for op in operations}
     if len(proposed) != len(operations):
         raise ValueError("Duplicate process change")
@@ -385,6 +397,14 @@ def _check_operations(
             used.add(edge)
         if op.op == "block" and op.ref.startswith("b") and fields.keys() & {"kind", "role"}:
             raise ValueError("Existing block types are fixed")
+        if "inputRequired" in fields:
+            ordinary = op.ref in ordinary_events or (
+                fields.get("kind") == "event" and "role" not in fields
+            )
+            if not ordinary or fields["inputRequired"] not in {"yes", "no"}:
+                raise ValueError("Choose yes or no on an ordinary event")
+            if assumption and fields["inputRequired"] == "no":
+                raise ValueError("Never infer removal of an input requirement")
         if (
             (
                 "kind" in fields
@@ -1115,7 +1135,9 @@ class TwinChatResponse(TwinPayload):
                     or len(_PENDING.dump_json(change.operations).decode()) > 32_000
                 ):
                     raise ValueError("Unexpected or oversized process change")
-                _check_operations(change.operations, graphs[change.id], references)
+                _check_operations(
+                    change.operations, graphs[change.id], references, assumption=change.assumption
+                )
                 continue
             if isinstance(change, TwinObjectChange):
                 if kind != "object":
@@ -1669,6 +1691,12 @@ replace the time of a phased block. Keep approvals and physical work separate. B
 decision conditions can test warm, suspect, crew (value is a count), signal (value is a
 signal name), or product (value requires the exact product ID). Use inventory only on
 inventory decision roles. Never guess a product ID or a condition threshold.
+- Use split for parallel work. A join waits for active paths and ignores skipped paths.
+For an ordinary event without a library role, inputRequired=yes requires exactly one
+material input and all connected information and control inputs. If a required path
+is skipped, the event cannot fire. The context shows inputRequired as a boolean.
+Use inputRequired=no only on explicit request with assumption=false. Never infer
+permission or release from physical arrival. Ask which inputs are required if unclear.
 - A new block may use a matching library role. For activities use demand, inventory,
 receipt, sample, laboratory, putaway, reserve, pick or issue. Other roles are messages
 purchase, quarantine, release, wait await, events order, arrived, released, ready and

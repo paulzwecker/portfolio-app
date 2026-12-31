@@ -85,6 +85,8 @@ function subtitle(item: ProcessBlock) {
   if (item.states?.length) return item.states.length + " States";
   if (item.times?.length)
     return item.times.map((t) => t.minutes).join(" / ") + " min";
+  if (item.kind === "event" && item.inputRequired)
+    return "All inputs required" + (item.signal ? " · " + item.signal : "");
   if (item.signal) return item.signal;
   if (item.kind === "split") return "All outputs";
   if (item.kind === "join") return "All active inputs";

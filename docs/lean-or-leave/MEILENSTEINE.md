@@ -13,6 +13,15 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.0 · Modulare Übergaben
+
+**31. Dezember 2026 · Entwicklungszweig auf Basis von [#199](https://github.com/paulzwecker/portfolio-app/pull/199).** Der erste Schritt im [V22-Konzept](V22-PROZESSMODELLE.md) verbindet Material und Freigabe über ein konfigurierbares Ereignis. Eine Fachkraft entscheidet im Ablauf, welche Wege parallel laufen und auf welche Eingänge gewartet wird.
+
+- **Ohne Assistent.** In „Processes“ nach „Material gate“ suchen, den Baustein einsetzen und die angezeigten Eingänge prüfen. Das Ereignis meldet einen fehlenden Materialeingang. Die bestehende Checkbox stellt die Regel um.
+- **Mit Assistent.** Das Ereignis in einen Materialfluss einfügen, eine Bestätigung verbinden und „Input rule“ im Vorschlag ändern. Die Vorschau zeigt dieselbe Eingangsübersicht. Übernehmen und Rückgängig sind getrennte Aktionen. Eine zwischenzeitliche Änderung am Prozess sperrt den alten Vorschlag.
+- **Gegenprobe.** Ein gewöhnlicher Join führt aktive Wege zusammen. Die neue Bibliotheksauswahl setzt voraus, dass alle Eingänge eintreffen. Die Tests vertauschen die Dauer zweier paralleler Tätigkeiten und prüfen eine Ablehnung, zwei verknüpfte Verwendungen sowie den Wochenlauf. Eine simulierte Freigabe von außerhalb des zugewiesenen Ausschnitts darf keinen Auftrag freigeben.
+- **Prüfstand.** Automatisierte Desktop- und Smartphone-Tests mit vorgegebenen Antworten. Keine Bewertung der realen Modellqualität oder neuer Werksdaten. Die Bestandsbuchung für parallel eingelagerte, gesperrte Ware bleibt offen. Nächster Vergleich ist die lokale Zuordnung in zwei Verwendungen derselben Gruppe.
+
 ## V21.9 · Abdeckung des Assistenten
 
 **30. Dezember 2026 · Entwicklungszweig ab [#198](https://github.com/paulzwecker/portfolio-app/pull/198).** Ein Auftrag kann ein Schichtmodell mit seinem Team oder mehrere Änderungen am selben Objekt enthalten. Die Fachkraft kann einen Vorschlag im zuständigen Editor korrigieren. Erst die Freigabe ändert das Werk. Für eine mehrdeutige Angabe wie „Setze die Mischerkapazität auf 350 kg“ fragt der Assistent nach dem Mischer. Nach einer zwischenzeitlichen Änderung prüft er das Ziel erneut.

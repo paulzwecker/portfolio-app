@@ -1,3 +1,4 @@
+import { gateBoundaryIssue, groupTrial } from "./group-trial";
 import { linkIssue } from "./inventory-runtime";
 import { materialChains } from "./material-flow";
 import type { Site } from "./model";
@@ -73,6 +74,25 @@ export function processCoverage(
       (p) => p.modelId === modelId && (!p.groupId || groups.has(p.groupId)),
     ),
   );
+  if (block.kind === "event" && block.inputRequired && !block.flowRole) {
+    const checked = new Set<string>();
+    for (const order of uses) {
+      for (const binding of orderProcesses(order)) {
+        const { groupId } = binding;
+        if (
+          binding.modelId !== modelId ||
+          !groupId ||
+          !groups.has(groupId) ||
+          checked.has(groupId)
+        )
+          continue;
+        checked.add(groupId);
+        const issue = gateBoundaryIssue(groupTrial(model, groupId));
+        if (issue)
+          return { label: "Check weekly link", hint: order.id + " · " + issue };
+      }
+    }
+  }
   if (uses.length)
     return {
       label: "Linked to week",

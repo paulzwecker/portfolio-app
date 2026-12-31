@@ -91,6 +91,7 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
           people: b.people,
           owner: b.owner,
           role: b.flowRole,
+          inputRequired: b.inputRequired,
           asset: reference(assets.get(b.assetId ?? "")),
           skill: reference(assets.get(b.skillId ?? "")),
           material: b.materialId
@@ -220,7 +221,12 @@ export function stageProcesses(
         );
       if (JSON.stringify(change.operations).length > 32000)
         throw Error("Split the proposal into smaller process changes.");
-      const patch = editProcess(next, model, change.operations);
+      const patch = editProcess(
+        next,
+        model,
+        change.operations,
+        change.assumption,
+      );
       next = putWorkflow(next, { ...model, graph: patch.graph });
       processes.set(change.id, {
         ...patch,
