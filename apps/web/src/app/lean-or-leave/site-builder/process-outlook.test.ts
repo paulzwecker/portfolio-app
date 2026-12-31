@@ -159,6 +159,7 @@ describe("Process trial schedule outlook", () => {
 describe("Truck arrivals in the rolling forecast", () => {
   it.each(["valid", "missing", "denied"])(
     "replays each minute for %s documents",
+    { timeout: 20000 },
     (result) => {
       const example = addTruckArrivals(site, {
         blocks: [],

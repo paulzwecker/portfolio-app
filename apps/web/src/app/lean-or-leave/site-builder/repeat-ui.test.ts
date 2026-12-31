@@ -194,7 +194,9 @@ describe("Cycle history", () => {
     const at = (minute: number) =>
       text(createElement(CycleLog, { site, graph, result, minute }));
     expect(at(0)).toContain("No cycles started yet.");
-    const first = at(result.cycles![0].start);
+    const first = at(
+      result.cycles!.find((c) => c.carrierIds?.includes("IBC-01"))!.start,
+    );
     expect(first).toContain(
       "Truck 1 · Store received carriers Trip 1 · IBC-01 Load · 1000 kg",
     );

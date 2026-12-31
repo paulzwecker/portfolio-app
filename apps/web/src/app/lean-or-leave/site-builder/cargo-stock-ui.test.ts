@@ -22,7 +22,11 @@ function example() {
 describe("Cargo in storage", () => {
   it("replays actual stock, quarantine and release without looking ahead", () => {
     const { site, graph } = example();
-    const result = simulateProcess(site, graph);
+    // Fix docking at its minimum for the IBC-first snapshot. The
+    // independent late-arrival case is covered in arrival-module.test.
+    const result = simulateProcess(site, graph, {}, (block) =>
+      block.holdUntil ? block.minutes : undefined,
+    );
     expect(result.issues).toEqual([]);
     const stockAt = (minute: number) =>
       renderToStaticMarkup(

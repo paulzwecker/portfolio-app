@@ -499,17 +499,29 @@ test("test and undo a demo cargo correction and longer lab check for the first v
   await check.fill("120");
   await button(page, "Test draft").click();
   const dialog = page.getByRole("dialog", { name: "Draft process test" });
-  // Unloading ends between minutes 33 and 49 in this example. At 140 only
-  // the original check has finished. Both runs already use the same slots.
+  // Truck 3 can win the inbound forklift. Compare 105 minutes after
+  // truck 1's actual handoff, between the 90 and 120 minute checks.
+  const baseline = dialog.getByRole("region", {
+    name: "Original",
+    exact: true,
+  });
+  await baseline.getByText(/Cycle history ·/).click();
+  const firstTrip = baseline
+    .getByRole("list", { name: "Cycle history" })
+    .getByRole("listitem")
+    .filter({ hasText: "IBC-01" });
+  const start = Number(
+    (await firstTrip.innerText()).match(/\+(\d+) min –/)![1],
+  );
   await dialog
     .getByLabel("Compare stock at minute")
-    .evaluate((input: HTMLInputElement) => {
+    .evaluate((input: HTMLInputElement, minute) => {
       Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value",
-      )!.set!.call(input, "140");
+      )!.set!.call(input, String(minute));
       input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    }, start + 105);
   for (const scope of ["Original", "Draft"]) {
     const comparison = dialog.getByRole("region", { name: scope, exact: true });
     await comparison.getByText(/Cargo checks · 9 checked/).click();
@@ -549,14 +561,23 @@ test("a full receiving store has zero available stock until QA finishes and bloc
   await view.getByText(/Storage & quality · 0 occupied/).click();
   const stock = view.getByRole("region", { name: "Storage & quality" });
   await expect(stock).toContainText("No cargo received yet.");
-  // Three arrivals, latest putaway at minute 105 and earliest lab result at 123.
-  await slider.evaluate((input: HTMLInputElement) => {
+  // Replay the final putaway. Docking variation changes the visit order.
+  await slider.press("End");
+  await view.getByText(/Cycle history ·/).click();
+  const trips = view
+    .getByRole("list", { name: "Cycle history" })
+    .getByRole("listitem");
+  await expect(trips).toHaveCount(5);
+  const full = Number(
+    (await trips.last().innerText()).match(/– \+(\d+) min/)![1],
+  );
+  await slider.evaluate((input: HTMLInputElement, minute) => {
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
       "value",
-    )!.set!.call(input, "115");
+    )!.set!.call(input, String(minute));
     input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  }, full);
   const units = stock.getByRole("list", { name: "Stock by unit" });
   const totals = stock.getByRole("list", { name: "Stock by material" });
   await expect(units.getByRole("listitem")).toHaveCount(9);

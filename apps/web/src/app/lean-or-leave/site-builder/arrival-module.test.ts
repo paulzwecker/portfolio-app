@@ -64,7 +64,11 @@ describe("Linked arrivals", () => {
         .every((row) => row.quality === "testing"),
     ).toBe(true);
     const ready = (minute?: number) =>
-      cargoStockAt(result, minute).reduce((sum, row) => sum + row.available, 0);
+      cargoStockAt(result, minute)
+        .filter(
+          (row) => minute === undefined || row.sourceId === local(0, "unload"),
+        )
+        .reduce((sum, row) => sum + row.available, 0);
     expect(ready(checked - 1)).toBe(0);
     expect(ready(checked)).toBe(2000);
     expect(ready()).toBe(3100);
@@ -82,6 +86,27 @@ describe("Linked arrivals", () => {
       ]);
     expect(physical(after)).toEqual(physical(before));
     expect(cargoStockAt(result, 0)).toEqual([]);
+  });
+  it("keeps the first lot under test at minute 140 when the last arrival wins the forklift", () => {
+    const { site, graph, local } = demo();
+    // Latest possible first handover. Visit 3 reaches the forklift a
+    // minute before visit 1 and both take their full unloading time.
+    const run = simulateProcess(site, graph, {}, (b) =>
+      b.id === local(2, "dock") ? 11 : b.maxMinutes,
+    );
+    expect(run.issues).toEqual([]);
+    const store = run.cycles!.find((c) => c.carrierIds?.includes("IBC-01"))!;
+    expect(store.start).toBe(72);
+    expect(run.cycles!.at(-1)?.end).toBe(122);
+    const ibc = (minute: number) =>
+      cargoStockAt(run, minute).find((row) => row.id === "IBC-01")!;
+    expect(ibc(140).quality).toBe("testing");
+    expect(ibc(store.start + 105).available).toBe(1000);
+    expect(
+      cargoStockAt(run, 122).filter(
+        (row) => row.state === "stored" && !row.available,
+      ),
+    ).toHaveLength(9);
   });
   it("reveals a rejection only on the lab clock, with no stock from refused vehicles", () => {
     const { site, graph, local } = demo();

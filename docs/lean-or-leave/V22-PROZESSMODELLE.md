@@ -98,16 +98,16 @@ Die Werte sind hypothetisch. Die 390 kg schließen das beschädigte Fass ein. Di
 
 **Die Rampe wird frei, die Ware bleibt gesperrt.** In „Processes → New product → Blank canvas → Shared processes → Truck arrivals“ ein neues Beispiel einsetzen. Jede der drei Verwendungen hat ihre eigene Ladeliste. „Unloading complete“ beendet den Besuch. Ab diesem Zeitpunkt können Lagerteam und Labor parallel arbeiten. „Receipt recorded“ meldet den Abschluss beider Tätigkeiten. Eine abgeschlossene Lieferung kann weiterhin gesperrte Ware enthalten.
 
-**Selbst prüfen.** Unter „Test this process → Schedule outlook → Storage & quality“ den Regler auf Minute 115 stellen. Bei der Standardbesetzung sind alle fünf Plätze belegt. Ein IBC braucht einen Platz, die beiden Fässer teilen sich eine Palette und die vier Säcke eine weitere. Mindestens eine Prüfung läuft noch. Mit der Ende-Taste zum Abschluss wechseln.
+**Selbst prüfen.** Unter „Test this process → Schedule outlook → Storage & quality“ unter „Cycle history“ das Ende der letzten Einlagerungsfahrt ablesen und den Regler auf diese Minute stellen. Bei der Standardbesetzung sind alle fünf Plätze belegt. Ein IBC braucht einen Platz, die beiden Fässer teilen sich eine Palette und die vier Säcke eine weitere. Mindestens eine Prüfung läuft noch. Mit der Ende-Taste zum Abschluss wechseln.
 
-| Beobachtung               | Minute 115 | Nach den Laborergebnissen |
-| ------------------------- | ---------: | ------------------------: |
-| Eingelagerte Gebinde      |          9 |                         9 |
-| Belegte Plätze            |    5 von 5 |                   5 von 5 |
-| Physisch eingelagert      |   3.490 kg |                  3.490 kg |
-| Entnehmbar                |       0 kg |                  3.100 kg |
-| Ausstehendes Ergebnis     |   3.490 kg |                      0 kg |
-| Gesperrt nach der Prüfung |       0 kg |                    390 kg |
+| Beobachtung               | Letzte Einlagerung | Nach den Laborergebnissen |
+| ------------------------- | -----------------: | ------------------------: |
+| Eingelagerte Gebinde      |                  9 |                         9 |
+| Belegte Plätze            |            5 von 5 |                   5 von 5 |
+| Physisch eingelagert      |           3.490 kg |                  3.490 kg |
+| Entnehmbar                |               0 kg |                  3.100 kg |
+| Ausstehendes Ergebnis     |           3.490 kg |                      0 kg |
+| Gesperrt nach der Prüfung |               0 kg |                    390 kg |
 
 Die 3.100 kg setzen sich aus 3.000 kg Harz und 100 kg Füllstoff zusammen. Bei den beiden Fässern bleiben wegen Schaden und Mengenabweichung 390 kg Additiv gesperrt. Das Ergebnis gilt für die tatsächlich angetroffene Ladung. Ein fehlendes Gebinde belegt keinen Platz. „Scenario inputs → Truck 1 · Inspect incoming material → Rejected“ sperrt auch die beiden IBC des ersten Lkw. Seine Rampe wird trotzdem direkt nach der Entladung frei.
 
@@ -118,7 +118,7 @@ Die 3.100 kg setzen sich aus 3.000 kg Harz und 100 kg Füllstoff zusammen. Bei d
 - **Issue released stock** wartet auf eingelagerten, freigegebenen Bestand. Die Auswahl kann auf ein Material der Ladeliste begrenzt werden. Beim Start sind die gewählten Träger für die Ausgabe reserviert. Erst am Ende werden die Plätze frei.
 - **Remove blocked stock** lagert gesperrte Träger ausdrücklich aus. Ein negatives Prüfergebnis allein verändert weder die physische Menge noch die Belegung.
 
-**Parameter und Assistenz.** Das Beispiel aus V22.4 verwendet fünf lokale Plätze, einen zweiten Stapler, acht Minuten für die gemeinsame Einlagerung je Lkw und 90 Minuten für die Laborprüfung. Seit V22.5 arbeiten neu eingefügte Beispiele mit vier Minuten je Ladungsträger. Das sind veränderbare Annahmen. Im ersten Besuch unter „Linked process settings → Inspect incoming material“ 120 Minuten einsetzen oder denselben Wert in der Vorschau des Assistenten prüfen. In Minute 140 liegen die ersten beiden IBC in beiden Varianten im Lager. Nur die kürzere Variante gibt sie bereits frei. „Reset to shared defaults“ entfernt eine lokale Änderung.
+**Parameter und Assistenz.** Das Beispiel aus V22.4 verwendet fünf lokale Plätze, einen zweiten Stapler, acht Minuten für die gemeinsame Einlagerung je Lkw und 90 Minuten für die Laborprüfung. Seit V22.5 arbeiten neu eingefügte Beispiele mit vier Minuten je Ladungsträger. Das sind veränderbare Annahmen. Im ersten Besuch unter „Linked process settings → Inspect incoming material“ 120 Minuten einsetzen oder denselben Wert in der Vorschau des Assistenten prüfen. In „Cycle history“ den Start der ersten Einlagerungsfahrt von Lkw 1 ablesen. 105 Minuten später liegen beide IBC in beiden Varianten im Lager. Nur die kürzere Variante gibt sie bereits frei. „Reset to shared defaults“ entfernt eine lokale Änderung.
 
 **Werkswoche.** Eine Verwendung je eigenständigem Lieferauftrag wählen, „Receipt recorded“ als Abschluss verwenden. Aufträge teilen die Kapazitäten. Der Ablauf führt identifizierte Ladungsträger in seinem Durchlauf. Das bestehende Bestandskonto für Einkauf und automatische Rezeptversorgung bleibt getrennt. Eine gemeinsame Buchung auf demselben Lagerort wird in der Wochenzuordnung verhindert.
 
