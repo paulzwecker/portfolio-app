@@ -956,6 +956,100 @@ def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: Te
         assert json.loads(content[0]["text"])["targets"][0] == draft
 
 
+def test_unloading_accepts_only_confirmed_materials_and_scoped_cargo(client: TestClient) -> None:
+    unit: dict[str, Any] = {
+        "id": "D-01",
+        "lot": "L-1",
+        "materialId": "material:base",
+        "carrierId": "EUR-1",
+        "container": "Drum",
+        "unit": "kg",
+        "expected": 200,
+    }
+    units = [
+        unit,
+        {**unit, "id": "D-02", "actual": 190},
+        {**unit, "id": "D-03", "carrierId": "EUR-2", "damaged": True},
+    ]
+    manifest = json.dumps(units)
+    assert len(manifest) > 360
+    module = {
+        "ref": "m1",
+        "name": "Unload",
+        "parameters": [["p1", "Unload", "cargo", json.dumps([unit])]],
+        "ports": [],
+        "resources": [],
+        "uses": {"g2": ["b3"]},
+    }
+    graph = {
+        **GRAPH,
+        "blocks": [*GRAPH["blocks"], ["b4", "Unload", "activity", None, {"cargo": units}]],
+        "modules": [module],
+    }
+    target = {**PROCESS, "current": json.dumps(graph)}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [
+            [operation("block", "b1", cargo=manifest), operation("module", "g2", p1=manifest)],
+            [operation("block", "b4", cargo="none"), operation("module", "g2", p1="none")],
+            [
+                operation("block", "B1", kind="activity", name="Unload", cargo=manifest),
+                operation("block", "B2", kind="decision", name="Matched?", condition="cargo"),
+            ],
+            [operation("module", "M1", module="m1", p1=json.dumps([{**unit, "actual": 0}]))],
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "condition=cargo" in prompt
+        invalid: list[object] = [
+            [],
+            [unit, {**unit, "id": " D-01 "}],
+            [{**unit, "expected": 0}],
+            [{**unit, "damaged": "yes"}],
+            [{**unit, "actual": -1}],
+            [{**unit, "actual": True}],
+            [{**unit, "carrierId": " "}],
+            [{**unit, "id": "a" * 81}],
+            [{**unit, "lot": "a\nGroup"}],
+            [{**unit, "private": "secret"}],
+            [{**unit, "materialId": "equipment:M2"}],
+            [{**unit, "materialId": "create:material:1"}],
+            [{**unit, "id": str(i)} for i in range(65)],
+        ]
+        for value in [*invalid, [{**unit, "materialId": "material:missing"}]]:
+            for bad in [
+                operation("block", "b1", cargo=json.dumps(value)),
+                operation("module", "g2", p1=json.dumps(value)),
+            ]:
+                read.return_value = completion(
+                    {**REPLY, "changes": [{**PATCH, "operations": [bad]}]}
+                )
+                assert client.post(PATH, json=data, headers=session()).status_code == 502
+        send.reset_mock()
+        for value in invalid:
+            broken = {
+                **target,
+                "current": json.dumps(
+                    {
+                        **graph,
+                        "blocks": [
+                            *GRAPH["blocks"],
+                            ["b4", "Unload", "activity", None, {"cargo": value}],
+                        ],
+                    }
+                ),
+            }
+            assert (
+                client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
 def test_reservations_cannot_escape_their_process_or_module(client: TestClient) -> None:
     module = {
         "ref": "m1",

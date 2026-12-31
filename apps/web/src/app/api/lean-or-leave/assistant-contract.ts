@@ -1,3 +1,4 @@
+import { isCargo } from "@/app/lean-or-leave/site-builder/process-cargo";
 import {
   checkOperation,
   destructiveField,
@@ -802,6 +803,7 @@ const blockFields = [
   "asset",
   "alternatives",
   "holdUntil",
+  "cargo",
   "skill",
   "material",
   "from",
@@ -897,6 +899,7 @@ const conditions = [
   "crew",
   "signal",
   "suspect",
+  "cargo",
   "inventory",
   "none",
 ];
@@ -926,7 +929,15 @@ export type ModuleDescription = {
   parameters: [
     string,
     string,
-    "minutes" | "materialId" | "assetId" | "from" | "to" | "alternatives",
+    (
+      | "minutes"
+      | "materialId"
+      | "assetId"
+      | "from"
+      | "to"
+      | "alternatives"
+      | "cargo"
+    ),
     string | null,
   ][];
   ports: [
@@ -983,9 +994,13 @@ export function moduleIndex(
             "from",
             "to",
             "alternatives",
+            "cargo",
           ].includes(field) ||
           (value !== null &&
-            !text(value, field === "alternatives" ? 48000 : 360)),
+            !text(
+              value,
+              field === "alternatives" || field === "cargo" ? 48000 : 360,
+            )),
       ) ||
       entry.ports.some(
         ([, , direction, kind, when]) =>
@@ -996,6 +1011,9 @@ export function moduleIndex(
     )
       throw Error();
     const definition = entry as ModuleDescription;
+    for (const [, , field, initial] of definition.parameters)
+      if (field === "cargo" && initial !== null)
+        checkCargo(JSON.parse(initial));
     index.set(definition.ref, definition);
     for (const [ref, members] of Object.entries(definition.uses)) {
       if (
@@ -1043,6 +1061,21 @@ function checkAlternatives(
     );
 }
 
+function checkCargo(units: unknown, references?: ReadonlyMap<string, string>) {
+  if (
+    !isCargo(units) ||
+    units.some(
+      (u) =>
+        u.materialId.startsWith("create:") ||
+        objectEditor(u.materialId) !== "material" ||
+        (references && references.get(u.materialId) !== "material"),
+    )
+  )
+    throw Error(
+      "Use distinct cargo units and confirmed material packs from this plant.",
+    );
+}
+
 function checkModule(
   ref: string,
   values: Map<string, string>,
@@ -1060,10 +1093,14 @@ function checkModule(
     if (creating && key === "start" && value === "independent" && !assumption)
       continue;
     const field = entry.parameters.find(([p]) => p === key)?.[2];
-    if (!field || (field !== "alternatives" && value.length > 360))
+    if (
+      !field ||
+      (field !== "alternatives" && field !== "cargo" && value.length > 360)
+    )
       throw Error("Change only a parameter exposed by this module.");
     if (value === "none") continue;
-    if (field === "alternatives") {
+    if (field === "cargo") checkCargo(JSON.parse(value), references);
+    else if (field === "alternatives") {
       if (value !== "empty")
         checkAlternatives(
           value,
@@ -1160,6 +1197,10 @@ function processReferences(current: string) {
           !activities.get(row[0])
         )
           throw Error();
+        if ("cargo" in last) {
+          if (row[2] !== "activity") throw Error();
+          checkCargo(last.cargo);
+        }
         if ("holdUntil" in last) {
           if (
             !text(last.holdUntil, 5) ||
@@ -1266,6 +1307,7 @@ export function checkProcessChange(
         !text(
           field.value,
           field.key === "alternatives" ||
+            field.key === "cargo" ||
             (op === "module" && /^p[1-9]\d{0,3}$/.test(field.key))
             ? 32000
             : 360,
@@ -1365,6 +1407,12 @@ export function checkProcessChange(
           throw Error("Choose a block in this process.");
       }
     } else {
+      const cargo = values.get("cargo");
+      if (cargo) {
+        if (!activities.has(ref) && values.get("kind") !== "activity")
+          throw Error("Choose an activity for the cargo list.");
+        if (cargo !== "none") checkCargo(JSON.parse(cargo), references);
+      }
       if (values.has("holdUntil") || values.has("alternatives")) {
         const activity =
           activities.has(ref) || values.get("kind") === "activity";

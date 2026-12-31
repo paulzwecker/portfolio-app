@@ -13,6 +13,17 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.3 · Lose und Gebinde
+
+**31. Dezember 2026 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann in derselben Tätigkeit mehrere Lose und unterschiedliche Gebinde entladen. Im [Lkw-Beispiel](V22-PROZESSMODELLE.md#v223--lose-und-gebinde) werden neun Gebinde von drei Fahrzeugen geprüft. Ein beschädigtes Fass und eine Fehlmenge von 10 kg betreffen verschiedene Gebinde desselben Loses.
+
+- **Manuell.** In „Truck arrivals“ über „Linked process settings → Unload shipment → Cargo manifest“ das zweite Fass auf 200 kg korrigieren. Eine doppelte Kennung verhindert das Speichern. Nach der Korrektur ergeben sich 400 kg und ein Schaden. Eine gemeinsame Zeitänderung bewahrt den lokalen Wert beim erneuten Öffnen.
+- **Mit Assistenz.** Am selben Beispiel „Correct a short delivery“ verwenden. Die Vorschau vergleicht 190 und 200 kg beim zweiten Fass. Der Test zeigt für das Los 390 bzw. 400 kg. Die automatisierte Bedienprobe prüft die Übernahme und das Rückgängigmachen mit einer Demoantwort.
+- **Bedienung.** Desktop und Smartphone mit und ohne Assistenten geprüft. „Cargo checks“ trennt die Summen pro Los von den Einzelkontrollen mit Besuch, Uhrzeit und Ladungsträger. Der Einstieg in die Ladeliste liegt eine Ebene unter der verknüpften Tätigkeit. Wie schnell eine Fachkraft diese Stelle ohne Hilfestellung findet, ist offen.
+- **Gegenprobe.** Abweisung vor der Entladung lässt fünf Gebinde der anderen beiden Lkw übrig. Bei Stopp mitten im Vorgang sind nur fertige Prüfungen sichtbar. Ein Test reproduzierte eine falsche Gutschrift der vollen 2.000 kg einer Bestellung trotz fehlenden Gebindes. Eine Ladeliste ist jetzt ausschließlich als eigenständiger Liefervorgang in der Werkswoche zulässig.
+
+**Reifegrad und nächste Probe.** Unverändert bis zur Nutzerprobe. Keine echten Lieferdaten, kostenpflichtigen Modelltests oder produktiven Änderungen. Die Aufteilung einer Gesamtdauer ist eine Annahme. Zeiten pro Fahrt oder Behälter wurden nicht gemessen. V22.4 soll bereits eingelagerte, noch gesperrte Gebinde am Stellplatz führen und die Entnahme erst nach Freigabe erlauben.
+
 ## V22.2 · Bis zum Ende der Entladung
 
 **31. Dezember 2026 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann im [Lkw-Beispiel](V22-PROZESSMODELLE.md#v222--bis-zum-ende-der-entladung) zwischen zulässigen Rampen wählen und eine Rampe vom Aufruf bis zur letzten Entladetätigkeit belegen. Die gleiche Regel gilt bei anderen Tätigkeiten und in der Werkswoche.

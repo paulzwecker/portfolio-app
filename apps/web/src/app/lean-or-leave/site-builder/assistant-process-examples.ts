@@ -1,3 +1,4 @@
+import type { CargoUnit } from "./process-cargo";
 import type { ModuleDescription } from "@/app/api/lean-or-leave/assistant-contract";
 import type { ProcessGraph } from "./process-v7";
 import type {
@@ -19,6 +20,7 @@ type Summary = {
       maxMinutes?: number;
       asset?: string;
       alternatives?: string[];
+      cargo?: CargoUnit[];
       role?: string;
       material?: string;
       to?: string;
@@ -184,7 +186,7 @@ export function previewCheckPrompt(graph: ProcessGraph, rule: string) {
 // the connected assistant receives. The suggestion names the use explicitly.
 function parameterExamples(
   targets: ChatTarget[],
-  parameter: "alternatives" | "minutes",
+  parameter: "alternatives" | "minutes" | "cargo",
 ) {
   return targets.flatMap((t) => {
     if (t.kind !== "process" || t.pending) return [];
@@ -196,11 +198,21 @@ function parameterExamples(
     return (graph.modules ?? []).flatMap((def) =>
       Object.entries(def.uses).flatMap(([ref, ids], n) =>
         def.parameters.flatMap(([p, name, field], i) => {
+          const cargo = byId.get(ids[i])?.cargo;
+          const short = cargo?.find(
+            (u) =>
+              u.actual !== undefined &&
+              u.actual > 0 &&
+              u.actual < u.expected &&
+              !u.damaged,
+          );
           if (
             field !== parameter ||
             (field === "minutes"
               ? byId.get(ids[i])?.maxMinutes !== undefined
-              : !byId.get(ids[i])?.alternatives?.length) ||
+              : field === "cargo"
+                ? !short || /[“”]/.test(short.id)
+                : !byId.get(ids[i])?.alternatives?.length) ||
             !name ||
             /[“”]/.test(name + def.name) ||
             def.parameters.filter((row) => row[1] === name && row[2] === field)
@@ -214,6 +226,8 @@ function parameterExamples(
               ref,
               p,
               name,
+              short,
+              cargo,
               moduleName: def.name,
               use: n + 1,
               minutes,
@@ -224,6 +238,68 @@ function parameterExamples(
       ),
     );
   });
+}
+
+export function cargoExamples(targets: ChatTarget[]) {
+  const materials = new Set(
+    targets
+      .filter((t) => t.kind === "object" && t.id.startsWith("material:"))
+      .map((t) => t.id),
+  );
+  return parameterExamples(targets, "cargo").flatMap((item) => {
+    const { cargo, short } = item;
+    if (!cargo || !short || cargo.some((u) => !materials.has(u.materialId)))
+      return [];
+    const next = cargo.map((u) =>
+      u === short ? { ...u, actual: u.expected } : u,
+    );
+    const operations = [
+      op("module", item.ref, { [item.p]: JSON.stringify(next) }),
+    ];
+    return JSON.stringify(operations).length <= 32000
+      ? [{ ...item, short, operations }]
+      : [];
+  });
+}
+
+export function previewCargoCorrection(
+  text: string,
+  targets: ChatTarget[],
+): ProcessChange | undefined {
+  const request =
+    text.match(
+      /^Set the actual quantity of “([^“”]+)” to the expected amount for “([^“”]+)” in use (\d+) of “([^“”]+)”$/i,
+    ) ??
+    text.match(
+      /^Setze die Istmenge von „([^„“]+)“ auf die Sollmenge für „([^„“]+)“ in Verwendung (\d+) von „([^„“]+)“$/i,
+    );
+  if (!request) return;
+  const [, unit, step, index, definition] = request;
+  const matches = cargoExamples(targets).filter(
+    (v) =>
+      v.name === step &&
+      v.use === Number(index) &&
+      v.moduleName === definition &&
+      v.short.id === unit,
+  );
+  if (matches.length !== 1)
+    throw Error("Choose one unit with a short delivery on a linked use.");
+  const { id, short, operations } = matches[0];
+  return {
+    id,
+    reason:
+      "Change " +
+      short.id +
+      " from " +
+      short.actual +
+      " to " +
+      short.expected +
+      " " +
+      short.unit +
+      " on this linked use only.",
+    assumption: false,
+    operations,
+  };
 }
 
 export const durationExamples = (targets: ChatTarget[]) =>

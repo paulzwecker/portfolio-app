@@ -355,3 +355,155 @@ test("review a demo-only proposal to remove the third truck's alternative, then 
   await button(page, "Accept").click();
   await button(page, "Undo assistant edit").click();
 });
+
+test("each completed unit is visible only after its check, and refusing the load removes all four", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  await example(page);
+  await button(page, "Test this process").click();
+  const view = page.getByRole("region", { name: "Schedule outlook" });
+  const slider = page.getByLabel("Replay minute");
+  await slider.press("Home");
+  await view.getByText("Cargo checks · 0 checked · 0 exceptions").click();
+  const checks = view.getByRole("region", { name: "Cargo checks" });
+  await expect(checks).toContainText("No units checked yet.");
+  await expect(checks).not.toContainText("DRUM-02");
+  for (let i = 0; i < 31; i++) await slider.press("ArrowRight");
+  await expect(
+    view.getByRole("progressbar", { name: /Units checked/ }),
+  ).toHaveCount(1);
+  await expect(
+    view.getByRole("region", { name: "Temporary visits" }),
+  ).toContainText(/of 4 checked · Handling/);
+  await slider.press("End");
+  const units = checks.getByRole("list", { name: "Checked units" });
+  await expect(units.getByRole("listitem")).toHaveCount(9);
+  await expect(
+    units.getByRole("listitem").filter({ hasText: "DRUM-01" }),
+  ).toContainText("Damaged");
+  await expect(
+    units.getByRole("listitem").filter({ hasText: "DRUM-02" }),
+  ).toContainText("Quantity variance");
+  const totals = checks.getByRole("list", { name: "Lot totals" });
+  await expect(totals).toContainText("390 / 400 kg");
+  await expect(totals).toContainText("-10 kg");
+  expect(
+    await checks.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThan(3);
+  await page.getByText("Scenario inputs", { exact: true }).click();
+  await page
+    .getByLabel(/Truck 1 · Check seal and load · First result/)
+    .selectOption("refuse");
+  await slider.press("End");
+  await expect(units.getByRole("listitem")).toHaveCount(5);
+  await expect(totals).not.toContainText("A-201");
+  await expect(view).toContainText("Cargo checks · 5 checked · 0 exceptions");
+});
+
+test("edit one drum by hand, retain its damaged neighbour and reject duplicate unit IDs", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  await example(page);
+  await button(page, "Open group · Gate to dock").first().click();
+  await button(page, "Linked process settings").click();
+  const box = page.locator(".sc-box");
+  await box.getByText("Cargo manifest · 4 units").click();
+  await button(page, "Edit unit · DRUM-02").click();
+  const id = box.getByLabel("Unit ID", { exact: true });
+  await id.fill("DRUM-01");
+  await button(page, "Save unit").click();
+  await expect(id).toBeVisible();
+  await id.fill("DRUM-02");
+  await box.getByLabel("Actual quantity (kg)", { exact: true }).fill("200");
+  await button(page, "Save unit").click();
+  await expect(id).toHaveCount(0);
+  await button(page, "Close selection").click();
+  await button(page, "Test this process").click();
+  await page.getByLabel("Replay minute").press("End");
+  const view = page.getByRole("region", { name: "Schedule outlook" });
+  await view
+    .getByText("Cargo checks · 9 checked · 1 exception", { exact: true })
+    .click();
+  await expect(view.getByRole("list", { name: "Lot totals" })).toContainText(
+    "400 / 400 kg",
+  );
+  await expect(view.getByRole("list", { name: "Checked units" })).toContainText(
+    "Damaged",
+  );
+});
+
+test("test and undo a demo cargo correction for the first visit only", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  await page.route("**/api/lean-or-leave/assistant/chat", async (route) => {
+    const body: components["schemas"]["TwinChatRequest"] = route
+      .request()
+      .postDataJSON();
+    const target = body.targets.find(
+      (t) => t.kind === "process" && t.current.includes("Gate to dock"),
+    )!;
+    const graph = JSON.parse(target.current);
+    const def = graph.modules.find(
+      (m: { name: string }) => m.name === "Gate to dock",
+    );
+    const i = def.parameters.findIndex((p: string[]) => p[2] === "cargo");
+    const group = Object.keys(def.uses)[0];
+    const block = def.uses[group][i];
+    const units = graph.blocks.find((b: string[]) => b[0] === block)[4].cargo;
+    const value = JSON.stringify(
+      units.map((u: { id: string; expected: number }) =>
+        u.id === "DRUM-02" ? { ...u, actual: u.expected } : u,
+      ),
+    );
+    await route.fulfill({
+      json: {
+        reply: "Review the change.",
+        questions: [],
+        changes: [
+          {
+            id: target.id,
+            reason: "Correct the short drum only.",
+            assumption: false,
+            operations: [
+              {
+                op: "module",
+                ref: group,
+                fields: [{ key: def.parameters[i][0], value }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await example(page, true);
+  await button(page, "Open assistant").click();
+  await page.getByLabel("Include plant context").check();
+  await page
+    .getByLabel("Message assistant")
+    .fill("Truck one, change DRUM-02 to 200 kg.");
+  await button(page, "Send message").click();
+  const delta = page.getByRole("group", { name: "Cargo changes" });
+  await expect(delta).toContainText("DRUM-02");
+  await expect(delta).toContainText("190 / 200 kg");
+  await expect(delta).toContainText("200 / 200 kg");
+  await expect(delta).not.toContainText("DRUM-01");
+  await button(page, "Test draft").click();
+  const dialog = page.getByRole("dialog", { name: "Draft process test" });
+  for (const scope of ["Original", "Draft"]) {
+    const comparison = dialog.getByRole("region", { name: scope, exact: true });
+    await comparison.getByText(/Cargo checks · 9 checked/).click();
+    await expect(
+      comparison.getByRole("list", { name: "Lot totals" }),
+    ).toContainText(scope === "Draft" ? "400 / 400 kg" : "390 / 400 kg");
+  }
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThan(3);
+  await page.keyboard.press("Escape");
+  await button(page, "Accept").click();
+  await button(page, "Undo assistant edit").click();
+});

@@ -1,3 +1,4 @@
+import { describeCargo, processReferences } from "./assistant-cargo";
 import { editProcess, graphLocks } from "./assistant-graph";
 import { moduleCatalogue } from "./assistant-modules";
 import type { ModelTarget } from "./assistant-model";
@@ -117,6 +118,8 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
             processResources.get(id) ??
             reference(assets.get(id)))
           : undefined;
+      const cargo = b.cargo && describeCargo(b.cargo);
+      cargo?.forEach((unit) => links.add(unit.materialId));
       return [
         ref,
         b.name,
@@ -124,6 +127,7 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
         groups.get(b.groupId ?? ""),
         {
           minutes: b.minutes,
+          cargo,
           maxMinutes: b.maxMinutes,
           people: b.people,
           owner: b.owner,
@@ -181,8 +185,7 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
     remaining -= size;
     visible.push(entry);
     for (const [, , , value] of entry.parameters)
-      for (const token of value?.split(",") ?? [])
-        if (token.includes(":")) links.add(token);
+      if (value) for (const token of processReferences(value)) links.add(token);
   }
   return JSON.stringify({
     ...context,
@@ -211,7 +214,11 @@ export function processTargets(
     if (id.length > 180 || label.length > 240) return [];
     const links = new Set<string>();
     const current = describe(site, model.graph, links);
-    if (current.length > 48000) return [];
+    if (
+      current.length > 48000 ||
+      [...links].some((ref) => ref.startsWith("material:") && ref.length > 180)
+    )
+      return [];
     return [
       {
         id,
@@ -250,18 +257,14 @@ export function graphReferences(operations: GraphOperation[]) {
                 [
                   "asset",
                   "alternatives",
+                  "cargo",
                   "skill",
                   "material",
                   "from",
                   "to",
                 ].includes(f.key),
               );
-        return fields.flatMap((f) =>
-          f.value
-            .split(",")
-            .map((x) => x.trim())
-            .filter((v) => v.includes(":")),
-        );
+        return fields.flatMap((f) => processReferences(f.value));
       }),
     ),
   ];

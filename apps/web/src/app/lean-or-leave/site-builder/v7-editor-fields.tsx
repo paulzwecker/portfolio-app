@@ -1,3 +1,5 @@
+import { CargoEditor } from "./cargo-editor";
+import { acceptsCargo } from "./process-cargo";
 import {
   ActivityResults,
   DecisionFields,
@@ -36,6 +38,7 @@ export const conditions: Record<ProcessCondition, string> = {
   signal: "Signal received",
   suspect: "Quality concern",
   inventory: "Inventory rule",
+  cargo: "All cargo units matched",
 };
 
 export function Field({
@@ -166,7 +169,7 @@ function Condition({
         value={rule.condition}
         empty={optional ? "Always" : undefined}
         options={Object.entries(conditions)
-          .filter(([id]) => id !== "inventory")
+          .filter(([id]) => id !== "inventory" && (!optional || id !== "cargo"))
           .map(([id, name]) => ({ id, name }))}
         save={(type) => {
           const condition = (type as ProcessCondition) || undefined;
@@ -182,6 +185,12 @@ function Condition({
           });
         }}
       />
+      {rule.condition === "cargo" && (
+        <p>
+          Connect one cargo manifest as an information input. Yes requires every
+          unit to arrive undamaged with the expected quantity.
+        </p>
+      )}
       {rule.condition === "product" && (
         <Choice
           label="Product"
@@ -423,7 +432,7 @@ export function BlockFields({
           rule={<Condition site={site} rule={b} change={change} />}
         />
       )}
-      {kind === "activity" && b.flowRole !== "inventory" && (
+      {kind === "activity" && b.flowRole !== "inventory" && !b.cargo && (
         <>
           <ActivityResults model={model} block={b} change={change} />
           {!b.measurement && !b.outcomes && (
@@ -437,6 +446,26 @@ export function BlockFields({
           )}
         </>
       )}
+      {(b.cargo || acceptsCargo(b)) && (
+        <CargoEditor
+          key={b.id}
+          site={site}
+          value={b.cargo}
+          onChange={(cargo) => change({ cargo })}
+        />
+      )}
+      {kind === "activity" &&
+        b.materialId &&
+        !b.flowRole &&
+        !states.length &&
+        !times.length &&
+        !b.measurement &&
+        !b.outcomes && (
+          <p>
+            Clear Output material to enter a cargo manifest for individual
+            containers.
+          </p>
+        )}
       {kind === "split" && (
         <p>
           All outputs open at the same time. Each subsequent step reserves its
@@ -570,6 +599,7 @@ export function BlockFields({
                       ? "Minimum duration (min)"
                       : "Duration (min)"
                   }
+                  min={b.cargo ? 1 : 0}
                   value={b.minutes ?? 0}
                   save={(minutes) =>
                     change({
@@ -757,7 +787,7 @@ export function BlockFields({
         value={b.priority ?? 0}
         save={(priority) => change({ priority })}
       />
-      {kind === "activity" && !states.length && (
+      {kind === "activity" && !states.length && !b.cargo && (
         <details className="ve-box" open={times.length > 0}>
           <summary>
             Times by crew size {times.length ? "· " + times.length : ""}
@@ -830,6 +860,13 @@ export function BlockFields({
 
 export function StateMachine({ site, block, change }: Properties) {
   const states = block.states ?? [];
+  if (block.cargo)
+    return (
+      <p>
+        This activity checks the cargo manifest in order. Remove the manifest
+        under Block before adding states.
+      </p>
+    );
   if (block.times?.length)
     return (
       <p>

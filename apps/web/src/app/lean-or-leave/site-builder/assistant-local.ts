@@ -13,6 +13,7 @@ import { requestsInspections } from "./lab-example";
 import {
   localProcess,
   previewModuleDuration,
+  previewCargoCorrection,
   previewPreferredOnly,
 } from "./assistant-process-examples";
 import type {
@@ -648,7 +649,9 @@ export function previewReply(input: unknown) {
     );
   }
   const localChange =
-    previewModuleDuration(text, targets) ?? previewPreferredOnly(text, targets);
+    previewModuleDuration(text, targets) ??
+    previewPreferredOnly(text, targets) ??
+    previewCargoCorrection(text, targets);
   if (localChange) {
     changes.push(localChange);
     return done(

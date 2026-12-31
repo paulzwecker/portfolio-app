@@ -102,7 +102,8 @@ export function ComponentLibrary({
         });
       entries.items.push({
         name: "Truck arrivals",
-        detail: "Example · 3 trucks, 2 docks and 1 unloading forklift",
+        detail:
+          "Example · 3 trucks, 2 docks, 1 forklift · Adds sample materials and cargo checks",
         icon: "group",
         arrivals: true,
         part: () => ({ groups: [], blocks: [], edges: [] }),

@@ -1,3 +1,7 @@
+import { cargoValue } from "./assistant-cargo";
+import { acceptsCargo, type CargoUnit } from "./process-cargo";
+import { CargoEditor } from "./cargo-editor";
+import { CargoLog } from "./cargo-log";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -17,7 +21,7 @@ import { fieldLabel } from "./module-interface";
 import { usesOf } from "./shared-process";
 import { visitLabels } from "./process-visits";
 import { useProposalEditor } from "./assistant-edit";
-import { flowOwners } from "./model";
+import { flowOwners, type Site } from "./model";
 import { workflowProduct } from "./werk-process";
 import { weekRoutes } from "./week-routes";
 import { defaultOwner } from "./department-staff";
@@ -154,6 +158,52 @@ function reservationList(value: string, defaults: string[] = []) {
   return !value || value === "empty"
     ? []
     : value.split(",").map((token) => token.trim());
+}
+
+function CargoChanges({
+  site,
+  before = [],
+  after = [],
+}: {
+  site: Site;
+  before?: CargoUnit[];
+  after?: CargoUnit[];
+}) {
+  const prior = new Map(before.map((unit, i) => [unit.id, { unit, i }]));
+  const next = new Map(after.map((unit, i) => [unit.id, { unit, i }]));
+  const describe = (row: { unit: CargoUnit; i: number } | undefined) => {
+    if (!row) return "Absent";
+    const { unit: u, i } = row;
+    return [
+      i + 1,
+      site.materials?.find((m) => m.id === u.materialId)?.name ??
+        "Missing material",
+      u.lot,
+      u.carrierId,
+      u.container,
+      (u.actual ?? u.expected) + " / " + u.expected + " " + u.unit,
+      u.damaged ? "Damaged" : "Intact",
+    ].join(" · ");
+  };
+  const changed = [...new Set([...prior.keys(), ...next.keys()])].filter(
+    (id) =>
+      describe(prior.get(id)) !== describe(next.get(id)) ||
+      prior.get(id)?.unit.materialId !== next.get(id)?.unit.materialId,
+  );
+  if (!changed.length) return null;
+  return (
+    <div aria-label="Cargo changes" role="group">
+      {changed.map((id) => (
+        <p key={id}>
+          <strong>{id}</strong>
+          <br />
+          Current · {describe(prior.get(id))}
+          <br />
+          Proposed · {describe(next.get(id))}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 type Option = { id: string; label: string };
@@ -401,6 +451,38 @@ function Fields({
           ];
           const k = "p" + (i + 1);
           const label = step.name + " · " + fieldLabel(field, step);
+          if (field === "cargo") {
+            const proposed = graph.blocks.find((b) => b.id === memberId)?.cargo;
+            return (
+              <div key={k}>
+                <strong>{label}</strong>
+                <CargoChanges
+                  site={site}
+                  before={before?.cargo}
+                  after={proposed}
+                />
+                <CargoEditor
+                  key={memberId}
+                  site={site}
+                  value={proposed}
+                  required={!!step.cargo}
+                  onChange={(list) => edit(k, cargoValue(list))}
+                />
+                <button
+                  type="button"
+                  className="ve-link"
+                  onClick={() => edit(k, "none")}
+                >
+                  Use shared cargo
+                </button>
+                <p>
+                  {binding === undefined
+                    ? "Uses shared default"
+                    : "Local override"}
+                </p>
+              </div>
+            );
+          }
           const choices =
             field === "materialId"
               ? materials
@@ -445,9 +527,11 @@ function Fields({
                     value={reservationList(
                       value(
                         k,
-                        (Array.isArray(binding)
-                          ? binding
-                          : (step.alternatives ?? [])
+                        (
+                          group.shared!.bindings?.find((b) => b.key === key)
+                            ?.alternatives ??
+                          step.alternatives ??
+                          []
                         )
                           .map(fieldRef)
                           .join(","),
@@ -720,7 +804,23 @@ function Fields({
           )}
           {b.flowRole === "inventory" &&
             select("to", "Storage location", places, assetRef(b.to))}
+          {acceptsCargo(b) && (
+            <>
+              <CargoChanges
+                site={site}
+                before={model.graph.blocks.find((o) => o.id === b.id)?.cargo}
+                after={b.cargo}
+              />
+              <CargoEditor
+                key={b.id}
+                site={site}
+                value={b.cargo}
+                onChange={(list) => edit("cargo", cargoValue(list))}
+              />
+            </>
+          )}
           {((b.kind === "activity" &&
+            !b.cargo &&
             !b.read &&
             !b.outcomes &&
             !b.measurement) ||
@@ -899,6 +999,12 @@ function DraftTest({
             <span>{status}</span>
             <b>{result.duration} min</b>
             <span>{result.personMinutes} person-min</span>
+            <CargoLog
+              site={site}
+              graph={graph}
+              result={result}
+              minute={result.duration}
+            />
             <ReservationLog
               site={site}
               graph={graph}

@@ -1,3 +1,4 @@
+import { CargoLog } from "./cargo-log";
 import { ReservationLog } from "./reservation-log";
 import { reachedHold } from "./process-ports";
 import {
@@ -236,7 +237,13 @@ export function GroupTrialDialog({
         </div>
         <ReservationLog
           site={site}
-          graph={trial.graph}
+          graph={model}
+          result={result}
+          minute={result.duration}
+        />
+        <CargoLog
+          site={site}
+          graph={model}
           result={result}
           minute={result.duration}
         />

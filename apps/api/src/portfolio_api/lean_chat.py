@@ -11,6 +11,7 @@ from pydantic import Field, TypeAdapter, field_validator, model_validator
 
 from portfolio_api.agent_router import Call, Task, TwinContext, complete
 from portfolio_api.lean_assist import TwinPayload, TwinRequest, paid_review
+from portfolio_api.lean_cargo import validated_cargo
 from portfolio_api.lean_lookup import TwinLookupFilter
 from portfolio_api.lean_operations import MATRIX_FIELDS, RECIPE_FIELDS, check_operation
 from portfolio_api.settings import Settings
@@ -257,6 +258,7 @@ _BLOCK_FIELDS = {
     "asset",
     "holdUntil",
     "alternatives",
+    "cargo",
     "skill",
     "material",
     "from",
@@ -337,7 +339,7 @@ class _Module(TwinPayload):
         tuple[
             str,
             str,
-            Literal["minutes", "materialId", "assetId", "from", "to", "alternatives"],
+            Literal["minutes", "materialId", "assetId", "from", "to", "alternatives", "cargo"],
             str | None,
         ]
     ]
@@ -373,6 +375,9 @@ def _modules(entries: object, locks: dict[str, bool]) -> dict[str, _Module]:
             for i, row in enumerate(rows, 1):
                 if row[0] != f"{prefix}{i}" or len(row[1] or "") > 240:
                     raise ValueError("Invalid module interface")
+        for _, _, field, initial in module.parameters:
+            if field == "cargo" and initial is not None:
+                _check_cargo(json.loads(initial))
         for ref, members in module.uses.items():
             if (
                 ref in index
@@ -384,6 +389,34 @@ def _modules(entries: object, locks: dict[str, bool]) -> dict[str, _Module]:
                 raise ValueError("Invalid module use")
             index[ref] = module
     return index
+
+
+def _check_cargo(units: object, references: dict[str, str] | None = None) -> None:
+    fields = {
+        "id",
+        "lot",
+        "carrierId",
+        "container",
+        "unit",
+        "materialId",
+        "expected",
+        "actual",
+        "damaged",
+    }
+    if not isinstance(units, list) or any(
+        not isinstance(unit, dict) or not unit.keys() <= fields for unit in units
+    ):
+        raise ValueError("Invalid cargo properties")
+    # A chat reference includes the material prefix and escaped separators.
+    # Check the resolved nominal pack against the plant when staging the draft.
+    for unit in validated_cargo(units, material_limit=200):
+        material = unit["materialId"]
+        if (
+            material.startswith("create:")
+            or _category(material) != "material"
+            or (references is not None and references.get(material) != "material")
+        ):
+            raise ValueError("Choose a confirmed material for each cargo unit")
 
 
 def _check_alternatives(
@@ -427,13 +460,15 @@ def _check_module(
         if creating and key == "start" and value == "independent" and not assumption:
             continue
         field = allowed.get(key)
-        if not field or (field != "alternatives" and len(value) > 360):
+        if not field or (field not in {"cargo", "alternatives"} and len(value) > 360):
             raise ValueError("Invalid module parameter")
         if value == "none":
             continue
         if field == "minutes":
             if not re.fullmatch(r"[0-9]{1,7}", value) or int(value) > 1_000_000:
                 raise ValueError("Invalid module duration")
+        elif field == "cargo":
+            _check_cargo(json.loads(value), references)
         elif field == "alternatives":
             if value != "empty":
                 _check_alternatives(value, {r[0] for r in module.resources}, references)
@@ -536,6 +571,10 @@ def _process_refs(
                     row[0]
                 ):
                     raise ValueError("A reservation requires an activity and resource")
+                if "cargo" in details:
+                    if row[2] != "activity":
+                        raise ValueError("Cargo requires an activity")
+                    _check_cargo(details["cargo"])
                 if "holdUntil" in details:
                     until = details["holdUntil"]
                     if not isinstance(until, str) or not until.startswith("b") or until == row[0]:
@@ -597,7 +636,7 @@ def _check_operations(
             or len(fields) != len(op.fields)
             or any(
                 len(f.value) > 360
-                and f.key != "alternatives"
+                and f.key not in {"cargo", "alternatives"}
                 and not (op.op == "module" and re.fullmatch(r"p[1-9][0-9]{0,3}", f.key))
                 for f in op.fields
             )
@@ -639,6 +678,7 @@ def _check_operations(
                     "crew",
                     "signal",
                     "suspect",
+                    "cargo",
                     "inventory",
                     "none",
                 }
@@ -663,6 +703,11 @@ def _check_operations(
                 elif key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
                     raise ValueError("Invalid block reference")
         else:
+            if "cargo" in fields:
+                if op.ref not in activities and fields.get("kind") != "activity":
+                    raise ValueError("Cargo requires an activity")
+                if fields["cargo"] != "none":
+                    _check_cargo(json.loads(fields["cargo"]), references)
             if "holdUntil" in fields or "alternatives" in fields:
                 asset = fields.get("asset", activities.get(op.ref))
                 release = fields.get("holdUntil", "none")
@@ -1949,6 +1994,18 @@ replace the time of a phased block. Keep approvals and physical work separate. B
 decision conditions can test warm, suspect, crew (value is a count), signal (value is a
 signal name), or product (value requires the exact product ID). Use inventory only on
 inventory decision roles. Never guess a product ID or a condition threshold.
+- For an unloading activity or an exposed cargo parameter, the value is a JSON
+string encoding the full ordered cargo array of 1 to 64 units. Preserve every
+unchanged unit. Each unit has id (unique here), lot, carrierId, materialId (a
+confirmed material: reference), container, unit and positive numeric expected
+from that material pack. Optional actual is the observed nonnegative quantity
+(default expected). Add damaged=true only for damage. Use the same carrierId
+for drums on one pallet. Never invent IDs, quantities or damage. Ask if unclear.
+A correction changes this use only. Use none to remove the activity list or
+reset a module parameter to its default only on request. A decision directly
+after one cargo activity can use condition=cargo. The yes path means every
+unit matched, no means damage or a quantity discrepancy. This is not a quality
+release or inventory booking.
 - Activity reservations: asset is preferred. For ordinary block asset and
 alternatives only, graph resources [a ref, name] also identify available local
 resources. Choose approved alternatives in preference order (comma-separated

@@ -1,3 +1,4 @@
+import { isCargo } from "./process-cargo";
 import { readMaterial } from "./process-data";
 import { outputs } from "./process-ports";
 import type {
@@ -16,6 +17,7 @@ export const fieldLabels: Record<ModuleField, string> = {
   to: "Storage / destination",
   assetId: "Resource",
   alternatives: "Alternative resources",
+  cargo: "Cargo manifest",
   minutes: "Duration (min)",
 };
 
@@ -31,7 +33,8 @@ export function availableFields(b: ProcessBlock): ModuleField[] {
     return [];
   const fields: ModuleField[] = [];
   if (b.kind === "transport") fields.push("materialId", "from", "to");
-  if (b.kind === "activity" && !b.outcomes && !b.measurement)
+  if (b.cargo) fields.push("cargo");
+  else if (b.kind === "activity" && !b.outcomes && !b.measurement)
     fields.push("materialId");
   if (b.kind === "activity" || b.kind === "transport") fields.push("assetId");
   if (b.kind === "activity" && b.assetId) fields.push("alternatives");
@@ -99,7 +102,7 @@ export function interfaceIssue(def: ProcessComponent): string | undefined {
   if (parameters !== undefined) {
     if (
       !Array.isArray(parameters) ||
-      parameters.length > graph.blocks.length * 6
+      parameters.length > graph.blocks.length * 7
     )
       return "Check the number of local parameters.";
     const seen = new Set<string>();
@@ -176,6 +179,10 @@ export function bindingIssue(def: ProcessComponent, bindings: Binding[]) {
           b.name + " · Reset the local setting before locking this parameter."
         );
     }
+    if (settings.cargo !== undefined && !isCargo(settings.cargo))
+      return b.name + " · Check the cargo manifest and unit IDs.";
+    if ((settings.cargo ?? b.cargo) && !(settings.minutes ?? b.minutes))
+      return b.name + " · Set a positive duration for cargo handling.";
     const alternatives = settings.alternatives ?? b.alternatives;
     if (alternatives !== undefined) {
       const preferred = settings.assetId ?? b.assetId;

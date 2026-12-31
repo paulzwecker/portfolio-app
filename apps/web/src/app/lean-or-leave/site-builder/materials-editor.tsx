@@ -19,6 +19,7 @@ import {
   mixerOutputs,
 } from "./materials-resin";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { cargoMaterialIssue } from "./process-cargo";
 import { materialUnitIssue } from "./places";
 import {
   materialPacks,
@@ -246,7 +247,9 @@ export function MaterialDialog({
     const finalPack = change
       ? { ...material, packVariants: change.packVariants }
       : material;
-    const issue = materialPackIssue({ ...finalPack, minRestUnit });
+    const issue =
+      materialPackIssue({ ...finalPack, minRestUnit }) ??
+      cargoMaterialIssue(site, finalPack);
     if (issue) {
       const badPack = values.findIndex((p) => packIssue(p, unit));
       if (badPack >= 0) selectPack(badPack);

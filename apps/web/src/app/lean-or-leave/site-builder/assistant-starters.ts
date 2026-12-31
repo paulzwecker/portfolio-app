@@ -1,5 +1,6 @@
 import {
   durationExamples,
+  cargoExamples,
   alternativeExamples,
 } from "./assistant-process-examples";
 import { guide } from "./assistant-guides";
@@ -307,6 +308,37 @@ export function conversationStarters(
       guide(site.products.length ? "process" : "operations"),
     ];
     if (preview) {
+      const cargo = cargoExamples(targets);
+      const entry = cargo.find((v) => v.focused) ?? cargo[0];
+      if (entry) {
+        const { short, name, use, moduleName } = entry;
+        suggestions.push({
+          kind: "details",
+          title: "Correct a short delivery",
+          detail:
+            moduleName +
+            " · Use " +
+            use +
+            " · " +
+            short.id +
+            " · " +
+            short.actual +
+            " → " +
+            short.expected +
+            " " +
+            short.unit,
+          message:
+            "Set the actual quantity of “" +
+            short.id +
+            "” to the expected amount for “" +
+            name +
+            "” in use " +
+            use +
+            " of “" +
+            moduleName +
+            "”.",
+        });
+      }
       const alternatives = alternativeExamples(targets);
       const option = alternatives.find((v) => v.focused) ?? alternatives[0];
       if (option) {

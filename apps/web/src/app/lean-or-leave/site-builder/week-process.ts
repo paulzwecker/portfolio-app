@@ -73,6 +73,13 @@ export function inspectProcess(
   const part = groupId ? groupTrial(model.graph, groupId) : undefined;
   const graph = part?.graph ?? model.graph;
   const issues = validateProcess(site, graph);
+  // A manifest records physical observations for one visit. A receiving
+  // service would credit the entire purchase on success, ignoring shortages.
+  // Production checks can also run once per batch or roll, repeating the load.
+  if (binding.stage !== "delivery" && graph.blocks.some((b) => b.cargo))
+    issues.push(
+      "Schedule cargo as a standalone delivery. Use a separate check to release inventory or production.",
+    );
   if (independentVisits(site, graph))
     issues.push(
       "Select a single visit group per order. Use each order’s release time for its arrival.",
@@ -254,6 +261,7 @@ function receiptKey(site: Site, b: ProcessBinding, checked: Inspection) {
                   x.assetId,
                   x.minutes,
                   x.alternatives,
+                  x.cargo,
                 ] as const,
             )
             .sort(([a], [b]) => a!.localeCompare(b!)),

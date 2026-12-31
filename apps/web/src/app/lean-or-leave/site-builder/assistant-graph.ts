@@ -1,3 +1,4 @@
+import { proposedCargo } from "./assistant-cargo";
 import { checkProcessChange } from "@/app/api/lean-or-leave/assistant-contract";
 import { targetId, type GraphOperation } from "./assistant-types";
 import { basicBlock, testingBlock } from "./component-catalog";
@@ -125,6 +126,9 @@ function patchBlock(
   if (f.minutes && b.maxMinutes !== undefined)
     b.maxMinutes = Math.max(b.minutes!, b.maxMinutes);
   if (f.asset) b.assetId = resources.get(f.asset);
+  if (f.cargo)
+    b.cargo =
+      f.cargo === "none" ? undefined : proposedCargo(f.cargo, resources);
   if (f.holdUntil) b.holdUntil = blocks.get(f.holdUntil);
   if (f.alternatives)
     b.alternatives =

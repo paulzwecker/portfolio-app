@@ -1,3 +1,4 @@
+import { cargoValue, describeCargo } from "./assistant-cargo";
 import { previewReply } from "./assistant-local";
 import { conversationStarters } from "./assistant-starters";
 import { describe, expect, it } from "vitest";
@@ -529,5 +530,213 @@ describe("Resource reservations in assistant drafts", () => {
     const stale = structuredClone(site);
     stale.assets[0].name = "Changed";
     expect(() => acceptChanges(stale, proposal)).toThrow(/changed/);
+  });
+});
+
+describe("Unloading proposals", () => {
+  it("does not export lots from unrelated templates or suggest a correction outside the visible material scope", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const empty = setup(sample.site, blank);
+    expect(empty.target.current).toContain(sample.def.name);
+    expect(empty.target.current).not.toContain("R-102");
+    expect(empty.target.links).not.toContain(
+      "material:" + sample.site.materials![0].id,
+    );
+    const { site, catalogue } = setup(sample.site, sample.graph);
+    const withoutMaterial = sharedTargets(catalogue, []).filter(
+      (t) => !t.id.startsWith("material:"),
+    );
+    expect(
+      conversationStarters(
+        site,
+        withoutMaterial,
+        undefined,
+        true,
+        "Processes",
+      ).map((v) => v.title),
+    ).not.toContain("Correct a short delivery");
+  });
+  it("corrects a short delivery on one linked truck without clearing a damaged neighbour", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const { site, catalogue, target } = setup(sample.site, sample.graph);
+    const group = sample.graph.groups.find((g) => g.shared)!;
+    const block = moduleMember(group, "unload")!;
+    const focus = { modelId: "dispatch", blockId: block };
+    const targets = sharedTargets(catalogue, [], undefined, focus);
+    const message = conversationStarters(
+      site,
+      targets,
+      undefined,
+      true,
+      "Processes",
+    ).find((s) => s.title === "Correct a short delivery")!.message;
+    expect(message).toContain("DRUM-02");
+    const result = previewReply({
+      history: [],
+      context: "Processes",
+      message,
+      targets,
+    });
+    const scoped = sharedTargets(
+      catalogue,
+      [],
+      undefined,
+      focus,
+      undefined,
+      message,
+      "Processes",
+    );
+    const german =
+      "Setze die Istmenge von „DRUM-02“ auf die Sollmenge für „Unload shipment“ in Verwendung 1 von „Gate to dock“.";
+    const germanTargets = sharedTargets(
+      catalogue,
+      [],
+      undefined,
+      focus,
+      undefined,
+      german,
+      "Processes",
+    );
+    expect(
+      previewReply({
+        history: [],
+        context: "Processes",
+        message: german,
+        targets: germanTargets,
+      }).changes,
+    ).toEqual(result.changes);
+    const changes = assistantReply(result, scoped).changes;
+    const proposal = previewChanges(site, catalogue, changes);
+    const active = proposal[0].process!;
+    const item = active.graph.blocks.find((b) => b.id === block)!;
+    expect(item.cargo?.map((u) => [u.id, u.actual, u.damaged])).toEqual([
+      ["IBC-01", undefined, undefined],
+      ["IBC-02", undefined, undefined],
+      ["DRUM-01", undefined, true],
+      ["DRUM-02", 200, undefined],
+    ]);
+    const applied = parseProject(JSON.stringify(acceptChanges(site, proposal)));
+    expect(applied.processComponents).toEqual(site.processComponents);
+    const manifest = (s: Site) =>
+      s.workflows![0].graph.blocks.filter((b) => b.cargo).map((b) => b.cargo!);
+    expect(manifest(site)[0][3].actual).toBe(190);
+    expect(manifest(applied).slice(1)).toEqual(manifest(site).slice(1));
+    expect(target.current).toContain("material:");
+    expect(
+      simulateProcess(applied, applied.workflows![0].graph)
+        .cargo?.filter((u) => u.status !== "matched")
+        .map((u) => u.id),
+    ).toEqual(["DRUM-01"]);
+    const op = active.operations[0];
+    const key = op.ref + "." + op.fields[0].key;
+    const corrected = editProposal(site, catalogue, proposal, id, {
+      [key]: cargoValue(
+        item.cargo!.map((u) =>
+          u.id === "DRUM-02" ? { ...u, actual: 195 } : u,
+        ),
+      ),
+    });
+    expect(manifest(acceptChanges(site, corrected))[0][3].actual).toBe(195);
+    const reset = editProposal(site, catalogue, proposal, id, {
+      [key]: "none",
+    });
+    expect(manifest(acceptChanges(site, reset))[0]).toEqual(
+      sample.def.graph.blocks.find((b) => b.id === "unload")!.cargo,
+    );
+    const stale = structuredClone(site);
+    stale.materials![0].name = "Edited while under review";
+    expect(() => acceptChanges(stale, proposal)).toThrow(/changed/);
+  });
+  it("enforces scoped material references, unit IDs and catalogue packs on ordinary activities", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const unload = sample.graph.blocks.find(
+      (b) => b.cargo?.length === 4 && b.cargo[0].container === "IBC",
+    )!;
+    const units = unload.cargo!.map((u) => ({
+      ...u,
+      lot: "Batch 1, incoming",
+    }));
+    const graph: ProcessGraph = {
+      ...blank,
+      blocks: [{ kind: "activity", name: "Unload", minutes: 12, id: "drop" }],
+    };
+    const { site, catalogue } = setup(sample.site, graph);
+    const targets = sharedTargets(catalogue, []);
+    const check = (cargo: string, scope = targets) =>
+      assistantReply(
+        {
+          reply: "Review units",
+          questions: [],
+          changes: [
+            {
+              id,
+              reason: "Change quantity",
+              assumption: false,
+              operations: [op("block", "b1", { cargo })],
+            },
+          ],
+        },
+        scope,
+      ).changes;
+    const wire = describeCargo(units);
+    const route = editProcess(site, site.workflows![0], [
+      op("block", "b1", { cargo: cargoValue(units) }),
+      op("block", "B1", {
+        kind: "decision",
+        name: "Matched?",
+        condition: "cargo",
+      }),
+      op("block", "B2", { kind: "event", name: "Matched" }),
+      op("block", "B3", { kind: "event", name: "Review" }),
+      op("edge", "E1", { from: "b1", to: "B1", kind: "information" }),
+      op("edge", "E2", { from: "B1", to: "B2", when: "yes" }),
+      op("edge", "E3", { from: "B1", to: "B3", when: "no" }),
+    ]);
+    const result = simulateProcess(site, route.graph);
+    expect(result.issues).toEqual([]);
+    expect(
+      result.steps.find((step) => step.blockId === route.blocks.get("B3"))
+        ?.state,
+    ).toBe("done");
+    const change = check(cargoValue(units));
+    const proposed = previewChanges(site, catalogue, change);
+    const saved = acceptChanges(site, proposed);
+    expect(saved.workflows![0].graph.blocks[0].cargo).toEqual(units);
+    const revised = setup(saved, saved.workflows![0].graph);
+    const reset = previewChanges(
+      saved,
+      revised.catalogue,
+      check("none", sharedTargets(revised.catalogue, [])),
+    );
+    expect(
+      acceptChanges(saved, reset).workflows![0].graph.blocks[0].cargo,
+    ).toBeUndefined();
+    expect(() =>
+      check(
+        cargoValue(units),
+        targets.filter((t) => t.id !== wire[0].materialId),
+      ),
+    ).toThrow();
+    for (const bad of [
+      [],
+      [wire[0], wire[0]],
+      [{ ...wire[0], actual: -1 }],
+      [{ ...wire[0], damaged: "yes" }],
+      [{ ...wire[0], private: "secret" }],
+      [{ ...wire[0], materialId: "create:material:1" }],
+    ])
+      expect(() => check(JSON.stringify(bad))).toThrow();
+    for (const bad of [
+      [{ ...wire[0], expected: 999 }],
+      [{ ...wire[0], unit: "m" }],
+      [{ ...wire[0], container: "Bag" }],
+    ]) {
+      expect(() =>
+        previewChanges(site, catalogue, check(JSON.stringify(bad))),
+      ).toThrow();
+    }
   });
 });

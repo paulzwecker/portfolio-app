@@ -201,6 +201,7 @@ export function previewChanges(
     // the asset again. Inspect both snapshots, including inherited choices.
     if (process) {
       const equipment = new Set<string>();
+      const materials = new Set<string>();
       for (const graph of [process.model.graph, process.graph]) {
         const members = new Set<string>();
         for (const { op, ref } of process.operations) {
@@ -214,17 +215,21 @@ export function previewChanges(
           }
         }
         for (const b of graph.blocks) {
-          if (!members.has(b.id) || (!b.holdUntil && !b.alternatives?.length))
-            continue;
+          if (!members.has(b.id)) continue;
+          b.cargo?.forEach((u) => materials.add(u.materialId));
+          if (!b.holdUntil && !b.alternatives?.length) continue;
           if (b.assetId) equipment.add(b.assetId);
           b.alternatives?.forEach((id) => equipment.add(id));
         }
       }
       for (const row of catalogue) {
         if (
-          row.assetId &&
-          equipment.has(row.assetId) &&
-          (row.field === "location" || row.field === "equipment") &&
+          ((row.assetId &&
+            equipment.has(row.assetId) &&
+            (row.field === "location" || row.field === "equipment")) ||
+            (row.materialId &&
+              materials.has(row.materialId) &&
+              row.field === "material")) &&
           !references.includes(row)
         )
           references.push(row);

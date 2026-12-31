@@ -123,6 +123,7 @@ export function projectInstance(
       assetId: params?.assetId ?? b.assetId,
       holdUntil: b.holdUntil && ref(b.holdUntil),
       alternatives: (params?.alternatives ?? b.alternatives)?.slice(),
+      cargo: (params?.cargo ?? b.cargo)?.map((u) => ({ ...u })),
     };
   });
   const owned = new Set(blocks.map((b) => b.id));

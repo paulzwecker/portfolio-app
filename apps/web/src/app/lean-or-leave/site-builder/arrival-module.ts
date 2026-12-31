@@ -1,3 +1,5 @@
+import { arrivalCargo } from "./arrival-cargo";
+import type { CargoUnit } from "./process-cargo";
 import { uid, type Point, type Site } from "./model";
 import {
   type ProcessGraph,
@@ -14,7 +16,10 @@ import {
 
 // An example built from ordinary process steps. Gate and docks have stable
 // resource IDs across all visits. Nothing is added to the plant's fleet.
-export function arrivalModule(name = "Gate to dock"): ProcessComponent {
+export function arrivalModule(
+  name = "Gate to dock",
+  cargo?: CargoUnit[],
+): ProcessComponent {
   const gate = uid(),
     bay = uid(),
     other = uid(),
@@ -34,6 +39,7 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
       { key: "unload", field: "assetId" },
       { key: "unload", field: "alternatives" },
       { key: "unload", field: "minutes" },
+      ...(cargo ? [{ key: "unload", field: "cargo" as const }] : []),
     ],
     ports: [
       {
@@ -137,12 +143,35 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
           id: "unload",
           kind: "activity",
           name: "Unload shipment",
+          ...(cargo && { cargo }),
           assetId: forklift,
           owner: "Warehouse",
           people: 1,
           minutes: 16,
           maxMinutes: 24,
         },
+        ...(cargo
+          ? [
+              {
+                id: "match",
+                kind: "decision" as const,
+                name: "Do all cargo units match?",
+                condition: "cargo" as const,
+              },
+              {
+                id: "flag",
+                kind: "message" as const,
+                name: "Report cargo exceptions",
+                signal: "cargo-exception",
+                owner: "Quality" as const,
+              },
+              {
+                id: "checked",
+                kind: "join" as const,
+                name: "All units checked",
+              },
+            ]
+          : []),
         {
           id: "complete",
           kind: "message",
@@ -187,7 +216,29 @@ export function arrivalModule(name = "Gate to dock"): ProcessComponent {
           when: "refuse",
         },
         { from: "allowed", to: "unload", kind: "control" },
-        { from: "unload", to: "complete", kind: "information" },
+        ...(cargo
+          ? [
+              { from: "unload", to: "match", kind: "information" as const },
+              {
+                from: "match",
+                to: "checked",
+                when: "yes",
+                kind: "control" as const,
+              },
+              {
+                from: "match",
+                to: "flag",
+                when: "no",
+                kind: "control" as const,
+              },
+              { from: "flag", to: "checked", kind: "information" as const },
+            ]
+          : []),
+        {
+          from: cargo ? "checked" : "unload",
+          to: "complete",
+          kind: "information",
+        },
       ],
     },
   };
@@ -209,7 +260,8 @@ export function addTruckArrivals(
   let name = "Gate to dock";
   for (let n = 2; names.has(name.toLowerCase()); n++)
     name = "Gate to dock " + n;
-  const def = arrivalModule(name);
+  const { materials, manifests } = arrivalCargo(site);
+  const def = arrivalModule(name, manifests[1]);
   const truckDefs = new Set(
     existing.filter((c) => c.visit === "truck").map((c) => c.id),
   );
@@ -236,9 +288,12 @@ export function addTruckArrivals(
       group,
       def,
       // Liquid drums require A. Sealed dry goods may also use B when A is busy.
-      i === 2
-        ? [{ key: "dock", alternatives: [def.graph.resources![2].id] }]
-        : [],
+      [
+        ...(i === 2
+          ? [{ key: "dock", alternatives: [def.graph.resources![2].id] }]
+          : []),
+        ...(i === 1 ? [] : [{ key: "unload", cargo: manifests[i] }]),
+      ],
     );
     if (typeof linked === "string") return linked;
     const arrival = uid(),
@@ -291,5 +346,5 @@ export function addTruckArrivals(
   const processComponents = [...existing, def];
   const issue = linkIssue(graph, processComponents);
   if (issue) return issue;
-  return { site: { ...site, processComponents }, graph, root, def };
+  return { site: { ...site, materials, processComponents }, graph, root, def };
 }

@@ -1,0 +1,57 @@
+.cargo-log {
+  min-width: 0;
+  container: cargo-log / inline-size;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cargo-log > summary {
+  cursor: pointer;
+  padding-block: 6px;
+  font-weight: 620;
+  color: var(--action);
+}
+.cargo-log h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.cargo-log p,
+.cargo-log li span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cargo-log :is(ul, ol) {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 23rem;
+  overflow: auto;
+}
+.cargo-log li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 10px;
+  align-items: center;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.cargo-log li span {
+  display: block;
+}
+.cargo-log li [data-issue="true"] {
+  font-weight: 600;
+  color: var(--signal);
+}
+.cargo-log li [data-issue="false"] {
+  color: var(--positive-signal);
+}
+@container cargo-log (max-width: 520px) {
+  .cargo-log li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 4px;
+  }
+  .cargo-log li div:first-child {
+    grid-column: 1 / -1;
+  }
+}

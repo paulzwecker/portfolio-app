@@ -5,6 +5,7 @@ import {
   type Reading,
 } from "./process-data";
 import { materialTrial } from "./material-trial";
+import { cargoTransfer } from "./process-cargo";
 import type { Site } from "./model";
 import type {
   ProcessBlock,
@@ -45,6 +46,7 @@ type Task = {
   gates?: Set<string>;
   delivered?: boolean;
   reading?: Reading;
+  cargo?: { minutes: number; checked: number; exceptions: number };
 };
 
 function ordered(a: Task, b: Task) {
@@ -448,6 +450,27 @@ export function createScheduledProcess(
     }
   }
 
+  // One sampled duration covers the entire manifest. Round cumulative work
+  // so even 10 checks in 3 minutes consume exactly 3 minutes. Each pause
+  // shifts the next deadline, and all later checks inherit that shift.
+  function checkCargo(t: Task) {
+    const units = t.block.cargo!;
+    const work = t.cargo!;
+    const offset = (count: number) =>
+      Math.ceil((count * work.minutes) / units.length);
+    while (t.due !== undefined && t.due <= now) {
+      const row = cargoTransfer(t.block.id, units[work.checked], t.due);
+      (result.cargo ??= []).push(row);
+      if (row.status !== "matched") work.exceptions++;
+      work.checked++;
+      if (work.checked === units.length) {
+        t.due = undefined;
+        return;
+      }
+      t.due += offset(work.checked + 1) - offset(work.checked);
+    }
+  }
+
   function finish(t: Task) {
     const { block, step } = t;
     running.delete(t);
@@ -465,7 +488,10 @@ export function createScheduledProcess(
       step.reason = message;
       record(t, "blocked", message);
     }
-    if (block.read) {
+    if (t.cargo) {
+      summary =
+        t.cargo.checked + " checked · " + t.cargo.exceptions + " flagged";
+    } else if (block.read) {
       const current =
         typeof options.facts === "function"
           ? options.facts(block)
@@ -513,7 +539,13 @@ export function createScheduledProcess(
       summary = (m.name + " · " + m.value + " " + m.unit).trim();
     } else if (block.kind === "decision") {
       const input = t.inputs[0]?.handover ? t.inputs[0].inputs[0] : t.inputs[0];
-      if (!block.condition && !block.compare) {
+      if (block.condition === "cargo") {
+        const work = input?.cargo;
+        if (!work || work.checked !== input.block.cargo?.length)
+          return fail("The cargo check is incomplete.");
+        step.outcome = work.exceptions ? "no" : "yes";
+        summary = work.exceptions ? "Cargo requires review" : "Cargo matched";
+      } else if (!block.condition && !block.compare) {
         step.outcome = input.step.outcome;
         summary = input.block.outcomes!.find(
           (o) => o.id === step.outcome,
@@ -610,7 +642,12 @@ export function createScheduledProcess(
         "active",
         t.attempt ? block.name + " · Retry " + t.attempt : block.name,
       );
-      t.due = Math.max(now, stock.get(block.id)?.arrival ?? 0) + slot.minutes;
+      if (block.cargo) {
+        t.cargo = { minutes: slot.minutes, checked: 0, exceptions: 0 };
+        t.due = now + Math.ceil(slot.minutes / block.cargo.length);
+      } else {
+        t.due = Math.max(now, stock.get(block.id)?.arrival ?? 0) + slot.minutes;
+      }
     }
   }
 
@@ -633,6 +670,10 @@ export function createScheduledProcess(
       // state guards, routing newly ready work or allocating any new capacity.
       const due = [...running].filter((t) => t.due === now);
       for (const t of due) {
+        if (t.cargo) {
+          checkCargo(t);
+          if (t.due !== undefined) continue;
+        }
         t.due = undefined;
         if (!t.state) finish(t);
       }
@@ -732,6 +773,8 @@ export function createScheduledProcess(
   function continues(block: ProcessBlock, minute: number) {
     for (const t of running) {
       if (t.block !== block) continue;
+      if (t.cargo)
+        return minute < t.step.start! + t.cargo.minutes + (t.paused ?? 0);
       return t.due !== minute || !!(t.state?.next || t.state?.otherwise);
     }
     return false;
@@ -777,7 +820,10 @@ export function createScheduledProcess(
     checkTime(atMinute);
     now = atMinute;
     finished = true;
-    for (const t of running) resources.abort(t.block, t.step.crew);
+    for (const t of running) {
+      if (t.cargo) checkCargo(t);
+      resources.abort(t.block, t.step.crew);
+    }
     for (const t of tasks.values()) {
       const step = t.step;
       stopWaiting(t);

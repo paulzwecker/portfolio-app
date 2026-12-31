@@ -1,3 +1,4 @@
+import type { CargoTransfer } from "./process-cargo";
 import type { Site } from "./model";
 import {
   simulateProcess,
@@ -68,9 +69,27 @@ function project(
   options: ProcessOptions,
   known = new Map<string, Window>(),
   minute = 0,
+  observations?: ProcessResult["cargo"],
 ) {
   const choices: Record<string, string> = Object.create(null);
-  const blocks = graph.blocks.map((block) => {
+  // Forecast from the declared load. A short or damaged unit becomes known
+  // only at its own check, even when other units of this lot are already off.
+  const checked = new Map<string, Map<string, CargoTransfer>>();
+  for (const row of observations ?? []) {
+    if (row.at > minute) continue;
+    if (!checked.has(row.blockId)) checked.set(row.blockId, new Map());
+    checked.get(row.blockId)!.set(row.id, row);
+  }
+  const blocks = graph.blocks.map((source) => {
+    const block = source.cargo
+      ? {
+          ...source,
+          cargo: source.cargo.map((u) => {
+            const check = checked.get(source.id)?.get(u.id);
+            return { ...u, actual: check?.actual, damaged: check?.damaged };
+          }),
+        }
+      : source;
     const seen = known.get(block.id);
     if (block.outcomes?.length)
       choices[block.id] =
@@ -80,12 +99,29 @@ function project(
         ).id;
     if (block.maxMinutes === undefined) return block;
     const min = block.minutes ?? 0;
-    const low =
-      seen?.start === undefined ? min : Math.max(min, minute - seen.start + 1);
+    let low = min,
+      high = block.maxMinutes;
+    if (seen?.start !== undefined && seen.end === undefined) {
+      const elapsed = minute - seen.start;
+      low = Math.max(low, elapsed + 1);
+      const n = block.cargo?.length;
+      if (n) {
+        // A unit completed at t iff t-1 < i * duration / n <= t.
+        // Use all observed checkpoints, plus the absence of the next one.
+        let i = 0;
+        for (const row of checked.get(block.id)?.values() ?? []) {
+          i++;
+          const at = row.at - seen.start;
+          low = Math.max(low, Math.floor(((at - 1) * n) / i) + 1);
+          high = Math.min(high, Math.floor((at * n) / i));
+        }
+        if (i < n) low = Math.max(low, Math.floor((elapsed * n) / (i + 1)) + 1);
+      }
+    }
     const minutes =
       seen?.end !== undefined && seen.start !== undefined
         ? seen.end - seen.start
-        : Math.round((low + Math.max(low, block.maxMinutes)) / 2);
+        : Math.round((low + Math.max(low, high)) / 2);
     return { ...block, minutes, maxMinutes: undefined };
   });
   // An overridden reading is information at its own step, never a global
@@ -127,7 +163,7 @@ export function processOutlook(
     return { rows: [], notice: "Choose an elapsed minute for the forecast." };
   const known = observed(actual, asOf);
   const plan = project(site, graph, options);
-  const forecast = project(site, graph, options, known, asOf);
+  const forecast = project(site, graph, options, known, asOf, actual.cargo);
   const replay = observed(forecast, asOf);
   // An interrupted trial or an inconsistent history cannot be projected
   // safely. In particular, never show an unobserved completion in the past.

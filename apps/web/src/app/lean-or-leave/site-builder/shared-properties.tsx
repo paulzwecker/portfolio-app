@@ -1,4 +1,5 @@
 "use client";
+import { CargoEditor } from "./cargo-editor";
 import { AlternativeResources } from "./alternative-resources";
 import { reservationOptions } from "./reservation-fields";
 import { reservationIssues } from "./process-reservations";
@@ -141,7 +142,7 @@ export function LinkedSettings({
             const overrides = fields.filter((f) => settings[f] !== undefined);
             const preferred = settings.assetId ?? b.assetId;
             const alternatives = settings.alternatives ?? b.alternatives ?? [];
-            function set(key: ModuleField, value?: string | number | string[]) {
+            function set(key: ModuleField, value?: Binding[ModuleField]) {
               const next = bindStep(model, root, def, {
                 ...settings,
                 [key]: value,
@@ -176,6 +177,27 @@ export function LinkedSettings({
                   </p>
                 )}
                 {fields.map((field) => {
+                  if (field === "cargo")
+                    return (
+                      <div key={field}>
+                        <CargoEditor
+                          key={root.id}
+                          site={site}
+                          value={settings.cargo ?? b.cargo}
+                          required={!!b.cargo}
+                          onChange={(units) => set(field, units)}
+                        />
+                        {settings.cargo !== undefined && (
+                          <button
+                            className="ve-link"
+                            type="button"
+                            onClick={() => set(field)}
+                          >
+                            Use shared manifest
+                          </button>
+                        )}
+                      </div>
+                    );
                   if (field === "alternatives")
                     return (
                       <div className="sc-reservation" key={field}>
@@ -218,7 +240,7 @@ export function LinkedSettings({
                         <input
                           type="number"
                           key={settings.minutes ?? "default"}
-                          min={0}
+                          min={settings.cargo || b.cargo ? 1 : 0}
                           step={1}
                           max={b.maxMinutes ?? 1_000_000}
                           defaultValue={settings.minutes ?? ""}

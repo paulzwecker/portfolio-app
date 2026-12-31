@@ -54,6 +54,19 @@ export function VisitReplay({
               <span>{v.status}</span>
               {v.location && <b>{v.location}</b>}
               {v.equipment && <span>{v.equipment}</span>}
+              {v.cargo && (
+                <div className="vr-cargo">
+                  <progress
+                    aria-label={v.name + " · Units checked"}
+                    value={v.cargo.checked}
+                    max={v.cargo.total}
+                  />
+                  <span>
+                    {v.cargo.checked} of {v.cargo.total} checked · Handling{" "}
+                    {v.cargo.id} · Lot {v.cargo.lot}
+                  </span>
+                </div>
+              )}
               {v.requested && !v.status.includes(v.requested) && (
                 <small>Requested · {v.requested}</small>
               )}

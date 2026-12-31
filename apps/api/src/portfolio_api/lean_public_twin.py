@@ -12,6 +12,8 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from portfolio_api.lean_cargo import validated_cargo
+
 type Fields = dict[str, Any]
 type Project = Callable[[Any], Any]
 
@@ -801,6 +803,13 @@ def _alternatives(value: Any) -> list[str]:
     return ids
 
 
+def _cargo(value: Any) -> list[Fields]:
+    rows = _list(_object("id lot carrierId materialId container unit expected actual damaged"))(
+        value
+    )
+    return validated_cargo(rows)
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -813,6 +822,7 @@ def _graph(group: Project) -> Project:
                 hold=_hold,
                 holdUntil=_text,
                 alternatives=_alternatives,
+                cargo=_cargo,
                 flowRole=_material_role,
                 amount=_amount,
                 outcomes=_list(_object("id name probability")),
@@ -838,6 +848,7 @@ def _binding(source: Any) -> Fields:
         to=_text,
         assetId=_text,
         alternatives=_alternatives,
+        cargo=_cargo,
         **{"from": _text},
     )(source)
     duration = fields.get("minutes", 0)
@@ -868,6 +879,7 @@ def _interface(source: Any) -> Fields:
             "assetId",
             "minutes",
             "alternatives",
+            "cargo",
         ):
             raise ValueError("Invalid module parameter")
     for port in definition.get("ports", []):
@@ -1300,6 +1312,27 @@ def public_twin(document: Fields) -> Fields:
     # and replace free-form recipients with the same role codes as their flows.
     asset_ids = set(kinds)
     material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
+    # Private shipment references never leave the draft. Project only the
+    # configured scenario, consistently across templates, uses and bindings.
+    labels: dict[str, dict[str, str]] = {"id": {}, "carrierId": {}, "lot": {}}
+    materials = {m["id"]: m for m in site.get("materials", []) if "id" in m}
+
+    def public_cargo(rows: list[Fields]) -> None:
+        for row in rows:
+            material = materials.get(row["materialId"])
+            if (
+                not material
+                or material.get("unit") != row["unit"]
+                or not any(
+                    p.get("container") == row["container"] and p.get("quantity") == row["expected"]
+                    for p in (material, *material.get("packVariants", []))
+                )
+            ):
+                raise ValueError("Invalid cargo pack")
+            for key, prefix in (("id", "Unit"), ("carrierId", "Carrier"), ("lot", "Lot")):
+                codes = labels[key]
+                row[key] = codes.setdefault(row[key], f"{prefix}-{len(codes) + 1}")
+
     for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})
         locations = asset_ids | {r["id"] for r in graph.get("resources", []) if "id" in r}
@@ -1316,10 +1349,12 @@ def public_twin(document: Fields) -> Fields:
                     for alt in binding.get("alternatives", [])
                 ):
                     raise ValueError("Invalid linked alternative")
+                public_cargo(binding.get("cargo", []))
                 if "materialId" in binding and binding["materialId"] not in material_ids:
                     raise ValueError("Invalid linked material")
         steps = {step["id"] for step in graph.get("blocks", []) if "id" in step}
         for block in graph.get("blocks", []):
+            public_cargo(block.get("cargo", []))
             preferred = block.get("assetId")
             if ("holdUntil" in block or block.get("alternatives")) and (
                 block.get("kind") != "activity"

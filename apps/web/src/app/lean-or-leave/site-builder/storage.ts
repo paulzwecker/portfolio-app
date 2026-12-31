@@ -1,3 +1,4 @@
+import { cargoIssue } from "./process-cargo";
 import { validRotations } from "./shift-model";
 import { validResources, validSkills } from "./resources";
 import { scheduled, serviceDate } from "./maintenance-policy";
@@ -300,6 +301,9 @@ export function validateProject(site: Site) {
         entry.id.length <= 160 &&
           entry.name.length <= 240 &&
           isProcessGraph(entry.graph) &&
+          entry.graph.blocks.every(
+            (b) => !b.cargo || !cargoIssue(site, b.cargo),
+          ) &&
           entry.graph.blocks.length > 0 &&
           validInterface(entry) &&
           entry.graph.groups.every((g) => !g.shared),
@@ -317,6 +321,9 @@ export function validateProject(site: Site) {
         (entry.routeId === undefined || label(entry.routeId)) &&
           (entry.productId === undefined || label(entry.productId)) &&
           isProcessGraph(entry.graph) &&
+          entry.graph.blocks.every(
+            (b) => !b.cargo || !cargoIssue(site, b.cargo),
+          ) &&
           validLinks(entry.graph, site.processComponents ?? []) &&
           entry.graph.groups.every(
             (g) =>

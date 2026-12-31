@@ -1,3 +1,4 @@
+import { proposedCargo } from "./assistant-cargo";
 import {
   moduleIndex,
   type ModuleDescription,
@@ -54,6 +55,9 @@ export function moduleCatalogue(site: Site, graph: ProcessGraph) {
       name: def.name,
       parameters: params.map(({ key, field }, i) => {
         const block = blocks.get(key)!;
+        // A library entry can be inserted into a blank canvas. Its lot IDs
+        // are not part of this workflow until it has a linked occurrence.
+        if (field === "cargo") return ["p" + (i + 1), block.name, field, null];
         const value = block[field];
         const initial = Array.isArray(value)
           ? value.map(resourceRef).filter(Boolean).join(",") || "empty"
@@ -167,6 +171,8 @@ export function stageModules(
       };
       if (value === "none") delete binding[field];
       else if (field === "minutes") binding.minutes = Number(value);
+      else if (field === "cargo")
+        binding.cargo = proposedCargo(value, resources);
       else if (field === "alternatives")
         binding.alternatives =
           value === "empty"

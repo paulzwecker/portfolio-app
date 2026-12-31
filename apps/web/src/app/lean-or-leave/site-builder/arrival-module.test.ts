@@ -140,6 +140,19 @@ describe("Linked arrivals", () => {
       waiting: true,
       requested: lift.name,
     });
+    expect(at(37)[0].cargo).toEqual({
+      checked: 2,
+      total: 4,
+      id: "DRUM-01",
+      lot: "A-201",
+    });
+    expect(at(43)[0].cargo).toEqual({
+      checked: 3,
+      total: 4,
+      id: "DRUM-02",
+      lot: "A-201",
+    });
+    expect(at(49)[0].cargo).toBeUndefined();
     expect(at(49)[2].occupied).toEqual([b.id, lift.id]);
     expect(at(49)[1].occupied).toEqual([a.id]);
     expect(at(49)[0]).toMatchObject({
@@ -261,6 +274,10 @@ describe("Linked arrivals", () => {
     ]);
     const operations = orders.map((order, i) => {
       const run = week.lots.find((l) => l.orderId === order.id)!.process!;
+      expect(run.result.cargo).toHaveLength([4, 1, 4][i]);
+      expect(
+        run.result.cargo?.every((u) => u.blockId === local(i, "unload")),
+      ).toBe(true);
       const step = (key: string) =>
         run.result.steps.find((s) => s.blockId === local(i, key))!;
       const [held] = reservationHistory(
@@ -306,6 +323,13 @@ describe("Linked arrivals", () => {
       standardWeek(),
     );
     expect(withRejection.issues).toEqual([]);
+    expect(
+      cases.map(
+        (o) =>
+          withRejection.lots.find((l) => l.orderId === o.id)?.process?.result
+            .cargo?.length ?? 0,
+      ),
+    ).toEqual([4, 0, 4]);
     expect(
       cases.map(
         (o) =>

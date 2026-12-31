@@ -10,7 +10,9 @@ Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepr
 
 ### Ankünfte am Werkstor ausprobieren
 
-Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v222--bis-zum-ende-der-entladung) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein. Anschließend unter „Resource reservations“ prüfen, ob sie auch während der Ladungsprüfung und des Wartens auf den gemeinsamen Stapler belegt bleibt. Bei „Refuse load“ endet die Reservierung vor der Entladung.
+Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v223--lose-und-gebinde) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein. Anschließend unter „Resource reservations“ prüfen, ob sie auch während der Ladungsprüfung und des Wartens auf den gemeinsamen Stapler belegt bleibt. Bei „Refuse load“ endet die Reservierung vor der Entladung.
+
+Beim Einfügen legt „Truck arrivals“ drei bearbeitbare Beispielmaterialien im gewählten Werk an. In „Cargo checks“ zum Entladeende springen. Für das Additivlos A-201 müssen zwei Fässer auf EUR-01 und zusammen 390 von 400 kg sichtbar sein. Wird Lkw 1 abgewiesen, entfallen A-201 und R-101 vollständig. Die beiden anderen Fahrzeuge liefern weiterhin fünf Gebinde.
 
 ### Produkt und Besetzung wechseln
 

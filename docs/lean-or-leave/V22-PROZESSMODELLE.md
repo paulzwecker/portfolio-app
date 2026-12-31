@@ -73,6 +73,27 @@ Der Einzelversuch setzt den ursprünglichen Plan aus den Mittelpunkten der Zeits
 
 Für die spätere Werksplanung sollen sich erwartete Laufzeiten aus Restmenge, aktueller Geschwindigkeit, Wechseln und tatsächlich gewählten Pausen ergeben. Eine Terminverschiebung allein löst keine Umplanung aus. Ein Vorschlag muss gegen die bereits ausgelösten Vorbereitungen geprüft werden. Dazu gehören Materialverfügbarkeit, Prüfstatus, Aufwärmen, Abkühlen und Reinigung. Ein sinnvoller Vergleich misst neben der Termintreue auch die Zahl geänderter Aufträge und bereits geleistete, dann verlorene Vorbereitung.
 
+## V22.3 · Lose und Gebinde
+
+Unter „Processes → New product → Blank canvas → Component library → Shared processes“ das Beispiel „Truck arrivals“ neu einsetzen. Es legt drei bearbeitbare Beispielmaterialien an oder verwendet passende vorhandene Beispiele erneut. Bestehende Abläufe werden nicht nachträglich geändert.
+
+| Besuch | Material und Los          | Gebinde und Ladungsträger      | Tatsächlich geprüft                                        |
+| ------ | ------------------------- | ------------------------------ | ---------------------------------------------------------- |
+| Lkw 1  | Flüssigharz R-101         | IBC-01 und IBC-02              | 2.000 von 2.000 kg                                         |
+| Lkw 1  | Additiv A-201             | DRUM-01 und DRUM-02 auf EUR-01 | 390 von 400 kg. Erstes Fass beschädigt, zweites mit 190 kg |
+| Lkw 2  | Flüssigharz R-102         | IBC-03                         | 1.000 von 1.000 kg                                         |
+| Lkw 3  | Trockener Füllstoff F-301 | Vier Säcke auf EUR-02          | 100 von 100 kg                                             |
+
+Die Werte sind hypothetisch. Die 390 kg schließen das beschädigte Fass ein. Die Zahl beschreibt die eingetroffene Menge. Eine Freigabe zur Verwendung ist damit nicht verbunden.
+
+**Selbst prüfen.** „Test this process → Schedule outlook → Cargo checks“ öffnen und die Wiedergabe durch die Entladung bewegen. Bei der Gegenprobe mit 18 und 24 Minuten aus V22.2 werden die vier Gebinde des ersten Lkw in Minute 31, 37, 43 und 49 geprüft. Die Prognose kann sich mit dem beobachteten Tempo ändern. Erst in Minute 43 ist der Schaden, erst in Minute 49 die Fehlmenge bekannt. Bei „Refuse load“ in der Ladungsprüfung von Lkw 1 verbleiben fünf Gebinde der anderen beiden Lkw.
+
+**Einen Fehler korrigieren.** Die erste Gruppe „Gate to dock“ öffnen und unter „Linked process settings → Unload shipment → Cargo manifest“ DRUM-02 bearbeiten. 200 kg eintragen, „Save unit“ wählen und den Versuch erneut starten. Dasselbe im Assistenten über „Correct a short delivery“ als Entwurf prüfen. Erwartet sind danach 400 von 400 kg und genau ein offener Schaden. Die Änderung betrifft ausschließlich diese Verwendung. Bei einem fehlenden Gebinde als Ist-Menge 0 eintragen. Ein leeres Mengenfeld übernimmt den Sollwert.
+
+**Eigene Abläufe.** An einer zeitbehafteten Tätigkeit lässt sich eine „Cargo manifest“ mit bis zu 64 Gebinden in Bearbeitungsreihenfolge hinterlegen. Material, Einheit und Nenninhalt stammen aus „Materials“. Ein Ladungsträger kann mehrere gleichartige Behälter entsprechend der eingestellten Kapazität tragen. Für die Ladeliste eine eigene Tätigkeit ohne zusätzliches Einzelmaterial oder andere Prüflogik wählen. Eine nachgeschaltete Entscheidung „All cargo units matched“ folgt nur bei vollständig übereinstimmenden Gebinden dem Ja-Weg. Im Beispiel meldet der Nein-Weg die Abweichungen an die Qualitätssicherung. Die Entladung endet auf beiden Wegen.
+
+**Grenze zur Einlagerung.** Die Tätigkeit bindet den Stapler und die Lagerkraft durchgehend für die gewählte Gesamtdauer. Die einzelnen Kontrollen teilen diese Zeit gleichmäßig. Fahrten je Palette, gesonderte Restmengen und eine Staplerfreigabe nach jeder Fahrt sind spätere Modellierungsschritte. In der Werkswoche wird je Besuch ein eigener Lieferauftrag mit „Unloading complete“ als Abschluss verwendet. Die Mengen werden noch keinem Bestandskonto gutgeschrieben. Ein solcher Ablauf kann daher keine automatische Zugangsbuchung aus einer Bestellung auslösen.
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.
@@ -95,7 +116,7 @@ Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die b
 
 Der Einzelversuch und eine vollständig zugewiesene Gruppe in der Werkswoche können die Übergabe ausführen. Beim isolierten Gruppentest gelten äußere Eingänge als bereit. Eine Wochenzuordnung, die dadurch eine Voraussetzung des Material gate erfinden würde, wird mit einem Hinweis auf die fehlende Quelle abgewiesen. Die bestehende Bestandslogik des Wareneingangs führt die Freigabe weiterhin vor der abschließenden Bestandsbuchung. Die physische Belegung eines Stellplatzes durch schon eingelagerte, noch gesperrte Ware ist eine eigene Integrationsaufgabe.
 
-1. **Lose und Gebinde.** Wie werden beim Entladen mehrere Gebinde und Lose demselben Besuch zugeordnet? Die Identität muss bei der Übergabe erhalten bleiben. Eine verweigerte Ladung darf keine Menge erzeugen.
+1. **Physische Übergabe.** Wie wird ein identifiziertes Gebinde vom Entladeort zum passenden Stellplatz bewegt? Eine verweigerte Ladung darf keinen Stellplatz belegen.
 2. **Bestand und Status.** Wie bindet man physische Ankunft, Qualitätsentscheidung und erlaubte Entnahme an dasselbe Los? Die Gegenprobe ist ein einziger belegter Platz, der trotz vorhandener Menge noch keine Entnahme erlaubt. Ein späterer Statuswechsel darf die Menge nicht nochmals einbuchen.
 3. **Arbeit und Verfügbarkeit.** Wie sieht die Fachkraft, welche Person gerade gebunden ist und welches Ereignis sie freigibt? Die Gegenprobe ist ein fehlendes qualifiziertes Lagerteam bei freiem Produktionspersonal.
 4. **Prüfbarkeit.** Für jeden neuen Baustein dieselbe Aufgabe manuell und per Assistenz vormerken. Positive und negative Verzweigungen, Wiederöffnen, Konflikte, Varianten und die Wirkung im verknüpften Wochenplan prüfen. Für stochastische Parameter bleibt der Ursprung der Verteilung nachvollziehbar.

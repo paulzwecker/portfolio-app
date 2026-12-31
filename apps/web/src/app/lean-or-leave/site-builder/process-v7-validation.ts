@@ -1,3 +1,4 @@
+import { acceptsCargo, cargoIssue, isCargo } from "./process-cargo";
 import { dataKeys, readMaterial, dataIssue } from "./process-data";
 import { leadsToPurchase, purchasePath } from "./purchase-workflow";
 import { stockLocation, storageIssue } from "./inventory-policy";
@@ -40,6 +41,7 @@ const conditions: ProcessCondition[] = [
   "signal",
   "suspect",
   "inventory",
+  "cargo",
 ];
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && !!value && !Array.isArray(value);
@@ -103,6 +105,7 @@ function validInstance(value: unknown) {
         (b) =>
           id(b.key) &&
           validAlternatives(b.alternatives) &&
+          (b.cargo === undefined || isCargo(b.cargo)) &&
           Object.keys(b).every((key) =>
             [
               "key",
@@ -112,6 +115,7 @@ function validInstance(value: unknown) {
               "materialId",
               "minutes",
               "alternatives",
+              "cargo",
             ].includes(key),
           ) &&
           [b.from, b.to, b.assetId, b.materialId].every(
@@ -169,6 +173,8 @@ function block(x: Record<string, unknown>) {
     (x.holdUntil === undefined ||
       (text(x.holdUntil) && !!x.holdUntil.trim())) &&
     validAlternatives(x.alternatives) &&
+    (x.cargo === undefined || isCargo(x.cargo)) &&
+    (x.condition !== "cargo" || x.kind === "decision") &&
     position(x.position) &&
     validOwner(x.owner) &&
     (x.hold === undefined || x.hold === true) &&
@@ -207,6 +213,7 @@ function block(x: Record<string, unknown>) {
         32,
         (s) =>
           rules(s) &&
+          s.condition !== "cargo" &&
           int(s.minutes) &&
           optional(s.next) &&
           optional(s.otherwise),
@@ -274,6 +281,8 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
 
 function validCondition(rule: ProcessBlock | ProcessState, site: Site) {
   switch (rule.condition) {
+    case "cargo":
+      return "kind" in rule && rule.kind === "decision";
     case "inventory":
       return (
         "flowRole" in rule &&
@@ -396,6 +405,32 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
 
   for (const original of graph.blocks) {
     const b = effectiveBlock(graph, original);
+    if (b.cargo) {
+      if (!acceptsCargo(b) || !b.minutes)
+        issues.push(
+          b.name +
+            " · Check cargo on a timed activity without a single material, state machine, timing matrix or other test.",
+        );
+      const issue = cargoIssue(site, b.cargo);
+      if (issue) issues.push(b.name + " · " + issue);
+      if ([...retries.values()].some((r) => r.members.includes(b.id)))
+        issues.push(
+          b.name +
+            " · Keep unloading outside repeated checks. A unit can only be unloaded once.",
+        );
+    }
+    if (b.condition === "cargo") {
+      const inputs = graph.edges.filter((e) => e.to === b.id);
+      if (
+        inputs.length !== 1 ||
+        inputs[0].kind === "material" ||
+        !blocks.get(inputs[0].from)?.cargo
+      )
+        issues.push(
+          b.name +
+            " · Connect one cargo activity directly to this decision as information.",
+        );
+    }
     if (!b.name.trim()) issues.push("A block needs a name.");
     if (b.read || b.predicate) {
       if (

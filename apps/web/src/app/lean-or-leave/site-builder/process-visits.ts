@@ -94,6 +94,10 @@ export function visitsAt(
       .filter((r) => r.end === undefined)
       .map((r) => [r.stepId, r.resourceId]),
   );
+  const checks = new Map<string, number>();
+  for (const row of result.cargo ?? [])
+    if (row.at <= minute)
+      checks.set(row.blockId, (checks.get(row.blockId) ?? 0) + 1);
   return graph.groups.flatMap((group) => {
     const link = group.shared;
     const def = link && defs.get(link.componentId);
@@ -124,6 +128,10 @@ export function visitsAt(
       inProgress.find((m) => m.event!.state === "waiting") ??
       inProgress[0];
     const event = active?.event;
+    const manifest =
+      event?.state === "active" ? active?.block.cargo : undefined;
+    const checked = active ? (checks.get(active.block.id) ?? 0) : 0;
+    const current = manifest?.[checked];
     const resource = event?.resourceId ?? active?.block.assetId;
     const pending = !!seen.length && !finished && !active;
     const waiting =
@@ -156,6 +164,15 @@ export function visitsAt(
         id: group.id,
         name,
         kind: def.visit,
+        ...(manifest &&
+          current && {
+            cargo: {
+              checked,
+              total: manifest.length,
+              id: current.id,
+              lot: current.lot,
+            },
+          }),
         status,
         waiting,
         occupied,

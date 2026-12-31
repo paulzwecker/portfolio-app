@@ -4,7 +4,13 @@ import type { DataKey, ProcessFacts } from "./process-data";
 // Module interfaces reference definition IDs. Only the projected workflow
 // knows which instance owns the actual execution IDs.
 export type ModuleField =
-  "materialId" | "from" | "to" | "assetId" | "minutes" | "alternatives";
+  | "materialId"
+  | "from"
+  | "to"
+  | "assetId"
+  | "minutes"
+  | "alternatives"
+  | "cargo";
 export type ModuleParameter = { key: string; field: ModuleField };
 export type ModulePort = {
   key: string;
@@ -48,7 +54,7 @@ export type ProcessKind =
   | "join"
   | "event";
 export type ProcessCondition =
-  "product" | "warm" | "crew" | "signal" | "suspect" | "inventory";
+  "product" | "warm" | "crew" | "signal" | "suspect" | "inventory" | "cargo";
 export type ProcessOutcome = string;
 export type ResultOption = { id: string; name: string; probability: number };
 export type Measurement = { name: string; value: number; unit: string };
@@ -70,6 +76,8 @@ export type ProcessState = {
   otherwise?: string;
 };
 export type ProcessBlock = {
+  /** Manifest in handling order. Actual values are scenario inputs, not inventory. */
+  cargo?: import("./process-cargo").CargoUnit[];
   /** Private source reference from a reviewed VSM, excluded from public snapshots. */
   mapSource?: string;
   /** Instantaneous snapshot of a value in this process instance. */
@@ -176,6 +184,8 @@ export type ProcessEvent = {
   outcome?: ProcessOutcome;
 };
 export type ProcessResult = {
+  /** Observed checks only. Cancelled or pending units do not create a receipt. */
+  cargo?: import("./process-cargo").CargoTransfer[];
   ownerMinutes?: Partial<Record<FlowOwner, number>>;
   steps: ProcessStep[];
   duration: number;

@@ -1667,3 +1667,73 @@ def test_public_reservations_preserve_scope_without_private_history() -> None:
     shared["bindings"] = [{**binding, "alternatives": ["Private destination"]}]
     with pytest.raises(ValueError):
         public_twin(draft)
+
+
+def test_public_cargo_preserves_grouping_and_hides_private_shipping_references() -> None:
+    material = {
+        "id": "m",
+        "name": "Liquid",
+        "unit": "kg",
+        "quantity": 200,
+        "container": "Drum",
+        "containersPerSlot": 2,
+    }
+    unit: dict[str, Any] = {
+        "id": "private id",
+        "materialId": "m",
+        "carrierId": "private pallet",
+        "lot": "private lot",
+        "container": "Drum",
+        "unit": "kg",
+        "expected": 200,
+        "actual": 190,
+        "note": "private",
+    }
+    cargo = [unit, {**unit, "id": "private second", "damaged": True}]
+    step = {"id": "unload", "kind": "activity", "minutes": 10, "cargo": cargo}
+    template = {
+        "id": "t",
+        "graph": {"blocks": [step]},
+        "parameters": [{"key": "unload", "field": "cargo"}],
+    }
+    shared = {"componentId": "t", "bindings": [{"key": "unload", "cargo": cargo}]}
+    model = {
+        "graph": {"blocks": [step], "groups": [{"id": "use", "shared": shared}]},
+        "results": {"cargo": "private"},
+    }
+    draft = {
+        "site": {
+            **SITE,
+            "materials": [material],
+            "workflows": [model],
+            "processComponents": [template],
+        }
+    }
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    public = stable["site"]["workflows"][0]["graph"]
+    first, second = public["blocks"][0]["cargo"]
+    assert first["id"] != second["id"] and first["lot"] == second["lot"]
+    assert first["carrierId"] == second["carrierId"] and first["actual"] == 190
+    assert second["damaged"] is True
+    assert public["groups"][0]["shared"]["bindings"][0]["cargo"] == [first, second]
+    assert stable["site"]["processComponents"][0]["graph"]["blocks"][0]["cargo"] == [first, second]
+    assert "private" not in str(public)
+    assert unit["id"] == "private id"
+    for key, value in (
+        ("materialId", "unknown"),
+        ("id", "private second"),
+        ("expected", 100),
+        ("actual", -1),
+        ("damaged", "yes"),
+        ("lot", {}),
+        ("unit", "m"),
+    ):
+        old = unit.get(key)
+        unit[key] = value
+        with pytest.raises(ValueError):
+            public_twin(draft)
+        if old is None:
+            del unit[key]
+        else:
+            unit[key] = old

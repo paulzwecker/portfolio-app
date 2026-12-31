@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V22.2](docs/lean-or-leave/V22-PROZESSMODELLE.md#v222--bis-zum-ende-der-entladung) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) reserviert Ressourcen über mehrere Tätigkeiten. Drei Lkw teilen zwei Rampen und einen Stapler bis zum Entladeende. Als Nächstes sollen Lose und Gebinde bei der Übergabe identifizierbar bleiben.
+**Lean Lab** · [Factory Twin V22.3](docs/lean-or-leave/V22-PROZESSMODELLE.md#v223--lose-und-gebinde) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) verfolgt Gebinde und Mengen vom Lkw bis zum Entladeende. Editor und Assistent korrigieren einzelne Gebinde. Als Nächstes sollen eingelagerte, noch gesperrte Gebinde Platz belegen, bis die Qualitätsentscheidung die Entnahme erlaubt.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 
