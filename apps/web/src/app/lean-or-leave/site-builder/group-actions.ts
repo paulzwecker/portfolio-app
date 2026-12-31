@@ -40,6 +40,8 @@ export function groupRemoval(
   };
   const reasons = new Set<string>();
   for (const b of graph.blocks) {
+    if (b.cargoSource && blocks.has(b.cargoSource))
+      reasons.add("Change the source manifest on " + b.name + " first.");
     if (b.holdUntil && blocks.has(b.holdUntil))
       reasons.add("Change the resource release step on " + b.name + " first.");
   }

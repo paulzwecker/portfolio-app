@@ -103,7 +103,7 @@ export function ComponentLibrary({
       entries.items.push({
         name: "Truck arrivals",
         detail:
-          "Example · 3 trucks, 2 docks, 1 forklift · Adds sample materials and cargo checks",
+          "Example · 3 trucks, 2 docks, 5 storage slots · Adds sample materials, putaway and lab checks",
         icon: "group",
         arrivals: true,
         part: () => ({ groups: [], blocks: [], edges: [] }),

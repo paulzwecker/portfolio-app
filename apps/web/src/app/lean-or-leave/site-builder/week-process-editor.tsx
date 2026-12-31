@@ -335,12 +335,17 @@ export function WeekProcessEditor({
     (x) => !x.hold && x.id === binding.releaseId,
   );
   const holds = check?.exits.filter((x) => x.hold) ?? [];
+  const cargoDelivery =
+    binding.stage === "delivery" &&
+    check?.graph?.blocks.some((b) => b.cargoAction);
   const preview =
     trial && !binding.groupId && release && check?.graph
       ? trial.complete &&
         !reachedHold(check.graph, trial) &&
         trial.steps.some((s) => s.blockId === release.id && s.state === "done")
-        ? "Released"
+        ? cargoDelivery
+          ? "Delivery completed"
+          : "Released"
         : trial.complete
           ? "Held"
           : "Incomplete"
@@ -472,7 +477,7 @@ export function WeekProcessEditor({
               </select>
             </label>
             <label>
-              Release step
+              {cargoDelivery ? "Completion step" : "Release step"}
               <select
                 value={release?.id ?? ""}
                 disabled={!check?.exits.some((x) => !x.hold)}
@@ -519,12 +524,15 @@ export function WeekProcessEditor({
       {check && (
         <div className="wplan-outcomes" role="status">
           <span>
-            <b>Release</b> {release?.name ?? "Choose a successful exit"}
+            <b>{cargoDelivery ? "Completion" : "Release"}</b>{" "}
+            {release?.name ?? "Choose a successful exit"}
           </span>
           <span>
             <b>Hold</b>{" "}
             {holds.length ? holds.map((x) => x.name).join(" · ") + " or " : ""}
-            any run that misses release
+            {cargoDelivery
+              ? "any run that misses completion"
+              : "any run that misses release"}
           </span>
           {preview && (
             <span>
@@ -541,6 +549,12 @@ export function WeekProcessEditor({
       )}
       {binding.groupId && (
         <p>External inputs are ready when this group starts.</p>
+      )}
+      {cargoDelivery && (
+        <p>
+          Delivery completion tracks the order. Check Storage &amp; quality for
+          the actual quantity available to production.
+        </p>
       )}
       {model && !binding.deliveryId && (
         <p>

@@ -21,6 +21,7 @@ type Summary = {
       asset?: string;
       alternatives?: string[];
       cargo?: CargoUnit[];
+      cargoAction?: string;
       role?: string;
       material?: string;
       to?: string;
@@ -231,6 +232,7 @@ function parameterExamples(
               moduleName: def.name,
               use: n + 1,
               minutes,
+              inspection: byId.get(ids[i])?.cargoAction === "inspect",
               focused: ids[i] === graph.focus,
             },
           ];
@@ -357,10 +359,12 @@ export function previewModuleDuration(
   );
   if (choices.length !== 1)
     throw Error("Choose one exposed duration and the exact linked use.");
-  const { id, ref, p } = choices[0];
+  const { id, ref, p, inspection } = choices[0];
   return {
     id,
-    reason: "Update this duration on one linked use only.",
+    reason: inspection
+      ? "Change the quality check for this use. Compare stored and available quantities during the test."
+      : "Update this duration on one linked use only.",
     assumption: false,
     operations: [op("module", ref, { [p]: minutes })],
   };

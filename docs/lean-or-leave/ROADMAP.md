@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**31. Dezember 2026 · [V22.3 im Entwicklungszweig](MEILENSTEINE.md#v223--lose-und-gebinde).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**31. Dezember 2026 · [V22.4 im Entwicklungszweig](MEILENSTEINE.md#v224--einlagerung-und-qualitätsprüfung).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -41,9 +41,11 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.3 · [Lose und Gebinde](V22-PROZESSMODELLE.md#v223--lose-und-gebinde).** Eine Ladeliste je Verwendung enthält Materialbezüge, Lose, Gebinde und Ladungsträger. Die Zeitachse zeigt die tatsächlich geprüften Mengen und Abweichungen. Zwei IBC, ein beschädigtes und ein zu leichtes Fass sind der erste Testfall. Abweisung und Abbruch erzeugen keine fiktiven Zugänge.
 
-**Als Nächstes · V22.4.** Bereits während der Laborprüfung einen passenden Stellplatz belegen. Die Gegenprobe mit einem einzigen Platz muss eine zweite Einlagerung und die Entnahme gesperrter Ware verhindern. Bei Freigabe bleibt die physische Menge unverändert. Nur der entnehmbare Anteil steigt. Ein abgelehntes Gebinde bleibt bis zur tatsächlichen Auslagerung im Lager.
+**V22.4 · [Einlagerung und Qualitätsprüfung](V22-PROZESSMODELLE.md#v224--einlagerung-und-qualitätsprüfung).** Neun Gebinde belegen während der Prüfung fünf Plätze. Nach den Ergebnissen bleiben 3.490 kg eingelagert. 3.100 kg sind entnehmbar. Der Vergleich mit einem einzigen Platz zeigt, dass die zweite Lieferung erst nach der physischen Entnahme oder Auslagerung einlagern kann. Editor und Assistent verwenden dieselben Aktionen.
 
-**Danach vorgesehen.** V22.5 ergänzt wiederholte Teilvorgänge. V22.6 verbindet die Abschnitte zu einer vollständigen Warenannahme. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Jedes Inkrement bekommt bereits eigene automatisierte Gegenproben mit Demoantworten.
+**Als Nächstes · V22.5.** Wiederholte Teilvorgänge am Beispiel einzelner Staplerfahrten. Bei drei Paletten und nur einem freien Platz zunächst die erste einlagern. Während des Wartens auf die Entnahme muss der Stapler für andere Aufgaben verfügbar sein. Keine Ladung doppelt zählen oder überspringen, auch nach einem Schichtwechsel.
+
+**Danach vorgesehen.** V22.6 verbindet die Abschnitte zu einer vollständigen Warenannahme. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Jedes Inkrement bekommt bereits eigene automatisierte Gegenproben mit Demoantworten.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

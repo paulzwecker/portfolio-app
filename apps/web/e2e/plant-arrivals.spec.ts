@@ -115,10 +115,10 @@ test("a mapped gate is occupied only during the visit and ports can be wired dir
   await button(page, "Linked process settings").click();
   const box = page.locator(".sc-box");
   await box
-    .getByText("Connect destination · Unloading complete", { exact: true })
+    .getByText("Connect destination · Receipt recorded", { exact: true })
     .click();
   const destination = box.getByRole("combobox", {
-    name: "Unloading complete · Destination",
+    name: "Receipt recorded · Destination",
     exact: true,
   });
   await destination.selectOption({
@@ -434,7 +434,7 @@ test("edit one drum by hand, retain its damaged neighbour and reject duplicate u
   );
 });
 
-test("test and undo a demo cargo correction for the first visit only", async ({
+test("test and undo a demo cargo correction and longer lab check for the first visit only", async ({
   page,
 }) => {
   test.setTimeout(80000);
@@ -491,14 +491,43 @@ test("test and undo a demo cargo correction for the first visit only", async ({
   await expect(delta).toContainText("190 / 200 kg");
   await expect(delta).toContainText("200 / 200 kg");
   await expect(delta).not.toContainText("DRUM-01");
+  const check = page.getByLabel(
+    "Proposed inspect incoming material · duration (min)",
+    { exact: true },
+  );
+  await expect(check).toHaveValue("90");
+  await check.fill("120");
   await button(page, "Test draft").click();
   const dialog = page.getByRole("dialog", { name: "Draft process test" });
+  // Unloading ends between minutes 33 and 49 in this example. At 140 only
+  // the original check has finished. Both runs already use the same slots.
+  await dialog
+    .getByLabel("Compare stock at minute")
+    .evaluate((input: HTMLInputElement) => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, "140");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
   for (const scope of ["Original", "Draft"]) {
     const comparison = dialog.getByRole("region", { name: scope, exact: true });
     await comparison.getByText(/Cargo checks · 9 checked/).click();
     await expect(
       comparison.getByRole("list", { name: "Lot totals" }),
     ).toContainText(scope === "Draft" ? "400 / 400 kg" : "390 / 400 kg");
+    await comparison.getByText(/Storage & quality · 5 occupied/).click();
+    const first = comparison
+      .getByRole("list", { name: "Stock by unit" })
+      .getByRole("listitem")
+      .filter({ hasText: "IBC-01" });
+    await expect(first).toContainText("Stored · Receiving store");
+    await expect(first).toContainText(
+      scope === "Draft" ? "Testing" : "Released",
+    );
+    await expect(first).toContainText(
+      scope === "Draft" ? "Available 0 kg" : "Available 1000 kg",
+    );
   }
   expect(
     await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -506,4 +535,50 @@ test("test and undo a demo cargo correction for the first visit only", async ({
   await page.keyboard.press("Escape");
   await button(page, "Accept").click();
   await button(page, "Undo assistant edit").click();
+});
+
+test("a full receiving store has zero available stock until QA finishes and blocked pallets stay in place", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  await example(page);
+  await button(page, "Test this process").click();
+  const view = page.getByRole("region", { name: "Schedule outlook" });
+  const slider = page.getByLabel("Replay minute");
+  await slider.press("Home");
+  await view.getByText(/Storage & quality · 0 occupied/).click();
+  const stock = view.getByRole("region", { name: "Storage & quality" });
+  await expect(stock).toContainText("No cargo received yet.");
+  // Three arrivals, latest putaway at minute 105 and earliest lab result at 123.
+  await slider.evaluate((input: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "115");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const units = stock.getByRole("list", { name: "Stock by unit" });
+  const totals = stock.getByRole("list", { name: "Stock by material" });
+  await expect(units.getByRole("listitem")).toHaveCount(9);
+  await expect(stock).toContainText("5 of 5 slots occupied");
+  await expect(totals).toContainText("Stored 3000 kg");
+  await expect(totals).toContainText("Stored 390 kg");
+  await expect(totals.getByText("Available 0 kg", { exact: true })).toHaveCount(
+    3,
+  );
+  const first = units.getByRole("listitem").filter({ hasText: "IBC-01" });
+  await expect(first).toContainText("Testing");
+  await expect(first).toContainText("Stored · Receiving store");
+  await slider.press("End");
+  await expect(stock).toContainText("5 of 5 slots occupied");
+  await expect(first).toContainText("Released");
+  await expect(totals).toContainText("Available 3000 kg");
+  await expect(totals).toContainText("Available 100 kg");
+  const drums = units.getByRole("listitem").filter({ hasText: "Blocked" });
+  await expect(drums).toHaveCount(2);
+  await expect(drums.last()).toContainText("Actual 190 kg");
+  await expect(drums.last()).toContainText("Available 0 kg");
+  expect(
+    await stock.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThan(3);
 });

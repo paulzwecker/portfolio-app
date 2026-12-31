@@ -1,3 +1,5 @@
+import { bindStep } from "./shared-process";
+import { cargoStockAt } from "./cargo-stock";
 import { cargoValue, describeCargo } from "./assistant-cargo";
 import { previewReply } from "./assistant-local";
 import { conversationStarters } from "./assistant-starters";
@@ -738,5 +740,222 @@ describe("Unloading proposals", () => {
         previewChanges(site, catalogue, check(JSON.stringify(bad))),
       ).toThrow();
     }
+  });
+});
+
+describe("Stock proposals during quality control", () => {
+  it("can extend a single trial inspection without changing the model or the other trucks", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const { site, catalogue, target } = setup(sample.site, sample.graph);
+    const group = sample.graph.groups.filter((g) => g.shared)[1];
+    const lab = moduleMember(group, "lab")!;
+    const unload = moduleMember(group, "unload")!;
+    const targets = sharedTargets(catalogue, [], undefined, {
+      modelId: "dispatch",
+      blockId: lab,
+    });
+    const message = conversationStarters(
+      site,
+      targets,
+      undefined,
+      true,
+      "Processes",
+    ).find((s) => s.title === "Try a longer lab check")!.message;
+    expect(message).toContain("120 min for use 2");
+    expect(target.current).not.toContain(unload);
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      assistantReply(
+        previewReply({ history: [], context: "Processes", message, targets }),
+        targets,
+      ).changes,
+    );
+    const after = proposal[0].process!.graph;
+    const checks = (g: ProcessGraph) =>
+      g.blocks.filter((b) => b.cargoAction === "inspect").map((b) => b.minutes);
+    expect(checks(sample.graph)).toEqual([90, 90, 90]);
+    expect(checks(after)).toEqual([90, 120, 90]);
+    expect(after.blocks.find((b) => b.id === lab)?.cargoSource).toBe(unload);
+    const before = simulateProcess(site, sample.graph);
+    const time = before.stock!.find(
+      (e) => e.sourceId === unload && e.quality === "released",
+    )!.at;
+    const draft = simulateProcess(site, after);
+    const row = (result: typeof draft) =>
+      cargoStockAt(result, time).find((u) => u.sourceId === unload)!;
+    expect(row(before).available).toBe(row(before).actual);
+    expect(row(draft)).toMatchObject({
+      state: "stored",
+      quality: "testing",
+      actual: row(before).actual,
+      available: 0,
+    });
+    const saved = parseProject(JSON.stringify(acceptChanges(site, proposal)));
+    expect(saved.processComponents).toEqual(site.processComponents);
+    expect(checks(saved.workflows![0].graph)).toEqual([90, 120, 90]);
+    const manual = bindStep(sample.graph, group, sample.def, {
+      key: "lab",
+      minutes: 120,
+    });
+    if (typeof manual === "string") throw Error(manual);
+    expect(saved.workflows![0].graph).toEqual(manual);
+    expect(cargoStockAt(simulateProcess(saved, manual), time)).toEqual(
+      cargoStockAt(draft, time),
+    );
+  });
+
+  it("overrides storage on one use with a process-local destination outside the definition", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const graph = {
+      ...sample.graph,
+      resources: [
+        ...sample.graph.resources!,
+        { id: "annex", name: "Annex", capacity: 1 },
+      ],
+    };
+    const { site, catalogue, reply, target } = setup(sample.site, graph);
+    const definition = JSON.parse(target.current).modules[0];
+    const ref = Object.keys(definition.uses)[1];
+    const [param] = definition.parameters.find((p: string[]) => p[2] === "to");
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      reply([op("module", ref, { [param]: "a" + graph.resources.length })]),
+    );
+    const saved = acceptChanges(site, proposal);
+    const result = simulateProcess(saved, saved.workflows![0].graph);
+    expect(result.complete).toBe(true);
+    expect(
+      cargoStockAt(result)
+        .filter((u) => u.locationId === "annex")
+        .map((u) => u.id),
+    ).toEqual(["IBC-03"]);
+    expect(() => reply([op("module", ref, { [param]: "a999" })])).toThrow();
+  });
+
+  it("builds parallel storage and quality steps, edits the release chance and validates source scope", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const unit = sample.graph.blocks.find((b) => b.cargo?.length === 1)!
+      .cargo![0];
+    const { site, catalogue, reply } = setup(sample.site, {
+      ...blank,
+      resources: [{ id: "store", name: "Storage", capacity: 1 }],
+      blocks: [
+        {
+          id: "drop",
+          kind: "activity",
+          name: "Drop",
+          minutes: 1,
+          cargo: [unit],
+        },
+      ],
+    });
+    const store = op("block", "B1", {
+      kind: "activity",
+      name: "Store",
+      minutes: "5",
+      cargoAction: "store",
+      cargoSource: "b1",
+      to: "a1",
+    });
+    const inspect = op("block", "B2", {
+      kind: "activity",
+      name: "Inspect",
+      minutes: "30",
+      cargoAction: "inspect",
+      cargoSource: "b1",
+      releasePercent: "100",
+    });
+    const proposal = previewChanges(
+      site,
+      catalogue,
+      reply([
+        store,
+        inspect,
+        op("edge", "E1", { from: "b1", to: "B1" }),
+        op("edge", "E2", { from: "b1", to: "B2" }),
+      ]),
+    );
+    const graph = proposal[0].process!.graph;
+    expect(graph.blocks[1]).toMatchObject({ cargoSource: "drop", to: "store" });
+    expect(cargoStockAt(simulateProcess(site, graph), 10)[0]).toMatchObject({
+      state: "stored",
+      quality: "testing",
+      available: 0,
+    });
+    expect(cargoStockAt(simulateProcess(site, graph))[0].available).toBe(
+      unit.expected,
+    );
+    const updated = editProposal(site, catalogue, proposal, id, {
+      "B2.releasePercent": "0",
+    });
+    const saved = acceptChanges(site, updated);
+    const committed = saved.workflows![0].graph;
+    expect(cargoStockAt(simulateProcess(saved, committed))[0]).toMatchObject({
+      state: "stored",
+      quality: "blocked",
+      available: 0,
+    });
+    const revision = setup(saved, committed);
+    const withdrawal = (cargoAction: string) => {
+      const ops = revision.reply([
+        op("block", "B1", {
+          kind: "activity",
+          name: "Withdraw",
+          minutes: "3",
+          cargoAction,
+          cargoSource: "b1",
+        }),
+        op("edge", "E1", { from: "b3", to: "B1" }),
+      ]);
+      const change = previewChanges(saved, revision.catalogue, ops);
+      return cargoStockAt(simulateProcess(saved, change[0].process!.graph))[0];
+    };
+    expect(withdrawal("issue")).toMatchObject({
+      state: "stored",
+      quality: "blocked",
+    });
+    expect(withdrawal("remove")).toMatchObject({
+      state: "removed",
+      available: 0,
+    });
+    const filtered = setup(saved, {
+      ...committed,
+      blocks: [
+        ...committed.blocks,
+        {
+          kind: "activity",
+          id: "withdraw",
+          name: "Withdraw",
+          minutes: 3,
+          cargoAction: "issue",
+          cargoSource: "drop",
+          materialId: unit.materialId,
+        },
+      ],
+      edges: [
+        ...committed.edges,
+        { from: committed.blocks[2].id, to: "withdraw" },
+      ],
+    });
+    expect(
+      editProcess(filtered.site, filtered.model, [
+        op("block", "b4", { cargoAction: "remove" }),
+      ]).graph.blocks[3].materialId,
+    ).toBe(unit.materialId);
+    for (const bad of [
+      op("block", "b3", { releasePercent: "-0.1" }),
+      op("block", "b3", { releasePercent: "101" }),
+      op("block", "b2", { releasePercent: "50" }),
+      op("block", "b2", { to: "a2" }),
+      op("block", "b2", { cargoSource: "b3" }),
+      op("block", "b2", { cargoAction: "release" }),
+      op("block", "b1", { cargo: "none" }),
+    ])
+      expect(() => revision.reply([bad])).toThrow();
   });
 });

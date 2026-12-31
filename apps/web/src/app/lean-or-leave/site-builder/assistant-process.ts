@@ -128,6 +128,12 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
         {
           minutes: b.minutes,
           cargo,
+          cargoAction: b.cargoAction,
+          cargoSource: b.cargoSource ? blocks.get(b.cargoSource) : undefined,
+          releasePercent:
+            b.cargoAction === "inspect"
+              ? b.outcomes?.find((o) => o.id === "released")?.probability
+              : undefined,
           maxMinutes: b.maxMinutes,
           people: b.people,
           owner: b.owner,

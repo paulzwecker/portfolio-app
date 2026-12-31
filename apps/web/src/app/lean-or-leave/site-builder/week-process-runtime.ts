@@ -12,7 +12,7 @@ import { canDistributeDuration } from "./process-duration";
 import { isMachine, type Asset, type LabWork, type Site } from "./model";
 import type { ProcessBlock, ProcessResource } from "./process-v7";
 import { reachedHold } from "./process-ports";
-import { processResources } from "./process-v7-resources";
+import { processResources, type CargoGate } from "./process-v7-resources";
 import { createScheduledProcess, simulateProcess } from "./process-v7-runtime";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot, WeekProcessRun } from "./week-model";
@@ -111,15 +111,24 @@ export class WeekProcesses {
     receiving: ScheduledProcess[] = [],
   ) {
     const resources = new Map<string, ProcessResource>();
-    for (const stages of models.values())
-      for (const { graph } of stages.values())
-        for (const r of graph.resources ?? []) resources.set(r.id, r);
-    for (const { graph } of receiving)
+    const stores: ProcessBlock[] = [];
+    function collect({ graph }: ScheduledProcess) {
       for (const r of graph.resources ?? []) resources.set(r.id, r);
+      for (const b of graph.blocks)
+        if (b.cargoAction === "store") stores.push(b);
+    }
+    for (const stages of models.values())
+      for (const model of stages.values()) collect(model);
+    for (const model of receiving) collect(model);
     this.assets = new Map(site.assets.map((a) => [a.id, a]));
     this.pool = processResources(
       site,
-      { groups: [], blocks: [], edges: [], resources: [...resources.values()] },
+      {
+        groups: [],
+        blocks: stores,
+        edges: [],
+        resources: [...resources.values()],
+      },
       {},
     );
   }
@@ -264,7 +273,7 @@ export class WeekProcesses {
       {},
       {
         ...this.pool,
-        reserve: (block) => this.reserve(job, block),
+        reserve: (block, cargo) => this.reserve(job, block, cargo),
         release: (block, _crew, until) => this.free(block, false, until),
         releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
@@ -328,7 +337,7 @@ export class WeekProcesses {
       },
       {
         ...pool,
-        reserve: (block) => this.reserve(job, block),
+        reserve: (block, cargo) => this.reserve(job, block, cargo),
         release: (block, _crew, until) => this.free(block, false, until),
         releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
@@ -422,12 +431,12 @@ export class WeekProcesses {
     );
   }
 
-  private reserve(job: Job, request: ProcessBlock) {
+  private reserve(job: Job, request: ProcessBlock, cargo?: CargoGate) {
     const previous = this.waiting.get(request);
     const since = previous?.since ?? this.cal.now;
     let station: Asset | undefined;
     let resource: string | undefined;
-    const reservation = this.pool.reserve(request, (block) => {
+    const reservation = this.pool.reserve(request, cargo, (block) => {
       if (
         (block.minutes ||
           block.states?.length ||

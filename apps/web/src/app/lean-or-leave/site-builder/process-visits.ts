@@ -107,26 +107,50 @@ export function visitsAt(
       const block = blocks.get(m.id);
       return block ? [{ key: m.key, block, event: states.get(m.id) }] : [];
     });
+    // An outbound handoff that starts the stock work ends the visit.
+    // The warehouse and lab can continue inside the same module without
+    // carrying the visitor or its dock into those resource queues.
+    const handoff = def.ports?.find(
+      (p) =>
+        p.direction === "out" &&
+        def.graph.edges.some(
+          (e) =>
+            e.from === p.key &&
+            e.when === p.when &&
+            def.graph.blocks.some((b) => b.id === e.to && b.cargoAction),
+        ) &&
+        members.some(
+          (m) =>
+            m.key === p.key &&
+            m.event?.state === "done" &&
+            (!p.when || p.when === m.event.outcome),
+        ),
+    );
+    const departure =
+      handoff && members.find((m) => m.key === handoff.key)?.event;
     const seen = members.filter((m) => m.event && m.event.state !== "skipped");
     const inProgress = seen.filter((m) => m.event!.state !== "done");
     const finished =
-      seen.length > 0 && !inProgress.length && members.every((m) => m.event);
+      !!departure ||
+      (seen.length > 0 && !inProgress.length && members.every((m) => m.event));
     const exit =
-      finished &&
-      def.ports?.find(
-        (p) =>
-          p.direction === "out" &&
-          members.some(
-            (m) =>
-              m.key === p.key &&
-              m.event?.state === "done" &&
-              (!p.when || p.when === m.event.outcome),
-          ),
-      );
-    const active =
-      inProgress.find((m) => m.event!.state === "active") ??
-      inProgress.find((m) => m.event!.state === "waiting") ??
-      inProgress[0];
+      handoff ??
+      (finished &&
+        def.ports?.find(
+          (p) =>
+            p.direction === "out" &&
+            members.some(
+              (m) =>
+                m.key === p.key &&
+                m.event?.state === "done" &&
+                (!p.when || p.when === m.event.outcome),
+            ),
+        ));
+    const active = !finished
+      ? (inProgress.find((m) => m.event!.state === "active") ??
+        inProgress.find((m) => m.event!.state === "waiting") ??
+        inProgress[0])
+      : undefined;
     const event = active?.event;
     const manifest =
       event?.state === "active" ? active?.block.cargo : undefined;
@@ -149,15 +173,17 @@ export function visitsAt(
     const retained = members.flatMap((m) =>
       held.has(m.block.id) ? [held.get(m.block.id)!] : [],
     );
-    const occupied = [
-      ...new Set([
-        ...retained,
-        ...inProgress.flatMap((m) => {
-          const id = m.event?.resourceId ?? m.block.assetId;
-          return id && holdsResource(m.event) ? [id] : [];
-        }),
-      ]),
-    ];
+    const occupied = departure
+      ? []
+      : [
+          ...new Set([
+            ...retained,
+            ...inProgress.flatMap((m) => {
+              const id = m.event?.resourceId ?? m.block.assetId;
+              return id && holdsResource(m.event) ? [id] : [];
+            }),
+          ]),
+        ];
     const location = occupied[0];
     return [
       {
@@ -187,7 +213,9 @@ export function visitsAt(
           waiting && resource && !holdsResource(event)
             ? locations.get(resource)
             : undefined,
-        when: finished ? Math.max(...seen.map((m) => m.event!.at)) : event?.at,
+        when:
+          departure?.at ??
+          (finished ? Math.max(...seen.map((m) => m.event!.at)) : event?.at),
       },
     ];
   });

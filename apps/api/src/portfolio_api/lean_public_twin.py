@@ -810,6 +810,55 @@ def _cargo(value: Any) -> list[Fields]:
     return validated_cargo(rows)
 
 
+def _stock_action(
+    block: Fields,
+    manifests: dict[str, set[str]],
+    locations: set[str],
+    parents: dict[str, list[str]],
+) -> None:
+    if "cargoSource" not in block and "cargoAction" not in block:
+        return
+    action = block.get("cargoAction")
+    seen: set[str] = set()
+    pending = list(parents.get(block.get("id", ""), []))
+    while pending:
+        source = pending.pop()
+        if source not in seen:
+            seen.add(source)
+            pending.extend(parents.get(source, []))
+    materials = manifests.get(block.get("cargoSource", ""))
+    if (
+        action not in ("store", "inspect", "issue", "remove")
+        or not materials
+        or block.get("cargoSource") not in seen
+        or type(block.get("minutes")) is not int
+        or not 1 <= block["minutes"] <= 1_000_000
+        or block.get("kind") != "activity"
+        or "cargo" in block
+        or "from" in block
+        or ("to" in block and action != "store")
+        or (
+            "materialId" in block
+            and (action not in ("issue", "remove") or block["materialId"] not in materials)
+        )
+        or (
+            action == "store"
+            and (
+                block.get("to") not in locations
+                or block.get("to") == block.get("assetId")
+                or block.get("to") in block.get("alternatives", [])
+            )
+        )
+    ):
+        raise ValueError("Invalid cargo stock action")
+    if action == "inspect":
+        options = block.get("outcomes", [])
+        if len(options) != 2 or {o.get("id") for o in options} != {"released", "rejected"}:
+            raise ValueError("Invalid cargo inspection")
+    elif "outcomes" in block:
+        raise ValueError("Unexpected cargo test")
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -823,6 +872,8 @@ def _graph(group: Project) -> Project:
                 holdUntil=_text,
                 alternatives=_alternatives,
                 cargo=_cargo,
+                cargoAction=_text,
+                cargoSource=_text,
                 flowRole=_material_role,
                 amount=_amount,
                 outcomes=_list(_object("id name probability")),
@@ -1331,7 +1382,8 @@ def public_twin(document: Fields) -> Fields:
                 raise ValueError("Invalid cargo pack")
             for key, prefix in (("id", "Unit"), ("carrierId", "Carrier"), ("lot", "Lot")):
                 codes = labels[key]
-                row[key] = codes.setdefault(row[key], f"{prefix}-{len(codes) + 1}")
+                reference = row[key].strip() if key == "carrierId" else row[key]
+                row[key] = codes.setdefault(reference, f"{prefix}-{len(codes) + 1}")
 
     for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})
@@ -1353,7 +1405,18 @@ def public_twin(document: Fields) -> Fields:
                 if "materialId" in binding and binding["materialId"] not in material_ids:
                     raise ValueError("Invalid linked material")
         steps = {step["id"] for step in graph.get("blocks", []) if "id" in step}
+        manifests = {
+            step["id"]: {unit["materialId"] for unit in step["cargo"]}
+            for step in graph.get("blocks", [])
+            if "id" in step and "cargo" in step
+        }
+        stock_parents: dict[str, list[str]] = {}
+        if manifests:
+            for edge in graph.get("edges", []):
+                if not edge.get("retryLimit") and "from" in edge and "to" in edge:
+                    stock_parents.setdefault(edge["to"], []).append(edge["from"])
         for block in graph.get("blocks", []):
+            _stock_action(block, manifests, locations, stock_parents)
             public_cargo(block.get("cargo", []))
             preferred = block.get("assetId")
             if ("holdUntil" in block or block.get("alternatives")) and (

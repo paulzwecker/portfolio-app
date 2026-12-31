@@ -948,6 +948,7 @@ function Editor({
         ) ||
         graph.blocks.some(
           (b) =>
+            (b.cargoAction === "store" && b.to === asset.id) ||
             b.alternatives?.includes(asset.id) ||
             ((b.holdUntil || b.alternatives?.length) && b.assetId === asset.id),
         ),

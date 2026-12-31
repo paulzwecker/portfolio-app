@@ -24,6 +24,7 @@ type Props = {
 };
 
 function status(lot: WeekLot, run: WeekProcessRun) {
+  if (run.stage === "delivery" && run.released) return "Delivery completed";
   if (run.released !== undefined) return run.released ? "Released" : "Held";
   return lot.status === "open" ? "In progress" : "Interrupted";
 }
@@ -102,7 +103,10 @@ export function WeekProcessRuns({
         {group && " · " + group.name}
         {hold
           ? " · Held by " + hold.name
-          : release && " · Release via " + release.name}
+          : release &&
+            (current.stage === "delivery"
+              ? " · Completion via "
+              : " · Release via ") + release.name}
       </p>
       {process?.sharedWith ? (
         <button

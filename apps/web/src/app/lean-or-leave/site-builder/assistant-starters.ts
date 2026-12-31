@@ -358,13 +358,22 @@ export function conversationStarters(
         });
       }
       const examples = durationExamples(targets);
-      const sample = examples.find((v) => v.focused) ?? examples[0];
-      if (sample) {
-        const { name, minutes, use, moduleName } = sample;
-        const next = minutes > 1 ? minutes - 1 : minutes + 1;
+      const durations = examples.filter((v) => !v.inspection);
+      const checks = examples.filter(
+        (v) => v.inspection && v.minutes <= 999970,
+      );
+      for (const choices of [checks, durations]) {
+        const sample = choices.find((v) => v.focused) ?? choices[0];
+        if (!sample) continue;
+        const { name, minutes, use, moduleName, inspection } = sample;
+        const next = inspection
+          ? minutes + 30
+          : minutes > 1
+            ? minutes - 1
+            : minutes + 1;
         suggestions.push({
           kind: "details",
-          title: "Try a local duration",
+          title: inspection ? "Try a longer lab check" : "Try a local duration",
           detail:
             moduleName +
             " · Use " +

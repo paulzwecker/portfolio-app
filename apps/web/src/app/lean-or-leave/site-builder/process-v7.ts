@@ -76,6 +76,9 @@ export type ProcessState = {
   otherwise?: string;
 };
 export type ProcessBlock = {
+  /** Stock actions reference the local manifest activity, never a global lot label. */
+  cargoAction?: import("./cargo-stock").CargoAction;
+  cargoSource?: string;
   /** Manifest in handling order. Actual values are scenario inputs, not inventory. */
   cargo?: import("./process-cargo").CargoUnit[];
   /** Private source reference from a reviewed VSM, excluded from public snapshots. */
@@ -184,6 +187,7 @@ export type ProcessEvent = {
   outcome?: ProcessOutcome;
 };
 export type ProcessResult = {
+  stock?: import("./cargo-stock").CargoStockEvent[];
   /** Observed checks only. Cancelled or pending units do not create a receipt. */
   cargo?: import("./process-cargo").CargoTransfer[];
   ownerMinutes?: Partial<Record<FlowOwner, number>>;

@@ -1413,7 +1413,7 @@ function WeekSummary({
       {deliveriesOnly ? (
         <>
           <div>
-            <span>Deliveries released</span>
+            <span>Deliveries completed</span>
             <strong>
               {released.length} / {custom.lots.length}
             </strong>

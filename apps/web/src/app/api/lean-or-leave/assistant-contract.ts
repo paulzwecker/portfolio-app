@@ -1,3 +1,4 @@
+import { isCargoAction } from "@/app/lean-or-leave/site-builder/cargo-stock";
 import { isCargo } from "@/app/lean-or-leave/site-builder/process-cargo";
 import {
   checkOperation,
@@ -804,6 +805,9 @@ const blockFields = [
   "alternatives",
   "holdUntil",
   "cargo",
+  "cargoAction",
+  "cargoSource",
+  "releasePercent",
   "skill",
   "material",
   "from",
@@ -1082,6 +1086,7 @@ function checkModule(
   modules: ModuleIndex,
   references: ReadonlyMap<string, string> | undefined,
   assumption: boolean,
+  locals: ReadonlySet<string>,
 ) {
   const creating = ref.startsWith("M");
   const name = creating ? values.get("module") : ref;
@@ -1111,6 +1116,7 @@ function checkModule(
       if (!/^\d{1,7}$/.test(value) || Number(value) > 1_000_000)
         throw Error("Enter whole minutes between 0 and 1,000,000.");
     } else {
+      if (field === "to" && locals.has(value)) continue;
       if (field !== "materialId" && entry.resources.some(([r]) => r === value))
         continue;
       const kinds =
@@ -1124,6 +1130,52 @@ function checkModule(
     }
   }
   if (creating) modules.set(ref, entry);
+}
+
+type CargoLinks = Map<string, { action: string; source: string }>;
+
+// Resolve actions against the final manifest set so a new activity can refer
+// forward to an unload in the same proposal. The editor checks actual paths.
+function checkCargoLinks(actions: CargoLinks, manifests: Set<string>) {
+  for (const [ref, { source }] of actions) {
+    if (manifests.has(ref) || !manifests.has(source))
+      throw Error("Select an upstream cargo manifest in this process.");
+  }
+}
+
+function checkStockChange(
+  actions: CargoLinks,
+  ref: string,
+  activity: boolean,
+  values: Map<string, string>,
+) {
+  const prior = actions.get(ref);
+  const action = values.get("cargoAction") ?? prior?.action;
+  const source = values.get("cargoSource") ?? prior?.source;
+  const rate = values.get("releasePercent");
+  if (!action && !source && !rate) return;
+  if (action === "none" && !values.has("cargoSource") && !rate && activity) {
+    actions.delete(ref);
+    return;
+  }
+  if (
+    !activity ||
+    !isCargoAction(action) ||
+    !source ||
+    values.has("role") ||
+    (action === "store" &&
+      (values.get("to") === "none" ||
+        (prior?.action !== "store" && !values.has("to")))) ||
+    (action === "inspect" && prior?.action !== "inspect" && !rate) ||
+    (rate &&
+      (action !== "inspect" ||
+        !/^\d+(?:\.\d+)?$/.test(rate) ||
+        Number(rate) > 100))
+  )
+    throw Error(
+      "Choose a cargo action, manifest, storage destination or release percentage as needed.",
+    );
+  actions.set(ref, { action, source });
 }
 
 function processReferences(current: string) {
@@ -1148,6 +1200,8 @@ function processReferences(current: string) {
     }
   }
   const activities = new Map<string, string | undefined>();
+  const manifests = new Set<string>();
+  const actions: CargoLinks = new Map();
   const releases: string[] = [];
   const refs = new Map<string, boolean>();
   const events = new Set<string>();
@@ -1200,6 +1254,27 @@ function processReferences(current: string) {
         if ("cargo" in last) {
           if (row[2] !== "activity") throw Error();
           checkCargo(last.cargo);
+          manifests.add(row[0]);
+        }
+        if (
+          "cargoAction" in last ||
+          "cargoSource" in last ||
+          "releasePercent" in last
+        ) {
+          if (
+            row[2] !== "activity" ||
+            !isCargoAction(last.cargoAction) ||
+            !text(last.cargoSource, 5) ||
+            (last.cargoAction === "inspect"
+              ? typeof last.releasePercent !== "number" ||
+                !(last.releasePercent >= 0 && last.releasePercent <= 100)
+              : "releasePercent" in last)
+          )
+            throw Error();
+          actions.set(row[0], {
+            action: last.cargoAction,
+            source: last.cargoSource,
+          });
         }
         if ("holdUntil" in last) {
           if (
@@ -1235,7 +1310,10 @@ function processReferences(current: string) {
   )
     throw Error();
   if (releases.some((ref) => !refs.has(ref))) throw Error();
+  checkCargoLinks(actions, manifests);
   return {
+    manifests,
+    actions,
     locks: refs,
     events,
     modules: moduleIndex(graph.modules, refs),
@@ -1252,12 +1330,16 @@ export function checkProcessChange(
     locks: existing,
     events,
     modules: catalogue,
+    manifests: currentManifests,
+    actions: currentActions,
     locals,
     activities,
   }: {
     locks: ReadonlyMap<string, boolean>;
     events: ReadonlySet<string>;
     modules?: ModuleIndex;
+    manifests: ReadonlySet<string>;
+    actions: CargoLinks;
     locals: ReadonlySet<string>;
     activities: ReadonlyMap<string, string | undefined>;
   },
@@ -1278,6 +1360,8 @@ export function checkProcessChange(
     throw Error("Review each group, block and connection only once.");
   const slots = new Set([...existing.keys(), ...used]);
   const modules = new Map(catalogue);
+  const manifests = new Set(currentManifests);
+  const actions = new Map(currentActions);
   // Register new uses first so edges can precede their module.
   const ordered = [...operations].sort(
     (a, b) => Number(b?.op === "module") - Number(a?.op === "module"),
@@ -1320,7 +1404,7 @@ export function checkProcessChange(
       values.set(field.key, field.value.trim());
     }
     if (op === "module")
-      checkModule(ref, values, modules, references, assumption);
+      checkModule(ref, values, modules, references, assumption, locals);
     if (/^[GBE]/.test(ref) && !rule.required.every((k) => values.has(k)))
       throw Error("Complete the required fields for this new process item.");
     if (op === "insert") {
@@ -1411,8 +1495,17 @@ export function checkProcessChange(
       if (cargo) {
         if (!activities.has(ref) && values.get("kind") !== "activity")
           throw Error("Choose an activity for the cargo list.");
-        if (cargo !== "none") checkCargo(JSON.parse(cargo), references);
+        if (cargo !== "none") {
+          checkCargo(JSON.parse(cargo), references);
+          manifests.add(ref);
+        } else manifests.delete(ref);
       }
+      checkStockChange(
+        actions,
+        ref,
+        activities.has(ref) || values.get("kind") === "activity",
+        values,
+      );
       if (values.has("holdUntil") || values.has("alternatives")) {
         const activity =
           activities.has(ref) || values.get("kind") === "activity";
@@ -1440,7 +1533,13 @@ export function checkProcessChange(
       }
       for (const [key, categories] of Object.entries(processResources)) {
         const id = values.get(key);
-        if (key === "asset" && id && locals.has(id)) continue;
+        if (
+          (key === "asset" ||
+            (key === "to" && actions.get(ref)?.action === "store")) &&
+          id &&
+          locals.has(id)
+        )
+          continue;
         if (
           id &&
           id !== "none" &&
@@ -1452,6 +1551,7 @@ export function checkProcessChange(
       }
     }
   }
+  checkCargoLinks(actions, manifests);
 }
 
 function target(item: unknown): item is Target {

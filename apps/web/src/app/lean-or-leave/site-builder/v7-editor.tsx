@@ -376,6 +376,16 @@ export function V7Editor({
     if (
       part.blocks.some(
         (b) =>
+          b.cargoSource &&
+          !part.blocks.some((source) => source.id === b.cargoSource),
+      )
+    )
+      return warn(
+        "Include the source cargo manifest when copying a stock action. Choose the enclosing group.",
+      );
+    if (
+      part.blocks.some(
+        (b) =>
           b.holdUntil && !part.blocks.some((end) => end.id === b.holdUntil),
       )
     )
@@ -706,6 +716,13 @@ export function V7Editor({
     } else if (group) onChange(changeLevel(model, "g:" + group.id, value));
   }
   function removeBlock() {
+    const action = block && blocks.find((b) => b.cargoSource === block.id);
+    if (action)
+      return warn(
+        "Change the source manifest on " +
+          action.name +
+          " before removing this step.",
+      );
     const owner =
       block && blocks.find((b) => b.holdUntil === block.id && b !== block);
     if (owner)

@@ -259,6 +259,9 @@ _BLOCK_FIELDS = {
     "holdUntil",
     "alternatives",
     "cargo",
+    "cargoAction",
+    "cargoSource",
+    "releasePercent",
     "skill",
     "material",
     "from",
@@ -447,6 +450,7 @@ def _check_module(
     modules: dict[str, _Module],
     references: dict[str, str] | None,
     assumption: bool,
+    local: set[str],
 ) -> None:
     creating = ref.startswith("M")
     name = fields.get("module", "") if creating else ref
@@ -472,6 +476,8 @@ def _check_module(
         elif field == "alternatives":
             if value != "empty":
                 _check_alternatives(value, {r[0] for r in module.resources}, references)
+        elif field == "to" and value in local:
+            continue
         elif field == "materialId" or not any(r[0] == value for r in module.resources):
             kinds = {"material"} if field == "materialId" else {"equipment", "location"}
             if (
@@ -501,9 +507,62 @@ def _check_port(
         raise ValueError("Incompatible module port")
 
 
+_ACTIONS = ("store", "inspect", "issue", "remove")
+type _CargoLinks = dict[str, tuple[str, str]]
+
+
+def _check_cargo_links(actions: _CargoLinks, manifests: set[str]) -> None:
+    for ref, (_, source) in actions.items():
+        if ref in manifests or source not in manifests:
+            raise ValueError("Choose an upstream cargo manifest in this process")
+
+
+def _check_stock_change(
+    actions: _CargoLinks, ref: str, activity: bool, fields: dict[str, str]
+) -> None:
+    prior, previous_source = actions.get(ref, ("", ""))
+    action = fields.get("cargoAction", prior)
+    source = fields.get("cargoSource", previous_source)
+    rate = fields.get("releasePercent")
+    if not action and not source and not rate:
+        return
+    if action == "none" and "cargoSource" not in fields and not rate and activity:
+        actions.pop(ref, None)
+        return
+    if (
+        not activity
+        or action not in _ACTIONS
+        or not source
+        or "role" in fields
+        or (
+            action == "store"
+            and (fields.get("to") == "none" or (prior != "store" and "to" not in fields))
+        )
+        or (action == "inspect" and prior != "inspect" and not rate)
+        or (
+            rate
+            and (
+                action != "inspect"
+                or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", rate)
+                or float(rate) > 100
+            )
+        )
+    ):
+        raise ValueError("Invalid cargo action or inspection probability")
+    actions[ref] = (action, source)
+
+
 def _process_refs(
     current: str,
-) -> tuple[dict[str, bool], set[str], dict[str, _Module], set[str], dict[str, str | None]]:
+) -> tuple[
+    dict[str, bool],
+    set[str],
+    dict[str, _Module],
+    set[str],
+    dict[str, str | None],
+    set[str],
+    _CargoLinks,
+]:
     """Collect locks and editable event handles from the scoped graph only."""
     try:
         data = json.loads(current)
@@ -533,6 +592,8 @@ def _process_refs(
             raise ValueError("Invalid process resource")
         local.add(entry[0])
     activities: dict[str, str | None] = {}
+    manifests: set[str] = set()
+    actions: _CargoLinks = {}
     releases: set[str] = set()
     refs: dict[str, bool] = {}
     ordinary_events: set[str] = set()
@@ -575,6 +636,23 @@ def _process_refs(
                     if row[2] != "activity":
                         raise ValueError("Cargo requires an activity")
                     _check_cargo(details["cargo"])
+                    manifests.add(row[0])
+                if details.keys() & {"cargoAction", "cargoSource", "releasePercent"}:
+                    action = details.get("cargoAction")
+                    source = details.get("cargoSource")
+                    rate = details.get("releasePercent")
+                    if (
+                        row[2] != "activity"
+                        or action not in _ACTIONS
+                        or not isinstance(source, str)
+                        or (
+                            action == "inspect"
+                            and (type(rate) not in (int, float) or not 0 <= rate <= 100)
+                        )
+                        or (action != "inspect" and "releasePercent" in details)
+                    ):
+                        raise ValueError("Invalid stock activity")
+                    actions[row[0]] = (action, source)
                 if "holdUntil" in details:
                     until = details["holdUntil"]
                     if not isinstance(until, str) or not until.startswith("b") or until == row[0]:
@@ -609,7 +687,16 @@ def _process_refs(
         raise ValueError("Unknown process focus")
     if releases - refs.keys():
         raise ValueError("Unknown release step")
-    return refs, ordinary_events, _modules(data.get("modules", []), refs), local, activities
+    _check_cargo_links(actions, manifests)
+    return (
+        refs,
+        ordinary_events,
+        _modules(data.get("modules", []), refs),
+        local,
+        activities,
+        manifests,
+        actions,
+    )
 
 
 def _check_operations(
@@ -621,7 +708,9 @@ def _check_operations(
 ) -> None:
     if not 1 <= len(operations) <= 60:
         raise ValueError("Invalid operation count")
-    existing, ordinary_events, modules, local, activities = _process_refs(current)
+    existing, ordinary_events, modules, local, activities, manifests, actions = _process_refs(
+        current
+    )
     proposed = {op.ref for op in operations}
     if len(proposed) != len(operations):
         raise ValueError("Duplicate process change")
@@ -646,7 +735,7 @@ def _check_operations(
         ):
             raise ValueError("Invalid process operation")
         if op.op == "module":
-            _check_module(op.ref, fields, modules, references, assumption)
+            _check_module(op.ref, fields, modules, references, assumption, local)
         if op.op == "insert":
             edge = fields["edge"]
             if not edge.startswith("e") or existing.get(edge, True) or edge in used:
@@ -708,6 +797,12 @@ def _check_operations(
                     raise ValueError("Cargo requires an activity")
                 if fields["cargo"] != "none":
                     _check_cargo(json.loads(fields["cargo"]), references)
+                    manifests.add(op.ref)
+                else:
+                    manifests.discard(op.ref)
+            _check_stock_change(
+                actions, op.ref, op.ref in activities or fields.get("kind") == "activity", fields
+            )
             if "holdUntil" in fields or "alternatives" in fields:
                 asset = fields.get("asset", activities.get(op.ref))
                 release = fields.get("holdUntil", "none")
@@ -727,7 +822,9 @@ def _check_operations(
                     _check_alternatives(alternatives, local, references, asset)
             for key, categories in _RESOURCES.items():
                 ref = fields.get(key, "none")
-                if key == "asset" and ref in local:
+                if (
+                    key == "asset" or (key == "to" and actions.get(op.ref, ("", ""))[0] == "store")
+                ) and ref in local:
                     continue
                 if ref != "none" and (
                     ref.startswith("create:")
@@ -735,6 +832,7 @@ def _check_operations(
                     or _category(ref) not in categories
                 ):
                     raise ValueError("Invalid process resource")
+    _check_cargo_links(actions, manifests)
 
 
 class TwinChatTurn(TwinPayload):
@@ -1975,6 +2073,8 @@ with its g ref and only local p fields. Example for a duration parameter:
 {"op":"module","ref":"g1","fields":[{"key":"p1","value":"8"}]}. Only use listed
 parameters. Values are whole minutes, exact confirmed target IDs, listed local r
 resources for locations or assets, or none to restore the shared default.
+An exposed storage destination (to on a store activity) may also use a listed
+process resource (a ref). Do not use the handling equipment as its destination.
 An alternatives parameter takes an ordered comma-separated list like r2,r3.
 Use empty for no alternatives on just that use, none to inherit the shared list.
 Never change a locked release point. Ask the user to edit the shared definition.
@@ -2006,8 +2106,22 @@ reset a module parameter to its default only on request. A decision directly
 after one cargo activity can use condition=cargo. The yes path means every
 unit matched, no means damage or a quantity discrepancy. This is not a quality
 release or inventory booking.
-- Activity reservations: asset is preferred. For ordinary block asset and
-alternatives only, graph resources [a ref, name] also identify available local
+- To handle actual cargo, use timed ordinary activities without a library role.
+Set cargoSource to the upstream manifest's scoped b or B ref. A locked manifest
+may be referenced but never edited directly. Use a split and a join for parallel
+storage and inspection after unloading. cargoAction=store requires to, a confirmed
+storage location or a local process resource (a ref). Each carrier with positive
+quantity occupies one slot even while testing or blocked. Keep asset separate
+for handling equipment. cargoAction=inspect needs an explicit releasePercent
+(0 to 100) on creation. Ask for the probability if missing. The two results are
+released and rejected. A passing result cannot clear cargo discrepancies.
+cargoAction=issue waits for stored, released carriers. cargoAction=remove is
+explicit physical removal of blocked carriers on request only. Both may restrict
+material using a confirmed material ID. Do not equate physical stock with
+available stock. Never invent release, add an inventory credit or silently
+remove a hold. Use cargoAction=none only when asked to detach an action.
+- Activity reservations: asset is preferred. For ordinary block asset,
+alternatives and storage destinations, graph resources [a ref, name] also identify available local
 resources. Choose approved alternatives in preference order (comma-separated
 confirmed IDs or listed graph handles, e.g. a2,a3). Exclude the preferred asset.
 If all are busy the activity waits. Use holdUntil with an editable downstream b

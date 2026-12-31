@@ -178,7 +178,17 @@ export function stageModules(
           value === "empty"
             ? []
             : value.split(",").map((v) => resourceId(v.trim()));
-      else binding[field] = resourceId(value);
+      else {
+        if (
+          field === "to" &&
+          /^a[1-9]\d*$/.test(value) &&
+          def.graph.blocks.find((b) => b.id === key)?.cargoAction !== "store"
+        )
+          throw Error(
+            "Use a process-local destination for cargo storage only.",
+          );
+        binding[field] = resourceId(value);
+      }
       if (Object.keys(binding).some((k) => k !== "key"))
         settings.set(key, binding);
       else settings.delete(key);

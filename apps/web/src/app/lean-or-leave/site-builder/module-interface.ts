@@ -33,7 +33,8 @@ export function availableFields(b: ProcessBlock): ModuleField[] {
     return [];
   const fields: ModuleField[] = [];
   if (b.kind === "transport") fields.push("materialId", "from", "to");
-  if (b.cargo) fields.push("cargo");
+  if (b.cargoAction === "store") fields.push("to");
+  else if (b.cargo) fields.push("cargo");
   else if (b.kind === "activity" && !b.outcomes && !b.measurement)
     fields.push("materialId");
   if (b.kind === "activity" || b.kind === "transport") fields.push("assetId");
@@ -97,6 +98,12 @@ export function interfaceIssue(def: ProcessComponent): string | undefined {
   )
     return "Choose truck, van or visitor for a temporary visit.";
   const blocks = new Map(graph.blocks.map((b) => [b.id, b]));
+  if (
+    graph.blocks.some(
+      (b) => b.cargoAction && !blocks.get(b.cargoSource ?? "")?.cargo,
+    )
+  )
+    return "Include the source cargo manifest in the same module.";
   if (graph.blocks.some((b) => b.holdUntil && !blocks.has(b.holdUntil)))
     return "Include the resource release step in the same module.";
   if (parameters !== undefined) {
@@ -181,7 +188,10 @@ export function bindingIssue(def: ProcessComponent, bindings: Binding[]) {
     }
     if (settings.cargo !== undefined && !isCargo(settings.cargo))
       return b.name + " · Check the cargo manifest and unit IDs.";
-    if ((settings.cargo ?? b.cargo) && !(settings.minutes ?? b.minutes))
+    if (
+      (settings.cargo ?? b.cargo ?? b.cargoAction) &&
+      !(settings.minutes ?? b.minutes)
+    )
       return b.name + " · Set a positive duration for cargo handling.";
     const alternatives = settings.alternatives ?? b.alternatives;
     if (alternatives !== undefined) {

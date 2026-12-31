@@ -88,6 +88,14 @@ export function usesResource(block: ProcessBlock, id: string) {
 // Sharing and isolated scheduling must never separate a held resource
 // from the step that returns its slot.
 export function splitReservation(source: ProcessGraph, ids: Set<string>) {
+  const stock = source.blocks.find(
+    (b) => b.cargoSource && ids.has(b.id) !== ids.has(b.cargoSource),
+  );
+  if (stock)
+    return (
+      stock.name +
+      " · Include the cargo manifest and its stock actions in the same selection."
+    );
   const request = source.blocks.find(
     (b) => b.holdUntil && ids.has(b.id) !== ids.has(b.holdUntil),
   );
@@ -133,7 +141,14 @@ export function addFragment(
   const ids = new Map(
     [...copy.groups, ...copy.blocks].map((b) => [b.id, uid()]),
   );
-  if (copy.blocks.some((b) => b.holdUntil && !ids.has(b.holdUntil))) return;
+  if (
+    copy.blocks.some(
+      (b) =>
+        (b.holdUntil && !ids.has(b.holdUntil)) ||
+        (b.cargoSource && !ids.has(b.cargoSource)),
+    )
+  )
+    return;
   const resources = [...(target.resources ?? [])];
   const mapped = new Map<string, string>();
   for (const resource of copy.resources ?? []) {
@@ -163,6 +178,7 @@ export function addFragment(
     position: undefined,
     assetId: ref(b.assetId),
     holdUntil: b.holdUntil && ids.get(b.holdUntil),
+    cargoSource: b.cargoSource && ids.get(b.cargoSource),
     alternatives: b.alternatives?.map((id) => ref(id)!),
     from: ref(b.from),
     to: ref(b.to),

@@ -1,3 +1,5 @@
+import { CargoStockFields } from "./cargo-stock-fields";
+import { cargoDestinations } from "./cargo-stock";
 import { cargoValue } from "./assistant-cargo";
 import { acceptsCargo, type CargoUnit } from "./process-cargo";
 import { CargoEditor } from "./cargo-editor";
@@ -414,7 +416,10 @@ function Fields({
     const fieldRef = (id?: string) => {
       if (!id) return;
       const i = local.findIndex((r) => r.id === id);
-      return i < 0 ? assetRef(id) : "r" + (i + 1);
+      return i < 0
+        ? (processResources.find((o) => o.resource === id)?.id ??
+            places.find((p) => p.asset?.id === id)?.id)
+        : "r" + (i + 1);
     };
     return (
       <fieldset
@@ -483,16 +488,48 @@ function Fields({
               </div>
             );
           }
-          const choices =
-            field === "materialId"
-              ? materials
-              : [
-                  ...local.map((o, i) => ({
-                    id: "r" + (i + 1),
-                    label: o.name,
-                  })),
-                  ...places,
-                ];
+          const sourceId =
+            step.cargoSource && moduleMember(group, step.cargoSource);
+          const projected = graph.blocks.find((b) => b.id === memberId);
+          const units = sourceId
+            ? graph.blocks.find((b) => b.id === sourceId)?.cargo
+            : undefined;
+          const choices: Option[] = [];
+          if (field === "materialId") {
+            choices.push(
+              ...materials.filter(
+                (m) =>
+                  !units || units.some((u) => u.materialId === m.materialId),
+              ),
+            );
+          } else if (field === "to" && step.cargoAction === "store") {
+            for (const r of cargoDestinations(site, graph, units ?? [])) {
+              if (
+                r.id === projected?.assetId ||
+                projected?.alternatives?.includes(r.id)
+              )
+                continue;
+              const id = fieldRef(r.id);
+              if (!id) continue;
+              choices.push({
+                id,
+                label:
+                  r.name +
+                  " · " +
+                  r.capacity +
+                  (r.capacity === 1 ? " slot" : " slots"),
+              });
+            }
+          } else {
+            const exclude =
+              field === "assetId" && step.cargoAction === "store"
+                ? projected?.to
+                : undefined;
+            for (const [j, r] of local.entries())
+              if (r.id !== exclude)
+                choices.push({ id: "r" + (j + 1), label: r.name });
+            choices.push(...places.filter((p) => p.asset?.id !== exclude));
+          }
           const display = (v?: string | number | string[]): string => {
             if (Array.isArray(v))
               return (
@@ -502,7 +539,7 @@ function Fields({
               return field === "alternatives" ? "No alternatives" : "Not set";
             if (typeof v === "number") return v + " min";
             return (
-              local.find((r) => r.id === v)?.name ??
+              graph.resources?.find((r) => r.id === v)?.name ??
               (field === "materialId" ? site.materials : site.assets)?.find(
                 (a) => a.id === v,
               )?.name ??
@@ -626,6 +663,39 @@ function Fields({
     );
   }
 
+  // A store needs both a source and a destination. Keep the pending source
+  // selectable while the proposal is waiting for a compatible destination.
+  const stockBlock =
+    b &&
+    value("cargoAction", b.cargoAction) === "store" &&
+    value("to") === "none"
+      ? {
+          ...b,
+          cargoAction: "store" as const,
+          cargoSource: draft.blocks.get(value("cargoSource")) ?? b.cargoSource,
+          to: undefined,
+        }
+      : b;
+  function editStock(patch: Partial<ProcessBlock>) {
+    const next = { ...stockBlock, ...patch };
+    const rate = next.outcomes?.find((o) => o.id === "released")?.probability;
+    form.edit({
+      [ref + ".cargoAction"]: next.cargoAction ?? "none",
+      [ref + ".cargoSource"]: reference(draft.blocks, next.cargoSource),
+      [ref + ".to"]:
+        next.cargoAction === "store"
+          ? (resourceRef(next.to) ?? "none")
+          : undefined,
+      [ref + ".releasePercent"]:
+        next.cargoAction === "inspect" ? String(rate) : undefined,
+      [ref + ".material"]:
+        next.cargoAction === "issue" || next.cargoAction === "remove"
+          ? (materials.find((o) => o.materialId === next.materialId)?.id ??
+            "none")
+          : undefined,
+      ...(patch.minutes && { [ref + ".minutes"]: String(patch.minutes) }),
+    });
+  }
   return (
     <fieldset
       disabled={form.disabled}
@@ -704,7 +774,7 @@ function Fields({
               place.
             </p>
           )}
-          {b.outcomes?.length && (
+          {!b.cargoAction && b.outcomes?.length && (
             <p>
               {b.outcomes
                 .map((o) => o.name + " " + o.probability + "%")
@@ -804,7 +874,15 @@ function Fields({
           )}
           {b.flowRole === "inventory" &&
             select("to", "Storage location", places, assetRef(b.to))}
-          {acceptsCargo(b) && (
+          {b.kind === "activity" && stockBlock && (
+            <CargoStockFields
+              site={site}
+              model={{ ...graph, resources: model.graph.resources }}
+              block={stockBlock}
+              change={editStock}
+            />
+          )}
+          {!stockBlock?.cargoAction && acceptsCargo(b) && (
             <>
               <CargoChanges
                 site={site}
@@ -815,11 +893,13 @@ function Fields({
                 key={b.id}
                 site={site}
                 value={b.cargo}
+                required={graph.blocks.some((s) => s.cargoSource === b.id)}
                 onChange={(list) => edit("cargo", cargoValue(list))}
               />
             </>
           )}
           {((b.kind === "activity" &&
+            !stockBlock?.cargoAction &&
             !b.cargo &&
             !b.read &&
             !b.outcomes &&
@@ -912,6 +992,7 @@ function DraftTest({
     [model, site],
   );
   const [seed, draw] = useState(1);
+  const [minute, setMinute] = useState<number>();
   const [forcedOutcomes, force] = useState<Record<string, string>>({});
   const labels = visitLabels(site, graph);
   const members = new Set(
@@ -933,23 +1014,28 @@ function DraftTest({
     for (const e of graph.edges) if (e.from === id) downstream.add(e.to);
   for (const b of graph.blocks)
     if (b.states?.length && downstream.has(b.id)) affected.add(b.id);
-  function run(g: ProcessGraph, title: string) {
-    const result = simulateProcess(site, g, {
-      seed,
-      productId,
-      forcedOutcomes,
-    });
-    const names = new Map(g.blocks.map((b) => [b.id, b.name]));
-    const hold = reachedHold(g, result);
-    const status = hold
-      ? "Lot on hold · " + hold.name
-      : result.complete
-        ? "Complete"
-        : "Incomplete";
-    return { graph: g, result, status, names, title };
-  }
-  const original = run(model.graph, "Original");
-  const proposed = run(graph, "Draft");
+  // Moving the replay slider only reads observed transitions from the same
+  // two runs. Resample only when the scenario or the random seed changes.
+  const [original, proposed] = useMemo(() => {
+    function run(g: ProcessGraph, title: string) {
+      const result = simulateProcess(site, g, {
+        seed,
+        productId,
+        forcedOutcomes,
+      });
+      const names = new Map(g.blocks.map((b) => [b.id, b.name]));
+      const hold = reachedHold(g, result);
+      const status = hold
+        ? "Lot on hold · " + hold.name
+        : result.complete
+          ? "Complete"
+          : "Incomplete";
+      return { graph: g, result, status, names, title };
+    }
+    return [run(model.graph, "Original"), run(graph, "Draft")];
+  }, [site, model.graph, graph, seed, productId, forcedOutcomes]);
+  const end = Math.max(original.result.duration, proposed.result.duration);
+  const at = Math.min(minute ?? end, end);
   return (
     <dialog
       className="ve-dialog tp-trial"
@@ -992,6 +1078,26 @@ function DraftTest({
           </select>
         </label>
       ))}
+      {end > 0 &&
+      (original.result.stock?.length || proposed.result.stock?.length) ? (
+        <label>
+          Compare stock · Minute {at} of {end}
+          <input
+            type="range"
+            aria-label="Compare stock at minute"
+            min={0}
+            max={end}
+            value={at}
+            onChange={(e) =>
+              setMinute(
+                e.target.valueAsNumber === end
+                  ? undefined
+                  : e.target.valueAsNumber,
+              )
+            }
+          />
+        </label>
+      ) : null}
       <div className="tp-compare">
         {[original, proposed].map(({ title, status, result, graph }) => (
           <section key={title} aria-label={title}>
@@ -1003,13 +1109,13 @@ function DraftTest({
               site={site}
               graph={graph}
               result={result}
-              minute={result.duration}
+              minute={Math.min(at, result.duration)}
             />
             <ReservationLog
               site={site}
               graph={graph}
               result={result}
-              minute={result.duration}
+              minute={Math.min(at, result.duration)}
             />
           </section>
         ))}

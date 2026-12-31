@@ -532,7 +532,7 @@ export function simulatePeriod(
       calendar.processes!.start(lot, delivery, index, (run) => {
         lot.end = calendar.now;
         lot.status = run.released ? "complete" : "blocked";
-        lot.reason = run.released ? "Delivery released" : holdReason(run);
+        lot.reason = run.released ? "Delivery completed" : holdReason(run);
       });
     });
   }

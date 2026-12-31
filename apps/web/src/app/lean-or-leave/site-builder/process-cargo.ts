@@ -73,6 +73,7 @@ export function isCargo(value: unknown): value is CargoUnit[] {
 export function acceptsCargo(b: ProcessBlock) {
   return (
     b.kind === "activity" &&
+    !b.cargoAction &&
     !b.read &&
     !b.materialId &&
     !b.states?.length &&

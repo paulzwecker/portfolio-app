@@ -1,4 +1,5 @@
 "use client";
+import { cargoDestinations } from "./cargo-stock";
 import { CargoEditor } from "./cargo-editor";
 import { AlternativeResources } from "./alternative-resources";
 import { reservationOptions } from "./reservation-fields";
@@ -139,6 +140,10 @@ export function LinkedSettings({
               (v) => v.key === b.id,
             ) ?? { key: b.id };
             const fields = parameterFields(def, b);
+            const source = shared.members.find((m) => m.key === b.cargoSource);
+            const cargo =
+              source &&
+              model.blocks.find((step) => step.id === source.id)?.cargo;
             const overrides = fields.filter((f) => settings[f] !== undefined);
             const preferred = settings.assetId ?? b.assetId;
             const alternatives = settings.alternatives ?? b.alternatives ?? [];
@@ -240,7 +245,9 @@ export function LinkedSettings({
                         <input
                           type="number"
                           key={settings.minutes ?? "default"}
-                          min={settings.cargo || b.cargo ? 1 : 0}
+                          min={
+                            settings.cargo || b.cargo || b.cargoAction ? 1 : 0
+                          }
                           step={1}
                           max={b.maxMinutes ?? 1_000_000}
                           defaultValue={settings.minutes ?? ""}
@@ -268,22 +275,35 @@ export function LinkedSettings({
                       </label>
                     );
                   const exclude =
-                    field === "from"
+                    field === "from" ||
+                    (field === "assetId" && b.cargoAction === "store")
                       ? (settings.to ?? b.to)
                       : field === "to"
                         ? (settings.from ?? b.from)
                         : undefined;
                   const options =
-                    field === "materialId"
-                      ? materials
-                      : field === "assetId" &&
-                          (b.holdUntil ||
-                            alternatives.length ||
-                            fields.includes("alternatives"))
-                        ? reservations.filter(
-                            (r) => !alternatives.includes(r.id),
-                          )
-                        : places.filter((a) => a.id !== exclude);
+                    field === "to" && b.cargoAction === "store"
+                      ? cargoDestinations(site, model, cargo ?? []).filter(
+                          (d) =>
+                            d.id !== preferred && !alternatives.includes(d.id),
+                        )
+                      : field === "materialId"
+                        ? b.cargoAction
+                          ? materials.filter((m) =>
+                              cargo?.some((u) => u.materialId === m.id),
+                            )
+                          : materials
+                        : field === "assetId" &&
+                            (b.holdUntil ||
+                              alternatives.length ||
+                              fields.includes("alternatives"))
+                          ? reservations.filter(
+                              (r) =>
+                                !alternatives.includes(r.id) &&
+                                (b.cargoAction !== "store" ||
+                                  r.id !== (settings.to ?? b.to)),
+                            )
+                          : places.filter((a) => a.id !== exclude);
                   const fallback =
                     field === "materialId"
                       ? b.read

@@ -1,3 +1,4 @@
+import { cargoActionIssue, isCargoAction } from "./cargo-stock";
 import { acceptsCargo, cargoIssue, isCargo } from "./process-cargo";
 import { dataKeys, readMaterial, dataIssue } from "./process-data";
 import { leadsToPurchase, purchasePath } from "./purchase-workflow";
@@ -174,6 +175,14 @@ function block(x: Record<string, unknown>) {
       (text(x.holdUntil) && !!x.holdUntil.trim())) &&
     validAlternatives(x.alternatives) &&
     (x.cargo === undefined || isCargo(x.cargo)) &&
+    (x.cargoAction === undefined ||
+      (isCargoAction(x.cargoAction) &&
+        x.kind === "activity" &&
+        x.cargo === undefined)) &&
+    (x.cargoSource === undefined ||
+      (x.cargoAction !== undefined &&
+        text(x.cargoSource) &&
+        !!x.cargoSource.trim())) &&
     (x.condition !== "cargo" || x.kind === "decision") &&
     position(x.position) &&
     validOwner(x.owner) &&
@@ -405,6 +414,12 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
 
   for (const original of graph.blocks) {
     const b = effectiveBlock(graph, original);
+    if (b.cargoAction) {
+      const problem = cargoActionIssue(site, graph, b);
+      if (problem) issues.push(b.name + " · " + problem);
+      if ([...retries.values()].some((r) => r.members.includes(b.id)))
+        issues.push(b.name + " · Keep stock actions outside repeated checks.");
+    }
     if (b.cargo) {
       if (!acceptsCargo(b) || !b.minutes)
         issues.push(

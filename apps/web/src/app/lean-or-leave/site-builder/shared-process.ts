@@ -1,3 +1,4 @@
+import { cargoActionIssue } from "./cargo-stock";
 import {
   bindingIssue,
   boundaryIssue,
@@ -122,6 +123,7 @@ export function projectInstance(
       minutes: params?.minutes ?? b.minutes,
       assetId: params?.assetId ?? b.assetId,
       holdUntil: b.holdUntil && ref(b.holdUntil),
+      cargoSource: b.cargoSource && ref(b.cargoSource),
       alternatives: (params?.alternatives ?? b.alternatives)?.slice(),
       cargo: (params?.cargo ?? b.cargo)?.map((u) => ({ ...u })),
     };
@@ -262,6 +264,11 @@ export function updateShared(site: Site, def: ProcessComponent): Site | string {
     return "Choose a unique name for this shared process.";
   // An override on every existing use must not hide an invalid default
   // from the next model that inserts this definition.
+  for (const block of def.graph.blocks) {
+    if (!block.cargoAction) continue;
+    const issue = cargoActionIssue(site, def.graph, block);
+    if (issue) return block.name + " · " + issue;
+  }
   const priorReservations = new Set(reservationIssues(site, previous.graph));
   const invalid = reservationIssues(site, def.graph).find(
     (issue) => !priorReservations.has(issue),

@@ -1,3 +1,7 @@
+import { cargoStockAt } from "./cargo-stock";
+import { processOutlook } from "./process-outlook";
+import { addFragment, fragment } from "./process-library";
+import { groupTrial } from "./group-trial";
 import { reservationHistory } from "./reservation-history";
 import { visitsAt } from "./process-visits";
 import { describe, it, expect } from "vitest";
@@ -29,6 +33,126 @@ function demo(base = emptySite()) {
   return { site, def, graph, groups, local };
 }
 describe("Linked arrivals", () => {
+  it("stores all nine units on five carriers during QA, then changes availability without posting another receipt", () => {
+    const { site, graph, local } = demo();
+    const result = simulateProcess(site, graph);
+    expect(result.issues).toEqual([]);
+    const step = (i: number, key: string) =>
+      result.steps.find((s) => s.blockId === local(i, key))!;
+    const checked = step(0, "lab").end!;
+    const full = Math.max(...[0, 1, 2].map((n) => step(n, "putaway").end!));
+    expect(full).toBeLessThan(checked);
+    expect(step(0, "lab").start).toBe(step(0, "unload").end);
+    expect(step(0, "putaway").start).toBe(step(0, "lab").start);
+    expect(step(0, "receipt").end).toBe(checked);
+    const visit = visitsAt(site, graph, result, full)[0];
+    expect(visit).toMatchObject({
+      present: false,
+      occupied: [],
+      when: step(0, "unload").end,
+    });
+    const before = cargoStockAt(result, full);
+    expect(before).toHaveLength(9);
+    expect(
+      before.every((row) => row.state === "stored" && !row.available),
+    ).toBe(true);
+    expect(new Set(before.map((row) => row.carrierId)).size).toBe(5);
+    expect(before.reduce((sum, row) => sum + row.actual, 0)).toBe(3490);
+    expect(
+      before
+        .filter((row) => row.lot === "R-101")
+        .every((row) => row.quality === "testing"),
+    ).toBe(true);
+    const ready = (minute?: number) =>
+      cargoStockAt(result, minute).reduce((sum, row) => sum + row.available, 0);
+    expect(ready(checked - 1)).toBe(0);
+    expect(ready(checked)).toBe(2000);
+    expect(ready()).toBe(3100);
+    const after = cargoStockAt(result);
+    expect(
+      after.filter((r) => r.quality === "blocked").map((r) => r.actual),
+    ).toEqual([200, 190]);
+    const physical = (rows: typeof before) =>
+      rows.map(({ sourceId, id, state, actual, locationId }) => [
+        sourceId,
+        id,
+        state,
+        actual,
+        locationId,
+      ]);
+    expect(physical(after)).toEqual(physical(before));
+    expect(cargoStockAt(result, 0)).toEqual([]);
+  });
+  it("reveals a rejection only on the lab clock, with no stock from refused vehicles", () => {
+    const { site, graph, local } = demo();
+    const lab = local(0, "lab");
+    const options = {
+      forcedOutcomes: {
+        [lab]: "rejected",
+        [local(1, "inspect")]: "refuse",
+        [local(2, "papers")]: "denied",
+      },
+    };
+    const run = simulateProcess(site, graph, options);
+    const end = run.steps.find((s) => s.blockId === lab)!.end!;
+    const at = (minute: number) =>
+      processOutlook(site, graph, options, run, minute).rows.find(
+        (r) => r.id === lab,
+      )!.actual;
+    expect(at(end - 1).outcome).toBeUndefined();
+    expect(at(end).outcome).toBe("rejected");
+    expect(
+      cargoStockAt(run, end - 1).find((r) => r.id === "IBC-01")?.quality,
+    ).toBe("testing");
+    const rows = cargoStockAt(run);
+    expect(rows).toHaveLength(4);
+    expect(
+      rows.every(
+        (r) => r.state === "stored" && r.quality === "blocked" && !r.available,
+      ),
+    ).toBe(true);
+  });
+  it("remaps the manifest in copies and runs a saved local destination without changing other visits", () => {
+    const { site, graph, def, groups, local } = demo();
+    const alt = { id: "new-store", name: "Overflow", capacity: 1 };
+    const draft = bindStep(
+      { ...graph, resources: [...graph.resources!, alt] },
+      groups[1],
+      def,
+      { key: "putaway", to: alt.id, minutes: 12 },
+    );
+    if (typeof draft === "string") throw Error(draft);
+    const saved = parseProject(
+      JSON.stringify({
+        ...site,
+        workflows: [{ ...site.workflows[0], graph: draft }],
+      }),
+    );
+    const model = saved.workflows![0].graph;
+    const trial = groupTrial(model, groups[1]);
+    const result = simulateProcess(saved, trial.graph);
+    expect(result.issues).toEqual([]);
+    expect(cargoStockAt(result)).toMatchObject([
+      { locationId: alt.id, sourceId: local(1, "unload"), available: 1000 },
+    ]);
+    expect(
+      cargoStockAt(simulateProcess(saved, model)).filter(
+        (r) => r.locationId === alt.id,
+      ),
+    ).toHaveLength(1);
+    const copy = addFragment(
+      { groups: [], blocks: [], edges: [] },
+      fragment(model, "g:" + groups[1].id),
+    )!.graph;
+    const source = copy.blocks.find((b) => b.cargo)!.id;
+    expect(source).not.toBe(local(1, "unload"));
+    expect(
+      copy.blocks.filter((b) => b.cargoAction).map((b) => b.cargoSource),
+    ).toEqual([source, source]);
+    expect(cargoStockAt(simulateProcess(saved, copy))).toMatchObject([
+      { sourceId: source, locationId: alt.id },
+    ]);
+  });
   it("keeps the replay local to the arrival and exposes no future outcome", () => {
     const { site, graph, local } = demo();
     const run = simulateProcess(site, graph, {
@@ -79,7 +203,7 @@ describe("Linked arrivals", () => {
       ),
     ).toBe(true);
     expect(run.ownerMinutes?.Warehouse).toBe(
-      9 + 3 * 4 + unload.reduce((sum, s) => sum + s.end! - s.start!, 0),
+      9 + 3 * (4 + 8) + unload.reduce((sum, s) => sum + s.end! - s.start!, 0),
     );
     const uses = reservationHistory(graph, run, run.duration);
     expect(uses).toHaveLength(3);
@@ -275,6 +399,11 @@ describe("Linked arrivals", () => {
     const operations = orders.map((order, i) => {
       const run = week.lots.find((l) => l.orderId === order.id)!.process!;
       expect(run.result.cargo).toHaveLength([4, 1, 4][i]);
+      const rows = cargoStockAt(run.result);
+      expect(rows).toHaveLength([4, 1, 4][i]);
+      expect(rows.reduce((sum, row) => sum + row.available, 0)).toBe(
+        [2000, 1000, 100][i],
+      );
       expect(
         run.result.cargo?.every((u) => u.blockId === local(i, "unload")),
       ).toBe(true);

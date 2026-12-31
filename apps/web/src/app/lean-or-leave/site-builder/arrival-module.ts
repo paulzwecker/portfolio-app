@@ -1,8 +1,12 @@
+import { inspectionOutcomes } from "./cargo-stock";
 import { arrivalCargo } from "./arrival-cargo";
 import type { CargoUnit } from "./process-cargo";
 import { uid, type Point, type Site } from "./model";
 import {
   type ProcessGraph,
+  type ProcessBlock,
+  type ProcessEdge,
+  type ModuleParameter,
   type ProcessComponent,
   isProcessGraph,
 } from "./process-v7";
@@ -24,6 +28,57 @@ export function arrivalModule(
     bay = uid(),
     other = uid(),
     forklift = uid();
+  const store = uid(),
+    lift = uid();
+  const stock: ProcessBlock[] = cargo
+    ? [
+        {
+          id: "putaway",
+          name: "Store received carriers",
+          kind: "activity",
+          owner: "Warehouse",
+          people: 1,
+          minutes: 8,
+          assetId: lift,
+          cargoAction: "store",
+          cargoSource: "unload",
+          to: store,
+        },
+        {
+          id: "lab",
+          name: "Inspect incoming material",
+          kind: "activity",
+          owner: "Lab",
+          people: 1,
+          minutes: 90,
+          cargoAction: "inspect",
+          cargoSource: "unload",
+          outcomes: inspectionOutcomes(),
+        },
+        {
+          id: "receipt",
+          name: "Storage and inspection complete",
+          kind: "join",
+        },
+      ]
+    : [];
+  const paths: ProcessEdge[] = cargo
+    ? [
+        { from: "complete", to: "putaway", kind: "control" },
+        { from: "complete", to: "lab", kind: "information" },
+        { from: "putaway", to: "receipt", kind: "control" },
+        { from: "lab", to: "receipt", kind: "information" },
+      ]
+    : [];
+  const settings: ModuleParameter[] = cargo
+    ? [
+        { key: "unload", field: "cargo" },
+        { key: "putaway", field: "to" },
+        { key: "putaway", field: "assetId" },
+        { key: "putaway", field: "minutes" },
+        { key: "lab", field: "minutes" },
+      ]
+    : [];
   return {
     id: uid(),
     name,
@@ -39,7 +94,7 @@ export function arrivalModule(
       { key: "unload", field: "assetId" },
       { key: "unload", field: "alternatives" },
       { key: "unload", field: "minutes" },
-      ...(cargo ? [{ key: "unload", field: "cargo" as const }] : []),
+      ...settings,
     ],
     ports: [
       {
@@ -54,6 +109,16 @@ export function arrivalModule(
         kind: "information",
         name: "Unloading complete",
       },
+      ...(cargo
+        ? [
+            {
+              key: "receipt",
+              direction: "out" as const,
+              kind: "information" as const,
+              name: "Receipt recorded",
+            },
+          ]
+        : []),
       {
         key: "declined",
         direction: "out",
@@ -74,6 +139,12 @@ export function arrivalModule(
         { id: bay, name: "Dock A · Liquid and sealed goods", capacity: 1 },
         { id: other, name: "Dock B · Dry goods", capacity: 1 },
         { id: forklift, name: "Inbound forklift", capacity: 1 },
+        ...(cargo
+          ? [
+              { id: store, name: "Receiving store", capacity: 5 },
+              { id: lift, name: "Warehouse forklift", capacity: 1 },
+            ]
+          : []),
       ],
       blocks: [
         {
@@ -179,6 +250,7 @@ export function arrivalModule(
           signal: "unloaded",
           owner: "Warehouse",
         },
+        ...stock,
         {
           id: "cancelled",
           kind: "message",
@@ -239,6 +311,7 @@ export function arrivalModule(
           to: "complete",
           kind: "information",
         },
+        ...paths,
       ],
     },
   };
@@ -335,7 +408,7 @@ export function addTruckArrivals(
       edges: [
         ...linked.edges,
         { from: arrival, to: id("papers"), kind: "control" },
-        { from: id("complete"), to: success, kind: "information" },
+        { from: id("receipt"), to: success, kind: "information" },
         { from: id("cancelled"), to: cancelled, kind: "information" },
         { from: id("declined"), to: rejected, kind: "information" },
       ],

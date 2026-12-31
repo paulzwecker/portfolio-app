@@ -92,7 +92,35 @@ Die Werte sind hypothetisch. Die 390 kg schließen das beschädigte Fass ein. Di
 
 **Eigene Abläufe.** An einer zeitbehafteten Tätigkeit lässt sich eine „Cargo manifest“ mit bis zu 64 Gebinden in Bearbeitungsreihenfolge hinterlegen. Material, Einheit und Nenninhalt stammen aus „Materials“. Ein Ladungsträger kann mehrere gleichartige Behälter entsprechend der eingestellten Kapazität tragen. Für die Ladeliste eine eigene Tätigkeit ohne zusätzliches Einzelmaterial oder andere Prüflogik wählen. Eine nachgeschaltete Entscheidung „All cargo units matched“ folgt nur bei vollständig übereinstimmenden Gebinden dem Ja-Weg. Im Beispiel meldet der Nein-Weg die Abweichungen an die Qualitätssicherung. Die Entladung endet auf beiden Wegen.
 
-**Grenze zur Einlagerung.** Die Tätigkeit bindet den Stapler und die Lagerkraft durchgehend für die gewählte Gesamtdauer. Die einzelnen Kontrollen teilen diese Zeit gleichmäßig. Fahrten je Palette, gesonderte Restmengen und eine Staplerfreigabe nach jeder Fahrt sind spätere Modellierungsschritte. In der Werkswoche wird je Besuch ein eigener Lieferauftrag mit „Unloading complete“ als Abschluss verwendet. Die Mengen werden noch keinem Bestandskonto gutgeschrieben. Ein solcher Ablauf kann daher keine automatische Zugangsbuchung aus einer Bestellung auslösen.
+**Stand von V22.3.** Die Tätigkeit bindet den Stapler und die Lagerkraft durchgehend für die gewählte Gesamtdauer. Die einzelnen Kontrollen teilen diese Zeit gleichmäßig. Ältere gespeicherte Modelle behalten ihren bisherigen Umfang.
+
+## V22.4 · Einlagerung und Qualitätsprüfung
+
+**Die Rampe wird frei, die Ware bleibt gesperrt.** In „Processes → New product → Blank canvas → Shared processes → Truck arrivals“ ein neues Beispiel einsetzen. Jede der drei Verwendungen hat ihre eigene Ladeliste. „Unloading complete“ beendet den Besuch. Ab diesem Zeitpunkt können Lagerteam und Labor parallel arbeiten. „Receipt recorded“ meldet den Abschluss beider Tätigkeiten. Eine abgeschlossene Lieferung kann weiterhin gesperrte Ware enthalten.
+
+**Selbst prüfen.** Unter „Test this process → Schedule outlook → Storage & quality“ den Regler auf Minute 115 stellen. Bei der Standardbesetzung sind alle fünf Plätze belegt. Ein IBC braucht einen Platz, die beiden Fässer teilen sich eine Palette und die vier Säcke eine weitere. Mindestens eine Prüfung läuft noch. Mit der Ende-Taste zum Abschluss wechseln.
+
+| Beobachtung               | Minute 115 | Nach den Laborergebnissen |
+| ------------------------- | ---------: | ------------------------: |
+| Eingelagerte Gebinde      |          9 |                         9 |
+| Belegte Plätze            |    5 von 5 |                   5 von 5 |
+| Physisch eingelagert      |   3.490 kg |                  3.490 kg |
+| Entnehmbar                |       0 kg |                  3.100 kg |
+| Ausstehendes Ergebnis     |   3.490 kg |                      0 kg |
+| Gesperrt nach der Prüfung |       0 kg |                    390 kg |
+
+Die 3.100 kg setzen sich aus 3.000 kg Harz und 100 kg Füllstoff zusammen. Bei den beiden Fässern bleiben wegen Schaden und Mengenabweichung 390 kg Additiv gesperrt. Das Ergebnis gilt für die tatsächlich angetroffene Ladung. Ein fehlendes Gebinde belegt keinen Platz. „Scenario inputs → Truck 1 · Inspect incoming material → Rejected“ sperrt auch die beiden IBC des ersten Lkw. Seine Rampe wird trotzdem direkt nach der Entladung frei.
+
+**Eigene Abläufe.** Eine Tätigkeit mit Ladeliste mit weiteren Tätigkeiten verbinden. Unter „Stock action“ die Aktion und unter „Source manifest“ die vorgelagerte Ladeliste wählen. So bleiben gleich benannte Lose unterschiedlicher Ankünfte getrennt.
+
+- **Put away cargo** reserviert gleichzeitig einen geeigneten Platz je Ladungsträger, die benötigte Lagerkraft und das gewählte Gerät. Die physische Einlagerung erfolgt mit Ende der Tätigkeit. Als Ziel stehen Lagerorte der Karte und lokale Kapazitäten zur Verfügung. Am Kartenort gelten die dort hinterlegten Bedingungen und die Abmessungen. Die lokale Ressource bildet reine Kapazität ab.
+- **Check quality** setzt den Status beim tatsächlichen Arbeitsbeginn auf „Testing“. Das Laborergebnis gilt je Ladeliste. Ein beschädigtes, fehlendes oder abweichendes Gebinde verhindert die Freigabe seines Trägers. Ein vorzeitig positives Ergebnis erlaubt keine Entnahme vom noch fahrenden Stapler.
+- **Issue released stock** wartet auf eingelagerten, freigegebenen Bestand. Die Auswahl kann auf ein Material der Ladeliste begrenzt werden. Beim Start sind die gewählten Träger für die Ausgabe reserviert. Erst am Ende werden die Plätze frei.
+- **Remove blocked stock** lagert gesperrte Träger ausdrücklich aus. Ein negatives Prüfergebnis allein verändert weder die physische Menge noch die Belegung.
+
+**Parameter und Assistenz.** Das Beispiel verwendet fünf lokale Plätze, einen zweiten Stapler, acht Minuten für die gemeinsame Einlagerung je Lkw und 90 Minuten für die Laborprüfung. Das sind veränderbare Annahmen. Im ersten Besuch unter „Linked process settings → Inspect incoming material“ 120 Minuten einsetzen oder denselben Wert in der Vorschau des Assistenten prüfen. In Minute 140 liegen die ersten beiden IBC in beiden Varianten im Lager. Nur die kürzere Variante gibt sie bereits frei. „Reset to shared defaults“ entfernt eine lokale Änderung.
+
+**Werkswoche.** Eine Verwendung je eigenständigem Lieferauftrag wählen, „Receipt recorded“ als Abschluss verwenden. Aufträge teilen die Kapazitäten. Der Ablauf führt identifizierte Ladungsträger in seinem Durchlauf. Das bestehende Bestandskonto für Einkauf und automatische Rezeptversorgung bleibt getrennt. Eine gemeinsame Buchung auf demselben Lagerort wird in der Wochenzuordnung verhindert.
 
 ## Was gehört wohin?
 
@@ -114,9 +142,9 @@ Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die b
 
 ## Abgrenzung und offene Entscheidungen
 
-Der Einzelversuch und eine vollständig zugewiesene Gruppe in der Werkswoche können die Übergabe ausführen. Beim isolierten Gruppentest gelten äußere Eingänge als bereit. Eine Wochenzuordnung, die dadurch eine Voraussetzung des Material gate erfinden würde, wird mit einem Hinweis auf die fehlende Quelle abgewiesen. Die bestehende Bestandslogik des Wareneingangs führt die Freigabe weiterhin vor der abschließenden Bestandsbuchung. Die physische Belegung eines Stellplatzes durch schon eingelagerte, noch gesperrte Ware ist eine eigene Integrationsaufgabe.
+Der Einzelversuch und eine vollständig zugewiesene Gruppe in der Werkswoche können die Übergabe ausführen. Beim isolierten Gruppentest gelten äußere Eingänge als bereit. Eine Wochenzuordnung, die dadurch eine Voraussetzung des Material gate erfinden würde, wird mit einem Hinweis auf die fehlende Quelle abgewiesen. Die physische Belegung und die entnehmbare Menge sind im einzelnen Lieferablauf getrennt. Die Übergabe an einen eigenständigen Folgeauftrag erfordert eine eindeutige Herkunft.
 
-1. **Physische Übergabe.** Wie wird ein identifiziertes Gebinde vom Entladeort zum passenden Stellplatz bewegt? Eine verweigerte Ladung darf keinen Stellplatz belegen.
-2. **Bestand und Status.** Wie bindet man physische Ankunft, Qualitätsentscheidung und erlaubte Entnahme an dasselbe Los? Die Gegenprobe ist ein einziger belegter Platz, der trotz vorhandener Menge noch keine Entnahme erlaubt. Ein späterer Statuswechsel darf die Menge nicht nochmals einbuchen.
+1. **Fahrten je Ladungsträger.** Wie kann ein Stapler bei einem freien Platz zunächst die erste Palette bringen und nach deren Entnahme mit der zweiten fortfahren?
+2. **Bestandsübergabe.** Wie referenziert ein nachfolgender Auftrag den bestätigten Zugang, ohne dass derselbe Bestand zusätzlich aus einem Einkaufsbeleg entsteht?
 3. **Arbeit und Verfügbarkeit.** Wie sieht die Fachkraft, welche Person gerade gebunden ist und welches Ereignis sie freigibt? Die Gegenprobe ist ein fehlendes qualifiziertes Lagerteam bei freiem Produktionspersonal.
 4. **Prüfbarkeit.** Für jeden neuen Baustein dieselbe Aufgabe manuell und per Assistenz vormerken. Positive und negative Verzweigungen, Wiederöffnen, Konflikte, Varianten und die Wirkung im verknüpften Wochenplan prüfen. Für stochastische Parameter bleibt der Ursprung der Verteilung nachvollziehbar.

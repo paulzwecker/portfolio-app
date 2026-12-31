@@ -10,9 +10,11 @@ Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepr
 
 ### Ankünfte am Werkstor ausprobieren
 
-Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v223--lose-und-gebinde) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein. Anschließend unter „Resource reservations“ prüfen, ob sie auch während der Ladungsprüfung und des Wartens auf den gemeinsamen Stapler belegt bleibt. Bei „Refuse load“ endet die Reservierung vor der Entladung.
+Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v224--einlagerung-und-qualitätsprüfung) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein. Anschließend unter „Resource reservations“ prüfen, ob sie auch während der Ladungsprüfung und des Wartens auf den gemeinsamen Stapler belegt bleibt. Bei „Refuse load“ endet die Reservierung vor der Entladung.
 
 Beim Einfügen legt „Truck arrivals“ drei bearbeitbare Beispielmaterialien im gewählten Werk an. In „Cargo checks“ zum Entladeende springen. Für das Additivlos A-201 müssen zwei Fässer auf EUR-01 und zusammen 390 von 400 kg sichtbar sein. Wird Lkw 1 abgewiesen, entfallen A-201 und R-101 vollständig. Die beiden anderen Fahrzeuge liefern weiterhin fünf Gebinde.
+
+Bei einem neu eingesetzten Beispiel mit Standardbesetzung zeigt „Storage & quality“ in Minute 115 fünf belegte Plätze und 3.490 kg eingelagerten Bestand. Zu diesem Zeitpunkt sind noch 0 kg entnehmbar. Am Ende sind 3.100 kg verfügbar. Beide Fässer bleiben gesperrt und belegen weiter einen Platz. Für den Vergleich beim ersten Lkw die Laborprüfung über „Linked process settings“ auf 120 Minuten verlängern. In Minute 140 wartet das Harz R-101 dann noch auf das Ergebnis. Die Rampenbelegung ändert sich dadurch nicht.
 
 ### Produkt und Besetzung wechseln
 

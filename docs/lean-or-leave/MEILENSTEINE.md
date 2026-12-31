@@ -13,6 +13,17 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.4 · Einlagerung und Qualitätsprüfung
+
+**31. Dezember 2026 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann für dasselbe Gebinde Lagerbereich, Istmenge, Prüfstatus und entnehmbare Menge getrennt verfolgen. Im [Lkw-Beispiel](V22-PROZESSMODELLE.md#v224--einlagerung-und-qualitätsprüfung) fahren die Lkw nach dem Entladen ab. Während die Laborarbeit weiterläuft, belegen neun Gebinde fünf Plätze.
+
+- **Manuell.** In „Linked process settings“ die Prüfdauer eines Besuchs ändern. Für ein abweichendes Ziel im gemeinsamen Prozess einen Lagerbereich anlegen und die Verwendung lokal überschreiben. Die Speicherprobe behält den abweichenden Ort und die Verknüpfung zur richtigen Ladeliste. Beim isolierten Test des Besuchs wird nur dessen Bestand geführt.
+- **Mit Assistenz.** „Try a longer lab check“ erhöht in der Demo die Prüfdauer eines Besuchs von 90 auf 120 Minuten. Die gemeinsame Wiedergabe zeigt in Minute 140, wie sich die spätere Freigabe auf das Harz auswirkt. Die anderen Ladungen bleiben unverändert. Die Fachkraft kann den Vorschlag abändern oder verwerfen und im Editor weiterarbeiten.
+- **Gegenprobe.** Ein Platz und zwei konkurrierende Lieferaufträge. Die zweite Lieferung wartet auch nach positivem Laborergebnis, bis die erste Palette physisch abgeholt ist. Bei Ablehnung wartet die Produktion weiter. Erst die Auslagerung gibt den Platz frei. Ein gesperrter Träger verhindert keine Entnahme freigegebener Träger desselben Materials.
+- **Bedienung.** Auf Desktop und Smartphone führen „Test this process → Schedule outlook → Storage & quality“ zur zeitabhängigen Übersicht. Erst die Mengen je Einheit, dann die Material- und Gebindezeilen zeigen den Grund der Abweichung. Das manuelle Ziel ist über die verknüpfte Verwendung erreichbar. In der Assistenzvorschau haben Ausgangslage und Entwurf denselben Zeitregler. „Reset to shared defaults“ und Rückgängig führen zurück.
+
+**Reifegrad und nächste Probe.** Die Bewertung bleibt bis zur Bedienprobe mit einer Fachkraft unverändert. Automatisierte Vergleiche mit Beispielwerten und Demoantworten. Keine kostenpflichtigen Modellaufrufe und kein Abgleich mit realen Lieferdaten. Die Einlagerung verlangt heute Platz für die gesamte Ladeliste. V22.5 soll die Wartezeit und Bindung des Staplers bei wiederholten Einzelfahrten sichtbar machen.
+
 ## V22.3 · Lose und Gebinde
 
 **31. Dezember 2026 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann in derselben Tätigkeit mehrere Lose und unterschiedliche Gebinde entladen. Im [Lkw-Beispiel](V22-PROZESSMODELLE.md#v223--lose-und-gebinde) werden neun Gebinde von drei Fahrzeugen geprüft. Ein beschädigtes Fass und eine Fehlmenge von 10 kg betreffen verschiedene Gebinde desselben Loses.

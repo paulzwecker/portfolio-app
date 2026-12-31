@@ -1,3 +1,5 @@
+import { CargoStockFields } from "./cargo-stock-fields";
+import { Choice } from "./process-choice";
 import { CargoEditor } from "./cargo-editor";
 import { acceptsCargo } from "./process-cargo";
 import {
@@ -119,36 +121,7 @@ function NumberField({
   );
 }
 
-export function Choice({
-  label,
-  value,
-  save,
-  options,
-  empty,
-}: {
-  label: string;
-  value?: string;
-  save: (v: string) => void;
-  options: { id: string; name: string }[];
-  empty?: string;
-}) {
-  return (
-    <label>
-      {label}
-      <select value={value ?? ""} onChange={(e) => save(e.target.value)}>
-        {empty !== undefined && <option value="">{empty}</option>}
-        {value && !options.some((o) => o.id === value) && (
-          <option value={value}>Missing · {value}</option>
-        )}
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
+export { Choice };
 
 type Rule = Pick<ProcessState, "condition" | "value" | "otherwise">;
 function Condition({
@@ -432,30 +405,36 @@ export function BlockFields({
           rule={<Condition site={site} rule={b} change={change} />}
         />
       )}
-      {kind === "activity" && b.flowRole !== "inventory" && !b.cargo && (
-        <>
-          <ActivityResults model={model} block={b} change={change} />
-          {!b.measurement && !b.outcomes && (
-            <Choice
-              label="Output material"
-              value={b.materialId}
-              options={site.materials ?? []}
-              empty="No specific material"
-              save={(v) => change({ materialId: v || undefined })}
-            />
-          )}
-        </>
-      )}
-      {(b.cargo || acceptsCargo(b)) && (
+      {kind === "activity" &&
+        b.flowRole !== "inventory" &&
+        !b.cargo &&
+        !b.cargoAction && (
+          <>
+            <ActivityResults model={model} block={b} change={change} />
+            {!b.measurement && !b.outcomes && (
+              <Choice
+                label="Output material"
+                value={b.materialId}
+                options={site.materials ?? []}
+                empty="No specific material"
+                save={(v) => change({ materialId: v || undefined })}
+              />
+            )}
+          </>
+        )}
+      <CargoStockFields site={site} model={model} block={b} change={change} />
+      {!b.cargoAction && (b.cargo || acceptsCargo(b)) && (
         <CargoEditor
           key={b.id}
           site={site}
           value={b.cargo}
+          required={model.blocks.some((s) => s.cargoSource === b.id)}
           onChange={(cargo) => change({ cargo })}
         />
       )}
       {kind === "activity" &&
         b.materialId &&
+        !b.cargoAction &&
         !b.flowRole &&
         !states.length &&
         !times.length &&
@@ -599,7 +578,7 @@ export function BlockFields({
                       ? "Minimum duration (min)"
                       : "Duration (min)"
                   }
-                  min={b.cargo ? 1 : 0}
+                  min={b.cargo || b.cargoAction ? 1 : 0}
                   value={b.minutes ?? 0}
                   save={(minutes) =>
                     change({
@@ -687,7 +666,9 @@ export function BlockFields({
           <Choice
             label="Reserve resource"
             options={(reserved ? eligible : resources).filter(
-              (r) => !b.alternatives?.includes(r.id),
+              (r) =>
+                !b.alternatives?.includes(r.id) &&
+                (b.cargoAction !== "store" || b.to !== r.id),
             )}
             empty="No reservation"
             value={b.assetId}
@@ -787,7 +768,7 @@ export function BlockFields({
         value={b.priority ?? 0}
         save={(priority) => change({ priority })}
       />
-      {kind === "activity" && !states.length && !b.cargo && (
+      {kind === "activity" && !states.length && !b.cargo && !b.cargoAction && (
         <details className="ve-box" open={times.length > 0}>
           <summary>
             Times by crew size {times.length ? "· " + times.length : ""}
@@ -860,6 +841,13 @@ export function BlockFields({
 
 export function StateMachine({ site, block, change }: Properties) {
   const states = block.states ?? [];
+  if (block.cargoAction)
+    return (
+      <p>
+        This activity tracks cargo stock. Clear Stock action under Block before
+        adding states.
+      </p>
+    );
   if (block.cargo)
     return (
       <p>
@@ -1116,6 +1104,16 @@ function LocalResources({
               onClick={() => add("alternatives")}
             >
               <Plus /> New alternative resource
+            </button>
+          )}
+          {block.cargoAction === "store" && (
+            <button
+              type="button"
+              className="ve-link"
+              disabled={resources.length >= 128}
+              onClick={() => add("to")}
+            >
+              <Plus /> New storage destination
             </button>
           )}
           {block.kind === "transport" &&

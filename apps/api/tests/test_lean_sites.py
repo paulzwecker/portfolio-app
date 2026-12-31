@@ -1737,3 +1737,96 @@ def test_public_cargo_preserves_grouping_and_hides_private_shipping_references()
             del unit[key]
         else:
             unit[key] = old
+
+
+def test_public_stock_actions_preserve_local_references_and_omit_trial_events() -> None:
+    material = {"id": "m", "name": "Liquid", "unit": "kg", "quantity": 200, "container": "Drum"}
+    manifest = {
+        "id": "arrival",
+        "kind": "activity",
+        "minutes": 3,
+        "cargo": [
+            {
+                "id": "private unit",
+                "lot": "private lot",
+                "carrierId": "private carrier",
+                "materialId": "m",
+                "expected": 200,
+                "container": "Drum",
+                "unit": "kg",
+            }
+        ],
+    }
+    store: dict[str, Any] = {
+        "id": "storage",
+        "kind": "activity",
+        "minutes": 2,
+        "cargoSource": "arrival",
+        "cargoAction": "store",
+        "to": "warehouse",
+    }
+    lab = {
+        "id": "lab",
+        "kind": "activity",
+        "minutes": 15,
+        "cargoSource": "arrival",
+        "cargoAction": "inspect",
+        "outcomes": [
+            {"id": "released", "name": "Pass", "probability": 90},
+            {"id": "rejected", "name": "Fail", "probability": 10},
+        ],
+    }
+    issue = {
+        "id": "exit",
+        "kind": "activity",
+        "minutes": 2,
+        "cargoAction": "issue",
+        "cargoSource": "arrival",
+        "materialId": "m",
+    }
+    graph: dict[str, Any] = {
+        "blocks": [manifest, store, lab, issue],
+        "resources": [{"id": "warehouse", "name": "Rack", "capacity": 1}],
+        "edges": [
+            {"from": "arrival", "to": "storage"},
+            {"from": "arrival", "to": "lab"},
+            {"from": "storage", "to": "exit"},
+        ],
+        "stock": [{"unitId": "private", "state": "stored"}],
+    }
+    draft = {
+        "site": {
+            **SITE,
+            "materials": [material],
+            "workflows": [{"graph": graph}],
+            "processComponents": [
+                {"id": "module", "graph": graph, "parameters": [{"key": "storage", "field": "to"}]}
+            ],
+        }
+    }
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    for collection in ("workflows", "processComponents"):
+        public = stable["site"][collection][0]["graph"]
+        assert public["blocks"][1:] == [store, lab, issue]
+        assert "stock" not in public and "private" not in str(public)
+    for patch in (
+        {"minutes": 0},
+        {"cargoSource": "private reference"},
+        {"cargoSource": "lab"},
+        {"cargoAction": "private command"},
+        {"to": "private store"},
+        {"kind": "event"},
+        {"assetId": "warehouse"},
+    ):
+        graph["blocks"][1] = {**store, **patch}
+        with pytest.raises(ValueError, match="Invalid cargo stock"):
+            public_twin(draft)
+    graph["blocks"][1] = store
+    edge = graph["edges"].pop(0)
+    with pytest.raises(ValueError, match="Invalid cargo stock"):
+        public_twin(draft)
+    graph["edges"].insert(0, edge)
+    graph["blocks"][2] = {**lab, "outcomes": [{"id": "approved"}, {"id": "rejected"}]}
+    with pytest.raises(ValueError, match="Invalid cargo inspection"):
+        public_twin(draft)

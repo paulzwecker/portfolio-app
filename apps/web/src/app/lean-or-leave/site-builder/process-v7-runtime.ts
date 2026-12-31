@@ -6,6 +6,7 @@ import {
 } from "./process-data";
 import { materialTrial } from "./material-trial";
 import { cargoTransfer } from "./process-cargo";
+import { cargoStockRuntime } from "./cargo-stock-runtime";
 import type { Site } from "./model";
 import type {
   ProcessBlock,
@@ -175,6 +176,10 @@ export function createScheduledProcess(
     return scope?.declared.has(signal) ? scope.sent : signals;
   }
   const resources = pool ?? processResources(site, graph, options);
+  const cargo = graph.blocks.some((b) => b.cargo)
+    ? cargoStockRuntime(result, resources)
+    : undefined;
+  if (cargo && pool) pool.registerCargo(graph.blocks);
   const inputs = new Set(
     product?.steps.flatMap((s) => s.inputs.map((i) => i.materialId)),
   );
@@ -461,6 +466,7 @@ export function createScheduledProcess(
     while (t.due !== undefined && t.due <= now) {
       const row = cargoTransfer(t.block.id, units[work.checked], t.due);
       (result.cargo ??= []).push(row);
+      cargo!.receive(row);
       if (row.status !== "matched") work.exceptions++;
       work.checked++;
       if (work.checked === units.length) {
@@ -527,6 +533,7 @@ export function createScheduledProcess(
     } else if (block.outcomes) {
       const chosen = drawResult(block, block.outcomes, options, t.attempt);
       if (!chosen) {
+        cargo?.finish(block, now, undefined, true);
         issues.push(
           block.name + " · Select an available result for the scenario.",
         );
@@ -565,6 +572,7 @@ export function createScheduledProcess(
         summary = "Signal · " + signal;
       }
     }
+    if (block.cargoAction) cargo!.finish(block, now, step.outcome);
     if (summary !== "Complete")
       step.reason = step.reason ? step.reason + " · " + summary : summary;
     record(t, "done", summary, step.outcome);
@@ -613,7 +621,10 @@ export function createScheduledProcess(
       wait(t, "Waiting for " + signal);
       return;
     }
-    const slot = resources.reserve(block);
+    const slot = resources.reserve(
+      block,
+      block.cargoAction ? () => cargo!.begin(block, now) : undefined,
+    );
     if ("wait" in slot) {
       wait(t, slot.wait, slot.blockers);
       return;
@@ -822,6 +833,7 @@ export function createScheduledProcess(
     finished = true;
     for (const t of running) {
       if (t.cargo) checkCargo(t);
+      if (t.block.cargoAction) cargo!.finish(t.block, now, undefined, true);
       resources.abort(t.block, t.step.crew);
     }
     for (const t of tasks.values()) {

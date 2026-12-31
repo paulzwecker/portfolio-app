@@ -1,3 +1,4 @@
+import { inspectionOutcomes, isCargoAction } from "./cargo-stock";
 import { proposedCargo } from "./assistant-cargo";
 import { checkProcessChange } from "@/app/api/lean-or-leave/assistant-contract";
 import { targetId, type GraphOperation } from "./assistant-types";
@@ -129,6 +130,39 @@ function patchBlock(
   if (f.cargo)
     b.cargo =
       f.cargo === "none" ? undefined : proposedCargo(f.cargo, resources);
+  if (f.cargoAction && f.cargoAction !== b.cargoAction) {
+    if (b.cargoAction === "inspect") {
+      delete b.outcomes;
+      delete b.outcomeSource;
+    }
+    if (b.cargoAction === "store") delete b.to;
+    // A changed disposition must not silently widen one material to every
+    // carrier in the manifest. Explicit material=none clears that filter.
+    if (
+      (b.cargoAction === "issue" || b.cargoAction === "remove") &&
+      f.cargoAction !== "issue" &&
+      f.cargoAction !== "remove"
+    )
+      delete b.materialId;
+    if (isCargoAction(f.cargoAction)) b.cargoAction = f.cargoAction;
+    else {
+      delete b.cargoAction;
+      delete b.cargoSource;
+    }
+  }
+  if (f.cargoSource) b.cargoSource = blocks.get(f.cargoSource);
+  if (f.releasePercent) {
+    if (b.outcomes && block.cargoAction !== "inspect")
+      throw Error(
+        "Remove the existing result options before adding an inspection.",
+      );
+    b.outcomes = inspectionOutcomes(Number(f.releasePercent));
+    if (
+      block.outcomes?.find((o) => o.id === "released")?.probability !==
+      Number(f.releasePercent)
+    )
+      delete b.outcomeSource;
+  }
   if (f.holdUntil) b.holdUntil = blocks.get(f.holdUntil);
   if (f.alternatives)
     b.alternatives =
@@ -151,7 +185,7 @@ function patchBlock(
     if (
       b.kind !== "message" &&
       b.kind !== "transport" &&
-      !(b.flowRole === "inventory" && !f.from)
+      !((b.flowRole === "inventory" || b.cargoAction === "store") && !f.from)
     )
       throw Error(
         b.name + " · Select a transport or message for these endpoints.",
@@ -339,13 +373,23 @@ export function editProcess(
     resources.set(ref, r.id);
     handles.set(r.id, ref);
   });
+  const manifests = new Set<string>();
+  const actions = new Map<string, { action: string; source: string }>();
+  const refs = new Map(before.blocks.map((b, i) => [b.id, "b" + (i + 1)]));
   before.blocks.forEach((b, i) => {
+    const ref = refs.get(b.id)!;
+    if (b.cargo) manifests.add(ref);
+    if (b.cargoAction && b.cargoSource)
+      actions.set(ref, {
+        action: b.cargoAction,
+        source: refs.get(b.cargoSource)!,
+      });
     if (b.kind === "activity" && !b.read)
       activities.set("b" + (i + 1), handles.get(b.assetId ?? ""));
   });
   checkProcessChange(
     operations,
-    { locks, events, modules, locals, activities },
+    { locks, events, modules, locals, activities, manifests, actions },
     kinds,
     assumption,
   );

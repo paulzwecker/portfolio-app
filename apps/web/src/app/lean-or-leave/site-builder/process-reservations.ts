@@ -29,6 +29,11 @@ function reachable(links: Map<string, string[]>, id: string) {
   return ids;
 }
 
+export function upstreamSteps(graph: ProcessGraph, id: string) {
+  const prior = reachable(neighbours(graph, true), id);
+  return graph.blocks.filter((b) => b.id !== id && prior.has(b.id));
+}
+
 export function downstreamSteps(
   graph: ProcessGraph,
   id: string,

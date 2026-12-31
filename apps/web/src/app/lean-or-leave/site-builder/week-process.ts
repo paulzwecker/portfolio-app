@@ -167,6 +167,27 @@ export function inspectProcess(
   for (const original of graph.blocks) {
     const block = effectiveBlock(graph, original);
     const stations = [block.assetId, ...(block.alternatives ?? [])];
+    if (block.cargoAction === "store" && block.to) {
+      // The purchase ledger accounts in material units and has no per-carrier
+      // address. Counting that space again here could overbook an entire rack.
+      const place = assets.get(block.to);
+      if (
+        place &&
+        site.inventory?.some(
+          ({ locationId }) =>
+            locationId === place.id ||
+            (place.kind === "rack" && place.storage?.parentId === locationId) ||
+            (assets.get(locationId)?.kind === "rack" &&
+              assets.get(locationId)?.storage?.parentId === place.id),
+        )
+      ) {
+        issues.push(
+          block.name +
+            " · This location already holds a managed inventory balance. Choose separate receiving storage for identified cargo.",
+        );
+        break;
+      }
+    }
     if (
       stations.some((id) => {
         const asset = assets.get(id ?? "");
@@ -186,7 +207,9 @@ export function inspectProcess(
     if (
       (block.kind === "transport"
         ? [block.from, block.to, block.assetId]
-        : stations
+        : block.cargoAction === "store"
+          ? [...stations, block.to]
+          : stations
       ).some((id) => {
         const a = assets.get(id ?? "");
         if (!a) return false;

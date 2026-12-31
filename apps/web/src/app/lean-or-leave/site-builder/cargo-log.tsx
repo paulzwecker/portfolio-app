@@ -1,3 +1,4 @@
+import { CargoStockLog } from "./cargo-stock-log";
 import type { Site } from "./model";
 import type { CargoTransfer } from "./process-cargo";
 import type { ProcessGraph, ProcessResult } from "./process-v7";
@@ -82,77 +83,93 @@ export function CargoLog({
   const materials = new Map(site.materials?.map((m) => [m.id, m.name]));
   const visits = visitLabels(site, graph);
   const names = new Map(graph.blocks.map((b) => [b.id, b.name]));
+  const stock = graph.blocks.some((b) => b.cargoAction && steps.has(b.id));
   return (
-    <details className="cargo-log">
-      <summary>
-        Cargo checks · {rows.length} checked · {exceptions}{" "}
-        {exceptions === 1 ? "exception" : "exceptions"}
-      </summary>
-      <section aria-label="Cargo checks">
-        {!rows.length ? (
-          <p>No units checked yet.</p>
-        ) : (
-          <>
-            <p>
-              Actual / expected for checked units. Exceptions need review. No
-              stock or quality release is recorded.
-            </p>
-            <h4>Lot totals</h4>
-            <ul aria-label="Lot totals">
-              {Array.from(totals(rows), ([key, lot]) => (
-                <li key={key}>
-                  <div>
-                    <strong>
-                      {materials.get(lot.materialId) ?? lot.materialId}
+    <>
+      <details className="cargo-log">
+        <summary>
+          Cargo checks · {rows.length} checked · {exceptions}{" "}
+          {exceptions === 1 ? "exception" : "exceptions"}
+        </summary>
+        <section aria-label="Cargo checks">
+          {!rows.length ? (
+            <p>No units checked yet.</p>
+          ) : (
+            <>
+              <p>
+                Actual / expected for checked units. Exceptions need review.{" "}
+                {stock
+                  ? "See Storage & quality for the current balances."
+                  : "No stock or quality release is recorded."}
+              </p>
+              <h4>Lot totals</h4>
+              <ul aria-label="Lot totals">
+                {Array.from(totals(rows), ([key, lot]) => (
+                  <li key={key}>
+                    <div>
+                      <strong>
+                        {materials.get(lot.materialId) ?? lot.materialId}
+                      </strong>
+                      <span>
+                        Lot {lot.lot} · {lot.count}{" "}
+                        {lot.count === 1 ? "unit" : "units"}
+                      </span>
+                    </div>
+                    {quantities(lot)}
+                    <strong data-issue={lot.exceptions > 0}>
+                      {lot.exceptions
+                        ? lot.exceptions + " to review"
+                        : "Matched"}
                     </strong>
-                    <span>
-                      Lot {lot.lot} · {lot.count}{" "}
-                      {lot.count === 1 ? "unit" : "units"}
-                    </span>
-                  </div>
-                  {quantities(lot)}
-                  <strong data-issue={lot.exceptions > 0}>
-                    {lot.exceptions ? lot.exceptions + " to review" : "Matched"}
-                  </strong>
-                </li>
-              ))}
-            </ul>
-            <h4>Checked units</h4>
-            <ol aria-label="Checked units">
-              {rows.map((row) => (
-                <li key={JSON.stringify([row.blockId, row.id])}>
-                  <div>
-                    <strong>
-                      {row.id} ·{" "}
-                      {materials.get(row.materialId) ?? row.materialId}
+                  </li>
+                ))}
+              </ul>
+              <h4>Checked units</h4>
+              <ol aria-label="Checked units">
+                {rows.map((row) => (
+                  <li key={JSON.stringify([row.blockId, row.id])}>
+                    <div>
+                      <strong>
+                        {row.id} ·{" "}
+                        {materials.get(row.materialId) ?? row.materialId}
+                      </strong>
+                      <span>
+                        Lot {row.lot} · {row.container} · {row.carrierId}
+                      </span>
+                      <span>
+                        {[
+                          visits.get(row.blockId),
+                          names.get(row.blockId),
+                          format(row.at),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </div>
+                    {quantities(row)}
+                    <strong data-issue={row.status !== "matched"}>
+                      {labels[row.status]}
+                      {row.damaged && row.status === "missing" && " · Damaged"}
+                      {row.status === "damaged" &&
+                        row.actual !== row.expected &&
+                        " · Quantity variance"}
                     </strong>
-                    <span>
-                      Lot {row.lot} · {row.container} · {row.carrierId}
-                    </span>
-                    <span>
-                      {[
-                        visits.get(row.blockId),
-                        names.get(row.blockId),
-                        format(row.at),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </div>
-                  {quantities(row)}
-                  <strong data-issue={row.status !== "matched"}>
-                    {labels[row.status]}
-                    {row.damaged && row.status === "missing" && " · Damaged"}
-                    {row.status === "damaged" &&
-                      row.actual !== row.expected &&
-                      " · Quantity variance"}
-                  </strong>
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-    </details>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </section>
+      </details>
+      {stock && (
+        <CargoStockLog
+          site={site}
+          graph={graph}
+          result={result}
+          minute={minute}
+          format={format}
+        />
+      )}
+    </>
   );
 }
