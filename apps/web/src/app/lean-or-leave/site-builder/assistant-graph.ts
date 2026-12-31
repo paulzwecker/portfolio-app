@@ -22,6 +22,7 @@ import {
   type ProcessGraph,
   type ProcessKind,
 } from "./process-v7";
+import { moduleScope, stageModules } from "./assistant-modules";
 import { validLinks } from "./shared-process";
 import { hierarchy } from "./v7-editor-layout";
 import type { Workflow } from "./werk-process";
@@ -236,7 +237,11 @@ function connect(graph: ProcessGraph, connections: Connection[]) {
 
 // Neither a detached subgraph nor a severed original path should become an
 // additional start event simply because all of its local ports are valid.
-function checkConnectivity(before: ProcessGraph, graph: ProcessGraph) {
+function checkConnectivity(
+  before: ProcessGraph,
+  graph: ProcessGraph,
+  starts: string[],
+) {
   const links = new Map(graph.blocks.map((b) => [b.id, [] as string[]]));
   for (const e of graph.edges) {
     links.get(e.from)!.push(e.to);
@@ -258,6 +263,7 @@ function checkConnectivity(before: ProcessGraph, graph: ProcessGraph) {
       component.get(b.id),
     ),
   );
+  for (const id of starts) anchors.add(component.get(id));
   if (
     [...component.values()].some((id) => !anchors.has(id)) ||
     before.edges.some((e) => component.get(e.from) !== component.get(e.to))
@@ -311,12 +317,9 @@ export function editProcess(
       b.kind === "event" && !b.flowRole ? ["b" + (i + 1)] : [],
     ),
   );
-  checkProcessChange(
-    operations,
-    { locks: graphLocks(before), events },
-    kinds,
-    assumption,
-  );
+  const locks = graphLocks(before);
+  const modules = moduleScope(site, before, locks);
+  checkProcessChange(operations, { locks, events, modules }, kinds, assumption);
   const groups = new Map(before.groups.map((g, i) => ["g" + (i + 1), g.id]));
   const blocks = new Map(before.blocks.map((b, i) => ["b" + (i + 1), b.id]));
   const taken = new Set([...groups.values(), ...blocks.values()]);
@@ -329,13 +332,32 @@ export function editProcess(
     taken.add(id);
     (ref.startsWith("G") ? groups : blocks).set(ref, id);
   }
-  const graph = {
+  const withGroups = {
     ...before,
-    groups: [...before.groups],
-    blocks: [...before.blocks],
+    groups: [
+      ...before.groups,
+      ...operations
+        .filter((o) => o.op === "group" && o.ref.startsWith("G"))
+        .map((o) => ({ id: groups.get(o.ref)!, name: "" })),
+    ],
+  };
+  const staged = stageModules(
+    site,
+    withGroups,
+    operations,
+    modules,
+    groups,
+    blocks,
+    resources,
+    taken,
+  );
+  const graph = {
+    ...staged.graph,
+    groups: [...staged.graph.groups],
+    blocks: [...staged.graph.blocks],
   };
   const protectedPaths = assumption ? materialGatePaths(before) : undefined;
-  const connections: Connection[] = before.edges.map((edge, i) => ({
+  const connections: Connection[] = graph.edges.map((edge, i) => ({
     ref: "e" + (i + 1),
     edge,
     wire: false,
@@ -345,6 +367,7 @@ export function editProcess(
       fields.map(({ key, value }) => [key, value.trim()]),
     );
     const index = Number(ref.slice(1)) - 1;
+    if (op === "module") continue;
     if (op === "group") {
       const original = ref.startsWith("g") ? before.groups[index] : undefined;
       const item = original
@@ -359,12 +382,19 @@ export function editProcess(
         }
       }
       if (original) graph.groups[index] = item;
-      else graph.groups.push(item);
+      else graph.groups[graph.groups.findIndex((g) => g.id === item.id)] = item;
     } else if (op === "edge") {
       const old = ref.startsWith("e") ? before.edges[index] : undefined;
       const from = f.from ? blocks.get(f.from)! : old!.from;
       const to = f.to ? blocks.get(f.to)! : old!.to;
+      const output = staged.ports.get(f.from),
+        input = staged.ports.get(f.to);
+      if (output && input && output.kind !== input.kind)
+        throw Error("Match the flow types of both ports.");
       const edge = { ...old, from, to };
+      const port = output ?? input;
+      if (port) edge.kind = port.kind;
+      if (output) edge.when = output.when;
       if (f.name) edge.name = optional(f.name);
       patchWork(edge, f);
       if (f.kind) edge.kind = f.kind as ProcessEdge["kind"];
@@ -430,7 +460,15 @@ export function editProcess(
   if (issues.length) throw Error(issues[0]);
   if (!validLinks(result.graph, site.processComponents ?? []))
     throw Error("Edit shared steps at their definition in the process editor.");
-  checkConnectivity(before, result.graph);
+  checkConnectivity(before, result.graph, staged.starts);
+  // A connected output alone would launch a new module at time zero.
+  for (const members of staged.requiredInputs)
+    if (
+      !result.graph.edges.some((e) => members.has(e.to) && !members.has(e.from))
+    )
+      throw Error(
+        "Connect an input to this module or request an independent start explicitly.",
+      );
   checkReceiving(site, model, result.graph);
-  return { ...result, blocks, groups };
+  return { ...result, blocks, groups, ports: staged.ports };
 }

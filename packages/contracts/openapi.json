@@ -52495,7 +52495,8 @@
               "group",
               "block",
               "edge",
-              "insert"
+              "insert",
+              "module"
             ],
             "title": "Op",
             "type": "string"

@@ -817,11 +817,57 @@ def _graph(group: Project) -> Project:
     )
 
 
+def _binding(source: Any) -> Fields:
+    fields = _object(
+        "minutes", key=_text, materialId=_text, to=_text, assetId=_text, **{"from": _text}
+    )(source)
+    duration = fields.get("minutes", 0)
+    if type(duration) is not int or not 0 <= duration <= 1_000_000:
+        raise ValueError("Invalid linked duration")
+    return fields
+
+
+def _interface(source: Any) -> Fields:
+    # A port label is public. Do not copy arbitrary step metadata or visit history.
+    definition = _object(
+        "",
+        id=_text,
+        name=_text,
+        visit=_text,
+        graph=_graph(_object("id name parentId", position=_position)),
+        parameters=_list(_object("", key=_text, field=_text)),
+        ports=_list(_object("", key=_text, direction=_text, kind=_text, name=_text, when=_text)),
+    )(source)
+    if "visit" in definition and definition["visit"] not in ("truck", "van", "visitor"):
+        raise ValueError("Invalid visit type")
+    keys = {b["id"] for b in definition.get("graph", {}).get("blocks", []) if "id" in b}
+    for parameter in definition.get("parameters", []):
+        if parameter.get("key") not in keys or parameter.get("field") not in (
+            "from",
+            "to",
+            "materialId",
+            "assetId",
+            "minutes",
+        ):
+            raise ValueError("Invalid module parameter")
+    for port in definition.get("ports", []):
+        if (
+            port.get("direction") not in ("in", "out")
+            or port.get("key") not in keys
+            or port.get("kind") not in ("material", "control", "information")
+            or not port.get("name", "").strip()
+            or len(port["name"]) > 160
+            or ("when" in port and port["direction"] != "out")
+        ):
+            raise ValueError("Invalid module port")
+    return definition
+
+
 _shared = _object(
     "",
     componentId=_text,
     members=_list(_object("", key=_text, id=_text)),
-    bindings=_list(_object("", key=_text, materialId=_text, to=_text)),
+    bindings=_list(_binding),
 )
 _workflows = _list(
     _object(
@@ -830,14 +876,7 @@ _workflows = _list(
     )
 )
 # A definition can contain subgroups, but only workflow instances carry links.
-_components = _list(
-    _object(
-        "",
-        id=_text,
-        name=_text,
-        graph=_graph(_object("id name parentId", position=_position)),
-    )
-)
+_components = _list(_interface)
 _support = _object(
     "enabled",
     intake=_object("enabled batchesPerLot labSlots samplers transport notice scheduling feedback"),
@@ -1248,7 +1287,9 @@ def public_twin(document: Fields) -> Fields:
         # of leaking a recipient or silently switching to the definition's default.
         for group in graph.get("groups", []):
             for binding in group.get("shared", {}).get("bindings", []):
-                if "to" in binding and binding["to"] not in locations:
+                if any(
+                    binding[k] not in locations for k in ("to", "from", "assetId") if k in binding
+                ):
                     raise ValueError("Invalid linked destination")
                 if "materialId" in binding and binding["materialId"] not in material_ids:
                     raise ValueError("Invalid linked material")

@@ -8,6 +8,7 @@ import { validInventory } from "./inventory-policy";
 import { validDepartmentStaff } from "./department-staff";
 import { validUncertainty } from "./distribution-catalog";
 import { validAttendance, validPlanner } from "./model";
+import { validInterface } from "./module-interface";
 import { validLinks, limit as componentLimit } from "./shared-process";
 import { isProcessGraph } from "./process-v7";
 import { validShiftPolicy } from "./shift-policy";
@@ -300,6 +301,7 @@ export function validateProject(site: Site) {
           entry.name.length <= 240 &&
           isProcessGraph(entry.graph) &&
           entry.graph.blocks.length > 0 &&
+          validInterface(entry) &&
           entry.graph.groups.every((g) => !g.shared),
         "Shared process definition",
       );
@@ -320,9 +322,12 @@ export function validateProject(site: Site) {
             (g) =>
               !g.shared?.bindings?.some(
                 (binding) =>
-                  (binding.to &&
-                    !assets.has(binding.to) &&
-                    !entry.graph.resources?.some((r) => r.id === binding.to)) ||
+                  [binding.to, binding.from, binding.assetId].some(
+                    (id) =>
+                      id &&
+                      !assets.has(id) &&
+                      !entry.graph.resources?.some((r) => r.id === id),
+                  ) ||
                   (binding.materialId &&
                     !site.materials?.some((m) => m.id === binding.materialId)),
               ),

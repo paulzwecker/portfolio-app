@@ -956,6 +956,81 @@ def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: Te
         assert json.loads(content[0]["text"])["targets"][0] == draft
 
 
+def test_module_links_are_local_to_the_shared_process(client: TestClient) -> None:
+    definition = {
+        "ref": "m1",
+        "name": "Gate to dock",
+        "parameters": [
+            ["p1", "Check", "minutes", "7"],
+            ["p2", "Dock", "assetId", "r1"],
+            ["p3", "Dock", "materialId", None],
+        ],
+        "ports": [
+            ["v1", "Arrived", "in", "control", None],
+            ["v2", "Assigned", "out", "information", None],
+        ],
+        "resources": [["r1", "Dock A"], ["r2", "Dock B"]],
+        "uses": {"g2": ["b3", "b3", "b3"]},
+    }
+    target = {**PROCESS, "current": json.dumps({**GRAPH, "modules": [definition]})}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    place = operation("module", "M1", module="m1", parent="g1", p1="6", p2="r2")
+    update = operation("module", "g2", p1="none", p2="equipment:M2", p3="material:base")
+    edge = operation("edge", "E1", **{"from": "b1", "to": "M1.v1", "kind": "control"})
+    link = operation("edge", "E2", **{"from": "g2.v2", "to": "b1", "kind": "information"})
+    standalone = operation("module", "M1", module="m1", start="independent")
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [[edge, place, update, link], [standalone]]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "M1.v1" in prompt and "shared default" in prompt
+        for invalid in [
+            [operation("module", "M1", module="m2")],
+            [operation("module", "M1", module="m1", parent="g2")],
+            [operation("module", "g1", p1="5")],
+            [operation("module", "g2", module="m1")],
+            [operation("module", "g2", p1="-1")],
+            [operation("module", "g2", p2="equipment:unshared")],
+            [operation("module", "g2", p2="r3")],
+            [operation("module", "g2", p3="r1")],
+            [operation("module", "g2", p3="equipment:M2")],
+            [operation("module", "g2", p4="10")],
+            [operation("module", "g2", name="Rename")],
+            [operation("block", "b3", minutes="3")],
+            [edge],
+            [operation("edge", "E1", **{"from": "b1", "to": "g2.v2"})],
+            [operation("edge", "E1", **{"from": "g2.v2", "to": "b1", "kind": "material"})],
+            [standalone],
+        ]:
+            read.return_value = completion(
+                {
+                    **REPLY,
+                    "changes": [
+                        {**PATCH, "operations": invalid, "assumption": invalid == [standalone]}
+                    ],
+                }
+            )
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, invalid
+        send.reset_mock()
+        for malformed in [
+            None,
+            [definition, definition],
+            [{**definition, "uses": {"g1": ["b3"] * 3}}],
+            [{**definition, "parameters": [["p1", "Check", "name", "5"]]}],
+            [{**definition, "private": "secret"}],
+        ]:
+            change = {**target, "current": json.dumps({**GRAPH, "modules": malformed})}
+            assert (
+                client.post(PATH, json={**data, "targets": [change]}, headers=session()).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
 def test_required_event_inputs_use_scoped_refs_and_explicit_relaxation(client: TestClient) -> None:
     graph = {
         **GRAPH,

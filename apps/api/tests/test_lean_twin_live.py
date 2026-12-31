@@ -1,8 +1,9 @@
-"""Four paid provider calls only with FACTORY_TWIN_LIVE_TEST=1 and explicit env settings.
+"""Automated tests always use demo replies. The paid check is a separate manual command.
 
 Exercise the real chat boundary using synthetic focused targets, without a project or DB.
 """
 
+import argparse
 import json
 import os
 from unittest.mock import patch
@@ -128,15 +129,13 @@ def test_focused_chat_fixtures() -> None:
         TwinChatResponse(reply="Proposed", questions=[], changes=[expected]).verify(prompt)
 
 
-@pytest.mark.skipif(os.getenv("FACTORY_TWIN_LIVE_TEST") != "1", reason="Paid provider opt-in")
-@pytest.mark.parametrize("area", _CASES)
-def test_live_focused_chat(area: str) -> None:
+def _manual_check(area: str) -> None:
     prompt, expected = _CASES[area]
     try:
         reply = chat_about_twin(prompt, Settings(_env_file=None))
     except HTTPException as error:
         if (error.headers or {}).get("X-Twin-Error") == "provider-access":
-            pytest.exit("Provider access denied. Stopping before additional calls.", returncode=1)
+            raise SystemExit("Provider access denied. No further calls.") from error
         raise
     assert not reply.questions and not reply.backlog
     assert len(reply.changes) == 1
@@ -321,3 +320,14 @@ def test_qualified_worker_in_german_uses_named_references_only(offline: Settings
         assert chat_about_twin(turn, offline).changes == [edit]
         schema = complete.call_args.args[2].schema.model_json_schema()
         assert schema["properties"]["changes"]["maxItems"] == 1
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Manual Factory Twin model check")
+    parser.add_argument("--paid", action="store_true", help="Allow paid model requests")
+    parser.add_argument("areas", nargs="+", choices=list(_CASES))
+    args = parser.parse_args()
+    if not args.paid or os.getenv("FACTORY_TWIN_LIVE_TEST") != "1":
+        parser.error("Paid checks require --paid and FACTORY_TWIN_LIVE_TEST=1")
+    for requested in dict.fromkeys(args.areas):
+        _manual_check(requested)

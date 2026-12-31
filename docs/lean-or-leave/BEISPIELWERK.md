@@ -8,6 +8,10 @@
 
 Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepreg-campus-07). Für H1-A Carbon dürfen nur M1 und M2 die beiden Filmseiten beliefern. Damit bleiben 70 interne Wege. Eine weitere Person ist für M1 qualifiziert. In der Basis kommen keine zusätzlichen Umspulaufträge aus dem Bestand hinzu.
 
+### Ankünfte am Werkstor ausprobieren
+
+Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v221--vom-werkstor-zur-entladerampe) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein.
+
 ### Produkt und Besetzung wechseln
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.

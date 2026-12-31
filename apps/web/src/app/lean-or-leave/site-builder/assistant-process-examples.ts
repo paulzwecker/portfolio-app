@@ -1,3 +1,4 @@
+import type { ModuleDescription } from "@/app/api/lean-or-leave/assistant-contract";
 import type { ProcessGraph } from "./process-v7";
 import type {
   ChatTarget,
@@ -13,7 +14,14 @@ type Summary = {
     string,
     string,
     string | null,
-    { asset?: string; role?: string; material?: string; to?: string },
+    {
+      minutes?: number;
+      maxMinutes?: number;
+      asset?: string;
+      role?: string;
+      material?: string;
+      to?: string;
+    },
   ][];
   edges: [string, string, string, string, string | null, object][];
 };
@@ -169,4 +177,73 @@ export function previewCheckPrompt(graph: ProcessGraph, rule: string) {
     )
   )
     return "Add goods receipt to M2 with 10 minutes for receiving.";
+}
+
+// Resolve the selected module member against the same scoped catalogue that
+// the connected assistant receives. The suggestion names the use explicitly.
+export function durationExamples(targets: ChatTarget[]) {
+  return targets.flatMap((t) => {
+    if (t.kind !== "process" || t.pending) return [];
+    const graph = JSON.parse(t.current) as Summary & {
+      focus?: string;
+      modules?: ModuleDescription[];
+    };
+    const byId = new Map(graph.blocks.map((b) => [b[0], b[4]]));
+    return (graph.modules ?? []).flatMap((def) =>
+      Object.entries(def.uses).flatMap(([ref, ids], n) =>
+        def.parameters.flatMap(([p, name, field], i) => {
+          if (
+            field !== "minutes" ||
+            byId.get(ids[i])?.maxMinutes !== undefined ||
+            !name ||
+            /[“”]/.test(name + def.name) ||
+            def.parameters.filter((row) => row[1] === name && row[2] === field)
+              .length !== 1
+          )
+            return [];
+          const minutes = byId.get(ids[i])?.minutes ?? 0;
+          return [
+            {
+              id: t.id,
+              ref,
+              p,
+              name,
+              moduleName: def.name,
+              use: n + 1,
+              minutes,
+              focused: ids[i] === graph.focus,
+            },
+          ];
+        }),
+      ),
+    );
+  });
+}
+
+export function previewModuleDuration(
+  text: string,
+  targets: ChatTarget[],
+): ProcessChange | undefined {
+  const request =
+    text.match(
+      /^Set “([^“”]+)” to (\d+) min for use (\d+) of “([^“”]+)” only$/i,
+    ) ??
+    text.match(
+      /^Setze „([^„“]+)“ auf (\d+) min für Verwendung (\d+) von „([^„“]+)“$/i,
+    );
+  if (!request) return;
+  const [, step, minutes, index, definition] = request;
+  const choices = durationExamples(targets).filter(
+    (v) =>
+      v.name === step && v.use === Number(index) && v.moduleName === definition,
+  );
+  if (choices.length !== 1)
+    throw Error("Choose one exposed duration and the exact linked use.");
+  const { id, ref, p } = choices[0];
+  return {
+    id,
+    reason: "Update this duration on one linked use only.",
+    assumption: false,
+    operations: [op("module", ref, { [p]: minutes })],
+  };
 }

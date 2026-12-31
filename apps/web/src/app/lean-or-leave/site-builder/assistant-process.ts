@@ -1,4 +1,5 @@
 import { editProcess, graphLocks } from "./assistant-graph";
+import { moduleCatalogue } from "./assistant-modules";
 import type { ModelTarget } from "./assistant-model";
 import {
   targetId,
@@ -13,6 +14,7 @@ import {
   refreshRouteDefaults,
 } from "./process-board";
 import { outputs } from "./process-ports";
+import { visitLabels } from "./process-visits";
 import type { ProcessGraph } from "./process-v7";
 import { validateProject } from "./storage";
 import { weekRoutes } from "./week-routes";
@@ -64,23 +66,46 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
   const blocks = new Map(graph.blocks.map((b, i) => [b.id, "b" + (i + 1)]));
   const groups = new Map(graph.groups.map((g, i) => [g.id, "g" + (i + 1)]));
   const locks = graphLocks(graph);
+  const visits = visitLabels(site, graph);
   const assets = new Map(
     site.assets.map((a) => [
       a.id,
       targetId(isMachine(a) ? "equipment" : "location", a.id),
     ]),
   );
+  const locals = new Map<string, Map<string, string>>();
+  for (const g of graph.groups) {
+    if (!g.shared) continue;
+    const def = site.processComponents?.find(
+      (c) => c.id === g.shared!.componentId,
+    );
+    if (!def?.graph.resources?.length) continue;
+    const refs = new Map(
+      def.graph.resources.map((r, i) => [r.id, "r" + (i + 1)]),
+    );
+    for (const member of g.shared.members) locals.set(member.id, refs);
+  }
   function reference(id?: string) {
     if (id) links.add(id);
     return id;
   }
-  return JSON.stringify({
+  const context = {
     groups: graph.groups.map((g, i) => {
       const ref = "g" + (i + 1);
-      return [ref, g.name, groups.get(g.parentId ?? ""), !!locks.get(ref)];
+      const visit = visits.get(g.id);
+      return [
+        ref,
+        visit ? visit + " · " + g.name : g.name,
+        groups.get(g.parentId ?? ""),
+        !!locks.get(ref),
+      ];
     }),
     blocks: graph.blocks.map((b, i) => {
       const ref = "b" + (i + 1);
+      const resource = (id?: string) =>
+        id
+          ? (locals.get(b.id)?.get(id) ?? reference(assets.get(id)))
+          : undefined;
       return [
         ref,
         b.name,
@@ -88,17 +113,18 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
         groups.get(b.groupId ?? ""),
         {
           minutes: b.minutes,
+          maxMinutes: b.maxMinutes,
           people: b.people,
           owner: b.owner,
           role: b.flowRole,
           inputRequired: b.inputRequired,
-          asset: reference(assets.get(b.assetId ?? "")),
+          asset: resource(b.assetId),
           skill: reference(assets.get(b.skillId ?? "")),
           material: b.materialId
             ? reference(targetId("material", b.materialId))
             : undefined,
-          from: reference(assets.get(b.from ?? "")),
-          to: reference(assets.get(b.to ?? "")),
+          from: resource(b.from),
+          to: resource(b.to),
           signal: b.signal,
           condition: b.condition,
           value: b.value,
@@ -128,6 +154,25 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
         },
       ];
     }),
+  };
+  const modules = moduleCatalogue(site, graph);
+  if (!modules?.length) return JSON.stringify(context);
+  const visible = [];
+  // Keep space for the active block's focus handle even with a full library.
+  let remaining = 47964 - JSON.stringify(context).length - 13;
+  for (const entry of modules.toSorted(
+    (a, b) => Object.keys(b.uses).length - Object.keys(a.uses).length,
+  )) {
+    const size = JSON.stringify(entry).length + 1;
+    if (size > remaining) continue;
+    remaining -= size;
+    visible.push(entry);
+    for (const [, , , value] of entry.parameters)
+      if (value?.includes(":")) links.add(value);
+  }
+  return JSON.stringify({
+    ...context,
+    ...(visible.length && { modules: visible }),
   });
 }
 
@@ -170,7 +215,7 @@ export function processTargets(
           graphSize(model.graph) +
           ". Changes stay together. This edits the process canvas. Weekly orders use only their linked processes.",
         // Order and IDs are significant when resolving scoped b/g/e references.
-        fingerprint: JSON.stringify(model, (k, v) =>
+        fingerprint: JSON.stringify([model, site.processComponents], (k, v) =>
           k === "mapSource" || k === "note" || k === "source" ? undefined : v,
         ),
       },
@@ -182,16 +227,18 @@ export function graphReferences(operations: GraphOperation[]) {
   return [
     ...new Set(
       operations.flatMap((op) =>
-        op.op === "block" || op.op === "insert"
-          ? op.fields
-              .filter(
-                (f) =>
-                  ["asset", "skill", "material", "from", "to"].includes(
-                    f.key,
-                  ) && f.value !== "none",
-              )
-              .map((f) => f.value)
-          : [],
+        op.op === "module"
+          ? op.fields.map((f) => f.value.trim()).filter((v) => v.includes(":"))
+          : op.op === "block" || op.op === "insert"
+            ? op.fields
+                .filter(
+                  (f) =>
+                    ["asset", "skill", "material", "from", "to"].includes(
+                      f.key,
+                    ) && f.value !== "none",
+                )
+                .map((f) => f.value)
+            : [],
       ),
     ),
   ];

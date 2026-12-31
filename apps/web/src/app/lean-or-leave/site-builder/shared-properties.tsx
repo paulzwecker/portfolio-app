@@ -1,9 +1,12 @@
 "use client";
-import { readMaterial } from "./process-data";
+import { InterfacePorts, ModuleFields } from "./module-fields";
+import { fieldLabel, parameterFields } from "./module-interface";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link2, Pencil, Unlink, X } from "lucide-react";
 import type { Site } from "./model";
 import type {
+  Binding,
+  ModuleField,
   ProcessComponent,
   ProcessGraph,
   ProcessGroup,
@@ -42,8 +45,8 @@ export function ShareGroup({
     <div className="sc-box">
       <strong>Reuse this group</strong>
       <p>
-        Share the steps across products. Keep each product’s connections,
-        materials and destinations local.
+        Share the steps across products. Choose local parameters and named
+        connections in the shared editor.
       </p>
       {matches.map(({ def, linked }) => (
         <button
@@ -89,7 +92,12 @@ export function LinkedSettings({
   def,
   save,
   edit,
-}: Common & { def: ProcessComponent; edit: () => void }) {
+  openStep,
+}: Common & {
+  def: ProcessComponent;
+  edit: () => void;
+  openStep?: (id: string) => void;
+}) {
   const shared = root.shared!;
   const places = [
     ...(model.resources ?? []),
@@ -97,11 +105,7 @@ export function LinkedSettings({
   ];
   const materials = site.materials ?? [];
   const { count, names } = useAffectedModels(site, def.id);
-  const inputs = def.graph.blocks.filter(
-    (b) =>
-      b.kind === "transport" ||
-      (b.read ? readMaterial(b.read) : b.kind === "activity" && b.materialId),
-  );
+  const inputs = def.graph.blocks.filter((b) => parameterFields(def, b).length);
   return (
     <div className="sc-box">
       <strong>
@@ -114,52 +118,115 @@ export function LinkedSettings({
       <button type="button" className="ve-button ve-primary" onClick={edit}>
         <Pencil /> Edit shared process
       </button>
+      <InterfacePorts
+        site={site}
+        save={save}
+        def={def}
+        model={model}
+        root={root}
+        openStep={openStep}
+      />
       {!!inputs.length && (
         <div className="sc-params">
           <strong>This use only</strong>
           {inputs.map((b) => {
-            const settings = shared.bindings?.find((v) => v.key === b.id) ?? {
-              key: b.id,
-            };
-            function set(key: "materialId" | "to", v: string) {
-              save(
-                bindStep(model, root, def, {
-                  ...settings,
-                  [key]: v || undefined,
-                }),
-              );
+            const settings: Binding = shared.bindings?.find(
+              (v) => v.key === b.id,
+            ) ?? { key: b.id };
+            const fields = parameterFields(def, b);
+            const overrides = fields.filter((f) => settings[f] !== undefined);
+            function set(key: ModuleField, value?: string | number) {
+              save(bindStep(model, root, def, { ...settings, [key]: value }));
             }
             return (
               <details
                 key={b.id}
-                open={
-                  inputs.length === 1 || !!settings.materialId || !!settings.to
-                }
+                open={inputs.length === 1 || !!overrides.length}
               >
-                <summary>{b.name}</summary>
-                <Choice
-                  label="Material"
-                  options={materials}
-                  value={settings.materialId}
-                  save={(v) => set("materialId", v)}
-                  empty={
-                    "Default · " +
-                    (materials.find((m) => m.id === b.materialId)?.name ??
-                      (b.read ? "From the running process" : "Any load"))
-                  }
-                />
-                {b.kind === "transport" && (
-                  <Choice
-                    label="Storage / destination"
-                    options={places.filter((a) => a.id !== b.from)}
-                    value={settings.to}
-                    save={(v) => set("to", v)}
-                    empty={
-                      "Default · " +
-                      (places.find((a) => a.id === b.to)?.name ??
-                        "Choose location")
+                <summary>
+                  {b.name} ·{" "}
+                  {overrides.length
+                    ? overrides.length + " local"
+                    : "Shared defaults"}
+                </summary>
+                {fields.map((field) => {
+                  if (field === "minutes")
+                    return (
+                      <label key={field}>
+                        {fieldLabel(field, b)}
+                        <input
+                          type="number"
+                          key={settings.minutes ?? "default"}
+                          min={0}
+                          step={1}
+                          max={b.maxMinutes ?? 1_000_000}
+                          defaultValue={settings.minutes ?? ""}
+                          placeholder={"Default · " + (b.minutes ?? 0)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape")
+                              e.currentTarget.value = String(
+                                settings.minutes ?? "",
+                              );
+                            if (e.key === "Escape" || e.key === "Enter")
+                              e.currentTarget.blur();
+                          }}
+                          onBlur={(e) => {
+                            const el = e.currentTarget;
+                            if (!el.validity.valid) {
+                              el.reportValidity();
+                              el.value = String(settings.minutes ?? "");
+                              return;
+                            }
+                            const value =
+                              el.value === "" ? undefined : el.valueAsNumber;
+                            if (value !== settings.minutes) set(field, value);
+                          }}
+                        />
+                      </label>
+                    );
+                  const exclude =
+                    field === "from"
+                      ? (settings.to ?? b.to)
+                      : field === "to"
+                        ? (settings.from ?? b.from)
+                        : undefined;
+                  const options =
+                    field === "materialId"
+                      ? materials
+                      : places.filter((a) => a.id !== exclude);
+                  const fallback =
+                    field === "materialId"
+                      ? b.read
+                        ? "From the running process"
+                        : "Any load"
+                      : field === "assetId"
+                        ? "No resource"
+                        : "Choose location";
+                  return (
+                    <Choice
+                      key={field}
+                      label={fieldLabel(field, b)}
+                      options={options}
+                      value={settings[field]}
+                      save={(value) => set(field, value || undefined)}
+                      empty={
+                        "Default · " +
+                        (options.find((o) => o.id === b[field])?.name ??
+                          fallback)
+                      }
+                    />
+                  );
+                })}
+                {!!overrides.length && (
+                  <button
+                    className="ve-link"
+                    type="button"
+                    onClick={() =>
+                      save(bindStep(model, root, def, { key: b.id }))
                     }
-                  />
+                  >
+                    Reset to shared defaults
+                  </button>
                 )}
               </details>
             );
@@ -246,6 +313,14 @@ export function SharedEditor({ site, def, close, save, children }: EditProps) {
         </b>{" "}
         · {names.join(", ")}
       </p>
+      <ModuleFields
+        site={site}
+        def={draft}
+        save={(next) => {
+          setDraft(next);
+          warn("");
+        }}
+      />
       {error && (
         <div role="alert" className="ve-error">
           {error}

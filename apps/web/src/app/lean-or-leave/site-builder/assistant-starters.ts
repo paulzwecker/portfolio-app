@@ -1,3 +1,4 @@
+import { durationExamples } from "./assistant-process-examples";
 import { guide } from "./assistant-guides";
 import { machinesWithBaseRecipes } from "./assistant-gaps";
 import { codedRoster, rosterPrefix } from "./coded-roster";
@@ -298,8 +299,43 @@ export function conversationStarters(
       },
       guide("material"),
     ];
-  if (section === "Processes")
-    return [guide(site.products.length ? "process" : "operations")];
+  if (section === "Processes") {
+    const suggestions: Starter[] = [
+      guide(site.products.length ? "process" : "operations"),
+    ];
+    if (preview) {
+      const examples = durationExamples(targets);
+      const sample = examples.find((v) => v.focused) ?? examples[0];
+      if (sample) {
+        const { name, minutes, use, moduleName } = sample;
+        const next = minutes > 1 ? minutes - 1 : minutes + 1;
+        suggestions.push({
+          kind: "details",
+          title: "Try a local duration",
+          detail:
+            moduleName +
+            " · Use " +
+            use +
+            " · " +
+            minutes +
+            " → " +
+            next +
+            " min",
+          message:
+            "Set “" +
+            name +
+            "” to " +
+            next +
+            " min for use " +
+            use +
+            " of “" +
+            moduleName +
+            "” only.",
+        });
+      }
+    }
+    return suggestions;
+  }
   if (section === "People") {
     const [page, shift, dayTime] = location.split(" · ");
     switch (page) {

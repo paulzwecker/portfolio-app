@@ -1567,3 +1567,54 @@ def test_saved_plant_lookup_projects_only_requested_revision(
     assert saved.status_code == 200
     assert owner.post(LOOKUP, json=request).status_code == 409
     assert owner.post(LOOKUP, json={**request, "revision": 2}).status_code == 200
+
+
+def test_public_module_interface_and_visit_are_typed_and_operational_only() -> None:
+    param = {"key": "check", "field": "minutes"}
+    port = {"key": "check", "direction": "in", "kind": "control", "name": "Arrival"}
+    definition = {
+        "id": "yard",
+        "name": "Access",
+        "visit": "truck",
+        "parameters": [{**param, "note": "Private"}],
+        "ports": [{**port, "source": "Private"}],
+        "graph": {"blocks": [{"id": "check", "kind": "activity"}]},
+    }
+    binding = {"key": "check", "assetId": "bay", "minutes": 0}
+    graph = {
+        "groups": [{"shared": {"componentId": "yard", "bindings": [binding]}}],
+        "resources": [{"id": "bay", "name": "A", "capacity": 1}],
+    }
+    site = {**SITE, "processComponents": [definition], "workflows": [{"graph": graph}]}
+    projected = public_twin({"site": site})
+    assert "Private" not in str(projected["site"]["processComponents"])
+    public = projected["site"]["processComponents"][0]
+    assert public["parameters"] == [param] and public["ports"] == [port]
+    assert public["visit"] == "truck"
+    shared = projected["site"]["workflows"][0]["graph"]["groups"][0]["shared"]
+    assert shared["bindings"] == [binding]
+    assert public_twin(projected) == projected
+    for invalid in (
+        {"visit": "Private"},
+        {"parameters": [{**param, "field": "Private"}]},
+        {"ports": [{**port, "key": "missing"}]},
+        {"ports": [{**port, "kind": "Private"}]},
+    ):
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "processComponents": [{**definition, **invalid}]}})
+    for bad in ({"assetId": "absent"}, {"from": "absent"}, {"minutes": True}):
+        with pytest.raises(ValueError):
+            public_twin(
+                {
+                    "site": {
+                        **site,
+                        "workflows": [
+                            {
+                                "graph": {
+                                    "groups": [{"shared": {"bindings": [{"key": "check", **bad}]}}]
+                                }
+                            }
+                        ],
+                    }
+                }
+            )

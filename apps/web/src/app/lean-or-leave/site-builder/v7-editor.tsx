@@ -51,11 +51,14 @@ import {
   definitionOf,
   insertShared,
   limit,
+  linkIssue,
   linkedRoot,
   linkSource,
   receivingExample,
   validLinks,
 } from "./shared-process";
+import { visitLabels } from "./process-visits";
+import { addTruckArrivals } from "./arrival-module";
 import { LinkedSettings, SharedEditor, ShareGroup } from "./shared-properties";
 import { ResourceNavigator, resourceUses } from "./resource-navigator";
 import { basicBlock } from "./component-catalog";
@@ -252,10 +255,8 @@ export function V7Editor({
     if (typeof next === "string") return warn(next);
     if (!isProcessGraph(next))
       return warn("Check the block names, sizes and values.");
-    if (!validLinks(next, definitions))
-      return warn(
-        "Edit the shared process to change its steps, or detach this use.",
-      );
+    const issue = linkIssue(next, definitions);
+    if (issue) return warn(issue);
     warn("");
     commit(next);
   }
@@ -283,6 +284,18 @@ export function V7Editor({
     showDetails(true);
     warn("");
   }
+  function arrivals(target = parent, position?: Point) {
+    if (!library?.canAdd)
+      return warn("Open an editable process with space for a new group.");
+    if (start || attach)
+      return warn(
+        "The three visits have their own schedule. Cancel the current connection first.",
+      );
+    const demo = addTruckArrivals(site, model, target, position);
+    if (typeof demo === "string") return warn(demo);
+    library.changeGraph(demo.graph, demo.site);
+    openGroup(demo.root);
+  }
   function addLinkedGroup(id: string, position?: Point, targetGroup = parent) {
     if (!library) return;
     if (linkedRoot(model, targetGroup))
@@ -305,8 +318,8 @@ export function V7Editor({
     const target = id
       ? site
       : { ...site, processComponents: [...definitions, component] };
-    if (!validLinks(next, target.processComponents ?? []))
-      return warn("Check the selected component.");
+    const issue = linkIssue(next, target.processComponents ?? []);
+    if (issue) return warn(issue);
     library.changeGraph(next, target);
     linkFrom(undefined);
     openGroup(instance.root);
@@ -474,6 +487,15 @@ export function V7Editor({
       part = JSON.parse(data);
     } catch {
       part = undefined;
+    }
+    if (
+      part &&
+      typeof part === "object" &&
+      "arrivals" in part &&
+      part.arrivals === true
+    ) {
+      arrivals(target, position);
+      return;
     }
     if (
       part &&
@@ -653,6 +675,8 @@ export function V7Editor({
       warn(result);
       return;
     }
+    const issue = linkIssue(result, definitions);
+    if (issue) return warn(issue);
     onChange(result);
     const target = result.blocks.find((b) => b.id === to);
     if (target?.kind === "decision") choose(target.id);
@@ -727,6 +751,11 @@ export function V7Editor({
   const selectedStation =
     block && (block.kind === "transport" ? block.from : block.assetId);
   const labels = new Map<string, string>();
+  const visits = visitLabels(site, model);
+  for (const g of groups) {
+    const visit = visits.get(g.id);
+    if (visit) labels.set(g.id, visit + " · Linked");
+  }
   for (const b of blocks) {
     const asset = site.assets.find((a) => a.id === b.assetId);
     if (b.read && b.materialId) {
@@ -989,6 +1018,7 @@ export function V7Editor({
               product={product}
               model={model}
               onLink={library && !localGroup ? addLinkedGroup : undefined}
+              onArrivals={() => arrivals()}
               shared={!!localGroup}
               onInsert={(part) => insertComponent(part, undefined, parent)}
               onWorkflow={
@@ -1298,6 +1328,7 @@ export function V7Editor({
                   site={site}
                   model={model}
                   root={owningGroup}
+                  openStep={(id) => choose(id, "Transitions")}
                   def={def}
                   save={onChange}
                   edit={() => editShared({ id: def.id })}

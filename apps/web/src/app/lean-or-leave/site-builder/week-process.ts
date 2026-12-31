@@ -28,6 +28,32 @@ type Inspection = {
   exits: { id: string; name: string; hold: boolean }[];
 };
 
+// A weekly binding represents one lot. Disconnected visits must not share
+// completion or quarantine. Sequential modules in the same flow are fine.
+function independentVisits(site: Site, graph: ProcessGraph) {
+  const visits = new Set(
+    site.processComponents?.filter((d) => d.visit).map((d) => d.id),
+  );
+  const roots = graph.groups.flatMap((g) =>
+    g.shared && visits.has(g.shared.componentId)
+      ? [g.shared.members[0]?.id]
+      : [],
+  );
+  if (roots.length < 2) return false;
+  const neighbours = new Map<string, string[]>();
+  for (const { from, to } of graph.edges) {
+    if (!neighbours.has(from)) neighbours.set(from, []);
+    if (!neighbours.has(to)) neighbours.set(to, []);
+    neighbours.get(from)!.push(to);
+    neighbours.get(to)!.push(from);
+  }
+  const connected = new Set([roots[0]]);
+  for (const node of connected)
+    for (const neighbour of neighbours.get(node) ?? [])
+      connected.add(neighbour);
+  return roots.some((id) => !connected.has(id));
+}
+
 // Group tests create temporary boundary blocks in drawing order. The order
 // book must still point to the same output after another port is added.
 export function inspectProcess(
@@ -47,6 +73,10 @@ export function inspectProcess(
   const part = groupId ? groupTrial(model.graph, groupId) : undefined;
   const graph = part?.graph ?? model.graph;
   const issues = validateProcess(site, graph);
+  if (independentVisits(site, graph))
+    issues.push(
+      "Select a single visit group per order. Use each order’s release time for its arrival.",
+    );
   const boundary = new Map<string, string>();
   if (part) {
     const issue = gateBoundaryIssue(part);
@@ -209,7 +239,17 @@ function receiptKey(site: Site, b: ProcessBinding, checked: Inspection) {
           shared.componentId,
           exit.key,
           (shared.bindings ?? [])
-            .map((x) => [x.key, x.materialId, x.to])
+            .map(
+              (x) =>
+                [
+                  x.key,
+                  x.materialId,
+                  x.to,
+                  x.from,
+                  x.assetId,
+                  x.minutes,
+                ] as const,
+            )
             .sort(([a], [b]) => a!.localeCompare(b!)),
         ]
       : [b.modelId, b.groupId, b.releaseId];

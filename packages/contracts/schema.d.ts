@@ -20227,7 +20227,7 @@ export interface components {
              * Op
              * @enum {string}
              */
-            op: "group" | "block" | "edge" | "insert";
+            op: "group" | "block" | "edge" | "insert" | "module";
             /** Ref */
             ref: string;
         };

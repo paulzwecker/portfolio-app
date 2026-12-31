@@ -734,7 +734,8 @@ export function V7Canvas({
               const draggable = !!move && !linking;
               let detail = isBlock
                 ? (labels?.get(item.id) ?? subtitle(item))
-                : members.length + (members.length === 1 ? " step" : " steps");
+                : (labels?.get(item.id) ??
+                  members.length + (members.length === 1 ? " step" : " steps"));
               if (missing) detail = missing;
               if (!isBlock && matches)
                 detail =

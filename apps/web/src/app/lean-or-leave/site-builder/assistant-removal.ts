@@ -19,7 +19,11 @@ export function assertRemovalSafe(site: Site, id: string) {
     ...(site.processComponents ?? []),
   ]) {
     if (
-      graph.groups.some((g) => g.shared?.bindings?.some((b) => b.to === id)) ||
+      graph.groups.some((g) =>
+        g.shared?.bindings?.some(
+          (b) => b.to === id || b.from === id || b.assetId === id,
+        ),
+      ) ||
       (!graph.resources?.some((r) => r.id === id) &&
         linkedBlocks(graph, id).length)
     )

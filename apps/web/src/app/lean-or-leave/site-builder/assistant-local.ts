@@ -10,7 +10,10 @@ import {
   assistantRequest,
 } from "@/app/api/lean-or-leave/assistant-contract";
 import { requestsInspections } from "./lab-example";
-import { localProcess } from "./assistant-process-examples";
+import {
+  localProcess,
+  previewModuleDuration,
+} from "./assistant-process-examples";
 import type {
   ChatChange,
   ChatTarget,
@@ -641,6 +644,13 @@ export function previewReply(input: unknown) {
   if (text.startsWith("Review backlog item “")) {
     return done(
       "Use the backlog question to confirm how the plant works. Edit the item to capture the answer or change its priority. Open Examples to try a process change. Free-form discussion needs the connected assistant.",
+    );
+  }
+  const localDuration = previewModuleDuration(text, targets);
+  if (localDuration) {
+    changes.push(localDuration);
+    return done(
+      "Compare both runs with Test draft. The shared definition and other uses keep their settings.",
     );
   }
   const receiptTime = text.match(

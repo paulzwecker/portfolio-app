@@ -1,12 +1,29 @@
 import type { FlowOwner, Point, Shift } from "./model";
 import type { DataKey, ProcessFacts } from "./process-data";
 
+// Module interfaces reference definition IDs. Only the projected workflow
+// knows which instance owns the actual execution IDs.
+export type ModuleField = "materialId" | "from" | "to" | "assetId" | "minutes";
+export type ModuleParameter = { key: string; field: ModuleField };
+export type ModulePort = {
+  key: string;
+  direction: "in" | "out";
+  kind: NonNullable<ProcessEdge["kind"]>;
+  name: string;
+  when?: string;
+};
 export type ProcessComponent = {
+  /** A temporary visitor exists from activation to the handoff. */
+  visit?: "truck" | "van" | "visitor";
+  /** Absent keeps the previous material/destination bindings. [] locks all fields. */
+  parameters?: ModuleParameter[];
+  /** Absent keeps the previous open boundary. [] closes it. */
+  ports?: ModulePort[];
   id: string;
   name: string;
   graph: ProcessGraph;
 };
-export type Binding = { key: string; materialId?: string; to?: string };
+export type Binding = { key: string } & Pick<ProcessBlock, ModuleField>;
 export type Instance = {
   componentId: string;
   members: { key: string; id: string }[];

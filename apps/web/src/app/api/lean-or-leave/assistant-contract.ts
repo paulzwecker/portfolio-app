@@ -811,6 +811,11 @@ const blockFields = [
   "inputRequired",
 ];
 const processFields = {
+  module: {
+    pattern: /^(?:M|g)[1-9]\d{0,3}$/,
+    fields: ["module", "parent", "start"],
+    required: ["module"],
+  },
   group: {
     pattern: /^[gG][1-9]\d{0,3}$/,
     fields: ["name", "parent"],
@@ -908,11 +913,140 @@ const blockDetailKeys = [
   "ports",
   "locked",
   "phases",
+  "maxMinutes",
 ];
 const edgeDetailKeys = ["name", "owner", "minutes", "people", "locked"];
+// Handles belong to the exact workflow context sent for review. A definition
+// exposes parameter and port names, never a serialised graph or a private ID.
+export type ModuleDescription = {
+  ref: string;
+  name: string;
+  parameters: [
+    string,
+    string,
+    "minutes" | "materialId" | "assetId" | "from" | "to",
+    string | null,
+  ][];
+  ports: [
+    string,
+    string,
+    "in" | "out",
+    "control" | "material" | "information",
+    string | null,
+  ][];
+  resources: [string, string][];
+  uses: Record<string, string[]>;
+};
+type ModuleIndex = Map<string, ModuleDescription>;
+export function moduleIndex(
+  entries: unknown,
+  locks: ReadonlyMap<string, boolean>,
+) {
+  const index: ModuleIndex = new Map();
+  if (entries === undefined) return index;
+  if (!Array.isArray(entries) || entries.length > 128) throw Error();
+  for (const entry of entries) {
+    if (
+      !only(entry, "ref", "name", "parameters", "ports", "resources", "uses") ||
+      !text(entry.ref, 5) ||
+      !/^m[1-9]\d{0,3}$/.test(entry.ref) ||
+      index.has(entry.ref) ||
+      !text(entry.name, 240) ||
+      !Array.isArray(entry.parameters) ||
+      !Array.isArray(entry.ports) ||
+      !Array.isArray(entry.resources) ||
+      !entry.uses ||
+      typeof entry.uses !== "object" ||
+      Array.isArray(entry.uses)
+    )
+      throw Error();
+    const pairs = (rows: unknown[], prefix: string, width: number) =>
+      rows.every(
+        (row, i) =>
+          Array.isArray(row) &&
+          row.length === width &&
+          row[0] === prefix + (i + 1) &&
+          text(row[1], 240, true),
+      );
+    if (
+      !pairs(entry.parameters, "p", 4) ||
+      !pairs(entry.ports, "v", 5) ||
+      !pairs(entry.resources, "r", 2) ||
+      entry.parameters.some(
+        ([, , field, value]) =>
+          !["minutes", "materialId", "assetId", "from", "to"].includes(field) ||
+          (value !== null && !text(value, 360)),
+      ) ||
+      entry.ports.some(
+        ([, , direction, kind, when]) =>
+          !["in", "out"].includes(direction) ||
+          !edgeKinds.includes(kind) ||
+          (when !== null && !text(when, 160)),
+      )
+    )
+      throw Error();
+    const definition = entry as ModuleDescription;
+    index.set(definition.ref, definition);
+    for (const [ref, members] of Object.entries(definition.uses)) {
+      if (
+        !ref.startsWith("g") ||
+        !locks.get(ref) ||
+        index.has(ref) ||
+        !Array.isArray(members) ||
+        members.length !== definition.parameters.length ||
+        members.some(
+          (id) => !text(id, 5) || !id.startsWith("b") || !locks.get(id),
+        )
+      )
+        throw Error();
+      index.set(ref, definition);
+    }
+  }
+  return index;
+}
+
+function checkModule(
+  ref: string,
+  values: Map<string, string>,
+  modules: ModuleIndex,
+  references: ReadonlyMap<string, string> | undefined,
+  assumption: boolean,
+) {
+  const creating = ref.startsWith("M");
+  const name = creating ? values.get("module") : ref;
+  const entry = name && modules.get(name);
+  if (!entry || (creating && entry.ref !== name))
+    throw Error("Choose a shared module from this process.");
+  for (const [key, value] of values) {
+    if (creating && (key === "module" || key === "parent")) continue;
+    if (creating && key === "start" && value === "independent" && !assumption)
+      continue;
+    const field = entry.parameters.find(([p]) => p === key)?.[2];
+    if (!field) throw Error("Change only a parameter exposed by this module.");
+    if (value === "none") continue;
+    if (field === "minutes") {
+      if (!/^\d{1,7}$/.test(value) || Number(value) > 1_000_000)
+        throw Error("Enter whole minutes between 0 and 1,000,000.");
+    } else {
+      if (field !== "materialId" && entry.resources.some(([r]) => r === value))
+        continue;
+      const kinds =
+        field === "materialId" ? ["material"] : ["equipment", "location"];
+      if (
+        value.startsWith("create:") ||
+        !kinds.includes(objectEditor(value) ?? "") ||
+        (references && !kinds.includes(references.get(value) ?? ""))
+      )
+        throw Error("Choose an existing resource for this module.");
+    }
+  }
+  if (creating) modules.set(ref, entry);
+}
+
 function processReferences(current: string) {
   const graph: unknown = JSON.parse(current);
-  if (!only(graph, "groups", "blocks", "edges", "focus")) throw Error();
+  if (!only(graph, "groups", "blocks", "edges", "focus", "modules"))
+    throw Error();
   const refs = new Map<string, boolean>();
   const events = new Set<string>();
   for (const [key, pattern, width] of [
@@ -941,6 +1075,13 @@ function processReferences(current: string) {
         key === "groups" ? last : "locked" in last ? last.locked : false;
       if (typeof locked !== "boolean") throw Error();
       if (key === "blocks") {
+        if (
+          "maxMinutes" in last &&
+          (!Number.isInteger(last.maxMinutes) ||
+            last.maxMinutes < 0 ||
+            last.maxMinutes > 1_000_000)
+        )
+          throw Error();
         if ("inputRequired" in last && typeof last.inputRequired !== "boolean")
           throw Error();
         if (row[2] === "event" && !("role" in last)) events.add(row[0]);
@@ -955,7 +1096,7 @@ function processReferences(current: string) {
       !refs.has(graph.focus))
   )
     throw Error();
-  return { locks: refs, events };
+  return { locks: refs, events, modules: moduleIndex(graph.modules, refs) };
 }
 
 // Confirmed object references are optional when reading a local pending
@@ -965,7 +1106,12 @@ export function checkProcessChange(
   {
     locks: existing,
     events,
-  }: { locks: ReadonlyMap<string, boolean>; events: ReadonlySet<string> },
+    modules: catalogue,
+  }: {
+    locks: ReadonlyMap<string, boolean>;
+    events: ReadonlySet<string>;
+    modules?: ModuleIndex;
+  },
   references?: ReadonlyMap<string, string>,
   assumption = false,
 ): asserts operations is Operation[] {
@@ -982,7 +1128,12 @@ export function checkProcessChange(
   if (used.size !== operations.length)
     throw Error("Review each group, block and connection only once.");
   const slots = new Set([...existing.keys(), ...used]);
-  for (const item of operations) {
+  const modules = new Map(catalogue);
+  // Register new uses first so edges can precede their module.
+  const ordered = [...operations].sort(
+    (a, b) => Number(b?.op === "module") - Number(a?.op === "module"),
+  );
+  for (const item of ordered) {
     if (
       !only(item, "op", "ref", "fields") ||
       typeof item.op !== "string" ||
@@ -994,7 +1145,7 @@ export function checkProcessChange(
     if (
       !text(ref, 5) ||
       !rule.pattern.test(ref) ||
-      (/^[gbe]/.test(ref) && existing.get(ref) !== false)
+      (op !== "module" && /^[gbe]/.test(ref) && existing.get(ref) !== false)
     )
       throw Error("Choose an editable item in this process.");
     if (!Array.isArray(fields) || !fields.length || fields.length > 20)
@@ -1005,12 +1156,15 @@ export function checkProcessChange(
         !only(field, "key", "value") ||
         !text(field.key, 40) ||
         !text(field.value, 360) ||
-        !rule.fields.includes(field.key) ||
+        (!rule.fields.includes(field.key) &&
+          !(op === "module" && /^p[1-9]\d{0,3}$/.test(field.key))) ||
         values.has(field.key)
       )
         throw Error("Complete each permitted process field once.");
       values.set(field.key, field.value.trim());
     }
+    if (op === "module")
+      checkModule(ref, values, modules, references, assumption);
     if (/^[GBE]/.test(ref) && !rule.required.every((k) => values.has(k)))
       throw Error("Complete the required fields for this new process item.");
     if (op === "insert") {
@@ -1062,7 +1216,9 @@ export function checkProcessChange(
             : "Use whole minutes from 0 to 1,000,000.",
         );
     }
-    const group = values.get(op === "group" ? "parent" : "group");
+    const group = values.get(
+      op === "group" || op === "module" ? "parent" : "group",
+    );
     if (
       group &&
       group !== "none" &&
@@ -1075,6 +1231,22 @@ export function checkProcessChange(
     if (op === "edge") {
       for (const key of ["from", "to"]) {
         const id = values.get(key);
+        if (id?.includes(".")) {
+          const [ref, handle, ...more] = id.split(".");
+          const port = modules.get(ref)?.ports.find(([v]) => v === handle);
+          if (
+            more.length ||
+            !/^[gM]/.test(ref) ||
+            !port ||
+            port[2] !== (key === "from" ? "out" : "in") ||
+            (values.has("kind") && values.get("kind") !== port[3]) ||
+            (key === "from" &&
+              values.has("when") &&
+              values.get("when") !== (port[4] ?? "none"))
+          )
+            throw Error("Choose a matching module input or output.");
+          continue;
+        }
         if (id && (!slots.has(id) || !/^[bB]/.test(id)))
           throw Error("Choose a block in this process.");
       }

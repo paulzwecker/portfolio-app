@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**31. Dezember 2026 · [V22.0 im Entwicklungszweig](MEILENSTEINE.md#v220--modulare-übergaben).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**31. Dezember 2026 · [V22.1 im Entwicklungszweig](MEILENSTEINE.md#v221--vom-werkstor-zur-rampe).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -35,13 +35,17 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.0 · [Modulare Prozessmodelle](V22-PROZESSMODELLE.md).** Ein Ereignis kann auf einen Materialeingang und alle verbundenen Bestätigungen warten. Die Fachkraft legt die Regel in der Bibliothek oder mit dem Assistenten an und prüft sie vor der Übernahme. Zwei Verwendungen derselben Gruppe müssen eine geänderte Dauer übernehmen und dürfen unterschiedliche Prüfergebnisse haben.
 
-**Nächste gemeinsame Entscheidung.** Welche Parameter gehören der gemeinsamen Definition, welche dürfen je Verwendung abweichen? Vorschlag für die Abnahme sind zwei Produkte, dieselbe Transportgruppe und verschiedene Materialien und Lagerziele. Im Editor und per Chat die Zuordnung genau einer Verwendung ändern. Die Änderung an den gemeinsamen Schritten anschließend für beide Produkte prüfen.
+**V22.1 · [Vom Werkstor zur Entladerampe](V22-PROZESSMODELLE.md#v221--vom-werkstor-zur-entladerampe).** Die Fachkraft legt je Modul die lokal veränderbaren Parameter und benannten Ein- und Ausgänge fest. Drei Lkw teilen eine Anmeldung und zwei Rampen. Der Einzelversuch zeigt Plan, Prognose und Ist-Zeit. Editor und Assistent können gezielt eine Verwendung ändern.
+
+**V22.2 · Ressourcen anfordern, belegen und freigeben.** Eine passende Rampe wählen und vom Aufruf über mehrere Schritte bis zur Freigabe halten. Bei einer Störung wartet der zweite Lkw nur, wenn ihm keine zulässige Alternative bleibt. Ablehnung und Abbruch müssen die Belegung zuverlässig auflösen.
+
+**Danach vorgesehen.** V22.3 führt Lose und Gebinde durch den Ablauf, V22.4 trennt Bestand und Freigabe. V22.5 ergänzt wiederholte Teilvorgänge. V22.6 verbindet die Abschnitte zu einer vollständigen Warenannahme. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Jedes Inkrement bekommt bereits eigene automatisierte Gegenproben mit Demoantworten.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 
 ### V23 · Planung, Abteilungen und Kapazitäten
 
-Einen Kundenauftrag mit Mengen und Terminen über Einkauf, Planung, Lager, Produktion, Labor und Versand verfolgen. Am selben Los Kampagnen von Mischer, Film Line, Tape Line und Slitter getrennt planen. Personal, Anlagen, Material, Transporte und Kühlplätze auf Doppelbelegung prüfen. Eine verspätete Lieferung wirkt erst ab der bekannten Meldung auf die Umplanung. Ursprungsplan, Freigabe und tatsächlicher Start bleiben vergleichbar. Der Assistent erklärt Konflikte und schlägt eine Alternative vor, die auch von Hand planbar ist.
+Einen Kundenauftrag mit Mengen und Terminen über Einkauf, Planung, Lager, Produktion, Labor und Versand verfolgen. Am selben Los Kampagnen von Mischer, Film Line, Tape Line und Slitter getrennt planen. Personal, Anlagen, Material, Transporte und Kühlplätze auf Doppelbelegung prüfen. Eine verspätete Lieferung wirkt erst ab der bekannten Meldung auf die Umplanung. Ursprungsplan, laufende Prognose und tatsächliche Zeiten bleiben vergleichbar. Die Prognose reagiert auf Geschwindigkeit, Wechsel und Pausen. Umplanung berücksichtigt gebundene Vorbereitung, Materialfreigabe, Temperatur und Reinigung. Der Assistent erklärt Konflikte und schlägt eine Alternative vor, die auch von Hand planbar ist.
 
 ### V24 · Simulation und Entscheidungen
 

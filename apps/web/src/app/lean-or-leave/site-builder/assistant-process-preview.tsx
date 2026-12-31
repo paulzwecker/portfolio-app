@@ -9,6 +9,10 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { moduleMember, moduleParameters } from "./assistant-modules";
+import { fieldLabel } from "./module-interface";
+import { usesOf } from "./shared-process";
+import { visitLabels } from "./process-visits";
 import { useProposalEditor } from "./assistant-edit";
 import { flowOwners } from "./model";
 import { workflowProduct } from "./werk-process";
@@ -61,7 +65,7 @@ function itemsFor({ graph, operations, blocks, groups, edges }: Draft) {
             " → " +
             blockById.get(edge.to)?.name,
         });
-    } else if (op === "group") {
+    } else if (op === "group" || op === "module") {
       const group = groupById.get(groups.get(ref)!);
       if (group)
         items.push({
@@ -69,7 +73,8 @@ function itemsFor({ graph, operations, blocks, groups, edges }: Draft) {
           tone,
           group,
           tile: "g:" + group.id,
-          title: tag + "group · " + group.name,
+          title:
+            tag + (op === "module" ? "module" : "group") + " · " + group.name,
         });
     } else {
       const block = blockById.get(blocks.get(ref)!);
@@ -272,6 +277,12 @@ function Fields({
   const from =
     edge && source(value("from", reference(draft.blocks, edge.from)));
   function chooseSource(id: string) {
+    const named = draft.ports.get(id);
+    if (named)
+      return edit("from", id, {
+        [ref + ".when"]: named.when ?? "none",
+        [ref + ".kind"]: named.kind,
+      });
     const next = source(id);
     const ports = next?.kind === "decision" ? outputs(graph, next) : [];
     const available = ports.filter(
@@ -286,12 +297,180 @@ function Fields({
       ports[0];
     edit("from", id, { [ref + ".when"]: selected?.id ?? "none" });
   }
-  const blocks = edge
-    ? graph.blocks.map((o) => ({
-        id: reference(draft.blocks, o.id)!,
-        label: o.name,
-      }))
-    : [];
+  const endpoints = (direction: "in" | "out") => {
+    const open = graph.blocks.flatMap((o) => {
+      const id = reference(draft.blocks, o.id);
+      if (!id || id.includes(".")) return [];
+      const shared = tree.path(o.groupId).find((g) => g.shared)?.shared;
+      if (
+        shared &&
+        site.processComponents?.find((def) => def.id === shared.componentId)
+          ?.ports
+      )
+        return [];
+      return [{ id, label: o.name }];
+    });
+    for (const [id, p] of draft.ports)
+      if (p.direction === direction)
+        open.push({
+          id,
+          label: id.split(".")[0] + " · " + p.name + " (" + p.kind + ")",
+        });
+    return open;
+  };
+  const endpoint = (direction: "in" | "out", id: string) =>
+    [...draft.ports].find(
+      ([ref, p]) =>
+        p.direction === direction &&
+        draft.blocks.get(ref) === id &&
+        p.kind === (edge?.kind ?? "control") &&
+        (direction === "in" || p.when === edge?.when),
+    )?.[0] ?? reference(draft.blocks, id);
+  // Linked steps are visible in the diagram. Only the local interface can
+  // be changed here; never offer the ordinary name or group-field editor.
+  if (group?.shared) {
+    const definition = site.processComponents?.find(
+      (d) => d.id === group.shared!.componentId,
+    );
+    if (!definition)
+      return <p role="alert">This module is no longer available.</p>;
+    const visit = visitLabels(site, graph).get(group.id);
+    const original = model.graph.groups.find((g) => g.id === group.id);
+    const others = usesOf(site, definition.id).filter(
+      ({ workflow, group: g }) => workflow.id !== model.id || g.id !== group.id,
+    );
+    const uses = graph.groups.filter(
+      (g) => g.shared?.componentId === definition.id,
+    );
+    const local = definition.graph.resources ?? [];
+    const fieldRef = (id?: string) => {
+      if (!id) return;
+      const i = local.findIndex((r) => r.id === id);
+      return i < 0 ? assetRef(id) : "r" + (i + 1);
+    };
+    return (
+      <fieldset
+        disabled={form.disabled}
+        onFocus={form.select}
+        aria-label="Edit proposed process"
+      >
+        <strong>
+          {visit && visit + " · "}
+          {group.name} · This use only
+        </strong>
+        <p>
+          {model.name} · Use {uses.indexOf(group) + 1} of {uses.length} ·{" "}
+          {original
+            ? "Update parameters"
+            : value("start") === "independent"
+              ? "New independent start"
+              : "New linked use"}
+        </p>
+        <p>
+          Shared steps stay unchanged.{" "}
+          {others.length > 0 &&
+            others.length +
+              " other linked " +
+              (others.length === 1 ? "use" : "uses") +
+              " in the saved plant."}
+        </p>
+        {moduleParameters(definition).map(({ key, field }, i) => {
+          const step = definition.graph.blocks.find((b) => b.id === key)!;
+          const memberId = moduleMember(group, key);
+          const before = model.graph.blocks.find((b) => b.id === memberId);
+          const binding = group.shared!.bindings?.find((b) => b.key === key)?.[
+            field
+          ];
+          const k = "p" + (i + 1);
+          const label = step.name + " · " + fieldLabel(field, step);
+          const choices =
+            field === "materialId"
+              ? materials
+              : [
+                  ...local.map((o, i) => ({
+                    id: "r" + (i + 1),
+                    label: o.name,
+                  })),
+                  ...places,
+                ];
+          const display = (v?: string | number) => {
+            if (v === undefined) return "Not set";
+            if (typeof v === "number") return v + " min";
+            return (
+              local.find((r) => r.id === v)?.name ??
+              (field === "materialId" ? site.materials : site.assets)?.find(
+                (a) => a.id === v,
+              )?.name ??
+              "Not available"
+            );
+          };
+          const proposed = field === "minutes" ? step.minutes : undefined;
+          const reset = value(k) === "none";
+          const defaultLabel = "Default · " + display(step[field]);
+          return (
+            <div key={k}>
+              {field === "minutes" ? (
+                <>
+                  <label>
+                    {label}
+                    <input
+                      aria-label={"Proposed " + label.toLowerCase()}
+                      inputMode="numeric"
+                      value={
+                        reset
+                          ? String(proposed ?? 0)
+                          : value(k, binding ?? proposed ?? 0)
+                      }
+                      onChange={(e) => edit(k, e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="ve-link"
+                    onClick={() => edit(k, "none")}
+                  >
+                    {defaultLabel}
+                  </button>
+                </>
+              ) : (
+                select(
+                  k,
+                  label,
+                  choices,
+                  typeof binding === "string"
+                    ? field === "materialId"
+                      ? materials.find((o) => o.materialId === binding)?.id
+                      : fieldRef(binding)
+                    : undefined,
+                  defaultLabel,
+                )
+              )}
+              <p>
+                {before && "Current · " + display(before[field]) + " · "}
+                {binding === undefined
+                  ? "Uses shared default"
+                  : "Local override"}
+              </p>
+            </div>
+          );
+        })}
+        {!!definition.ports?.length && (
+          <p>
+            {definition.ports
+              .map(
+                (p) =>
+                  (p.direction === "in" ? "Input · " : "Output · ") +
+                  p.name +
+                  " (" +
+                  p.kind +
+                  ")",
+              )
+              .join(" / ")}
+          </p>
+        )}
+      </fieldset>
+    );
+  }
 
   return (
     <fieldset
@@ -330,16 +509,16 @@ function Fields({
           {select(
             "from",
             "Source block",
-            blocks,
-            reference(draft.blocks, edge.from),
+            endpoints("out"),
+            endpoint("out", edge.from),
             undefined,
             chooseSource,
           )}
           {select(
             "to",
             "Target block",
-            blocks,
-            reference(draft.blocks, edge.to),
+            endpoints("in"),
+            endpoint("in", edge.to),
           )}
           {from?.kind === "decision" &&
             select(
@@ -534,11 +713,19 @@ function DraftTest({
   );
   const [seed, draw] = useState(1);
   const [forcedOutcomes, force] = useState<Record<string, string>>({});
-  const tests = items.flatMap((i) => (i.block?.outcomes ? [i.block] : []));
+  const labels = visitLabels(site, graph);
+  const members = new Set(
+    items.flatMap((i) => i.group?.shared?.members.map((m) => m.id) ?? []),
+  );
   const affected = new Set(
     items.flatMap((i) =>
       i.block ? [i.block.id] : i.edge ? [i.edge.from, i.edge.to] : [],
     ),
+  );
+  for (const id of members) affected.add(id);
+  const tests = graph.blocks.filter(
+    (b) =>
+      b.outcomes && (members.has(b.id) || items.some((i) => i.block === b)),
   );
   // Include downstream recipes so the effect of a hold is visible at each machine.
   const downstream = new Set(affected);
@@ -585,6 +772,7 @@ function DraftTest({
       </p>
       {tests.map((t) => (
         <label key={t.id}>
+          {labels.get(t.id) && labels.get(t.id) + " · "}
           {t.name} · First result
           <select
             value={forcedOutcomes[t.id] ?? ""}

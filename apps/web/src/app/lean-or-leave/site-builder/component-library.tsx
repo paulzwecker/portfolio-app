@@ -56,6 +56,7 @@ type Props = {
   shared?: boolean;
   product?: Product;
   onLink?: (id: string) => void;
+  onArrivals?: () => void;
   model: ProcessGraph;
   onInsert: (part: ProcessGraph) => void;
   onClose: () => void;
@@ -68,6 +69,7 @@ export function ComponentLibrary({
   model,
   onInsert,
   onLink,
+  onArrivals,
   onClose,
   onWorkflow,
   shared,
@@ -98,6 +100,13 @@ export function ComponentLibrary({
           sharedId: "",
           part: () => ({ groups: [], blocks: [], edges: [] }),
         });
+      entries.items.push({
+        name: "Truck arrivals",
+        detail: "Example · 3 visits, gate checks and 2 docks",
+        icon: "group",
+        arrivals: true,
+        part: () => ({ groups: [], blocks: [], edges: [] }),
+      });
       categories.splice(2, 0, entries);
     }
     return categories;
@@ -234,6 +243,10 @@ export function ComponentLibrary({
             section={section}
             simple={section.name === sections[0].name}
             searching={searching}
+            onArrivals={() => {
+              setBrowse(false);
+              onArrivals?.();
+            }}
             onLink={
               onLink &&
               ((id) => {
@@ -258,6 +271,7 @@ function Category({
   simple,
   searching,
   onLink,
+  onArrivals,
   onInsert,
 }: {
   section: ComponentSection;
@@ -265,6 +279,7 @@ function Category({
   searching: boolean;
   onInsert: Props["onInsert"];
   onLink?: Props["onLink"];
+  onArrivals?: Props["onArrivals"];
 }) {
   const { name, hint, items: matches } = section;
   const [open, setOpen] = useState(
@@ -282,48 +297,58 @@ function Category({
       {open && hint && <p>{hint}</p>}
       {open && !!matches.length && (
         <div className="cl-items" data-simple={simple}>
-          {matches.map(({ icon, name, detail, part, sharedId }, index) => {
-            const Icon =
-              name === "Laboratory test" &&
-              section.name === "Material & testing"
-                ? FlaskConical
-                : sharedId !== undefined
-                  ? Link2
-                  : icon === "data" ||
-                      icon === "group" ||
-                      icon === "equipment" ||
-                      icon === "pattern"
-                    ? icons[icon]
-                    : kinds[icon][1];
-            return (
-              <button
-                key={index}
-                type="button"
-                draggable
-                title={name + " · " + detail}
-                aria-label={"Add " + name + " · " + detail}
-                onClick={() =>
-                  sharedId !== undefined ? onLink?.(sharedId) : onInsert(part())
-                }
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = "copy";
-                  e.dataTransfer.setData(
-                    COMPONENT_DRAG,
-                    JSON.stringify(
-                      sharedId !== undefined ? { sharedId } : part(),
-                    ),
-                  );
-                }}
-              >
-                <Icon size={16} />
-                <span>
-                  {name}
-                  {!simple && <small>{detail}</small>}
-                </span>
-                {!simple && <Plus size={14} />}
-              </button>
-            );
-          })}
+          {matches.map(
+            ({ icon, name, detail, part, sharedId, arrivals }, index) => {
+              const Icon =
+                name === "Laboratory test" &&
+                section.name === "Material & testing"
+                  ? FlaskConical
+                  : sharedId !== undefined
+                    ? Link2
+                    : icon === "data" ||
+                        icon === "group" ||
+                        icon === "equipment" ||
+                        icon === "pattern"
+                      ? icons[icon]
+                      : kinds[icon][1];
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  draggable
+                  title={name + " · " + detail}
+                  aria-label={"Add " + name + " · " + detail}
+                  onClick={() =>
+                    arrivals
+                      ? onArrivals?.()
+                      : sharedId !== undefined
+                        ? onLink?.(sharedId)
+                        : onInsert(part())
+                  }
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = "copy";
+                    e.dataTransfer.setData(
+                      COMPONENT_DRAG,
+                      JSON.stringify(
+                        arrivals
+                          ? { arrivals }
+                          : sharedId !== undefined
+                            ? { sharedId }
+                            : part(),
+                      ),
+                    );
+                  }}
+                >
+                  <Icon size={16} />
+                  <span>
+                    {name}
+                    {!simple && <small>{detail}</small>}
+                  </span>
+                  {!simple && <Plus size={14} />}
+                </button>
+              );
+            },
+          )}
         </div>
       )}
     </details>

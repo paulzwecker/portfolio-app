@@ -224,7 +224,7 @@ class TwinObjectField(TwinPayload):
 
 
 class TwinProcessOperation(TwinPayload):
-    op: Literal["group", "block", "edge", "insert"]
+    op: Literal["group", "block", "edge", "insert", "module"]
     ref: str = Field(min_length=2, max_length=5)
     fields: list[TwinObjectField] = Field(min_length=1, max_length=20)
 
@@ -260,6 +260,7 @@ _BLOCK_FIELDS = {
     "inputRequired",
 }
 _OPERATIONS = {
+    "module": ("Mg", {"module", "parent", "start"}, {"module"}),
     "group": ("gG", {"name", "parent"}, {"name"}),
     "block": ("bB", _BLOCK_FIELDS, {"kind", "name"}),
     "insert": ("B", _BLOCK_FIELDS | {"edge"}, {"kind", "name", "edge"}),
@@ -313,18 +314,133 @@ _RESOURCES = {
 
 
 _DETAIL_KEYS = {
-    "blocks": (_BLOCK_FIELDS - {"name", "kind", "group"}) | {"ports", "locked", "phases"},
+    "blocks": (_BLOCK_FIELDS - {"name", "kind", "group"})
+    | {"ports", "locked", "phases", "maxMinutes"},
     "edges": {"name", "owner", "minutes", "people", "locked"},
 }
 
 
-def _process_refs(current: str) -> tuple[dict[str, bool], set[str]]:
+class _Module(TwinPayload):
+    """Only port and parameter descriptors can appear in the model's catalogue."""
+
+    ref: str = Field(pattern=r"^m[1-9][0-9]{0,3}$")
+    name: str = Field(min_length=1, max_length=240)
+    parameters: list[
+        tuple[str, str, Literal["minutes", "materialId", "assetId", "from", "to"], str | None]
+    ]
+    ports: list[
+        tuple[
+            str,
+            str,
+            Literal["in", "out"],
+            Literal["control", "material", "information"],
+            str | None,
+        ]
+    ]
+    resources: list[tuple[str, str]]
+    uses: dict[str, list[str]]
+
+
+_MODULES = TypeAdapter(list[_Module])
+
+
+def _modules(entries: object, locks: dict[str, bool]) -> dict[str, _Module]:
+    if not isinstance(entries, list) or len(entries) > 128:
+        raise ValueError("Invalid process modules")
+    index: dict[str, _Module] = {}
+    for module in _MODULES.validate_json(json.dumps(entries)):
+        if module.ref in index or not module.name.strip():
+            raise ValueError("Invalid module name or reference")
+        index[module.ref] = module
+        for prefix, rows in (
+            ("p", module.parameters),
+            ("v", module.ports),
+            ("r", module.resources),
+        ):
+            for i, row in enumerate(rows, 1):
+                if row[0] != f"{prefix}{i}" or len(row[1] or "") > 240:
+                    raise ValueError("Invalid module interface")
+        for ref, members in module.uses.items():
+            if (
+                ref in index
+                or not ref.startswith("g")
+                or not locks.get(ref)
+                or len(members) != len(module.parameters)
+                or any(not key.startswith("b") or not locks.get(key) for key in members)
+            ):
+                raise ValueError("Invalid module use")
+            index[ref] = module
+    return index
+
+
+def _check_module(
+    ref: str,
+    fields: dict[str, str],
+    modules: dict[str, _Module],
+    references: dict[str, str] | None,
+    assumption: bool,
+) -> None:
+    creating = ref.startswith("M")
+    name = fields.get("module", "") if creating else ref
+    module = modules.get(name)
+    if not module or (creating and name != module.ref):
+        raise ValueError("Unknown process module")
+    allowed = {p[0]: p[2] for p in module.parameters}
+    for key, value in fields.items():
+        if creating and key in {"module", "parent"}:
+            continue
+        if creating and key == "start" and value == "independent" and not assumption:
+            continue
+        field = allowed.get(key)
+        if not field:
+            raise ValueError("Invalid module parameter")
+        if value == "none":
+            continue
+        if field == "minutes":
+            if not re.fullmatch(r"[0-9]{1,7}", value) or int(value) > 1_000_000:
+                raise ValueError("Invalid module duration")
+        elif field == "materialId" or not any(r[0] == value for r in module.resources):
+            kinds = {"material"} if field == "materialId" else {"equipment", "location"}
+            if (
+                value.startswith("create:")
+                or _category(value) not in kinds
+                or (references is not None and references.get(value) not in kinds)
+            ):
+                raise ValueError("Invalid module resource")
+    if creating:
+        modules[ref] = module
+
+
+def _check_port(
+    identifier: str, source: bool, fields: dict[str, str], modules: dict[str, _Module]
+) -> None:
+    ref, _, handle = identifier.partition(".")
+    module = modules.get(ref)
+    if not module or not ref.startswith(("g", "M")):
+        raise ValueError("Unknown module use")
+    port = next((p for p in module.ports if p[0] == handle), None)
+    if (
+        not port
+        or port[2] != ("out" if source else "in")
+        or ("kind" in fields and fields["kind"] != port[3])
+        or (source and "when" in fields and fields["when"] != (port[4] or "none"))
+    ):
+        raise ValueError("Incompatible module port")
+
+
+def _process_refs(current: str) -> tuple[dict[str, bool], set[str], dict[str, _Module]]:
     """Collect locks and editable event handles from the scoped graph only."""
     try:
         data = json.loads(current)
     except RecursionError:
         raise ValueError("Invalid process context") from None
-    if not isinstance(data, dict) or data.keys() - {"groups", "blocks", "edges", "focus"}:
+    if not isinstance(data, dict) or data.keys() - {
+        "groups",
+        "blocks",
+        "edges",
+        "focus",
+        "modules",
+    }:
         raise ValueError("Invalid process context")
     refs: dict[str, bool] = {}
     ordinary_events: set[str] = set()
@@ -349,6 +465,11 @@ def _process_refs(current: str) -> tuple[dict[str, bool], set[str]]:
                 raise ValueError("Invalid process lock")
             if key == "blocks":
                 details = row[-1]
+                if "maxMinutes" in details and (
+                    type(details["maxMinutes"]) is not int
+                    or not 0 <= details["maxMinutes"] <= 1_000_000
+                ):
+                    raise ValueError("Invalid duration limit")
                 if "inputRequired" in details and not isinstance(details["inputRequired"], bool):
                     raise ValueError("Invalid input requirement")
                 if not locked and row[2] == "event" and "role" not in details:
@@ -360,7 +481,7 @@ def _process_refs(current: str) -> tuple[dict[str, bool], set[str]]:
         or data["focus"] not in refs
     ):
         raise ValueError("Unknown process focus")
-    return refs, ordinary_events
+    return refs, ordinary_events, _modules(data.get("modules", []), refs)
 
 
 def _check_operations(
@@ -372,24 +493,26 @@ def _check_operations(
 ) -> None:
     if not 1 <= len(operations) <= 60:
         raise ValueError("Invalid operation count")
-    existing, ordinary_events = _process_refs(current)
+    existing, ordinary_events, modules = _process_refs(current)
     proposed = {op.ref for op in operations}
     if len(proposed) != len(operations):
         raise ValueError("Duplicate process change")
     slots = set(existing) | proposed
     used = set(proposed)
-    for op in operations:
+    for op in sorted(operations, key=lambda o: o.op != "module"):
         prefix, allowed, required = _OPERATIONS[op.op]
         fields = {field.key: field.value.strip() for field in op.fields}
         if (
             not re.fullmatch(f"[{prefix}][1-9][0-9]{{0,3}}", op.ref)
-            or (op.ref[0].islower() and existing.get(op.ref, True))
+            or (op.op != "module" and op.ref[0].islower() and existing.get(op.ref, True))
             or len(fields) != len(op.fields)
-            or not fields.keys() <= allowed
+            or (op.op != "module" and not fields.keys() <= allowed)
             or not all(fields.values())
             or (op.ref[0].isupper() and not fields.keys() >= required)
         ):
             raise ValueError("Invalid process operation")
+        if op.op == "module":
+            _check_module(op.ref, fields, modules, references, assumption)
         if op.op == "insert":
             edge = fields["edge"]
             if not edge.startswith("e") or existing.get(edge, True) or edge in used:
@@ -433,14 +556,16 @@ def _check_operations(
                 or int(fields[key]) > (30 if key == "people" else 1_000_000)
             ):
                 raise ValueError("Invalid duration or crew")
-        group = fields.get("parent" if op.op == "group" else "group", "none")
+        group = fields.get("parent" if op.op in {"group", "module"} else "group", "none")
         if group != "none" and (
             group not in slots or group[0] not in "gG" or group == op.ref or existing.get(group)
         ):
             raise ValueError("Invalid process group")
         if op.op == "edge":
             for key in ("from", "to"):
-                if key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
+                if key in fields and "." in fields[key]:
+                    _check_port(fields[key], key == "from", fields, modules)
+                elif key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
                     raise ValueError("Invalid block reference")
         else:
             for key, categories in _RESOURCES.items():
@@ -1681,6 +1806,22 @@ or bypass shared definitions. Use one operation per ref with op, ref and fields 
 {key,value} string pairs). New local refs G1, B1, E1 etc. exist only in this proposal.
 They are case sensitive. Connect new steps to the intended path. Ask which one if unclear.
 - group: name (required on creation), optional parent group ref.
+- Reuse the matching linked process module before drawing duplicate steps. Optional
+modules list ref, name, parameters [p ref, step name, field, default], resources
+[r ref, local resource name], ports [v ref, name, direction, kind, when] and uses
+(g ref to locked b refs in parameter order). Match the selected use via focus. Ask
+which module/use or port if ambiguous. To insert a linked use, op module with M1 ref
+and module=m1, optional parent and p1, p2 etc. To edit an existing use, op module
+with its g ref and only local p fields. Example for a duration parameter:
+{"op":"module","ref":"g1","fields":[{"key":"p1","value":"8"}]}. Only use listed
+parameters. Values are whole minutes, exact confirmed target IDs, listed local r
+resources for locations or assets, or none to restore the shared default.
+When a block lists maxMinutes, minutes is the minimum time. Never promise a fixed
+duration for that block or exceed its upper limit.
+Use M1.v1 or g1.v1 as an edge endpoint, matching its kind and direction. Include
+start=independent on a new module only if the user explicitly requested a separate
+start, with assumption=false. Otherwise connect the module to the existing process.
+This never changes the definition or another use. Never edit its locked blocks.
 - block: name and kind required for new blocks. Kinds activity, transport, wait, message,
 event, decision, split, join. Optional group, minutes (whole), people (0 to 30), owner
 (Planning, Purchasing, Warehouse, Lab, Quality, Production, Maintenance), asset, skill,

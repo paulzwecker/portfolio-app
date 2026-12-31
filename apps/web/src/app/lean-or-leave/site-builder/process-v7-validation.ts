@@ -92,8 +92,15 @@ function validInstance(value: unknown) {
         512,
         (b) =>
           id(b.key) &&
-          (b.to === undefined || id(b.to)) &&
-          (b.materialId === undefined || id(b.materialId)),
+          Object.keys(b).every((key) =>
+            ["key", "from", "to", "assetId", "materialId", "minutes"].includes(
+              key,
+            ),
+          ) &&
+          [b.from, b.to, b.assetId, b.materialId].every(
+            (v) => v === undefined || id(v),
+          ) &&
+          (b.minutes === undefined || int(b.minutes)),
       ))
   );
 }

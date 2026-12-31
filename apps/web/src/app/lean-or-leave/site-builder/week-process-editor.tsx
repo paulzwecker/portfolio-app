@@ -16,6 +16,7 @@ import {
 } from "./week-model";
 import { reachedHold } from "./process-ports";
 import type { ProcessResult } from "./process-v7";
+import { visitLabels } from "./process-visits";
 import { inspectProcess, processIssues } from "./week-process";
 
 export const stageName: Record<ProcessStage, string> = {
@@ -244,6 +245,8 @@ export function OrderChecks({
       {checks.map((binding) => {
         const model = site.workflows?.find((m) => m.id === binding.modelId);
         const group = model?.graph.groups.find((g) => g.id === binding.groupId);
+        const label =
+          model && group && visitLabels(site, model.graph).get(group.id);
         const stage = stageName[binding.stage];
         return (
           <div
@@ -259,7 +262,8 @@ export function OrderChecks({
               </b>
               <p>
                 {model?.name ?? "Missing process"}
-                {group && " · " + group.name} · Seed {binding.seed ?? 1}
+                {group && " · " + (label ?? group.name)} · Seed{" "}
+                {binding.seed ?? 1}
               </p>
             </div>
             <button
@@ -325,6 +329,7 @@ export function WeekProcessEditor({
   );
   const route = routes.find((r) => r.id === order.routeId);
   const model = site.workflows?.find((m) => m.id === binding.modelId);
+  const visits = model && visitLabels(site, model.graph);
   const check = model && inspectProcess(site, binding, route);
   const release = check?.exits.find(
     (x) => !x.hold && x.id === binding.releaseId,
@@ -459,7 +464,9 @@ export function WeekProcessEditor({
                   )}
                 {model.graph.groups.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name}
+                    {visits?.get(g.id)
+                      ? visits.get(g.id) + " · " + g.name
+                      : g.name}
                   </option>
                 ))}
               </select>

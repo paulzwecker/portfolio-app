@@ -1,4 +1,8 @@
-import { readMaterial } from "./process-data";
+import {
+  bindingIssue,
+  boundaryIssue,
+  interfaceIssue,
+} from "./module-interface";
 import { uid, type Point, type Site } from "./model";
 import { fragment } from "./process-library";
 import { hierarchy } from "./v7-editor-layout";
@@ -77,12 +81,17 @@ export function projectInstance(
   root: ProcessGroup,
   def: ProcessComponent,
   bindings = root.shared?.bindings ?? [],
+  newId: () => string = uid,
 ): ProcessGraph | string {
+  const issue = interfaceIssue(def) ?? bindingIssue(def, bindings);
+  if (issue) return issue;
+  if (root.shared && root.shared.componentId !== def.id)
+    return "Choose the linked definition for this use.";
   const prev = root.shared?.members ?? [];
   const keys = new Map(prev.map((m) => [m.key, m.id]));
   const members = membersOf(def.graph).map(({ id: key }) => ({
     key,
-    id: keys.get(key) ?? uid(),
+    id: keys.get(key) ?? newId(),
   }));
   const map = new Map(members.map((m) => [m.key, m.id]));
   const ref = (key: string) => map.get(key)!;
@@ -106,28 +115,42 @@ export function projectInstance(
       position: oldBlocks.get(ref(b.id))?.position ?? b.position,
       materialId: params?.materialId ?? b.materialId,
       to: params?.to ?? b.to,
+      from: params?.from ?? b.from,
+      minutes: params?.minutes ?? b.minutes,
+      assetId: params?.assetId ?? b.assetId,
     };
   });
-  const retained = bindings.filter((binding) =>
-    def.graph.blocks.some((b) => b.id === binding.key),
-  );
-  if (retained.length !== bindings.length)
-    return "A removed step has local settings. Reset those settings first.";
   const owned = new Set(blocks.map((b) => b.id));
-  const edges = model.edges.filter(
-    (e) => !oldIds.has(e.from) || !oldIds.has(e.to),
-  );
+  const internal = (e: ProcessGraph["edges"][number]) =>
+    oldIds.has(e.from) && oldIds.has(e.to);
+  const external = model.edges.filter((e) => !internal(e));
   if (
-    edges.some((e) =>
+    external.some((e) =>
       [e.from, e.to].some((id) => oldIds.has(id) && !owned.has(id)),
     )
   )
     return "A removed step still connects to the product. Reconnect it or detach this use first.";
-  for (const e of def.graph.edges)
-    edges.push({ ...e, from: ref(e.from), to: ref(e.to) });
+  const crossing = boundaryIssue(model, def, members);
+  if (crossing) return crossing;
+  const projected = def.graph.edges.map((e) => ({
+    ...e,
+    from: ref(e.from),
+    to: ref(e.to),
+  }));
+  // Local settings and shared timing edits must preserve caller edge order,
+  // including the handles in a pending assistant proposal.
+  const prior = model.edges.filter(internal);
+  const sameWiring =
+    prior.length === projected.length &&
+    prior.every(
+      (e, i) => e.from === projected[i].from && e.to === projected[i].to,
+    );
+  let edgeIndex = 0;
+  const edges = sameWiring
+    ? model.edges.map((e) => (internal(e) ? projected[edgeIndex++] : e))
+    : external.concat(projected);
   // A comparison with one external operand belongs partly to the caller.
-  // Projecting the component appends internal edges. Keep that external
-  // operand in its original left/right slot when refreshing the definition.
+  // Keep the external operand in its left/right slot after rewiring.
   for (const b of blocks) {
     if (!b.predicate || b.predicate.value !== undefined) continue;
     const before = model.edges.filter((e) => e.to === b.id);
@@ -153,7 +176,7 @@ export function projectInstance(
         ". Keep the original resource or choose a new one."
       );
   }
-  const shared = { componentId: def.id, members, bindings: retained };
+  const shared = { componentId: def.id, members, bindings };
   const nextRoot = { ...root, name: def.name, shared };
   function replace<T extends { id: string }>(all: T[], items: T[]) {
     const remaining = new Map(items.map((b) => [b.id, b]));
@@ -186,12 +209,15 @@ export function insertShared(
   def: ProcessComponent,
   parentId?: string,
   position?: Point,
+  newId: () => string = uid,
 ) {
-  const root = { id: uid(), name: def.name, parentId, position };
+  const root = { id: newId(), name: def.name, parentId, position };
   const next = projectInstance(
     { ...model, groups: [...model.groups, root] },
     root,
     def,
+    [],
+    newId,
   );
   if (typeof next === "string") return next;
   return { graph: next, root: root.id };
@@ -214,6 +240,8 @@ export function updateShared(site: Site, def: ProcessComponent): Site | string {
     def.graph.groups.some((g) => g.shared)
   )
     return "Check the shared name, steps and group structure.";
+  const problem = interfaceIssue(def);
+  if (problem) return problem;
   const ids = new Set(def.graph.blocks.map((b) => b.id));
   if (def.graph.edges.some((e) => !ids.has(e.from) || !ids.has(e.to)))
     return "Connect both ends of each transition.";
@@ -274,10 +302,17 @@ export function bindStep(
   def: ProcessComponent,
   binding: Binding,
 ) {
-  const bindings = (root.shared?.bindings ?? []).filter(
+  if (!root.shared || !def.graph.blocks.some((b) => b.id === binding.key))
+    return "Choose a linked step to configure.";
+  const bindings = (root.shared.bindings ?? []).filter(
     (b) => b.key !== binding.key,
   );
-  if (binding.to || binding.materialId) bindings.push(binding);
+  if (
+    Object.entries(binding).some(
+      ([field, value]) => field !== "key" && value !== undefined,
+    )
+  )
+    bindings.push(binding);
   return projectInstance(model, root, def, bindings);
 }
 
@@ -349,20 +384,6 @@ export function validLinks(
       def.graph.blocks.some((b) => !blockIds.has(keys.get(b.id)!))
     )
       return false;
-    if (
-      bindings.some(
-        (binding) =>
-          !def.graph.blocks.some(
-            (b) =>
-              b.id === binding.key &&
-              (b.kind === "transport" ||
-                (!binding.to &&
-                  b.kind === "activity" &&
-                  (!b.read || readMaterial(b.read)))),
-          ),
-      )
-    )
-      return false;
     const fresh = projectInstance(model, root, def);
     if (
       typeof fresh === "string" ||
@@ -380,6 +401,22 @@ export function validLinks(
       return false;
   }
   return true;
+}
+
+export function linkIssue(
+  model: ProcessGraph,
+  definitions: ProcessComponent[],
+): string | undefined {
+  if (validLinks(model, definitions)) return;
+  for (const g of model.groups) {
+    const link = g.shared;
+    if (!link) continue;
+    const def = definitions.find((d) => d.id === link.componentId);
+    if (!def) return "This linked definition is missing.";
+    const issue = boundaryIssue(model, def, link.members);
+    if (issue) return issue;
+  }
+  return "Edit the shared process to change its steps, or detach this use.";
 }
 
 // Re-linking is opt-in. Accept only the same structure and settings, even if a
