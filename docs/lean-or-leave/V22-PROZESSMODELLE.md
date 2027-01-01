@@ -258,20 +258,37 @@ Im Rezept „Minutes per container“ auf 4 und „Minutes per slot“ auf 3 ste
 
 ### Gegenprobe mit zwei Chargen auf M3
 
-Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-filling.test.ts) verwendet zwei aufeinanderfolgende Chargen H4 zu je 1.000 kg. Annahmen für den Vergleich sind 4 Minuten je Gebinde, 2 Minuten je Ladungsträger, 5 Minuten für die einmalige Übergabevorbereitung und 45 Minuten Reinigung. Ein Fahrzeug schafft vier Ladungsträger pro Fahrt, fährt 75 Minuten zum Gefrierlager und benötigt 15 Minuten zurück. Zeiten in Minuten ab Montag 06:00. Die erste Mischung endet immer in Minute 975.
-
-| Gebinde                  | Freie Abholplätze | Abfüllung beendet | Letzte Abholung | M3 frei und Start Folgecharge |
-| ------------------------ | ----------------: | ----------------: | --------------: | ----------------------------: |
-| 13 Fässer auf 7 Paletten |                 8 |             1.046 |           1.110 |                         1.155 |
-| 13 Fässer auf 7 Paletten |                 1 |             1.446 |           1.530 |                         1.575 |
-| 4 Kisten                 |                 8 |             1.004 |           1.004 |                         1.049 |
-| 4 Kisten                 |                 1 |             1.172 |           1.256 |                         1.301 |
-
-Das letzte der 13 Fässer enthält 40 kg. Jede Kiste enthält 250 kg. Die reine Abfülldauer beträgt 66 bzw. 24 Minuten. Sinkt die Zahl freier Abholplätze von acht auf einen, verzögert sich die zweite Fasscharge um 420 Minuten. Das ist eine Auswirkung dieser Beispielbelegung. Abweichende Abläufe im Werk müssen mit realen Fahrtzeiten und Regeln geprüft werden.
+Die [aktuelle Werksprobe](#v2212--palettenabholung-und-harzfreigabe) verwendet ab V22.12 dieselben Gebinde mit früherer Abfahrt. Unter V22.11 wartete das Fahrzeug auf die komplette Abholgruppe. Bei acht freien Plätzen begann die nächste Charge im Fassversuch drei Stunden nach dem Mischende, im Kistenversuch nach einer Stunde und 14 Minuten. Diese Ergebnisse gehören zum damaligen Ablauf.
 
 **Modellgrenzen.** Ein Teilgebinde benötigt die volle Bearbeitungszeit. Pro Ladungsträger fällt einmal die Platzvorbereitung an. Für die Abfüllung gilt die Besetzung der Phase „Fill containers“, „Fill“ oder „Abfüllen“, sonst die Mannschaft des Mischers. Der berechnete Wert ersetzt die frühere Pauschale. Ohne Aktivierung bleibt das bisherige Rezept erhalten. Alte pauschale Gebindeversuche in der Werkswoche ändern ausschließlich Rezepte ohne zeitgesteuerte Abfüllung.
 
 Die Probe und das Raumtemperaturbudget starten am Mischende. Die Abholung kann parallel zur Laborprüfung laufen. Die letzte Abfahrt gibt die Reinigung frei. Ohne hinterlegte Schlussreinigung ist der Mischer zu diesem Zeitpunkt frei. Bei Ablauf der zulässigen Zeit oder einer Sperre mit Harz im Mischer wird keine Abholung oder Entsorgung erfunden. Ohne modellierte Klärung bleibt er gesperrt.
+
+## V22.12 · Palettenabholung und Harzfreigabe
+
+**Direkt ausprobieren.** In einer frischen Kopie des Beispielwerks „Equipment editor → M1 → Recipes & BOM → Filling → Enable timed filling“ wählen. Das H1-Rezept auf „Drum“ stellen. „Minutes per container“ auf 26 und „Minutes per slot“ auf 3 setzen. Mit diesen bewusst gewählten Testzeiten fällt die Laborentscheidung in die laufende Abfüllung.
+
+1. Unter „Simulate → Replay → Lot tracking“ die Charge „A09-1 · M1 · Drum“ wählen. Zum Zeitpunkt der Freigabe sind 160 kg unterwegs und 40 kg noch am Mischer. Die Karte zeigt die Fahrt mit der ID der Palette.
+2. „Resin quality trial“ öffnen und „Simulate a quality hold“ auswählen. Die Einstellung gilt für alle zeitgesteuerten Chargen von A09. A10 bleibt unverändert. Die bereits abgeholte Palette kommt gesperrt ins Gefrierlager. Die zweite Palette wird nicht mehr abgeholt.
+3. Unter „Mixer and pickup“ für die 40 kg „Scrap after clearance“ wählen und 20 Minuten eintragen. Nach der Klärung folgen 25 Minuten Reinigung. Unter „Transport and freezer“ die 160 kg unabhängig gesperrt lassen oder nach Eintreffen der letzten Palette mit eigener Klärungsdauer verwerfen. Ein verworfenes Gebinde zählt weder als Gutmenge noch als abgelaufene Outtime.
+4. Mit „Reset quality trial“ zur normalen Prüfung zurückkehren. „Extra feedback time“ auf 240 Minuten setzen. Jetzt treffen beide Paletten vor der Freigabe ein und bleiben bis dahin im Gefrierlager. Die zusätzliche Wartezeit belegt keinen Prüfplatz.
+
+**Freigabe und Sperre.** Eine positive Rückmeldung allein startet keine Filmproduktion. Alle Paletten müssen eingelagert sein und die weitere Bereitstellung durchlaufen. Eine Sperre im verknüpften Prozess lässt sich im Versuch nicht überstimmen. Ohne Entscheidung zur Entsorgung bleiben die Bestände in Quarantäne. Die Einstellung im Auftrag ist eine Simulationsannahme. Die Entsorgungszeiten enthalten keine eigene Einsatzplanung.
+
+### Was die erste Abfahrt verändert
+
+Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-filling.test.ts) verwendet zwei Chargen H4 zu je 1.000 kg auf M3. Der Versuch rechnet mit vier Minuten je Gebinde, zwei Minuten je Ladungsträger, fünf Minuten Übergabevorbereitung und 45 Minuten Reinigung. Das Fahrzeug hat vier Plätze. Eine Fahrt dauert 75 Minuten hin und 15 Minuten zurück. Alle Werte sind Modellannahmen.
+
+| Gebinde                  | Erste Abfahrt nach Mischende | Reine Abfüllung | Nächster Mischstart bei 1 Platz | Bei 8 Plätzen |
+| ------------------------ | ---------------------------: | --------------: | ------------------------------: | ------------: |
+| 13 Fässer auf 7 Paletten |                       15 min |          66 min |                            10 h |           4 h |
+| 4 Kisten zu 250 kg       |                       11 min |          24 min |                      5 h 26 min |    2 h 26 min |
+
+Bei acht freien Plätzen holt das Fahrzeug zuerst eine, dann vier und zuletzt zwei Paletten. Das letzte Fass enthält 40 kg. Die erste Palette ist 30 Minuten früher unterwegs als beim Warten auf vier Paletten. Die dritte Fahrt verzögert den nächsten Mischstart um eine Stunde. Mit einem zweiten Fahrzeug sinkt die Zeit vom Mischende zum nächsten Mischstart im Fassversuch auf zwei Stunden und 40 Minuten.
+
+### Sperre an vier Orten
+
+Für diese [Gegenprobe](../../apps/web/src/app/lean-or-leave/site-builder/resin-quarantine.test.ts) beträgt die Zeit je Fass 32 Minuten, je Palette zwei Minuten. Die Rückmeldung verzögert sich um 220 Minuten. Bei der Sperre in Minute 1.260 sind 360 kg am Mischer, 160 kg abholbereit, 160 kg auf der Fahrt und 320 kg im Gefrierlager. Nach Ankunft der dritten Palette stehen dort 480 kg gesperrt. Am Mischer und Abholplatz verbleiben zusammen 520 kg. Diese Werte betreffen denselben Bestand zu zwei unterschiedlichen Zeitpunkten.
 
 ## Was gehört wohin?
 

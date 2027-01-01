@@ -43,7 +43,13 @@ export type BatchResult = {
   end: number;
   usedKg: number;
   remainingKg: number;
-  filled?: { kg: number; containers: number; ready: number; pickup?: number }[];
+  filled?: {
+    kg: number;
+    containers: number;
+    ready: number;
+    pickup?: number;
+    frozen?: number;
+  }[];
   lastPickup?: number;
   mixerFree?: number;
   lastArrival?: number;
@@ -287,7 +293,7 @@ export function simulateBatch(
     status: "blocked",
     reason: "",
   };
-  const departures: number[] = [];
+  const departures: { at: number; units: number }[] = [];
   // The last group spends longest outside cold storage before entry. All
   // groups leave together, so its remaining time governs the entire lot.
   function finish(
@@ -332,12 +338,23 @@ export function simulateBatch(
     result.reason = first.reason;
     result.end = first.at;
     if (first.status !== "complete") {
+      // A quality hold prevents new pickups. A departed vehicle must still
+      // reach frozen quarantine, and an emptied mixer can finish cleaning.
+      const hold = !!result.filled && first.status === "rejected";
+      const emptied =
+        hold && result.lastPickup !== undefined && result.lastPickup < first.at;
+      const settle = (e: BatchEvent) =>
+        (hold && e.lane === "transport" && e.start < first.at) ||
+        (emptied && e.lane === "mixer" && e.start >= result.lastPickup!);
       result.events = events
         .filter(
-          (e) => e.start < first.at || (e.end === first.at && e.lane === "lab"),
+          (e) =>
+            e.start < first.at ||
+            (e.end === first.at && e.lane === "lab") ||
+            settle(e),
         )
         .map((e) =>
-          e.end <= first.at
+          e.end <= first.at || settle(e)
             ? e
             : {
                 ...e,
@@ -345,6 +362,13 @@ export function simulateBatch(
                 detail: e.detail + " · ended early",
               },
         );
+      if (hold) {
+        result.end = result.events.reduce(
+          (end, e) => Math.max(end, e.end),
+          first.at,
+        );
+        delete result.coldExit;
+      }
       result.events.push({
         lane: first.lane,
         start: first.at,
@@ -363,22 +387,31 @@ export function simulateBatch(
         "coldExit",
         "ready",
       ] as const) {
+        if (emptied && (field === "lastArrival" || field === "mixerFree"))
+          continue;
         if ((result[field] ?? 0) > first.at) delete result[field];
       }
       if (result.lastPickup === first.at) delete result.lastPickup;
-      if (result.mixerFree === first.at) delete result.mixerFree;
+      if (result.mixerFree === first.at && !emptied) delete result.mixerFree;
       if (result.filmStart === first.at) delete result.filmStart;
       if (result.filmStart === undefined) delete result.remainingAtStart;
       if (result.filled) {
         result.filled = result.filled.filter((u) => u.ready <= first.at);
-        for (const unit of result.filled)
+        for (const unit of result.filled) {
           if (unit.pickup !== undefined && unit.pickup >= first.at)
             delete unit.pickup;
+          if (unit.pickup === undefined || (unit.frozen ?? 0) > result.end)
+            delete unit.frozen;
+        }
+        if (hold && !emptied) delete result.lastArrival;
       }
+      const waitFrom = filling
+        ? (result.lastArrival ?? Infinity) + opt.coldMinutes
+        : result.ready;
       result.labHold =
-        result.ready === undefined
+        waitFrom === undefined
           ? 0
-          : Math.min(result.labHold, first.at - result.ready);
+          : Math.max(0, Math.min(result.labHold, first.at - waitFrom));
     }
     // A hold can interrupt a load in progress. Count only elapsed idle
     // intervals, never the active filling or cleaning time.
@@ -392,7 +425,7 @@ export function simulateBatch(
     if (first.status === "complete")
       result.end = Math.max(first.at, result.mixerFree ?? 0);
     result.trips = departures.filter(
-      (t) => t < first.at || first.status === "complete",
+      (trip) => trip.at < first.at || first.status === "complete",
     ).length;
     if (result.filmStart !== undefined) {
       result.usedKg = demand;
@@ -517,19 +550,12 @@ export function simulateBatch(
         mixer.name + " → " + outbound.name,
       )
     : batchEnd;
-  let depart = release,
-    arrival = release,
-    filledAt = release;
-  const entries: number[] = [];
-  for (let i = 0; i < loads; i++) {
-    const n = Math.min(perTrip, required - i * perTrip);
-    if (filling && recipe.filling && result.filled) {
-      // Like the production week, reserve all slots for this trip together.
-      // They become available again as soon as the vehicle departs.
-      const first = i * perTrip;
-      const missing = first + n - free;
-      const slotFree =
-        missing > 0 ? departures[Math.ceil(missing / perTrip) - 1] : release;
+  let filledAt = release;
+  if (filling && recipe.filling && result.filled) {
+    // Loads are filled and picked up in order. A slot can be reused at
+    // departure, including while its previous load is still on the road.
+    for (const [index, unit] of filling.loads.entries()) {
+      const slotFree = result.filled[index - free]?.pickup ?? release;
       if (slotFree > filledAt)
         filledAt = add(
           "mixer",
@@ -539,39 +565,60 @@ export function simulateBatch(
           "Waiting for pickup space at " + outbound.name,
           "wait",
         );
-      for (let index = first; index < first + n; index++) {
-        const unit = filling.loads[index];
+      filledAt = add(
+        "mixer",
+        filledAt,
+        unit.containers * recipe.filling.minutesPerContainer,
+        "Fill load " + (index + 1) + " of " + required,
+        unit.containers +
+          " × " +
+          filling.container +
+          " · " +
+          qty(unit.kg) +
+          " kg · last container " +
+          qty(unit.lastKg) +
+          " kg",
+      );
+      if (recipe.filling.minutesPerSlot)
         filledAt = add(
           "mixer",
           filledAt,
-          unit.containers * recipe.filling.minutesPerContainer,
-          "Fill load " + (index + 1) + " of " + required,
-          unit.containers +
-            " × " +
-            filling.container +
-            " · " +
-            qty(unit.kg) +
-            " kg · last container " +
-            qty(unit.lastKg) +
-            " kg",
+          recipe.filling.minutesPerSlot,
+          "Prepare load unit",
+          "Load " + (index + 1) + " of " + required + " · " + outbound.name,
         );
-        if (recipe.filling.minutesPerSlot)
-          filledAt = add(
-            "mixer",
-            filledAt,
-            recipe.filling.minutesPerSlot,
-            "Prepare load unit",
-            "Load " + (index + 1) + " of " + required + " · " + outbound.name,
-          );
-        result.filled.push({
-          kg: unit.kg,
-          containers: unit.containers,
-          ready: filledAt,
+      result.filled.push({
+        kg: unit.kg,
+        containers: unit.containers,
+        ready: filledAt,
+      });
+      if (!opt.split) continue;
+      // The first ready pallet calls the vehicle. Additional ready loads
+      // can share the return pickup without delaying its departure.
+      const last = departures.at(-1);
+      if (last && last.at >= filledAt && last.units < perTrip) last.units++;
+      else
+        departures.push({
+          at: last
+            ? Math.max(filledAt, last.at + route.inbound + opt.returnMinutes)
+            : filledAt,
+          units: 1,
         });
-      }
-      depart = Math.max(depart, filledAt);
-      for (let j = first; j < first + n; j++) result.filled[j].pickup = depart;
+      result.filled[index].pickup = departures.at(-1)!.at;
     }
+  }
+  if (!filling || !opt.split) {
+    let at = filledAt;
+    for (let left = required; left > 0; left -= perTrip) {
+      departures.push({ at, units: Math.min(perTrip, left) });
+      at += route.inbound + opt.returnMinutes;
+    }
+  }
+  const depart = departures.at(-1)!.at;
+  let arrival = release;
+  const entries: number[] = [];
+  let loaded = 0;
+  for (const [i, { at, units: n }] of departures.entries()) {
     const detail =
       n +
       (opt.packaging?.kind === "drums"
@@ -593,21 +640,29 @@ export function simulateBatch(
       outbound.name +
       " → " +
       freezer.name;
-    departures.push(depart);
-    add("pickup", depart, 0, "Pickup " + (i + 1) + " of " + loads, detail);
-    arrival = add("transport", depart, route.inbound, "Put away", detail);
+    add(
+      "pickup",
+      at,
+      0,
+      "Pickup " + (i + 1) + " of " + departures.length,
+      detail,
+    );
+    arrival = add("transport", at, route.inbound, "Put away", detail);
     entries.push(arrival);
-    if (i + 1 < loads) {
-      depart = opt.returnMinutes
-        ? add(
-            "transport",
-            arrival,
-            opt.returnMinutes,
-            "Empty trip",
-            "Return to " + outbound.name,
-          )
-        : arrival;
-    }
+    if (result.filled)
+      for (const unit of result.filled.slice(loaded, loaded + n)) {
+        unit.pickup = at;
+        unit.frozen = arrival;
+      }
+    loaded += n;
+    if (i + 1 < departures.length && opt.returnMinutes)
+      add(
+        "transport",
+        arrival,
+        opt.returnMinutes,
+        "Empty trip",
+        "Return to " + outbound.name,
+      );
   }
   result.lastPickup = depart;
   if (depart > filledAt)
@@ -647,10 +702,30 @@ export function simulateBatch(
     packing.summary + " in " + freezer.name + " · Outtime paused.",
     "cold",
   );
+  if (filling && result.labEnd !== undefined) {
+    if (result.labEnd > result.coldExit) {
+      result.labHold = result.labEnd - result.coldExit;
+      result.coldExit = add(
+        "freezer",
+        result.coldExit,
+        result.labHold,
+        "Waiting for result",
+        "Resin stays frozen until the lab releases the lot.",
+        "cold",
+      );
+    }
+    if (opt.verdict === "reject")
+      return finish(
+        "rejected",
+        result.labEnd,
+        "The lab test failed. The entire lot stays on hold.",
+        "lab",
+      );
+  }
   if (required > thaw.capacity)
     return finish(
       "blocked",
-      arrival,
+      filling ? result.coldExit : arrival,
       thaw.name +
         " has " +
         thaw.capacity +
@@ -690,8 +765,8 @@ export function simulateBatch(
       thaw.name + " → " + film.name,
     );
   result.ready = time;
-  result.labHold = Math.max(0, (result.labEnd ?? 0) - time);
-  if (result.labHold)
+  if (!filling) result.labHold = Math.max(0, (result.labEnd ?? 0) - time);
+  if (!filling && result.labHold)
     time = add(
       "film",
       time,

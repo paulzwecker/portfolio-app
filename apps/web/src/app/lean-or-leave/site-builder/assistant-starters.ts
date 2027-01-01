@@ -532,7 +532,10 @@ export function conversationStarters(
   }
   if (section === "Plan")
     return [guide(planningRoutes(site).routes.length ? "orders" : "route")];
-  if (section === "Simulate") return [guide("simulation")];
+  if (section === "Simulate")
+    return site.assets.some((a) => a.recipes?.some((r) => r.filling))
+      ? [guide("resinQuality"), guide("simulation")]
+      : [guide("simulation")];
   if (section === "Intake") return [guide("data")];
   if (
     section === "Equipment" &&

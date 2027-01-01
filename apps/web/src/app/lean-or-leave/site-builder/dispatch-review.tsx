@@ -21,6 +21,7 @@ const categories = {
   work: "Work",
   wait: "Wait",
   expiry: "Outtime",
+  scrap: "Quality scrap",
   stop: "Defect cut",
   storage: "Storage",
   lab: "Lab",
@@ -38,7 +39,7 @@ type DispatchFocus = ReplayFocus & {
 };
 export function streamCategory(e: WeekEvent): Category {
   if (e.stopIndex !== undefined) return "stop";
-  if (e.kind === "loss") return "expiry";
+  if (e.kind === "loss") return e.scrapKg === undefined ? "expiry" : "scrap";
   if (delay(e)) return "wait";
   if (e.signal || e.label.startsWith("Notification ·")) return "signal";
   if (e.kind === "thaw" || e.kind === "storage") return "storage";
@@ -190,7 +191,7 @@ export function LotStream({
           {list.map((e, i) => (
             <option key={i} value={i}>
               {clock(e.start)} · {e.label} · {place(e.assetId)}
-              {e.itemId && e.kind !== "loss" && " · " + cargoLabel(e)}
+              {cargoLabel(e) && e.kind !== "loss" && " · " + cargoLabel(e)}
             </option>
           ))}
         </select>
@@ -210,7 +211,8 @@ export function LotStream({
           </strong>
           <small>
             {event.kind === "loss"
-              ? "Expired " + clock(event.start)
+              ? (event.scrapKg === undefined ? "Expired " : "Scrapped ") +
+                clock(event.start)
               : clock(event.start) +
                 " – " +
                 clock(event.end) +
@@ -255,7 +257,7 @@ export function LotStream({
           )}
         </div>
       </div>
-      {event.kind === "loss" && (
+      {event.kind === "loss" && event.scrapKg === undefined && (
         <ExpiryTrace lot={lot} events={events} itemId={event.itemId} />
       )}
       <small>

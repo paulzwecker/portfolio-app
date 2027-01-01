@@ -1,0 +1,67 @@
+.resin-review {
+  margin-block: 4px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.resin-review summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  font-weight: 650;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.resin-review summary svg:last-child {
+  margin-left: auto;
+}
+.resin-review[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.resin-review small {
+  color: var(--action);
+}
+.resin-review p {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 10px 0;
+}
+.resin-review fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.resin-review-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.resin-review-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.resin-review-fields label + label {
+  margin-top: 8px;
+}
+.resin-review-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+.resin-review button {
+  margin-top: 10px;
+}

@@ -171,6 +171,13 @@ const guides = {
     reply:
       "In Plan, open Orders. Check the route, quantity and due date before adding demand. Schedule the order and inspect Capacity for overlapping equipment or crew reservations.",
   },
+  resinQuality: {
+    title: "Trace a resin hold",
+    detail: "Pallets, transit and quarantine",
+    message: "How do I test a quality hold during resin filling?",
+    reply:
+      "Enable timed filling for the mixer recipe. Open Simulate → Replay → Lot tracking and select a lot with its mixer and pack shown. In Resin quality trial, choose Simulate a quality hold. Extra feedback time delays the decision after inspection. Compare Mixer, At pickup, In transit and In freezer. Departed pallets finish their trip. Local stock and transported stock stay quarantined until you choose a clearance scenario. Reset quality trial restores the inspection result.",
+  },
   simulation: {
     title: "Prepare a comparison",
     detail: "Experiment and baseline",

@@ -516,7 +516,8 @@ function Slots({
         {Math.max(free, count) > 16 ? "…" : null}
       </div>
       <span>
-        {name} · {qty(count)} required · {qty(free)} free
+        {name} · {qty(count)} {run.filled ? "load units" : "required"} ·{" "}
+        {qty(free)} free slots
       </span>
     </div>
   );
@@ -529,9 +530,20 @@ function insight(route: BatchRoute, opt: BatchOptions, run: BatchResult) {
       "Lab release determines the start. The resin waits " +
       duration(run.labHold) +
       " at " +
-      route.film.name +
+      (run.filled ? route.freezer.name : route.film.name) +
       "."
     );
+  if (run.filled && run.trips > 1) {
+    const first = run.filled[0].pickup!;
+    const last = run.filled.at(-1)!.ready;
+    return (
+      "The first load leaves at " +
+      clock(first) +
+      ", " +
+      duration(last - first) +
+      " before packing ends. The vehicle collects ready loads on each return."
+    );
+  }
   if (run.trips > 1) {
     const slots = run.packing.slots + (route.outbound.place?.occupied ?? 0);
     if (
@@ -602,7 +614,8 @@ function Outcome({
           <small>
             {done
               ? "Film start · " + route.film.name
-              : "Stop · " + clock(run.end)}
+              : "Stop · " +
+                clock(run.status === "rejected" ? run.labEnd! : run.end)}
           </small>
           <b>{done ? stamp(run.filmStart) : status[run.status]}</b>
           <span>
@@ -668,9 +681,9 @@ function Details({ route: r, run, onLocate }: Visit & { run: BatchResult }) {
       <p>
         One pallet, crate or standard container occupies one slot. Free pickup
         slots and any vehicle limit determine the load on the way to the
-        freezer. From there, the whole lot moves to the thawing area together.
+        freezer. From there, the whole lot moves to the thawing area together.{" "}
         {r.mixRecipe.filling
-          ? "Filling reserves all slots for one trip together. With enough space, the next group can start while the vehicle is away. Any routine cleaning runs after the last pickup and must finish before the mixer is free."
+          ? "With partial pickup enabled, each load reserves a slot as filling starts and releases it on departure. The vehicle takes ready loads without waiting for a full trip. Filling can continue in parallel. Cleaning follows the last pickup. A lab hold stops new pickups. Loads already in transit reach the freezer and remain on hold."
           : "The mixer stays occupied until the last departure."}{" "}
         Both the freezer ({r.freezer.capacity} slots) and the thawing area (
         {r.thaw.capacity}) must fit the whole lot.
@@ -684,13 +697,16 @@ function Details({ route: r, run, onLocate }: Visit & { run: BatchResult }) {
       </p>
       <p>
         {r.sample
-          ? "At handoff, a retained sample stays at the mixer. Sample preparation and any retest run alongside the material route. Film production starts only after a passing result."
+          ? r.mixRecipe.filling
+            ? "Sampling starts when mixing ends. Only a passing result allows the lot to leave the freezer."
+            : "At handoff, a retained sample stays at the mixer. Sample preparation and any retest run alongside the material route. Film production starts only after a passing result."
           : "The mixing step has no test plan. This run requires no lab release."}
       </p>
       <p>
-        This models one batch through the first film order. It assumes other
-        materials, staff and equipment are available. It excludes competing
-        lots, shift changes, random failures and annual forecasts.
+        This models one batch through the first film order with one pickup
+        vehicle. It assumes other materials, staff and equipment are available.
+        It excludes competing lots, shift changes, random failures and annual
+        forecasts.
       </p>
       {onLocate && (
         <div>

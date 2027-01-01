@@ -42,9 +42,9 @@ function example() {
 
 describe("Filling from the resin master", () => {
   it.each([
-    ["Drum", 8, 1046, 1110, 1155],
+    ["Drum", 8, 1046, 1170, 1215],
     ["Drum", 1, 1446, 1530, 1575],
-    ["Crate of moulds", 8, 1004, 1004, 1049],
+    ["Crate of moulds", 8, 1004, 1076, 1121],
     ["Crate of moulds", 1, 1172, 1256, 1301],
   ] as const)(
     "benchmarks %s with %i free slots and one warehouse vehicle",

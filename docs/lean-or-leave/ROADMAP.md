@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**1. Januar 2027 · [V22.11 im Entwicklungszweig](MEILENSTEINE.md#v2211--harzabfüllung-und-mischerfreigabe).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**1. Januar 2027 · [V22.12 im Entwicklungszweig](MEILENSTEINE.md#v2212--palettenabholung-und-harzfreigabe).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -57,7 +57,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.11 · [Harzabfüllung und Mischerfreigabe](V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe).** Das Harz im Materialstamm liefert zulässige Gebinde, Inhalt und Belegung pro Stellplatz. Das Mischerrezept bestimmt die Abfüllzeit je Gebinde und die Vorbereitung je Ladungsträger. Die Werkswoche trennt Mischende, Füllende, letzte Abholung und Anlagenfreigabe nach Reinigung.
 
-**Als Nächstes · V22.12.** Am Beispiel einer Harzprobe die Freigabe und die Sperre während der Abfüllung verfolgen. Abnahme an drei Fällen mit derselben Charge. Freigabe vor Abholung, Freigabe erst im Gefrierlager und Sperre nach einer Teilabholung. Die Fachkraft soll entscheiden können, wie bereits transportierte und noch im Mischer befindliche Mengen behandelt werden. Den bereichsübergreifenden Abdeckungstest spätestens für V22.13 wiederholen.
+**V22.12 · [Palettenabholung und Harzfreigabe](V22-PROZESSMODELLE.md#v2212--palettenabholung-und-harzfreigabe).** Die erste fertige Palette kann sofort abfahren. Bei einer Sperre vor der letzten Abholung bleiben Restmenge am Mischer und bereits abgeholter Bestand getrennt nachvollziehbar. Beide lassen sich unabhängig gesperrt halten oder im Versuch nach einer Klärungszeit verwerfen.
+
+**Als Nächstes · V22.13.** Den bereichsübergreifenden Abdeckungstest wiederholen. Einen Auftrag vom Wareneingang über Vorbereitung, Einwaage, Mischen und palettenweise Abholung bis zur Freigabe oder Sperre ohne und mit Assistenz nachbauen. Nach erneutem Öffnen Mengen, Lagerplätze, Fahrten, Personal und Freigabezeitpunkte im Normalfall, bei Störung und am Wochenwechsel abgleichen. Abweichungen zwischen Einzelprobe, Prozessmodell und Werkswoche begründen oder beheben.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

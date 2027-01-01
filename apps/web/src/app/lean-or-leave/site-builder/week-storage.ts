@@ -46,6 +46,7 @@ export function weekStorage(calendar: WeekCalendar) {
     // slot counts. Never overwrite another route's limit on the shared ID.
     const limit =
       sharedHandoff(asset) ||
+      asset.kind === "outbound" ||
       asset.storage?.floorSlots !== undefined ||
       (isRoom(asset) && asset.capacity === 0)
         ? Math.min(shared, asset.capacity)
@@ -274,7 +275,11 @@ export function weekStorage(calendar: WeekCalendar) {
     if (calendar.now < end) assign();
     return true;
   }
-  function cancel(lot: WeekLot, itemId?: string) {
+  function cancel(
+    lot: WeekLot,
+    itemId?: string,
+    quarantine?: { freezer: Asset; outbound: Asset },
+  ) {
     let at: Asset | undefined;
     for (let i = pending.length - 1; i >= 0; i--) {
       if (pending[i].need.lot !== lot) continue;
@@ -288,10 +293,28 @@ export function weekStorage(calendar: WeekCalendar) {
         at = need.asset;
     }
     for (let i = held.length - 1; i >= 0; i--) {
-      if (held[i].lot === lot) finish(held.splice(i, 1)[0]);
+      const h = held[i];
+      if (h.lot !== lot) continue;
+      if (quarantine && !h.item) {
+        // A hold cannot recall a vehicle or make filled containers vanish.
+        // Return only the uncommitted part of the cold reservation.
+        if (h.asset.id === quarantine.freezer.id) {
+          resize(h, lot.units.filter((u) => u.pickup !== undefined).length);
+          continue;
+        }
+        if (h.asset.id === quarantine.outbound.id) continue;
+      }
+      finish(held.splice(i, 1)[0]);
     }
     if (calendar.now < end) assign();
     return at;
+  }
+  function clearResin(lot: WeekLot, asset: Asset) {
+    for (const h of held.filter(
+      (h) => h.lot === lot && h.asset.id === asset.id && !h.item,
+    ))
+      resize(h, 0);
+    if (calendar.now < end) assign();
   }
   function close() {
     for (const h of held) finish(h);
@@ -311,6 +334,7 @@ export function weekStorage(calendar: WeekCalendar) {
     release,
     withdraw,
     cancel,
+    clearResin,
     isolate,
     close,
   };

@@ -315,9 +315,9 @@ describe("progressive filling and pickup", () => {
     expect(simulateBatch(trials[1].route)).toMatchObject({
       status: "complete",
       containers: 2,
-      trips: 1,
-      lastPickup: 57,
-      mixerFree: 82,
+      trips: 2,
+      lastPickup: 126,
+      mixerFree: 151,
     });
     expect(route).toEqual(before);
     route.material.packVariants![0].carrier = {
@@ -333,15 +333,20 @@ describe("progressive filling and pickup", () => {
     expect(simulateBatch(route)).toMatchObject({ status: "blocked", trips: 0 });
   });
 
-  it("waits for the entire next vehicle group when only one empty slot remains", () => {
+  it("fills each available slot and combines only ready loads on each return", () => {
     const { route } = fixture();
     route.material.containersPerSlot = 1;
     const run = simulateBatch(route, { slots: 3, vehicleSlots: 2 });
-    // Two full slots leave at minute 57. At 69 two more loads are ready,
-    // but no new group of two fits until the vehicle returns at 132.
+    // The first pallet departs alone. Three more fit before the vehicle
+    // returns at 126. Its two loading positions free up two pickup slots.
     expect(run.filled?.map((row) => row.ready)).toEqual([
-      51, 57, 63, 69, 138, 144, 150,
+      51, 57, 63, 69, 132, 138, 207,
     ]);
+    expect(run.filled?.map((row) => row.pickup)).toEqual([
+      51, 126, 126, 201, 201, 276, 276,
+    ]);
+    expect(run.trips).toBe(4);
+    expect(run.filled?.at(-1)?.kg).toBe(20);
     expect(
       run.events.filter((e) => e.name === "Prepare load unit"),
     ).toHaveLength(7);
@@ -349,8 +354,114 @@ describe("progressive filling and pickup", () => {
       run.events.find((e) => e.name === "Pickup slots full"),
     ).toMatchObject({
       start: 69,
-      end: 132,
+      end: 126,
     });
+  });
+
+  it("dispatches the first pallet immediately and includes pallets ready exactly on return", () => {
+    const { route } = fixture();
+    route.inbound = 20;
+    const run = simulateBatch(route, {
+      slots: 4,
+      vehicleSlots: 4,
+      returnMinutes: 0,
+    });
+    expect(run.filled?.map((u) => [u.ready, u.pickup, u.frozen])).toEqual([
+      [55, 55, 75],
+      [65, 75, 95],
+      [75, 75, 95],
+      [81, 95, 115],
+    ]);
+    expect(run).toMatchObject({
+      trips: 3,
+      lastPickup: 95,
+      mixerFree: 120,
+      pickupWait: 14,
+    });
+    expect(
+      simulateBatch(route, { slots: 4, split: false, vehicleSlots: 3 }).status,
+    ).toBe("blocked");
+  });
+
+  it("waits under refrigeration when the lab result follows the final arrival", () => {
+    const { route } = fixture();
+    const run = simulateBatch(route, {
+      slots: 4,
+      labWait: 300,
+      coldMinutes: 30,
+    });
+    expect(run).toMatchObject({
+      lastArrival: 190,
+      labEnd: 410,
+      labHold: 190,
+      coldExit: 410,
+      status: "complete",
+    });
+    expect(exposureAt(run, 410)).toBe(150);
+    expect(run.events.find((e) => e.name === "Retrieve")?.start).toBe(410);
+  });
+
+  it("blocks further pickups and finishes the current trip into frozen quarantine", () => {
+    const { route } = fixture();
+    route.material.containersPerSlot = 1;
+    const run = simulateBatch(route, {
+      slots: 2,
+      vehicleSlots: 1,
+      verdict: "reject",
+      labWait: 50,
+    });
+    expect(run).toMatchObject({
+      status: "rejected",
+      labEnd: 160,
+      end: 186,
+      trips: 2,
+      usedKg: 0,
+      remainingKg: 500,
+    });
+    expect(run.filled?.map((u) => [u.kg, u.pickup, u.frozen])).toEqual([
+      [80, 51, 111],
+      [80, 126, 186],
+      [80, undefined, undefined],
+      [80, undefined, undefined],
+    ]);
+    expect(run.lastArrival).toBeUndefined();
+    expect(run.mixerFree).toBeUndefined();
+    expect(run.coldExit).toBeUndefined();
+    expect(run.events.some((e) => e.name === "Retrieve")).toBe(false);
+    expect(run.events.filter((e) => e.end > 160)).toMatchObject([
+      { name: "Put away", start: 126, end: 186 },
+    ]);
+    const exact = simulateBatch(route, {
+      slots: 2,
+      vehicleSlots: 1,
+      verdict: "reject",
+      labWait: 16,
+    });
+    expect(exact.trips).toBe(1);
+    expect(exact.filled?.[1].pickup).toBeUndefined();
+    expect(exact.filled?.[1].frozen).toBeUndefined();
+  });
+
+  it("allows cleaning to finish after the final departure despite a later lab hold", () => {
+    const { route } = fixture();
+    const run = simulateBatch(route, {
+      slots: 4,
+      verdict: "reject",
+      labWait: 30,
+    });
+    expect(run).toMatchObject({
+      status: "rejected",
+      lastPickup: 130,
+      labEnd: 140,
+      mixerFree: 155,
+      lastArrival: 190,
+      end: 190,
+      usedKg: 0,
+    });
+    expect(run.filled?.at(-1)?.frozen).toBe(190);
+    expect(run.filmStart).toBeUndefined();
+    expect(run.coldExit).toBeUndefined();
+    expect(run.events.every((e) => e.end <= run.end)).toBe(true);
   });
 
   it("keeps the replay open for cleaning after the film finishes without aging consumed resin", () => {
@@ -359,8 +470,8 @@ describe("progressive filling and pickup", () => {
     const run = simulateBatch(route, { slots: 4 });
     expect(run).toMatchObject({
       status: "complete",
-      mixerFree: 7081,
-      end: 7081,
+      mixerFree: 7130,
+      end: 7130,
     });
     expect(exposureAt(run, run.end)).toBe(exposureAt(run, run.filmEnd!));
   });
@@ -370,7 +481,8 @@ describe("progressive filling and pickup", () => {
     const rejected = simulateBatch(route, { slots: 1, verdict: "reject" });
     expect(rejected).toMatchObject({
       status: "rejected",
-      end: 110,
+      labEnd: 110,
+      end: 115,
       pickupWait: 45,
       trips: 1,
     });

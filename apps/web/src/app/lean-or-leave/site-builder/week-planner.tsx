@@ -1,3 +1,4 @@
+import { ResinReviewPanel } from "./resin-review-panel";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -355,6 +356,22 @@ function OrderDetails({
             </button>
           </div>
         )}
+        {order.resinReview && !route?.upper.mixRecipe.filling && (
+          <button
+            type="button"
+            className="wplan-link"
+            onClick={() => update({ resinReview: undefined })}
+          >
+            Reset quality trial
+          </button>
+        )}
+        {route?.upper.mixRecipe.filling && (
+          <ResinReviewPanel
+            order={order}
+            frozen={frozen}
+            save={(resinReview) => update({ resinReview })}
+          />
+        )}
         <OrderChecks
           key={order.routeId}
           {...{ site, plan, order, routes, update }}
@@ -695,6 +712,9 @@ export function WeekPlanner({
                         "Missing route"}
                     </b>
                     <small>{route ? routeName(route) : "Delivery"}</small>
+                    {order.resinReview && route?.upper.mixRecipe.filling && (
+                      <small>Resin quality trial</small>
+                    )}
                     {order.process && route && (
                       <small>
                         {order.additionalProcesses?.length
@@ -762,6 +782,8 @@ export function WeekPlanner({
                   max={MAX_BATCHES - batches + order.batches}
                   update={(patch) => {
                     let next = { ...order, ...patch };
+                    if (next.routeId !== order.routeId || !next.resinReview)
+                      delete next.resinReview;
                     if (
                       next.bookings?.length &&
                       (next.routeId !== order.routeId ||

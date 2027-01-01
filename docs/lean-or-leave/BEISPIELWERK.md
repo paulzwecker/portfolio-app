@@ -26,7 +26,9 @@ Mit [„Material preparation“](V22-PROZESSMODELLE.md#v229--materialvorbereitun
 
 Mit [„Staged mixing“](V22-PROZESSMODELLE.md#v2210--mischen-in-phasen) die Einwaagen unabhängig freigeben. Am Ende der Wiedergabe „Mixer trial“ öffnen. Eine Person betreut M2 von Minute 592 bis 612, während M1 automatisch mischt. „Attend the entire blend“ einschalten und die Belegung von M2 vergleichen. „Second charge short by 2 kg“ verlängert den Ablauf an M1 um neun Minuten. In beiden Fällen erhält M1 insgesamt 485 kg.
 
-Für die [Abfüllprobe](V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe) in einem neuen Beispielwerk M1 und das erste H1-Rezept wählen. Im Reiter „Filling“ auf zeitgesteuerte Abfüllung umstellen und die Fassvariante wählen. In „Simulate → Replay → Lot tracking“ bei A01-1 prüfen, dass 200 kg als 160 kg und 40 kg zur Abholung bereitstehen. Die 25 Minuten Reinigung folgen der letzten Abfahrt.
+Für die [Abfüllprobe](V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe) in einem neuen Beispielwerk M1 und das erste H1-Rezept wählen. Im Reiter „Filling“ auf zeitgesteuerte Abfüllung umstellen und die Fassvariante wählen. In „Simulate → Replay → Lot tracking“ bei A09-1 auf M1 prüfen, dass 200 kg als 160 kg und 40 kg zur Abholung bereitstehen. Die 25 Minuten Reinigung folgen der letzten Abfahrt.
+
+Für die [Sperrprobe](V22-PROZESSMODELLE.md#v2212--palettenabholung-und-harzfreigabe) pro Fass 26 Minuten und je Palette 3 Minuten einstellen. Beim Laborentscheid sind 160 kg unterwegs und 40 kg noch am Mischer. In „Resin quality trial“ den Fall „Simulate a quality hold“ wählen. Die erste Palette fährt ins Gefrierlager. Die zweite bleibt beim Mischer. „Reset quality trial“ stellt die reguläre Prüfung wieder her.
 
 ### Produkt und Besetzung wechseln
 

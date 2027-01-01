@@ -21,7 +21,7 @@ import {
 } from "./production-plan";
 import { awaitingCollection, filmMargins } from "./buffer-history";
 import { StockChart, PairMargins } from "./stock-chart";
-import { FreezerLoad, type OpenTrace } from "./freezer-load";
+import { FreezerLoad, heldLoadLabel, type OpenTrace } from "./freezer-load";
 import type { Site } from "./model";
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
@@ -603,6 +603,8 @@ export function ColdChain({
                         : undefined;
             const expanded = view.lotId === l.id;
             const done = l.end !== undefined && l.end <= at;
+            const heldAt = l.filling?.heldAt;
+            const held = heldAt !== undefined && heldAt <= at;
             const reasons = constraints.get(l.id);
             const stamp = (n?: number) =>
               n === undefined ? "Pending" : clock(n);
@@ -624,7 +626,7 @@ export function ColdChain({
                 >
                   <b>
                     {l.id}
-                    {dest && " → " + dest.name}
+                    {held ? " · Quality hold" : dest && " → " + dest.name}
                   </b>
                   <span>
                     {frozen.length || filter === "delayed" ? (
@@ -686,19 +688,30 @@ export function ColdChain({
                   <p className="pp-note">{Array.from(reasons).join(" · ")}</p>
                 )}
                 <p>
-                  {l.product} · {l.packs} · Lab release {stamp(l.labEnd)} ·{" "}
-                  {isSale(route)
-                    ? l.status === "complete"
-                      ? "Handover " + stamp(l.end)
-                      : l.status === "open"
-                        ? "Handover pending"
-                        : "No handover"
-                    : "Film start " + stamp(l.filmStart)}
+                  {l.product} · {l.packs} ·{" "}
+                  {held
+                    ? "Quality hold " + stamp(heldAt)
+                    : "Lab release " + stamp(l.labEnd)}{" "}
+                  ·{" "}
+                  {held
+                    ? "No onward release"
+                    : isSale(route)
+                      ? l.status === "complete"
+                        ? "Handover " + stamp(l.end)
+                        : l.status === "open"
+                          ? "Handover pending"
+                          : "No handover"
+                      : "Film start " + stamp(l.filmStart)}
                 </p>
                 {l.units.map((u) => (
                   <p key={u.id}>
-                    {u.id} · {qty(u.kg)} kg · Frozen {stamp(u.frozen)} · Left{" "}
-                    {stamp(u.exit)} · Arrived {stamp(u.arrived)}
+                    {u.id} · {qty(u.kg)} kg ·{" "}
+                    {heldLoadLabel(l, u, at) ?? (
+                      <>
+                        Frozen {stamp(u.frozen)} · Left {stamp(u.exit)} ·
+                        Arrived {stamp(u.arrived)}
+                      </>
+                    )}
                   </p>
                 ))}
                 {leads && <PairMargins rows={leads} />}

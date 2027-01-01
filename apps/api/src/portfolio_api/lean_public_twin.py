@@ -1271,6 +1271,23 @@ _production_stages = {
 }
 
 
+def _resin_review(value: Any) -> Fields:
+    # Only scenario inputs are shareable. A hold can be added, never waived.
+    review = _object("hold delayMinutes mixerScrapMinutes coldScrapMinutes")(value)
+    if (
+        type(review.get("hold")) is not bool
+        or type(review.get("delayMinutes")) is not int
+        or not 0 <= review["delayMinutes"] <= _week_minutes
+        or any(
+            type(review[key]) is not int or not 1 <= review[key] <= _week_minutes
+            for key in ("mixerScrapMinutes", "coldScrapMinutes")
+            if key in review
+        )
+    ):
+        raise ValueError("Invalid resin review")
+    return review
+
+
 def _week_release(graph: Fields, release: str, group: str | None) -> bool:
     # A release is either a real block or the stable ID of a group output.
     # Check against projected data before disclosing a draft's references.
@@ -1862,6 +1879,7 @@ def public_twin(document: Fields) -> Fields:
         process=process,
         additionalProcesses=_list(process),
         bookings=_bookings,
+        resinReview=_resin_review,
     )
 
     def order(value: Any) -> Fields:
@@ -1877,6 +1895,8 @@ def public_twin(document: Fields) -> Fields:
                 raise ValueError("Invalid order due date")
         if "bookings" in item:
             _validate_bookings(site, item)
+        if "resinReview" in item and item.get("process", {}).get("stage") == "delivery":
+            raise ValueError("Resin review requires a production order")
         if "additionalProcesses" in item:
             if "process" not in item:
                 raise ValueError("Missing first process")

@@ -18,6 +18,10 @@ export type Load = {
   from: string;
   to: string;
   units: number;
+  // A ready pallet requests a vehicle. Claim further finished pallets only
+  // at departure. A dispatched load must arrive even after a quality hold.
+  takeReady?: (capacity: number) => number;
+  pallets?: readonly { id: string }[];
   depart: Call;
   rolls?: WeekItem[];
   // true: warm resin to storage or film, false: cold resin leaving storage.
@@ -251,7 +255,9 @@ export class WeekLogistics {
     itemId?: string,
   ) {
     const cal = this.calendar;
-    const { from, to, units } = load;
+    const { from, to } = load;
+    let units = load.units;
+    let palletIds: string[] | undefined;
     const release = (at: string) => {
       vehicle.at = at;
       vehicle.busy = driver.busy = false;
@@ -274,7 +280,7 @@ export class WeekLogistics {
         loaded: label,
         dropoff: "Drop-off",
       }[kind];
-      function advance(elapsed: number) {
+      function advance(elapsed: number, decided = false) {
         const { now, options } = cal;
         if (now >= cal.end) return;
         if (!options.logistics24 && cal.weekend(now)) {
@@ -289,6 +295,12 @@ export class WeekLogistics {
             info,
           );
           cal.at(restart, () => advance(elapsed));
+          return;
+        }
+        // A lab result or expiry at the end of loading takes effect before
+        // departure, including after a weekend at the pickup point.
+        if (kind === "loaded" && !elapsed && load.takeReady && !decided) {
+          cal.at(now, () => advance(0, true), true);
           return;
         }
         // A cancelled request can still leave the truck at the pickup.
@@ -309,6 +321,10 @@ export class WeekLogistics {
             info.itemId = remaining[0]?.id;
             info.itemIds = remaining.map((r) => r.id);
           }
+          if (load.takeReady) {
+            units = load.takeReady(options.vehicleSlots);
+            palletIds = load.pallets?.map((unit) => unit.id);
+          }
           cal.result.loadedTrips = (cal.result.loadedTrips ?? 0) + 1;
           load.depart();
         }
@@ -326,6 +342,7 @@ export class WeekLogistics {
               from: asset,
               to: approach ? from : to,
               units: approach ? 0 : (info.itemIds?.length ?? units),
+              ...(!approach && palletIds && { itemIds: palletIds }),
               progressStart: elapsed / duration,
               progressEnd: (elapsed + length) / duration,
             }),
@@ -342,7 +359,7 @@ export class WeekLogistics {
     };
     const delivered = () => {
       release(to);
-      if (lot.status === "open") done();
+      if (lot.status === "open" || load.takeReady) done();
     };
     const pickup = () =>
       phase("pickup", HANDLING_MINUTES, () =>

@@ -1,3 +1,4 @@
+import { quarantineResin } from "./resin-quarantine";
 import { fillingPlan, type FillingPlan } from "./resin-filling";
 import {
   fillAtMixer,
@@ -60,6 +61,7 @@ import { bookingIssues, freezerOpening } from "./week-bookings";
 import {
   WEEK,
   MAX_BATCHES,
+  validResinReview,
   isSale,
   type TrialTimings,
   type ProcessStage,
@@ -290,6 +292,16 @@ export function simulatePeriod(
   const { routes, sales } = weekRoutes(site);
   const choices = [...routes, ...sales];
   for (const order of plan.orders) {
+    if (
+      order.resinReview !== undefined &&
+      (!validResinReview(order.resinReview) ||
+        !choices.find((r) => r.id === order.routeId)?.upper.mixRecipe.filling)
+    )
+      result.issues.push(
+        "Check the resin quality trial on " +
+          order.id +
+          ". Enable timed filling or reset the trial in Orders.",
+      );
     if (order.bookings !== undefined)
       result.issues.push(
         ...bookingIssues(
@@ -656,6 +668,9 @@ export function simulatePeriod(
       }
     }
     const sharedTests = new Set<string>();
+    let coldArrival: Call | undefined;
+    let awaitingLab: Call | undefined;
+    const review = filling ? order.resinReview : undefined;
     function after(delay: number, call: Call) {
       calendar.at(now() + minutes(delay), () => {
         if (lot.status === "open") call();
@@ -700,7 +715,15 @@ export function simulatePeriod(
         calendar.releaseMixer(mixer.id, lot);
         lot.mixerFree = at;
       }
-      asset = storage.cancel(lot, itemId) ?? asset;
+      const inCustody =
+        filling &&
+        lot.batchEnd !== undefined &&
+        (lot.labEnd === undefined ||
+          lot.units.some((u) => u.frozen === undefined));
+      asset = storage.cancel(lot, itemId, inCustody ? b : undefined) ?? asset;
+      if (inCustody && held) {
+        coldArrival = quarantineResin(calendar, b, lot, filling, review);
+      }
       if (!held) {
         lot.expiredItemId = itemId;
         log(lot, asset.id, "loss", reason, at, at + 1, { itemId });
@@ -1537,7 +1560,7 @@ export function simulatePeriod(
       let arrived = 0,
         departed = 0;
       if (inbound && filling)
-        return fillAtMixer(calendar, storage, b, lot, filling, per, load);
+        return fillAtMixer(calendar, storage, b, lot, filling, load);
       for (let i = 0; i < n; i += per) {
         const group = lot.units.slice(i, i + per);
         if (inbound && sharedHandoff(from))
@@ -1550,7 +1573,11 @@ export function simulatePeriod(
           );
         else load(group);
       }
-      function load(group: typeof lot.units, releaseSlots?: Call) {
+      function load(
+        group: typeof lot.units,
+        releaseSlots?: Call,
+        takeReady?: (capacity: number) => number,
+      ) {
         calendar.service(
           lot,
           "logistics",
@@ -1562,6 +1589,10 @@ export function simulatePeriod(
             for (const u of group)
               if (inbound) u.frozen = now();
               else u.arrived = now();
+            if (lot.status !== "open") {
+              coldArrival?.();
+              return;
+            }
             arrived += group.length;
             if (arrived !== n) return;
             if (inbound) {
@@ -1578,21 +1609,37 @@ export function simulatePeriod(
                   lot.reason = "In freezer · Waiting for lab release";
                   releaseGate();
                 } else {
-                  pullWhenReady(
-                    calendar,
-                    {
-                      lot,
-                      machine: r.upper.film,
-                      recipe: r.upper.filmRecipe,
-                      target: resinTarget,
-                      requestAt: resinRequest,
-                    },
-                    () => {
-                      lot.reason =
-                        "Waiting for thawing space · " + destination.name;
-                      occupy(lot, destination, () => transfer(false));
-                    },
-                  );
+                  const retrieve = () =>
+                    pullWhenReady(
+                      calendar,
+                      {
+                        lot,
+                        machine: r.upper.film,
+                        recipe: r.upper.filmRecipe,
+                        target: resinTarget,
+                        requestAt: resinRequest,
+                      },
+                      () => {
+                        lot.reason =
+                          "Waiting for thawing space · " + destination.name;
+                        occupy(lot, destination, () => transfer(false));
+                      },
+                    );
+                  if (filling && lot.labEnd === undefined) {
+                    const waitingAt = now();
+                    lot.reason = "Frozen · Awaiting resin inspection";
+                    awaitingLab = () => {
+                      log(
+                        lot,
+                        freezer.id,
+                        "wait",
+                        "Resin frozen · Awaiting lab release",
+                        waitingAt,
+                        now(),
+                      );
+                      retrieve();
+                    };
+                  } else retrieve();
                 }
               });
             } else if (isSale(r)) {
@@ -1640,7 +1687,9 @@ export function simulatePeriod(
           {
             from: sourceId(from.id),
             to: sourceId(to.id),
-            units: group.length,
+            units: takeReady ? 1 : group.length,
+            takeReady,
+            pallets: takeReady ? group : undefined,
             resin: inbound,
             window,
             depart: () => {
@@ -1840,8 +1889,16 @@ export function simulatePeriod(
           checkAge();
           if (lot.status !== "open") return;
           const approved = () => {
+            if (review?.hold)
+              return failAt(
+                now(),
+                "Resin quality hold · " + order.id,
+                mixer,
+                true,
+              );
             lot.labEnd = now();
-            releaseGate();
+            if (awaitingLab) awaitingLab();
+            else releaseGate();
           };
           if (filling)
             startMixerWait(
@@ -1850,7 +1907,20 @@ export function simulatePeriod(
               mixer.id,
               "Prepare handover · " + b.outbound.name,
             );
-          qc(mixer, b.mixStep, approved);
+          qc(mixer, b.mixStep, () => {
+            // A what-if can add decision time after the actual test. It
+            // never skips a mandatory inspection or reverses its rejection.
+            if (!review?.delayMinutes) return approved();
+            log(
+              lot,
+              b.lab?.id ?? freezer.id,
+              "wait",
+              "Awaiting lab feedback",
+              now(),
+              now() + review.delayMinutes,
+            );
+            after(review.delayMinutes, approved);
+          });
           after(travelTime(options, mixer, b.outbound, b.unload), () =>
             filling
               ? transfer(true)

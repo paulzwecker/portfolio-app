@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
+import { resinDecision } from "./resin-balance";
 import type { Site } from "./model";
 import { WeekProcessRuns } from "./week-process-runs";
 import { stageName } from "./week-process-editor";
@@ -64,6 +65,57 @@ const itemName = {
 const stamp = (at?: number) => (at === undefined ? "–" : clock(at));
 const elapsed = (e: WeekEvent) => e.end - e.start;
 
+function ResinDecision({
+  decision,
+}: {
+  decision: NonNullable<ReturnType<typeof resinDecision>>;
+}) {
+  const { at, kg, held, disposition } = decision;
+  return (
+    <section
+      className="wtrace-resin"
+      aria-label="Resin at quality decision"
+      data-held={held}
+    >
+      <h4>
+        <FlaskConical size={16} />
+        {held ? "Quality hold" : "Quality release"} · {stamp(at)}
+      </h4>
+      <dl>
+        {(
+          [
+            ["Mixer", kg.mixer],
+            ["At pickup", kg.pickup],
+            ["In transit", kg.transit],
+            ["In freezer", kg.frozen],
+          ] as const
+        ).map(([location, mass]) => (
+          <div key={location}>
+            <dt>{location}</dt>
+            <dd>{qty(mass)} kg</dd>
+          </div>
+        ))}
+      </dl>
+      <small>
+        Quantities at the decision. Mixer includes loads still being packed.
+        {held && kg.transit > 0 && " Departed loads continue to the freezer."}
+      </small>
+      {disposition.map((stock) => (
+        <div key={stock.location}>
+          <span>
+            {stock.location} · {qty(stock.kg)} kg
+          </span>
+          <b>
+            {stock.clearedAt === undefined
+              ? "Quarantined"
+              : "Scrapped " + stamp(stock.clearedAt)}
+          </b>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function WeekTrace({
   children,
   site,
@@ -79,6 +131,11 @@ export function WeekTrace({
 }: TraceProps) {
   const lot = run.lots.find((l) => l.id === lotId) ?? run.lots[0];
   if (!lot) return <p>Lot tracking needs an order that can run.</p>;
+  const decision = resinDecision(lot);
+  const remaining = Math.max(
+    0,
+    lot.kg - lot.usedKg - (decision?.scrapped ?? 0),
+  );
   const byRoute = new Map(routes.map((r) => [r.id, r]));
   const route = byRoute.get(lot.routeId);
   const order = plan.orders.find((o) => o.id === lot.orderId);
@@ -177,7 +234,9 @@ export function WeekTrace({
                 </div>
                 <div>
                   <small>Lab release</small>
-                  <strong>{stamp(lot.labEnd)}</strong>
+                  <strong>
+                    {decision?.held ? "On hold" : stamp(lot.labEnd)}
+                  </strong>
                   <small>
                     Handover ·{" "}
                     {stamp(lot.status === "complete" ? lot.end : undefined)}
@@ -202,11 +261,13 @@ export function WeekTrace({
               <div>
                 <small>Remaining in lot</small>
                 <strong>
-                  {lot.batchEnd === undefined
-                    ? "–"
-                    : qty(Math.max(0, lot.kg - lot.usedKg)) + " kg"}
+                  {lot.batchEnd === undefined ? "–" : qty(remaining) + " kg"}
                 </strong>
-                <small>{lot.packs}</small>
+                <small>
+                  {decision?.held
+                    ? qty(decision.scrapped) + " kg scrapped"
+                    : lot.packs}
+                </small>
               </div>
             )}
           </div>
@@ -280,6 +341,7 @@ export function WeekTrace({
             <ChevronDown size={16} />
           </summary>
           <p>
+            {decision?.held && "Planned · "}
             {lot.filling.containers} × {lot.filling.container} · Up to{" "}
             {qty(lot.filling.quantity)} kg each · {lot.filling.perSlot} per slot
             · {lot.units.length} load units
@@ -305,6 +367,15 @@ export function WeekTrace({
               </small>
             </div>
           </div>
+          {decision ? (
+            <ResinDecision decision={decision} />
+          ) : lot.batchEnd !== undefined ? (
+            <p>
+              {lot.status === "open"
+                ? "Awaiting quality decision"
+                : "No quality decision recorded"}
+            </p>
+          ) : null}
           <p>
             Each row represents one slot. Select a started load to see its
             filling time on the mixer.
@@ -329,14 +400,25 @@ export function WeekTrace({
                           : stamp(u.fill.started) +
                             " – " +
                             (u.fill.ready === undefined
-                              ? "In progress"
+                              ? lot.status === "open"
+                                ? "In progress"
+                                : "Stopped"
                               : stamp(u.fill.ready))}
                       </small>
                     </span>
                     <span>
                       {u.pickup === undefined
-                        ? "Pending pickup"
+                        ? lot.status === "open"
+                          ? "Pending pickup"
+                          : "No pickup"
                         : "Pickup " + stamp(u.pickup)}
+                      {u.pickup !== undefined && (
+                        <small>
+                          {u.frozen === undefined
+                            ? "In transit"
+                            : "Into freezer " + stamp(u.frozen)}
+                        </small>
+                      )}
                     </span>
                     <MapPin size={14} />
                   </button>
@@ -413,7 +495,11 @@ export function WeekTrace({
                   )}
                 </span>
                 <span>
-                  {e.kind === "loss" ? "Expired" : duration(elapsed(e))}
+                  {e.scrapKg !== undefined
+                    ? qty(e.scrapKg) + " kg scrapped"
+                    : e.kind === "loss"
+                      ? "Expired"
+                      : duration(elapsed(e))}
                 </span>
                 {openStep ? (
                   <Pencil size={14} />
@@ -465,7 +551,7 @@ function Delays({
           <Timer size={16} />
           Causes of waiting
         </h4>
-        <p>No waits or holds recorded for this lot.</p>
+        <p>No waiting periods recorded for this lot.</p>
       </div>
     );
   const openStep = editStep(e);
@@ -507,7 +593,7 @@ function Delays({
         </b>{" "}
         · {name(e.assetId)} · {e.label}
         {e.processStage && " · " + stageName[e.processStage]}
-        {e.itemId ? " · " + cargoLabel(e) : ""}
+        {cargoLabel(e) ? " · " + cargoLabel(e) : ""}
       </p>
       {prior &&
         (lots.some((l) => l.id === prior.lotId) ? (
@@ -706,6 +792,8 @@ function History({
                       : "Outtime ends " + clock(item.expires)}
           </p>
         </>
+      ) : lot.filling?.heldAt !== undefined ? (
+        <p>Quality hold · No release to production or shipping.</p>
       ) : direct ? (
         <p>
           After lab release and the minimum storage time, load units go straight

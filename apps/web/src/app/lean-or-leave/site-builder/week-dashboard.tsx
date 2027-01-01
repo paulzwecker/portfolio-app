@@ -1,3 +1,4 @@
+import { ResinReviewPanel } from "./resin-review-panel";
 import {
   effectiveDrivers,
   fleetSettings,
@@ -1535,6 +1536,8 @@ function ScheduledWeek({
   const [setting, focusSetting] = useState<string>();
   const inSeries = useComparisonView(source, horizon).reference?.monteCarlo;
   const tracked = custom.lots.find((l) => l.id === id);
+  const resinOrder =
+    tracked?.filling && plan.orders.find((o) => o.id === tracked.orderId);
   const focus =
     pickedEvent && custom.events.includes(pickedEvent)
       ? pickedEvent
@@ -1972,6 +1975,27 @@ function ScheduledWeek({
               jump={jump}
               experiment={test}
             >
+              {resinOrder && (
+                <ResinReviewPanel
+                  key={"review-" + resinOrder.id}
+                  order={resinOrder}
+                  frozen={plan.frozen}
+                  save={(resinReview) => {
+                    if (plan.frozen) return;
+                    const edited = { ...resinOrder, resinReview };
+                    if (!resinReview) delete edited.resinReview;
+                    set(
+                      {
+                        ...plan,
+                        orders: plan.orders.map((o) =>
+                          o === resinOrder ? edited : o,
+                        ),
+                      },
+                      options,
+                    );
+                  }}
+                />
+              )}
               <LotStream
                 key={"flow-" + id}
                 site={site}

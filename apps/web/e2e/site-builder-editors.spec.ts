@@ -86,7 +86,9 @@ test("stored container data is shared across the catalog, pickup packaging and B
     page.getByLabel("Material at location").locator("option:checked"),
   ).toHaveText("Resin Alpha");
   await button("About Batch packaging").click();
-  await expect(page.getByText(/Full batch · 4 containers/)).toBeVisible();
+  await expect(
+    page.getByText(/Material default at capacity · 4 containers/),
+  ).toBeVisible();
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
   await openModel(page, "Processes");
   await button("Top film").click();

@@ -525,7 +525,11 @@ export function ShiftReview({
                       {e.kind !== "loss" && " – " + clock(to).slice(-5)}
                     </b>
                     <small>
-                      {e.kind === "loss" ? "Expired" : duration(to - from)}
+                      {e.kind === "loss"
+                        ? e.scrapKg === undefined
+                          ? "Expired"
+                          : "Scrapped"
+                        : duration(to - from)}
                       {from > e.start ? " · Carried in" : ""}
                       {to < e.end ? " · Continues" : ""}
                     </small>
@@ -540,7 +544,7 @@ export function ShiftReview({
                           (names.get(e.from) ?? e.from) +
                           " → " +
                           (names.get(e.to) ?? e.to)}
-                      {e.itemId ? " · " + cargoLabel(e) : ""}
+                      {cargoLabel(e) ? " · " + cargoLabel(e) : ""}
                       {peopleOnDuty
                         ? " · " + peopleOnDuty
                         : !delay(e)

@@ -94,6 +94,19 @@ export function BatchReplay({
   }, [playing, atEnd, run.end]);
   const running = playing && !atEnd;
   const ready = run.filled?.filter((load) => load.ready <= minute);
+  const picked = ready?.filter(
+    (load) => load.pickup !== undefined && load.pickup <= minute,
+  );
+  const firstPickup = run.filled?.[0]?.pickup;
+  const frozen = picked?.filter(
+    (load) => load.frozen !== undefined && load.frozen <= minute,
+  );
+  const kg = (loads: NonNullable<BatchResult["filled"]>) =>
+    loads.reduce((sum, load) => sum + load.kg, 0);
+  const held =
+    run.status === "rejected" &&
+    run.labEnd !== undefined &&
+    minute >= run.labEnd;
   const stages = milestones(route, run);
   const now = stages
     .slice(0, 5)
@@ -166,16 +179,28 @@ export function BatchReplay({
           Outtime used · {duration(exposureAt(run, minute))} of{" "}
           {duration(run.limit)}
         </p>
-        {ready && (
+        {ready && picked && frozen && (
           <p>
-            Packed · {qty(ready.reduce((kg, load) => kg + load.kg, 0))} of{" "}
-            {qty(route.kg)} kg · Ready for pickup ·{" "}
-            {
-              ready.filter(
-                (load) => load.pickup === undefined || load.pickup > minute,
-              ).length
-            }{" "}
-            of {run.packing.slots} loads
+            Packed · {qty(kg(ready))} of {qty(route.kg)} kg
+            {minute >= run.batchEnd &&
+              (run.coldExit === undefined || minute < run.coldExit) && (
+                <>
+                  {" "}
+                  · To pack {qty(route.kg - kg(ready))} kg · At pickup{" "}
+                  {qty(kg(ready) - kg(picked))} kg · In transit{" "}
+                  {qty(kg(picked) - kg(frozen))} kg ·{" "}
+                  {held ? "Frozen on hold" : "In freezer"} {qty(kg(frozen))} kg
+                </>
+              )}
+            {firstPickup !== undefined && (
+              <>
+                {" "}
+                ·{" "}
+                <button type="button" onClick={() => seek(firstPickup)}>
+                  First pickup · {clock(firstPickup)}
+                </button>
+              </>
+            )}
             {run.mixerFree !== undefined && (
               <>
                 {" "}

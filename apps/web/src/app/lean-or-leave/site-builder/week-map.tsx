@@ -900,7 +900,7 @@ export function WeekMap({
                       : activity === "Kanban"
                         ? "Kanban replenishment"
                         : (selected.resource ?? activity))}{" "}
-                  {selected.itemId &&
+                  {(selected.itemId || selected.itemIds?.length) &&
                     " · " + (selected.itemIds?.join(", ") ?? selected.itemId)}
                 </span>
                 <span>

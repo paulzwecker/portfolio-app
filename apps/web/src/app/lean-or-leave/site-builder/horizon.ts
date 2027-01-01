@@ -171,6 +171,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       priority === order.priority &&
       alt.bookings === order.bookings &&
       alt.process === order.process &&
+      alt.resinReview === order.resinReview &&
       alt.additionalProcesses === order.additionalProcesses
     )
       return order;
@@ -179,6 +180,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       priority,
       bookings: alt.bookings,
       process: alt.process,
+      resinReview: alt.resinReview,
       additionalProcesses: alt.additionalProcesses,
     };
     if (!resize) return projected;

@@ -551,6 +551,71 @@ def test_timed_filling_uses_an_allowed_output_pack_and_projects_only_its_times()
         publish({**settings, "container": "Crate"})
 
 
+def test_public_resin_review_keeps_only_scenario_inputs_on_each_production_order() -> None:
+    scenarios = [
+        {"hold": False, "delayMinutes": 0},
+        {"hold": True, "delayMinutes": 10080, "mixerScrapMinutes": 1},
+        {"hold": False, "delayMinutes": 20, "coldScrapMinutes": 10080},
+        {"hold": True, "delayMinutes": 5, "mixerScrapMinutes": 40, "coldScrapMinutes": 60},
+    ]
+    orders: list[dict[str, Any]] = [
+        {"id": str(i), "resinReview": config} for i, config in enumerate(scenarios)
+    ]
+    draft = [
+        {
+            **row,
+            "resinReview": {
+                **row["resinReview"],
+                "release": True,
+                "bypass": True,
+                "heldAt": 30,
+                "operator": "Private",
+                "notes": {"reason": "Private"},
+            },
+        }
+        for row in orders
+    ]
+    study = {"plan": {"orders": draft}, "options": {"resinReview": scenarios[0]}}
+    doc = LeanDocument.model_validate({"site": SITE, "study": study}).model_dump(exclude_unset=True)
+    assert doc["study"] == study
+    public = public_twin(doc)
+    assert public["study"] == {"plan": {"orders": orders}, "options": {}}
+    assert public_twin(public) == public
+
+
+def test_public_resin_review_rejects_bad_times_and_never_waives_a_hold() -> None:
+    config = {"hold": False, "delayMinutes": 0}
+    graph = {"blocks": [{"id": "ok", "kind": "activity"}, {"id": "stop", "hold": True}]}
+    site = {**SITE, "workflows": [{"id": "w", "graph": graph}]}
+
+    def publish(review: object, **fields: Any) -> None:
+        order = {"resinReview": review, **fields}
+        public_twin({"site": site, "study": {"plan": {"orders": [order]}, "options": {}}})
+
+    malformed: tuple[object, ...] = (
+        None,
+        [],
+        "hold",
+        {},
+        {"hold": True},
+        {"delayMinutes": 0},
+        {**config, "hold": 1},
+    )
+    for invalid in malformed:
+        with pytest.raises(ValueError):
+            publish(invalid)
+    for key in ("delayMinutes", "mixerScrapMinutes", "coldScrapMinutes"):
+        for value in (None, False, 0.5, "1", 10081, -1 if key == "delayMinutes" else 0):
+            with pytest.raises(ValueError):
+                publish({**config, key: value})
+    process = {"modelId": "w", "stage": "resin", "releaseId": "ok"}
+    publish(config, process=process)
+    with pytest.raises(ValueError, match="production order"):
+        publish(config, process={**process, "stage": "delivery"})
+    with pytest.raises(ValueError, match="weekly process"):
+        publish(config, process={**process, "releaseId": "stop"})
+
+
 def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
     def publish(kind: str, crew: object) -> dict[str, Any]:
         asset = {

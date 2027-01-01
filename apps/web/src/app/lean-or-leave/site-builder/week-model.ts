@@ -95,7 +95,36 @@ export type OperationBooking = {
   assetId: string;
   at: number;
 };
+// An experiment on the feedback for timed batches of one order. It may
+// postpone a release or add a hold, never overrule a failed inspection.
+export type ResinReview = {
+  delayMinutes: number;
+  hold: boolean;
+  mixerScrapMinutes?: number;
+  coldScrapMinutes?: number;
+};
+export function validResinReview(value: unknown): value is ResinReview {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const r = value as Partial<ResinReview>;
+  const minutes = (n: unknown, min: number) =>
+    typeof n === "number" && Number.isInteger(n) && n >= min && n <= WEEK;
+  return (
+    Object.keys(r).every((k) =>
+      [
+        "hold",
+        "delayMinutes",
+        "mixerScrapMinutes",
+        "coldScrapMinutes",
+      ].includes(k),
+    ) &&
+    typeof r.hold === "boolean" &&
+    minutes(r.delayMinutes, 0) &&
+    (r.mixerScrapMinutes === undefined || minutes(r.mixerScrapMinutes, 1)) &&
+    (r.coldScrapMinutes === undefined || minutes(r.coldScrapMinutes, 1))
+  );
+}
 export type WeekOrder = {
+  resinReview?: ResinReview;
   bookings?: OperationBooking[];
   process?: ProcessBinding;
   additionalProcesses?: ProcessBinding[];
@@ -203,6 +232,7 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  scrapKg?: number;
   waitingForCharge?: string;
   // Only the interval completing the phase gets a material record.
   // An inspection reports a deficit. Only charge and topUp add material.
@@ -330,6 +360,9 @@ export type WeekLot = {
     filledAt?: number;
     lastPickup?: number;
     blockedMinutes: number;
+    heldAt?: number;
+    mixerClearedAt?: number;
+    coldClearedAt?: number;
     waiting?: { since: number; label: string };
   };
   ready?: number;

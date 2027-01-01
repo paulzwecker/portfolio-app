@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V22.11](docs/lean-or-leave/V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) berechnet die Abfüllung aus Gebinde und Rezept. Im Beispiel verzögert ein einziger freier Abholplatz die nächste Charge um sieben Stunden. Als Nächstes die Laborfreigabe und den Umgang mit gesperrtem Harz prüfen.
+**Lean Lab** · [Factory Twin V22.12](docs/lean-or-leave/V22-PROZESSMODELLE.md#v2212--palettenabholung-und-harzfreigabe) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) meldet jede fertige Palette zur Abholung. Die Laborentscheidung trennt gesperrtes Harz am Mischer, am Abholplatz, unterwegs und im Gefrierlager. Als Nächstes die Prozessabdeckung vom Wareneingang bis zum gesperrten Bestand erneut systematisch prüfen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

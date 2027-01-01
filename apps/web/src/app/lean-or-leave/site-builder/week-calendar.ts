@@ -732,13 +732,9 @@ export class WeekCalendar {
         cursor = next;
       }
     };
-    const tryStart = () => {
-      if (!open && this.weekend(this.now)) return false;
-      const resource = slots.find(
-        (k) => (this.available.get(k) ?? 0) <= this.now,
-      );
-      if (!resource) return false;
-      stop();
+    const startService = (resource: string) => {
+      const units = move?.takeReady?.(this.options.vehicleSlots) ?? move?.units;
+      const palletIds = move?.pallets?.map((unit) => unit.id);
       let time = this.now;
       const extra = { resource, itemId };
       const start = time;
@@ -756,7 +752,8 @@ export class WeekCalendar {
                   ...extra,
                   from: back ? move.to : move.from,
                   to: back ? move.from : move.to,
-                  units: back ? 0 : move.units,
+                  units: back ? 0 : units,
+                  ...(!back && palletIds && { itemIds: palletIds }),
                 }
               : extra,
           );
@@ -788,14 +785,36 @@ export class WeekCalendar {
       const arrival = time;
       if (move) step(minutes(this.options.returnMinutes), true);
       this.available.set(resource, time);
-      if (move)
+      if (move?.takeReady) move.depart();
+      else if (move)
         this.at(start, () => {
           if (lot.status === "open") move.depart();
         });
       this.at(arrival, () => {
-        if (lot.status === "open") done();
+        if (lot.status === "open" || move?.takeReady) done();
       });
       if (time !== arrival) this.at(time, () => {});
+    };
+    const tryStart = () => {
+      if (!open && this.weekend(this.now)) return false;
+      const resource = slots.find(
+        (k) => (this.available.get(k) ?? 0) <= this.now,
+      );
+      if (!resource) return false;
+      stop();
+      if (move?.takeReady) {
+        // Reserve only the truck until this minute's lab decisions settle.
+        // Never log a loaded trip for a lot rejected at dispatch.
+        this.available.set(resource, Infinity);
+        this.at(
+          this.now,
+          () => {
+            this.available.delete(resource);
+            if (lot.status === "open") startService(resource);
+          },
+          true,
+        );
+      } else startService(resource);
       return true;
     };
     this.services.push({

@@ -33,37 +33,58 @@ export function startMixerWait(
   lot.reason = label;
 }
 
-// Reserve one vehicle group atomically. Two mixers sharing a small pickup
-// area must not deadlock by each reserving half a vehicle. A following group
-// can fill while the previous one waits for the warehouse or travels.
+// A load can leave as soon as its final container is packed. One request
+// per queue is sufficient. The assigned vehicle takes what is ready at
+// departure, and frees those exact addresses for the next filling cycle.
 export function fillAtMixer(
   cal: WeekCalendar,
   storage: ReturnType<typeof weekStorage>,
   route: ResinRoute,
   lot: WeekLot,
   plan: FillingPlan,
-  perTrip: number,
-  collect: (units: Unit[], release: Call) => void,
+  collect: (
+    group: Unit[],
+    release: Call,
+    takeReady: (capacity: number) => number,
+  ) => void,
 ) {
   const { mixer, outbound, mixRecipe, freezer } = route;
   const spec = mixRecipe.filling!;
-  const waiting: Call[] = [];
+  const ready: { unit: Unit; release: Call }[] = [];
   let reserved = false,
-    requested = false;
-  function requestPickup(group: Unit[], release: Call) {
-    if (reserved) return collect(group, release);
-    waiting.push(() => collect(group, release));
-    if (requested) return;
-    requested = true;
-    // Keep the all-lot freezer reservation. Space at the mixer can still
-    // be used while the destination is full.
-    storage.occupy(lot, freezer, () => {
-      reserved = true;
-      for (const dispatch of waiting.splice(0)) dispatch();
-    });
+    requested = false,
+    queued = false;
+  function requestPickup() {
+    if (!ready.length || queued || lot.status !== "open") return;
+    if (!reserved) {
+      if (requested) return;
+      requested = true;
+      storage.occupy(lot, freezer, () => {
+        reserved = true;
+        requestPickup();
+      });
+      return;
+    }
+    queued = true;
+    const group: Unit[] = [];
+    const slots: Call[] = [];
+    collect(
+      group,
+      () => {
+        for (const release of slots) release();
+        queued = false;
+        requestPickup();
+      },
+      (capacity) => {
+        for (const entry of ready.splice(0, capacity)) {
+          group.push(entry.unit);
+          slots.push(entry.release);
+        }
+        return group.length;
+      },
+    );
   }
-  function stage(first: number) {
-    const group = lot.units.slice(first, first + perTrip);
+  function stage(index: number) {
     startMixerWait(
       cal,
       lot,
@@ -75,62 +96,59 @@ export function fillAtMixer(
       outbound,
       (release) => {
         endMixerWait(cal, lot, mixer.id, cal.now);
-        function fill(index: number) {
-          const unit = group[index],
-            load = plan.loads[first + index];
-          const phases = [
-            {
-              ...plan.fillPhase,
-              name:
-                "Fill " +
-                load.containers +
-                " × " +
-                plan.container +
-                " · " +
-                qty(load.kg) +
-                " kg",
-              minutes: load.containers * spec.minutesPerContainer,
-            },
-          ];
-          if (spec.minutesPerSlot)
-            phases.push({
-              ...plan.fillPhase,
-              name: "Prepare load unit",
-              minutes: spec.minutesPerSlot,
-            });
-          lot.reason = "Filling · " + unit.id;
-          cal.finishMixer(
-            lot,
-            mixer,
-            mixRecipe,
-            "fill",
-            phases,
-            unit.id,
-            () => {
-              unit.fill!.ready = cal.now;
-              if (index + 1 < group.length) return fill(index + 1);
-              const next = first + group.length;
-              if (next === lot.units.length) {
-                lot.filling!.filledAt = cal.now;
-                startMixerWait(
-                  cal,
-                  lot,
-                  mixer.id,
-                  "Waiting for final pickup · " + outbound.name,
-                );
-              }
-              requestPickup(group, release);
-              if (next < lot.units.length) stage(next);
-            },
-            () => {
-              unit.fill!.started ??= cal.now;
-            },
-          );
-        }
-        fill(0);
+        const unit = lot.units[index],
+          load = plan.loads[index];
+        const phases = [
+          {
+            ...plan.fillPhase,
+            name:
+              "Fill " +
+              load.containers +
+              " × " +
+              plan.container +
+              " · " +
+              qty(load.kg) +
+              " kg",
+            minutes: load.containers * spec.minutesPerContainer,
+          },
+        ];
+        if (spec.minutesPerSlot)
+          phases.push({
+            ...plan.fillPhase,
+            name: "Prepare load unit",
+            minutes: spec.minutesPerSlot,
+          });
+        lot.reason = "Filling · " + unit.id;
+        cal.finishMixer(
+          lot,
+          mixer,
+          mixRecipe,
+          "fill",
+          phases,
+          unit.id,
+          () => {
+            unit.fill!.ready = cal.now;
+            const next = index + 1;
+            if (next === lot.units.length) {
+              lot.filling!.filledAt = cal.now;
+              startMixerWait(
+                cal,
+                lot,
+                mixer.id,
+                "Waiting for final pickup · " + outbound.name,
+              );
+            }
+            ready.push({ unit, release });
+            requestPickup();
+            if (next < lot.units.length) stage(next);
+          },
+          () => {
+            unit.fill!.started ??= cal.now;
+          },
+        );
       },
       undefined,
-      group.length,
+      1,
     );
   }
   if (sharedHandoff(outbound)) {
@@ -155,11 +173,14 @@ export function cleanMixer(
   route: ResinRoute,
   lot: WeekLot,
   plan: FillingPlan,
+  cleared = false,
 ) {
   const { mixer, mixRecipe } = route;
   endMixerWait(cal, lot, mixer.id, cal.now);
-  lot.filling!.lastPickup = cal.now;
-  lot.reason = "Transfer to freezer";
+  if (!cleared) {
+    lot.filling!.lastPickup = cal.now;
+    lot.reason = "Transfer to freezer";
+  }
   function release() {
     lot.mixerFree = cal.now;
     cal.releaseMixer(mixer.id, lot);
@@ -171,7 +192,7 @@ export function cleanMixer(
     mixRecipe,
     "clean",
     plan.cleaning,
-    "After final pickup",
+    cleared ? "After resin disposal" : "After final pickup",
     release,
   );
 }

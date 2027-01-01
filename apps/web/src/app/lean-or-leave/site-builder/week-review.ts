@@ -218,10 +218,19 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   if (lot.status === "expired" || lot.rollLosses?.length) {
     add(
       "Outtime",
-      events.filter((e) => e.kind === "loss"),
+      events.filter((e) => e.kind === "loss" && e.scrapKg === undefined),
       lot.rollLosses?.[0]?.at ?? lot.end,
       undefined,
       lot.reason,
+    );
+  }
+  if (lot.filling?.heldAt !== undefined) {
+    add(
+      "Resin quality hold",
+      events.filter((e) => e.scrapKg !== undefined),
+      lot.filling.heldAt,
+      undefined,
+      "Held",
     );
   }
   add(
@@ -322,7 +331,9 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       batch.filter(
         (e) => e.kind === "sample" || e.kind === "lab" || e.service === "lab",
       ),
-      lot.labEnd,
+      lot.filling?.heldAt ?? lot.labEnd,
+      undefined,
+      lot.filling?.heldAt !== undefined ? "Held" : undefined,
     );
   }
   add(

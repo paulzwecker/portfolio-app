@@ -470,6 +470,28 @@ describe("Current editor and local setup gaps", () => {
       ).toEqual([]);
     }
   });
+  it("explains pallet custody offline when the plant has timed resin filling", () => {
+    const site = werkSite();
+    const mixer = site.assets.find((a) => a.id === "M1")!;
+    mixer.recipes![0].filling = { minutesPerContainer: 4, minutesPerSlot: 3 };
+    const current = targets(site);
+    const [guide] = conversationStarters(
+      site,
+      current,
+      undefined,
+      true,
+      "Simulate",
+    );
+    expect(guide.title).toBe("Trace a resin hold");
+    const answer = previewReply({
+      message: guide.message,
+      targets: current,
+      context: "Simulate",
+      history: [],
+    });
+    expect(answer.changes).toEqual([]);
+    expect(answer.reply).toContain("Departed pallets finish their trip");
+  });
   it.each(["Processes", "Materials", "People", "Plan", "Simulate", "Intake"])(
     "keeps %s help usable offline",
     (section) => {

@@ -31,6 +31,7 @@ export function expiryRecord(
   const event = events.find(
     (e) =>
       e.kind === "loss" &&
+      e.scrapKg === undefined &&
       e.lotId === lot.id &&
       (at === undefined || e.start === at) &&
       (id === undefined || id === e.itemId),
@@ -61,11 +62,16 @@ export function expiryRecord(
       : undefined;
   const storage = !row
     ? "Unknown"
-    : frozen === undefined
-      ? "No freezer entry"
-      : exit === undefined
-        ? "In freezer"
-        : "After retrieval";
+    : unit?.pickup !== undefined &&
+        at !== undefined &&
+        unit.pickup <= at &&
+        (frozen === undefined || frozen > at)
+      ? "In transit"
+      : frozen === undefined
+        ? "No freezer entry"
+        : exit === undefined
+          ? "In freezer"
+          : "After retrieval";
   // A sibling may be waiting in a different queue. Only describe a
   // recorded concurrent wait for this load or a lot-wide pickup window.
   const wait = events.find(

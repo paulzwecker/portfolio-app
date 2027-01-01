@@ -4,8 +4,8 @@ import type { PlanningReport } from "./production-plan";
 const categories = ["resin", "film", "tape", "finished"] as const;
 type Stock = (typeof categories)[number];
 
-// Build exact change points from actual arrivals and departures. A blocked
-// or expired lot ends its reservation even if there is no later movement.
+// Build exact change points from actual arrivals and departures. Cold
+// reservations can continue beyond a quality hold while loads arrive.
 export function stockHistory(run: WeekResult, freezer: string, week: number) {
   const from = (week - 1) * WEEK,
     to = from + WEEK;
@@ -134,7 +134,12 @@ export function awaitingCollection(lots: WeekLot[], at: number) {
         (row.removedAt === undefined || row.removedAt > at)
       )
         area += row.area;
-    if (lot.plannedSaleKg && lot.labEnd !== undefined && lot.labEnd <= at)
+    if (
+      lot.plannedSaleKg &&
+      lot.labEnd !== undefined &&
+      lot.labEnd <= at &&
+      (!lot.filling || (lot.ready !== undefined && lot.ready <= at))
+    )
       kg += lot.plannedSaleKg;
   }
   return { area, kg };

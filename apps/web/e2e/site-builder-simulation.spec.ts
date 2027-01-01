@@ -129,7 +129,10 @@ test("M3 output material packaging survives reload and sets the pickup demand in
   await button("Pickup point · AB1").click();
   await button("About Batch packaging").click();
   await expect(page.locator(".srk-help p:visible")).toContainText(
-    "Full batch · 3 containers · 3 slots",
+    "Material default at capacity · 3 containers · 3 slots",
+  );
+  await expect(page.locator(".srk-help p:visible")).toContainText(
+    "500 kg · 3 containers · 3 slots",
   );
   await expect(page.getByLabel("Next receipt")).toHaveCount(0);
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
@@ -170,4 +173,40 @@ test("the vehicle can constrain pickup independently of the staging area", async
   ).toContainText("200 kg/crate");
   await button("Moulds").click();
   await expect(box).toHaveValue("200");
+});
+
+test("collect a pallet during filling and follow its journey after a lab hold", async ({
+  page,
+}) => {
+  const button = buttons(page);
+  await openModel(page, "Equipment editor");
+  await button("Create recipe").click();
+  await page.getByRole("tab", { name: "Filling", exact: true }).click();
+  await button("Enable timed filling").click();
+  const minutes = page.getByLabel("Minutes per container", { exact: true });
+  await minutes.fill("20");
+  await minutes.press("Enter");
+  await button("Simulate").click();
+  await button("Single batch").click();
+  const replay = page.getByRole("region", { name: "Replay" });
+  await replay.getByRole("button", { name: /^First pickup/ }).click();
+  await expect(replay).toContainText("To pack 400 kg");
+  await expect(replay).toContainText("In transit 100 kg");
+  const verdict = page.getByRole("combobox", { name: "Lab result" });
+  if (!(await verdict.isVisible()))
+    await page.getByText("Experiment settings", { exact: true }).click();
+  await verdict.selectOption("reject");
+  await replay.getByRole("button", { name: /Hold/ }).click();
+  await expect(replay).toContainText("To pack 200 kg");
+  await expect(replay).toContainText("At pickup 200 kg");
+  await expect(replay).toContainText("In transit 100 kg");
+  await replay.getByRole("slider").press("End");
+  await expect(replay).toContainText("Frozen on hold 100 kg");
+  await expect(replay).toContainText("In transit 0 kg");
+  await expect(replay.getByRole("button", { name: /Mixer free/ })).toHaveCount(
+    0,
+  );
+  expect(
+    await replay.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
 });

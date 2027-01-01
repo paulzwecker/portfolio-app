@@ -472,8 +472,18 @@ export function useEditorControl(
           scope.querySelectorAll<HTMLElement>("button,summary"),
         ).flatMap((node) => inspectAction(node) ?? []);
   }
-  function requested(scope: HTMLElement, request: EditorRequest) {
-    const items: (Field | Action)[] = visible(scope, request.kind === "set");
+  function requested(
+    scope: HTMLElement,
+    request: EditorRequest,
+    trial: boolean,
+  ) {
+    const items: (Field | Action)[] = trial
+      ? Array.from(
+          scope.querySelectorAll(
+            "details.resin-review[open] input, details.resin-review[open] select",
+          ),
+        ).flatMap((node) => inspect(node) ?? [])
+      : visible(scope, request.kind === "set");
     const item = matchByLabel(items, request.label);
     if (
       !item ||
@@ -491,11 +501,19 @@ export function useEditorControl(
   }
   const eligible = enabled && modelEditor(context);
   function command(input: string) {
-    const request = eligible && editorRequest(input);
-    if (!request || document.querySelector("dialog[open]")) return;
+    // In a simulation only the open order's resin trial accepts field
+    // proposals. Playback, scheduling and all other actions stay manual.
+    const trial = enabled && /^(Simulate|Plan)(?: \/ |$)/.test(context);
+    const request = (eligible || trial) && editorRequest(input);
+    if (
+      !request ||
+      (trial && request.kind !== "set") ||
+      document.querySelector("dialog[open]")
+    )
+      return;
     const scope = document.querySelector<HTMLElement>(".sb-workspace");
     if (!scope) return;
-    const match = requested(scope, request);
+    const match = requested(scope, request, trial);
     if (!match) {
       if (request.kind === "click")
         throw Error(

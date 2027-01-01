@@ -17,6 +17,7 @@ import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
+  validResinReview,
   processStages,
   WEEK,
   type ProcessBinding,
@@ -36,7 +37,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 15;
+export const STUDY_ENGINE = 16;
 const format = {
   kind: "lean-or-leave-week",
   schema: 7,
@@ -239,6 +240,7 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
     if (process.stage === "delivery")
       return (
         routeId === "" &&
+        order.resinReview === undefined &&
         !extra.length &&
         order.target === undefined &&
         order.tolerance === undefined &&
@@ -345,6 +347,7 @@ export function validPlan(
           "commitmentId",
           "process",
           "additionalProcesses",
+          "resinReview",
           "bookings",
         ],
       ) ||
@@ -360,6 +363,8 @@ export function validPlan(
           !contracts.has(order.id) ||
           contracts.get(order.id)?.target !== order.target ||
           contracts.get(order.id)?.tolerance !== order.tolerance)) ||
+      (order.resinReview !== undefined &&
+        !validResinReview(order.resinReview)) ||
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
@@ -504,6 +509,7 @@ export function readStudy(text: string): StudyArchive {
           data.engine === 12 ||
           data.engine === 13 ||
           data.engine === 14 ||
+          data.engine === 15 ||
           data.engine === STUDY_ENGINE))
     )
   )
@@ -665,6 +671,10 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
       "Check the weekly plan, due dates and approved routes. Maximum of " +
         MAX_BATCHES +
         " batches.",
+    );
+  if (engine < 16 && data.plan.orders.some((o) => o.resinReview))
+    throw new Error(
+      "Resin quality trials require a newer production week file.",
     );
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);
