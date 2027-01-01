@@ -138,6 +138,22 @@ test("live oblique canvas is tracked and corners can be corrected", async ({
   await expect(page.locator("canvas")).toHaveCSS("transform", /^matrix3d/);
   const corner = page.getByRole("button", { name: "Leinwandecke oben links" });
   await expect(corner).toBeVisible();
+  await corner.scrollIntoViewIfNeeded();
+  const before = await corner.boundingBox();
+  if (!before) throw new Error("Missing corner");
+  await page.mouse.move(
+    before.x + before.width / 2,
+    before.y + before.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    before.x + before.width / 2 + 12,
+    before.y + before.height / 2 + 8,
+    { steps: 4 },
+  );
+  await page.mouse.up();
+  const after = await corner.boundingBox();
+  expect(after!.x - before.x).toBeGreaterThan(5);
   await corner.focus();
   await corner.press("ArrowRight");
   await expect(

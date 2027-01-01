@@ -69,14 +69,14 @@ export function Malatelier() {
   const [corners, setCorners] = useState<Quad | null>(null);
   const [detected, setDetected] = useState(false);
   const [planeRatio, setPlaneRatio] = useState("motif");
-  const rect = videoRect(
+  const videoBox = videoRect(
     dimensions.w || 1,
     dimensions.h || 1,
     videoSize.w || 1,
     videoSize.h || 1,
   );
   const activeQuad = camera && perspective ? corners : null;
-  const screenQuad = activeQuad?.map((p) => stagePoint(p, rect)) as
+  const screenQuad = activeQuad?.map((p) => stagePoint(p, videoBox)) as
     Quad | undefined;
   const warp = screenQuad ? perspectiveMatrix(screenQuad) : undefined;
   const warpStyle = warp
@@ -412,7 +412,7 @@ export function Malatelier() {
       const bounds = event.currentTarget.getBoundingClientRect();
       const p = framePoint(
         { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
-        rect,
+        videoBox,
       );
       const next = activeQuad.slice() as Quad;
       next[cornerDrag.current] = p;
