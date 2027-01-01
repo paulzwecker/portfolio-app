@@ -1,7 +1,8 @@
 import { matrixFields } from "@/app/api/lean-or-leave/operation-contract";
 import { projectBom } from "./bom";
 import { mixingIssue } from "./mixing-program";
-import { phaseAction } from "./assistant-mixing";
+import { phaseAction, fillingAction, phaseTime } from "./assistant-mixing";
+import { fillingIssue, fillingMaterial, isFillingPhase } from "./resin-filling";
 import {
   matrixAxes,
   readCell,
@@ -164,6 +165,13 @@ function editProcedure(
   const phase = f.get("phase");
   if (!phase) return;
   const old = phase === "new" ? undefined : unique(r.phases, phase);
+  if (
+    r.filling &&
+    old &&
+    isFillingPhase(old) &&
+    (f.has("phaseMinutes") || f.has("phaseName") || f.has("removePhase"))
+  )
+    throw Error("Manage the timed Fill phase in Filling.");
   if (f.has("removePhase")) r.phases = r.phases.filter((p) => p !== old);
   else {
     const next = {
@@ -307,6 +315,18 @@ export function editOperation(
     return qualifyGroup(site, machine, operations, false);
   }
   const recipe = editRun(old, f);
+  if (f.has("removeFilling")) {
+    if (!recipe.filling) throw Error("Choose a recipe with timed filling.");
+    delete recipe.filling;
+  } else if (f.has("minutesPerContainer")) {
+    if (machine.kind !== "mixer") throw Error("Select a mixer for filling.");
+    delete recipe.packaging;
+    recipe.filling = {
+      ...(f.has("fillPack") && { container: f.get("fillPack")!.trim() }),
+      minutesPerContainer: numeric(f.get("minutesPerContainer")!),
+      minutesPerSlot: numeric(f.get("minutesPerSlot")!),
+    };
+  }
   if (name) recipe.name = name;
   if (f.has("bottomPaper"))
     recipe.bottomPaperId =
@@ -346,6 +366,12 @@ export function editOperation(
   });
   const issue = mixingIssue(recipe, machine.kind === "mixer");
   if (issue) throw Error(issue);
+  if (recipe.filling) {
+    const material = fillingMaterial(site, machine, recipe);
+    if (!material) throw Error("Select one mixer output material in kg.");
+    const problem = fillingIssue(recipe, material);
+    if (problem) throw Error(problem);
+  }
   const recipes = local.map((r) => (r === old ? timedRecipe(recipe) : r));
   const updated = { ...machine, recipes };
   if (
@@ -368,11 +394,12 @@ export function recipeContext(asset: Asset) {
   }
   return summary;
 }
-function describe(site: Site, r?: Recipe) {
+function describe(site: Site, asset: Asset, r?: Recipe) {
   if (!r) return "No local recipe";
   const web = r.web;
   return [
     r.name,
+    r.filling && fillingAction(r, fillingMaterial(site, asset, r)),
     ...r.inputs.map(
       (i) =>
         i.name +
@@ -385,7 +412,7 @@ function describe(site: Site, r?: Recipe) {
     ...r.phases.map((p) =>
       [
         p.name,
-        p.minutes + " min",
+        phaseTime(r, p),
         p.attendance,
         p.people !== undefined ? p.people + " people" : "",
         phaseAction(r, p),
@@ -437,9 +464,10 @@ export function operationReview(
       ?.steps.find((s) => s.id === after?.stepId)?.outputMaterialId;
     const product = next.materials?.find((m) => m.id === output);
     return {
-      before: describe(site, before),
+      before: describe(site, old, before),
       after: after
-        ? describe(next, after) + (product ? " · Output " + product.name : "")
+        ? describe(next, asset, after) +
+          (product ? " · Output " + product.name : "")
         : "Remove local recipe and revoke its production and supply approvals. Keep the library entry.",
     };
   }

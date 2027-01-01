@@ -14,8 +14,12 @@ _PHASE = {
     "topUpMinutes",
     "removePhase",
 }
+_FILL_TIMES = {"minutesPerContainer", "minutesPerSlot"}
 RECIPE_FIELDS = {
     *_PHASE,
+    *_FILL_TIMES,
+    "fillPack",
+    "removeFilling",
     "recipe",
     "recipeName",
     "recipeOutput",
@@ -51,6 +55,8 @@ _RANGES = {
     "phasePosition": (1, 1e6),
     "shortfall": (0, 1e9),
     "topUpMinutes": (1, 10080),
+    "minutesPerContainer": (1, 10080),
+    "minutesPerSlot": (0, 10080),
     "webSpeed": (0.01, 10000),
     "rolls": (1, 1000),
     "runLength": (0.01, 1e6),
@@ -96,6 +102,11 @@ def check_operation(f: dict[str, str], creating: bool) -> None:
             or (f.get("phase") == "new" and not {"phaseName", "phaseMinutes"} <= keys)
         ):
             raise ValueError("Incomplete recipe operation")
+        if (keys & _FILL_TIMES or "fillPack" in f) and (
+            not _FILL_TIMES <= keys <= _FILL_TIMES | {"recipe", "fillPack"}
+            or ("fillPack" in f and not f["fillPack"].strip())
+        ):
+            raise ValueError("Specify both filling times for one recipe")
         link = f.get("phaseCharge", f.get("phaseCheck"))
         if (
             {"phaseCharge", "phaseCheck"} <= keys
@@ -116,6 +127,7 @@ def check_operation(f: dict[str, str], creating: bool) -> None:
             "removePhase": {"recipe", "phase", "removePhase"},
             "removeInput": {"recipe", "ingredient", "removeInput"},
             "removeRecipe": {"recipe", "removeRecipe"},
+            "removeFilling": {"recipe", "removeFilling"},
         }.items():
             if key in f and (f[key] != "yes" or keys != allowed):
                 raise ValueError("Invalid nested removal")
@@ -147,6 +159,7 @@ def check_operation(f: dict[str, str], creating: bool) -> None:
                     "afterIdleMinutes",
                     "phasePosition",
                     "topUpMinutes",
+                    *_FILL_TIMES,
                 }
                 and not value.is_integer()
             ):

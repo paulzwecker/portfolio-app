@@ -79,7 +79,8 @@ export function WeekTrace({
 }: TraceProps) {
   const lot = run.lots.find((l) => l.id === lotId) ?? run.lots[0];
   if (!lot) return <p>Lot tracking needs an order that can run.</p>;
-  const route = routes.find((r) => r.id === lot.routeId);
+  const byRoute = new Map(routes.map((r) => [r.id, r]));
+  const route = byRoute.get(lot.routeId);
   const order = plan.orders.find((o) => o.id === lot.orderId);
   const bindings = order ? orderProcesses(order) : [];
   const delivery = order?.process?.stage === "delivery";
@@ -121,7 +122,15 @@ export function WeekTrace({
         >
           {run.lots.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.id} · {l.product} · {status[l.status]}
+              {[
+                l.id,
+                byRoute.get(l.routeId)?.upper.mixer.name,
+                l.filling?.container,
+                l.product,
+                status[l.status],
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </option>
           ))}
         </select>
@@ -261,6 +270,78 @@ export function WeekTrace({
                   <MapPin size={14} />
                 </button>
               ))}
+          </div>
+        </details>
+      )}
+      {a && lot.filling && (
+        <details className="wtrace-box" key={"fill-" + lot.id} open>
+          <summary>
+            <ListTree size={16} /> Filling and release · {a.mixer.name}
+            <ChevronDown size={16} />
+          </summary>
+          <p>
+            {lot.filling.containers} × {lot.filling.container} · Up to{" "}
+            {qty(lot.filling.quantity)} kg each · {lot.filling.perSlot} per slot
+            · {lot.units.length} load units
+          </p>
+          <div className="wtrace-values">
+            <div>
+              <small>Filling complete</small>
+              <strong>{stamp(lot.filling.filledAt)}</strong>
+              <small>{duration(lot.filling.minutes)} planned</small>
+            </div>
+            <div>
+              <small>Final pickup</small>
+              <strong>{stamp(lot.filling.lastPickup)}</strong>
+              <small>
+                {duration(lot.filling.blockedMinutes)} handover and waits
+              </small>
+            </div>
+            <div>
+              <small>Mixer free</small>
+              <strong>{stamp(lot.mixerFree)}</strong>
+              <small>
+                {duration(lot.filling.cleanMinutes)} cleaning planned
+              </small>
+            </div>
+          </div>
+          <p>
+            Each row represents one slot. Select a started load to see its
+            filling time on the mixer.
+          </p>
+          <div className="wtrace-log">
+            {lot.units.map(
+              (u) =>
+                u.fill && (
+                  <button
+                    key={u.id}
+                    disabled={u.fill.started === undefined}
+                    onClick={() => jump(u.fill!.started!, a.mixer.id)}
+                  >
+                    <b>{u.id}</b>
+                    <span>
+                      {u.fill.containers} × {lot.filling!.container} ·{" "}
+                      {qty(u.kg)} kg
+                      <small>
+                        Last container {qty(u.fill.lastKg)} kg ·{" "}
+                        {u.fill.started === undefined
+                          ? "Not started"
+                          : stamp(u.fill.started) +
+                            " – " +
+                            (u.fill.ready === undefined
+                              ? "In progress"
+                              : stamp(u.fill.ready))}
+                      </small>
+                    </span>
+                    <span>
+                      {u.pickup === undefined
+                        ? "Pending pickup"
+                        : "Pickup " + stamp(u.pickup)}
+                    </span>
+                    <MapPin size={14} />
+                  </button>
+                ),
+            )}
           </div>
         </details>
       )}

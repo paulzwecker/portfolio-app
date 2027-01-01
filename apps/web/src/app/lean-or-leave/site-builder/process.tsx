@@ -1,6 +1,12 @@
 "use client";
 import { StorageHelp } from "./storage-help";
 import { MaterialAction, procedureMinutes } from "./mixing-editor";
+import {
+  isFillingPhase,
+  fillingIssue,
+  fillingMaterial,
+  type FillingPlan,
+} from "./resin-filling";
 import { mixingIssue } from "./mixing-program";
 import { useProcessLocation } from "./assistant-preview";
 import { useProposalEditor } from "./assistant-edit";
@@ -29,6 +35,7 @@ import {
 } from "lucide-react";
 import {
   isProductionPhase,
+  recipeUses,
   isMachine,
   setProducts,
   type Material,
@@ -200,8 +207,8 @@ function toggle(ids: string[], id: string) {
 }
 const minuteLabel = (n: number) =>
   n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
-function duration(step: Step) {
-  const minutes = procedureMinutes(step);
+function duration(step: Step, filling?: FillingPlan) {
+  const minutes = procedureMinutes(step, filling);
   return minutes === 0
     ? "open"
     : minutes % 60 === 0
@@ -388,17 +395,21 @@ export function Materials({
 
 export function Phases({
   timed,
+  filling,
   add,
   step,
   update,
 }: {
   timed?: boolean;
+  filling?: FillingPlan;
   add?: ReactNode;
   step: Step;
   update: (s: Step) => void;
 }) {
   const { phases } = step;
   const [assigning, assign] = useState(false);
+  const timedFill = (p: Step["phases"][number]) =>
+    filling !== undefined && isFillingPhase(p);
   const links = phases.filter((p) => p.charge).length;
   const mixer =
     step.kind === "mixer" && step.inputs.some((item) => item.materialId);
@@ -412,8 +423,17 @@ export function Phases({
       <p className="sbp-note">
         {add && !phases.length
           ? "Choose a phase and set its duration to start the procedure."
-          : "Sequence per lot · Total time " + duration(step)}
+          : "Sequence per lot · Total time " + duration(step, filling)}
       </p>
+      {filling !== undefined && (
+        <p>
+          Includes {minuteLabel(filling.minutes)} min from Filling. Waiting for
+          pickup can extend the cycle.{" "}
+          {filling.cleanMinutes
+            ? "Cleaning starts after the last pickup."
+            : "The last pickup frees the mixer."}
+        </p>
+      )}
       {mixer && (
         <div className="sbr-assign-wrap">
           {phases.length > 0 && (
@@ -447,7 +467,17 @@ export function Phases({
       )}
       {phases.map((p, i) => (
         <div key={i} className="sbp-row sbp-phase">
-          {timed && isProductionPhase(p) ? (
+          {timedFill(p) ? (
+            <>
+              <span>{p.name}</span>
+              <span
+                title="Calculated in Filling"
+                aria-label="Calculated filling minutes"
+              >
+                {minuteLabel(filling!.minutes)}
+              </span>
+            </>
+          ) : timed && isProductionPhase(p) ? (
             <>
               <span>Production</span>
               <span>
@@ -513,7 +543,10 @@ export function Phases({
               </option>
               <option value="manual">Manual</option>
               <option value="continuous">Continuous</option>
-              <option value="automatic" disabled={!!(p.charge || p.check)}>
+              <option
+                value="automatic"
+                disabled={!!(p.charge || p.check) || timedFill(p)}
+              >
                 Automatic
               </option>
             </select>
@@ -543,7 +576,9 @@ export function Phases({
                 <option
                   key={n}
                   value={n}
-                  disabled={n === 0 && !!(p.charge || p.check)}
+                  disabled={
+                    n === 0 && (!!(p.charge || p.check) || timedFill(p))
+                  }
                 >
                   {n}
                 </option>
@@ -566,14 +601,14 @@ export function Phases({
           </IconButton>
           <IconButton
             title={p.name + " · Remove"}
-            disabled={timed && isProductionPhase(p)}
+            disabled={timedFill(p) || (timed && isProductionPhase(p))}
             onClick={() =>
               update({ ...step, phases: phases.filter((_, idx) => idx !== i) })
             }
           >
             <X />
           </IconButton>
-          {mixer && (assigning || p.charge || p.check) && (
+          {mixer && !timedFill(p) && (assigning || p.charge || p.check) && (
             <MaterialAction
               step={step}
               index={i}
@@ -945,6 +980,21 @@ export function Process({
   }
   function save(next: Product) {
     const changed = editProduct(site, next, routes);
+    for (const machine of changed.assets) {
+      for (const recipe of machine.recipes ?? []) {
+        if (
+          !recipe.filling ||
+          !recipeUses(recipe).some((u) => u.productId === next.id)
+        )
+          continue;
+        const issue = fillingIssue(
+          recipe,
+          fillingMaterial(changed, machine, recipe),
+        );
+        if (issue)
+          return setNotice(machine.name + " · " + recipe.name + " · " + issue);
+      }
+    }
     if (changed.workflows?.some((w) => !isProcessGraph(w.graph))) {
       setNotice("This change exceeds the process limits.");
       return;

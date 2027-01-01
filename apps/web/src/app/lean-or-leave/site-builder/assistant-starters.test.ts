@@ -58,6 +58,60 @@ const object = (id: string, fields: Record<string, string>): ObjectChange => ({
 });
 
 describe("Contextual assistant prompts", () => {
+  it("proposes timing only in the local example and uses the named mixer output", () => {
+    const site = werkSite();
+    const starter = (preview: boolean) =>
+      conversationStarters(
+        site,
+        targets(site),
+        "M1",
+        preview,
+        "Equipment",
+        "Recipes & BOM",
+      ).find((s) => s.title === "Time the filling");
+    const message = starter(true)!.message;
+    expect(starter(false)).toBeUndefined();
+    const reply = previewReply({
+      message,
+      targets: targets(site),
+      context: "Equipment",
+      history: [],
+    });
+    const proposals = reviseProposals(
+      site,
+      assistantTargets(site),
+      [],
+      reply.changes,
+    );
+    expect(proposals[0].review.after).toContain("last 40 kg · 18 min filling");
+    const discussed = previewReply({
+      message: "5 min per container",
+      focus: "equipment:M1",
+      targets: sharedTargets(assistantTargets(site), proposals),
+      context: "Equipment",
+      history: [],
+    });
+    const revised = reviseProposals(
+      site,
+      assistantTargets(site),
+      proposals,
+      discussed.changes,
+    );
+    expect(revised[0].review.after).toContain("last 40 kg · 21 min filling");
+    const saved = acceptChanges(site, revised);
+    expect(
+      saved.assets.find((a) => a.id === "M1")!.recipes![0].filling,
+    ).toMatchObject({
+      container: "Drum",
+      minutesPerContainer: 5,
+      minutesPerSlot: 3,
+    });
+    expect(
+      saved.assets.find((a) => a.id === "M2")!.recipes![0].filling,
+    ).toBeUndefined();
+    delete site.materials!.find((m) => m.id === "h1")!.packVariants;
+    expect(starter(true)).toBeUndefined();
+  });
   it("uses the first machine, not a hall or store, to switch to setup questions", () => {
     const site = emptySite();
     expect(suggestions(site).map((s) => s.title)).toEqual([

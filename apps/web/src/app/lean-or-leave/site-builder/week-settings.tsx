@@ -172,8 +172,9 @@ export function WeekSettings({
           {o.packaging === "recipe"
             ? "Uses the output material’s pack and containers per slot. Existing recipe overrides take precedence."
             : o.packaging === "drums"
-              ? "All lots use a maximum of 80 kg per drum and two drums per pallet."
-              : "All lots use a maximum of 250 kg of resin per crate."}
+              ? "Untimed lots use a maximum of 80 kg per drum and two drums per pallet."
+              : "Untimed lots use a maximum of 250 kg of resin per crate."}{" "}
+          Timed filling always uses the output pack selected in the recipe.
         </p>
       </Group>
       <Group label="Storage areas" icon={Snowflake}>

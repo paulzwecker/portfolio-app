@@ -129,7 +129,9 @@ export function MixerTrialPanel({ site, graph, result, minute }: Props) {
             <p>
               Uses this recipe’s phase times and staffing. Other inputs are
               ready at the start. Use the production week for actual shifts and
-              equipment.
+              equipment.{" "}
+              {stored.mixingOnly &&
+                "M1 finish marks the end of mixing here. See Lot tracking in the production week for filling, pickup and cleaning."}
             </p>
           )}
           {recipe && !main && (

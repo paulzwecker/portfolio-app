@@ -198,6 +198,29 @@ export function previewChanges(
         );
       return row;
     });
+    // A material edit can change the number of handling operations while
+    // leaving a pending mixer recipe untouched.
+    if (source.recipeOutputs && "fields" in change) {
+      const label = change.fields.find((f) => f.key === "recipe")?.value;
+      const index =
+        source.recipes?.findIndex(
+          (r) =>
+            r.name.trim().normalize("NFC").toLowerCase() ===
+            label?.trim().normalize("NFC").toLowerCase(),
+        ) ?? -1;
+      const output = source.recipeOutputs[index];
+      if (
+        output &&
+        (source.recipes?.[index].filling ||
+          change.fields.some((f) => f.key === "minutesPerContainer"))
+      ) {
+        const row = catalogue.find(
+          (t) => t.field === "material" && t.materialId === output.id,
+        );
+        if (!row) throw Error("Check the output material in Materials.");
+        if (!references.includes(row)) references.push(row);
+      }
+    }
     // A proposed hold can extend an existing reservation without naming
     // the asset again. Inspect both snapshots, including inherited choices.
     if (process) {
@@ -536,6 +559,12 @@ function sameResult(a: Proposal, b?: Proposal) {
       p.previewRotation,
       p.previewBreaks,
       p.source.field === "breaks" && p.review.after,
+      // Accepting just the recipe must not change the quantities and timing
+      // shown for a linked pack edit that is still awaiting review.
+      box?.recipes?.some((r) => r.filling) &&
+        "fields" in p.change &&
+        p.change.fields.some((f) => f.key === "recipe") &&
+        p.review.after,
       box && [
         box.x,
         box.y,

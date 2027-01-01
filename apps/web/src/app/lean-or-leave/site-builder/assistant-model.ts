@@ -30,6 +30,7 @@ import { saveMaterial } from "./materials";
 import {
   recipeUses,
   shiftName,
+  type Material,
   type Recipe,
   type Shift,
   type Site,
@@ -70,6 +71,7 @@ export type ModelTarget = ChatTarget & {
   // Local links for assembling a request, never serialized as fields.
   links?: string[];
   recipes?: Recipe[];
+  recipeOutputs?: (Material | undefined)[];
   fingerprint: string;
   assetId?: string;
   productId?: string;
@@ -204,7 +206,9 @@ export function assistantTargets(
             asset.name +
             " · " +
             group.name +
-            " · Mixing cycle excluding cleaning",
+            (recipe.filling
+              ? " · Mixing cycle excluding filling and cleaning"
+              : " · Mixing cycle excluding cleaning"),
           kind: "triangular",
           configured: !!recipe.uncertainty?.cycle,
           current: cycles(cycle.minutes, recipe.uncertainty?.cycle),
@@ -215,7 +219,12 @@ export function assistantTargets(
             " fixed minutes for other phases. Clearing the distribution keeps the nominal cycle." +
             usedBy(group.uses.map((u) => u.product.name)),
         },
-        [recipeUses(recipe), recipe.phases, recipe.uncertainty?.cycle],
+        [
+          recipeUses(recipe),
+          recipe.phases,
+          recipe.uncertainty?.cycle,
+          recipe.filling,
+        ],
       );
     }
   }

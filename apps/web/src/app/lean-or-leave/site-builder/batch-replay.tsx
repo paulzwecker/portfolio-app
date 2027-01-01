@@ -14,6 +14,7 @@ import {
 import { type BatchResult, clock, duration, exposureAt } from "./batch-engine";
 import { type BatchRoute } from "./batch-routes";
 import { BatchTimeline } from "./batch-timeline";
+import { qty } from "./packaging";
 
 function milestones(route: BatchRoute, r: BatchResult) {
   const first = (lane: string) =>
@@ -23,7 +24,7 @@ function milestones(route: BatchRoute, r: BatchResult) {
     {
       icon: PackageOpen,
       name: route.outbound.name,
-      at: r.mixerFree,
+      at: r.lastPickup,
       tag: "Last departure",
     },
     {
@@ -92,6 +93,7 @@ export function BatchReplay({
     return () => window.clearInterval(id);
   }, [playing, atEnd, run.end]);
   const running = playing && !atEnd;
+  const ready = run.filled?.filter((load) => load.ready <= minute);
   const stages = milestones(route, run);
   const now = stages
     .slice(0, 5)
@@ -164,6 +166,27 @@ export function BatchReplay({
           Outtime used · {duration(exposureAt(run, minute))} of{" "}
           {duration(run.limit)}
         </p>
+        {ready && (
+          <p>
+            Packed · {qty(ready.reduce((kg, load) => kg + load.kg, 0))} of{" "}
+            {qty(route.kg)} kg · Ready for pickup ·{" "}
+            {
+              ready.filter(
+                (load) => load.pickup === undefined || load.pickup > minute,
+              ).length
+            }{" "}
+            of {run.packing.slots} loads
+            {run.mixerFree !== undefined && (
+              <>
+                {" "}
+                ·{" "}
+                <button type="button" onClick={() => seek(run.mixerFree!)}>
+                  Mixer free · {clock(run.mixerFree)}
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </section>
       <BatchTimeline events={run.events} minute={minute} seek={seek} />
     </>

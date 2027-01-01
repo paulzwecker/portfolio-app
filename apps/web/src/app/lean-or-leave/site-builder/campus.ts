@@ -73,7 +73,26 @@ export function campusSite(): Site {
       material.minTemperatureC = 15;
       material.maxTemperatureC = 25;
     }
+    if (/^h[123]$/.test(material.id)) {
+      material.packVariants = [
+        {
+          container: "Drum",
+          quantity: 80,
+          containersPerSlot: 2,
+          carrier: {
+            kind: "euro-pallet",
+            widthMm: 1200,
+            depthMm: 800,
+            heightMm: 1100,
+            grossKg: 210,
+          },
+        },
+      ];
+    }
     if (material.id === "h4") {
+      material.packVariants = [
+        { container: "Crate of moulds", quantity: 250, containersPerSlot: 1 },
+      ];
       material.carrier = {
         kind: "euro-pallet",
         widthMm: 1200,

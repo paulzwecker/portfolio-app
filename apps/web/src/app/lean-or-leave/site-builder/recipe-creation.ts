@@ -87,7 +87,7 @@ export function qualifyRecipe(
   );
 }
 
-type Creation = { name: string } & (
+type Creation = { name: string; filling?: Recipe["filling"] } & (
   | { operation: RecipeUse; scale?: boolean; shared?: boolean }
   | ({ outputId: string; inputs: Step["inputs"] } & (
       { minutes: number } | { phases: Step["phases"] }
@@ -121,6 +121,7 @@ export function createRecipe(
       ...step,
       machines: [machine.id],
     });
+    if (draft.filling) template.filling = { ...draft.filling };
     if (draft.scale === false) {
       const kg = step.inputs.reduce(
         (sum, i) =>
@@ -166,6 +167,7 @@ export function createRecipe(
     name,
     operation: created.operation,
     scale: false,
+    filling: draft.filling,
   });
 }
 

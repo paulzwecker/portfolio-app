@@ -303,6 +303,89 @@ def _phase(source: Any) -> Fields:
 _phases = _list(_phase)
 
 
+def _filling(
+    recipe: Fields, asset: Fields, products: dict[str, Fields], materials: dict[str, Fields]
+) -> None:
+    config = recipe["filling"]
+    if (
+        asset.get("kind") != "mixer"
+        or "packaging" in recipe
+        or type(config.get("minutesPerContainer")) is not int
+        or not 1 <= config["minutesPerContainer"] <= 10080
+        or type(config.get("minutesPerSlot")) is not int
+        or not 0 <= config["minutesPerSlot"] <= 10080
+    ):
+        raise ValueError("Invalid filling times")
+    if not recipe.get("inputs") or any(
+        _text(row.get("unit")).strip().lower() != "kg"
+        or type(row.get("amount")) not in (int, float)
+        or not 0 < row["amount"] < math.inf
+        for row in recipe["inputs"]
+    ):
+        raise ValueError("Invalid filling quantities")
+    product = products.get(recipe.get("productId", ""), {})
+    step: Fields = next(
+        (s for s in product.get("steps", []) if s.get("id") == recipe.get("stepId")),
+        {},
+    )
+    output = step.get("outputMaterialId")
+    if step and not output:
+        # Older recipes link the output through the mixer's pickup flow.
+        ids = {
+            f["materialId"]
+            for f in product.get("flows", [])
+            if f.get("kind") == "material"
+            and f.get("from", {}).get("assetId") == asset.get("id")
+            and f.get("materialId")
+        }
+        if len(ids) == 1:
+            output = ids.pop()
+    material = materials.get(output or "", {})
+    if step.get("kind") != "mixer" or _text(material.get("unit")).strip().lower() != "kg":
+        raise ValueError("Invalid filling material")
+    pack = material
+    if "container" in config:
+        matches = [
+            p
+            for p in (material, *material.get("packVariants", []))
+            if _text(p.get("container")).strip() == config["container"]
+        ]
+        if len(matches) != 1:
+            raise ValueError("Select a unique output pack")
+        pack = matches[0]
+    if (
+        not _text(pack.get("container")).strip()
+        or type(pack.get("quantity")) not in (int, float)
+        or not 0 < pack["quantity"] < math.inf
+        or type(pack.get("containersPerSlot", 1)) is not int
+        or pack.get("containersPerSlot", 1) < 1
+    ):
+        raise ValueError("Invalid filling pack")
+
+    mixing = False
+    filled = False
+    cleaning = False
+    for phase in recipe.get("phases", []):
+        name = _text(phase.get("name")).strip().lower()
+        if name in ("cleaning", "reinigen", "reinigung"):
+            cleaning = True
+        elif filled or cleaning:
+            raise ValueError("Fill after mixing and before cleaning")
+        elif name in ("fill", "fill containers", "abfüllen"):
+            if (
+                "charge" in phase
+                or "check" in phase
+                or phase.get("attendance") == "automatic"
+                or phase.get("people") == 0
+            ):
+                raise ValueError("Invalid filling phase")
+            filled = True
+        else:
+            mixing = True
+    if not mixing:
+        raise ValueError("Missing mixing phase")
+
+
 def _mixing_steps(recipe: Fields, kind: Any, materials: dict[str, Fields]) -> None:
     charged: set[str] = set()
     checked: set[str] = set()
@@ -645,6 +728,7 @@ _assets = _list(
                 alsoFor=_list(_object("productId stepId")),
                 web=_object("lengthM widthM minM maxM rolls"),
                 packaging=_object("kind kgPerDrum drumsPerPallet kgPerBox"),
+                filling=_object("minutesPerContainer minutesPerSlot", container=_text),
                 inputs=_inputs,
                 phases=_phases,
             )
@@ -1563,10 +1647,13 @@ def public_twin(document: Fields) -> Fields:
     # configured scenario, consistently across templates, uses and bindings.
     labels: dict[str, dict[str, str]] = {"id": {}, "carrierId": {}, "lot": {}}
     materials = {m["id"]: m for m in site.get("materials", []) if "id" in m}
+    by_product = {p["id"]: p for p in site.get("products", []) if "id" in p}
 
     for asset in site.get("assets", []):
         for recipe in asset.get("recipes", []):
             _mixing_steps(recipe, asset.get("kind"), materials)
+            if "filling" in recipe:
+                _filling(recipe, asset, by_product, materials)
     for product in site.get("products", []):
         for step in product.get("steps", []):
             _mixing_steps(step, step.get("kind"), materials)

@@ -1,3 +1,4 @@
+import { isFillingPhase } from "./resin-filling";
 import { rescaleChecks } from "./mixing-program";
 import {
   isProductionPhase,
@@ -35,14 +36,19 @@ export function timedRecipe(recipe: Recipe): Recipe {
   };
 }
 
-// Match the equipment definition of a batch cycle: dispense, produce and
-// fill. The recipe's separate routine cleaning stays on the calendar.
+// Keep legacy fixed filling inside the cycle. Timed filling and routine
+// cleaning run separately and never absorb a production-time change.
 // Only a single, identifiable production phase may absorb a change in time.
 export function mixerCycle(recipe: Recipe) {
   const phase = recipe.phases.filter(isProductionPhase);
   if (phase.length !== 1) return;
   const fixed = recipe.phases.reduce(
-    (sum, p) => sum + (p === phase[0] || isRoutineCleaning(p) ? 0 : p.minutes),
+    (sum, p) =>
+      p === phase[0] ||
+      isRoutineCleaning(p) ||
+      (recipe.filling && isFillingPhase(p))
+        ? sum
+        : sum + p.minutes,
     0,
   );
   return { minutes: fixed + phase[0].minutes, fixed };

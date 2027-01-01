@@ -27,6 +27,13 @@ export type PlanningLog = {
   decisions: PlanningDecision[];
   slots: PlanningSlot[];
 };
+// A vehicle delay alone does not interrupt work on the vessel.
+const mixerRunning = (lot: WeekLot) =>
+  lot.status === "open" &&
+  lot.start !== undefined &&
+  (lot.filling
+    ? lot.mixerFree === undefined && !lot.filling.waiting
+    : lot.batchEnd === undefined);
 type Call = () => void;
 type Ticket = {
   slot: PlanningSlot;
@@ -237,12 +244,7 @@ export class PlannerRuntime {
     if (this.policy.recovery !== "review" || this.report.signedAt === undefined)
       return;
     if (down) {
-      const batch = mixer.queue.find(
-        (t) =>
-          t.lot.start !== undefined &&
-          t.lot.batchEnd === undefined &&
-          t.lot.status === "open",
-      );
+      const batch = mixer.queue.find((t) => mixerRunning(t.lot));
       if (batch) mixer.stopped = { batch, at: this.cal.now };
       return;
     }
@@ -256,8 +258,7 @@ export class PlannerRuntime {
     const projectedEnd =
       batch.lot.start! + batch.duration + (this.cal.now - stop.at);
     const affected = () => {
-      if (batch.lot.batchEnd !== undefined || batch.lot.status !== "open")
-        return [];
+      if (!mixerRunning(batch.lot)) return [];
       const moves: { ticket: Ticket; to: number }[] = [];
       let until = projectedEnd;
       for (const ticket of mixer.queue) {

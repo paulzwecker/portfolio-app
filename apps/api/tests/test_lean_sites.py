@@ -489,6 +489,68 @@ def test_mixer_charges_are_linked_ordered_and_safe_to_publish() -> None:
         publish([charge], duplicate=True)
 
 
+def test_timed_filling_uses_an_allowed_output_pack_and_projects_only_its_times() -> None:
+    defaults: dict[str, Any] = {"minutesPerContainer": 6, "minutesPerSlot": 0}
+    settings = {**defaults, "container": "Drum"}
+    variant = {"container": "Drum", "quantity": 80, "containersPerSlot": 2}
+    product = {"id": "p", "steps": [{"kind": "mixer", "id": "mix", "outputMaterialId": "h"}]}
+    resin = {
+        "id": "h",
+        "unit": "kg",
+        "container": "Crate",
+        "quantity": 250,
+        "packVariants": [variant],
+    }
+    recipe = {
+        "productId": "p",
+        "stepId": "mix",
+        "phases": [
+            {"name": "Mix", "minutes": 40},
+            {"name": "Fill containers", "minutes": 25},
+            {"name": "Cleaning", "minutes": 5},
+        ],
+        "inputs": [{"name": "Base", "amount": 485, "unit": "kg"}],
+    }
+
+    def publish(config: dict[str, Any], *, kind: str = "mixer", **overrides: Any) -> dict[str, Any]:
+        r = {**recipe, "filling": config, **overrides}
+        mixer = {"kind": kind, "id": "M1", "recipes": [r]}
+        site = {**SITE, "materials": [resin], "products": [product], "assets": [mixer]}
+        return public_twin({"site": site})
+
+    for config in [settings, defaults]:
+        exported = publish({**config, "private": "hide", "quantity": 999})
+        assert exported["site"]["assets"][0]["recipes"][0]["filling"] == config
+        assert public_twin(exported) == exported
+    for invalid in (
+        {"container": "Cup"},
+        {"container": " Drum"},
+        {"minutesPerSlot": 0.5},
+        {"minutesPerSlot": -1},
+        {"minutesPerContainer": 0},
+        {"minutesPerContainer": True},
+        {"minutesPerContainer": 10081},
+    ):
+        with pytest.raises(ValueError):
+            publish({**settings, **invalid})
+    overrides: tuple[dict[str, Any], ...] = (
+        {"kind": "film"},
+        {"stepId": "missing"},
+        {"inputs": []},
+        {"inputs": [{"name": "Base", "amount": 485, "unit": "l"}]},
+        {"packaging": {"kind": "moulds", "kgPerBox": 260}},
+        {"phases": [{"name": "Fill", "minutes": 5}, {"name": "Mix", "minutes": 10}]},
+    )
+    for override in overrides:
+        with pytest.raises(ValueError):
+            publish(settings, **override)
+    with pytest.raises(ValueError):
+        publish(settings, phases=[{"name": "Cleaning", "minutes": 3}])
+    variant["container"] = "Crate"
+    with pytest.raises(ValueError):
+        publish({**settings, "container": "Crate"})
+
+
 def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
     def publish(kind: str, crew: object) -> dict[str, Any]:
         asset = {

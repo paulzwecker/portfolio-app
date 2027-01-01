@@ -26,6 +26,8 @@ Mit [„Material preparation“](V22-PROZESSMODELLE.md#v229--materialvorbereitun
 
 Mit [„Staged mixing“](V22-PROZESSMODELLE.md#v2210--mischen-in-phasen) die Einwaagen unabhängig freigeben. Am Ende der Wiedergabe „Mixer trial“ öffnen. Eine Person betreut M2 von Minute 592 bis 612, während M1 automatisch mischt. „Attend the entire blend“ einschalten und die Belegung von M2 vergleichen. „Second charge short by 2 kg“ verlängert den Ablauf an M1 um neun Minuten. In beiden Fällen erhält M1 insgesamt 485 kg.
 
+Für die [Abfüllprobe](V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe) in einem neuen Beispielwerk M1 und das erste H1-Rezept wählen. Im Reiter „Filling“ auf zeitgesteuerte Abfüllung umstellen und die Fassvariante wählen. In „Simulate → Replay → Lot tracking“ bei A01-1 prüfen, dass 200 kg als 160 kg und 40 kg zur Abholung bereitstehen. Die 25 Minuten Reinigung folgen der letzten Abfahrt.
+
 ### Produkt und Besetzung wechseln
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.

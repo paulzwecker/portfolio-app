@@ -1354,6 +1354,7 @@ class TwinObjectChange(TwinPayload):
             fields.keys()
             & {
                 "removeRecipe",
+                "removeFilling",
                 "removeInput",
                 "removePhase",
                 "gateRemove",
@@ -2188,6 +2189,14 @@ underdose in the BOM unit, 0 to pass, always less than the quantity), topUpMinut
 (1–10080 integer). A shortfall uses the reserved remainder and repeats the
 check once. Never add the top-up to the BOM. Only on explicit request clear
 the link with phaseCharge=none or phaseCheck=none.
+For timed filling on an existing mixer send only recipe, minutesPerContainer
+(integer 1–10080, also for the last partial pack), minutesPerSlot (integer
+0–10080 per load unit) and optionally fillPack (exact unique container name of
+the output material, omitted to follow its default). Keep the existing named
+pack when changing only times. Never invent or copy capacities onto a recipe.
+These times replace any fixed Fill containers duration. Routine cleaning starts
+after the last pickup. Disable only on explicit request with recipe and
+removeFilling=yes.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
 Never assume removals. For matrix cells use changeFrom and changeTo (exact axis

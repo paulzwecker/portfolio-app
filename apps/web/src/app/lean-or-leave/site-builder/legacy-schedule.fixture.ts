@@ -3,6 +3,15 @@ import { WEEK, isSale, type ProductionRoute } from "./week-model";
 import { routeForOrder } from "./commitment";
 import { bookingSteps } from "./week-bookings";
 import type { WeekStudy } from "./week-study";
+
+// Pre-engine-14 archives of the example plant knew a single pack per
+// resin. Keep today's sample variants out of these historical fixtures.
+export function useLegacyResinPacks(site: WeekStudy["site"]) {
+  for (const material of site.materials ?? []) {
+    if (/^h[1-4]$/.test(material.id)) delete material.packVariants;
+  }
+}
+
 export function staggeredTrial(
   { site, plan, options }: WeekStudy,
   routes: ProductionRoute[],

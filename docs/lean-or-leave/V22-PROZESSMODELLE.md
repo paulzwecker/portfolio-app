@@ -246,6 +246,33 @@ In „Processes → New product → Blank canvas“ das Beispiel „Staged mixin
 
 **Grenzen.** Der [Editorversuch](../../apps/web/e2e/plant-staged-mixing.spec.ts) bietet passende gespeicherte kg-Rezepte an und nimmt weitere Zutaten als verfügbar an. In der Werkswoche gelten der tatsächliche Schichtplan und die Qualifikationen des Modells. Die gestaffelte Freigabe ist für eine einzelne Charge mit getrennten Übergaben vorgesehen. Die Fehlmenge ist eine Annahme. Der Versuch korrigiert einmal aus der vorhandenen Einwaage und nimmt eine erfolgreiche Nachprüfung an. Viskosität und andere Stoffeigenschaften werden dabei nicht gemessen.
 
+## V22.11 · Harzabfüllung und Mischerfreigabe
+
+**Gebinde und Zeiten einrichten.** Im Beispielwerk „Equipment editor → M1 → Recipes & BOM → Filling“ öffnen und „Enable timed filling“ wählen. „Material default“ folgt dem Standard des erzeugten Harzes. Eine konkrete Variante unter „Filling pack“ bleibt auch nach einer Umsortierung an ihren eindeutigen Namen gebunden. Über „Edit material“ lassen sich Inhalt je Gebinde und Gebinde je Stellplatz für alle Verwendungen ändern. Zum Löschen oder Umbenennen einer gewählten Variante zuerst die betroffenen Rezepte umstellen.
+
+Im Rezept „Minutes per container“ auf 4 und „Minutes per slot“ auf 3 stellen. Bei 200 kg H1 braucht die 250-kg-Kiste 7 Minuten. „Drum“ benötigt drei Fässer auf zwei Paletten und damit 18 Minuten. Das letzte Fass enthält 40 kg. Den Fassinhalt im Materialstamm auf 100 kg ändern. Jetzt genügen zwei Fässer auf einer Palette und die Dauer sinkt auf 11 Minuten. Die Minutenwerte am Mischer bleiben erhalten.
+
+**Mit Assistenz.** In einer frischen Vorschau „Copy example plant → Create copy“ wählen. Bei M1 den lokalen Vorschlag „Time the filling“ testen. Im Entwurf die Zeit pro Fass von 4 auf 5 Minuten ändern und übernehmen. Im Reiter „Filling“ stehen nun 21 Minuten. „Undo assistant edit“ stellt die vorherige Einstellung wieder her.
+
+**Nachverfolgen.** Unter „Simulate → Replay → Lot tracking“ die Charge A09-1 auf M1 öffnen. „Filling and release“ zeigt die letzte Abholung und den Zeitpunkt, an dem M1 wieder verfügbar ist. Die Zeile eines begonnenen Ladungsträgers springt zur Abfüllung. Die Einzelchargenprobe vergleicht die zulässigen Gebinde unter vereinfachten Bedingungen. In der Werkswoche konkurrieren die Aufträge um die konfigurierten Personen, Stellplätze und Fahrzeuge.
+
+### Gegenprobe mit zwei Chargen auf M3
+
+Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-filling.test.ts) verwendet zwei aufeinanderfolgende Chargen H4 zu je 1.000 kg. Annahmen für den Vergleich sind 4 Minuten je Gebinde, 2 Minuten je Ladungsträger, 5 Minuten für die einmalige Übergabevorbereitung und 45 Minuten Reinigung. Ein Fahrzeug schafft vier Ladungsträger pro Fahrt, fährt 75 Minuten zum Gefrierlager und benötigt 15 Minuten zurück. Zeiten in Minuten ab Montag 06:00. Die erste Mischung endet immer in Minute 975.
+
+| Gebinde                  | Freie Abholplätze | Abfüllung beendet | Letzte Abholung | M3 frei und Start Folgecharge |
+| ------------------------ | ----------------: | ----------------: | --------------: | ----------------------------: |
+| 13 Fässer auf 7 Paletten |                 8 |             1.046 |           1.110 |                         1.155 |
+| 13 Fässer auf 7 Paletten |                 1 |             1.446 |           1.530 |                         1.575 |
+| 4 Kisten                 |                 8 |             1.004 |           1.004 |                         1.049 |
+| 4 Kisten                 |                 1 |             1.172 |           1.256 |                         1.301 |
+
+Das letzte der 13 Fässer enthält 40 kg. Jede Kiste enthält 250 kg. Die reine Abfülldauer beträgt 66 bzw. 24 Minuten. Sinkt die Zahl freier Abholplätze von acht auf einen, verzögert sich die zweite Fasscharge um 420 Minuten. Das ist eine Auswirkung dieser Beispielbelegung. Abweichende Abläufe im Werk müssen mit realen Fahrtzeiten und Regeln geprüft werden.
+
+**Modellgrenzen.** Ein Teilgebinde benötigt die volle Bearbeitungszeit. Pro Ladungsträger fällt einmal die Platzvorbereitung an. Für die Abfüllung gilt die Besetzung der Phase „Fill containers“, „Fill“ oder „Abfüllen“, sonst die Mannschaft des Mischers. Der berechnete Wert ersetzt die frühere Pauschale. Ohne Aktivierung bleibt das bisherige Rezept erhalten. Alte pauschale Gebindeversuche in der Werkswoche ändern ausschließlich Rezepte ohne zeitgesteuerte Abfüllung.
+
+Die Probe und das Raumtemperaturbudget starten am Mischende. Die Abholung kann parallel zur Laborprüfung laufen. Die letzte Abfahrt gibt die Reinigung frei. Ohne hinterlegte Schlussreinigung ist der Mischer zu diesem Zeitpunkt frei. Bei Ablauf der zulässigen Zeit oder einer Sperre mit Harz im Mischer wird keine Abholung oder Entsorgung erfunden. Ohne modellierte Klärung bleibt er gesperrt.
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.

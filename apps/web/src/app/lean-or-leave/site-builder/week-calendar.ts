@@ -58,6 +58,8 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
 type Call = () => void;
 type Task = {
+  finishing?: "fill" | "clean";
+  working?: Call;
   chargeWait?: (materialId: string) => string | undefined;
   runMinutes?: number;
   delay?: string;
@@ -75,8 +77,12 @@ type Task = {
   itemId?: string;
   label: string;
 };
-const runnable = ({ lot, itemId }: Pick<Task, "lot" | "itemId">) =>
-  lot.status === "open" && !stopped(lot, itemId);
+const runnable = ({
+  lot,
+  itemId,
+  finishing,
+}: Pick<Task, "lot" | "itemId" | "finishing">) =>
+  finishing === "clean" || (lot.status === "open" && !stopped(lot, itemId));
 type PauseReason = "staff" | "closed" | "outage" | "wait";
 type Work = {
   left: number;
@@ -878,6 +884,45 @@ export class WeekCalendar {
     t.delayedAt = this.now;
     t.delay = reason;
   }
+  // A continuation runs on the still-held vessel. It needs a qualified
+  // crew but never issues ingredients, advances the campaign or repeats setup.
+  finishMixer(
+    lot: WeekLot,
+    machine: Asset,
+    recipe: Recipe,
+    finishing: "fill" | "clean",
+    phases: Recipe["phases"],
+    label: string,
+    done: Call,
+    working?: Call,
+  ) {
+    const id = machine.id;
+    if (!this.held.has(id) || this.active.has(id) || !phases.length)
+      throw Error("A mixer continuation needs its own held vessel.");
+    this.lastStaff = undefined;
+    this.active.set(id, {
+      at: this.now,
+      lot,
+      machine,
+      recipe,
+      finishing,
+      label,
+      done,
+      working,
+      resin: "",
+      priority: 0,
+      started: true,
+      processing: true,
+      begin: () => {},
+      setup: 0,
+      transition: "",
+      work: phases.map((p) => ({
+        phase: p.name,
+        left: Math.ceil(p.minutes),
+        ...phaseStaffing(p, machine, this.shifts?.policy),
+      })),
+    });
+  }
   releaseMixer(id: string, lot: WeekLot) {
     if (this.held.delete(id)) this.maintenance.released(id, lot);
   }
@@ -1303,6 +1348,10 @@ export class WeekCalendar {
       }
       const change = t.setup > 0;
       const stopIndex = change ? undefined : t.work[0].stopIndex;
+      if (until > this.now && t.working) {
+        t.working();
+        delete t.working;
+      }
       const interval = this.log(
         t.lot,
         id,
@@ -1386,7 +1435,8 @@ export class WeekCalendar {
           if (runnable(t)) t.done();
           // A filled mixer stays locked until the last pickup. The
           // maintenance technician can start only once it is empty.
-          if (!this.held.has(id)) this.maintenance.released(id, t.lot);
+          if (!t.finishing && !this.held.has(id))
+            this.maintenance.released(id, t.lot);
         }
       }
       const finished = this.samples.filter((j) => !j.left);
@@ -1437,7 +1487,7 @@ export class WeekCalendar {
         if (!runnable(t)) {
           this.kanban.unreserve(id);
           this.active.delete(id);
-          this.maintenance.released(id, t.lot);
+          if (!this.held.has(id)) this.maintenance.released(id, t.lot);
         }
       for (const [id, q] of this.queued) {
         if (q.length)

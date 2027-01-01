@@ -1,7 +1,8 @@
 import type { Lookup } from "@/app/api/lean-or-leave/lookup-contract";
 import { breaksTarget, localAbsenceRates } from "./assistant-breaks";
 import { inspectionSummary } from "./assistant-inspection";
-import { phaseAction } from "./assistant-mixing";
+import { phaseAction, fillingAction, phaseTime } from "./assistant-mixing";
+import { fillingMaterial } from "./resin-filling";
 import { maintenanceSummary } from "./assistant-maintenance";
 import { rotationTargets, shiftLabel } from "./assistant-rotation";
 import { storageDetails } from "./assistant-storage";
@@ -180,6 +181,7 @@ export function draftRows(site: Site, q: Lookup): string[] | string {
         join(
           a.name,
           r.name,
+          r.filling && fillingAction(r, fillingMaterial(site, a, r)),
           ...r.inputs.map(
             (i) =>
               i.name +
@@ -191,7 +193,7 @@ export function draftRows(site: Site, q: Lookup): string[] | string {
           ),
           ...r.phases.map((p) =>
             join(
-              p.name + " " + p.minutes + " min",
+              p.name + " " + phaseTime(r, p),
               p.attendance,
               p.people !== undefined && p.people + " staff",
               phaseAction(r, p),

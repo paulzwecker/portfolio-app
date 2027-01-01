@@ -13,6 +13,16 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.11 · Harzabfüllung und Mischerfreigabe
+
+**1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die Fachkraft kann die Gebinde aus dem Materialstamm mit den Zeiten je Mischer verbinden und in der [Werkswoche](V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe) prüfen, wann der nächste Auftrag starten kann.
+
+- **Manuell.** Bei M1 „Filling → Enable timed filling“ wählen. Für 200 kg H1 im 80-kg-Fass ergeben vier Minuten je Gebinde und drei Minuten je Palette 18 Minuten. „Edit material“ öffnet direkt das ausgewählte Fass. Bei 100 kg je Fass sind es elf Minuten. Die [Bedienprobe](../../apps/web/e2e/plant-resin-filling.spec.ts) prüft Variante und Zeitwerte nach erneutem Öffnen. Abschalten stellt die bisherige Pauschale wieder her.
+- **Mit Assistenz.** Im gleichen Beispiel „Time the filling → Send message“ wählen. Der [lokale Entwurf](../../apps/web/e2e/plant-assistant-filling.spec.ts) verwendet dieselben Gebinde und Zeiten. Eine Korrektur auf fünf Minuten je Fass ergibt 21 Minuten. Nach der Übernahme lässt sich das Rezept ohne Chat weiterbearbeiten oder mit „Undo assistant edit“ zurücksetzen.
+- **Bedienung.** Bei der ersten [Nachverfolgung](../../apps/web/e2e/plant-filling-release.spec.ts) führte die Auswahl zur gleichnamigen Harzfamilie auf M2. Die Auswahlliste zeigt jetzt den Mischer und bei zeitgesteuerter Abfüllung das Gebinde. Auf Desktop und Smartphone führt „A09-1 · M1 · Drum“ zu den zwei Paletten und von dort zur Abfüllung auf der Karte.
+- **Plausibilität.** Am M3 verlängert ein einziger freier Abholplatz gegenüber acht bei Fassabfüllung die Wartezeit bis zur Folgecharge um sieben Stunden. Bei Kisten beträgt der Unterschied vier Stunden und zwölf Minuten. Der [Engpasstest](../../apps/web/src/app/lean-or-leave/site-builder/week-filling.test.ts) prüft außerdem zwei Mischer mit einem gemeinsamen Abholplatz und Gefrierkapazität für eine Charge.
+- **Reife und Entscheidung.** Bewertungen unverändert. Automatisierte Proben mit Beispieldaten, ohne Live-Modell, fachliche Abnahme oder Produktionsveröffentlichung. Bei einer Sperre vor der letzten Abfahrt bleibt der Mischer belegt. Als Nächstes den Verbleib von Gebinden am Mischer, unterwegs und im Lager nach einem negativen Laborergebnis prüfen.
+
 ## V22.10 · Mischen in Phasen
 
 **1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die Fachkraft ordnet vorbereitete Zutaten einzelnen Zugaben im Rezept zu. Im [Versuch mit zwei Mischern](V22-PROZESSMODELLE.md#v2210--mischen-in-phasen) kann sie die Auswirkungen auf Material, Maschine und Personal getrennt prüfen.

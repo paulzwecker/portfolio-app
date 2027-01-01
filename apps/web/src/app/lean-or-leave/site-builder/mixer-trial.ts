@@ -1,3 +1,4 @@
+import { fillingMaterial, fillingPlan } from "./resin-filling";
 import { createAsset, emptySite } from "./example";
 import { mixingIssue } from "./mixing-program";
 import type { Recipe, Site } from "./model";
@@ -38,11 +39,21 @@ export function trialRecipes(site: Site, ports: StagedCharges) {
           }
           const first = recipe.phases.find((p) => p.charge)?.charge;
           if (!first || !ports.has(first)) return [];
+          const output = recipe.filling && fillingMaterial(site, asset, recipe);
+          const fill =
+            output &&
+            fillingPlan(
+              recipe,
+              output,
+              recipe.inputs.reduce((sum, i) => sum + i.amount, 0),
+            );
+          if (recipe.filling && !fill) return [];
           return [
             {
               id: JSON.stringify([asset.id, index]),
               name: asset.name + " · " + recipe.name,
-              recipe,
+              recipe: fill?.mix ?? recipe,
+              mixingOnly: !!fill,
               crew: asset.crew,
             },
           ];

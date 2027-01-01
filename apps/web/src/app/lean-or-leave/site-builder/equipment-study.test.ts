@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -109,6 +110,8 @@ describe("Maintenance and Kanban comparisons", () => {
       study,
       comparison: { baseline },
     } = fixture();
+    useLegacyResinPacks(baseline.site);
+    useLegacyResinPacks(study.site);
     baseline.options.breakMode = "fixed";
     const { outcome } = calculateStudy({ study: baseline });
     const old = (file: string) =>

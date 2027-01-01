@@ -17,6 +17,10 @@ export const recipeFields = [
   "recipeOutput",
   "recipeSource",
   "removeRecipe",
+  "fillPack",
+  "minutesPerContainer",
+  "minutesPerSlot",
+  "removeFilling",
   "ingredient",
   "amount",
   "basis",
@@ -48,6 +52,7 @@ export const destructiveField = (key: string, value: string) =>
     "packRemove",
     "testRemove",
     "removeRecipe",
+    "removeFilling",
     "removeInput",
     "removePhase",
   ].includes(key.split("#")[0]) ||
@@ -84,6 +89,16 @@ export function checkOperation(f: Map<string, string>, creating: boolean) {
       return;
     }
     require(fresh === has("recipeOutput"));
+    if (has("removeFilling"))
+      require(
+        only("recipe", "removeFilling") && f.get("removeFilling") === "yes",
+      );
+    if (["fillPack", "minutesPerContainer", "minutesPerSlot"].some(has))
+      require(
+        all("minutesPerContainer", "minutesPerSlot") &&
+          only("recipe", "fillPack", "minutesPerContainer", "minutesPerSlot") &&
+          (!has("fillPack") || !!f.get("fillPack")?.trim()),
+      );
     if (fresh)
       require(
         all("recipeName", "ingredient", "amount", "phaseMinutes") &&
@@ -166,6 +181,8 @@ export function checkOperation(f: Map<string, string>, creating: boolean) {
     ["phasePosition", 1, 1000000, true],
     ["shortfall", 0, 1e9, false],
     ["topUpMinutes", 1, 10080, true],
+    ["minutesPerContainer", 1, 10080, true],
+    ["minutesPerSlot", 0, 10080, true],
     ["webSpeed", 0.01, 10000, false],
     ["rolls", 1, 1000, true],
     ["runLength", 0.01, 1e6, false],

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { Base } from "./recipe-library";
-import type { Asset, Material, Step } from "./model";
+import type { Asset, Material, Recipe, Step } from "./model";
 
 export type RecipeDraft = {
   name: string;
   output: string;
+  filling?: Recipe["filling"];
   phases: Step["phases"];
   base?: Base;
   siblings?: Base[];

@@ -52,6 +52,17 @@ def test_editors_accept_the_web_examples_and_cover_every_field() -> None:
     ("fields", "assumption"),
     [
         ({"recipe": "Blend", "removeRecipe": "yes"}, True),
+        ({"recipe": "Blend", "removeFilling": "yes"}, True),
+        ({"recipe": "Blend", "removeFilling": "no"}, False),
+        ({"recipe": "Blend", "fillPack": "Drum"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "2"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "0", "minutesPerSlot": "1"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "1", "minutesPerSlot": "1,5"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "3", "minutesPerSlot": "10081"}, False),
+        (
+            {"recipe": "Blend", "minutesPerContainer": "3", "minutesPerSlot": "1", "crew": "2"},
+            False,
+        ),
         ({"recipe": "Blend", "phase": "Charge", "removePhase": "yes"}, True),
         ({"recipe": "Blend", "ingredient": "material:base", "removeInput": "yes"}, True),
         ({"recipe": "Blend", "phaseMinutes": "25"}, False),
@@ -212,3 +223,23 @@ def test_recipe_lookup_describes_check_and_conditional_top_up_without_raw_refere
     assert "Charge Base" in rows
     assert rows[-4:] == ["Check Base", "1.5 kg shortfall", "2 min top-up if short", "4 min recheck"]
     assert "local-1" not in str(rows) and "private" not in str(rows)
+
+
+def test_recipe_lookup_uses_filling_times_and_excludes_the_replaced_duration() -> None:
+    rows = _recipe(
+        {
+            "name": "M1",
+            "recipe_name": "Blend",
+            "recipe_inputs": [],
+            "recipe_phases": [{"name": "Fill containers", "minutes": 45}],
+            "recipe_filling": {
+                "container": "Drum",
+                "minutesPerContainer": 7,
+                "minutesPerSlot": 0,
+                "private": "do not share",
+            },
+        }
+    )
+    assert "Filling · Drum" in rows and "7 min per container" in rows
+    assert "0 min per slot" in rows and "timed by pack" in rows
+    assert "45 min" not in str(rows) and "do not share" not in str(rows)

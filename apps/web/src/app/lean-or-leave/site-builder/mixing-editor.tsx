@@ -1,4 +1,5 @@
 import { Field } from "./fields";
+import type { FillingPlan } from "./resin-filling";
 import { mixingProgram, mixDescription } from "./mixing-sequence";
 import { isRoutineCleaning, type Step } from "./model";
 import { qty } from "./packaging";
@@ -9,7 +10,16 @@ type Procedure = Pick<Step, "inputs" | "phases">;
 
 // Read-only overviews include the conditional work without adding permanent
 // phases to the recipe or duplicating the calendar's rounding rules.
-export function procedureRows(recipe: Procedure) {
+export function procedureRows(
+  recipe: Procedure,
+  filling?: FillingPlan,
+): Step["phases"] {
+  if (filling)
+    return [
+      ...procedureRows(filling.mix),
+      filling.fillPhase,
+      ...filling.cleaning,
+    ];
   return (
     mixingProgram(recipe)?.map(({ phase, mix }) =>
       mix ? { ...phase, name: mixDescription(recipe, mix) } : phase,
@@ -17,11 +27,8 @@ export function procedureRows(recipe: Procedure) {
   );
 }
 
-export function procedureMinutes(recipe: Procedure) {
-  return (mixingProgram(recipe) ?? recipe.phases).reduce(
-    (sum, p) => sum + p.minutes,
-    0,
-  );
+export function procedureMinutes(recipe: Procedure, filling?: FillingPlan) {
+  return procedureRows(recipe, filling).reduce((sum, p) => sum + p.minutes, 0);
 }
 
 export function materialActions(step: Step, index = step.phases.length) {

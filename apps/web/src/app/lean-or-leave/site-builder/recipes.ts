@@ -1,3 +1,4 @@
+import { fillingIssue, fillingMaterial } from "./resin-filling";
 import { mixingIssue, rescaleChecks } from "./mixing-program";
 import {
   isProductionPhase,
@@ -112,6 +113,11 @@ export function validRecipes(
             label(u.productId) &&
             label(u.stepId),
         ))
+    )
+      return false;
+    if (
+      recipe.filling !== undefined &&
+      fillingIssue(recipe, fillingMaterial(site, asset, recipe))
     )
       return false;
     for (const use of recipeUses(recipe)) {

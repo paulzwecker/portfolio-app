@@ -69,6 +69,138 @@ function apply(site: Site, ...changes: ObjectChange[]) {
 }
 
 describe("Equipment · nested assistant operations", () => {
+  it("reviews filling against the output material and protects the preview until acceptance", () => {
+    const site = apply(initial(), recipe);
+    const output = site.materials!.find((m) => m.id === "Product")!;
+    output.packVariants = [
+      { container: "Small drum", quantity: 10, containersPerSlot: 2 },
+    ];
+    const stored = site.assets[0].recipes![0];
+    stored.packaging = { kind: "moulds", kgPerBox: 15 };
+    stored.phases.push(
+      { name: "Fill containers", minutes: 58 },
+      { name: "Cleaning", minutes: 5 },
+    );
+    const configure = edit({
+      recipe: "Blend",
+      fillPack: "Small drum",
+      minutesPerContainer: "3",
+      minutesPerSlot: "2",
+    });
+    const [proposal] = review(site, configure);
+    expect(proposal.review.after).toContain(
+      "3 containers on 2 slots · last 5 kg · 13 min filling",
+    );
+    expect(proposal.review.after).toContain(
+      "5 min cleaning after final pickup",
+    );
+    expect(proposal.review.after).not.toContain("58 min");
+    expect(proposal.references.map((r) => r.id)).toContain("material:Product");
+    const linked = review(
+      site,
+      configure,
+      edit({ pack: "P2", quantity: "20" }, "material:Product"),
+    );
+    expect(linked[0].review.after).toContain(
+      "2 containers on 1 slot · last 5 kg · 8 min filling",
+    );
+    expect(() => acceptChanges(site, [linked[0]])).toThrow(/preview changed/);
+    expect(
+      acceptChanges(site, linked).materials![1].packVariants![0].quantity,
+    ).toBe(20);
+    const concurrent = structuredClone(site);
+    concurrent.materials![1].packVariants![0].quantity = 20;
+    expect(
+      reviewProposals(assistantTargets(concurrent), [proposal])[0].conflict,
+    ).toBeTruthy();
+    const adjusted = editProposal(
+      site,
+      assistantTargets(site),
+      [proposal],
+      configure.id,
+      { minutesPerContainer: "4", minutesPerSlot: "0", fillPack: undefined },
+    );
+    expect(adjusted[0].review.after).toContain("Material default");
+    const changed = acceptChanges(site, adjusted);
+    expect(changed.assets[0].recipes![0].filling).toEqual({
+      minutesPerContainer: 4,
+      minutesPerSlot: 0,
+    });
+    const saved = apply(site, configure);
+    expect(saved.assets[0].recipes![0].filling).toEqual({
+      container: "Small drum",
+      minutesPerContainer: 3,
+      minutesPerSlot: 2,
+    });
+    expect(saved.assets[0].recipes![0].packaging).toBeUndefined();
+    expect(saved.materials).toEqual(site.materials);
+    const shared = sharedTargets(
+      assistantTargets(saved),
+      [],
+      "M1",
+      undefined,
+      undefined,
+      "Ändere die Abfüllung für Blend",
+      "Equipment",
+    );
+    expect(shared.find((t) => t.id === "equipment:M1")?.current).toContain(
+      "13 min filling",
+    );
+    expect(shared.find((t) => t.id === "material:Product")?.current).toContain(
+      "Small drum",
+    );
+    expect(draftRows(saved, directLookup("Show recipes")!)[0]).toContain(
+      "Fill containers timed by pack",
+    );
+    for (const [field, value] of Object.entries({
+      phaseMinutes: "5",
+      phaseName: "Pour",
+      removePhase: "yes",
+    }))
+      expect(() =>
+        review(
+          saved,
+          edit({ recipe: "Blend", phase: "Fill containers", [field]: value }),
+        ),
+      ).toThrow(/timed Fill phase/);
+    expect(() =>
+      review(
+        saved,
+        edit({ pack: "P2", packRemove: "yes" }, "material:Product"),
+      ),
+    ).toThrow();
+    const off = apply(saved, edit({ recipe: "Blend", removeFilling: "yes" }));
+    expect(off.assets[0].recipes![0].filling).toBeUndefined();
+    expect(off.assets[0].recipes![0].phases).toEqual(stored.phases);
+  });
+  it("rejects ambiguous packs, guessed removals and incomplete filling instructions", () => {
+    const site = apply(initial(), recipe);
+    site.materials![1].packVariants = [{ container: "Drum", quantity: 15 }];
+    const times = {
+      recipe: "Blend",
+      minutesPerSlot: "1",
+      minutesPerContainer: "3",
+    };
+    for (const change of [
+      edit({ ...times, fillPack: "Missing" }),
+      edit({ ...times, fillPack: "Drum" }),
+      edit({ ...times, minutesPerSlot: "-2" }),
+      edit({ ...times, minutesPerSlot: "1.5" }),
+      edit({ ...times, minutesPerContainer: "0" }),
+      edit({ ...times, minutesPerContainer: "10081" }),
+      edit({ ...times, phase: "Production", phaseMinutes: "4" }),
+      edit({ recipe: "Blend", fillPack: "Drum" }),
+      edit({ recipe: "Blend", minutesPerContainer: "2" }),
+    ])
+      expect(() => review(site, change)).toThrow();
+    const enabled = apply(site, edit(times));
+    expect(() =>
+      review(enabled, {
+        ...edit({ recipe: "Blend", removeFilling: "yes" }),
+        assumption: true,
+      }),
+    ).toThrow();
+  });
   it("binds every quantity to its ingredient and rejects incomplete or duplicate BOMs", () => {
     const site = initial();
     const create = (ingredient: string, amount: string) =>

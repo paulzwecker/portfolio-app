@@ -1,3 +1,4 @@
+import { fillingMaterialIssue } from "./resin-filling";
 import { cargoMaterialIssue } from "./process-cargo";
 import {
   materialPackIssue,
@@ -157,7 +158,7 @@ export function saveMaterial(site: Site, m: Material): Site {
   const catalog = site.materials ?? [];
   const previous = catalog.find((old) => old.id === m.id);
   if (!previous) return { ...site, materials: [...catalog, m] };
-  const issue = cargoMaterialIssue(site, m);
+  const issue = cargoMaterialIssue(site, m) ?? fillingMaterialIssue(site, m);
   if (issue) throw new Error(issue);
   if (
     site.recipeVersion === 6 &&

@@ -14,6 +14,7 @@ import {
   type UseScope,
   type Place,
 } from "./model";
+import { fillingPlan } from "./resin-filling";
 import { packBatch, qty } from "./packaging";
 import {
   acceptsMaterial,
@@ -61,14 +62,16 @@ function packedBatches(
       return [];
     const kg = mass(recipe.inputs, mixer.capacity);
     if (!kg || kg > mixer.capacity) return [];
+    const filling = fillingPlan(recipe, material, kg);
+    if (recipe.filling && !filling) return [];
     const packed = packBatch(
       kg,
-      material.quantity,
+      filling?.quantity ?? material.quantity,
       recipe.packaging,
-      containersPerSlot(material),
+      filling?.perSlot ?? containersPerSlot(material),
     );
     if (packed.slots > 1_000_000) return [];
-    return [{ product, recipe, kg, packed }];
+    return [{ product, recipe, kg, packed, filling }];
   });
 }
 
@@ -430,11 +433,15 @@ export function PlaceEditor({
         )}
         {batch !== undefined && batch <= 1_000_000 && (
           <StorageHelp label="Batch packaging">
-            Full batch · {batch} containers · {slots(batchSlots)}
-            {options.map(({ product, recipe, kg, packed }) => (
+            Material default at capacity · {batch} containers ·{" "}
+            {slots(batchSlots)}
+            {options.map(({ product, recipe, kg, packed, filling }) => (
               <span key={JSON.stringify([product.id, recipe.stepId])}>
                 <br />
-                {product.name} · {recipe.name} · {qty(kg)} kg · {packed.summary}{" "}
+                {product.name} · {recipe.name} · {qty(kg)} kg ·{" "}
+                {filling
+                  ? qty(filling.containers) + " × " + filling.container
+                  : packed.summary}{" "}
                 · {slots(packed.slots)}
               </span>
             ))}

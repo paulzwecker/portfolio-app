@@ -1,5 +1,6 @@
+import { fillingPlan, fillingPack, fillingIssue } from "./resin-filling";
 import { mixingIssue } from "./mixing-program";
-import { roomForMaterial } from "./storage-layout";
+import { eligibleSlots, roomForMaterial } from "./storage-layout";
 import { handoffs, sourceId } from "./storage-uses";
 import { filmPaper } from "./material-balance";
 import { activeProductionSample } from "./sample-plan";
@@ -137,7 +138,16 @@ export function batchRoutes(
       const storageId = to.id,
         machineId = from.id;
       const candidates = pickups.filter((a) => sourceId(a.id) === storageId);
-      const material = f.materialId && materials.get(f.materialId);
+      const output = f.materialId && materials.get(f.materialId);
+      const mix = product.steps.find(
+        (s) =>
+          s.kind === "mixer" &&
+          s.machines.includes(machineId) &&
+          (!s.outputMaterialId || s.outputMaterialId === f.materialId),
+      );
+      const spec = mix && recipe(from, mix).filling;
+      const material =
+        output && (fillingPack(output, spec?.container) ?? output);
       const point =
         material && matchingHandoff(site, candidates, machineId, material);
       if (!point && candidates.length) {
@@ -236,6 +246,27 @@ export function batchRoutes(
         );
         continue;
       }
+      const error = fillingIssue(mixRecipe, material, kg);
+      if (error) {
+        issues.add(mixRecipe.name + " · " + error);
+        continue;
+      }
+      const filling = fillingPlan(mixRecipe, material, kg);
+      const loaded = fillingPack(material, mixRecipe.filling?.container)!;
+      const capacity = filling
+        ? eligibleSlots(site, outbound, loaded)
+        : outbound.capacity;
+      if (filling && capacity <= 0) {
+        issues.add(
+          mixRecipe.name +
+            " · No suitable pickup slot for " +
+            loaded.container +
+            " at " +
+            outbound.name +
+            ".",
+        );
+        continue;
+      }
       const sample = activeProductionSample(site, mixStep);
       const lab = sample?.labId ? assets.get(sample.labId) : undefined;
       if (sample && lab?.kind !== "lab") {
@@ -253,11 +284,23 @@ export function batchRoutes(
         ]),
         product,
         mixer,
-        outbound,
-        freezer: roomForMaterial(site, frozen.to, material),
+        outbound:
+          capacity === outbound.capacity ? outbound : { ...outbound, capacity },
+        freezer: roomForMaterial(site, frozen.to, loaded),
         material,
         mixStep,
-        mixRecipe,
+        // The planner sees the calculated handling time. The calendar
+        // schedules these same minutes progressively as load units leave.
+        mixRecipe: filling
+          ? {
+              ...mixRecipe,
+              phases: [
+                ...filling.mix.phases,
+                filling.fillPhase,
+                ...filling.cleaning,
+              ],
+            }
+          : mixRecipe,
         kg,
         sample,
         lab,
@@ -268,7 +311,7 @@ export function batchRoutes(
       if (!filmStep) {
         deliveries.push({
           upper,
-          shipping: roomForMaterial(site, room.to, material),
+          shipping: roomForMaterial(site, room.to, loaded),
         });
         continue;
       }
@@ -298,7 +341,7 @@ export function batchRoutes(
       }
       routes.push({
         ...upper,
-        thaw: roomForMaterial(site, room.to, material),
+        thaw: roomForMaterial(site, room.to, loaded),
         film,
         filmStep,
         filmRecipe,

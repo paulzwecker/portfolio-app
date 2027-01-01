@@ -2,6 +2,8 @@ import { filmPaper } from "./material-balance";
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { type Product, type Site, type Step } from "./model";
+import { fillingMaterial, fillingPlan } from "./resin-filling";
+import { mass } from "./batch-routes";
 import { recipeFor } from "./recipes";
 import { withStepOutput } from "./sample-plan";
 import { recipeUseKey } from "./recipe-groups";
@@ -37,6 +39,10 @@ export function StageRecipe({
   const machine = assets.find((a) => a.id === picked) ?? assets[0];
   const stored = machine && recipeFor(machine, product.id, step.id);
   const recipe = stored && filmPaper(site, step, stored);
+  const material = recipe?.filling && fillingMaterial(site, machine, recipe);
+  const kg = recipe?.filling && mass(recipe.inputs, machine.capacity);
+  const filling =
+    material && kg ? fillingPlan(recipe, material, kg) : undefined;
   return (
     <div className="sbp-effective">
       {!phases && (
@@ -91,8 +97,15 @@ export function StageRecipe({
               Reference run · {recipe.web.rolls} × {qty(recipe.web.lengthM)} m
             </p>
           )}
+          {filling && (
+            <p>
+              Filling · {filling.containers} × {filling.container} ·{" "}
+              {filling.slots} {filling.slots === 1 ? "slot" : "slots"} · Last
+              container {qty(filling.lastKg)} kg
+            </p>
+          )}
           {phases
-            ? procedureRows(recipe).map((p, i) => (
+            ? procedureRows(recipe, filling).map((p, i) => (
                 <div key={i}>
                   <span>{p.name}</span>
                   <b>{qty(p.minutes)} min</b>

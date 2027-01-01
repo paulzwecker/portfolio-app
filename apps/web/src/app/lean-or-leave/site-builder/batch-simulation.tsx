@@ -19,6 +19,7 @@ import {
   clock,
   defaultsFor,
   duration,
+  fillingTrials,
   simulateBatch,
 } from "./batch-engine";
 import { drumPacking, mouldPacking, qty } from "./packaging";
@@ -128,7 +129,11 @@ export function BatchSimulation({
               route.id,
               route.outbound.capacity,
               route.mixRecipe.packaging,
+              route.mixRecipe.filling,
+              route.material.container,
+              route.material.packVariants,
             ])}
+            site={source}
             route={route}
             onLocate={demo ? undefined : onLocate}
           />
@@ -183,9 +188,23 @@ const status = {
 const stamp = (t?: number) => (t === undefined ? "–" : clock(t));
 const mins = (v: number) => qty(Math.round(v * 100) / 100) + " min";
 
-function Experiment({ route, onLocate }: Visit) {
-  const standard = useMemo(() => defaultsFor(route), [route]);
-  const base = useMemo(() => simulateBatch(route), [route]);
+function Experiment({
+  route: original,
+  onLocate,
+  site,
+}: Visit & { site: Site }) {
+  const standard = useMemo(() => defaultsFor(original), [original]);
+  const base = useMemo(() => simulateBatch(original), [original]);
+  const trials = useMemo(() => fillingTrials(site, original), [site, original]);
+  const [choice, choose] = useState<string>();
+  const selected = useMemo(
+    () =>
+      trials.find((t) => t.container === choice) ??
+      trials.find((t) => t.current),
+    [trials, choice],
+  );
+  const route = selected?.route ?? original;
+  const filling = route.mixRecipe.filling;
   const [opt, set] = useState(standard);
   const [drums, setDrums] = useState(
     standard.packaging?.kind === "drums" ? standard.packaging : drumPacking,
@@ -200,6 +219,7 @@ function Experiment({ route, onLocate }: Visit) {
     set((prev) => ({ ...prev, ...patch }));
   }
   function preset(params: Partial<BatchOptions>) {
+    choose(undefined);
     set({ ...standard, ...params });
     setDrums(
       standard.packaging?.kind === "drums" ? standard.packaging : drumPacking,
@@ -222,7 +242,7 @@ function Experiment({ route, onLocate }: Visit) {
       ? [["Lab +21 h", { labWait: 1260 }] as [string, Partial<BatchOptions>]]
       : []),
   ];
-  const key = JSON.stringify(opt);
+  const key = JSON.stringify([opt, selected?.container]);
   const pack = opt.packaging;
   return (
     <>
@@ -230,7 +250,10 @@ function Experiment({ route, onLocate }: Visit) {
         {presets.map(([label, params]) => (
           <button
             key={label}
-            aria-pressed={JSON.stringify({ ...standard, ...params }) === key}
+            aria-pressed={
+              route === original &&
+              JSON.stringify({ ...standard, ...params }) === JSON.stringify(opt)
+            }
             onClick={() => preset(params)}
           >
             {label}
@@ -243,26 +266,53 @@ function Experiment({ route, onLocate }: Visit) {
             <PackageOpen size={18} />
             Filling <span>{qty(route.kg)} kg</span>
           </h3>
-          <div className="bsim-kinds">
-            <button
-              aria-pressed={!pack}
-              onClick={() => change({ packaging: undefined })}
-            >
-              Individual
-            </button>
-            <button
-              aria-pressed={pack?.kind === "drums"}
-              onClick={() => change({ packaging: drums })}
-            >
-              Drums
-            </button>
-            <button
-              aria-pressed={pack?.kind === "moulds"}
-              onClick={() => change({ packaging: moulds })}
-            >
-              Moulds
-            </button>
-          </div>
+          {filling ? (
+            trials.length > 1 && (
+              <label className="bsim-verdict">
+                Output pack · {route.material.name}
+                <select
+                  aria-label="Output pack for this trial"
+                  value={selected?.container}
+                  onChange={(e) => {
+                    const next = trials.find(
+                      (t) => t.container === e.target.value,
+                    )!;
+                    choose(next.container);
+                    if (opt.slots === route.outbound.capacity)
+                      change({ slots: next.route.outbound.capacity });
+                  }}
+                >
+                  {trials.map((t) => (
+                    <option key={t.container} value={t.container}>
+                      {t.container}
+                      {t.current ? " · Recipe" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          ) : (
+            <div className="bsim-kinds">
+              <button
+                aria-pressed={!pack}
+                onClick={() => change({ packaging: undefined })}
+              >
+                Individual
+              </button>
+              <button
+                aria-pressed={pack?.kind === "drums"}
+                onClick={() => change({ packaging: drums })}
+              >
+                Drums
+              </button>
+              <button
+                aria-pressed={pack?.kind === "moulds"}
+                onClick={() => change({ packaging: moulds })}
+              >
+                Moulds
+              </button>
+            </div>
+          )}
           {pack?.kind === "drums" && (
             <div className="bsim-pair">
               <Field
@@ -301,9 +351,18 @@ function Experiment({ route, onLocate }: Visit) {
             <strong>
               {pack
                 ? run.packing.summary
-                : route.material.container + " · " + run.packing.summary}
+                : (selected?.container ?? route.material.container) +
+                  " · " +
+                  run.packing.summary}
             </strong>
             <p>{run.packing.detail}</p>
+            {filling && (
+              <p>
+                {filling.minutesPerContainer} min per container ·{" "}
+                {filling.minutesPerSlot} min per load unit. The last partial
+                container takes the same time.
+              </p>
+            )}
             <Slots
               run={run}
               free={opt.slots - occupied}
@@ -413,8 +472,10 @@ function Experiment({ route, onLocate }: Visit) {
             </section>
           </details>
           <p className="bsim-hint">
-            Changes apply only to this experiment. Set the default filling
-            method in the mixing recipe under “Equipment”.
+            Changes apply only to this experiment.{" "}
+            {filling
+              ? "Edit pack sizes in Materials and filling times in the mixer recipe."
+              : "Set the default filling method in the mixing recipe under “Equipment”."}
           </p>
         </aside>
         <div className="bsim-right">
@@ -422,6 +483,7 @@ function Experiment({ route, onLocate }: Visit) {
           <PackagingTable
             route={route}
             opt={opt}
+            trials={trials}
             variants={[undefined, drums, moulds]}
           />
           <BatchReplay key={key} run={run} route={route} />
@@ -596,17 +658,22 @@ function Details({ route: r, run, onLocate }: Visit & { run: BatchResult }) {
         .
       </p>
       <p>
-        The run starts Monday at 06:00. Outtime starts after all mixing phases,
-        including cleaning. The container with the longest time outside cold
-        storage sets the limit. The clock pauses in the freezer.
+        The run starts Monday at 06:00.{" "}
+        {r.mixRecipe.filling
+          ? "Outtime starts at the end of mixing, before filling."
+          : "Outtime starts after all mixing phases, including cleaning."}{" "}
+        The container with the longest time outside cold storage sets the limit.
+        The clock pauses in the freezer.
       </p>
       <p>
         One pallet, crate or standard container occupies one slot. Free pickup
         slots and any vehicle limit determine the load on the way to the
         freezer. From there, the whole lot moves to the thawing area together.
-        The mixer stays occupied until the last departure. Both the freezer (
-        {r.freezer.capacity} slots) and the thawing area ({r.thaw.capacity})
-        must fit the whole lot.
+        {r.mixRecipe.filling
+          ? "Filling reserves all slots for one trip together. With enough space, the next group can start while the vehicle is away. Any routine cleaning runs after the last pickup and must finish before the mixer is free."
+          : "The mixer stays occupied until the last departure."}{" "}
+        Both the freezer ({r.freezer.capacity} slots) and the thawing area (
+        {r.thaw.capacity}) must fit the whole lot.
       </p>
       <p>
         Handoff {duration(r.unload)} · Put away {duration(r.inbound)} · Retrieve{" "}
@@ -622,9 +689,8 @@ function Details({ route: r, run, onLocate }: Visit & { run: BatchResult }) {
       </p>
       <p>
         This models one batch through the first film order. It assumes other
-        materials, staff and equipment are available. Only recipe phases
-        contribute filling time. It excludes competing lots, shift changes,
-        random failures and annual forecasts.
+        materials, staff and equipment are available. It excludes competing
+        lots, shift changes, random failures and annual forecasts.
       </p>
       {onLocate && (
         <div>
@@ -644,11 +710,15 @@ function PackagingTable({
   route,
   opt,
   variants,
+  trials,
 }: {
   route: BatchRoute;
   opt: BatchOptions;
   variants: BatchOptions["packaging"][];
+  trials: ReturnType<typeof fillingTrials>;
 }) {
+  const timed = !!route.mixRecipe.filling;
+  if (timed && trials.length < 2) return null;
   return (
     <details className="bsim-panel bsim-compare">
       <summary>
@@ -656,51 +726,78 @@ function PackagingTable({
         Compare filling methods <ChevronDown size={16} />
       </summary>
       <p>
-        All three runs use the same transport times, slots and lab conditions.
-        Only packaging changes. The presets above reset the inputs.
+        {timed
+          ? "Each material pack uses the same recipe times and transport settings. Pickup, freezer and thawing space are checked for each carrier."
+          : "All three runs use the same transport times, slots and lab conditions. Only packaging changes."}{" "}
+        The presets above reset the inputs.
       </p>
       <table>
         <thead>
           <tr>
             <th>Filling</th>
-            <th>slots</th>
+            <th>{timed ? "Mixer free" : "Slots"}</th>
             <th>Trips</th>
             <th>Film production starts</th>
           </tr>
         </thead>
         <tbody>
-          {variants.map((packaging) => {
-            const r = simulateBatch(route, { ...opt, packaging });
-            return (
-              <tr
-                key={packaging?.kind ?? "single"}
-                data-current={opt.packaging?.kind === packaging?.kind}
-              >
-                <th scope="row">
-                  {packaging
-                    ? r.packing.summary
-                    : route.material.container + " · individual"}
-                  <small>
-                    {packaging?.kind === "drums"
-                      ? qty(packaging.kgPerDrum) +
-                        " kg/drum · " +
-                        packaging.drumsPerPallet +
-                        " per pallet"
-                      : packaging?.kind === "moulds"
-                        ? qty(packaging.kgPerBox) + " kg/crate"
-                        : qty(route.material.quantity) + " kg/container"}
-                  </small>
-                </th>
-                <td>{qty(r.packing.slots)}</td>
-                <td>{r.trips}</td>
-                <td>
-                  {r.status === "complete"
-                    ? stamp(r.filmStart)
-                    : status[r.status]}
-                </td>
-              </tr>
-            );
-          })}
+          {timed
+            ? trials.map((t) => {
+                const r = simulateBatch(t.route, {
+                  ...opt,
+                  slots:
+                    opt.slots === route.outbound.capacity
+                      ? t.route.outbound.capacity
+                      : opt.slots,
+                });
+                return (
+                  <tr key={t.container} data-current={route === t.route}>
+                    <th scope="row">
+                      {t.container}
+                      <small>{r.packing.summary}</small>
+                    </th>
+                    <td>{stamp(r.mixerFree)}</td>
+                    <td>{r.trips}</td>
+                    <td>
+                      {r.status === "complete"
+                        ? stamp(r.filmStart)
+                        : status[r.status]}
+                    </td>
+                  </tr>
+                );
+              })
+            : variants.map((packaging) => {
+                const r = simulateBatch(route, { ...opt, packaging });
+                return (
+                  <tr
+                    key={packaging?.kind ?? "single"}
+                    data-current={opt.packaging?.kind === packaging?.kind}
+                  >
+                    <th scope="row">
+                      {packaging
+                        ? r.packing.summary
+                        : route.material.container + " · individual"}
+                      <small>
+                        {packaging?.kind === "drums"
+                          ? qty(packaging.kgPerDrum) +
+                            " kg/drum · " +
+                            packaging.drumsPerPallet +
+                            " per pallet"
+                          : packaging?.kind === "moulds"
+                            ? qty(packaging.kgPerBox) + " kg/crate"
+                            : qty(route.material.quantity) + " kg/container"}
+                      </small>
+                    </th>
+                    <td>{qty(r.packing.slots)}</td>
+                    <td>{r.trips}</td>
+                    <td>
+                      {r.status === "complete"
+                        ? stamp(r.filmStart)
+                        : status[r.status]}
+                    </td>
+                  </tr>
+                );
+              })}
         </tbody>
       </table>
     </details>

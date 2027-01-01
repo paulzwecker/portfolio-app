@@ -1,4 +1,5 @@
 import { recipeContext } from "./assistant-operations";
+import { fillingMaterial } from "./resin-filling";
 import { shiftLabel, rotationTargets } from "./assistant-rotation";
 import { inspectionEvents } from "./inspection-triggers";
 import { packContext } from "./assistant-packs";
@@ -153,13 +154,20 @@ export function objectTargets(site: Site): ModelTarget[] {
         : full;
     // A clipped current value could hide an assignment or reference change.
     if (key.length > 180 || label.length > 240 || current.length > 1200) return;
+    const equipment = field === "equipment" && assets.get(id);
     targets.push({
       id: key,
       ...reference(field, id),
       ...((field === "equipment" || field === "location") && {
         removalRevision: removalRevision(site),
       }),
-      ...(field === "equipment" && { recipes: assets.get(id)?.recipes }),
+      ...(equipment && { recipes: equipment.recipes }),
+      ...(equipment &&
+        equipment.kind === "mixer" && {
+          recipeOutputs: equipment.recipes?.map((recipe) =>
+            fillingMaterial(site, equipment, recipe),
+          ),
+        }),
       ...(shift && { shift }),
       ...(links && { links }),
       field,

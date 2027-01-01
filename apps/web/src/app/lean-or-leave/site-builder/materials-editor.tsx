@@ -19,6 +19,7 @@ import {
   mixerOutputs,
 } from "./materials-resin";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fillingMaterialIssue } from "./resin-filling";
 import { cargoMaterialIssue } from "./process-cargo";
 import { materialUnitIssue } from "./places";
 import {
@@ -76,6 +77,7 @@ const normalize = (s: string) => s.trim().toLowerCase();
 export function MaterialDialog({
   site,
   initial,
+  initialContainer,
   save,
   saveLabel = "Save",
   fixedUnit = false,
@@ -88,6 +90,7 @@ export function MaterialDialog({
 }: {
   site: Site;
   initial: Material;
+  initialContainer?: string;
   save: (value: Material, sharedSite?: Site) => void;
   saveLabel?: string;
   fixedUnit?: boolean;
@@ -134,7 +137,12 @@ export function MaterialDialog({
   const unitIssue = paperIssue ?? materialUnitIssue(site, { ...initial, unit });
   const [draftPacks, setPacks] = useState(() => materialPacks(initial));
   const packs = draftPacks.map((p) => packInUnit(p, unit));
-  const [selectedPack, selectPack] = useState(0);
+  const [selectedPack, selectPack] = useState(() =>
+    Math.max(
+      0,
+      draftPacks.findIndex((p) => p.container.trim() === initialContainer),
+    ),
+  );
   const pack = packs[selectedPack];
   const patchPack = (next: Partial<PackDraft>) =>
     setPacks(
@@ -249,7 +257,8 @@ export function MaterialDialog({
       : material;
     const issue =
       materialPackIssue({ ...finalPack, minRestUnit }) ??
-      cargoMaterialIssue(site, finalPack);
+      cargoMaterialIssue(site, finalPack) ??
+      fillingMaterialIssue(site, finalPack);
     if (issue) {
       const badPack = values.findIndex((p) => packIssue(p, unit));
       if (badPack >= 0) selectPack(badPack);

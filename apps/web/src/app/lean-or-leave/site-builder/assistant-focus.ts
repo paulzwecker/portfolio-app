@@ -1,5 +1,5 @@
 import { explicitIntent } from "./assistant-explicit";
-import { phaseAction } from "./assistant-mixing";
+import { phaseAction, phaseTime, fillingAction } from "./assistant-mixing";
 import { targetId } from "./assistant-types";
 import type { ModelTarget } from "./assistant-model";
 export { explicitRequest } from "./assistant-explicit";
@@ -22,13 +22,13 @@ function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
   const named = (row: { name: string }) =>
     !!row.name.trim() && query.includes(words(row.name));
   const recipes = t.recipes
-    .map((recipe) => {
+    .map((recipe, i) => {
       const phases = recipe.phases.map((p, index) => ({
         rank: named(p) ? 0 : bom ? 3 : 2,
         text: [
           "Phase",
           p.name,
-          p.minutes + " min",
+          phaseTime(recipe, p),
           p.attendance,
           p.people !== undefined ? p.people + " people" : "",
           phaseAction(recipe, p),
@@ -46,6 +46,27 @@ function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
         materialId: i.materialId,
       }));
       const details = [...phases, ...inputs].sort((a, b) => a.rank - b.rank);
+      const output = t.recipeOutputs?.[i];
+      if (
+        output &&
+        /abfüll|gebinde|füllzeit|fill|per slot|per container/.test(query)
+      ) {
+        details.unshift({
+          rank: 0,
+          text:
+            "Output " +
+            output.name +
+            " · " +
+            (fillingAction(recipe, output) ?? "Fixed procedure"),
+          materialId: output.id,
+        });
+      } else if (recipe.filling) {
+        details.push({
+          rank: 3,
+          text: fillingAction(recipe)!,
+          materialId: undefined,
+        });
+      }
       const web = recipe.web;
       return {
         rank: named(recipe) ? 0 : details[0]?.rank === 0 ? 1 : 2,
@@ -205,7 +226,7 @@ export function focusedTargets(
     );
   const recipe =
     bom ||
-    /recipe|rezept|cycle|zyklus|phase|procedure|arbeitsschritt|web speed|bahngeschwindigkeit/.test(
+    /recipe|rezept|cycle|zyklus|phase|procedure|arbeitsschritt|web speed|bahngeschwindigkeit|abfüll|füllzeit|filling|per container/.test(
       text,
     );
   const map =

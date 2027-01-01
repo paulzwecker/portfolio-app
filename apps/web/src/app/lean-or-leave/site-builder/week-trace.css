@@ -343,3 +343,24 @@
   font-size: 13px;
   cursor: pointer;
 }
+
+.wtrace-box .wtrace-values > div + div {
+  border-color: var(--line);
+}
+.wtrace-box .wtrace-values strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.wtrace-box .wtrace-log button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+@container (max-width: 460px) {
+  .wtrace-box .wtrace-values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wtrace-box .wtrace-values > div + div {
+    border: 0;
+    padding: 0;
+  }
+}

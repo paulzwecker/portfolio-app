@@ -335,7 +335,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
             e.waitingForCharge ||
             e.label.includes("occupied"))),
     ),
-    lot.batchEnd,
+    lot.filling ? lot.mixerFree : lot.batchEnd,
   );
   gates(["mixing"]);
   const preparation = (...labels: string[]) =>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useId, useState, type ReactNode } from "react";
 import { Boxes, ListOrdered, PackageCheck, Plus } from "lucide-react";
 import { isProductionPhase, type Step } from "./model";
+import type { FillingPlan } from "./resin-filling";
 import { Phases } from "./process";
 import { materialActions } from "./mixing-editor";
 import "./recipe.css";
@@ -111,10 +112,12 @@ export function ProcedureEditor({
   step,
   update,
   timed,
+  filling,
 }: {
   step: Step;
   update: (step: Step) => void;
   timed?: boolean;
+  filling?: FillingPlan;
 }) {
   const [preset, choose] = useState(step.phases.length ? "" : "Production");
   const [minutes, setMinutes] = useState("10");
@@ -151,6 +154,7 @@ export function ProcedureEditor({
         step={step}
         update={update}
         timed={timed}
+        filling={filling}
         add={
           <div className="sbr-add-phase">
             <label className="sbi-field">

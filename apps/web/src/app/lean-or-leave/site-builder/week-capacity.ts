@@ -1,3 +1,4 @@
+import { nominalDuration } from "./nominal-mixer";
 import { rosterAt, nextDutyChange } from "./shift-model";
 import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
@@ -98,7 +99,8 @@ function machineWork(run: WeekResult, machines: Set<string>) {
 function completions(run: WeekResult) {
   const done = new Set<string>();
   for (const lot of run.lots) {
-    if (lot.batchEnd !== undefined) done.add(lot.id);
+    if ((lot.filling ? lot.mixerFree : lot.batchEnd) !== undefined)
+      done.add(lot.id);
     for (const item of lot.items) done.add(item.workId ?? item.id);
   }
   return done;
@@ -242,14 +244,7 @@ export function plannedOperations(
           baseline?.delete(id);
           observed.delete(id);
           const estimated = !referenceDone?.has(itemId ?? lotId);
-          const nominal = Math.max(
-            1,
-            Math.ceil(
-              (recipe.phases.reduce((n, p) => n + p.minutes, 0) *
-                (options?.fasterAsset === assetId ? 90 : 100)) /
-                100,
-            ),
-          );
+          const nominal = nominalDuration(recipe, assetId, options ?? {});
           const cuts =
             !isSale(route) && route.slitter.id === assetId
               ? slitterDelay(options)

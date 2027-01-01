@@ -166,6 +166,12 @@ export type Recipe = {
   web?: WebReference;
   speedMPerMinute?: number;
   packaging?: Packaging;
+  // The chosen output pack lives in Materials. Omission follows its default.
+  filling?: {
+    container?: string;
+    minutesPerContainer: number;
+    minutesPerSlot: number;
+  };
   productId: string;
   stepId: string;
   name: string;

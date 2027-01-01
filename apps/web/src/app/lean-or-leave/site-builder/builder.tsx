@@ -718,7 +718,16 @@ function Editor({
     } else if (field.assetId) {
       show(3);
       chooseMachine(field.assetId);
-      if (field.field === "capacity" || field.field === "equipment")
+      const filling = previewAsset?.recipes?.find((recipe) =>
+        field.recipes?.some(
+          (old) =>
+            old.productId === recipe.productId &&
+            old.stepId === recipe.stepId &&
+            JSON.stringify(recipe.filling) !== JSON.stringify(old.filling),
+        ),
+      );
+      if (filling) focusRecipe(recipeUseKey(filling));
+      else if (field.field === "capacity" || field.field === "equipment")
         setEquipmentView("details");
       if (field.field === "cycle") setEquipmentView("procedure");
       focusEquipment((prev) => ({

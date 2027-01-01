@@ -240,7 +240,9 @@ def lookup_twin(
         # Explicit FROM order keeps the nested array correlated to its machine.
         recipes = _items(entry["recipes"])
         recipe = recipes.c.value
-        columns.extend(recipe[k].label("recipe_" + k) for k in ("name", "inputs", "phases"))
+        columns.extend(
+            recipe[k].label("recipe_" + k) for k in ("name", "inputs", "phases", "filling")
+        )
         order.append(recipes.c.ordinality)
     if query.topic == "equipment":
         columns.append(sa.func.jsonb_array_length(entry["recipes"]).label("recipes"))
@@ -545,6 +547,15 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
 
 def _recipe(row: dict[str, Any]) -> list[str]:
     fields = [_text(row["name"]), _text(row["recipe_name"])]
+    filling = row.get("recipe_filling")
+    if isinstance(filling, dict):
+        fields.extend(
+            [
+                "Filling · " + (_text(filling.get("container")) or "Material default"),
+                _number(filling.get("minutesPerContainer"), "min per container"),
+                _number(filling.get("minutesPerSlot"), "min per slot"),
+            ]
+        )
     ingredients: dict[str, tuple[str, str]] = {}
     for item in row["recipe_inputs"] or []:
         unit = _text(item.get("unit"))
@@ -554,10 +565,16 @@ def _recipe(row: dict[str, Any]) -> list[str]:
             unit += " per run (" + basis + " basis)"
         fields.extend([_text(item.get("name")), _number(item.get("amount"), unit)])
     for phase in row["recipe_phases"] or []:
+        label = _text(phase.get("name"))
+        timed = isinstance(filling, dict) and label.lower() in (
+            "fill",
+            "fill containers",
+            "abfüllen",
+        )
         fields.extend(
             [
-                _text(phase.get("name")),
-                _number(phase.get("minutes"), "min"),
+                label,
+                "timed by pack" if timed else _number(phase.get("minutes"), "min"),
                 _text(phase.get("attendance")),
                 _number(phase.get("people"), "staff"),
             ]

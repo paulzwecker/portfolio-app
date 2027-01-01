@@ -17,6 +17,7 @@ import { isRoom } from "./storage-layout";
 import { sketchPrompt } from "./assistant-sketch-example";
 import { targetId, type ChatTarget } from "./assistant-types";
 import { planningRoutes } from "./week-defaults";
+import { fillingMaterial, fillingIssue } from "./resin-filling";
 
 type Starter = {
   kind:
@@ -708,6 +709,38 @@ export function conversationStarters(
     },
   );
   if (section === "Equipment") {
+    // The local example changes a named recipe only. Package capacities
+    // always come from the selected output material, even in the preview.
+    if (preview && machine.kind === "mixer") {
+      const recipe = machine.recipes?.find(
+        (r) =>
+          !r.filling &&
+          !r.packaging &&
+          !/[“”]/.test(r.name) &&
+          fillingMaterial(site, machine, r)?.id === "h1",
+      );
+      if (recipe && !/[“”]/.test(machine.name)) {
+        const material = fillingMaterial(site, machine, recipe);
+        const filling = {
+          container: "Drum",
+          minutesPerContainer: 4,
+          minutesPerSlot: 3,
+        };
+        if (!fillingIssue({ ...recipe, filling }, material))
+          starters.push({
+            kind: "recipe",
+            title: "Time the filling",
+            detail:
+              recipe.name + " · Drum · 4 min per container + 3 min per slot",
+            message:
+              "Set filling for recipe “" +
+              recipe.name +
+              "” on “" +
+              machine.name +
+              "” to “Drum” with 4 min per container and 3 min per slot.",
+          });
+      }
+    }
     const priority =
       location === "Changeover matrix"
         ? "matrix"

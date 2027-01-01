@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import {
@@ -79,6 +80,7 @@ describe("production planning inputs", () => {
 
   it("opens archived v8/v9 inputs without silently applying a newer planner", () => {
     const baseline = baselineV7Study();
+    useLegacyResinPacks(baseline.site);
     const variant = structuredClone(baseline);
     const input = { baseline, variant };
     const period = { weeks: 1, backlog: false };

@@ -192,6 +192,12 @@ editor<Recipe>("equipment", {
   bottomPaperId: "bottomPaper",
   uncertainty: selected,
   packaging: "material.pack",
+  filling: "minutesPerContainer",
+});
+editor<NonNullable<Recipe["filling"]>>("equipment", {
+  container: "fillPack",
+  minutesPerContainer: "minutesPerContainer",
+  minutesPerSlot: "minutesPerSlot",
 });
 editor<Recipe["inputs"][number]>("equipment", {
   materialId: "ingredient",

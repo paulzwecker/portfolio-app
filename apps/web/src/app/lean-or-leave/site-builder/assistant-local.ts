@@ -340,6 +340,17 @@ export function previewReply(input: unknown) {
       );
       if (focus.startsWith("create:operator:") && fields.shift && shift) {
         fields.shift = shifts[(shift[1] ?? shift[2]).toLowerCase()];
+      } else if (fields.minutesPerContainer) {
+        const time = text.match(
+          /^(\d+)\s*min\s+(?:per|pro)\s+(container|gebinde|slot|stellplatz)$/i,
+        );
+        if (!time)
+          return done("Try “5 min per container” or “2 min per slot”.");
+        fields[
+          /^(slot|stellplatz)$/i.test(time[2])
+            ? "minutesPerSlot"
+            : "minutesPerContainer"
+        ] = time[1];
       } else if (fields.gate) {
         const width = text.match(
           /^(?:width|breite)?\s*(\d+(?:[.,]\d+)?)\s*m?$/i,
@@ -763,6 +774,21 @@ export function previewReply(input: unknown) {
     );
     return done(
       "Drag the outline to a free spot on the map. Edit the capacity directly or use Discuss to try “30 slots”.",
+    );
+  }
+  const fill = text.match(
+    /^Set filling for recipe “([^“”]+)” on “([^“”]+)” to “([^“”]+)” with (\d+) min per container and (\d+) min per slot$/i,
+  );
+  if (fill) {
+    const [, recipe, name, fillPack, minutesPerContainer, minutesPerSlot] =
+      fill;
+    add(
+      machine(targets, name).id,
+      { recipe, fillPack, minutesPerContainer, minutesPerSlot },
+      "Use the output pack from Materials. The partial container needs the full handling time.",
+    );
+    return done(
+      "Check the example times and pack before accepting. Final pickup frees the mixer for cleaning. In Discuss, try “5 min per container” or “2 min per slot”.",
     );
   }
   const cycle = text.match(

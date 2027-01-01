@@ -136,6 +136,13 @@
     },
     { "recipe": "Blend", "phase": "Charge", "removePhase": "yes" },
     {
+      "recipe": "Blend",
+      "fillPack": "Drum",
+      "minutesPerContainer": "4",
+      "minutesPerSlot": "2"
+    },
+    { "recipe": "Blend", "removeFilling": "yes" },
+    {
       "changeFrom": "H1",
       "changeTo": "H2",
       "changePeople": "2",

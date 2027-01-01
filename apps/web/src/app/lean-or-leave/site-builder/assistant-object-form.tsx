@@ -6,6 +6,7 @@ import { rotationValues, rotationDraft } from "./assistant-rotation";
 import { RotationFields } from "./rotation-fields";
 import { byAmount, frequencies } from "./sample-plan";
 import type { Inspection } from "./model";
+import { fillingPack } from "./resin-filling";
 import { useLayoutEffect, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 import { entryEditors, useProposalEditor } from "./assistant-edit";
@@ -187,6 +188,14 @@ function Equipment({ form }: { form: Editor }) {
     const recipe = form.asset?.recipes?.find(
       (r) => r.name.trim().normalize("NFC").toLowerCase() === name,
     );
+    const output =
+      target.recipeOutputs?.[
+        target.recipes?.findIndex(
+          (r) =>
+            r.productId === recipe?.productId && r.stepId === recipe.stepId,
+        ) ?? -1
+      ];
+    const packs = output ? [output, ...(output.packVariants ?? [])] : [];
     const checkedId = options.find(
       (o) => o.id === values.phaseCheck,
     )?.materialId;
@@ -201,6 +210,8 @@ function Equipment({ form }: { form: Editor }) {
       phasePosition: "Phase position",
       shortfall: "Charge shortfall" + (unit ? " (" + unit + ")" : ""),
       topUpMinutes: "Top-up duration (min)",
+      minutesPerContainer: "Minutes per container",
+      minutesPerSlot: "Minutes per slot",
       webSpeed: "Web speed (m/min)",
       rollWidth: "Width (m)",
       runLength: "Run length (m)",
@@ -223,6 +234,29 @@ function Equipment({ form }: { form: Editor }) {
         </legend>
         <p>Proposed · {form.review.after}</p>
         <div className="twin-controls">
+          {output && values.minutesPerContainer !== undefined && (
+            <label>
+              Filling pack
+              <select
+                aria-label="Proposed filling pack"
+                value={values.fillPack ?? ""}
+                onChange={(e) =>
+                  edit({ fillPack: e.currentTarget.value || undefined })
+                }
+              >
+                <option value="">Material default · {output.container}</option>
+                {packs.map((pack) => {
+                  const name = pack.container.trim();
+                  if (!fillingPack(output, name)) return null;
+                  return (
+                    <option key={name} value={name}>
+                      {name} · {pack.quantity} kg
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+          )}
           {(["phaseCharge", "phaseCheck"] as const).map((field) => {
             if (!values[field] || values[field] === "none") return null;
             return (

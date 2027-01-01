@@ -255,6 +255,37 @@ describe("Material preparation in a production week", () => {
 });
 
 describe("Weighed portions arrive at individual mixer phases", () => {
+  it("carries a corrected dose into the actual resin packs, then cleans and releases", () => {
+    const { site, mixer, run } = example(true);
+    const recipe = mixer.recipes![0];
+    const material = site.materials!.find((m) => m.id === "h1")!;
+    material.packVariants = [
+      { container: "Barrel", quantity: 80, containersPerSlot: 2 },
+    ];
+    delete recipe.packaging;
+    recipe.filling = {
+      container: "Barrel",
+      minutesPerContainer: 4,
+      minutesPerSlot: 2,
+    };
+    recipe.phases.push({ name: "Cleaning", minutes: 25 });
+    const result = run();
+    const [lot] = result.lots;
+    expect(result.issues).toEqual([]);
+    expect(lot.filling).toMatchObject({
+      containers: 7,
+      minutes: 36,
+      lastKg: 20,
+      cleanMinutes: 25,
+    });
+    const recheck = result.events.find((e) => e.mix?.kind === "recheck");
+    expect(lot.batchEnd).toBe(recheck!.end);
+    expect(lot.units[0].fill!.started!).toBeGreaterThanOrEqual(recheck!.end);
+    expect(lot.units.map((u) => u.kg)).toEqual([160, 160, 160, 20]);
+    expect(lot.mixerFree).toBe(lot.filling!.lastPickup! + 25);
+    expect(lot.filmStart).toBeGreaterThan(lot.filling!.lastPickup!);
+  });
+
   it("uses the first release, leaves the mixer occupied and adds the remainder only after the check", () => {
     const { graph, run, weigh, mixer, b } = example(true);
     graph.blocks.find((block) => block.name === "Truck 2 · Arrival")!.minutes =

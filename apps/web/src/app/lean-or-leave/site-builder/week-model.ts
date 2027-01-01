@@ -243,6 +243,12 @@ export type WeekEvent = {
   itemId?: string;
 };
 export type Unit = {
+  fill?: {
+    containers: number;
+    lastKg: number;
+    started?: number;
+    ready?: number;
+  };
   id: string;
   usedKg: number;
   kg: number;
@@ -313,6 +319,19 @@ export type WeekLot = {
   start?: number;
   batchEnd?: number;
   mixerFree?: number;
+  filling?: {
+    container: string;
+    quantity: number;
+    perSlot: number;
+    containers: number;
+    minutes: number;
+    cleanMinutes: number;
+    lastKg: number;
+    filledAt?: number;
+    lastPickup?: number;
+    blockedMinutes: number;
+    waiting?: { since: number; label: string };
+  };
   ready?: number;
   labEnd?: number;
   filmStart?: number;

@@ -179,6 +179,14 @@ Die Rezeptphase referenziert die Materialkennung einer Stücklistenzeile. [mixin
 
 Der [Editorversuch](../../apps/web/src/app/lean-or-leave/site-builder/mixer-trial.ts) spielt die beobachteten Freigaben nach Ende der Wiedergabe in einem eigenen Wochenkalender nach. Er verändert weder Bestände noch Schichten des Werks. In der Werkswoche liefern die laufenden Prozesse ihre Freigaben direkt an den Kalender des Werks.
 
+### Harzabfüllung ab V22.11
+
+[resin-filling.ts](../../apps/web/src/app/lean-or-leave/site-builder/resin-filling.ts) löst die Gebindeauswahl am Ausgabematerial auf. Das optionale Rezeptfeld `filling` enthält nur den gewählten Gebindenamen und die Zeiten oder allein die Zeiten für das Standardgebinde. Berechnet werden Ladungsträger einschließlich letzter Teilmenge, Dauer, Mischphasen und abschließende Reinigung. Der Plan ersetzt die alte Füllpauschale durch die errechnete Zeit. Die Ausführung reserviert Personal erst für das jeweils ausführbare Arbeitspaket. Rohstoffe, Wechsel und Kampagnen werden nur beim ursprünglichen Mischauftrag gebucht.
+
+[week-filling.ts](../../apps/web/src/app/lean-or-leave/site-builder/week-filling.ts) reserviert die Plätze einer Fahrzeugladung gemeinsam und gibt sie bei der Abfahrt frei. Auf einem eigenen Abholplatz darf die erste Ladung vor der Gefrierraumreservierung abgefüllt werden. An einem gemeinsamen Abholplatz gilt für alle Mischer dieselbe Reihenfolge. Zuerst Platz für die ganze Charge im Gefrierlager reservieren, dann Abholplätze anfordern. So kann ein anderer Auftrag die letzte Abfahrt des ersten nicht blockieren, während er selbst auf dessen Gefrierplätze wartet.
+
+Bei `batchEnd` beginnt das Zeitbudget des Harzes. Bei `lastPickup` geht die letzte Ladung ab. Erst `mixerFree` schließt den Anlagenauftrag ab. Unterbrechungen verlängern die laufende Arbeit. Ein am Horizont unvollständiger Ladungsträger wird weder abgeholt noch freigegeben.
+
 ### Ein Durchlauf im Detail
 
 Die [Modellprüfung](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-validation.ts) unterscheidet speicherbare Entwürfe von ausführbaren Abläufen. Die [Simulation](../../apps/web/src/app/lean-or-leave/site-builder/process-v7-runtime.ts) aktiviert jeden Baustein einmal je erreichtem Pfad. Ein begrenzter Nachprüfpfad kann die Prüfung wiederholen. Sie protokolliert Bereitschaft, Wartegrund, Beginn, Zustände, Entscheidung und Ende.
@@ -406,7 +414,7 @@ Die [Schichtübersicht](../../apps/web/src/app/lean-or-leave/site-builder/team.t
 
 **Kapazitätsgrenzen.** Für verschiedene Fahrzeuge gilt die kleinste verfügbare Palettenzahl je Fahrzeug. Eine Änderung der gemeinsamen Flotte hält die bisherige Fahrerzahl fest, auch in Experimenten. Nur verfügbare Geräte mit Laborzuordnung zählen für Prüfplätze. Die gemeinsame Grenze zusammen mit den Raumkapazitäten muss die Werte aller Labore abbilden. Bei fehlender oder nicht darstellbarer verknüpfter Kapazität bleibt der Entwurf bearbeitbar. Der Wochenlauf wartet auf Korrektur oder einen ausdrücklich gewählten Planwert. Der Kalender disponiert aktuell mit gemeinsamen Kapazitäten. Die [Schichtabdeckung](../../apps/web/src/app/lean-or-leave/site-builder/team-coverage.ts) liefert Hinweise für People, Assistenz und Laufvorbereitung. Die Zuordnung konkreter Fahrer, Fahrzeuge und Laborgeräte zu einzelnen Vorgängen steht aus.
 
-**Austausch.** Neue Wochen und Experimente verwenden Engine 14. Dateien mit Engine 12 und 13 bleiben lesbar und behalten ihre festen Werte. Die API prüft die beiden optionalen Schalter auch für öffentliche Kopien. Für die Assistenz werden Kapazitäten, Quellen und Lücken zusammengefasst. Namen aus den Personalprofilen gehören nicht in diesen Kontext.
+**Austausch.** Neue Wochen und Experimente verwenden für die zeitgesteuerte Abfüllung Engine 15. Dateien mit Engine 12 bis 14 bleiben lesbar und behalten ihre festen Werte. Die API prüft die beiden optionalen Schalter auch für öffentliche Kopien. Für die Assistenz werden Kapazitäten, Quellen und Lücken zusammengefasst. Namen aus den Personalprofilen gehören nicht in diesen Kontext.
 
 ### Rezeptbibliothek und statische Lagerprüfung ab V21.3
 

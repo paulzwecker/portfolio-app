@@ -1,3 +1,10 @@
+import { fillingPlan, type FillingPlan } from "./resin-filling";
+import {
+  fillAtMixer,
+  cleanMixer,
+  startMixerWait,
+  endMixerWait,
+} from "./week-filling";
 import { chargeReadyAt } from "./staged-charges";
 import { containersPerSlot } from "./material-policy";
 import { resourceSources } from "./resource-sources";
@@ -69,6 +76,7 @@ import {
 
 type Call = () => void;
 type Demand = {
+  filling?: FillingPlan;
   pairOffset: number;
   index: number;
   lot: WeekLot;
@@ -88,8 +96,10 @@ function materialDemand(
   pairOffset: number,
 ): Demand {
   const b = route.upper;
-  const size =
-    opt.packaging === "recipe"
+  const filling = fillingPlan(b.mixRecipe, b.material, b.kg);
+  const size = filling
+    ? undefined
+    : opt.packaging === "recipe"
       ? b.mixRecipe.packaging
       : opt.packaging === "drums"
         ? drumPacking
@@ -99,9 +109,9 @@ function materialDemand(
   const slotKg = b.material.quantity * containersPerSlot(b.material);
   const packed = packBatch(
     b.kg,
-    b.material.quantity,
+    filling?.quantity ?? b.material.quantity,
     size,
-    containersPerSlot(b.material),
+    filling?.perSlot ?? containersPerSlot(b.material),
   );
   const sale = isSale(route);
   const width = sale ? opt.width : (route.tapeRecipe.web?.widthM ?? opt.width);
@@ -118,8 +128,26 @@ function materialDemand(
     routeId: route.id,
     product: b.product.name,
     kg: b.kg,
-    packs:
-      !size && slotKg !== b.material.quantity
+    ...(filling && {
+      filling: {
+        container: filling.container,
+        quantity: filling.quantity,
+        perSlot: filling.perSlot,
+        containers: filling.containers,
+        minutes: filling.minutes,
+        cleanMinutes: filling.cleanMinutes,
+        lastKg: filling.lastKg,
+        blockedMinutes: 0,
+      },
+    }),
+    packs: filling
+      ? filling.containers +
+        " × " +
+        filling.container +
+        " · " +
+        filling.slots +
+        " load units"
+      : !size && slotKg !== b.material.quantity
         ? packed.slots +
           " slots · up to " +
           containersPerSlot(b.material) +
@@ -157,11 +185,30 @@ function materialDemand(
       id: id + "-LE" + (i + 1),
       slots: 1,
       usedKg: 0,
-      kg: i === packed.slots - 1 ? packed.lastSlotKg : perSlot,
+      kg:
+        filling?.loads[i].kg ??
+        (i === packed.slots - 1 ? packed.lastSlotKg : perSlot),
+      ...(filling && {
+        fill: {
+          containers: filling.loads[i].containers,
+          lastKg: filling.loads[i].lastKg,
+        },
+      }),
     }));
     lot.plannedArea = pairs * rolls * length * width;
   }
-  return { index, pairOffset, lot, order, route, pairs, rolls, length, width };
+  return {
+    filling,
+    index,
+    pairOffset,
+    lot,
+    order,
+    route,
+    pairs,
+    rolls,
+    length,
+    width,
+  };
 }
 
 // Deterministic event calendar. Full-lot reservations avoid circular waits
@@ -446,7 +493,8 @@ export function simulatePeriod(
         storage.registerHandoff(input);
       }
     }
-    if (sharedHandoff(b.outbound)) storage.registerHandoff(b.outbound);
+    if (sharedHandoff(b.outbound) || b.mixRecipe.filling)
+      storage.registerHandoff(b.outbound);
     const processes = scheduleModels.models.get(order);
     let pairOffset = 0;
     for (let i = 0; i < order.batches; i++) {
@@ -543,6 +591,7 @@ export function simulatePeriod(
   const pickupWaits = new Map<WeekLot, string>();
   const now = () => calendar.now;
   function schedule({
+    filling,
     index,
     pairOffset,
     lot,
@@ -628,7 +677,18 @@ export function simulatePeriod(
           [lot.id + "-mix"],
           "Batch held before mixing · " + reason,
         );
-      if (lot.batchEnd !== undefined && lot.mixerFree === undefined) {
+      if (
+        lot.filling &&
+        lot.batchEnd !== undefined &&
+        lot.filling.lastPickup === undefined
+      ) {
+        // No modeled disposal or clearance of a stranded part batch.
+        startMixerWait(calendar, lot, mixer.id, "Mixer held · " + reason);
+      } else if (
+        !lot.filling &&
+        lot.batchEnd !== undefined &&
+        lot.mixerFree === undefined
+      ) {
         log(
           lot,
           mixer.id,
@@ -1476,6 +1536,8 @@ export function simulatePeriod(
       );
       let arrived = 0,
         departed = 0;
+      if (inbound && filling)
+        return fillAtMixer(calendar, storage, b, lot, filling, per, load);
       for (let i = 0; i < n; i += per) {
         const group = lot.units.slice(i, i + per);
         if (inbound && sharedHandoff(from))
@@ -1592,6 +1654,8 @@ export function simulatePeriod(
               departed += group.length;
               if (!inbound) checkAge();
               if (departed !== n) return;
+              if (inbound && filling)
+                return cleanMixer(calendar, b, lot, filling);
               if (inbound) {
                 calendar.releaseMixer(mixer.id, lot);
                 lot.mixerFree = now();
@@ -1744,7 +1808,7 @@ export function simulatePeriod(
         priority,
         machine: mixer,
         bookedAt,
-        recipe: b.mixRecipe,
+        recipe: filling?.mix ?? b.mixRecipe,
         ...(receiving?.preparation?.charges && {
           chargeWait: (id: string) => {
             const port = receiving.preparation!.charges!.get(id);
@@ -1779,9 +1843,18 @@ export function simulatePeriod(
             lot.labEnd = now();
             releaseGate();
           };
+          if (filling)
+            startMixerWait(
+              calendar,
+              lot,
+              mixer.id,
+              "Prepare handover · " + b.outbound.name,
+            );
           qc(mixer, b.mixStep, approved);
           after(travelTime(options, mixer, b.outbound, b.unload), () =>
-            occupy(lot, freezer, () => transfer(true)),
+            filling
+              ? transfer(true)
+              : occupy(lot, freezer, () => transfer(true)),
           );
         },
       });
@@ -1869,7 +1942,18 @@ export function simulatePeriod(
       lot.end ?? end,
     );
   for (const lot of result.lots) {
-    if (lot.batchEnd !== undefined && lot.mixerFree === undefined)
+    if (lot.filling?.waiting)
+      endMixerWait(
+        calendar,
+        lot,
+        demands.find((d) => d.lot === lot)!.route.upper.mixer.id,
+        end,
+      );
+    else if (
+      !lot.filling &&
+      lot.batchEnd !== undefined &&
+      lot.mixerFree === undefined
+    )
       log(
         lot,
         demands.find((d) => d.lot === lot)!.route.upper.mixer.id,
