@@ -2001,6 +2001,8 @@ def test_grouped_fields_validate_every_nested_row_before_review() -> None:
     }
     verify("create:location:1", {"kind": "room", "name": "Stores", **gates})
     verify("material:base", packs)
+    verify("material:base", {**packs, "containersPerSlot": "1", "containersPerSlot#2": "4"})
+    verify("material:base", {"containersPerSlot": "1000000"})
     verify("equipment:m1", parts)
     for target, values in [
         ("location:room", {**gates, "gateWall#2": "Z"}),
@@ -2011,6 +2013,14 @@ def test_grouped_fields_validate_every_nested_row_before_review() -> None:
         ("location:room", {"gate": "new", "gate#2": "G1", "gateRemove#2": "yes"}),
         ("material:base", {**packs, "twoSigmaPct#2": "200"}),
         ("material:base", {**packs, "quantity#2": "-2"}),
+        ("material:base", {"containersPerSlot": "0"}),
+        ("material:base", {"containersPerSlot": "1.5"}),
+        ("material:base", {"containersPerSlot": "1000001"}),
+        ("material:base", {"carrierType": "ibc", "containersPerSlot": "2"}),
+        (
+            "material:base",
+            {**packs, "carrierType#2": "euro-pallet", "containersPerSlot#2": "5"},
+        ),
         ("material:base", {**packs, "packDefault#2": "yes"}),
         ("equipment:m1", {**parts, "component#2": "valve"}),
         ("equipment:m1", {**parts, "intervalHours#2": "0"}),
@@ -2018,6 +2028,62 @@ def test_grouped_fields_validate_every_nested_row_before_review() -> None:
     ]:
         with pytest.raises(ValueError):
             verify(target, values)
+
+
+def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: TestClient) -> None:
+    # One reviewed recipe edit per turn. The quality trial uses only a
+    # selected field, separate from the machine and the saved recipe.
+    machine = "equipment:M2"
+    focused = [row for row in OBJECTS if row["id"] in (machine, "material:base")]
+    recipe = {
+        "message": "Ändere das Mischrezept.",
+        "context": "Equipment",
+        "history": [],
+        "focus": machine,
+        "targets": focused,
+    }
+    edits = [
+        {"phase": "Add", "phaseCharge": "material:base", "phasePeople": "1"},
+        {"phase": "Check", "phaseCheck": "material:base", "shortfall": "0,25", "topUpMinutes": "5"},
+        {"fillPack": "Drum", "minutesPerContainer": "6", "minutesPerSlot": "0"},
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for edit in edits:
+            change = object_change(machine, recipe="Blend", **edit)
+            reply = {"reply": "Vorschlag", "questions": [], "changes": [change]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=recipe, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        for field in ("phaseCharge", "phaseCheck", "minutesPerSlot", "Resin quality trial"):
+            assert field in prompt
+        for unsupported in ("resinReview", "hold", "mixerScrapMinutes", "release"):
+            change = object_change(machine, recipe="Blend", **{unsupported: "1"})
+            read.return_value = completion({**reply, "changes": [change]})
+            assert client.post(PATH, json=recipe, headers=session()).status_code == 502
+
+        control = {
+            "id": "control:C1",
+            "kind": "object",
+            "label": "Selected field",
+            "current": "Hidden",
+            "unit": "",
+            "impact": "Select · Use the visible option label.",
+        }
+        selected = {
+            "message": "Set this field to Simulate a quality hold.",
+            "context": "Selected form field",
+            "history": [TURN],
+            "targets": [control],
+        }
+        change = object_change(control["id"], value="Simulate a quality hold")
+        read.return_value = completion({**reply, "changes": [change]})
+        assert client.post(PATH, json=selected, headers=session()).json()["changes"] == [change]
+        body = json.loads(send.call_args.args[0].data)
+        assert json.loads(body["messages"][1]["content"][0]["text"]) == {**selected, "history": []}
+        read.return_value = completion({**reply, "changes": [{**change, "assumption": True}]})
+        assert client.post(PATH, json=selected, headers=session()).status_code == 502
 
 
 def test_preparation_uses_linked_demand_and_checked_resources(client: TestClient) -> None:

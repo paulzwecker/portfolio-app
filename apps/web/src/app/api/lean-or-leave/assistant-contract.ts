@@ -8,6 +8,7 @@ import {
   validWorkflowValue,
   workflowSettings,
 } from "@/app/lean-or-leave/site-builder/workflow-fields";
+import { containerLimit } from "@/app/lean-or-leave/site-builder/material-policy";
 import { maxCycles } from "@/app/lean-or-leave/site-builder/process-repeat";
 import {
   isCargoAction,
@@ -462,6 +463,15 @@ function checkMaterial(values: Map<string, string>, creating: boolean) {
       throw Error();
   }
   const carrier = values.get("carrierType");
+  const count = values.get("containersPerSlot");
+  // The full editor also checks an existing carrier when the patch omits it.
+  if (
+    count !== undefined &&
+    (!/^\d+$/.test(count) ||
+      Number(count) < 1 ||
+      Number(count) > containerLimit(carrier))
+  )
+    throw Error();
   const dimensions = ["widthMm", "depthMm", "heightMm", "grossKg"];
   if (
     (carrier && !["ibc", "euro-pallet", "custom", "none"].includes(carrier)) ||

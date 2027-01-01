@@ -39,6 +39,26 @@ const aliases = new Map([
   ["ablauf", "Procedure"],
   ["stückliste", "Bill of materials"],
   ["abfüllung", "Filling"],
+  ["prozessmodell", "Process model"],
+  ["prozessabschnitt", "Process stage"],
+  ["prozessumfang", "Process scope"],
+  ["freigabeschritt", "Release step"],
+  ["prozessstartwert", "Process seed"],
+  ["produktionsauftrag", "Production order"],
+  ["zufallsstartwert", "Random seed"],
+  ["harzprüfung", "After resin inspection"],
+  ["zusätzliche rückmeldezeit", "Extra feedback time"],
+  ["qualitätssperre", "Simulate a quality hold"],
+  ["prüfergebnis übernehmen", "Follow inspection result"],
+  ["mischer und abholung", "Mixer and pickup"],
+  ["transport und tiefkühllager", "Transport and freezer"],
+  ["in quarantäne lassen", "Keep in quarantine"],
+  ["nach klärung verwerfen", "Scrap after clearance"],
+  ["klärungszeit mischer und abholung", "Mixer and pickup clearance"],
+  [
+    "klärungszeit transport und tiefkühllager",
+    "Transport and freezer clearance",
+  ],
   ["objekte", "Objects"],
   ["bausteine", "Blocks"],
   ["raum", "Room"],
@@ -101,9 +121,15 @@ export function editorRequest(input: string): EditorRequest | undefined {
       label: unquote(check[2]),
       value: /^(check|aktiviere)$/i.test(check[1]) ? "yes" : "no",
     };
-  const pick = text.match(
-    /^(?:select|choose|wähle) (.+?) (?:in|for|bei|für|im) (?:(?:the|dem|der|das) )?(?:(?:field|feld) )?(.+)$/i,
-  );
+  // “Keep in quarantine” and “In Quarantäne lassen” are complete options.
+  // Prefer an explicit “for” or “für” to an “in” inside the option.
+  const pick =
+    text.match(
+      /^(?:select|choose|wähle) (.+?) (?:for|bei|für) (?:(?:the|dem|der|das) )?(?:(?:field|feld) )?(.+)$/i,
+    ) ??
+    text.match(
+      /^(?:select|choose|wähle) (.+) (?:in|im) (?:(?:the|dem|der|das) )?(?:(?:field|feld) )?(.+)$/i,
+    );
   if (pick)
     return {
       kind: "set",

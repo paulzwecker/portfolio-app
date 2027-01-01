@@ -258,6 +258,8 @@ export type WeekEvent = {
   processStage?: ProcessStage;
   processOwner?: FlowOwner;
   service?: "lab" | "logistics";
+  // A decision can hold up the lot without occupying a lab station.
+  resinWait?: "release" | "feedback";
   blockId?: string;
   assetId: string;
   lotId: string;

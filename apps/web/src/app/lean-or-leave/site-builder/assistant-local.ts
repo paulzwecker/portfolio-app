@@ -17,15 +17,12 @@ import {
   previewSmallerOrder,
   previewEarlierStart,
   previewModuleDuration,
+  previewStockDuration,
+  revisedProcessDuration,
   previewCargoCorrection,
   previewPreferredOnly,
 } from "./assistant-process-examples";
-import type {
-  ChatChange,
-  ChatTarget,
-  ObjectChange,
-  GraphOperation,
-} from "./assistant-types";
+import type { ChatChange, ChatTarget, ObjectChange } from "./assistant-types";
 
 // Only for the disconnected reference plant. These editable examples generate
 // the same proposals as an owner chat without pretending to contact a model.
@@ -318,20 +315,21 @@ export function previewReply(input: unknown) {
     if (target.kind === "process") {
       if (!amount || !/^min(utes)?$/.test(unit))
         return done(
-          "Use minutes to adjust the first proposed step, for example “15 min”.",
+          "For a duration, enter whole minutes such as “15 min”. Edit other settings in the proposal.",
         );
-      const operations: GraphOperation[] = JSON.parse(target.pending);
-      const first = operations
-        .find((o) => o.ref === "B1")
-        ?.fields.find((f) => f.key === "minutes");
-      if (!first || !Number.isInteger(Number(amount)))
-        throw Error("Enter whole minutes for the first step.");
-      first.value = amount;
+      if (!Number.isInteger(Number(amount)))
+        throw Error("Enter whole minutes for the proposed duration.");
+      const operations = revisedProcessDuration(target, amount);
+      if (!operations)
+        return done(
+          "Select the specific setting in the proposal to adjust it.",
+        );
       changes.push({
         id: focus,
         operations,
         assumption: operations.length > 1,
-        reason: "Adjusted the first step. Other proposed fields are unchanged.",
+        reason:
+          "Adjusted the proposed duration. Other proposed fields are unchanged.",
       });
     } else if (target.kind === "object") {
       const fields: Record<string, string> = JSON.parse(target.pending);
@@ -665,7 +663,9 @@ export function previewReply(input: unknown) {
     );
   }
   const orderChange =
-    previewSmallerOrder(text, targets) ?? previewEarlierStart(text, targets);
+    previewSmallerOrder(text, targets) ??
+    previewEarlierStart(text, targets) ??
+    previewStockDuration(text, targets);
   if (orderChange) {
     changes.push(orderChange);
     return done(

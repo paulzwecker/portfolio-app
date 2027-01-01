@@ -157,7 +157,7 @@ export function ProcessAnalysis({
     <div className="ps-page" key={item.id}>
       <div className="ps-shell ps-analysis">
         {backButton}
-        <header className="ps-head">
+        <header className="ps-head" data-process-fields={item.id}>
           <h2>Bottleneck analysis</h2>
           <select
             aria-label="Process model"
@@ -239,6 +239,7 @@ export function ProcessAnalysis({
         <section
           className="ps-panel ps-settings"
           aria-label="Process run settings"
+          data-process-fields={item.id}
         >
           <div className="ps-staff">
             <div>

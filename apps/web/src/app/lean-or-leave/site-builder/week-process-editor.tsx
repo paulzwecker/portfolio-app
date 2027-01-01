@@ -129,7 +129,11 @@ export function ApplyToOrder({
   const checks = order ? orderProcesses(order) : [];
   const choices = freeStages(route, checks);
   return (
-    <section className="wplan" aria-label="Apply to order">
+    <section
+      className="wplan"
+      aria-label="Apply to order"
+      data-process-fields={JSON.stringify([initialModel.id, order?.id])}
+    >
       {plan.frozen ? (
         <div className="wplan-buttons">
           <p>Unlock the production week to change its orders.</p>
@@ -397,7 +401,18 @@ export function WeekProcessEditor({
           ? "Run a process on the plant calendar. Delivery orders use people and equipment and count towards on-time delivery. They add no production volume."
           : "Decisions use the ordered product. Each lot must reach the release step to continue."}
       </p>
-      <div className="wplan-process-fields">
+      <div
+        className="wplan-process-fields"
+        data-process-fields={JSON.stringify([
+          order.id,
+          binding.stage,
+          binding.modelId,
+          binding.groupId,
+          binding.releaseId,
+          binding.seed,
+          binding.deliveryId,
+        ])}
+      >
         {!delivery && (
           <label>
             Process stage

@@ -601,6 +601,10 @@ export function simulatePeriod(
   const creelLead = supportPlan.creel.lead;
   const log = calendar.log.bind(calendar);
   const pickupWaits = new Map<WeekLot, string>();
+  const releaseWaits = new Map<
+    WeekLot,
+    { asset: string; label: string; since: number }
+  >();
   const now = () => calendar.now;
   function schedule({
     filling,
@@ -1521,15 +1525,15 @@ export function simulatePeriod(
       }
     }
     function releaseGate() {
-      if (lot.ready === undefined || lot.labEnd === undefined) return;
-      log(
-        lot,
-        isSale(r) ? freezer.id : r.upper.film.id,
-        "wait",
-        "Resin ready · Awaiting lab release",
-        lot.ready,
-        now(),
-      );
+      if (lot.ready === undefined) return;
+      if (lot.labEnd === undefined) {
+        releaseWaits.set(lot, {
+          asset: isSale(r) ? freezer.id : r.upper.film.id,
+          label: "Resin ready · Awaiting lab release",
+          since: lot.ready,
+        });
+        return;
+      }
       if (isSale(r)) {
         lot.reason = "Released · Shipping awaits pickup";
         bookShipment(
@@ -1626,19 +1630,13 @@ export function simulatePeriod(
                       },
                     );
                   if (filling && lot.labEnd === undefined) {
-                    const waitingAt = now();
                     lot.reason = "Frozen · Awaiting resin inspection";
-                    awaitingLab = () => {
-                      log(
-                        lot,
-                        freezer.id,
-                        "wait",
-                        "Resin frozen · Awaiting lab release",
-                        waitingAt,
-                        now(),
-                      );
-                      retrieve();
-                    };
+                    releaseWaits.set(lot, {
+                      asset: freezer.id,
+                      label: "Resin frozen · Awaiting lab release",
+                      since: now(),
+                    });
+                    awaitingLab = retrieve;
                   } else retrieve();
                 }
               });
@@ -1918,6 +1916,7 @@ export function simulatePeriod(
               "Awaiting lab feedback",
               now(),
               now() + review.delayMinutes,
+              { resinWait: "feedback" },
             );
             after(review.delayMinutes, approved);
           });
@@ -2002,6 +2001,18 @@ export function simulatePeriod(
   inventory?.close();
   if (site.recipeVersion === 6) result.support = calendar.support.summary();
   storage.close();
+  // Only approval resumes production. A rejection or the reporting cutoff
+  // also ends the observed wait, even when the resin stays in storage.
+  for (const [lot, wait] of releaseWaits)
+    log(
+      lot,
+      wait.asset,
+      "wait",
+      wait.label,
+      wait.since,
+      lot.labEnd ?? lot.end ?? end,
+      { resinWait: "release" },
+    );
   for (const [lot, asset] of pickupWaits)
     log(
       lot,

@@ -1,5 +1,6 @@
 import {
   durationExamples,
+  stockDurationExample,
   largerTripExamples,
   smallerOrders,
   earlierStarts,
@@ -27,8 +28,20 @@ type Starter = {
   // Include only these matching targets on an unedited starter. Keep names
   // out of the user's message when plant context is off.
   contextIds?: string[];
+  // Local only. Identical relative prompts can refer to different activities.
+  stockSelection?: string;
   message: string;
 };
+
+export function staleStockStarter(
+  selection: string | undefined,
+  starters: Starter[],
+) {
+  return (
+    selection !== undefined &&
+    !starters.some((s) => s.stockSelection === selection)
+  );
+}
 
 export const sampleMaterialsRequest =
   "Use sample materials for the M1 mixing hall.";
@@ -337,6 +350,45 @@ export function conversationStarters(
     const suggestions: Starter[] = [
       guide(site.products.length ? "process" : "operations"),
     ];
+    const step = stockDurationExample(targets);
+    const block =
+      step &&
+      site.workflows?.find((w) => targetId("process", w.id) === step.id)?.graph
+        .blocks[Number(step.ref.slice(1)) - 1];
+    if (step && block) {
+      const { name, action, minutes } = step;
+      const delta = action === "preheat" ? 30 : 5;
+      const next =
+        minutes + delta > 1_000_000 ? minutes - delta : minutes + delta;
+      suggestions.push({
+        kind: "details",
+        title: {
+          store: "Adjust putaway time",
+          inspect: "Adjust inspection time",
+          issue: "Adjust issue time",
+          remove: "Adjust removal time",
+          supply: "Adjust supply time",
+          preheat: "Adjust preheating time",
+          weigh: "Adjust weighing time",
+          return: "Adjust return time",
+        }[action],
+        stockSelection: JSON.stringify([step.id, block.id, action, minutes]),
+        detail: name + " · " + minutes + " → " + next + " min",
+        message: preview
+          ? "Change the selected step “" +
+            name +
+            "” from " +
+            minutes +
+            " min to " +
+            next +
+            " min."
+          : "Change only the duration of the selected stock action. " +
+            (next > minutes ? "Increase" : "Decrease") +
+            " it by " +
+            delta +
+            " min. Keep its material flow, quantities and shared settings unchanged.",
+      });
+    }
     if (preview) {
       const examples = durationExamples(targets);
       const late = examples.filter(

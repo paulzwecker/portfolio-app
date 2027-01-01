@@ -77,7 +77,7 @@ export function ResinReviewPanel({
         always blocks release.
       </p>
       {frozen && <p>Unlock this week to change the trial.</p>}
-      <fieldset disabled={frozen}>
+      <fieldset disabled={frozen} data-process-fields={order.id}>
         <div className="resin-review-fields">
           <label>
             After inspection

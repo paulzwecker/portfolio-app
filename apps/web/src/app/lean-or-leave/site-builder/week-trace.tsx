@@ -566,6 +566,13 @@ function Delays({
       !waiting(t) &&
       t.end > t.start,
   );
+  // An extra station cannot shorten the post-inspection delay in a trial.
+  const feedback =
+    e.resinWait === "feedback" ||
+    (e.resinWait === "release" &&
+      events.some(
+        (t) => t.resinWait === "feedback" && t.start < e.end && t.end > e.start,
+      ));
   const prior = precedingUse(e, schedule, site);
   return (
     <div className="wtrace-cause">
@@ -632,7 +639,12 @@ function Delays({
             Show in plant
           </button>
         )}
-        {e.blockId ? (
+        {feedback ? (
+          <small>
+            Check Extra feedback time in Resin quality trial. This delay uses no
+            lab station.
+          </small>
+        ) : e.blockId ? (
           openStep && (
             <button onClick={openStep}>
               <Pencil size={14} /> Open step

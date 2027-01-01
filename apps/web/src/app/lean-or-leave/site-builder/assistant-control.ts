@@ -92,10 +92,16 @@ function inspect(node: EventTarget | null) {
       : numeric
         ? "Number"
         : "Text";
+  const draft = node.closest("[data-process-fields]");
   const fingerprint = JSON.stringify([
     label,
     kind,
     before,
+    draft?.getAttribute("data-process-fields"),
+    // Selecting a different order can discard its nested, unsaved binding.
+    draft
+      ?.querySelector("[data-process-fields]")
+      ?.getAttribute("data-process-fields"),
     node.value,
     select
       ? Array.from(node.options, (o) => [
@@ -351,6 +357,7 @@ export function useEditorControl(
         "aria-selected",
         "aria-expanded",
         "aria-label",
+        "data-process-fields",
       ],
     });
     const node = binding.node;
@@ -479,9 +486,7 @@ export function useEditorControl(
   ) {
     const items: (Field | Action)[] = trial
       ? Array.from(
-          scope.querySelectorAll(
-            "details.resin-review[open] input, details.resin-review[open] select",
-          ),
+          scope.querySelectorAll("[data-process-fields] :is(input, select)"),
         ).flatMap((node) => inspect(node) ?? [])
       : visible(scope, request.kind === "set");
     const item = matchByLabel(items, request.label);
@@ -501,9 +506,10 @@ export function useEditorControl(
   }
   const eligible = enabled && modelEditor(context);
   function command(input: string) {
-    // In a simulation only the open order's resin trial accepts field
-    // proposals. Playback, scheduling and all other actions stay manual.
-    const trial = enabled && /^(Simulate|Plan)(?: \/ |$)/.test(context);
+    // Only opt-in trial and order fields accept literal assignments here.
+    // Review never presses Apply, schedules an order or controls playback.
+    const trial =
+      enabled && /^(Processes|Simulate|Plan)(?: \/ |$)/.test(context);
     const request = (eligible || trial) && editorRequest(input);
     if (
       !request ||

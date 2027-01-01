@@ -11,7 +11,7 @@ from pydantic import Field, TypeAdapter, field_validator, model_validator
 
 from portfolio_api.agent_router import Call, Task, TwinContext, complete
 from portfolio_api.lean_assist import TwinPayload, TwinRequest, paid_review
-from portfolio_api.lean_cargo import validated_cargo
+from portfolio_api.lean_cargo import CARRIER_LIMITS, MAX_CONTAINERS_PER_SLOT, validated_cargo
 from portfolio_api.lean_lookup import TwinLookupFilter
 from portfolio_api.lean_operations import MATRIX_FIELDS, RECIPE_FIELDS, check_operation
 from portfolio_api.settings import Settings
@@ -1588,6 +1588,11 @@ def _check_material(fields: dict[str, str], creating: bool) -> None:
         ):
             raise ValueError("Invalid inspection amount or staffing")
     carrier = fields.get("carrierType")
+    if "containersPerSlot" in fields:
+        count = fields["containersPerSlot"]
+        limit = CARRIER_LIMITS.get(carrier or "", MAX_CONTAINERS_PER_SLOT)
+        if not re.fullmatch(r"[0-9]+", count) or not 1 <= int(count) <= limit:
+            raise ValueError("Invalid container count for this carrier")
     dimensions = {"widthMm", "depthMm", "heightMm", "grossKg"}
     if "tareKg" in fields and (
         "grossKg" in fields
@@ -1612,7 +1617,7 @@ def _check_material(fields: dict[str, str], creating: bool) -> None:
             raise ValueError("Invalid test triggers")
     if "agePercent" in fields and not 0 < _decimal(fields["agePercent"]) <= 100:
         raise ValueError("Invalid shelf life threshold")
-    if (carrier and carrier not in {"ibc", "euro-pallet", "custom", "none"}) or (
+    if (carrier and carrier != "none" and carrier not in CARRIER_LIMITS) or (
         carrier == "none" and dimensions.intersection(fields)
     ):
         raise ValueError("Invalid carrier")
@@ -2194,9 +2199,15 @@ For timed filling on an existing mixer send only recipe, minutesPerContainer
 0–10080 per load unit) and optionally fillPack (exact unique container name of
 the output material, omitted to follow its default). Keep the existing named
 pack when changing only times. Never invent or copy capacities onto a recipe.
-These times replace any fixed Fill containers duration. Routine cleaning starts
-after the last pickup. Disable only on explicit request with recipe and
+These times replace any fixed Fill containers duration. Each complete load can
+leave while filling continues. The last partial load also needs a slot. Routine
+cleaning starts after the last pickup. Disable only on explicit request with recipe and
 removeFilling=yes.
+For a timed batch's quality trial, ask the user to open Resin quality trial on
+the order in Plan or Simulate. It can delay feedback or simulate a hold. A failed
+inspection always blocks release. On hold, pickups stop. Mixer and pickup stock
+can be kept or scrapped separately from transport and freezer stock. These are
+order inputs, never recipe fields or experiment levers.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
 Never assume removals. For matrix cells use changeFrom and changeTo (exact axis
@@ -2249,9 +2260,10 @@ assume a reset or deactivation. Saved stock must be cleared before a reset.
 building, hall references a location ID of kind hall. Omit coordinates for automatic
 placement. Note when defaults will apply without inventing their values or coordinates.
 - material requires name, container, quantity and unit on creation. Optional materialType
-(raw, wip, finished, consumable), storage, containersPerSlot, deliveryLeadDays (purchased
-only), minRest (minimum remainder in the material unit or metres for spools), thaw,
-warm and outtime (hours). For a new carrier specify carrierType (ibc, euro-pallet,
+(raw, wip, finished, consumable), storage, containersPerSlot (whole number 1–1000000),
+deliveryLeadDays (purchased only), minRest (minimum remainder in the material
+unit or metres for spools), thaw, warm and outtime (hours).
+For a new carrier specify carrierType (ibc, euro-pallet,
 custom), loaded widthMm, depthMm, heightMm and tareKg for the empty carrier.
 Gross is calculated from tare and net mass. Specify massKg per container for non-kg
 units. twoSigmaPct sets relative normal spread at two sigma or none for fixed.
@@ -2443,9 +2455,12 @@ the supply to its scheduled trigger and then to production. Do not silently
 change the schedule, quantity or unit. To detach supply, send cargoAction=none
 and carriersPerTrip=none together. This clears the demand quantity as well.
 - For preparation, connect supply by one direct material edge to optional
-cargoAction=preheat and then cargoAction=weigh. Preheat requires an oven asset
-and an explicit duration in minutes. Preserve recipe dependencies. Weigh takes
-the exact demandQuantity from the linked supply. A separate cargoAction=return
+cargoAction=preheat and then cargoAction=weigh. Preheat is required when the
+material has a positive warm time. It needs an oven asset and an explicit
+duration in minutes. Keep the delivery point separate from the preparation
+resource. Never branch the physical material before weighing. Preserve recipe
+dependencies. Weigh takes the exact demandQuantity from the linked supply.
+A separate cargoAction=return
 receives the remainder from weigh by a direct material edge and requires to
 (a compatible store or local resource). Keep the production path separate
 from the return. Use positive minutes on each activity. Never set cargoSource,

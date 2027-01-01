@@ -77,6 +77,15 @@ test("track split resin, quarantine each location and restore normal quality fee
     "200 kg",
   ]);
   await expect(select("Select lot")).toHaveValue("A09-1");
+  const waits = select("Select wait event");
+  for (const label of ["Awaiting lab feedback", "Awaiting lab release"]) {
+    const event = waits.locator("option").filter({ hasText: label });
+    await waits.selectOption((await event.getAttribute("value")) as string);
+    await expect(page.locator(".wtrace-cause")).toContainText(
+      "This delay uses no lab station.",
+    );
+    await expect(button("Simulate improvement")).toHaveCount(0);
+  }
 });
 
 test("the local assistant proposes a hold only on the visible order after review", async ({

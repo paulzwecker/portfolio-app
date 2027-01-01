@@ -115,3 +115,32 @@ test("a local inspection edit delays only the second addition without the assist
   await expect(result).toContainText("M1 finish+698 min");
   await expect(result).toContainText("Charged485 kg");
 });
+
+test("a confirmed mixer trial changes the second charge without editing the saved recipe", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  const button = await stagedMixing(page, true);
+  await button("Test this process").click();
+  await page.getByLabel("Replay minute").press("End");
+  const outlook = page.getByRole("region", { name: "Schedule outlook" });
+  await outlook.locator(".mixer-trial > summary").click();
+  const trial = outlook.getByRole("region", { name: "Mixer trial result" });
+  const short = outlook.getByLabel("Second charge short by 2 kg");
+  await expect(trial).toContainText("M1 finish+642 min");
+  if (await button("Open assistant").isVisible())
+    await button("Open assistant").click();
+  await page
+    .getByLabel("Message assistant")
+    .fill("Check Second charge short by 2 kg");
+  await button("Send message").click();
+  await expect(button("Accept")).toBeEnabled();
+  await expect(short).not.toBeChecked();
+  await button("Accept").click();
+  await expect(short).toBeChecked();
+  await expect(trial).toContainText("M1 finish+651 min");
+  await expect(trial).toContainText("Top up · Demo · Filler B · 2 kg");
+  await button("Collapse assistant").click();
+  await short.uncheck();
+  await expect(trial).toContainText("M1 finish+642 min");
+});

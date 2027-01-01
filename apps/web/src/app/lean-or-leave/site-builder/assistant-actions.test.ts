@@ -52,7 +52,21 @@ describe("Direct editor commands", () => {
       matchOption([...options, { label: "M1 · Slitter" }], "M1"),
     ).toThrow("Several");
   });
-  it("limits named commands to model editors", () => {
+  it("keeps quarantine labels intact and resolves only an unambiguous draft field", () => {
+    const field = { label: "Mixer and pickup" };
+    const option = { label: "Keep in quarantine" };
+    for (const command of [
+      "Select Keep in quarantine for Mixer and pickup",
+      "Select Keep in quarantine in Mixer and pickup",
+      "Wähle In Quarantäne lassen für Mischer und Abholung",
+    ]) {
+      const result = editorRequest(command);
+      if (result?.kind !== "set") throw Error(command);
+      expect(matchByLabel([field], result.label)).toBe(field);
+      expect(matchOption([option], result.value)).toBe(option);
+    }
+  });
+  it("limits general button commands to model editors", () => {
     for (const area of [
       "Plant map",
       "People / Lab",

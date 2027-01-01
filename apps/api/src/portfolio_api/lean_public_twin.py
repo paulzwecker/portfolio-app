@@ -8,11 +8,12 @@ import json
 import math
 import re
 import sys
+from collections import Counter
 from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-from portfolio_api.lean_cargo import validated_cargo
+from portfolio_api.lean_cargo import CARRIER_LIMITS, MAX_CONTAINERS_PER_SLOT, validated_cargo
 
 type Fields = dict[str, Any]
 type Project = Callable[[Any], Any]
@@ -303,6 +304,20 @@ def _phase(source: Any) -> Fields:
 _phases = _list(_phase)
 
 
+def _containers_per_slot(pack: Fields, material: Fields) -> int:
+    # Match fillingPack and material-policy.ts. An alternative never inherits
+    # the default pack's occupancy, even for an older plant without a carrier.
+    if "containersPerSlot" in pack:
+        return int(pack["containersPerSlot"])
+    if pack is material and "carrier" not in pack and pack["unit"].lower() == "kg":
+        name, kg = pack["container"].lower(), pack["quantity"]
+        if name == "drum" and (kg == 200 or (material.get("id") == "h4" and kg == 80)):
+            return 2
+        if name == "pail" and kg == 10:
+            return 25
+    return 1
+
+
 def _filling(
     recipe: Fields, asset: Fields, products: dict[str, Fields], materials: dict[str, Fields]
 ) -> None:
@@ -319,7 +334,7 @@ def _filling(
     if not recipe.get("inputs") or any(
         _text(row.get("unit")).strip().lower() != "kg"
         or type(row.get("amount")) not in (int, float)
-        or not 0 < row["amount"] < math.inf
+        or not 0 < row["amount"] <= sys.float_info.max
         for row in recipe["inputs"]
     ):
         raise ValueError("Invalid filling quantities")
@@ -356,11 +371,19 @@ def _filling(
     if (
         not _text(pack.get("container")).strip()
         or type(pack.get("quantity")) not in (int, float)
-        or not 0 < pack["quantity"] < math.inf
-        or type(pack.get("containersPerSlot", 1)) is not int
-        or pack.get("containersPerSlot", 1) < 1
+        or not 0 < pack["quantity"] <= sys.float_info.max
     ):
         raise ValueError("Invalid filling pack")
+    # Mirror batchContainers for decimal pack sizes at the 200-load boundary.
+    kg = 0.0
+    for row in recipe["inputs"]:
+        kg += row["amount"]
+    count = kg / pack["quantity"]
+    if not math.isfinite(count) or (
+        math.ceil(count - sys.float_info.epsilon * count)
+        > 200 * _containers_per_slot(pack, material)
+    ):
+        raise ValueError("A batch requires at most 200 load units")
 
     mixing = False
     filled = False
@@ -822,12 +845,12 @@ def _check_load(material: Fields) -> None:
         ):
             raise ValueError("Invalid pack size")
     count = material.get("containersPerSlot", 1)
-    if type(count) is not int or not 1 <= count <= 1_000_000:
+    if type(count) is not int or not 1 <= count <= MAX_CONTAINERS_PER_SLOT:
         raise ValueError("Invalid container count")
     if "carrier" not in material:
         return
     carrier = material["carrier"]
-    limit = {"ibc": 1, "euro-pallet": 4, "custom": 1_000_000}.get(carrier.get("kind"), 0)
+    limit = CARRIER_LIMITS.get(carrier.get("kind"), 0)
     if count > limit:
         raise ValueError("Invalid carrier type or container count")
     for key in ("widthMm", "depthMm", "heightMm", "grossKg"):
@@ -950,6 +973,7 @@ def _preparation(
     incoming: dict[str, list[Fields]],
     locations: set[str],
     kinds: dict[str, str],
+    materials: dict[str, Fields],
 ) -> None:
     action = block["cargoAction"]
     if (
@@ -1002,6 +1026,17 @@ def _preparation(
         upstream = steps.get(edges[0].get("from", ""), {})
         if upstream.get("cargoAction") not in _PREPARATION_INPUTS[source["cargoAction"]]:
             raise ValueError("Invalid material preparation input")
+        if upstream.get("cargoAction") == "supply":
+            destination = upstream.get("to")
+            if destination and (
+                destination == source.get("assetId")
+                or destination in source.get("alternatives", [])
+            ):
+                raise ValueError("Use a separate preparation resource at the delivery point")
+            if source.get("cargoAction") == "weigh":
+                warm = materials.get(upstream.get("materialId", ""), {}).get("warm", 0)
+                if type(warm) not in (int, float) or warm > 0:
+                    raise ValueError("Preheat the material before weighing")
         source = upstream
     if "materialId" in block and block["materialId"] != source.get("materialId"):
         raise ValueError("Mismatched preparation material")
@@ -1741,19 +1776,26 @@ def public_twin(document: Fields) -> Fields:
         }
         stock_parents: dict[str, list[str]] = {}
         material_inputs: dict[str, list[Fields]] = {}
+        material_outputs: Counter[str] = Counter()
         preparation_sources: set[str] = set()
         for edge in graph.get("edges", []):
             if edge.get("kind") == "material" and "to" in edge:
                 material_inputs.setdefault(edge["to"], []).append(edge)
+                source = edge.get("from", "")
+                material_outputs[source] += 1
                 # The weighed portion may continue to production while its
                 # remainder returns to storage. Never claim that remainder twice.
                 if steps.get(edge["to"], {}).get("cargoAction") in _PREPARATION_INPUTS:
-                    source = edge.get("from", "")
                     if source in preparation_sources:
                         raise ValueError("Duplicate preparation source")
                     preparation_sources.add(source)
             if manifests and not edge.get("retryLimit") and "from" in edge and "to" in edge:
                 stock_parents.setdefault(edge["to"], []).append(edge["from"])
+        if any(
+            material_outputs[source] != 1 and steps.get(source, {}).get("cargoAction") != "weigh"
+            for source in preparation_sources
+        ):
+            raise ValueError("Use one material path before weighing")
         for block in graph.get("blocks", []):
             _repeat_settings(block)
             if block.get("cargoAction") == "supply" and "to" in block:
@@ -1761,7 +1803,7 @@ def public_twin(document: Fields) -> Fields:
                 if target in kinds and target not in delivery_ids:
                     raise ValueError("Invalid production delivery point")
             if block.get("cargoAction") in _PREPARATION_INPUTS:
-                _preparation(block, steps, material_inputs, locations, kinds)
+                _preparation(block, steps, material_inputs, locations, kinds, materials)
             else:
                 _stock_action(block, manifests, locations, stock_parents)
             public_cargo(block.get("cargo", []))

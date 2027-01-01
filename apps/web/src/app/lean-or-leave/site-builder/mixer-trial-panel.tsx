@@ -71,6 +71,7 @@ export function MixerTrialPanel({ site, graph, result, minute }: Props) {
   return (
     <details
       className="demand-log mixer-trial"
+      data-process-fields={selected}
       onToggle={(e) => expand(e.currentTarget.open)}
     >
       <summary>Mixer trial · Two mixers, one operator</summary>

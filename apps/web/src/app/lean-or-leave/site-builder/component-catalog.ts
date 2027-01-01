@@ -26,20 +26,6 @@ import { hierarchy } from "./v7-editor-layout";
 
 export const COMPONENT_DRAG = "application/x-factory-twin-component";
 
-// Both clicking a library item and dropping it on the canvas select the
-// same example. A drop can also contain an unrelated or invalid payload.
-export function arrivalVariant(item: unknown): ArrivalVariant | undefined {
-  if (item === true) return false;
-  if (item === "one-slot") return true;
-  if (
-    item === "demand" ||
-    item === "competing" ||
-    item === "preparation" ||
-    item === "mixing"
-  )
-    return item;
-}
-
 export type ComponentItem = {
   sharedId?: string;
   arrivals?: true | "one-slot" | Exclude<ArrivalVariant, boolean>;
@@ -49,6 +35,56 @@ export type ComponentItem = {
   // Build just the selected subtree. A site may contain many overlapping groups.
   part: () => ProcessGraph;
 };
+export const arrivalExamples = [
+  {
+    name: "Truck arrivals",
+    detail:
+      "Example · 3 trucks, 2 docks, 5 storage slots · Adds sample materials, putaway and lab checks",
+    arrivals: true,
+  },
+  {
+    name: "One-slot receiving",
+    detail:
+      "Example · 3 pallets, 1 slot, 1 shared forklift · Adds sample materials and repeated trips",
+    arrivals: "one-slot",
+  },
+  {
+    name: "Receiving to production",
+    detail:
+      "Example · 2 deliveries, 1 dock, 2 slots · Supply a 1200 kg mixing order",
+    arrivals: "demand",
+  },
+  {
+    name: "Competing orders",
+    detail:
+      "Example · Two 800 kg orders share four pallets and two staging slots",
+    arrivals: "competing",
+  },
+  {
+    name: "Material preparation",
+    detail:
+      "Example · Preheat resin during inspection, weigh 405 kg and return 195 kg",
+    arrivals: "preparation",
+  },
+  {
+    name: "Staged mixing",
+    detail:
+      "Example · Weigh separately, share one operator between two mixers and test a corrective dose",
+    arrivals: "mixing",
+  },
+] as const satisfies readonly Required<
+  Pick<ComponentItem, "arrivals" | "name" | "detail">
+>[];
+
+// Both clicking a library item and dropping it on the canvas select the
+// same example. A drop can also contain an unrelated or invalid payload.
+export function arrivalVariant(item: unknown): ArrivalVariant | undefined {
+  const key = arrivalExamples.find((e) => e.arrivals === item)?.arrivals;
+  if (key === true) return false;
+  if (key === "one-slot") return true;
+  return key;
+}
+
 export type ComponentSection = {
   name: string;
   hint?: string;

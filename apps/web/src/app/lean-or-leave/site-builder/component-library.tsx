@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   COMPONENT_DRAG,
+  arrivalExamples,
   arrivalVariant,
   basicBlock,
   componentCatalog,
@@ -102,54 +103,12 @@ export function ComponentLibrary({
           sharedId: "",
           part: () => ({ groups: [], blocks: [], edges: [] }),
         });
-      entries.items.push({
-        name: "Truck arrivals",
-        detail:
-          "Example · 3 trucks, 2 docks, 5 storage slots · Adds sample materials, putaway and lab checks",
-        icon: "group",
-        arrivals: true,
-        part: () => ({ groups: [], blocks: [], edges: [] }),
-      });
-      entries.items.push({
-        name: "One-slot receiving",
-        detail:
-          "Example · 3 pallets, 1 slot, 1 shared forklift · Adds sample materials and repeated trips",
-        icon: "group",
-        arrivals: "one-slot",
-        part: () => ({ groups: [], blocks: [], edges: [] }),
-      });
-      entries.items.push({
-        name: "Receiving to production",
-        detail:
-          "Example · 2 deliveries, 1 dock, 2 slots · Supply a 1200 kg mixing order",
-        icon: "group",
-        arrivals: "demand",
-        part: () => ({ groups: [], blocks: [], edges: [] }),
-      });
-      entries.items.push({
-        name: "Competing orders",
-        detail:
-          "Example · Two 800 kg orders share four pallets and two staging slots",
-        icon: "group",
-        arrivals: "competing",
-        part: () => ({ groups: [], blocks: [], edges: [] }),
-      });
-      entries.items.push({
-        name: "Material preparation",
-        detail:
-          "Example · Preheat resin during inspection, weigh 405 kg and return 195 kg",
-        icon: "group",
-        arrivals: "preparation",
-        part: () => ({ groups: [], blocks: [], edges: [] }),
-      });
-      entries.items.push({
-        name: "Staged mixing",
-        detail:
-          "Example · Weigh separately, share one operator between two mixers and test a corrective dose",
-        icon: "group",
-        arrivals: "mixing",
-        part: () => ({ groups: [], blocks: [], edges: [] }),
-      });
+      for (const example of arrivalExamples)
+        entries.items.push({
+          ...example,
+          icon: "group",
+          part: () => ({ groups: [], blocks: [], edges: [] }),
+        });
       categories.splice(2, 0, entries);
     }
     return categories;

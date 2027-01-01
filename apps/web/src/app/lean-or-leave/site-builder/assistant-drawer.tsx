@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import type { AssistantProps, ReviewChange } from "./assistant-types";
 import { sketchRequest } from "./assistant-floor-plan";
+import { staleStockStarter } from "./assistant-starters";
 import { PreviewExamples, Starters, SetupGaps } from "./assistant-examples";
 import { prepareVsmImage } from "./vsm-assist";
 import "./assistant-drawer.css";
@@ -567,6 +568,8 @@ export function AssistantDrawer(chat: AssistantProps) {
   const [height, resize] = useState(chat.emptyMap ? compact : expanded);
   const [view, setView] = useState<View>("Conversation");
   const [draft, write] = useState("");
+  const [stockSelection, bindStock] = useState<string>();
+  const staleStock = staleStockStarter(stockSelection, chat.starters);
   const [include, share] = useState(!!chat.preview);
   const [image, attach] = useState<string>();
   const [scale, setScale] = useState<{ reference: string; length: string }>();
@@ -609,6 +612,7 @@ export function AssistantDrawer(chat: AssistantProps) {
     ? (sketchRequest(floorPlan.reference, floorPlan.length, prompt) ?? "")
     : prompt;
   const disabled =
+    staleStock ||
     (!!floorPlan && (!message || !include)) ||
     busy ||
     preparing ||
@@ -717,6 +721,7 @@ export function AssistantDrawer(chat: AssistantProps) {
     if (await chat.onSend(message, image, include, !!floorPlan)) {
       setScale(undefined);
       write("");
+      bindStock(undefined);
       reply(undefined);
       attach(undefined);
     }
@@ -922,6 +927,7 @@ export function AssistantDrawer(chat: AssistantProps) {
                   chat.onClear();
                   reply(undefined);
                   write("");
+                  bindStock(undefined);
                   attach(undefined);
                   share(!!chat.preview);
                   warn("");
@@ -1046,6 +1052,10 @@ export function AssistantDrawer(chat: AssistantProps) {
                 if (chat.discussing || chat.discussingExperiment)
                   chat.onDiscuss();
                 reply(undefined);
+                bindStock(
+                  chat.starters.find((s) => s.message === message)
+                    ?.stockSelection,
+                );
                 write(message);
                 setView("Conversation");
                 if (!window.matchMedia("(pointer: coarse)").matches) focus();
@@ -1058,6 +1068,12 @@ export function AssistantDrawer(chat: AssistantProps) {
                 void send();
               }}
             >
+              {staleStock && (
+                <p className="fta-alert" role="alert">
+                  The selected step or its duration changed. Choose the prompt
+                  again or clear the message.
+                </p>
+              )}
               {message.length > 6000 && (
                 <p role="alert" className="fta-alert">
                   Shorten the message to 6,000 characters.
@@ -1291,7 +1307,10 @@ export function AssistantDrawer(chat: AssistantProps) {
                         void pick(e.clipboardData.files[0]);
                       }
                     }}
-                    onChange={(e) => write(e.target.value)}
+                    onChange={(e) => {
+                      if (!e.target.value.trim()) bindStock(undefined);
+                      write(e.target.value);
+                    }}
                     onKeyDown={(e) => {
                       if (
                         e.key === "Enter" &&

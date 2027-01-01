@@ -522,6 +522,14 @@ def test_timed_filling_uses_an_allowed_output_pack_and_projects_only_its_times()
         exported = publish({**config, "private": "hide", "quantity": 999})
         assert exported["site"]["assets"][0]["recipes"][0]["filling"] == config
         assert public_twin(exported) == exported
+    # 228 / 0.57 rounds slightly above 400. Only a genuine extra partial
+    # drum needs a 201st slot. Count the complete BOM, not just its first row.
+    variant["quantity"] = 0.57
+    inputs = [{"amount": 200, "unit": "kg"}, {"amount": 28, "unit": "kg"}]
+    publish(settings, inputs=inputs)
+    with pytest.raises(ValueError, match="200 load units"):
+        publish(settings, inputs=[*inputs, {"amount": 0.001, "unit": "kg"}])
+    variant["quantity"] = 80
     for invalid in (
         {"container": "Cup"},
         {"container": " Drum"},
@@ -549,6 +557,35 @@ def test_timed_filling_uses_an_allowed_output_pack_and_projects_only_its_times()
     variant["container"] = "Crate"
     with pytest.raises(ValueError):
         publish({**settings, "container": "Crate"})
+
+
+@pytest.mark.parametrize(
+    ("material_id", "pack", "kg", "per_slot"),
+    [("h", "Drum", 200, 2), ("h4", "Drum", 80, 2), ("h", "Pail", 10, 25), ("h", "Drum", 80, 1)],
+)
+def test_legacy_occupancy_in_the_default_filling_pack(
+    material_id: str, pack: str, kg: int, per_slot: int
+) -> None:
+    resin = {"id": material_id, "unit": "kg", "container": pack, "quantity": kg}
+    step = {"kind": "mixer", "id": "mix", "outputMaterialId": material_id}
+    line = {"name": "Base", "amount": 200 * per_slot * kg, "unit": "kg"}
+    recipe = {
+        "productId": "p",
+        "stepId": "mix",
+        "inputs": [line],
+        "phases": [{"name": "Mix", "minutes": 10}],
+        "filling": {"minutesPerContainer": 1, "minutesPerSlot": 0},
+    }
+    site = {
+        **SITE,
+        "materials": [resin],
+        "products": [{"id": "p", "steps": [step]}],
+        "assets": [{"kind": "mixer", "id": "M1", "recipes": [recipe]}],
+    }
+    public = public_twin({"site": site})
+    assert public_twin(public) == public
+    with pytest.raises(ValueError, match="200 load units"):
+        public_twin({"site": {**site, "materials": [{**resin, "quantity": kg / 2}]}})
 
 
 def test_public_resin_review_keeps_only_scenario_inputs_on_each_production_order() -> None:
@@ -2252,6 +2289,7 @@ def test_public_preparation_requires_one_physical_source_and_omits_execution_his
     assert "PRIVATE" not in str(stable)
     assert stable["site"]["workflows"][0]["graph"]["blocks"][2:] == [heat, weigh, put_back]
     invalid_steps: list[tuple[int, dict[str, Any]]] = [
+        (1, {"to": "oven"}),
         (2, {"assetId": "private name"}),
         (2, {"cargoSource": "arrival"}),
         (3, {"demandQuantity": 405}),
@@ -2272,6 +2310,21 @@ def test_public_preparation_requires_one_physical_source_and_omits_execution_his
         public_twin(draft)
     graph["blocks"].pop()
     graph["edges"].pop()
+    graph["blocks"].append({**activity, "id": "mix"})
+    graph["edges"].append({"from": "scale", "to": "mix", "kind": "material"})
+    public_twin(draft)
+    for source in ("need", "heat"):
+        graph["edges"][-1]["from"] = source
+        with pytest.raises(ValueError, match="one material path"):
+            public_twin(draft)
+    graph["edges"][-1]["from"] = "scale"
     graph["edges"][1]["kind"] = "information"
     with pytest.raises(ValueError, match="material input"):
+        public_twin(draft)
+    # The same direct path remains legal for a material without warm time.
+    graph["blocks"].remove(heat)
+    graph["edges"][:2] = [{"from": "need", "to": "scale", "kind": "material"}]
+    public_twin(draft)
+    material["warm"] = 8
+    with pytest.raises(ValueError, match="Preheat"):
         public_twin(draft)

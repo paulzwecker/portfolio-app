@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**1. Januar 2027 · [V22.12 im Entwicklungszweig](MEILENSTEINE.md#v2212--palettenabholung-und-harzfreigabe).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**1. Januar 2027 · [V22.13 im Entwicklungszweig](MEILENSTEINE.md#v2213--vom-werkstor-bis-zur-harzfreigabe).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -59,7 +59,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.12 · [Palettenabholung und Harzfreigabe](V22-PROZESSMODELLE.md#v2212--palettenabholung-und-harzfreigabe).** Die erste fertige Palette kann sofort abfahren. Bei einer Sperre vor der letzten Abholung bleiben Restmenge am Mischer und bereits abgeholter Bestand getrennt nachvollziehbar. Beide lassen sich unabhängig gesperrt halten oder im Versuch nach einer Klärungszeit verwerfen.
 
-**Als Nächstes · V22.13.** Den bereichsübergreifenden Abdeckungstest wiederholen. Einen Auftrag vom Wareneingang über Vorbereitung, Einwaage, Mischen und palettenweise Abholung bis zur Freigabe oder Sperre ohne und mit Assistenz nachbauen. Nach erneutem Öffnen Mengen, Lagerplätze, Fahrten, Personal und Freigabezeitpunkte im Normalfall, bei Störung und am Wochenwechsel abgleichen. Abweichungen zwischen Einzelprobe, Prozessmodell und Werkswoche begründen oder beheben.
+**V22.13 · [Vom Werkstor bis zur Harzfreigabe](V22-PROZESSMODELLE.md#v2213--vom-werkstor-bis-zur-harzfreigabe).** Derselbe Auftrag durchläuft Modellierung, Speicherung und Ausführung auf beiden Bedienwegen. Der Vergleich umfasst die sechs Prozessbeispiele, zehn Modulparameter, acht Bestandsaktionen und die gemeinsame Werksprobe mit zwei Lieferungen. Verzögerte Entscheidungen zeigen die Wartezeit auch bei einer Sperre und am Ende der Woche.
+
+**Als Nächstes · V22.14.** Eine freigegebene Charge aus dem Gefrierlager bis zur ersten Filmanlage verfolgen. Mit belegtem Auftauplatz, verspäteter Abholung und einer gesperrten Vergleichscharge prüfen, wann der Planer die Charge einplant, wann der Auftrag sie physisch bekommt und wann die verbleibende Zeit außerhalb des Gefrierlagers sinkt. Beide Bedienwege erneut vergleichen.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

@@ -12,6 +12,7 @@ import {
   serializeStudy,
   MAX_STUDY_BYTES,
   STUDY_ENGINE,
+  supportedEngine,
 } from "./week-study";
 import { poolRule } from "./pool-inspections";
 import type { HorizonInput } from "./horizon";
@@ -103,15 +104,8 @@ export function openExperiment(data: string): MonteRequest {
     ]) ||
     doc.kind !== kind ||
     (doc.schema !== 1 && doc.schema !== schema) ||
-    (doc.engine !== 8 &&
-      doc.engine !== 9 &&
-      doc.engine !== 10 &&
-      doc.engine !== 11 &&
-      doc.engine !== 12 &&
-      doc.engine !== 13 &&
-      doc.engine !== 14 &&
-      doc.engine !== 15 &&
-      doc.engine !== STUDY_ENGINE)
+    !supportedEngine(doc.engine) ||
+    doc.engine < 8
   )
     throw Error("Choose a supported Factory Twin experiment.");
   const extended = doc.engine >= 12;

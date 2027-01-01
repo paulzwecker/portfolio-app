@@ -1,3 +1,4 @@
+import { isCargoAction, type CargoAction } from "./cargo-stock";
 import type { CargoUnit } from "./process-cargo";
 import type { ModuleDescription } from "@/app/api/lean-or-leave/assistant-contract";
 import type { ProcessGraph } from "./process-v7";
@@ -10,6 +11,8 @@ import type {
 // Disconnected examples only. Find the anchors in the supplied, current
 // process exactly as a connected chat must do. Never assume a block index.
 type Summary = {
+  focus?: string;
+  modules?: ModuleDescription[];
   blocks: [
     string,
     string,
@@ -21,7 +24,7 @@ type Summary = {
       asset?: string;
       alternatives?: string[];
       cargo?: CargoUnit[];
-      cargoAction?: string;
+      cargoAction?: CargoAction;
       demandQuantity?: number;
       locked?: boolean;
       cargoSource?: string;
@@ -195,10 +198,7 @@ function parameterExamples(
 ) {
   return targets.flatMap((t) => {
     if (t.kind !== "process" || t.pending) return [];
-    const graph = JSON.parse(t.current) as Summary & {
-      focus?: string;
-      modules?: ModuleDescription[];
-    };
+    const graph = JSON.parse(t.current) as Summary;
     const byId = new Map(graph.blocks.map((b) => [b[0], b[4]]));
     return (graph.modules ?? []).flatMap((def) =>
       Object.entries(def.uses).flatMap(([ref, ids], n) =>
@@ -528,4 +528,87 @@ export function previewModuleDuration(
     assumption: false,
     operations: [op("module", ref, { [p]: minutes })],
   };
+}
+
+// A duration is local to the selected activity. Never infer a different
+// weighing or change the plant-wide preheating policy from a step name.
+export function stockDurationExample(targets: ChatTarget[]) {
+  for (const target of targets) {
+    if (target.kind !== "process" || target.pending) continue;
+    const graph = JSON.parse(target.current) as Summary;
+    const row = graph.blocks.find(([ref]) => ref === graph.focus);
+    if (!row) continue;
+    const [ref, name, , , step] = row;
+    if (
+      !isCargoAction(step.cargoAction) ||
+      step.locked ||
+      !step.minutes ||
+      step.maxMinutes !== undefined ||
+      !name ||
+      /[“”]/.test(name)
+    )
+      continue;
+    return {
+      id: target.id,
+      ref,
+      name,
+      minutes: step.minutes,
+      action: step.cargoAction,
+    };
+  }
+}
+
+export function previewStockDuration(
+  text: string,
+  targets: ChatTarget[],
+): ProcessChange | undefined {
+  const request =
+    text.match(
+      /^Change the selected step “([^“”]+)” from (\d+) min to (\d+) min$/i,
+    ) ??
+    text.match(
+      /^Ändere den gewählten Schritt „([^„“]+)“ von (\d+) min auf (\d+) min$/i,
+    );
+  if (!request) return;
+  const step = stockDurationExample(targets);
+  if (!step || step.name !== request[1] || step.minutes !== Number(request[2]))
+    throw Error(
+      "Select the original stock action and check its current duration.",
+    );
+  return {
+    id: step.id,
+    assumption: false,
+    reason:
+      "Compare the timing of this stock action. The material request and quantities stay the same.",
+    operations: [op("block", step.ref, { minutes: request[3] })],
+  };
+}
+
+// A p handle can also represent a material, quantity or manifest. Resolve
+// the parameter on the exact linked use before accepting a reply in minutes.
+export function revisedProcessDuration(target: ChatTarget, minutes: string) {
+  const operations: GraphOperation[] = JSON.parse(target.pending!);
+  const { modules } = JSON.parse(target.current) as Summary;
+  const first =
+    operations.find((o) => o.ref === "B1") ??
+    (operations.length === 1 ? operations[0] : undefined);
+  if (!first) return;
+  const entry =
+    first.op === "module"
+      ? modules?.find(
+          (m) =>
+            m.uses[first.ref] ||
+            m.ref === first.fields.find((f) => f.key === "module")?.value,
+        )
+      : undefined;
+  const durations = first.fields.filter(
+    (f) =>
+      f.key === "minutes" ||
+      entry?.parameters.some(
+        ([key, , field]) => key === f.key && field === "minutes",
+      ),
+  );
+  if (durations.length !== 1) return;
+  durations[0].value = minutes;
+  return operations;
 }

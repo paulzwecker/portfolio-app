@@ -1,6 +1,9 @@
-"""Structural limits for configured manifests in process drafts and public copies."""
+"""Structural limits for configured loads in process drafts and public copies."""
 
 from typing import Any
+
+MAX_CONTAINERS_PER_SLOT = 1_000_000
+CARRIER_LIMITS = {"ibc": 1, "euro-pallet": 4, "custom": MAX_CONTAINERS_PER_SLOT}
 
 
 def validated_cargo(

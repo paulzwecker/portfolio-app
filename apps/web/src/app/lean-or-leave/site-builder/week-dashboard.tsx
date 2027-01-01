@@ -1584,6 +1584,11 @@ function ScheduledWeek({
   }
   function test(event: WeekEvent) {
     const machine = site.assets.find((a) => a.id === event.assetId);
+    const lab =
+      machine?.kind === "lab" ||
+      event.service === "lab" ||
+      event.resinWait ||
+      event.label.includes("Lab");
     let next = { ...options },
       why = "Change one setting at a time and check the effect.";
     if (event.kind === "staff") {
@@ -1597,8 +1602,7 @@ function ScheduledWeek({
     } else if (event.kind === "closed") {
       if (event.service === "logistics" || event.label.includes("Logistics"))
         next.logistics24 = true;
-      else if (machine?.kind === "lab" || event.label.includes("Lab"))
-        next.lab24 = true;
+      else if (lab) next.lab24 = true;
       else next.production24 = true;
       why = "Staff the affected shift at the weekend.";
     } else if (event.label === "Driver busy") {
@@ -1622,11 +1626,11 @@ function ScheduledWeek({
     } else if (
       machine?.kind === "freezer" &&
       !event.label.includes("Vehicle") &&
-      !event.label.includes("Lab")
+      !lab
     ) {
       next.freezerSlots = (options.freezerSlots ?? machine.capacity) + 1;
       why = "Test one extra freezer slot.";
-    } else if (machine?.kind === "lab" || event.label.includes("Lab")) {
+    } else if (lab) {
       next = stationSettings(options, Math.min(200, options.labSlots + 1));
       why = "Add a test station up to the lab’s capacity.";
     } else if (event.kind === "blocked" || event.label.includes("Vehicle")) {
