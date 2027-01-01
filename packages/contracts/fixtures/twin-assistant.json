@@ -120,7 +120,19 @@
       "phaseName": "Charge",
       "phaseMinutes": "15",
       "phaseMode": "manual",
-      "phasePeople": "2"
+      "phasePeople": "2",
+      "phasePosition": "1",
+      "phaseCharge": "material:base"
+    },
+    {
+      "recipe": "Blend",
+      "phase": "new",
+      "phaseName": "Confirm weight",
+      "phaseMinutes": "3",
+      "phaseMode": "manual",
+      "phaseCheck": "material:base",
+      "shortfall": "0,25",
+      "topUpMinutes": "5"
     },
     { "recipe": "Blend", "phase": "Charge", "removePhase": "yes" },
     {

@@ -1,3 +1,4 @@
+import { chargeReadyAt } from "./staged-charges";
 import { containersPerSlot } from "./material-policy";
 import { resourceSources } from "./resource-sources";
 import { roomCapacity } from "./storage-layout";
@@ -1744,6 +1745,23 @@ export function simulatePeriod(
         machine: mixer,
         bookedAt,
         recipe: b.mixRecipe,
+        ...(receiving?.preparation?.charges && {
+          chargeWait: (id: string) => {
+            const port = receiving.preparation!.charges!.get(id);
+            if (!port) return;
+            const run = lot.processRuns?.find((r) => r.stage === "receiving");
+            if (run && chargeReadyAt(run.result, port) !== undefined) return;
+            const row = b.mixRecipe.inputs.find((i) => i.materialId === id)!;
+            return (
+              "Waiting for weighing · " +
+              row.name +
+              " · " +
+              row.amount +
+              " " +
+              row.unit
+            );
+          },
+        }),
         runMinutes: timings?.work["mix"],
         resin: r.resin,
         label: b.mixStep.name,

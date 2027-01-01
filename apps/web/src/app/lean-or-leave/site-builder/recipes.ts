@@ -1,3 +1,4 @@
+import { mixingIssue, rescaleChecks } from "./mixing-program";
 import {
   isProductionPhase,
   validAttendance,
@@ -27,15 +28,16 @@ export function copyRecipe(
   step: Step,
 ): Recipe {
   const projection = mixerProjection(step, [asset])?.mixers[0];
+  const inputs = step.inputs.map((item, i) => ({
+    ...item,
+    amount: projection?.amounts[i] ?? item.amount,
+  }));
   return {
     productId,
     stepId: step.id,
     name: step.name + " · " + asset.name,
-    inputs: step.inputs.map((item, i) => ({
-      ...item,
-      amount: projection?.amounts[i] ?? item.amount,
-    })),
-    phases: step.phases.map((phase) => ({ ...phase })),
+    inputs,
+    phases: rescaleChecks(step.inputs, inputs, step.phases),
   };
 }
 
@@ -79,7 +81,8 @@ export function validRecipes(
           label(p?.name) &&
           positive(p.minutes) &&
           validAttendance(p.attendance, p.people),
-      )
+      ) ||
+      mixingIssue(recipe, asset.kind === "mixer")
     )
       return false;
     if (

@@ -1,4 +1,16 @@
 // Named operations only. The model never chooses a storage path or a persisted ID.
+const phaseFields = [
+  "phaseName",
+  "phaseMinutes",
+  "phaseMode",
+  "phasePeople",
+  "phasePosition",
+  "phaseCharge",
+  "phaseCheck",
+  "shortfall",
+  "topUpMinutes",
+  "removePhase",
+];
 export const recipeFields = [
   "recipe",
   "recipeName",
@@ -11,11 +23,7 @@ export const recipeFields = [
   "removeInput",
   "bottomPaper",
   "phase",
-  "phaseName",
-  "phaseMinutes",
-  "phaseMode",
-  "phasePeople",
-  "removePhase",
+  ...phaseFields,
   "webSpeed",
   "runLength",
   "rollWidth",
@@ -43,7 +51,8 @@ export const destructiveField = (key: string, value: string) =>
     "removeInput",
     "removePhase",
   ].includes(key.split("#")[0]) ||
-  (key === "changeMinutes" && value.trim() === "none") ||
+  (["phaseCharge", "phaseCheck", "changeMinutes"].includes(key) &&
+    value.trim() === "none") ||
   (key === "usage" && value.trim() === "inherit") ||
   (key === "replenishment" && value.trim() === "no");
 
@@ -108,32 +117,26 @@ export function checkOperation(f: Map<string, string>, creating: boolean) {
             only("recipe", "ingredient", "removeInput"),
         );
     } else require(!["amount", "basis", "removeInput"].some(has));
+    if (!fresh) require(has("phase") === phaseFields.some(has));
     if (has("phase")) {
-      require(
-        [
-          "phaseName",
-          "phaseMinutes",
-          "phaseMode",
-          "phasePeople",
-          "removePhase",
-        ].some(has),
-      );
       if (f.get("phase") === "new") require(all("phaseName", "phaseMinutes"));
       if (has("removePhase"))
         require(
           f.get("removePhase") === "yes" &&
             only("recipe", "phase", "removePhase"),
         );
-    } else if (!fresh)
-      require(
-        ![
-          "phaseName",
-          "phaseMinutes",
-          "phaseMode",
-          "phasePeople",
-          "removePhase",
-        ].some(has),
-      );
+      require(!all("phaseCharge", "phaseCheck"));
+      const link = f.get("phaseCharge") ?? f.get("phaseCheck");
+      if (link === "none") require(f.get("phase") !== "new");
+      else if (link)
+        require(
+          f.get("phaseMode") !== "automatic" &&
+            Number(f.get("phasePeople") ?? 1) > 0,
+        );
+      if (has("phaseCheck") && link !== "none")
+        require(all("shortfall", "topUpMinutes"));
+      else require(!has("shortfall") && !has("topUpMinutes"));
+    }
   }
   if (matrixFields.some(has)) {
     require(!creating && only(...matrixFields));
@@ -160,6 +163,9 @@ export function checkOperation(f: Map<string, string>, creating: boolean) {
     ["amount", 0.000000001, 1e9, false],
     ["phaseMinutes", 0.01, 1e6, false],
     ["phasePeople", 0, 30, true],
+    ["phasePosition", 1, 1000000, true],
+    ["shortfall", 0, 1e9, false],
+    ["topUpMinutes", 1, 10080, true],
     ["webSpeed", 0.01, 10000, false],
     ["rolls", 1, 1000, true],
     ["runLength", 0.01, 1e6, false],

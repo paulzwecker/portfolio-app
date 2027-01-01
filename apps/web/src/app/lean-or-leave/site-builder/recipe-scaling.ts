@@ -1,3 +1,4 @@
+import { rescaleChecks } from "./mixing-program";
 import {
   isProductionPhase,
   isRoutineCleaning,
@@ -88,6 +89,7 @@ export function scaledRecipe(
         ...i,
         amount: (i.amount / kg) * target.capacity,
       }));
+      copy.phases = rescaleChecks(recipe.inputs, copy.inputs, copy.phases);
     }
     return copy;
   }

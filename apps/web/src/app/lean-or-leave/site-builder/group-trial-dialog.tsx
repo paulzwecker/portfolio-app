@@ -250,6 +250,7 @@ export function GroupTrialDialog({
           minute={result.duration}
         />
         <DemandLog
+          trial
           site={site}
           graph={model}
           result={result}

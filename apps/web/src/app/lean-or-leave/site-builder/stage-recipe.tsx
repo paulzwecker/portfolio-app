@@ -6,6 +6,7 @@ import { recipeFor } from "./recipes";
 import { withStepOutput } from "./sample-plan";
 import { recipeUseKey } from "./recipe-groups";
 import { qty } from "./packaging";
+import { procedureRows } from "./mixing-editor";
 
 export type OpenRecipe = (assetId: string, key: string) => void;
 
@@ -91,7 +92,7 @@ export function StageRecipe({
             </p>
           )}
           {phases
-            ? recipe.phases.map((p, i) => (
+            ? procedureRows(recipe).map((p, i) => (
                 <div key={i}>
                   <span>{p.name}</span>
                   <b>{qty(p.minutes)} min</b>

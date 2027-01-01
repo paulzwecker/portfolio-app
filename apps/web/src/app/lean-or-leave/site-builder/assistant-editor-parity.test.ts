@@ -205,6 +205,13 @@ editor<Recipe["phases"][number]>("equipment", {
   minutes: "phaseMinutes",
   attendance: "phaseMode",
   people: "phasePeople",
+  charge: "phaseCharge",
+  check: "phaseCheck",
+});
+editor<NonNullable<Recipe["phases"][number]["check"]>>("equipment", {
+  materialId: "phaseCheck",
+  shortfall: "shortfall",
+  topUpMinutes: "topUpMinutes",
 });
 editor<WebReference>("equipment", {
   lengthM: "runLength",

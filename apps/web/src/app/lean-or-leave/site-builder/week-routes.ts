@@ -1,3 +1,4 @@
+import { mixingIssue } from "./mixing-program";
 import { roomForMaterial } from "./storage-layout";
 import { transferLocation } from "./places";
 import { resinSystem } from "./materials-resin";
@@ -59,6 +60,7 @@ function recipe(asset: Asset, p: Product, step: Step) {
   const r = recipeFor(asset, p.id, step.id) ?? copyRecipe(asset, p.id, step);
   if (
     !r.phases.length ||
+    mixingIssue(r, asset.kind === "mixer") ||
     !r.phases.every((phase) => phase.minutes > 0) ||
     !Number.isFinite(r.phases.reduce((n, phase) => n + phase.minutes, 0))
   )

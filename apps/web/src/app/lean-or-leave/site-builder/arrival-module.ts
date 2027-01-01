@@ -335,7 +335,8 @@ export function addTruckArrivals(
 ) {
   const singleSlot = variant === true,
     competing = variant === "competing",
-    preparation = variant === "preparation",
+    staged = variant === "mixing",
+    preparation = variant === "preparation" || staged,
     demand = variant === "demand" || competing || preparation;
   const existing = site.processComponents ?? [];
   if (existing.length >= limit) return "The library is full.";
@@ -372,15 +373,17 @@ export function addTruckArrivals(
       ...model.groups,
       {
         id: root,
-        name: preparation
-          ? "Material preparation"
-          : competing
-            ? "Competing orders"
-            : demand
-              ? "Receiving to production"
-              : singleSlot
-                ? "One-slot receiving"
-                : "Truck arrivals",
+        name: staged
+          ? "Staged mixing"
+          : preparation
+            ? "Material preparation"
+            : competing
+              ? "Competing orders"
+              : demand
+                ? "Receiving to production"
+                : singleSlot
+                  ? "One-slot receiving"
+                  : "Truck arrivals",
         parentId,
         position,
       },
@@ -463,6 +466,7 @@ export function addTruckArrivals(
       root,
       manifests[0][0].materialId,
       manifests[1][0].materialId,
+      staged,
     );
   else if (demand)
     graph = withDemand(graph, def, root, manifests[0][0].materialId, competing);

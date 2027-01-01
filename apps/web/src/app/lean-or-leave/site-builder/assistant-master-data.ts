@@ -12,6 +12,8 @@ export const objectLinks = new Set([
   "machine",
   "recipeOutput",
   "ingredient",
+  "phaseCharge",
+  "phaseCheck",
   "bottomPaper",
   "recipeSource",
   "lab",

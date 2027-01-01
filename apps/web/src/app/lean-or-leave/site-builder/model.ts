@@ -244,6 +244,9 @@ export type Step = {
     name: string;
     minutes: number;
     attendance?: PhaseAttendance;
+    // Material ID of the weighed BOM portion assigned to this mixer phase.
+    charge?: string;
+    check?: { materialId: string; shortfall: number; topUpMinutes: number };
     // Unspecified manual staffing follows the machine crew.
     people?: number;
   }[];

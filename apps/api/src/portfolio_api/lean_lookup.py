@@ -545,8 +545,11 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
 
 def _recipe(row: dict[str, Any]) -> list[str]:
     fields = [_text(row["name"]), _text(row["recipe_name"])]
+    ingredients: dict[str, tuple[str, str]] = {}
     for item in row["recipe_inputs"] or []:
         unit = _text(item.get("unit"))
+        if isinstance(item.get("materialId"), str):
+            ingredients[item["materialId"]] = (_text(item.get("name")), unit)
         if basis := _text(item.get("basis")):
             unit += " per run (" + basis + " basis)"
         fields.extend([_text(item.get("name")), _number(item.get("amount"), unit)])
@@ -559,6 +562,25 @@ def _recipe(row: dict[str, Any]) -> list[str]:
                 _number(phase.get("people"), "staff"),
             ]
         )
+        check = phase.get("check", {})
+        if not isinstance(check, dict):
+            continue
+        ref = phase.get("charge", check.get("materialId"))
+        if not isinstance(ref, str) or ref not in ingredients:
+            continue
+        name, unit = ingredients[ref]
+        if "charge" in phase:
+            fields.append("Charge " + name)
+        else:
+            fields.extend(
+                [
+                    "Check " + name,
+                    _number(check.get("shortfall"), unit + " shortfall"),
+                    _number(check.get("topUpMinutes"), "min top-up if short"),
+                ]
+            )
+            if type(check.get("shortfall")) in (int, float) and check["shortfall"] > 0:
+                fields.append(_number(phase.get("minutes"), "min recheck"))
     return fields
 
 

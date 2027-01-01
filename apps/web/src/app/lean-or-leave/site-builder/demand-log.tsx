@@ -1,3 +1,4 @@
+import { MixerTrialPanel } from "./mixer-trial-panel";
 import {
   cargoStockAt,
   validDemand,
@@ -113,6 +114,7 @@ export function DemandLog({
   minute,
   format = (at) => "+" + at + " min",
   outlook,
+  trial,
 }: {
   site: Site;
   graph: ProcessGraph;
@@ -120,6 +122,7 @@ export function DemandLog({
   minute: number;
   format?: (at: number) => string;
   outlook?: Outlook[];
+  trial?: boolean;
 }) {
   const requests = graph.blocks.filter(isDemand);
   if (!requests.length) return null;
@@ -291,6 +294,7 @@ export function DemandLog({
         )}
       </details>
       <PreparationLog {...{ site, graph, result, minute, format }} />
+      {trial && <MixerTrialPanel {...{ site, graph, result, minute }} />}
     </>
   );
 }

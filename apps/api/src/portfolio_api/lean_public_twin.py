@@ -283,7 +283,12 @@ _inputs = _list(_object("materialId name amount unit basis"))
 
 
 def _phase(source: Any) -> Fields:
-    phase = _object("name minutes people", attendance=_attendance)(source)
+    phase = _object(
+        "name minutes people",
+        attendance=_attendance,
+        charge=_text,
+        check=_object("shortfall topUpMinutes", materialId=_text),
+    )(source)
     if "people" in phase:
         count = phase["people"]
         if (
@@ -296,6 +301,48 @@ def _phase(source: Any) -> Fields:
 
 
 _phases = _list(_phase)
+
+
+def _mixing_steps(recipe: Fields, kind: Any, materials: dict[str, Fields]) -> None:
+    charged: set[str] = set()
+    checked: set[str] = set()
+    for phase in recipe.get("phases", []):
+        if "charge" not in phase and "check" not in phase:
+            continue
+        check = phase.get("check", {})
+        ref = phase.get("charge", check.get("materialId"))
+        inputs = [row for row in recipe.get("inputs", []) if row.get("materialId") == ref]
+        if (
+            kind != "mixer"
+            or ("charge" in phase and "check" in phase)
+            or phase.get("attendance") not in ("manual", "continuous")
+            or _text(phase.get("name")).strip().lower() in ("cleaning", "reinigen", "reinigung")
+            or type(phase.get("minutes")) not in (int, float)
+            or not 0 < phase["minutes"] < math.inf
+            or not ref
+            or not ref.strip()
+            or ref not in materials
+            or len(inputs) != 1
+            or not _text(inputs[0].get("unit")).strip()
+            or type(inputs[0].get("amount")) not in (int, float)
+            or not 0 < inputs[0]["amount"] < math.inf
+        ):
+            raise ValueError("Invalid mixing phase")
+        if "charge" in phase:
+            if ref in charged:
+                raise ValueError("Duplicate mixer charge")
+            charged.add(ref)
+            continue
+        if (
+            ref not in charged
+            or ref in checked
+            or type(check.get("shortfall")) not in (int, float)
+            or not 0 <= check["shortfall"] < inputs[0]["amount"]
+            or type(check.get("topUpMinutes")) is not int
+            or not 1 <= check["topUpMinutes"] <= 10080
+        ):
+            raise ValueError("Invalid mixer quantity check")
+        checked.add(ref)
 
 
 def resource_records(site: Fields, *, private: bool = False) -> Fields:
@@ -1516,6 +1563,13 @@ def public_twin(document: Fields) -> Fields:
     # configured scenario, consistently across templates, uses and bindings.
     labels: dict[str, dict[str, str]] = {"id": {}, "carrierId": {}, "lot": {}}
     materials = {m["id"]: m for m in site.get("materials", []) if "id" in m}
+
+    for asset in site.get("assets", []):
+        for recipe in asset.get("recipes", []):
+            _mixing_steps(recipe, asset.get("kind"), materials)
+    for product in site.get("products", []):
+        for step in product.get("steps", []):
+            _mixing_steps(step, step.get("kind"), materials)
 
     def public_cargo(rows: list[Fields]) -> None:
         for row in rows:

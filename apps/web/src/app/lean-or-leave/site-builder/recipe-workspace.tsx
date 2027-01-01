@@ -28,6 +28,8 @@ import {
 import { RecipeSheetPanel } from "./recipe-sheet-panel";
 import { RecipeEditor } from "./recipe-editor";
 import { saveBase } from "./recipe-library";
+import { mixingIssue } from "./mixing-program";
+import { procedureMinutes } from "./mixing-editor";
 import { RecipeTabs, ProcedureEditor, type RecipeTab } from "./recipe-tabs";
 import { recipeUseKey } from "./recipe-groups";
 import { RecipeInputs, RecipeMaterial } from "./recipe-material";
@@ -66,6 +68,11 @@ export function NewRecipe({
   const [tab, select] = useState<RecipeTab>("bom");
   const [error, warn] = useState("");
   function update(patch: Partial<RecipeDraft>) {
+    const issue = mixingIssue(
+      { inputs: patch.inputs ?? inputs, phases: patch.phases ?? phases },
+      kind === "mixer",
+    );
+    if (issue) return warn(issue);
     drafts.update(draftId, patch);
     warn("");
   }
@@ -136,7 +143,7 @@ export function NewRecipe({
         )}
         <small>
           {inputs.length} inputs · {phases.length} steps ·{" "}
-          {qty(phases.reduce((v, p) => v + p.minutes, 0))} min
+          {qty(procedureMinutes(step))} min
         </small>
       </div>
       <div className="sbl-fields">

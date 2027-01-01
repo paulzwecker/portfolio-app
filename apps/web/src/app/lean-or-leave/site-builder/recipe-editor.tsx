@@ -4,6 +4,7 @@ import { Copy, RotateCcw } from "lucide-react";
 import { FieldPreview } from "./assistant-preview";
 import { targetId } from "./assistant-model";
 import { mixerCycle } from "./recipe-scaling";
+import { mixingIssue } from "./mixing-program";
 import { BomEditor } from "./bom-editor";
 import { withBom } from "./bom";
 import { useState } from "react";
@@ -100,6 +101,7 @@ export function RecipeEditor({
   onChange: (recipes: Recipe[], material?: Material) => void;
 }) {
   const [editing, edit] = useState<Material>();
+  const [issue, warn] = useState<{ recipe?: Recipe; message: string }>();
   const choices = recipeGroups(site, asset);
   const modern = site.recipeVersion === 6;
   const current =
@@ -117,7 +119,10 @@ export function RecipeEditor({
   }
   const { product, step, recipe } = current;
   const recipes = asset.recipes ?? [];
-  const save = (next: Recipe, material?: Material) =>
+  const save = (next: Recipe, material?: Material) => {
+    const message = mixingIssue(next, asset.kind === "mixer");
+    if (message) return warn({ recipe, message });
+    warn(undefined);
     onChange(
       recipe
         ? recipes.map((r) => (r === recipe ? next : r))
@@ -129,6 +134,7 @@ export function RecipeEditor({
           ],
       material,
     );
+  };
   const template = recipe
     ? timedRecipe(recipe)
     : copyRecipe(asset, product.id, step);
@@ -210,6 +216,9 @@ export function RecipeEditor({
           </label>
         )}
       </div>
+      {issue && issue.recipe === recipe && (
+        <span role="alert">{issue.message}</span>
+      )}
       {recipe ? (
         <>
           {!modern && (

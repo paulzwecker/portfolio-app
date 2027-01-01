@@ -1,6 +1,7 @@
 import type { Lookup } from "@/app/api/lean-or-leave/lookup-contract";
 import { breaksTarget, localAbsenceRates } from "./assistant-breaks";
 import { inspectionSummary } from "./assistant-inspection";
+import { phaseAction } from "./assistant-mixing";
 import { maintenanceSummary } from "./assistant-maintenance";
 import { rotationTargets, shiftLabel } from "./assistant-rotation";
 import { storageDetails } from "./assistant-storage";
@@ -193,6 +194,7 @@ export function draftRows(site: Site, q: Lookup): string[] | string {
               p.name + " " + p.minutes + " min",
               p.attendance,
               p.people !== undefined && p.people + " staff",
+              phaseAction(r, p),
             ),
           ),
         ),

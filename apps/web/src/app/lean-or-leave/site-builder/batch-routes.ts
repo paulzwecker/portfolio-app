@@ -1,3 +1,4 @@
+import { mixingIssue } from "./mixing-program";
 import { roomForMaterial } from "./storage-layout";
 import { handoffs, sourceId } from "./storage-uses";
 import { filmPaper } from "./material-balance";
@@ -211,6 +212,11 @@ export function batchRoutes(
         continue;
       }
       const mixRecipe = recipe(mixer, mixStep);
+      const programIssue = mixingIssue(mixRecipe);
+      if (programIssue) {
+        issues.add(mixRecipe.name + " · " + programIssue);
+        continue;
+      }
       if (!hasPhases(mixRecipe)) {
         issues.add(
           `For “${mixRecipe.name}”, add at least one phase with a positive duration.`,

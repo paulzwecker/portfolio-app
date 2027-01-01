@@ -521,12 +521,19 @@ export class WeekProcesses {
     const calls = graph.blocks.filter((b) => b.cargoAction === "supply");
     const holds = graph.blocks.filter(holdsLot);
     const states = new Map(run.result.steps.map((s) => [s.blockId, s]));
+    const firstPort =
+      model.preparation?.charges &&
+      [...model.preparation.charges.values()].find(
+        (port) => port.exit === releaseBlock,
+      );
     const allSupplied = () =>
-      calls.every((b) => states.get(b.id)?.state === "done") &&
-      (model.preparation?.required.every(
-        (id) => states.get(id)?.state === "done",
-      ) ??
-        true);
+      firstPort
+        ? states.get(firstPort.weigh)?.state === "done"
+        : calls.every((b) => states.get(b.id)?.state === "done") &&
+          (model.preparation?.required.every(
+            (id) => states.get(id)?.state === "done",
+          ) ??
+            true);
     const job: Job = {
       // The physical receipt outlives each individual consuming batch.
       ...(sharedSupply && { sharedSupply, handedOff: true }),

@@ -4,11 +4,13 @@ import type { Material, Site } from "./model";
 import { blankMaterial } from "./materials";
 import type { CargoUnit } from "./process-cargo";
 
-export type ArrivalVariant = boolean | "demand" | "competing" | "preparation";
+export type ArrivalVariant =
+  boolean | "demand" | "competing" | "preparation" | "mixing";
 
 // The example uses editable catalogue entries. A second insertion can reuse
 // matching sample packs, but must never overwrite a pack edited by the user.
 export function arrivalCargo(site: Site, variant: ArrivalVariant = false) {
+  if (variant === "mixing") variant = "preparation";
   const materials = [...(site.materials ?? [])];
   function sample(
     name: string,

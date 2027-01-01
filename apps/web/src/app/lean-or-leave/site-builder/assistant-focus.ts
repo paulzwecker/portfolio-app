@@ -1,4 +1,5 @@
 import { explicitIntent } from "./assistant-explicit";
+import { phaseAction } from "./assistant-mixing";
 import { targetId } from "./assistant-types";
 import type { ModelTarget } from "./assistant-model";
 export { explicitRequest } from "./assistant-explicit";
@@ -22,7 +23,7 @@ function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
     !!row.name.trim() && query.includes(words(row.name));
   const recipes = t.recipes
     .map((recipe) => {
-      const phases = recipe.phases.map((p) => ({
+      const phases = recipe.phases.map((p, index) => ({
         rank: named(p) ? 0 : bom ? 3 : 2,
         text: [
           "Phase",
@@ -30,10 +31,12 @@ function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
           p.minutes + " min",
           p.attendance,
           p.people !== undefined ? p.people + " people" : "",
+          phaseAction(recipe, p),
+          "(position " + (index + 1) + ")",
         ]
           .filter(Boolean)
           .join(" "),
-        materialId: undefined,
+        materialId: p.charge ?? p.check?.materialId,
       }));
       const inputs = recipe.inputs.map((i) => ({
         rank: named(i) ? 0 : bom ? 2 : 3,
@@ -197,7 +200,7 @@ export function focusedTargets(
     /capacity|batch size|kapazit|chargengr/.test(text) ||
     (/\d\s*kg\b/.test(text) && /\bm\d+\b|mixer|mischer/.test(text));
   const bom =
-    /bom\b|stückliste|ingredient|zutat|bottom paper|unterpapier|roll width|run length|bahnbreite|laufmeter|rohstoff/.test(
+    /bom\b|stückliste|ingredient|zutat|bottom paper|unterpapier|roll width|run length|bahnbreite|laufmeter|rohstoff|zugabe|nachdosier|quantity check|shortfall|top[- ]?up|\bcharg(?:e|ing)\b/.test(
       text,
     );
   const recipe =

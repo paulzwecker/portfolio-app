@@ -13,6 +13,7 @@ export function withPreparation(
   groupId: string,
   resin: string,
   filler: string,
+  staged = false,
 ): ProcessGraph {
   const lift = def.graph.blocks.find((b) => b.id === "unload")!.assetId!;
   const store = def.graph.blocks.find((b) => b.id === "putaway")!.to!;
@@ -112,6 +113,47 @@ export function withPreparation(
       cargoAction: "return",
       inputRequired: true,
     },
+  ];
+  const common: ProcessGraph = {
+    ...graph,
+    resources: [
+      ...(graph.resources ?? []),
+      { id: staging, name: "Preparation staging", capacity: 3 },
+      { id: oven, name: "Preheating oven", capacity: 1 },
+      { id: scale, name: "Dispensing scale", capacity: 1 },
+    ],
+    blocks: [...graph.blocks, ...steps],
+    edges: [
+      ...graph.edges,
+      { from: request, to: a, kind: "control" },
+      { from: request, to: b, kind: "control" },
+      { from: a, to: heat, kind: "material" },
+      { from: heat, to: weighA, kind: "material" },
+      { from: b, to: weighB, kind: "material" },
+      { from: weighA, to: back, kind: "material" },
+    ],
+  };
+  if (staged) {
+    // The recipe owns the machine. Keep one physical release per portion
+    // so the weekly calendar can wait at the corresponding addition.
+    for (const [weigh, name] of [
+      [weighA, "Release A to mixer"],
+      [weighB, "Release B to mixer"],
+    ]) {
+      const id = uid();
+      common.blocks.push({
+        id,
+        groupId,
+        name,
+        kind: "event",
+        inputRequired: true,
+      });
+      common.edges.push({ from: weigh, to: id, kind: "material" });
+    }
+    return common;
+  }
+  common.resources!.push({ id: mixer, name: "Demo mixer", capacity: 1 });
+  common.blocks.push(
     { id: ready, groupId, kind: "join", name: "Ingredients weighed" },
     {
       id: mix,
@@ -123,30 +165,13 @@ export function withPreparation(
       assetId: mixer,
       inputRequired: true,
     },
-  ];
-  return {
-    ...graph,
-    resources: [
-      ...(graph.resources ?? []),
-      { id: staging, name: "Preparation staging", capacity: 3 },
-      { id: oven, name: "Preheating oven", capacity: 1 },
-      { id: scale, name: "Dispensing scale", capacity: 1 },
-      { id: mixer, name: "Demo mixer", capacity: 1 },
-    ],
-    blocks: [...graph.blocks, ...steps],
-    edges: [
-      ...graph.edges,
-      { from: request, to: a, kind: "control" },
-      { from: request, to: b, kind: "control" },
-      { from: a, to: heat, kind: "material" },
-      { from: heat, to: weighA, kind: "material" },
-      { from: b, to: weighA, kind: "control" },
-      { from: b, to: weighB, kind: "material" },
-      { from: weighA, to: weighB, kind: "control" },
-      { from: weighA, to: back, kind: "material" },
-      { from: weighA, to: ready, kind: "material" },
-      { from: weighB, to: ready, kind: "material" },
-      { from: ready, to: mix, kind: "material" },
-    ],
-  };
+  );
+  common.edges.push(
+    { from: b, to: weighA, kind: "control" },
+    { from: weighA, to: weighB, kind: "control" },
+    { from: weighA, to: ready, kind: "material" },
+    { from: weighB, to: ready, kind: "material" },
+    { from: ready, to: mix, kind: "material" },
+  );
+  return common;
 }

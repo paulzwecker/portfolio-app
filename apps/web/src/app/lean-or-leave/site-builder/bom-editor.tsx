@@ -3,6 +3,7 @@ import { RecipeInputs, RecipeMaterial } from "./recipe-material";
 import { StorageHelp } from "./storage-help";
 import { basisSize, projectBom } from "./bom";
 import { Field } from "./fields";
+import { rescaleChecks } from "./mixing-program";
 import type {
   Asset,
   BomBasis,
@@ -45,20 +46,22 @@ function BatchSize({ asset, recipe, onChange, step }: Props & { step: Step }) {
           min={0.01}
           max={asset.capacity}
           unit="kg"
-          save={(kg) =>
+          save={(kg) => {
+            const inputs = recipe.inputs.map((i) => ({
+              ...i,
+              amount: (i.amount * kg) / size,
+            }));
             onChange({
               ...recipe,
-              inputs: recipe.inputs.map((i) => ({
-                ...i,
-                amount: (i.amount * kg) / size,
-              })),
-            })
-          }
+              inputs,
+              phases: rescaleChecks(recipe.inputs, inputs, recipe.phases),
+            });
+          }}
         />
         <div>
           <StorageHelp label="Technical capacity">
             The mixer sets the upper limit. Changing the batch size scales all
-            ingredients proportionally.
+            ingredients proportionally, including any simulated shortfall.
           </StorageHelp>
           <strong>{qty(asset.capacity)} kg</strong>
         </div>

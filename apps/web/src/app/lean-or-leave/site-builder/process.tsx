@@ -1,5 +1,7 @@
 "use client";
 import { StorageHelp } from "./storage-help";
+import { MaterialAction, procedureMinutes } from "./mixing-editor";
+import { mixingIssue } from "./mixing-program";
 import { useProcessLocation } from "./assistant-preview";
 import { useProposalEditor } from "./assistant-edit";
 import { processId } from "./assistant-process";
@@ -138,7 +140,9 @@ function Field({
       }}
       onBlur={(e) => {
         const next = e.target.value.trim() || value;
-        e.target.value = next;
+        // The parent can decline an edit that would invalidate a linked recipe.
+        // On success the changed value remounts this uncontrolled input.
+        e.target.value = value;
         if (next !== value) save(next);
       }}
     />
@@ -181,11 +185,8 @@ function Quantity({
       onBlur={(e) => {
         const n = Number(e.currentTarget.value.replace(",", "."));
         e.target.setCustomValidity("");
-        if (Number.isFinite(n) && n > 0) {
-          if (n !== value) save(n);
-        } else {
-          e.target.value = String(value);
-        }
+        e.target.value = String(value);
+        if (Number.isFinite(n) && n > 0 && n !== value) save(n);
       }}
     />
   );
@@ -200,7 +201,7 @@ function toggle(ids: string[], id: string) {
 const minuteLabel = (n: number) =>
   n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
 function duration(step: Step) {
-  const minutes = step.phases.reduce((sum, p) => sum + p.minutes, 0);
+  const minutes = procedureMinutes(step);
   return minutes === 0
     ? "open"
     : minutes % 60 === 0
@@ -397,6 +398,10 @@ export function Phases({
   update: (s: Step) => void;
 }) {
   const { phases } = step;
+  const [assigning, assign] = useState(false);
+  const links = phases.filter((p) => p.charge).length;
+  const mixer =
+    step.kind === "mixer" && step.inputs.some((item) => item.materialId);
   function move(i: number, j: number) {
     const order = phases.slice();
     order.splice(j, 0, ...order.splice(i, 1));
@@ -409,6 +414,29 @@ export function Phases({
           ? "Choose a phase and set its duration to start the procedure."
           : "Sequence per lot · Total time " + duration(step)}
       </p>
+      {mixer && (
+        <div className="sbr-assign-wrap">
+          {phases.length > 0 && (
+            <button
+              type="button"
+              className="sbr-assign"
+              aria-pressed={assigning}
+              onClick={() => assign(!assigning)}
+            >
+              {assigning ? "Hide unused links" : "Link ingredients"}
+            </button>
+          )}
+          <StorageHelp
+            label={links + " of " + step.inputs.length + " inputs linked"}
+          >
+            Link a separate phase for each ingredient or choose a charge in the
+            phase templates. Unlinked inputs must be ready at the start. A
+            charge needs an operator. Automatic mixing frees the operator while
+            the mixer stays occupied. To remove a checked input, remove its
+            check and charge first.
+          </StorageHelp>
+        </div>
+      )}
       {phases.length > 0 && (
         <div className="sbp-row sbp-phase sbp-label">
           <span>Phase</span>
@@ -476,7 +504,7 @@ export function Phases({
                 });
               }}
             >
-              <option value="">
+              <option value="" disabled={!!(p.charge || p.check)}>
                 {step.kind === "mixer" && isProductionPhase(p)
                   ? "Mixer policy"
                   : /^(cleaning|reinigen|reinigung)$/i.test(p.name.trim())
@@ -485,7 +513,9 @@ export function Phases({
               </option>
               <option value="manual">Manual</option>
               <option value="continuous">Continuous</option>
-              <option value="automatic">Automatic</option>
+              <option value="automatic" disabled={!!(p.charge || p.check)}>
+                Automatic
+              </option>
             </select>
           </label>
           <label className="sbp-staff">
@@ -510,7 +540,11 @@ export function Phases({
             >
               <option value="">Crew</option>
               {Array.from({ length: 31 }, (_, n) => (
-                <option key={n} value={n}>
+                <option
+                  key={n}
+                  value={n}
+                  disabled={n === 0 && !!(p.charge || p.check)}
+                >
                   {n}
                 </option>
               ))}
@@ -539,6 +573,15 @@ export function Phases({
           >
             <X />
           </IconButton>
+          {mixer && (assigning || p.charge || p.check) && (
+            <MaterialAction
+              step={step}
+              index={i}
+              save={(next) =>
+                update({ ...step, phases: change(phases, i, next) })
+              }
+            />
+          )}
         </div>
       ))}
       {phases.length > 0 && (
@@ -969,6 +1012,9 @@ export function Process({
     setOverview(false);
   }
   function update(s: Step) {
+    const issue = mixingIssue(s, s.kind === "mixer");
+    if (issue) return setNotice(issue);
+    setNotice("");
     if (product)
       save({
         ...product,

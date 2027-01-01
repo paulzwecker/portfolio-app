@@ -180,12 +180,27 @@ function Equipment({ form }: { form: Editor }) {
   const { values, edit, options, target } = form;
   const kind = machineKinds.find((k) => k === values.kind) ?? form.asset?.kind;
   if (values.recipe || matrixFields.some((key) => values[key] !== undefined)) {
+    const name = (values.recipeName ?? values.recipe)
+      ?.trim()
+      .normalize("NFC")
+      .toLowerCase();
+    const recipe = form.asset?.recipes?.find(
+      (r) => r.name.trim().normalize("NFC").toLowerCase() === name,
+    );
+    const checkedId = options.find(
+      (o) => o.id === values.phaseCheck,
+    )?.materialId;
+    const unit =
+      checkedId && recipe?.inputs.find((i) => i.materialId === checkedId)?.unit;
     const labels: Record<string, string> = {
       recipeName: "Recipe name",
       amount: "Total ingredient quantity",
       phaseName: "Phase name",
       phaseMinutes: "Phase duration (min)",
       phasePeople: "Phase crew",
+      phasePosition: "Phase position",
+      shortfall: "Charge shortfall" + (unit ? " (" + unit + ")" : ""),
+      topUpMinutes: "Top-up duration (min)",
       webSpeed: "Web speed (m/min)",
       rollWidth: "Width (m)",
       runLength: "Run length (m)",
@@ -208,6 +223,36 @@ function Equipment({ form }: { form: Editor }) {
         </legend>
         <p>Proposed · {form.review.after}</p>
         <div className="twin-controls">
+          {(["phaseCharge", "phaseCheck"] as const).map((field) => {
+            if (!values[field] || values[field] === "none") return null;
+            return (
+              <label key={field}>
+                {field === "phaseCharge"
+                  ? "Charge ingredient"
+                  : "Check ingredient"}
+                <select
+                  value={values[field]}
+                  onChange={(e) => edit({ [field]: e.currentTarget.value })}
+                >
+                  {options
+                    .filter(
+                      (o) =>
+                        o.field === "material" &&
+                        (o.id === values[field] ||
+                          (o.materialId &&
+                            recipe?.inputs.some(
+                              (input) => input.materialId === o.materialId,
+                            ))),
+                    )
+                    .map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            );
+          })}
           {Object.entries(choices).map(
             ([key, [label, items]]) =>
               values[key] && (

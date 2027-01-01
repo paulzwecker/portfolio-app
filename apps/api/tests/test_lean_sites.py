@@ -432,6 +432,63 @@ def test_shift_policy_and_attendance_are_projected_without_private_data() -> Non
             public_twin({"site": {**site, "shiftPolicy": {**policy, **invalid}}})
 
 
+def test_mixer_charges_are_linked_ordered_and_safe_to_publish() -> None:
+    material = {"id": "base", "name": "Base", "unit": "kg"}
+    line = {"name": "Base", "materialId": "base", "amount": 25, "unit": "kg"}
+    phase = {"name": "Pour", "minutes": 3, "attendance": "manual"}
+    charge = {**phase, "charge": "base"}
+    settings = {"materialId": "base", "shortfall": 0.25, "topUpMinutes": 5}
+    check = {**phase, "name": "Confirm", "check": settings}
+
+    def publish(
+        phases: list[dict[str, Any]],
+        *,
+        kind: str = "mixer",
+        duplicate: bool = False,
+    ) -> dict[str, Any]:
+        recipe = {"phases": phases, "inputs": [line, line] if duplicate else [line]}
+        asset = {"id": "M1", "kind": kind, "recipes": [recipe]}
+        template = {"steps": [{"kind": kind, **recipe}]}
+        return public_twin(
+            {"site": {**SITE, "assets": [asset], "products": [template], "materials": [material]}}
+        )
+
+    exported = publish(
+        [{**charge, "private": "hide"}, {**check, "check": {**settings, "notes": "hide"}}]
+    )
+    assert exported["site"]["assets"][0]["recipes"][0]["phases"] == [charge, check]
+    assert exported["site"]["products"][0]["steps"][0]["phases"] == [charge, check]
+    assert public_twin(exported) == exported
+    assert "hide" not in str(exported)
+    publish([charge, {**check, "check": {**settings, "shortfall": 0}}])
+    for invalid in (
+        {"materialId": "missing"},
+        {"shortfall": 25},
+        {"shortfall": -0.1},
+        {"shortfall": False},
+        {"topUpMinutes": 0},
+        {"topUpMinutes": 1.5},
+        {"topUpMinutes": 10081},
+    ):
+        with pytest.raises(ValueError):
+            publish([charge, {**check, "check": {**settings, **invalid}}])
+    for invalid_phases in (
+        [check, charge],
+        [charge, charge],
+        [charge, check, check],
+        [{**charge, "attendance": "automatic"}],
+        [{**charge, "name": "Cleaning"}],
+        [{**charge, "charge": "unknown"}],
+        [{**charge, "check": settings}],
+    ):
+        with pytest.raises(ValueError):
+            publish(invalid_phases)
+    with pytest.raises(ValueError):
+        publish([charge], kind="film")
+    with pytest.raises(ValueError):
+        publish([charge], duplicate=True)
+
+
 def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
     def publish(kind: str, crew: object) -> dict[str, Any]:
         asset = {

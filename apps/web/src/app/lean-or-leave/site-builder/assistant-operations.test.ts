@@ -6,8 +6,11 @@ import {
   previewChanges,
   remainingProposals,
   reviewProposals,
+  sharedTargets,
 } from "./assistant-review";
 import { editProposal } from "./assistant-input";
+import { directLookup } from "./assistant-lookup";
+import { draftRows } from "./assistant-lookup-draft";
 import type { ObjectChange } from "./assistant-types";
 import { readCell, writeCell, matrixAxes } from "./changeovers";
 import { createAsset, emptySite } from "./example";
@@ -155,6 +158,145 @@ describe("Equipment · nested assistant operations", () => {
     expect(removed.assets[0].recipes).toHaveLength(0);
     expect(removed.products[0].steps[0].machines).toEqual(["M2"]);
     expect(removed.assets[1].recipes).toEqual(trimmed.assets[1].recipes);
+  });
+  it("adds a weighed ingredient before automatic mixing and checks it without changing the BOM", () => {
+    const site = apply(initial(), recipe);
+    const auto = apply(
+      site,
+      edit({ recipe: "Blend", phase: "Production", phaseMode: "automatic" }),
+    );
+    const charged = apply(
+      auto,
+      edit({
+        recipe: "Blend",
+        phase: "new",
+        phaseName: "Pour",
+        phaseMinutes: "4",
+        phaseCharge: "material:Base",
+        phasePosition: "1",
+      }),
+    );
+    const verify = edit({
+      recipe: "Blend",
+      phase: "new",
+      phaseName: "Confirm",
+      phaseMinutes: "2",
+      phaseCheck: "material:Base",
+      shortfall: "0,25",
+      topUpMinutes: "3",
+      phaseMode: "continuous",
+    });
+    const [proposal] = review(charged, verify);
+    expect(proposal.review.after).toContain("Charge Base");
+    expect(proposal.review.after).toContain(
+      "Check Base · 0.25 kg shortfall · 3 min top-up if short · 2 min recheck",
+    );
+    const saved = apply(charged, verify);
+    const stored = saved.assets[0].recipes![0];
+    expect(stored.inputs).toEqual(site.assets[0].recipes![0].inputs);
+    expect(stored.phases).toMatchObject([
+      { name: "Pour", attendance: "manual", charge: "Base" },
+      { name: "Production", attendance: "automatic", people: 0 },
+      {
+        name: "Confirm",
+        attendance: "continuous",
+        check: { materialId: "Base", shortfall: 0.25, topUpMinutes: 3 },
+      },
+    ]);
+    const result = draftRows(saved, directLookup("Show recipes")!);
+    expect(result[0]).toContain("Check Base · 0.25 kg shortfall");
+    const shared = sharedTargets(
+      assistantTargets(saved),
+      [],
+      saved.assets[0].id,
+      undefined,
+      undefined,
+      "Ändere die Nachdosierung für Rezept Blend",
+      "Equipment",
+    );
+    expect(shared.find((t) => t.id === "equipment:M1")?.current).toContain(
+      "3 min top-up if short",
+    );
+    expect(shared.some((t) => t.id === "material:Base")).toBe(true);
+    const updated = editProposal(
+      charged,
+      assistantTargets(charged),
+      [proposal],
+      verify.id,
+      { shortfall: "0", phasePosition: "2" },
+    );
+    const passed = acceptChanges(charged, updated);
+    expect(passed.assets[0].recipes![0].phases[1].check?.shortfall).toBe(0);
+    expect(updated[0].review.after).not.toContain("min recheck");
+    const noCheck = apply(
+      saved,
+      edit({ recipe: "Blend", phase: "Confirm", phaseCheck: "none" }),
+    );
+    const removed = apply(
+      noCheck,
+      edit({
+        recipe: "Blend",
+        phase: "Pour",
+        phaseCharge: "none",
+        phasePosition: "3",
+      }),
+    );
+    expect(removed.assets[0].recipes![0].phases.map((p) => p.name)).toEqual([
+      "Production",
+      "Confirm",
+      "Pour",
+    ]);
+    expect(
+      removed.assets[0].recipes![0].phases.some((p) => p.charge || p.check),
+    ).toBe(false);
+  });
+
+  it("rejects unsafe, incomplete and out-of-order mixer changes", () => {
+    const site = apply(initial(), recipe);
+    const step = (phase: string, fields: Record<string, string>) =>
+      edit({ recipe: "Blend", phase, ...fields });
+    const dose = "material:Base";
+    const charged = apply(site, step("Production", { phaseCharge: dose }));
+    const check = {
+      phaseName: "Confirm",
+      phaseMinutes: "2",
+      phaseCheck: dose,
+      shortfall: "1",
+      topUpMinutes: "2",
+    };
+    for (const change of [
+      step("new", { ...check, phasePosition: "1" }),
+      step("new", { ...check, phaseMode: "automatic" }),
+      step("new", { ...check, phaseCharge: dose }),
+      step("new", { ...check, topUpMinutes: "0" }),
+      step("new", { ...check, shortfall: "25" }),
+      step("new", { ...check, phaseCheck: "material:Additive" }),
+      step("Production", { phasePosition: "2" }),
+      step("Production", { phasePeople: "0" }),
+      step("Production", { phaseCharge: "equipment:M2" }),
+      step("Production", { phaseCharge: "material:Additive" }),
+      step("Production", { shortfall: "1" }),
+      step("Production", { phaseCheck: dose }),
+      step("new", {
+        phaseName: "Duplicate",
+        phaseMinutes: "1",
+        phaseCharge: dose,
+      }),
+      { ...step("Production", { phaseCharge: "none" }), assumption: true },
+      edit({ recipe: "Blend", ingredient: dose, removeInput: "yes" }),
+    ])
+      expect(() => review(charged, change)).toThrow();
+    const verified = apply(charged, step("new", check));
+    expect(() =>
+      review(verified, step("Production", { phasePosition: "2" })),
+    ).toThrow();
+    expect(() =>
+      review(verified, step("Production", { phaseCharge: "none" })),
+    ).toThrow();
+    const concurrent = structuredClone(charged);
+    const [proposal] = review(charged, step("new", check));
+    concurrent.assets[0].recipes![0].inputs[0].amount = 0.5;
+    expect(() => acceptChanges(concurrent, [proposal])).toThrow();
   });
   it("can accept the new material first without changing the recipe identity", () => {
     const site = initial();

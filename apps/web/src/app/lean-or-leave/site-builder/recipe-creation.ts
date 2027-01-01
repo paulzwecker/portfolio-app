@@ -131,7 +131,9 @@ export function createRecipe(
         throw new Error(
           "This batch exceeds the mixer capacity. Reduce the quantities in kg before assigning.",
         );
+      // Fixed batches keep the measured shortfall as well as the original BOM.
       template.inputs = structuredClone(step.inputs);
+      template.phases = structuredClone(step.phases);
     }
     if (draft.shared && site.recipeVersion === 6) {
       const group = groupBases(basesFor(site, step.kind)).find((items) =>

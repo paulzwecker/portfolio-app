@@ -2,7 +2,20 @@
 
 import re
 
+_PHASE = {
+    "phaseName",
+    "phaseMinutes",
+    "phaseMode",
+    "phasePeople",
+    "phasePosition",
+    "phaseCharge",
+    "phaseCheck",
+    "shortfall",
+    "topUpMinutes",
+    "removePhase",
+}
 RECIPE_FIELDS = {
+    *_PHASE,
     "recipe",
     "recipeName",
     "recipeOutput",
@@ -14,11 +27,6 @@ RECIPE_FIELDS = {
     "removeInput",
     "bottomPaper",
     "phase",
-    "phaseName",
-    "phaseMinutes",
-    "phaseMode",
-    "phasePeople",
-    "removePhase",
     "webSpeed",
     "runLength",
     "rollWidth",
@@ -35,12 +43,14 @@ MATRIX_FIELDS = {
     "timing",
     "afterIdleMinutes",
 }
-_PHASE = {"phaseName", "phaseMinutes", "phaseMode", "phasePeople", "removePhase"}
 _NEW = {"recipe", "recipeOutput", "recipeName", "ingredient", "amount", "phaseMinutes"}
 _RANGES = {
     "amount": (1e-9, 1e9),
     "phaseMinutes": (0.01, 1e6),
     "phasePeople": (0, 30),
+    "phasePosition": (1, 1e6),
+    "shortfall": (0, 1e9),
+    "topUpMinutes": (1, 10080),
     "webSpeed": (0.01, 10000),
     "rolls": (1, 1000),
     "runLength": (0.01, 1e6),
@@ -86,6 +96,15 @@ def check_operation(f: dict[str, str], creating: bool) -> None:
             or (f.get("phase") == "new" and not {"phaseName", "phaseMinutes"} <= keys)
         ):
             raise ValueError("Incomplete recipe operation")
+        link = f.get("phaseCharge", f.get("phaseCheck"))
+        if (
+            {"phaseCharge", "phaseCheck"} <= keys
+            or (link == "none" and f.get("phase") == "new")
+            or (link and link != "none" and f.get("phaseMode") == "automatic")
+            or ("phaseCheck" in f and link != "none" and not {"shortfall", "topUpMinutes"} <= keys)
+            or (("phaseCheck" not in f or link == "none") and keys & {"shortfall", "topUpMinutes"})
+        ):
+            raise ValueError("Invalid mixing phase")
         if "ingredient" in f:
             inputs = [ref.strip() for ref in f["ingredient"].split(",")]
             if (not fresh and len(inputs) != 1) or (
@@ -120,7 +139,21 @@ def check_operation(f: dict[str, str], creating: bool) -> None:
                 raise ValueError("Invalid operation number")
             value = float(value_text.replace(",", "."))
             if not low <= value <= high or (
-                key in {"rolls", "phasePeople", "changePeople", "afterIdleMinutes"}
+                key
+                in {
+                    "rolls",
+                    "phasePeople",
+                    "changePeople",
+                    "afterIdleMinutes",
+                    "phasePosition",
+                    "topUpMinutes",
+                }
                 and not value.is_integer()
             ):
                 raise ValueError("Invalid operation range")
+            if (
+                key == "phasePeople"
+                and value == 0
+                and f.get("phaseCharge", f.get("phaseCheck", "none")) != "none"
+            ):
+                raise ValueError("Manual mixer work requires staff")

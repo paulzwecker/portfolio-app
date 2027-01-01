@@ -1,5 +1,7 @@
 import { matrixFields } from "@/app/api/lean-or-leave/operation-contract";
 import { projectBom } from "./bom";
+import { mixingIssue } from "./mixing-program";
+import { phaseAction } from "./assistant-mixing";
 import {
   matrixAxes,
   readCell,
@@ -154,7 +156,11 @@ function editRun(recipe: Recipe, f: Fields) {
   return result;
 }
 
-function editProcedure(r: Recipe, f: Fields) {
+function editProcedure(
+  r: Recipe,
+  f: Fields,
+  ingredient: (field: string) => string,
+) {
   const phase = f.get("phase");
   if (!phase) return;
   const old = phase === "new" ? undefined : unique(r.phases, phase);
@@ -174,6 +180,28 @@ function editProcedure(r: Recipe, f: Fields) {
     else if (f.has("phasePeople")) next.people = numeric(f.get("phasePeople")!);
     else if (old?.attendance === "automatic" && next.attendance !== "automatic")
       delete next.people;
+    if (f.has("phaseCharge")) {
+      if (f.get("phaseCharge") === "none") {
+        if (!next.charge) throw Error("Choose a charging phase to clear.");
+        delete next.charge;
+      } else {
+        next.charge = ingredient("phaseCharge");
+        next.attendance ??= "manual";
+      }
+    }
+    if (f.has("phaseCheck")) {
+      if (f.get("phaseCheck") === "none") {
+        if (!next.check) throw Error("Choose a quantity check to clear.");
+        delete next.check;
+      } else {
+        next.check = {
+          materialId: ingredient("phaseCheck"),
+          shortfall: numeric(f.get("shortfall")!),
+          topUpMinutes: numeric(f.get("topUpMinutes")!),
+        };
+        next.attendance ??= "manual";
+      }
+    }
     if (r.speedMPerMinute && isProductionPhase(next) && f.has("phaseMinutes"))
       throw Error("Choose web speed or manual production minutes.");
     if (
@@ -181,9 +209,19 @@ function editProcedure(r: Recipe, f: Fields) {
       r.phases.some((p) => p !== old && key(p.name) === key(next.name))
     )
       throw Error("Use a unique phase name.");
-    r.phases = old
-      ? r.phases.map((p) => (p === old ? next : p))
-      : [...r.phases, next];
+    const position = f.has("phasePosition")
+      ? numeric(f.get("phasePosition")!) - 1
+      : old
+        ? r.phases.indexOf(old)
+        : r.phases.length;
+    r.phases = r.phases.filter((p) => p !== old);
+    if (
+      !Number.isInteger(position) ||
+      position < 0 ||
+      position > r.phases.length
+    )
+      throw Error("Choose a valid position in the recipe sequence.");
+    r.phases.splice(position, 0, next);
   }
   if (!r.phases.length) throw Error("Keep at least one timed phase.");
   if (
@@ -299,7 +337,15 @@ export function editOperation(
         : [...recipe.inputs, line];
     }
   }
-  editProcedure(recipe, f);
+  // The BOM sets dose units. Container units can change independently.
+  editProcedure(recipe, f, (field) => {
+    const id = resolve(f.get(field)!);
+    if (!site.materials?.some((m) => m.id === id))
+      throw Error("Choose a material from this plant.");
+    return id;
+  });
+  const issue = mixingIssue(recipe, machine.kind === "mixer");
+  if (issue) throw Error(issue);
   const recipes = local.map((r) => (r === old ? timedRecipe(recipe) : r));
   const updated = { ...machine, recipes };
   if (
@@ -342,6 +388,7 @@ function describe(site: Site, r?: Recipe) {
         p.minutes + " min",
         p.attendance,
         p.people !== undefined ? p.people + " people" : "",
+        phaseAction(r, p),
       ]
         .filter(Boolean)
         .join(" "),

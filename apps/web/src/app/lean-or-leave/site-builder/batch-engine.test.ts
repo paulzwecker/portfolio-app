@@ -9,6 +9,45 @@ function exampleRoute() {
 }
 
 describe("one resin batch from M3 to F1", () => {
+  it("matches the weekly mixer clock when a dose must be corrected and checked again", () => {
+    const route = exampleRoute();
+    const [a, b] = route.mixRecipe.inputs;
+    route.mixRecipe.phases = [
+      {
+        name: "Feed A",
+        attendance: "manual",
+        minutes: 10,
+        charge: a.materialId!,
+      },
+      { name: "Blend", attendance: "automatic", minutes: 40 },
+      {
+        name: "Feed B",
+        attendance: "manual",
+        minutes: 5,
+        charge: b.materialId!,
+      },
+      {
+        name: "Verify",
+        attendance: "manual",
+        minutes: 5,
+        check: { materialId: b.materialId!, shortfall: 2, topUpMinutes: 4 },
+      },
+    ];
+    const run = simulateBatch(route);
+    expect(run.batchEnd).toBe(69);
+    expect(
+      run.events
+        .filter((e) => e.lane === "mixer" && e.kind === "work")
+        .map((e) => e.name)
+        .slice(-3),
+    ).toEqual([
+      "Check · " + b.name + " · 2 kg short",
+      "Top up · " + b.name + " · 2 kg",
+      "Recheck · " + b.name + " · Passed",
+    ]);
+    route.mixRecipe.phases[3].check!.shortfall = 0;
+    expect(simulateBatch(route).batchEnd).toBe(60);
+  });
   it("replays the same chronological history without changing the source", () => {
     const route = exampleRoute();
     const before = structuredClone(route);

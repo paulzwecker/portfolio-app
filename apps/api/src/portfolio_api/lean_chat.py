@@ -180,6 +180,8 @@ _KINDS = {
 _LINKS = {
     "recipeOutput": "material",
     "ingredient": "material",
+    "phaseCharge": "material",
+    "phaseCheck": "material",
     "bottomPaper": "material",
     "recipeSource": "equipment",
     "material": "material",
@@ -1359,6 +1361,8 @@ class TwinObjectChange(TwinPayload):
                 "testRemove",
                 "removeComponent",
             }
+            or fields.get("phaseCharge") == "none"
+            or fields.get("phaseCheck") == "none"
             or fields.get("changeMinutes") == "none"
             or fields.get("usage") == "inherit"
             or fields.get("replenishment") == "no"
@@ -2176,7 +2180,14 @@ For an existing recipe use recipeName to rename, ingredient and amount for a BOM
 line (total per run, optional basis m, m2 or roll for web recipes), bottomPaper
 (material target or none), runLength, rollWidth, minLength, maxLength in m, rolls,
 webSpeed (m/min or none). Use phase=<exact name or new>, phaseName, phaseMinutes,
-phaseMode automatic/manual/continuous, phasePeople for procedure changes.
+phaseMode automatic/manual/continuous, phasePeople and optional phasePosition
+(1-based final sequence) for procedure changes. For a manual or continuous
+mixer phase use phaseCharge=<one material target> for its full BOM quantity.
+A later phase can use phaseCheck=<that material target>, shortfall (scenario
+underdose in the BOM unit, 0 to pass, always less than the quantity), topUpMinutes
+(1–10080 integer). A shortfall uses the reserved remainder and repeats the
+check once. Never add the top-up to the BOM. Only on explicit request clear
+the link with phaseCharge=none or phaseCheck=none.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
 Never assume removals. For matrix cells use changeFrom and changeTo (exact axis

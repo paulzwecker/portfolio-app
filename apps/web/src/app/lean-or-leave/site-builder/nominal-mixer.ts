@@ -1,3 +1,4 @@
+import { mixingProgram } from "./mixing-sequence";
 import { nextDutyChange, onDuty } from "./shift-model";
 import { changeTime, paperRolls, type LastRun } from "./changeover-time";
 import { departmentStaff } from "./department-staff";
@@ -29,7 +30,7 @@ export function nominalDuration(
 ) {
   const nominal = recipe.phases.reduce((sum, p) => sum + p.minutes, 0);
   return Math.max(
-    1,
+    recipe.phases.some((p) => p.charge) ? recipe.phases.length : 1,
     Math.ceil((nominal * (options.fasterAsset === assetId ? 90 : 100)) / 100),
   );
 }
@@ -123,7 +124,15 @@ export function mixerWindows(
     nominal = 0;
   // Match the calendar's rounded cumulative phase boundaries, including
   // a faster station that can round an individual phase down to zero.
-  if (total)
+  const program = mixingProgram(recipe, duration);
+  if (program) {
+    // A corrective charge is not known to the planner before the check.
+    for (const { phase, minutes, mix } of program) {
+      if (mix?.kind === "topUp" || mix?.kind === "recheck") continue;
+      const { people } = phaseStaffing(phase, machine, policy);
+      phases.push({ people, minutes });
+    }
+  } else if (total)
     for (const phase of recipe.phases) {
       nominal += phase.minutes;
       const end = Math.round((duration * nominal) / total);

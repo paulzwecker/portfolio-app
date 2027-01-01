@@ -31,7 +31,12 @@ export const COMPONENT_DRAG = "application/x-factory-twin-component";
 export function arrivalVariant(item: unknown): ArrivalVariant | undefined {
   if (item === true) return false;
   if (item === "one-slot") return true;
-  if (item === "demand" || item === "competing" || item === "preparation")
+  if (
+    item === "demand" ||
+    item === "competing" ||
+    item === "preparation" ||
+    item === "mixing"
+  )
     return item;
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useId, useState, type ReactNode } from "react";
 import { Boxes, ListOrdered, PackageCheck, Plus } from "lucide-react";
 import { isProductionPhase, type Step } from "./model";
 import { Phases } from "./process";
+import { materialActions } from "./mixing-editor";
 import "./recipe.css";
 
 export type RecipeTab = "bom" | "procedure" | "filling";
@@ -124,11 +125,24 @@ export function ProcedureEditor({
       ? ["Load oven", "Mix", "Heat", "Stir", "Cool", "Fill", "Cleaning"]
       : ["Load", "Set up", "Heat", "Cool", "Inspect", "Unload", "Cleaning"];
   if (!step.phases.some(isProductionPhase)) options.unshift("Production");
-  const template = options.includes(preset) ? preset : "";
+  const actions = materialActions(step);
+  const action = actions.find((a) => a.key === preset);
+  const automatic = step.kind === "mixer" && preset === "Automatic mixing";
+  const template =
+    action || automatic || options.includes(preset) ? preset : "";
   const add = () => {
     if (!valid) return;
-    const name = template || "Phase " + (step.phases.length + 1);
-    update({ ...step, phases: [...step.phases, { name, minutes: duration }] });
+    const name =
+      action?.name ?? (template || "Phase " + (step.phases.length + 1));
+    const phase: Step["phases"][number] = { name, minutes: duration };
+    if (automatic) {
+      phase.attendance = "automatic";
+      phase.people = 0;
+    } else if (action) {
+      phase.attendance = "manual";
+      Object.assign(phase, action.binding);
+    }
+    update({ ...step, phases: [...step.phases, phase] });
     choose("");
   };
   return (
@@ -147,6 +161,16 @@ export function ProcedureEditor({
                 onChange={(e) => choose(e.target.value)}
               >
                 <option value="">Custom phase</option>
+                {step.kind === "mixer" && (
+                  <optgroup label="Mixing sequence">
+                    {actions.map((action) => (
+                      <option key={action.key} value={action.key}>
+                        {action.label}
+                      </option>
+                    ))}
+                    <option>Automatic mixing</option>
+                  </optgroup>
+                )}
                 {options.map((name) => (
                   <option key={name}>{name}</option>
                 ))}

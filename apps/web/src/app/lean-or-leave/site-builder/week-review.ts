@@ -331,7 +331,9 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       (e) =>
         (!e.service && ["setup", "work", "staff", "closed"].includes(e.kind)) ||
         (e.kind === "wait" &&
-          (e.plannedAt !== undefined || e.label.includes("occupied"))),
+          (e.plannedAt !== undefined ||
+            e.waitingForCharge ||
+            e.label.includes("occupied"))),
     ),
     lot.batchEnd,
   );

@@ -13,6 +13,16 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.10 · Mischen in Phasen
+
+**1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die Fachkraft ordnet vorbereitete Zutaten einzelnen Zugaben im Rezept zu. Im [Versuch mit zwei Mischern](V22-PROZESSMODELLE.md#v2210--mischen-in-phasen) kann sie die Auswirkungen auf Material, Maschine und Personal getrennt prüfen.
+
+- **Manuell.** In „Staged mixing“ die zweite Laborprüfung von 45 auf 600 Minuten verlängern. M1 beginnt beide Male in Minute 582. Der Abschluss verschiebt sich von Minute 642 auf 698. In der [Rezeptprobe](../../apps/web/e2e/plant-mixer-recipe.spec.ts) wurde die Fehlmenge beim Speichern einer kleinen Festcharge zunächst auf die Nennkapazität hochgerechnet. Nach Korrektur bleiben 1,5 kg bei 100 kg erhalten. Erst die Änderung auf 200 kg ergibt auch nach erneutem Öffnen 3 kg.
+- **Mit Assistenz.** Im Prozesseditor „Delay the second inspection → Send message → Test draft“ wählen. „Mixer trial“ in beiden Spalten öffnen. Die lokale Antwort liefert dieselben 56 Minuten Wartezeit ohne Nachbearbeitung. Die [Browserprobe](../../apps/web/e2e/plant-staged-mixing.spec.ts) prüft den Vergleich ohne Modellaufruf. Eigene Phasenzuordnungen und Mengen lassen sich ohne Chat weiterbearbeiten.
+- **Bedienung.** Zuerst „Test this process“ wählen. Die erste Hürde ist der Zeitregler. Die Auswertung erscheint erst am Ende der Wiedergabe. Auf Desktop und Smartphone lassen sich die Varianten direkt zurücksetzen. Im Rezept bleibt eine versehentlich vorgezogene Kontrolle hinter der Zugabe. Eine Meldung erklärt den Grund.
+- **Plausibilität.** Bei 2 kg Fehlmenge kommen zuerst 78 kg und dann 2 kg aus derselben Einwaage in den Mischer. Nachprüfung und Korrektur dauern neun Minuten. Fehlt B bis zum Wochenende, bleibt M1 mit A belegt. Ein zweiter Bediener wird nicht vorausgesetzt.
+- **Reife und Entscheidung.** Bewertungen unverändert. Automatisierte Bedienproben mit Beispieldaten, keine fachliche Abnahme oder Produktionsveröffentlichung. Das Ergebnis der Mengenkontrolle ist vorgegeben. Messwerte und weitere Korrekturschleifen sind offen. Im nächsten Schritt prüfen, wann der Mischer nach dem Abfüllen wieder verfügbar ist.
+
 ## V22.9 · Materialvorbereitung
 
 **1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann im [Beispiel mit zwei Zutaten](V22-PROZESSMODELLE.md#v229--materialvorbereitung) die Herkunft der 405 kg eingewogenen Harzes und den Verbleib der übrigen 195 kg bis zur erneuten Entnahme nachvollziehen.

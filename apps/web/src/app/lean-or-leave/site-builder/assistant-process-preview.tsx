@@ -1293,6 +1293,7 @@ function DraftTest({
             <b>{result.duration} min</b>
             <span>{result.personMinutes} person-min</span>
             <DemandLog
+              trial
               site={site}
               graph={graph}
               result={result}

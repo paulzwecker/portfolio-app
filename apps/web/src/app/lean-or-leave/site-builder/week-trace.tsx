@@ -1,3 +1,4 @@
+import { mixDescription } from "./mixing-sequence";
 import { InventoryTrace } from "./inventory-trace";
 import { carries } from "./week-cargo";
 import { useState, type ReactNode } from "react";
@@ -224,6 +225,45 @@ export function WeekTrace({
         />
       </div>
       {children}
+      {a && events.some((e) => e.mix || e.waitingForCharge) && (
+        <details className="wtrace-box" key={"charges-" + lot.id} open>
+          <summary>
+            <ListTree size={16} /> Mixer additions · {a.mixer.name}
+            <ChevronDown size={16} />
+          </summary>
+          <div className="wtrace-log">
+            {events
+              .filter((e) => e.mix || e.waitingForCharge)
+              .map((e, i) => (
+                <button
+                  key={i}
+                  data-wait={!!e.waitingForCharge}
+                  onClick={() => jump(e.start, e.assetId, e)}
+                >
+                  <b>{clock(e.end)}</b>
+                  <span>
+                    {e.mix ? mixDescription(a.mixRecipe, e.mix) : e.label}
+                    <small>
+                      {e.mix?.phase ?? "Mixer occupied · Operator free"}
+                      {e.crew?.length
+                        ? " · " +
+                          e.crew
+                            .map(
+                              (id) =>
+                                site.people.find((p) => p.id === id)?.name ??
+                                id,
+                            )
+                            .join(", ")
+                        : ""}
+                    </small>
+                  </span>
+                  <span>{e.mix ? "Completed" : duration(elapsed(e))}</span>
+                  <MapPin size={14} />
+                </button>
+              ))}
+          </div>
+        </details>
+      )}
       <InventoryTrace
         key={"inventory-" + lot.id}
         site={site}

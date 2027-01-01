@@ -1,3 +1,4 @@
+import { mixingProgram, mixDescription } from "./mixing-sequence";
 import { containersPerSlot } from "./material-policy";
 import type { BatchRoute } from "./batch-routes";
 import { packBatch, validPackaging } from "./packaging";
@@ -216,7 +217,12 @@ export function simulateBatch(
     return end;
   };
   let batchEnd = 0;
-  for (const phase of route.mixRecipe.phases) {
+  const procedure =
+    mixingProgram(route.mixRecipe)?.map(({ phase, mix }) => ({
+      ...phase,
+      name: mix ? mixDescription(route.mixRecipe, mix) : phase.name,
+    })) ?? route.mixRecipe.phases;
+  for (const phase of procedure) {
     batchEnd = add(
       "mixer",
       batchEnd,

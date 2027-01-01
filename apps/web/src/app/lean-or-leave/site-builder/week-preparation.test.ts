@@ -12,13 +12,13 @@ import { weekExample, weekRoutes } from "./week-routes";
 
 // The example prepares two of the three inputs in the site's 500 kg recipe.
 // The additive still uses regular supply and may need its own heating.
-function example() {
+function example(staged = false) {
   const sample = addTruckArrivals(
     weekExample(),
     { groups: [], blocks: [], edges: [] },
     undefined,
     undefined,
-    "preparation",
+    staged ? "mixing" : "preparation",
   );
   if (typeof sample === "string") throw Error(sample);
   const { site, root, graph } = sample;
@@ -38,6 +38,37 @@ function example() {
   mixer.recipes = [
     {
       ...mixRecipe,
+      ...(staged && {
+        phases: [
+          {
+            name: "Add A",
+            attendance: "manual" as const,
+            people: 1,
+            minutes: 10,
+            charge: a.materialId,
+          },
+          {
+            name: "Mix",
+            attendance: "automatic" as const,
+            people: 0,
+            minutes: 40,
+          },
+          {
+            name: "Add B",
+            attendance: "manual" as const,
+            people: 1,
+            minutes: 5,
+            charge: b.materialId,
+          },
+          {
+            name: "Measure B",
+            attendance: "manual" as const,
+            people: 1,
+            minutes: 5,
+            check: { materialId: b.materialId!, shortfall: 2, topUpMinutes: 4 },
+          },
+        ],
+      }),
       inputs: mixRecipe.inputs.map((row, i) =>
         ingredients[i]
           ? { ...row, materialId: ingredients[i].id, name: ingredients[i].name }
@@ -53,7 +84,9 @@ function example() {
   };
   const links = inspectProcess(site, binding, route);
   expect(links.issues).toEqual([]);
-  expect(links.exits.map((e) => e.name)).toEqual(["Mix batch"]);
+  expect(links.exits.map((e) => e.name)).toEqual(
+    staged ? ["Release A to mixer", "Release B to mixer"] : ["Mix batch"],
+  );
   binding.releaseId = links.exits[0].id;
   const plan: WeekPlan = {
     campaign: 1,
@@ -75,7 +108,7 @@ function example() {
   const oven = graph.blocks.find((s) => s.cargoAction === "preheat")!;
   const weigh = graph.blocks.filter((s) => s.cargoAction === "weigh");
   const back = graph.blocks.find((s) => s.cargoAction === "return")!;
-  return { site, graph, plan, run, oven, weigh, back, binding, a, b };
+  return { site, graph, plan, run, oven, weigh, back, binding, a, b, mixer };
 }
 
 describe("Material preparation in a production week", () => {
@@ -218,5 +251,60 @@ describe("Material preparation in a production week", () => {
     graph.edges = graph.edges.filter((e) => e.to !== oven.id);
     graph.edges.find((e) => e.from === oven.id)!.from = a.id;
     expect(issue()).toContain("Add preheating before weighing");
+  });
+});
+
+describe("Weighed portions arrive at individual mixer phases", () => {
+  it("uses the first release, leaves the mixer occupied and adds the remainder only after the check", () => {
+    const { graph, run, weigh, mixer, b } = example(true);
+    graph.blocks.find((block) => block.name === "Truck 2 · Arrival")!.minutes =
+      700;
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const lot = week.lots[0];
+    const end = (i: number) =>
+      lot.process!.result.steps.find((s) => s.blockId === weigh[i].id)!.end!;
+    expect(lot.start).toBe(end(0));
+    const events = week.events.filter(
+      (e) => e.assetId === mixer.id && e.lotId === lot.id,
+    );
+    const wait = events.filter((e) => e.waitingForCharge === b.materialId);
+    expect(wait[0].start).toBe(end(0) + 50);
+    expect(wait.at(-1)?.end).toBe(end(1));
+    expect(wait.every((e) => !e.crew?.length)).toBe(true);
+    expect(
+      events.flatMap((e) => (e.mix ? [[e.mix.kind, e.mix.amount]] : [])),
+    ).toEqual([
+      ["charge", 405],
+      ["charge", 78],
+      ["check", 2],
+      ["topUp", 2],
+      ["recheck", 0],
+    ]);
+    expect(lot.batchEnd).toBe(end(1) + 19);
+  });
+  it("keeps a charged batch on the mixer if the next portion is missing", () => {
+    const { graph, run, mixer, b } = example(true);
+    graph.blocks.find((block) => block.name === "Truck 2 · Arrival")!.minutes =
+      WEEK - 30;
+    const week = run();
+    expect(week.issues).toEqual([]);
+    expect(week.lots[0].start).toBeDefined();
+    expect(week.lots[0].batchEnd).toBeUndefined();
+    const events = week.events.filter((e) => e.assetId === mixer.id);
+    expect(events.some((e) => e.mix?.materialId === b.materialId)).toBe(false);
+    expect(
+      events.filter((e) => e.waitingForCharge === b.materialId).at(-1)?.end,
+    ).toBe(WEEK);
+  });
+  it("requires the first material release and an addition per independent output", () => {
+    const { site, plan, binding, mixer } = example(true);
+    const exits = inspectProcess(site, binding).exits;
+    const issues = () => compileProcesses(site, plan).issues.join(" ");
+    binding.releaseId = exits[1].id;
+    expect(issues()).toContain("first recipe addition");
+    binding.releaseId = exits[0].id;
+    mixer.recipes![0].phases.splice(2);
+    expect(issues()).toContain("separately weighed ingredient");
   });
 });

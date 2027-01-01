@@ -142,6 +142,14 @@ export function ComponentLibrary({
         arrivals: "preparation",
         part: () => ({ groups: [], blocks: [], edges: [] }),
       });
+      entries.items.push({
+        name: "Staged mixing",
+        detail:
+          "Example · Weigh separately, share one operator between two mixers and test a corrective dose",
+        icon: "group",
+        arrivals: "mixing",
+        part: () => ({ groups: [], blocks: [], edges: [] }),
+      });
       categories.splice(2, 0, entries);
     }
     return categories;

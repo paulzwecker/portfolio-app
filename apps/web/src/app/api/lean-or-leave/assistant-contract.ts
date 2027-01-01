@@ -227,6 +227,8 @@ const required: Record<Editor, string[]> = {
 const links = {
   recipeOutput: "material",
   ingredient: "material",
+  phaseCharge: "material",
+  phaseCheck: "material",
   bottomPaper: "material",
   recipeSource: "equipment",
   material: "material",

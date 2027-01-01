@@ -221,6 +221,31 @@ Die Waage übernimmt die Bedarfsmenge des Abrufs. Sie bucht erst bei erfolgreich
 
 **Geltungsbereich.** Die Rückgabe ist in derselben physischen Anlieferung wieder verwendbar, auch über getrennte Aufträge mit gemeinsamer Lieferkennung. Die Simulation führt für voneinander unabhängige Anlieferungsmodelle getrennte Gebindebestände. Das Beispiel nimmt an, dass die Freigabe nach dem Öffnen und Vorwärmen gültig bleibt. Erneute Prüfpflichten, Abkühlfristen und Haltbarkeit angebrochener Gebinde müssen vor der Anwendung im Werk geklärt werden.
 
+## V22.10 · Mischen in Phasen
+
+In „Processes → New product → Blank canvas“ das Beispiel „Staged mixing“ unter „Shared processes“ einfügen. „Test this process → Schedule outlook“ öffnen, „Replay minute“ ganz nach rechts schieben und „Mixer trial · Two mixers, one operator“ aufklappen. Der Versuch übernimmt die abgeschlossenen Einwaagen. In jeder Schicht steht eine für beide Mischer qualifizierte Person zur Verfügung. Die Einstellungen gelten nur für diesen Versuch.
+
+| Minute  | Mischer M1            | Personal und Material                                                             |
+| ------- | --------------------- | --------------------------------------------------------------------------------- |
+| 128–133 | Noch frei             | Die Waage verarbeitet B unabhängig von A. Die 80 kg warten auf die zweite Zugabe. |
+| 572–582 | Noch frei             | Nach acht Stunden im Ofen werden 405 kg A eingewogen.                             |
+| 582–592 | Erste Zugabe          | Die Person gibt A zu. Die Lagerkraft bringt parallel 195 kg zurück.               |
+| 592–632 | Automatisches Mischen | Dieselbe Person kann von Minute 592 bis 612 an M2 arbeiten.                       |
+| 632–637 | Zweite Zugabe         | B gelangt in den weiterhin von derselben Charge belegten Mischer.                 |
+| 637–642 | Mengenkontrolle       | Bei vollständiger Zugabe endet die Charge mit 485 kg.                             |
+
+**Drei Gegenproben.** Jeweils vom Ausgangszustand beginnen.
+
+- „Attend the entire blend“ aktivieren. Jetzt bindet M1 die Person auch beim Mischen. M2 kann in Minute 592 keine Arbeit aufnehmen.
+- „Second charge short by 2 kg“ aktivieren. Zunächst werden 78 kg zugegeben. Die Kontrolle stellt die Differenz fest. Von Minute 642 bis 646 werden die verbliebenen 2 kg nachdosiert. Die Nachprüfung endet in Minute 651. Insgesamt bleiben es 485 kg.
+- Im Prozesseditor beim zweiten Lkw unter „Inbound supply → Linked process settings → Inspect incoming material“ die Prüfdauer von 45 auf 600 Minuten verlängern. Alternativ vor dem Test im lokalen Assistenten „Delay the second inspection → Send message → Test draft“ wählen und in beiden Spalten „Mixer trial“ öffnen. M1 startet weiterhin in Minute 582. B ist erst in Minute 688 eingewogen. M1 wartet ab Minute 632 für 56 Minuten ohne Bediener und endet in Minute 698.
+
+**Eigenes Rezept.** Im „Equipment editor“ einen Mischer wählen. Unter „New recipe“ die Stückliste anlegen. In „Procedure“ über „Phase template“ nacheinander eine Zugabe für A, „Automatic mixing“, eine Zugabe für B und die Kontrolle für B ergänzen. In einem vorhandenen Rezept lassen sich Phasen über „Link ingredients“ zuordnen. Jede Zugabe verweist auf genau eine Stücklistenzeile. Die Kontrolle muss hinter der zugehörigen Zugabe stehen. Beide Schritte brauchen Personal. Unter „Shortfall“ die zurückgehaltene Teilmenge in der Einheit der Zutat und unter „Top-up time“ die Dauer in Minuten einstellen. Null Fehlmenge überspringt die Korrektur. Eine bewusste Änderung der Chargengröße skaliert die Fehlmenge anteilig.
+
+**Werkswoche.** Die Gruppe „Staged mixing“ als „Receiving“ zuordnen und „Release A to mixer“ als Ausgang der ersten Zugabe wählen. Für jede vorbereitete Zutat müssen Materialkennung, Menge und Einheit zum Rezept passen. Jede Waage führt über eine eigene direkte Materialkante zu einem separaten Endereignis. Eine Rückfahrt darf parallel abzweigen. Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-preparation.test.ts) verwendet zusätzlich 15 kg einer regulär beschafften Zutat, die zum Start vorliegen muss. Fehlt B am Wochenende noch, bleibt die Charge auf M1 offen. Bei einer gemeinsamen Übergabe wie in „Material preparation“ wartet der Start weiterhin auf alle Einwaagen.
+
+**Grenzen.** Der [Editorversuch](../../apps/web/e2e/plant-staged-mixing.spec.ts) bietet passende gespeicherte kg-Rezepte an und nimmt weitere Zutaten als verfügbar an. In der Werkswoche gelten der tatsächliche Schichtplan und die Qualifikationen des Modells. Die gestaffelte Freigabe ist für eine einzelne Charge mit getrennten Übergaben vorgesehen. Die Fehlmenge ist eine Annahme. Der Versuch korrigiert einmal aus der vorhandenen Einwaage und nimmt eine erfolgreiche Nachprüfung an. Viskosität und andere Stoffeigenschaften werden dabei nicht gemessen.
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.

@@ -1,3 +1,4 @@
+import { mixingIssue } from "./mixing-program";
 import { cargoIssue } from "./process-cargo";
 import { validRotations } from "./shift-model";
 import { validResources, validSkills } from "./resources";
@@ -202,7 +203,8 @@ function checkProduct(
             Number.isFinite(p.minutes) &&
             p.minutes > 0 &&
             validAttendance(p.attendance, p.people),
-        ),
+        ) &&
+        !mixingIssue(s, s.kind === "mixer"),
       "Phases",
     );
     check(

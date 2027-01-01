@@ -498,6 +498,12 @@ export function WeekProcessEditor({
                   ))}
               </select>
             </label>
+            {check?.preparation?.charges && (
+              <p>
+                Separate additions · This output starts the batch. Each later
+                addition waits for its own weighing. The mixer stays occupied.
+              </p>
+            )}
             <label>
               Process seed
               <input
@@ -581,8 +587,9 @@ export function WeekProcessEditor({
           whole released carriers count. These inputs are supplied by this
           process and are excluded from automatic purchasing. Other inputs keep
           their receiving checks.
-          {(check?.graph?.blocks.filter((b) => b.cargoAction === "supply")
-            .length ?? 0) > 1 &&
+          {!check?.preparation?.charges &&
+            (check?.graph?.blocks.filter((b) => b.cargoAction === "supply")
+              .length ?? 0) > 1 &&
             " For competing orders, use the same shared delivery ID and a separate release step per order. Assign every request once. Calls wait for their own order release."}
         </p>
       )}

@@ -98,6 +98,7 @@ export function ProcessOutlook({
       />
       <CargoLog site={site} graph={graph} result={actual} minute={minute} />
       <DemandLog
+        trial
         outlook={rows}
         site={site}
         graph={graph}

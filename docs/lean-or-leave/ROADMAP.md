@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**1. Januar 2027 · [V22.9 im Entwicklungszweig](MEILENSTEINE.md#v229--materialvorbereitung).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**1. Januar 2027 · [V22.10 im Entwicklungszweig](MEILENSTEINE.md#v2210--mischen-in-phasen).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -53,7 +53,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.9 · [Materialvorbereitung](V22-PROZESSMODELLE.md#v229--materialvorbereitung).** Die erste Zutat heizt acht Stunden, während das Labor die zweite prüft. Bei später Freigabe wartet die Waage. Von 600 kg werden 405 kg eingewogen. 45 kg im geöffneten Fass und 150 kg im vollen Fass sind erst mit der Rückkehr ins Lager wieder verfügbar. Die Gegenprobe mit zwei Aufträgen weist nach, dass beide zusammen 810 kg aus 900 kg freigegebener Ware entnehmen und 90 kg übrig bleiben.
 
-**Als Nächstes · V22.10.** Die vorbereiteten Gebinde mit der Zugabereihenfolge im Mischrezept verbinden. Abnahme am Beispiel zweier Zugaben mit einer dazwischenliegenden automatischen Mischphase. Die qualifizierte Person soll nach der ersten Zugabe eine andere Anlage bedienen können, während der Mischer belegt bleibt. Trifft die zweite Zutat zu spät ein, muss die zugehörige Phase nachvollziehbar warten. Den bereichsübergreifenden Abdeckungstest spätestens für V22.13 wiederholen.
+**V22.10 · [Mischen in Phasen](V22-PROZESSMODELLE.md#v2210--mischen-in-phasen).** M1 startet mit A. Eine einzige qualifizierte Person kann während der automatischen Mischphase M2 bedienen. Verspätetes B blockiert M1 ab der zweiten Zugabe. Die Mengenkontrolle löst bei einer Fehlmenge eine Nachdosierung aus der Einwaage und eine erneute Prüfung aus.
+
+**Als Nächstes · V22.11.** Vom Mischende über die Abfüllung bis zur Abholung. Dieselbe Charge in 80-kg-Fässer und alternativ in 250-kg-Kisten füllen. Die letzte Teilmenge, belegte Stellplätze und den Zeitpunkt der Mischerfreigabe bei verspäteter Abholung vergleichen. Den bereichsübergreifenden Abdeckungstest spätestens für V22.13 wiederholen.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

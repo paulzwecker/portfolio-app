@@ -1,3 +1,4 @@
+import { stagedCharges, type StagedCharges } from "./staged-charges";
 import { downstreamSteps, upstreamSteps } from "./process-reservations";
 import { DemandTotal, demandReached } from "./demand-quantity";
 import { isPreparation, preparationSupply, supplyLinks } from "./cargo-stock";
@@ -24,6 +25,7 @@ import { workflowProduct } from "./werk-process";
 import { weekRoutes } from "./week-routes";
 
 type Preparation = {
+  charges?: StagedCharges;
   required: string[];
   heated: ReadonlySet<string>;
 };
@@ -198,6 +200,28 @@ export function inspectProcess(
     : [];
   let preparation: Preparation | undefined;
   if (binding.stage === "receiving" && path && calls.length) {
+    // Distinct weighed portions of a single batch can reach separate
+    // phases. The recipe and the selected output must agree on the first.
+    const charges =
+      !deliveryId && requestIds.length === 1 && calls.length > 1
+        ? stagedCharges(graph)
+        : undefined;
+    if (charges) {
+      const sequence = route?.upper.mixRecipe.phases.flatMap((p) =>
+        p.charge ? [p.charge] : [],
+      );
+      if (sequence && [...charges.keys()].some((id) => !sequence.includes(id)))
+        issues.push(
+          "Assign each separately weighed ingredient to a mixer recipe phase.",
+        );
+      else if (sequence && charges.get(sequence[0])?.exit !== releaseBlock)
+        issues.push("Select the release step for the first recipe addition.");
+      for (const port of charges.values()) {
+        path.add(port.exit);
+        for (const b of upstreamSteps(handovers, port.exit)) path.add(b.id);
+      }
+      requestIds.splice(0, requestIds.length, ...calls.map((b) => b.id));
+    }
     const required = operations.filter(
       (b) => path.has(b.id) && !returns.has(b.id),
     );
@@ -208,7 +232,11 @@ export function inspectProcess(
         const material = preparationSupply(graph, step)?.materialId;
         if (material) heated.add(material);
       }
-      preparation = { required: required.map((b) => b.id), heated };
+      preparation = {
+        required: required.map((b) => b.id),
+        heated,
+        ...(charges && { charges }),
+      };
     }
     for (const call of calls) {
       if (!call.to || !path.has(call.id)) continue;

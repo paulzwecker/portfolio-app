@@ -203,6 +203,16 @@ export type EventKind =
   | "sample"
   | "loss";
 export type WeekEvent = {
+  waitingForCharge?: string;
+  // Only the interval completing the phase gets a material record.
+  // An inspection reports a deficit. Only charge and topUp add material.
+  mix?: {
+    phase: string;
+    materialId: string;
+    unit: string;
+    amount: number;
+    kind: "charge" | "check" | "topUp" | "recheck";
+  };
   maintenance?: true;
   machineHold?: "waiting" | "unavailable";
   itemIds?: string[];

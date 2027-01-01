@@ -1,4 +1,5 @@
 import { minimumRemainder } from "./material-policy";
+import { mixDescription, mixingProgram } from "./mixing-sequence";
 import { fitsMixerSlot } from "./nominal-mixer";
 import { MaintenanceRuntime } from "./maintenance-runtime";
 import {
@@ -57,6 +58,7 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
 type Call = () => void;
 type Task = {
+  chargeWait?: (materialId: string) => string | undefined;
   runMinutes?: number;
   delay?: string;
   delayedAt?: number;
@@ -75,21 +77,39 @@ type Task = {
 };
 const runnable = ({ lot, itemId }: Pick<Task, "lot" | "itemId">) =>
   lot.status === "open" && !stopped(lot, itemId);
+type PauseReason = "staff" | "closed" | "outage" | "wait";
+type Work = {
+  left: number;
+  stopIndex?: number;
+  phase?: string;
+  attendance?: PhaseAttendance;
+  people?: number;
+  mix?: WeekEvent["mix"];
+  pendingCharge?: string;
+  correction?: Work[];
+};
 type Active = Task &
   Assignment & {
-    work: {
-      left: number;
-      stopIndex?: number;
-      phase?: string;
-      attendance?: PhaseAttendance;
-      people?: number;
-    }[];
+    work: Work[];
+    materialWait?: { label: string; previous: string };
     setup: number;
     resinCleaning?: ReturnType<typeof changeTime>["resinCleaning"];
     transition: string;
     started: boolean;
     processing: boolean;
   };
+function pauseLabel(job: Active, reason: PauseReason, shift: Shift) {
+  if (reason === "wait") return job.materialWait!.label;
+  if (reason === "outage") return "Technical stop";
+  if (reason === "closed") return "Weekend shutdown";
+  const phase = job.work[0];
+  const detail =
+    phase.mix && !job.setup
+      ? phase.phase + " · " + (job.reason ?? "Waiting for qualified crew")
+      : (job.reason ?? "Missing qualification");
+  return detail + " · " + shiftName[shift];
+}
+
 type Sampling = Assignment & {
   lot: WeekLot;
   asset: Asset;
@@ -146,6 +166,34 @@ function staffedSegments(
 ) {
   const work = workSegments(task, options);
   const phases = task.recipe.phases;
+  if (task.machine.kind === "mixer") {
+    const program = mixingProgram(task.recipe, work[0].left);
+    if (program) {
+      const scheduled: Work[] = [];
+      for (const { phase, minutes, mix } of program) {
+        const { attendance, people } = phaseStaffing(
+          phase,
+          task.machine,
+          policy,
+        );
+        const part: Work = {
+          left: minutes,
+          phase: phase.name,
+          attendance,
+          people,
+          mix,
+        };
+        if (mix?.kind === "charge" && task.chargeWait)
+          part.pendingCharge = mix.materialId;
+        // The schedule sees the original check only. Additional work enters
+        // the machine queue when that check reports the shortfall.
+        if (mix?.kind === "topUp" || mix?.kind === "recheck")
+          (scheduled[scheduled.length - 1].correction ??= []).push(part);
+        else scheduled.push(part);
+      }
+      return scheduled;
+    }
+  }
   if (!policy && !phases.some((p) => p.people !== undefined || p.attendance))
     return work;
   const total = phases.reduce((v, p) => v + p.minutes, 0);
@@ -454,7 +502,7 @@ export class WeekCalendar {
     key: string;
     sampling: Map<Sampling, string[]>;
     assigned: ReturnType<typeof staffing>["assigned"];
-    paused: Map<string, "staff" | "closed" | "outage">;
+    paused: Map<string, PauseReason>;
   };
   constructor(
     private site: Site,
@@ -544,14 +592,22 @@ export class WeekCalendar {
       extra.processStage,
       extra.processOwner,
       extra.service,
+      extra.waitingForCharge,
     ]);
     const prev = this.lastEvent.get(key);
-    if (prev && prev.end === start && extra.crew && !extra.transportPhase) {
+    if (
+      prev &&
+      !prev.mix &&
+      prev.end === start &&
+      extra.crew &&
+      !extra.transportPhase
+    ) {
       prev.end = event.end;
-      return;
+      return prev;
     }
     this.lastEvent.set(key, event);
     this.result.events.push(event);
+    return event;
   }
   weekend(t: number) {
     const local = ((t % WEEK) + WEEK) % WEEK;
@@ -944,7 +1000,7 @@ export class WeekCalendar {
     };
   }
   private shiftAssignments(calendar: ShiftCalendar, shift: Shift) {
-    const paused = new Map<string, "staff" | "closed" | "outage">();
+    const paused = new Map<string, PauseReason>();
     const assigned = new Map<string, Site["people"]>();
     const sampling = new Map<Sampling, string[]>();
     const workers = this.support
@@ -980,6 +1036,10 @@ export class WeekCalendar {
     const station = (id: string, t: Active) => {
       if (this.technicalStop(id)) {
         paused.set(id, "outage");
+        return;
+      }
+      if (t.materialWait) {
+        paused.set(id, "wait");
         return;
       }
       if (weekend && t.machine.kind !== "mixer") {
@@ -1066,10 +1126,14 @@ export class WeekCalendar {
         continue;
       if (extend(job.asset, job.people)) selected.push(job);
     }
-    const paused = new Map<string, "staff" | "closed" | "outage">();
+    const paused = new Map<string, PauseReason>();
     for (const [id, t] of this.active) {
       if (this.technicalStop(id)) {
         paused.set(id, "outage");
+        continue;
+      }
+      if (t.materialWait) {
+        paused.set(id, "wait");
         continue;
       }
       if (
@@ -1100,7 +1164,36 @@ export class WeekCalendar {
       );
     return (this.lastStaff = { key, paused, assigned, sampling });
   }
+  // Pull the current readiness only at the charge boundary, before assigning
+  // a worker. The machine stays in active while timers and other jobs advance.
+  private checkCharges() {
+    for (const t of this.active.values()) {
+      const part = t.work[0];
+      if (!part.pendingCharge || t.setup) continue;
+      const reason = t.chargeWait!(part.pendingCharge);
+      if (reason !== undefined) {
+        const label = part.phase + " · " + reason;
+        if (t.materialWait?.label === label) continue;
+        t.materialWait = {
+          label,
+          previous: t.materialWait?.previous ?? t.lot.reason,
+        };
+        t.lot.reason = label;
+        t.crew = undefined;
+        t.waiting = undefined;
+        t.held = false;
+        t.workedAt = undefined;
+      } else {
+        if (t.materialWait && t.lot.reason === t.materialWait.label)
+          t.lot.reason = t.materialWait.previous;
+        t.materialWait = undefined;
+        part.pendingCharge = undefined;
+      }
+      this.lastStaff = undefined;
+    }
+  }
   private advance() {
+    this.checkCharges();
     const shift = shiftAt(this.now);
     // Match all sampling and plant jobs together, including two jobs for
     // the same station. Represent the latter by extra staffing slots.
@@ -1195,20 +1288,22 @@ export class WeekCalendar {
           t.lot,
           id,
           reason === "outage" ? "closed" : reason,
-          reason === "staff"
-            ? (t.reason ?? "Missing qualification") + " · " + shiftName[shift]
-            : reason === "outage"
-              ? "Technical stop"
-              : "Weekend shutdown",
+          pauseLabel(t, reason, shift),
           this.now,
           until,
-          { crew: [], itemId: t.itemId },
+          {
+            crew: [],
+            itemId: t.itemId,
+            ...(reason === "wait" && {
+              waitingForCharge: t.work[0].pendingCharge,
+            }),
+          },
         );
         continue;
       }
       const change = t.setup > 0;
       const stopIndex = change ? undefined : t.work[0].stopIndex;
-      this.log(
+      const interval = this.log(
         t.lot,
         id,
         change ? "setup" : "work",
@@ -1253,7 +1348,23 @@ export class WeekCalendar {
         t.work[0].left -= until - this.now;
         if (!t.work[0].left) {
           const previous = t.work.shift()!;
+          if (previous.mix && interval) {
+            interval.mix = previous.mix;
+            interval.label =
+              t.label +
+              " · " +
+              previous.mix.phase +
+              " · " +
+              mixDescription(t.recipe, previous.mix);
+          }
+          if (previous.correction) t.work.unshift(...previous.correction);
           t.held = false;
+          // Release the prior crew before dispatching other processes. The
+          // upcoming addition might still await its own weighing.
+          if (t.work[0]?.pendingCharge) {
+            t.crew = undefined;
+            t.workedAt = undefined;
+          }
           // A planned headcount change allows new workers even without relief.
           if (previous.people !== t.work[0]?.people) {
             this.lastStaff = undefined;
