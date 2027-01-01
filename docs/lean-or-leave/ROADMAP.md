@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**1. Januar 2027 · [V22.6 im Entwicklungszweig](MEILENSTEINE.md#v226--vom-wareneingang-zum-produktionsbedarf).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**1. Januar 2027 · [V22.9 im Entwicklungszweig](MEILENSTEINE.md#v229--materialvorbereitung).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
