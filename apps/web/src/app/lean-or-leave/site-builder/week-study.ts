@@ -17,6 +17,7 @@ import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
+  validFilmTrial,
   validResinReview,
   validResinSupply,
   processStages,
@@ -38,7 +39,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 18;
+export const STUDY_ENGINE = 19;
 // Schema 7 has one continuous series of engines. Experiments embed two
 // studies and must remain importable when a new engine joins the series.
 export function supportedEngine(value: unknown): value is number {
@@ -268,6 +269,7 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
         routeId === "" &&
         order.resinReview === undefined &&
         order.resinSupply === undefined &&
+        order.filmTrial === undefined &&
         !extra.length &&
         order.target === undefined &&
         order.tolerance === undefined &&
@@ -290,7 +292,8 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
   return (
     !!routeId.trim() &&
     (!available || available.has(routeId)) &&
-    (order.resinSupply === undefined || filmRouteKey(routeId))
+    ((order.resinSupply === undefined && order.filmTrial === undefined) ||
+      filmRouteKey(routeId))
   );
 }
 
@@ -380,6 +383,7 @@ export function validPlan(
           "additionalProcesses",
           "resinReview",
           "resinSupply",
+          "filmTrial",
           "bookings",
         ],
       ) ||
@@ -399,6 +403,7 @@ export function validPlan(
         !validResinReview(order.resinReview)) ||
       (order.resinSupply !== undefined &&
         !validResinSupply(order.resinSupply)) ||
+      (order.filmTrial !== undefined && !validFilmTrial(order.filmTrial)) ||
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
@@ -702,6 +707,10 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
     );
   if (engine < 18 && data.plan.orders.some((o) => o.resinSupply))
     throw new Error("Film supply trials require a newer production week file.");
+  if (engine < 19 && data.plan.orders.some((o) => o.filmTrial))
+    throw new Error(
+      "Film production trials require a newer production week file.",
+    );
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);
   const conflict = planningIssue(site, data.plan, data.options, routes);

@@ -35,10 +35,17 @@ describe("Direct editor commands", () => {
     );
   });
   it.each([
+    ["Setze zusätzliche Bereitstellungszeit auf 28 min", "Extra staging time"],
+    ["Setze Gebindewechsel auf 7 min", "Container change"],
+    ["Set container change to 7 min", "Container change"],
+    ["Wähle F1 bei Technischer Stopp", "Technical stop"],
+    ["Setze Stillstandsdauer auf 20 min", "Stop duration"],
+    ["Wähle Tue bei Stoppbeginn Tag", "Stop start · Day"],
+    ["Wähle 20:00 bei Stoppbeginn Uhrzeit", "Stop start · Time"],
     ["Setze Abholverzögerung auf 180 min", "Pickup delay"],
     ["Setze frühere Auslagerung auf 60 min", "Earlier withdrawal"],
     ["Aktiviere die palettenweise Bereitstellung", "Use pallet supply"],
-  ])("matches a single visible film supply input for %s", (request, label) => {
+  ])("matches a single visible film input for %s", (request, label) => {
     const parsed = editorRequest(request)!;
     const target = { label };
     expect(matchByLabel([target], parsed.label)).toBe(target);

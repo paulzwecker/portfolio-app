@@ -173,6 +173,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       alt.process === order.process &&
       alt.resinReview === order.resinReview &&
       alt.resinSupply === order.resinSupply &&
+      alt.filmTrial === order.filmTrial &&
       alt.additionalProcesses === order.additionalProcesses
     )
       return order;
@@ -183,6 +184,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       process: alt.process,
       resinReview: alt.resinReview,
       resinSupply: alt.resinSupply,
+      filmTrial: alt.filmTrial,
       additionalProcesses: alt.additionalProcesses,
     };
     if (!resize) return projected;

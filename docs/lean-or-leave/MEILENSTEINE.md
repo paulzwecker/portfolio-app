@@ -13,6 +13,16 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.15 · Harzverbrauch beim Beschichten
+
+**2. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** In der [Werksprobe](V22-PROZESSMODELLE.md#v2215--harzverbrauch-beim-beschichten) sieht die Bedienperson, welches Fass die erste Rolle versorgt hat und wie viel Harz vor und nach einem Stillstand verbraucht wurde. Bis V22.14 war die gesamte Menge schon beim Start verbucht.
+
+- **Manuell.** In „Plan → Flow settings“ den Stopp für F1 am Dienstag um 20 Uhr eintragen. Im Auftrag A unter „Film production trial“ 28 Minuten zusätzliche Bereitstellung und sieben Minuten je Wechsel vorgeben. Ohne Chat lassen sich nach erneutem Öffnen die beiden Entnahmen und der Wechsel beim nächsten Oberfilm prüfen.
+- **Mit Assistenz.** Die [Browserprobe](../../apps/web/e2e/plant-film-production.spec.ts) verwendet dieselben Ausgangsdaten, deutsche Einzelbefehle und eine vorgegebene Modellantwort für das ausgewählte Feld. Sie prüft, dass jede Änderung bis zur Bestätigung aussteht. Beide Wege vergleichen den gesamten Lauf mit und ohne Stopp nach erneutem Öffnen.
+- **Bedienung.** Die erste Hürde ist die Trennung von anlagenweitem Stillstand und auftragsbezogenen Minutenwerten. Die Hilfe „Check a film run“ nennt die Wege zur Eingabe und zur Prüfung. Desktop und Smartphone prüfen die Zeitangaben, die Wahl des Filmlaufs, den Gebinderest, das Zurücksetzen und die gesperrte Woche. „Reset film trial“ lässt den Anlagenstopp bestehen.
+- **Plausibilität.** Ein Halt von 20 Minuten teilt die 40 kg in zweimal 20 kg. Fertigstellung um 20:45 Uhr statt 20:25 Uhr. Die Restzeit sinkt von 76 Stunden 23 Minuten auf 76 Stunden 3 Minuten. Eine Gegenprobe mit einem 25-kg-Fass zeigte einen zu frühen Wechsel bei gerundeten Minuten. Jetzt gehen exakt 25 kg aus dem ersten und 15 kg aus dem zweiten Fass in die Rolle. Bei Folgeaufträgen berücksichtigt die Prognose den Rest nach jedem wartenden Lauf.
+- **Reife und Entscheidung.** Bewertungen unverändert. Technische Tests am Beispielwerk. Fachliche Rückmeldung zu den Wechselzeiten und zur parallelen Bereitstellung, Bedienprobe mit Fachkräften, freie Sprache am verbundenen Modell und Veröffentlichung stehen aus. Als Nächstes sollen einzelne Rollen eines Mehrrollenlaufs zu unterschiedlichen Zeiten fertig, verpackt, freigegeben und abholbereit sein.
+
 ## V22.14 · Harz für die Filmanlage
 
 **1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** In der [Werksprobe](V22-PROZESSMODELLE.md#v2214--harz-für-die-filmanlage) gelangen vier Paletten über zwei Auftauplätze zur Filmanlage F1. Die Wochenansicht zeigt die verbleibende Zeit je Palette beim Filmstart.

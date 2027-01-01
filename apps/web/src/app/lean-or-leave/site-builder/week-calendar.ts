@@ -1,3 +1,10 @@
+import {
+  advanceFilm,
+  coatingIndex,
+  filmProgram,
+  type Coating,
+  type FilmStep,
+} from "./week-coating";
 import { minimumRemainder } from "./material-policy";
 import { mixDescription, mixingProgram } from "./mixing-sequence";
 import { fitsMixerSlot } from "./nominal-mixer";
@@ -58,6 +65,8 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
 type Call = () => void;
 type Task = {
+  coating?: Coating;
+  stageInputs?: (enqueue: Call) => void;
   finishing?: "fill" | "clean";
   working?: Call;
   chargeWait?: (materialId: string) => string | undefined;
@@ -85,6 +94,7 @@ const runnable = ({
   finishing === "clean" || (lot.status === "open" && !stopped(lot, itemId));
 type PauseReason = "staff" | "closed" | "outage" | "wait";
 type Work = {
+  film?: FilmStep;
   left: number;
   stopIndex?: number;
   phase?: string;
@@ -169,6 +179,7 @@ function staffedSegments(
   task: Task,
   options: WeekOptions,
   policy?: ShiftPolicy,
+  filmBase = task.lot.usedKg,
 ) {
   const work = workSegments(task, options);
   const phases = task.recipe.phases;
@@ -200,14 +211,17 @@ function staffedSegments(
       return scheduled;
     }
   }
-  if (!policy && !phases.some((p) => p.people !== undefined || p.attendance))
-    return work;
+  const singleCrew =
+    !policy && !phases.some((p) => p.people !== undefined || p.attendance);
+  if (!task.coating && singleCrew) return work;
   const total = phases.reduce((v, p) => v + p.minutes, 0);
   if (!total) return work;
   const duration = work.reduce((v, p) => v + (p.stopIndex ? 0 : p.left), 0);
   let elapsed = 0;
   let index = 0;
   let nominal = phases[0].minutes;
+  const coating = task.coating ? coatingIndex(phases) : -1;
+  let minEnd = 0;
   const segments: Active["work"] = [];
   for (const part of work) {
     if (part.stopIndex) {
@@ -217,10 +231,15 @@ function staffedSegments(
     let left = part.left;
     while (left > 0) {
       const phase = phases[index];
-      const end =
+      let end =
         index === phases.length - 1
           ? duration
           : Math.round((duration * nominal) / total);
+      // Even at a very high web speed, retain one productive minute.
+      // Borrow it from the surrounding phases without lengthening the job.
+      if (index < coating) end = Math.min(end, duration - 1);
+      if (index === coating) minEnd = elapsed + 1;
+      end = Math.max(minEnd, end);
       const n = Math.min(left, end - elapsed);
       const { attendance, people } = phaseStaffing(phase, task.machine, policy);
       if (n > 0)
@@ -239,7 +258,13 @@ function staffedSegments(
         nominal += phases[++index].minutes;
     }
   }
-  return segments;
+  if (!task.coating) return segments;
+  const parts = filmProgram(segments, filmBase, task.coating);
+  if (singleCrew && !task.coating.changeMinutes) {
+    work[0].film = { kind: "continuous", parts };
+    return work;
+  }
+  return parts;
 }
 
 export type QueuedService = {
@@ -386,7 +411,17 @@ export class WeekCalendar {
       if (previous?.people === people) previous.left += minutes;
       else queue.push({ left: minutes, people });
     };
+    // Advance a separate barrel balance per batch. Only the unfinished
+    // portion of an active run still lies ahead of the actual ledger.
+    const projected = new Map<WeekLot, number>();
     if (active && runnable(active)) {
+      if (active.coating) {
+        const { run } = active.coating;
+        projected.set(
+          active.lot,
+          active.lot.usedKg + (run.demandKg - run.usedKg),
+        );
+      }
       const cleaning = Math.min(
         active.setup,
         active.resinCleaning?.minutes ?? 0,
@@ -396,13 +431,17 @@ export class WeekCalendar {
       for (const part of active.work) append(part.left, part.people);
     }
     for (const task of this.queued.get(id) ?? []) {
-      if (runnable(task))
-        for (const part of staffedSegments(
-          task,
-          this.options,
-          this.shifts?.policy,
-        ))
-          append(part.left, part.people);
+      if (!runnable(task)) continue;
+      const base = projected.get(task.lot) ?? task.lot.usedKg;
+      for (const part of staffedSegments(
+        task,
+        this.options,
+        this.shifts?.policy,
+        base,
+      ))
+        append(part.left, part.people);
+      if (task.coating)
+        projected.set(task.lot, base + task.coating.run.demandKg);
     }
     const first = recipe?.phases.find((p) => p.minutes > 0);
     const startCrew = first
@@ -858,6 +897,10 @@ export class WeekCalendar {
       });
       return;
     }
+    if (task.stageInputs)
+      return task.stageInputs(() =>
+        this.enqueue({ ...task, stageInputs: undefined }),
+      );
     const q = this.queued.get(task.machine.id) ?? [];
     q.push({ ...task, at: this.now });
     this.queued.set(task.machine.id, q);
@@ -1274,6 +1317,7 @@ export class WeekCalendar {
       if (paused.has(id)) continue;
       if (!t.started) {
         t.started = true;
+        if (t.coating) t.coating.run.started = this.now;
         const prior = this.previous.get(id);
         const change = changeTime(t, prior, this.now, this.rolls, this.site);
         if (this.result.remainders)
@@ -1396,6 +1440,7 @@ export class WeekCalendar {
         },
       );
       if (change) {
+        if (t.coating) t.coating.run.setupMinutes += until - this.now;
         t.setup -= until - this.now;
         if (!t.setup) t.held = false;
         if (
@@ -1411,7 +1456,14 @@ export class WeekCalendar {
         }
         this.result.setup += until - this.now;
       } else {
-        if (stopIndex === undefined && until > this.now)
+        const part = t.work[0];
+        if (part.film && t.coating)
+          advanceFilm(t.lot, t.coating, part.film, part.left, this.now, until);
+        if (
+          stopIndex === undefined &&
+          part.film?.kind !== "change" &&
+          until > this.now
+        )
           this.maintenance.worked(id, t.lot, this.now, until);
         t.work[0].left -= until - this.now;
         if (!t.work[0].left) {

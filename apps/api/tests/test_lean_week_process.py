@@ -199,14 +199,18 @@ def booked_site(*, sale: bool = False) -> dict[str, Any]:
     }
 
 
-def test_publish_resin_supply_inputs_with_one_thaw_slot_and_no_private_results() -> None:
+def test_publish_film_trials_with_one_thaw_slot_and_no_private_results() -> None:
     doc = booked_site()
     doc["study"]["options"]["thawSlots"] = 1
     order = doc["study"]["plan"]["orders"][0]
     trial = {"advanceMinutes": 10080, "delayMinutes": 0}
+    film = {"stagingMinutes": 0, "changeMinutes": 10080}
     order["resinSupply"] = {**trial, "readyAt": 77, "operator": "private"}
+    order["filmTrial"] = {**film, "usedKg": 33, "operator": "private"}
     snapshot = public_twin(doc)
     assert snapshot["study"]["plan"]["orders"][0]["resinSupply"] == trial
+    assert snapshot["study"]["plan"]["orders"][0]["filmTrial"] == film
+    assert "private" not in str(snapshot)
     assert snapshot["study"]["options"]["thawSlots"] == 1
     assert public_twin(snapshot) == snapshot
     assert "private" in str(doc)
@@ -230,18 +234,42 @@ def test_publish_rejects_invalid_resin_supply(trial: dict[str, Any]) -> None:
         public_twin(doc)
 
 
-def test_resin_supply_requires_a_film_route_when_publishing() -> None:
-    supply = {"advanceMinutes": 0, "delayMinutes": 10080}
+@pytest.mark.parametrize(
+    "trial",
+    [
+        {"stagingMinutes": 0},
+        {"changeMinutes": 0},
+        {"stagingMinutes": -1, "changeMinutes": 0},
+        {"stagingMinutes": 0, "changeMinutes": 10081},
+        {"stagingMinutes": 0.5, "changeMinutes": 0},
+        {"stagingMinutes": 0, "changeMinutes": False},
+    ],
+)
+def test_publish_rejects_invalid_film_trial(trial: dict[str, Any]) -> None:
+    doc = booked_site()
+    doc["study"]["plan"]["orders"][0]["filmTrial"] = trial
+    with pytest.raises(ValueError, match="Invalid film trial"):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize(
+    ("field", "trial"),
+    [
+        ("resinSupply", {"advanceMinutes": 0, "delayMinutes": 10080}),
+        ("filmTrial", {"stagingMinutes": 15, "changeMinutes": 2}),
+    ],
+)
+def test_trial_requires_a_film_route_when_publishing(field: str, trial: dict[str, int]) -> None:
     sale = booked_site(sale=True)
-    sale["study"]["plan"]["orders"][0]["resinSupply"] = supply
+    sale["study"]["plan"]["orders"][0][field] = trial
     with pytest.raises(ValueError, match="requires a film route"):
         public_twin(sale)
     delivery = {"stage": "delivery", "modelId": "receipt", "releaseId": "approved"}
     with pytest.raises(ValueError, match="requires a film route"):
-        project_orders({"process": delivery, "resinSupply": supply})
+        project_orders({"process": delivery, field: trial})
     stale = booked_site()
     stale["site"]["products"][0]["flows"][1]["to"]["assetId"] = "M2"
-    stale["study"]["plan"]["orders"][0]["resinSupply"] = supply
+    stale["study"]["plan"]["orders"][0][field] = trial
     with pytest.raises(ValueError, match="requires a film route"):
         public_twin(stale)
 

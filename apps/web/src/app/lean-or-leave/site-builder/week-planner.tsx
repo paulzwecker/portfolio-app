@@ -1,3 +1,4 @@
+import { FilmRunPanel } from "./film-run-panel";
 import { ResinReviewPanel } from "./resin-review-panel";
 import { ResinSupplyPanel } from "./resin-supply-panel";
 import { useEffect, useRef, useState } from "react";
@@ -382,6 +383,14 @@ function OrderDetails({
             save={(resinSupply) => update({ resinSupply })}
           />
         )}
+        {route && !isSale(route) && (
+          <FilmRunPanel
+            key={"production-" + order.routeId}
+            order={order}
+            frozen={frozen}
+            save={(filmTrial) => update({ filmTrial })}
+          />
+        )}
         <OrderChecks
           key={order.routeId}
           {...{ site, plan, order, routes, update }}
@@ -728,6 +737,9 @@ export function WeekPlanner({
                     {order.resinSupply && route && !isSale(route) && (
                       <small>Film supply trial</small>
                     )}
+                    {order.filmTrial && route && !isSale(route) && (
+                      <small>Film production trial</small>
+                    )}
                     {order.process && route && (
                       <small>
                         {order.additionalProcesses?.length
@@ -799,6 +811,8 @@ export function WeekPlanner({
                       delete next.resinReview;
                     if (next.routeId !== order.routeId || !next.resinSupply)
                       delete next.resinSupply;
+                    if (next.routeId !== order.routeId || !next.filmTrial)
+                      delete next.filmTrial;
                     if (
                       next.bookings?.length &&
                       (next.routeId !== order.routeId ||

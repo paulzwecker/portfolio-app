@@ -341,7 +341,30 @@ Die Laborfreigabe erfolgt in Minute 877, die letzte Einlagerung in Minute 980. I
 
 Die [Fachtests](../../apps/web/src/app/lean-or-leave/site-builder/week-film-supply.test.ts) prüfen zusätzlich zwei konkurrierende Aufträge, eine Sperre bei belegtem Auftauplatz, den Wochenwechsel, einen Anlagenstillstand und den Ablauf während der Fahrt oder an der Linie. Bei nur einem Auftauplatz und vier Durchgängen zu je 18 Stunden kann noch nach dem Filmstart eine Rolle wegen Zeitüberschreitung ausfallen. Die Wartezeit im Freezer belastet die Outtime einer Palette erst wieder ab ihrer tatsächlichen Auslagerung.
 
-**Modellgrenze.** Die Linie wartet auf alle Paletten derselben Charge. Die Fläche an der Linie selbst hat im Modell keine weitere Kapazitätsgrenze. Ein Filmlauf entnimmt seine Harzmenge beim Start. Der zeitliche Verlauf des Verbrauchs innerhalb des Laufs bleibt offen. Die [Architektur](ARCHITEKTUR.md) beschreibt die Abgrenzung zur Einzelprobe und zur gemeinsamen Auslagerung.
+**Modellgrenze.** Die Linie wartet auf alle Paletten derselben Charge. Die Fläche an der Linie selbst hat im Modell keine weitere Kapazitätsgrenze. V22.14 verbuchte das gesamte Harz beim Start. Seit V22.15 zählt die tatsächliche Beschichtungszeit. Die [Architektur](ARCHITEKTUR.md) beschreibt die Abgrenzung zur Einzelprobe und zur gemeinsamen Auslagerung.
+
+## V22.15 · Harzverbrauch beim Beschichten
+
+Welches Fass ist angebrochen, wenn die Linie stehen bleibt? In „Lot tracking“ lässt sich jetzt der Verbrauch vor und nach dem Stillstand getrennt prüfen. Das [Testwerk](../../apps/web/src/app/lean-or-leave/site-builder/week-resin-chain.fixture.ts) verwendet wieder die Charge mit 500 kg und Fässern zu 80 kg. Für diese Gegenprobe gelten die normalen Auftauplätze und Fahrzeiten des Testwerks. Es gibt keinen festen Filmtermin.
+
+### Die erste Rolle an F1 prüfen
+
+1. **Auftrag einstellen.** Unter „Orders“ beim Auftrag A „Film production trial“ öffnen. Für „Extra staging time“ 28 Minuten und für „Container change“ 7 Minuten eintragen. Im Chat bei geöffnetem Formular einzeln „Setze zusätzliche Bereitstellungszeit auf 28 min“ und „Setze Gebindewechsel auf 7 min“ vorschlagen lassen. Jede Änderung prüfen und annehmen. „Reset film trial“ löscht nur diese beiden Annahmen.
+2. **Ohne Störung vergleichen.** Unter „Simulate → Replay → Lot tracking“ die Charge A-1 wählen. „Film production“ zeigt den ersten gestarteten Lauf. „Inputs and resin draws“ nennt 1.000 m Trägerpapier und einen Kern. Das Rezept im Testwerk fordert keine Verpackungsfolie an. Die [Stücklistenprobe im Beispielwerk](../../apps/web/src/app/lean-or-leave/site-builder/week-film-inputs.test.ts) prüft zusätzlich die Folie und das unterschiedliche Papier für Ober- und Unterfilm.
+3. **Stopp eintragen.** Unter „Plan → Flow settings“ bei „Technical stop“ F1 auswählen. Den Beginn auf Dienstag 20:00 Uhr legen und die Dauer auf 20 Minuten setzen. Mit Assistenz nacheinander „Wähle F1 bei Technischer Stopp“, „Wähle Tue bei Stoppbeginn Tag“, „Wähle 20:00 bei Stoppbeginn Uhrzeit“ und „Setze Stillstandsdauer auf 20 min“ bestätigen.
+4. **Entnahmen prüfen.** Projekt erneut öffnen und zu „Lot tracking“ zurückkehren. Die Einträge zur Entnahme oder Unterbrechung springen zur Linie im Zeitverlauf. Im Feld „Film run“ zwischen Oberfilm A-1-O1, Unterfilm A-1-U1 und dem nächsten Oberfilm A-1-O2 wechseln. „No outage“ im Plan entfernt den Stopp.
+
+| Erste Rolle am Dienstag                      | Ohne Stopp             | Mit Stopp                                     |
+| -------------------------------------------- | ---------------------- | --------------------------------------------- |
+| Beginn Rüsten                                | 19:30 Uhr              | 19:30 Uhr                                     |
+| Harzentnahme                                 | 19:45–20:15 Uhr, 40 kg | 19:45–20:00 Uhr und 20:20–20:35 Uhr, je 20 kg |
+| Ende nach zehn Minuten Reinigung             | 20:25 Uhr              | 20:45 Uhr                                     |
+| Rest im ersten Fass                          | 40 kg                  | 40 kg                                         |
+| Verbleibende Outtime der Charge bei Laufende | 76 h 23 min            | 76 h 03 min                                   |
+
+Während des Stopps bleiben 60 kg im Fass. Der Unterfilm verbraucht die verbleibenden 40 kg nach Abschluss des ersten Oberfilms. Erst vor der nächsten Entnahme wechselt die Linie in sieben Minuten zum zweiten Fass derselben Palette. Zwölf Läufe verbrauchen zusammen 480 kg. Die letzten 20 kg auf der vierten Palette bleiben übrig. Dauert der Stopp über die Frist der Charge hinaus, bleiben die ersten 20 kg verbucht und die Rolle fehlt im Ausstoß.
+
+**Grenzen der Probe.** Die beiden Zeitvorgaben sind Versuchsannahmen je Auftrag. Die zusätzliche Bereitstellung kann für mehrere Läufe parallel erfolgen. Eine eigene Mannschaft für diesen Weg ist noch nicht modelliert. Ein Rezept mit mehreren Rollen erzeugt weiterhin einen gemeinsamen Ausgang je Lauf. Die [Browserprobe](../../apps/web/e2e/plant-film-production.spec.ts) vergleicht Eingaben und Simulation nach erneutem Öffnen. [Verbrauchstests](../../apps/web/src/app/lean-or-leave/site-builder/week-coating.test.ts) und [Gebindeprüfungen](../../apps/web/src/app/lean-or-leave/site-builder/week-coating-invariants.test.ts) decken auch vorzeitigen Ablauf, Teilgebinde und unterbrochene Wechsel ab.
 
 ## Was gehört wohin?
 

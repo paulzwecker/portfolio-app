@@ -171,6 +171,13 @@ const guides = {
     reply:
       "In Plan, open Orders. Check the route, quantity and due date before adding demand. Schedule the order and inspect Capacity for overlapping equipment or crew reservations.",
   },
+  filmRun: {
+    title: "Check a film run",
+    detail: "Resin use and interruptions",
+    message: "How do I trace resin use during a film line stop?",
+    reply:
+      "In Orders, open Film production trial for a film order. Set Extra staging time for the other recipe inputs and Container change for each switch within the batch. In Flow settings, choose the film line under Technical stop and enter the start and duration. Under Simulate → Replay → Lot tracking, select a Film run and open Inputs and resin draws. Compare the draws before and after the interruption. Coating pauses while outtime continues. Reset film trial restores the order defaults. Select No outage to remove the separate machine stop.",
+  },
   filmSupply: {
     title: "Trace resin to the film line",
     detail: "Withdrawal, thawing and outtime",

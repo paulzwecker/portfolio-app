@@ -140,7 +140,51 @@ export function validResinSupply(value: unknown): value is ResinSupply {
     )
   );
 }
+export type FilmTrial = { stagingMinutes: number; changeMinutes: number };
+export function validFilmTrial(value: unknown): value is FilmTrial {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const trial = value as Partial<FilmTrial>;
+  return (
+    Object.keys(trial).length === 2 &&
+    Object.keys(trial).every(
+      (k) => k === "stagingMinutes" || k === "changeMinutes",
+    ) &&
+    [trial.stagingMinutes, trial.changeMinutes].every(
+      (n) =>
+        typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= WEEK,
+    )
+  );
+}
+export type FilmDraw = {
+  unitId: string;
+  first: number;
+  last: number;
+  kg: number;
+  leftKg: number;
+  start: number;
+  end: number;
+};
+export type FilmRun = {
+  id: string;
+  stage: "upper" | "lower";
+  demandKg: number;
+  usedKg: number;
+  inputs: { materialId?: string; name: string; amount: number; unit: string }[];
+  stagingAt?: number;
+  stagedAt?: number;
+  started?: number;
+  coatingAt?: number;
+  coatedAt?: number;
+  finished?: number;
+  setupMinutes: number;
+  cleanMinutes: number;
+  coatingMinutes: number;
+  changeMinutes: number;
+  changes: number;
+  draws: FilmDraw[];
+};
 export type WeekOrder = {
+  filmTrial?: FilmTrial;
   resinSupply?: ResinSupply;
   resinReview?: ResinReview;
   bookings?: OperationBooking[];
@@ -345,6 +389,7 @@ export type WeekProcessRun = {
   sharedWith?: string;
 };
 export type WeekLot = {
+  filmRuns?: FilmRun[];
   supply?: {
     filmId: string;
     target?: number;

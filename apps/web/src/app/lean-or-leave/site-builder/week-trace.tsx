@@ -1,3 +1,4 @@
+import { FilmRunTrace } from "./film-run-panel";
 import { mixDescription } from "./mixing-sequence";
 import { InventoryTrace } from "./inventory-trace";
 import { carries } from "./week-cargo";
@@ -432,6 +433,12 @@ export function WeekTrace({
       )}
       {route && !isSale(route) && lot.supply && (
         <FilmSupplyTrace lot={lot} route={route} key={"supply-" + lot.id} />
+      )}
+      {route && !isSale(route) && lot.filmRuns && (
+        <FilmRunTrace
+          key={"production-" + lot.id}
+          {...{ lot, route, events, jump }}
+        />
       )}
       <InventoryTrace
         key={"inventory-" + lot.id}

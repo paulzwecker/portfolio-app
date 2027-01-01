@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V22.14](docs/lean-or-leave/V22-PROZESSMODELLE.md#v2214--harz-für-die-filmanlage) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) verfolgt jede Harzpalette vom Gefrierlager über die Auftaufläche bis zur Filmanlage. Im Test mit vier Paletten und zwei Plätzen verschiebt sich der Filmstart bei verspäteter Abholung um 75 Minuten. Als Nächstes Rüsten und Harzentnahme während der Filmproduktion prüfen.
+**Lean Lab** · [Factory Twin V22.15](docs/lean-or-leave/V22-PROZESSMODELLE.md#v2215--harzverbrauch-beim-beschichten) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) verfolgt die Harzentnahme je Gebinde bis zur fertigen Filmrolle. Im Test unterbricht ein 20-minütiger Stopp die Entnahme nach 20 von 40 kg. Die Rolle wird 20 Minuten später fertig. Als Nächstes einzelne Rollen eines Mehrrollenlaufs verpacken, freigeben und abholen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

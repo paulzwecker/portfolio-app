@@ -1,3 +1,4 @@
+import { filmInputs, stageFilmInputs } from "./week-film-inputs";
 import { supplyFilm } from "./week-film-supply";
 import { quarantineResin } from "./resin-quarantine";
 import { fillingPlan, type FillingPlan } from "./resin-filling";
@@ -63,6 +64,8 @@ import {
   WEEK,
   MAX_BATCHES,
   validResinReview,
+  validFilmTrial,
+  type FilmRun,
   validResinSupply,
   isSale,
   type TrialTimings,
@@ -80,6 +83,7 @@ import {
 
 type Call = () => void;
 type Demand = {
+  containerKg: number;
   filling?: FillingPlan;
   pairOffset: number;
   index: number;
@@ -208,6 +212,11 @@ function materialDemand(
     lot.plannedArea = pairs * rolls * length * width;
   }
   return {
+    containerKg:
+      filling?.quantity ??
+      (size?.kind === "drums"
+        ? size.kgPerDrum
+        : (size?.kgPerBox ?? b.material.quantity)),
     filling,
     index,
     pairOffset,
@@ -318,6 +327,17 @@ export function simulatePeriod(
     )
       result.issues.push(
         "Check the film supply trial on " +
+          order.id +
+          ". Choose a film route or reset the trial in Orders.",
+      );
+    if (
+      order.filmTrial !== undefined &&
+      (!validFilmTrial(order.filmTrial) ||
+        order.process?.stage === "delivery" ||
+        !routes.some((r) => r.id === order.routeId))
+    )
+      result.issues.push(
+        "Check the film production trial on " +
           order.id +
           ". Choose a film route or reset the trial in Orders.",
       );
@@ -626,6 +646,7 @@ export function simulatePeriod(
   >();
   const now = () => calendar.now;
   function schedule({
+    containerKg,
     filling,
     index,
     pairOffset,
@@ -695,12 +716,19 @@ export function simulatePeriod(
       filmOutputs = 0;
     let required = pairs * rolls;
     const drawn = new Set<string>();
-    function finishDraw() {
+    const issued = new Set<string>();
+    // A legacy whole-lot reservation ends when the final run takes its
+    // material to the line. The line draws it later during coating.
+    function issueToLine(id: string) {
+      if (supply || issued.has(id)) return;
+      issued.add(id);
+      if (issued.size === pairs * 2) after(0, () => release(lot, destination));
+    }
+    function finishDraw(at = now()) {
       if (++draws === pairs * 2) {
-        lot.lastDraw = now();
+        lot.lastDraw = at;
         if (result.remainders)
           recordRest(result.remainders, b.material, lot.kg - lot.usedKg, "kg");
-        if (!supply) after(0, () => release(lot, destination));
       }
     }
     const sharedTests = new Set<string>();
@@ -1066,6 +1094,7 @@ export function simulatePeriod(
               // resin draw if the other film has not yet been made.
               if (partner && !lot.items.some((i) => i.id === partner)) {
                 filmOutputs++;
+                issueToLine(partner);
                 if (!drawn.has(partner)) finishDraw();
               }
               queues.get(r.slitter.id)?.delete(row);
@@ -1470,11 +1499,43 @@ export function simulatePeriod(
         const part = r[stage];
         const material = stage === "upper" ? r.upperMaterial : r.lowerMaterial;
         const id = lot.id + (stage === "upper" ? "-O" : "-U") + index;
-        const parents: string[] = [];
+        const run: FilmRun = {
+          id,
+          stage,
+          demandKg: part.demand,
+          usedKg: 0,
+          inputs: filmInputs(part),
+          draws: [],
+          setupMinutes: 0,
+          cleanMinutes: 0,
+          coatingMinutes: 0,
+          changeMinutes: 0,
+          changes: 0,
+        };
+        (lot.filmRuns ??= []).push(run);
         enqueue({
           lot,
           priority,
           machine: film,
+          stageInputs: (next) =>
+            stageFilmInputs(
+              calendar,
+              lot,
+              run,
+              part,
+              order.filmTrial?.stagingMinutes ?? 0,
+              next,
+            ),
+          coating: {
+            run,
+            horizon: end,
+            containerKg,
+            changeMinutes: order.filmTrial?.changeMinutes ?? 0,
+            finish: (at) => {
+              if (options.isolateExpiredRolls) drawn.add(id);
+              finishDraw(at);
+            },
+          },
           bookedAt: bookings.get(id.slice(lot.id.length + 1)),
           receipt: receipt(id.slice(lot.id.length + 1)),
           resin: r.resin,
@@ -1484,21 +1545,11 @@ export function simulatePeriod(
           label: part.filmStep.name,
           begin: () => {
             lot.filmStart ??= now();
-            let need = part.demand;
-            for (const u of lot.units) {
-              if (need <= 1e-8) break;
-              const take = Math.min(need, u.kg - u.usedKg);
-              if (take <= 0) continue;
-              parents.push(u.id);
-              need -= take;
-              u.usedKg += take;
-              lot.usedKg += take;
-              if (u.kg - u.usedKg < 1e-8) u.consumed = now();
-            }
-            if (options.isolateExpiredRolls) drawn.add(id);
-            finishDraw();
+            issueToLine(id);
           },
           done: () => {
+            run.finished = now();
+            const parents = [...new Set(run.draws.map((d) => d.unitId))];
             filmOutputs++;
             const roll = item(
               stage,

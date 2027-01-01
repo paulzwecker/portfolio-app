@@ -1,3 +1,4 @@
+import { FilmRunPanel } from "./film-run-panel";
 import { ResinReviewPanel } from "./resin-review-panel";
 import { ResinSupplyPanel } from "./resin-supply-panel";
 import {
@@ -1544,11 +1545,14 @@ function ScheduledWeek({
   const resinOrder =
     tracked && plan.orders.find((o) => o.id === tracked.orderId);
   const resinRoute = tracked && routes.find((r) => r.id === tracked.routeId);
-  function updateTrial(patch: Pick<WeekOrder, "resinReview" | "resinSupply">) {
+  function updateTrial(
+    patch: Pick<WeekOrder, "resinReview" | "resinSupply" | "filmTrial">,
+  ) {
     if (plan.frozen || !resinOrder) return;
     const edited = { ...resinOrder, ...patch };
     if (!edited.resinReview) delete edited.resinReview;
     if (!edited.resinSupply) delete edited.resinSupply;
+    if (!edited.filmTrial) delete edited.filmTrial;
     set(
       {
         ...plan,
@@ -2013,6 +2017,14 @@ function ScheduledWeek({
                   route={resinRoute}
                   frozen={plan.frozen}
                   save={(resinSupply) => updateTrial({ resinSupply })}
+                />
+              )}
+              {resinOrder && resinRoute && !isSale(resinRoute) && (
+                <FilmRunPanel
+                  key={"production-" + resinOrder.id}
+                  order={resinOrder}
+                  frozen={plan.frozen}
+                  save={(filmTrial) => updateTrial({ filmTrial })}
                 />
               )}
               <LotStream

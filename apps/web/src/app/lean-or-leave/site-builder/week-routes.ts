@@ -1,3 +1,4 @@
+import { coatingIndex } from "./week-coating";
 import { mixingIssue } from "./mixing-program";
 import { roomForMaterial } from "./storage-layout";
 import { transferLocation } from "./places";
@@ -144,6 +145,15 @@ function resolveFilmPair(
   if (pair.length !== 2) return;
   if (pair[0].filmStep.bottom) pair.reverse();
   const [upper, lower] = pair;
+  for (const side of pair)
+    if (coatingIndex(side.filmRecipe.phases) < 0) {
+      problem(
+        "Add a Production phase for " +
+          side.filmRecipe.name +
+          " before running the film line.",
+      );
+      return;
+    }
   if (
     upper.filmRecipe.web &&
     lower.filmRecipe.web &&

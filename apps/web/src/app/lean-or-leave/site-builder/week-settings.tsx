@@ -739,7 +739,15 @@ function StopSettings({ site, options: o, onChange }: Props) {
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
   const machines = site.assets.filter(acceptsOutage);
   return (
-    <>
+    <div
+      style={{ display: "contents" }}
+      data-process-fields={JSON.stringify([
+        "outage",
+        o.outageAsset,
+        o.outageStart,
+        o.outageMinutes,
+      ])}
+    >
       <label className="sbi-field">
         Technical stop
         <select
@@ -796,7 +804,7 @@ function StopSettings({ site, options: o, onChange }: Props) {
           the available stock.
         </p>
       )}
-    </>
+    </div>
   );
 }
 

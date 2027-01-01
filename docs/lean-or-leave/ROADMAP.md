@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**1. Januar 2027 · [V22.14 im Entwicklungszweig](MEILENSTEINE.md#v2214--harz-für-die-filmanlage).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.15 im Entwicklungszweig](MEILENSTEINE.md#v2215--harzverbrauch-beim-beschichten).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -63,7 +63,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.14 · [Harz für die Filmanlage](V22-PROZESSMODELLE.md#v2214--harz-für-die-filmanlage).** Die Wochenplanung trennt Filmtermin, Abruf und Ankunft der letzten Harzpalette. Die Gegenprobe mit zwei Auftauplätzen erfasst eine verspätete Abholung, die Restzeit je Palette und eine Qualitätssperre. Der Editor und die Assistenz greifen auf dieselben Auftragswerte zu.
 
-**Als Nächstes · V22.15.** Die erste Filmproduktion vom Rüsten bis zum Ende der ersten Rolle verfolgen. An einem Halt während der Beschichtung prüfen, wann tatsächlich Harz aus welchem Gebinde entnommen wird, wie viel übrig bleibt und wie viel Zeit bis zur Verarbeitung noch verfügbar ist. Den Verbrauch mit und ohne Störung auf beiden Bedienwegen vergleichen.
+**V22.15 · [Harzverbrauch beim Beschichten](V22-PROZESSMODELLE.md#v2215--harzverbrauch-beim-beschichten).** Bereitstellung, Rüsten, Beschichten und Reinigen lassen sich je Filmlauf prüfen. Bei einem Stopp ruht die Entnahme. Die verbleibende Zeit bis zum Ablauf der Charge sinkt weiter. Das Beispiel prüft Verbrauch, Fasswechsel, Restmenge und Fertigstellung über Editor und Assistenz.
+
+**Als Nächstes · V22.16.** Einen Mehrrollenlauf bis zur Übergabe der ersten Rolle verfolgen. Wickelende, Verpackung, Kennzeichnung und Probenfreigabe je Rolle getrennt modellieren. Prüfen, wann die erste Rolle abgeholt werden kann, während die zweite noch läuft, und was eine Sperre der ersten Rolle bewirkt.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

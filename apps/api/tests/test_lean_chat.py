@@ -2056,9 +2056,23 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             read.return_value = completion(reply)
             assert client.post(PATH, json=recipe, headers=session()).json() == reply
         prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
-        for field in ("phaseCharge", "phaseCheck", "minutesPerSlot", "Resin quality trial"):
+        for field in (
+            "phaseCharge",
+            "phaseCheck",
+            "minutesPerSlot",
+            "Resin quality trial",
+            "Film supply trial",
+            "Film production trial",
+        ):
             assert field in prompt
-        for unsupported in ("resinReview", "hold", "mixerScrapMinutes", "release"):
+        for unsupported in (
+            "resinReview",
+            "hold",
+            "mixerScrapMinutes",
+            "release",
+            "filmTrial",
+            "stagingMinutes",
+        ):
             change = object_change(machine, recipe="Blend", **{unsupported: "1"})
             read.return_value = completion({**reply, "changes": [change]})
             assert client.post(PATH, json=recipe, headers=session()).status_code == 502
@@ -2084,6 +2098,37 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
         assert json.loads(body["messages"][1]["content"][0]["text"]) == {**selected, "history": []}
         read.return_value = completion({**reply, "changes": [{**change, "assumption": True}]})
         assert client.post(PATH, json=selected, headers=session()).status_code == 502
+
+
+@pytest.mark.parametrize(
+    ("field", "minutes"), [("Extra staging time", 15), ("Container change", 3)]
+)
+def test_film_trial_sends_only_one_numeric_control_for_review(
+    client: TestClient, field: str, minutes: int
+) -> None:
+    control = {
+        "id": "control:C1",
+        "kind": "object",
+        "label": "Selected field",
+        "current": "0",
+        "unit": "",
+        "impact": "Number · Explicitly selected in this editor. Use the requested value only.",
+    }
+    request = {
+        "context": "Selected form field",
+        "message": f"Set {field} to {minutes} min",
+        "history": [TURN],
+        "targets": [control],
+    }
+    change = object_change(control["id"], value=str(minutes))
+    reply = {"reply": "Review this timing.", "questions": [], "changes": [change]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=request, headers=session()).json() == reply
+        body = json.loads(send.call_args.args[0].data)
+        assert json.loads(body["messages"][1]["content"][0]["text"]) == {**request, "history": []}
 
 
 def test_preparation_uses_linked_demand_and_checked_resources(client: TestClient) -> None:

@@ -42,7 +42,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 18 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 19 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -101,6 +101,68 @@ describe("versioned week studies", () => {
         .resinSupply,
     ).toBeUndefined();
     expect(as17).toThrow(/newer production week/);
+  });
+
+  it("keeps film timings independent of pallet supply across drafts and comparison runs", () => {
+    const baseline = chainStudy();
+    baseline.plan.orders[0].resinSupply = {
+      advanceMinutes: 45,
+      delayMinutes: 20,
+    };
+    const as18 = (study: typeof baseline) =>
+      parseStudy(
+        JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine: 18 }),
+      );
+    expect(as18(baseline).plan).toEqual(baseline.plan);
+    const variant = structuredClone(baseline);
+    const trial = { stagingMinutes: 15, changeMinutes: 3 };
+    variant.plan.orders[0].filmTrial = trial;
+    expect(() => as18(variant)).toThrow(/newer production week/);
+    const draft = normalizeDocument({
+      site: variant.site,
+      study: { plan: variant.plan, options: variant.options, pinned: variant },
+    });
+    expect(draft.study?.plan).toEqual(variant.plan);
+    expect(draft.study?.pinned?.plan).toEqual(variant.plan);
+    const reopened = parseStudy(serializeStudy(variant));
+    expect(compatible(reopened.site, reopened)).toBe(true);
+    expect(comparisonOrders({ baseline, variant: reopened }).orders).toEqual(
+      variant.plan.orders,
+    );
+    expect(
+      comparisonOrders({ baseline: reopened, variant: baseline }).orders,
+    ).toEqual(baseline.plan.orders);
+  });
+
+  it("accepts only whole-minute coating trials on film orders", () => {
+    const { plan } = fixture();
+    const [order] = plan.orders;
+    const trial = { stagingMinutes: 0, changeMinutes: WEEK };
+    const valid = (filmTrial: unknown, change = {}) =>
+      validPlan({ ...plan, orders: [{ ...order, filmTrial, ...change }] });
+    expect(valid(trial)).toBe(true);
+    for (const bad of [
+      null,
+      [],
+      {},
+      { stagingMinutes: 0 },
+      { changeMinutes: 0 },
+      { ...trial, stagingMinutes: -1 },
+      { ...trial, changeMinutes: WEEK + 1 },
+      { ...trial, stagingMinutes: 0.5 },
+      { ...trial, changeMinutes: false },
+      { ...trial, usedKg: 20 },
+    ])
+      expect(valid(bad)).toBe(false);
+    expect(valid(trial, { routeId: JSON.stringify(["sale", "resin"]) })).toBe(
+      false,
+    );
+    expect(
+      valid(trial, {
+        routeId: "",
+        process: { stage: "delivery", modelId: "in", releaseId: "approved" },
+      }),
+    ).toBe(false);
   });
 
   it("accepts only whole-minute pallet supply inputs on film routes", () => {

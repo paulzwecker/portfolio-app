@@ -2208,6 +2208,12 @@ the order in Plan or Simulate. It can delay feedback or simulate a hold. A faile
 inspection always blocks release. On hold, pickups stop. Mixer and pickup stock
 can be kept or scrapped separately from transport and freezer stock. These are
 order inputs, never recipe fields or experiment levers.
+For a film order, use Film supply trial for Earlier withdrawal and Pickup delay.
+In Film production trial, Extra staging time applies once per run after inputs
+are available. Container change applies at each new resin container after the
+first in the batch. For any of these four settings ask the user to select the
+order field and propose one explicit value in whole minutes (0 to 10080).
+Keep these trials separate from machine recipes and changeover matrix cells.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
 Never assume removals. For matrix cells use changeFrom and changeTo (exact axis

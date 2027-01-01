@@ -235,10 +235,16 @@ test("a classic route switches to pallet supply on approval and keeps frozen ord
     advanceMinutes: 0,
     delayMinutes: 0,
   });
+  saved.orders[0].filmTrial = { stagingMinutes: 28, changeMinutes: 7 };
   saved.frozen = true;
   await open();
   await expect(supply).toBeChecked();
   await expect(supply).toBeDisabled();
   await expect(field("Pickup delay")).toBeDisabled();
   await expect(button("Reset film supply trial")).toBeDisabled();
+  await page.locator("details.film-run-trial summary:visible").click();
+  await expect(field("Extra staging time")).toHaveValue("28");
+  await expect(field("Extra staging time")).toBeDisabled();
+  await expect(field("Container change")).toBeDisabled();
+  await expect(button("Reset film trial")).toBeDisabled();
 });

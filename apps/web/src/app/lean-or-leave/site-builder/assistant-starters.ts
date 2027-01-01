@@ -586,7 +586,7 @@ export function conversationStarters(
   if (section === "Plan" || section === "Simulate") {
     const { routes } = planningRoutes(site);
     const supply = routes.some((route) => !isSale(route))
-      ? [guide("filmSupply")]
+      ? [guide("filmSupply"), guide("filmRun")]
       : [];
     if (section === "Plan")
       return [guide(routes.length ? "orders" : "route"), ...supply];

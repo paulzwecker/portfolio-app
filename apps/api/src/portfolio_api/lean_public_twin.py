@@ -1323,14 +1323,18 @@ def _resin_review(value: Any) -> Fields:
     return review
 
 
-def _resin_supply(value: Any) -> Fields:
-    supply = _object("advanceMinutes delayMinutes")(value)
-    if any(
-        type(supply.get(key)) is not int or not 0 <= supply[key] <= _week_minutes
-        for key in ("advanceMinutes", "delayMinutes")
-    ):
-        raise ValueError("Invalid resin supply")
-    return supply
+def _trial_minutes(label: str, *keys: str) -> Project:
+    project = _object(" ".join(keys))
+
+    def select(value: Any) -> Fields:
+        trial = project(value)
+        if any(
+            type(trial.get(key)) is not int or not 0 <= trial[key] <= _week_minutes for key in keys
+        ):
+            raise ValueError(f"Invalid {label}")
+        return trial
+
+    return select
 
 
 def _week_release(graph: Fields, release: str, group: str | None) -> bool:
@@ -1932,7 +1936,8 @@ def public_twin(document: Fields) -> Fields:
         additionalProcesses=_list(process),
         bookings=_bookings,
         resinReview=_resin_review,
-        resinSupply=_resin_supply,
+        resinSupply=_trial_minutes("resin supply", "advanceMinutes", "delayMinutes"),
+        filmTrial=_trial_minutes("film trial", "stagingMinutes", "changeMinutes"),
     )
 
     def order(value: Any) -> Fields:
@@ -1950,12 +1955,12 @@ def public_twin(document: Fields) -> Fields:
             _validate_bookings(site, item)
         if "resinReview" in item and item.get("process", {}).get("stage") == "delivery":
             raise ValueError("Resin review requires a production order")
-        if "resinSupply" in item:
+        if "resinSupply" in item or "filmTrial" in item:
             if item.get("process", {}).get("stage") == "delivery":
-                raise ValueError("Resin supply requires a film route")
+                raise ValueError("This trial requires a film route")
             film = _route_assets(site, _text(item.get("routeId"))).get("film")
             if not isinstance(film, str) or kinds.get(film) != "film":
-                raise ValueError("Resin supply requires a film route")
+                raise ValueError("This trial requires a film route")
         if "additionalProcesses" in item:
             if "process" not in item:
                 raise ValueError("Missing first process")
