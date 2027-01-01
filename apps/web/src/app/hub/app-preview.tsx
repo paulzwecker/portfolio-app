@@ -220,7 +220,9 @@ export function AppPreview({
             </span>
             <i aria-hidden="true" />
             <span className={styles.access}>
-              {(app.id === "plants" || app.id === "game") && (
+              {(app.id === "plants" ||
+                app.id === "malatelier" ||
+                app.id === "game") && (
                 <LockKeyhole size={13} aria-hidden="true" />
               )}
               {detail}

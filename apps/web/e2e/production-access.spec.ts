@@ -210,6 +210,7 @@ test("the public landing page and its assets open without credentials", async ({
     "/lf-detail",
     "/lean-lab",
     "/plants",
+    "/malatelier",
   ]) {
     expect(hub).toContain('href="' + route + '"');
   }
@@ -260,6 +261,7 @@ test("production access rejects absent and incorrect credentials on pages and pr
     "/landing/unlisted.json",
     "/api/health",
     "/plants",
+    "/malatelier",
     "/api/plants/analyze",
     `/api/research/financial-models/${modelId}/sensitivity?base_revision_id=${revisionId}`,
   ]) {

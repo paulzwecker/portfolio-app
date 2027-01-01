@@ -1,7 +1,11 @@
 import Image from "next/image";
 import localFont from "next/font/local";
 import { auth } from "@clerk/nextjs/server";
-import { linkPreview, plantPreview } from "@/lib/app-metadata";
+import {
+  linkPreview,
+  plantPreview,
+  malatelierPreview,
+} from "@/lib/app-metadata";
 import { identity, workspaceRole } from "@/lib/identity";
 import { Account } from "@/components/app/account";
 import { ThemeSelector } from "@/components/app/theme-selector";
@@ -32,11 +36,17 @@ const hubPreview = linkPreview(
 );
 
 export async function generateMetadata({ searchParams }: Props) {
-  return (await searchParams).app === "blattwerk" ? plantPreview : hubPreview;
+  const app = (await searchParams).app;
+  return app === "blattwerk"
+    ? plantPreview
+    : app === "malatelier"
+      ? malatelierPreview
+      : hubPreview;
 }
 
 export default async function AppHub({ searchParams }: Props) {
   const previewPlants = (await searchParams).app === "blattwerk";
+  const previewMalatelier = (await searchParams).app === "malatelier";
   const config = identity();
   const owner =
     config.mode === "clerk" &&
@@ -97,7 +107,11 @@ export default async function AppHub({ searchParams }: Props) {
           </h2>
           <ViewSelector />
         </div>
-        <AppGallery owner={owner} previewPlants={previewPlants} />
+        <AppGallery
+          owner={owner}
+          previewPlants={previewPlants}
+          previewMalatelier={previewMalatelier}
+        />
       </main>
     </div>
   );

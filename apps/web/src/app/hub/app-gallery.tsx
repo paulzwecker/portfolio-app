@@ -10,9 +10,11 @@ import styles from "./hub.module.css";
 export function AppGallery({
   owner,
   previewPlants,
+  previewMalatelier = false,
 }: {
   owner: boolean;
   previewPlants: boolean;
+  previewMalatelier?: boolean;
 }) {
   return (
     <ul className={styles.apps}>
@@ -21,7 +23,10 @@ export function AppGallery({
           <AppCard
             app={app}
             owner={owner}
-            shared={previewPlants && app.id === "plants"}
+            shared={
+              (previewPlants && app.id === "plants") ||
+              (previewMalatelier && app.id === "malatelier")
+            }
           />
         </li>
       ))}
@@ -65,7 +70,7 @@ function AppCard({
           <span className={styles.category} id={id + "-category"}>
             <Icon size={16} aria-hidden="true" />
             {category}
-            {id === "plants" && (
+            {(id === "plants" || id === "malatelier") && (
               <>
                 <LockKeyhole size={13} aria-hidden="true" />
                 <span className="sr-only">Private workspace</span>

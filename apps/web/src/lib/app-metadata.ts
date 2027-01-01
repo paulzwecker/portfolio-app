@@ -7,6 +7,7 @@ const imageAlt = {
   "lf-detail":
     "LF Detail. Ein Sportwagen auf einer Küstenstraße bei Sonnenuntergang.",
   "lean-or-leave": "Lean Lab. A factory lit up against the mountains.",
+  malatelier: "Malatelier. Rote Chilis auf rosa Leinwand.",
   plants:
     "Blattwerk. Ein Gewächshaus im Mondlicht hinter großen grünen Blättern.",
 };
@@ -16,7 +17,9 @@ export function appIcons(id: AppId): Metadata["icons"] {
   return {
     icon: [
       { url: base + "/icon.png", sizes: "48x48", type: "image/png" },
-      { url: base + "/icon.svg", sizes: "any", type: "image/svg+xml" },
+      ...(id === "malatelier"
+        ? []
+        : [{ url: base + "/icon.svg", sizes: "any", type: "image/svg+xml" }]),
     ],
     apple: {
       url: base + "/apple-touch-icon.png",
@@ -87,6 +90,15 @@ export const plantPreview: Metadata = {
     "plants",
     "Blattwerk · Pflegekalender für Zimmerpflanzen",
     "Wann ist die nächste Pflanze durstig? Blattwerk erinnert an Gießen und Düngen und zeigt im Fototagebuch, wie die Pflanzen wachsen.",
+  ),
+  robots: { index: false, follow: false },
+};
+
+export const malatelierPreview: Metadata = {
+  ...linkPreview(
+    "malatelier",
+    "Malatelier · Zeichenhilfe",
+    "Eigene Fotos und Acryl-Stillleben auf eine Leinwand übertragen.",
   ),
   robots: { index: false, follow: false },
 };

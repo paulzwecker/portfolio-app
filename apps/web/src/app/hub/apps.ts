@@ -1,8 +1,15 @@
-import { CarFront, ChartNoAxesCombined, Factory, Leaf } from "lucide-react";
+import {
+  CarFront,
+  ChartNoAxesCombined,
+  Factory,
+  Leaf,
+  Palette,
+} from "lucide-react";
 import skyline from "./city.webp";
 import coast from "./coast.webp";
 import factory from "./factory.webp";
 import greenhouse from "./greenhouse.webp";
+import malatelier from "./malatelier.webp";
 
 export const apps = [
   {
@@ -44,6 +51,16 @@ export const apps = [
     image: greenhouse,
     description:
       "See which plants need water or fertilizer today. Track their growth with a photo journal.",
+  },
+  {
+    id: "malatelier",
+    name: "Malatelier",
+    category: "Creative studio",
+    detail: "Owner only",
+    icon: Palette,
+    image: malatelier,
+    description:
+      "Trace your own photos or colorful acrylic still lifes with your phone camera. Paint directly on your canvas.",
   },
 ] as const;
 
