@@ -195,8 +195,9 @@ test("follows material and information flows and keeps the sample plan as their 
   await expect(info).toBeVisible();
   await page.getByLabel("Station in focus").selectOption("asset:F1");
   await button("Edit flow · Stage resin · Thaw → F1").click();
-  await page.getByLabel("Supply").selectOption("kanban");
-  await expect(page.getByLabel("Supply")).toHaveAccessibleDescription(
+  const supply = page.getByRole("combobox", { name: "Supply", exact: true });
+  await supply.selectOption("kanban");
+  await expect(supply).toHaveAccessibleDescription(
     /does not change delivery timing/,
   );
   await button("Save").click();
