@@ -316,6 +316,33 @@ Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-resin-ch
 
 Der [Vergleich von Gebinden und Rezepten](../../apps/web/src/app/lean-or-leave/site-builder/assistant-resin-chain.test.ts) prüft nach erneutem Einlesen die vollständigen Wochenläufe beider Wege. Die [Browserprobe](../../apps/web/e2e/plant-resin-parity.spec.ts) ergänzt die Bedienung und prüft das gespeicherte Ergebnis nach erneutem Öffnen. Automatisierte Modellantworten testen die Verarbeitung der Vorschläge. Für eine Bewertung frei formulierter Anfragen bleibt eine Bedienprobe mit verbundenem Modell erforderlich.
 
+## V22.14 · Harz für die Filmanlage
+
+Die Wochenansicht zeigt, wie viel Zeit zwischen Freigabe und erster Harzentnahme verstreicht. Der Auftrag behält seine Charge und die zugeordnete Film Line. Eine gesperrte Charge wird auch bei freier Anlage nicht ausgelagert. Eine freigegebene Charge kann noch auf die letzte Einlagerung, die Mindestkühlzeit, einen Auftauplatz oder das Fahrzeug warten.
+
+### Einen Auftrag prüfen
+
+1. **Auftrag wählen.** Unter „Orders“ einen Filmauftrag aufklappen und „Film supply trial“ öffnen. Bei zeitgesteuerter Abfüllung ist die Verfolgung der Paletten bereits aktiv. Bei anderen Rezepten „Use pallet supply“ einschalten. Die Einstellung gilt für die Chargen des Auftrags. Sie lässt Gebinde, Rezept und Materialstamm unverändert.
+2. **Termin und Störung trennen.** Wenn alle Filmvorgänge einer Charge gebucht sind, rechnet die Planung vom ersten Filmtermin zurück. „Earlier withdrawal“ zieht den Bedarf für die Rechnung vor. „Pickup delay“ verzögert die Abholung nach dem Abruf. In dieser Wartezeit bleibt das Harz gekühlt. Die Verzögerung reserviert weder Fahrzeug noch Auftauplatz. Beide Eingaben sind ganze Minuten von 0 bis 10.080.
+3. **Mit Assistenz ändern.** Bei geöffnetem Formular etwa „Setze frühere Auslagerung auf 60 min“ und „Setze Abholverzögerung auf 180 min“ einzeln prüfen und bestätigen. Alternativ ein Feld markieren und „Use field“ wählen. „Aktiviere die palettenweise Bereitstellung“ schaltet sie bei klassischen Rezepten ein. Eine gesperrte Woche bleibt schreibgeschützt.
+4. **Nachverfolgen.** Unter „Simulate → Replay → Lot tracking“ die Charge auswählen. „Film supply“ stellt Buchung, geplanten und tatsächlichen Abruf, Laborfreigabe, Ende der Mindestkühlzeit, vollständige Ankunft und Filmstart gegenüber. Je Palette stehen dort Menge, Reservierung, Abfahrt aus dem Gefrierlager, Ankunft, Auftauende, gegebenenfalls Aufwärmende, Weiterfahrt, Ankunft und verbleibende Zeit. Die Restzeit gilt für den Filmstart oder, falls dieser ausbleibt, für den Abbruch bzw. das Ende der Woche. „Reset film supply trial“ stellt die Vorgabe des Rezepts wieder her.
+
+### Vier Paletten über zwei Auftauplätze
+
+Die [Browserprobe](../../apps/web/e2e/plant-film-supply.spec.ts) ergänzt das [Testwerk](../../apps/web/src/app/lean-or-leave/site-builder/week-resin-chain.fixture.ts) um zwei Auftauplätze und 13 Minuten Fahrzeit zur Linie F1. Die Charge von 500 kg verteilt sich auf 160, 160, 160 und 20 kg. Ein Fahrzeug fasst zwei Paletten. Jede Palette braucht 18 Stunden zum Auftauen und hat anfangs 100 Stunden Outtime. Alle Zeiten in der Tabelle sind Minuten ab Montag 06:00 Uhr. Für den Vergleich sind alle Filmvorgänge ab Minute 4.000 zugelassen.
+
+| Annahme                                            | Abruf | Erste 320 kg an F1 | Letzte 180 kg an F1 | Filmstart |
+| -------------------------------------------------- | ----: | -----------------: | ------------------: | --------: |
+| Standard                                           | 1.618 |              2.779 |               3.955 |     4.000 |
+| 60 Minuten früher                                  | 1.558 |              2.719 |               3.895 |     4.000 |
+| 60 Minuten früher und 180 Minuten Abholverzögerung | 1.558 |              2.899 |               4.075 |     4.075 |
+
+Die Laborfreigabe erfolgt in Minute 877, die letzte Einlagerung in Minute 980. Im dritten Lauf verlassen die ersten beiden Paletten den Freezer in Minute 1.740. Sie geben ihre Auftauplätze bei der Abholung in Minute 2.884 für die nächsten beiden frei. Bei Filmstart bleiben ihnen 59 Stunden 31 Minuten. Den beiden späteren Paletten bleiben 77 Stunden 48 Minuten. Für die Charge zählt die kürzeste Frist. Die Produktion entnimmt 480 kg, 20 kg bleiben übrig.
+
+Die [Fachtests](../../apps/web/src/app/lean-or-leave/site-builder/week-film-supply.test.ts) prüfen zusätzlich zwei konkurrierende Aufträge, eine Sperre bei belegtem Auftauplatz, den Wochenwechsel, einen Anlagenstillstand und den Ablauf während der Fahrt oder an der Linie. Bei nur einem Auftauplatz und vier Durchgängen zu je 18 Stunden kann noch nach dem Filmstart eine Rolle wegen Zeitüberschreitung ausfallen. Die Wartezeit im Freezer belastet die Outtime einer Palette erst wieder ab ihrer tatsächlichen Auslagerung.
+
+**Modellgrenze.** Die Linie wartet auf alle Paletten derselben Charge. Die Fläche an der Linie selbst hat im Modell keine weitere Kapazitätsgrenze. Ein Filmlauf entnimmt seine Harzmenge beim Start. Der zeitliche Verlauf des Verbrauchs innerhalb des Laufs bleibt offen. Die [Architektur](ARCHITEKTUR.md) beschreibt die Abgrenzung zur Einzelprobe und zur gemeinsamen Auslagerung.
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.

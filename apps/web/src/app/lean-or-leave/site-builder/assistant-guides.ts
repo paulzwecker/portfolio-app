@@ -171,6 +171,13 @@ const guides = {
     reply:
       "In Plan, open Orders. Check the route, quantity and due date before adding demand. Schedule the order and inspect Capacity for overlapping equipment or crew reservations.",
   },
+  filmSupply: {
+    title: "Trace resin to the film line",
+    detail: "Withdrawal, thawing and outtime",
+    message: "How do I test a late resin pickup for a film order?",
+    reply:
+      "Open Simulate → Replay → Lot tracking and select a film order. Expand Film supply trial. Timed filling already tracks pallets. For other recipes, enable Use pallet supply. Set Pickup delay to add a wait after the actual request. Earlier withdrawal brings the planned request forward when every film run is booked. Compare the planned and actual request with each pallet’s freezer exit and remaining outtime. A quality hold prevents withdrawal. The last pallet must reach the line before film production can start.",
+  },
   resinQuality: {
     title: "Trace a resin hold",
     detail: "Pallets, transit and quarantine",

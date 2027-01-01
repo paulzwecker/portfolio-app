@@ -69,28 +69,52 @@ export function thawRequest(
   material: Material,
   slots: number,
   options: WeekOptions,
+  thawCapacity?: number,
 ) {
   const dynamic = options.dynamicLogistics;
   const fleet = concurrentVehicles(options);
-  const waves = Math.ceil(slots / (options.vehicleSlots * fleet));
   const approach = minutes(options.returnMinutes);
-  const journey = (travel: number) =>
-    waves *
-      (minutes(travel) + (dynamic ? 2 * HANDLING_MINUTES + approach : 0)) +
-    (dynamic ? 0 : (waves - 1) * approach);
-  const stage = latestTransfer(
-    target,
-    dynamic ? journey(feed) : minutes(feed),
-    options,
-  );
-  return Math.max(
-    0,
-    latestTransfer(
-      stage - minutes((material.thaw + material.warm) * 60),
-      journey(withdrawal),
+  const journey = (travel: number, count: number) => {
+    const waves = Math.ceil(count / (options.vehicleSlots * fleet));
+    return (
+      waves *
+        (minutes(travel) + (dynamic ? 2 * HANDLING_MINUTES + approach : 0)) +
+      (dynamic ? 0 : (waves - 1) * approach)
+    );
+  };
+  // Size the first request for successive groups sharing the same thaw
+  // space. This is a conservative allowance, not an actual slot booking.
+  const capacity = Math.max(1, thawCapacity ?? slots);
+  const conditioning =
+    thawCapacity === undefined
+      ? minutes((material.thaw + material.warm) * 60)
+      : minutes(material.thaw * 60) + minutes(material.warm * 60);
+  let at = target;
+  for (let n = slots; n > 0 && at > 0;) {
+    const count = n % capacity || capacity;
+    // A static truck must return before serving the next group. On the
+    // first leg its return overlaps conditioning, except across a shutdown.
+    const returns = !dynamic && thawCapacity !== undefined;
+    const stage = latestTransfer(
+      returns && n < slots ? latestTransfer(at, approach, options) : at,
+      dynamic || thawCapacity !== undefined
+        ? journey(feed, count)
+        : minutes(feed),
       options,
-    ),
-  );
+    );
+    at = latestTransfer(
+      returns
+        ? Math.min(
+            stage - conditioning,
+            latestTransfer(stage, approach, options),
+          )
+        : stage - conditioning,
+      journey(withdrawal, count),
+      options,
+    );
+    n -= count;
+  }
+  return Math.max(0, at);
 }
 
 export type DispatchTravel = number | [cold: number, direct: number];

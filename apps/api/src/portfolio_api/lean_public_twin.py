@@ -1323,6 +1323,16 @@ def _resin_review(value: Any) -> Fields:
     return review
 
 
+def _resin_supply(value: Any) -> Fields:
+    supply = _object("advanceMinutes delayMinutes")(value)
+    if any(
+        type(supply.get(key)) is not int or not 0 <= supply[key] <= _week_minutes
+        for key in ("advanceMinutes", "delayMinutes")
+    ):
+        raise ValueError("Invalid resin supply")
+    return supply
+
+
 def _week_release(graph: Fields, release: str, group: str | None) -> bool:
     # A release is either a real block or the stable ID of a group output.
     # Check against projected data before disclosing a draft's references.
@@ -1922,6 +1932,7 @@ def public_twin(document: Fields) -> Fields:
         additionalProcesses=_list(process),
         bookings=_bookings,
         resinReview=_resin_review,
+        resinSupply=_resin_supply,
     )
 
     def order(value: Any) -> Fields:
@@ -1939,6 +1950,12 @@ def public_twin(document: Fields) -> Fields:
             _validate_bookings(site, item)
         if "resinReview" in item and item.get("process", {}).get("stage") == "delivery":
             raise ValueError("Resin review requires a production order")
+        if "resinSupply" in item:
+            if item.get("process", {}).get("stage") == "delivery":
+                raise ValueError("Resin supply requires a film route")
+            film = _route_assets(site, _text(item.get("routeId"))).get("film")
+            if not isinstance(film, str) or kinds.get(film) != "film":
+                raise ValueError("Resin supply requires a film route")
         if "additionalProcesses" in item:
             if "process" not in item:
                 raise ValueError("Missing first process")

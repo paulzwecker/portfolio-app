@@ -18,6 +18,7 @@ import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
   validResinReview,
+  validResinSupply,
   processStages,
   WEEK,
   type ProcessBinding,
@@ -37,7 +38,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 17;
+export const STUDY_ENGINE = 18;
 // Schema 7 has one continuous series of engines. Experiments embed two
 // studies and must remain importable when a new engine joins the series.
 export function supportedEngine(value: unknown): value is number {
@@ -235,6 +236,21 @@ function validBinding(v: unknown): v is ProcessBinding {
   );
 }
 
+// An editable draft can outlive a route. Recognize the seven-part film
+// route key even while the owner repairs its connections in the plant.
+function filmRouteKey(routeId: string) {
+  try {
+    const key: unknown = JSON.parse(routeId);
+    return (
+      Array.isArray(key) &&
+      key.length === 7 &&
+      key.every((part) => typeof part === "string" && part.trim())
+    );
+  } catch {
+    return false;
+  }
+}
+
 function validRoute(order: Record<string, unknown>, available?: Set<string>) {
   const { routeId, process, additionalProcesses: extra = [] } = order;
   if (
@@ -251,6 +267,7 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
       return (
         routeId === "" &&
         order.resinReview === undefined &&
+        order.resinSupply === undefined &&
         !extra.length &&
         order.target === undefined &&
         order.tolerance === undefined &&
@@ -270,7 +287,11 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
       stages.add(binding.stage);
     }
   }
-  return !!routeId.trim() && (!available || available.has(routeId));
+  return (
+    !!routeId.trim() &&
+    (!available || available.has(routeId)) &&
+    (order.resinSupply === undefined || filmRouteKey(routeId))
+  );
 }
 
 export function validPlan(
@@ -358,6 +379,7 @@ export function validPlan(
           "process",
           "additionalProcesses",
           "resinReview",
+          "resinSupply",
           "bookings",
         ],
       ) ||
@@ -375,6 +397,8 @@ export function validPlan(
           contracts.get(order.id)?.tolerance !== order.tolerance)) ||
       (order.resinReview !== undefined &&
         !validResinReview(order.resinReview)) ||
+      (order.resinSupply !== undefined &&
+        !validResinSupply(order.resinSupply)) ||
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
@@ -676,6 +700,8 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
     throw new Error(
       "Resin quality trials require a newer production week file.",
     );
+  if (engine < 18 && data.plan.orders.some((o) => o.resinSupply))
+    throw new Error("Film supply trials require a newer production week file.");
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);
   const conflict = planningIssue(site, data.plan, data.options, routes);

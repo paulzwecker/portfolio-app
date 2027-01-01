@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { comparisonOrders } from "./horizon";
 import {
   compatible,
   normalizeDocument,
@@ -7,8 +8,14 @@ import {
 import { standardWeek, weekPlan } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
 import { WEEK } from "./week-model";
+import { chainStudy } from "./week-resin-chain.fixture";
 import { weekExample, weekRoutes } from "./week-routes";
-import { MAX_STUDY_BYTES, parseStudy, serializeStudy } from "./week-study";
+import {
+  MAX_STUDY_BYTES,
+  parseStudy,
+  serializeStudy,
+  validPlan,
+} from "./week-study";
 
 function fixture() {
   const site = weekExample();
@@ -35,7 +42,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 17 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 18 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -54,6 +61,78 @@ describe("versioned week studies", () => {
     expect(b.area).toBe(a.area);
     loaded.site.assets[0].name = "Independent copy";
     expect(study).toEqual(original);
+  });
+
+  it("keeps pallet supply and a booked film start with one thaw slot in drafts, studies and comparisons", () => {
+    const { site, plan, options } = chainStudy();
+    const order = plan.orders[0];
+    options.thawSlots = 1;
+    order.bookings = [
+      {
+        batch: 1,
+        step: "O1",
+        assetId: weekRoutes(site).routes[0].upper.film.id,
+        at: 2880,
+      },
+    ];
+    const study = { site, plan, options };
+    const as17 = () =>
+      parseStudy(
+        JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine: 17 }),
+      );
+    const baseline = as17();
+    expect(baseline.plan).toEqual(plan);
+    order.resinSupply = { advanceMinutes: WEEK, delayMinutes: 0 };
+    const variant = parseStudy(serializeStudy(study));
+    expect(variant.plan).toEqual(plan);
+    expect(variant.options.thawSlots).toBe(1);
+    expect(compatible(site, variant)).toBe(true);
+    const draft = normalizeDocument({
+      site,
+      study: { plan, options, pinned: variant },
+    });
+    expect(draft.study?.plan).toEqual(plan);
+    expect(draft.study?.pinned?.plan).toEqual(plan);
+    expect(
+      comparisonOrders({ baseline, variant }).orders[0].resinSupply,
+    ).toEqual(order.resinSupply);
+    expect(
+      comparisonOrders({ baseline: variant, variant: baseline }).orders[0]
+        .resinSupply,
+    ).toBeUndefined();
+    expect(as17).toThrow(/newer production week/);
+  });
+
+  it("accepts only whole-minute pallet supply inputs on film routes", () => {
+    const { plan } = fixture();
+    const [order] = plan.orders;
+    const supply = { advanceMinutes: 0, delayMinutes: WEEK };
+    const valid = (resinSupply: unknown, change = {}) =>
+      validPlan({ ...plan, orders: [{ ...order, resinSupply, ...change }] });
+    expect(valid(supply)).toBe(true);
+    for (const bad of [
+      null,
+      [],
+      {},
+      { delayMinutes: 0 },
+      { advanceMinutes: 0 },
+      { ...supply, advanceMinutes: -1 },
+      { ...supply, advanceMinutes: WEEK + 1 },
+      { ...supply, delayMinutes: 1.5 },
+      { ...supply, delayMinutes: true },
+      { ...supply, readyAt: 30 },
+    ])
+      expect(valid(bad)).toBe(false);
+    for (const routeId of ["missing", JSON.stringify(["sale", "resin"])]) {
+      expect(valid(undefined, { routeId })).toBe(true);
+      expect(valid(supply, { routeId })).toBe(false);
+    }
+    const delivery = {
+      routeId: "",
+      process: { stage: "delivery", modelId: "in", releaseId: "approved" },
+    };
+    expect(valid(undefined, delivery)).toBe(true);
+    expect(valid(supply, delivery)).toBe(false);
   });
 
   it("preserves engine 13 and requires a newer engine only for new equipment data", () => {

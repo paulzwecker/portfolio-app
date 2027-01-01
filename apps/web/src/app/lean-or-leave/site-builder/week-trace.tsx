@@ -15,7 +15,9 @@ import {
 import { clock, duration } from "./batch-engine";
 import { qty } from "./packaging";
 import { resinDecision } from "./resin-balance";
-import type { Site } from "./model";
+import { FilmSupplyTrace } from "./resin-supply-panel";
+import { resinMinutesLeft } from "./week-outtime";
+import type { Material, Site } from "./model";
 import { WeekProcessRuns } from "./week-process-runs";
 import { stageName } from "./week-process-editor";
 import {
@@ -25,6 +27,7 @@ import {
   precedingUse,
 } from "./week-review";
 import {
+  isSale,
   orderProcesses,
   type WeekEvent,
   type WeekItem,
@@ -427,6 +430,9 @@ export function WeekTrace({
           </div>
         </details>
       )}
+      {route && !isSale(route) && lot.supply && (
+        <FilmSupplyTrace lot={lot} route={route} key={"supply-" + lot.id} />
+      )}
       <InventoryTrace
         key={"inventory-" + lot.id}
         site={site}
@@ -445,7 +451,7 @@ export function WeekTrace({
           key={"history-" + lot.id}
           lot={lot}
           pickup={a?.outbound.id}
-          limit={a?.material.outtime}
+          material={a?.material}
           name={name}
           jump={jump}
         />
@@ -679,13 +685,13 @@ function ancestry(item: WeekItem | undefined, index: Map<string, WeekItem>) {
 
 function History({
   lot,
-  limit,
+  material,
   pickup,
   name,
   jump,
 }: {
   lot: WeekLot;
-  limit?: number;
+  material?: Material;
   pickup?: string;
   name: EventProps["name"];
   jump: TraceProps["jump"];
@@ -828,10 +834,8 @@ function History({
         <div className="wtrace-units">
           {lot.units.map((u) => {
             const remaining =
-              limit !== undefined &&
-              u.frozen !== undefined &&
-              lot.batchEnd !== undefined
-                ? Math.max(0, limit * 60 - (u.frozen - lot.batchEnd))
+              material && u.exit !== undefined && lot.batchEnd !== undefined
+                ? resinMinutesLeft(lot, u, material, u.exit)
                 : undefined;
             return (
               <div key={u.id} data-parent={parents.has(u.id)}>
@@ -861,9 +865,11 @@ function History({
                 </span>
                 <span>
                   <small>Remaining at retrieval</small>
-                  {remaining !== undefined && u.exit !== undefined
-                    ? duration(remaining)
-                    : "–"}
+                  {remaining === undefined
+                    ? "–"
+                    : Number.isFinite(remaining)
+                      ? duration(remaining)
+                      : "No limit"}
                 </span>
               </div>
             );

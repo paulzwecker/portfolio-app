@@ -1,7 +1,7 @@
 import { isRoom } from "./storage-layout";
 import type { Asset } from "./model";
 import type { WeekCalendar } from "./week-calendar";
-import type { WeekItem, WeekLot } from "./week-model";
+import type { Unit, WeekItem, WeekLot } from "./week-model";
 
 type Hold = {
   lot: WeekLot;
@@ -9,6 +9,7 @@ type Hold = {
   since: number;
   units: number;
   item?: WeekItem;
+  pallet?: Unit;
 };
 type Allocate = (release: () => void) => void;
 type Pending = { need: Hold; allocate: Allocate };
@@ -17,7 +18,7 @@ export function sharedHandoff(a: Asset) {
   return (a.kind === "inbound" || a.kind === "outbound") && !a.place?.machineId;
 }
 
-// Resin moves as a lot, rolls independently. All reservations, including
+// All reservations, including pallet staging, independent rolls,
 // inbound loads and opening stock, compete for the same physical capacity.
 export function weekStorage(calendar: WeekCalendar) {
   const { result, options, end } = calendar;
@@ -79,7 +80,7 @@ export function weekStorage(calendar: WeekCalendar) {
       if (calendar.now < end) assign();
     };
   }
-  function wait({ lot, since, asset, item }: Hold) {
+  function wait({ lot, since, asset, item, pallet }: Hold) {
     calendar.log(
       lot,
       asset.id,
@@ -87,7 +88,7 @@ export function weekStorage(calendar: WeekCalendar) {
       "No space available · " + asset.name,
       since,
       lot.end ?? calendar.now,
-      item ? { itemId: item.id } : {},
+      item ? { itemId: item.id } : pallet ? { itemIds: [pallet.id] } : {},
     );
   }
   function assign() {
@@ -128,9 +129,10 @@ export function weekStorage(calendar: WeekCalendar) {
     allocate: Allocate,
     item?: WeekItem,
     units = item ? 1 : lot.units.length,
+    pallet?: Unit,
   ) {
     pending.push({
-      need: { lot, asset, since: calendar.now, units, item },
+      need: { lot, asset, since: calendar.now, units, item, pallet },
       allocate,
     });
     assign();
@@ -215,7 +217,7 @@ export function weekStorage(calendar: WeekCalendar) {
     if (calendar.now < end) assign();
     return at;
   }
-  function finish({ asset, lot, item, since, units }: Hold) {
+  function finish({ asset, lot, item, pallet, since, units }: Hold) {
     used.set(asset.id, used.get(asset.id)! - units);
     // A standard route can release a point after process dispatch for this
     // minute. Revisit the calendar before it advances to the next deadline.
@@ -251,7 +253,11 @@ export function weekStorage(calendar: WeekCalendar) {
       item ? label + " · " + item.id : "Reserved · " + units + " slots",
       since,
       calendar.now,
-      item ? { units, itemId: item.id, stock } : { units },
+      item
+        ? { units, itemId: item.id, stock }
+        : pallet
+          ? { units, itemIds: [pallet.id] }
+          : { units },
     );
   }
   function release(lot: WeekLot, asset: Asset, item?: WeekItem) {
@@ -288,13 +294,18 @@ export function weekStorage(calendar: WeekCalendar) {
       if (
         !itemId ||
         need.item?.id === itemId ||
-        (!need.item && lot.units.some((u) => u.id === itemId))
+        need.pallet?.id === itemId ||
+        (!need.item && !need.pallet && lot.units.some((u) => u.id === itemId))
       )
         at = need.asset;
     }
     for (let i = held.length - 1; i >= 0; i--) {
       const h = held[i];
       if (h.lot !== lot) continue;
+      // Even if a lot expires en route, its truck must still unload. The
+      // arrival callback returns this slot when the physical trip ends.
+      if (h.pallet?.exit !== undefined && h.pallet.arrived === undefined)
+        continue;
       if (quarantine && !h.item) {
         // A hold cannot recall a vehicle or make filled containers vanish.
         // Return only the uncommitted part of the cold reservation.
@@ -308,6 +319,17 @@ export function weekStorage(calendar: WeekCalendar) {
     }
     if (calendar.now < end) assign();
     return at;
+  }
+  // The freezer was booked for the whole lot before filling. Only pallets
+  // actually loaded onto a departing vehicle relinquish their cold slots.
+  function withdrawResin(lot: WeekLot, asset: Asset, units: number) {
+    const hold = held.find(
+      (h) => h.lot === lot && h.asset.id === asset.id && !h.item,
+    );
+    if (!hold || hold.units < units)
+      throw new Error("Missing resin freezer reservation");
+    resize(hold, hold.units - units);
+    if (calendar.now < end) assign();
   }
   function clearResin(lot: WeekLot, asset: Asset) {
     for (const h of held.filter(
@@ -334,6 +356,7 @@ export function weekStorage(calendar: WeekCalendar) {
     release,
     withdraw,
     cancel,
+    withdrawResin,
     clearResin,
     isolate,
     close,

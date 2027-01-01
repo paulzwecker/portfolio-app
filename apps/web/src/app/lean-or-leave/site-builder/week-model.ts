@@ -123,7 +123,25 @@ export function validResinReview(value: unknown): value is ResinReview {
     (r.coldScrapMinutes === undefined || minutes(r.coldScrapMinutes, 1))
   );
 }
+// Timed batches use pallet supply by default. An explicit trial also
+// opts an older film route into this handling model.
+export type ResinSupply = { advanceMinutes: number; delayMinutes: number };
+export function validResinSupply(value: unknown): value is ResinSupply {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const trial = value as Partial<ResinSupply>;
+  return (
+    Object.keys(trial).length === 2 &&
+    Object.keys(trial).every(
+      (k) => k === "advanceMinutes" || k === "delayMinutes",
+    ) &&
+    [trial.advanceMinutes, trial.delayMinutes].every(
+      (n) =>
+        typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= WEEK,
+    )
+  );
+}
 export type WeekOrder = {
+  resinSupply?: ResinSupply;
   resinReview?: ResinReview;
   bookings?: OperationBooking[];
   process?: ProcessBinding;
@@ -275,6 +293,11 @@ export type WeekEvent = {
   itemId?: string;
 };
 export type Unit = {
+  thawReserved?: number;
+  thawed?: number;
+  warmed?: number;
+  feedPickup?: number;
+  atFilm?: number;
   fill?: {
     containers: number;
     lastKg: number;
@@ -322,6 +345,14 @@ export type WeekProcessRun = {
   sharedWith?: string;
 };
 export type WeekLot = {
+  supply?: {
+    filmId: string;
+    target?: number;
+    planned?: number;
+    reservedAt?: number;
+    coldReady?: number;
+    requested?: number;
+  };
   stockRuns?: WeekProcessRun[];
   stockUses?: import("./inventory-policy").StockUse[];
   rollLosses?: {

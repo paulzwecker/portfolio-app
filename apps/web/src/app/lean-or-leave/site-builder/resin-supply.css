@@ -1,0 +1,100 @@
+.resin-supply-trial {
+  margin-block: 4px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.resin-supply-trial summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  font-weight: 650;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.resin-supply-trial summary svg:last-child {
+  margin-left: auto;
+}
+.resin-supply-trial[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.resin-supply-trial small {
+  color: var(--action);
+}
+.resin-supply-trial p {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 10px 0;
+}
+.resin-supply-trial fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.resin-supply-trial .resin-supply-enable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.resin-supply-enable input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  accent-color: var(--action);
+}
+.resin-supply-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  align-items: start;
+  margin-top: 10px;
+}
+.resin-supply-trial button {
+  display: block;
+  margin-top: 10px;
+}
+.resin-supply dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr));
+  gap: 10px;
+  margin: 10px 0 0;
+}
+.resin-supply dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.resin-supply dd {
+  margin: 3px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.resin-supply ul {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  max-height: 380px;
+  overflow: auto;
+}
+.resin-supply li {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--canvas);
+}
+.resin-supply li + li {
+  margin-top: 8px;
+}
+.resin-supply li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--action);
+}
+.resin-supply [data-expired="true"] {
+  color: var(--signal);
+  font-weight: 650;
+}

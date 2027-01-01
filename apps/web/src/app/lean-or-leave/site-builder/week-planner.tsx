@@ -1,4 +1,5 @@
 import { ResinReviewPanel } from "./resin-review-panel";
+import { ResinSupplyPanel } from "./resin-supply-panel";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -372,6 +373,15 @@ function OrderDetails({
             save={(resinReview) => update({ resinReview })}
           />
         )}
+        {route && !isSale(route) && (
+          <ResinSupplyPanel
+            key={"supply-" + order.routeId}
+            route={route}
+            order={order}
+            frozen={frozen}
+            save={(resinSupply) => update({ resinSupply })}
+          />
+        )}
         <OrderChecks
           key={order.routeId}
           {...{ site, plan, order, routes, update }}
@@ -715,6 +725,9 @@ export function WeekPlanner({
                     {order.resinReview && route?.upper.mixRecipe.filling && (
                       <small>Resin quality trial</small>
                     )}
+                    {order.resinSupply && route && !isSale(route) && (
+                      <small>Film supply trial</small>
+                    )}
                     {order.process && route && (
                       <small>
                         {order.additionalProcesses?.length
@@ -784,6 +797,8 @@ export function WeekPlanner({
                     let next = { ...order, ...patch };
                     if (next.routeId !== order.routeId || !next.resinReview)
                       delete next.resinReview;
+                    if (next.routeId !== order.routeId || !next.resinSupply)
+                      delete next.resinSupply;
                     if (
                       next.bookings?.length &&
                       (next.routeId !== order.routeId ||

@@ -1,4 +1,5 @@
 import { ResinReviewPanel } from "./resin-review-panel";
+import { ResinSupplyPanel } from "./resin-supply-panel";
 import {
   effectiveDrivers,
   fleetSettings,
@@ -93,10 +94,11 @@ import {
   type OpenedStudy,
 } from "./study-transfer";
 import { isMachine, type Site } from "./model";
-import { WEEK } from "./week-model";
+import { WEEK, isSale } from "./week-model";
 import type {
   WeekEvent,
   WeekOptions,
+  WeekOrder,
   WeekResult,
   WeekPlan,
 } from "./week-model";
@@ -1230,9 +1232,12 @@ export function WeekDashboard({
                     {options.dynamicLogistics
                       ? "Drivers and vehicles stay booked through unloading. Vehicles travel empty from the last drop-off to the next pickup as needed."
                       : "Vehicles return after each trip. Roll transfers have fixed times."}{" "}
-                    Samples have fixed transport times. Each lot reserves its
-                    entire loading area before transport. Leftover resin leaves
-                    the thawing area after the final withdrawal.
+                    Samples have fixed transport times. The freezer must
+                    accommodate the full resin lot. With pallet supply, each
+                    pallet leaves the freezer only once it has a thawing slot.
+                    Pickup for the film line frees that slot. With whole-lot
+                    supply, all thawing slots stay reserved until the last resin
+                    draw.
                   </p>
                   <p>
                     Standard checks always release the lot. A process added in
@@ -1537,7 +1542,21 @@ function ScheduledWeek({
   const inSeries = useComparisonView(source, horizon).reference?.monteCarlo;
   const tracked = custom.lots.find((l) => l.id === id);
   const resinOrder =
-    tracked?.filling && plan.orders.find((o) => o.id === tracked.orderId);
+    tracked && plan.orders.find((o) => o.id === tracked.orderId);
+  const resinRoute = tracked && routes.find((r) => r.id === tracked.routeId);
+  function updateTrial(patch: Pick<WeekOrder, "resinReview" | "resinSupply">) {
+    if (plan.frozen || !resinOrder) return;
+    const edited = { ...resinOrder, ...patch };
+    if (!edited.resinReview) delete edited.resinReview;
+    if (!edited.resinSupply) delete edited.resinSupply;
+    set(
+      {
+        ...plan,
+        orders: plan.orders.map((o) => (o === resinOrder ? edited : o)),
+      },
+      options,
+    );
+  }
   const focus =
     pickedEvent && custom.events.includes(pickedEvent)
       ? pickedEvent
@@ -1979,32 +1998,28 @@ function ScheduledWeek({
               jump={jump}
               experiment={test}
             >
-              {resinOrder && (
+              {tracked.filling && resinOrder && (
                 <ResinReviewPanel
                   key={"review-" + resinOrder.id}
                   order={resinOrder}
                   frozen={plan.frozen}
-                  save={(resinReview) => {
-                    if (plan.frozen) return;
-                    const edited = { ...resinOrder, resinReview };
-                    if (!resinReview) delete edited.resinReview;
-                    set(
-                      {
-                        ...plan,
-                        orders: plan.orders.map((o) =>
-                          o === resinOrder ? edited : o,
-                        ),
-                      },
-                      options,
-                    );
-                  }}
+                  save={(resinReview) => updateTrial({ resinReview })}
+                />
+              )}
+              {resinOrder && resinRoute && !isSale(resinRoute) && (
+                <ResinSupplyPanel
+                  key={"supply-" + resinOrder.id}
+                  order={resinOrder}
+                  route={resinRoute}
+                  frozen={plan.frozen}
+                  save={(resinSupply) => updateTrial({ resinSupply })}
                 />
               )}
               <LotStream
                 key={"flow-" + id}
                 site={site}
                 lot={tracked}
-                due={plan.orders.find((o) => o.id === tracked.orderId)?.due}
+                due={resinOrder?.due}
                 events={custom.events.filter((e) => e.lotId === tracked.id)}
                 initialFocus={
                   focus?.lotId === tracked.id

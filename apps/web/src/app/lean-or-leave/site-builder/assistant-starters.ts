@@ -17,6 +17,7 @@ import { selectionLabel, type RackSelection } from "./rack-selection";
 import { isRoom } from "./storage-layout";
 import { sketchPrompt } from "./assistant-sketch-example";
 import { targetId, type ChatTarget } from "./assistant-types";
+import { isSale } from "./week-model";
 import { planningRoutes } from "./week-defaults";
 import { fillingMaterial, fillingIssue } from "./resin-filling";
 
@@ -582,12 +583,21 @@ export function conversationStarters(
         return [guide("crew")];
     }
   }
-  if (section === "Plan")
-    return [guide(planningRoutes(site).routes.length ? "orders" : "route")];
-  if (section === "Simulate")
-    return site.assets.some((a) => a.recipes?.some((r) => r.filling))
-      ? [guide("resinQuality"), guide("simulation")]
-      : [guide("simulation")];
+  if (section === "Plan" || section === "Simulate") {
+    const { routes } = planningRoutes(site);
+    const supply = routes.some((route) => !isSale(route))
+      ? [guide("filmSupply")]
+      : [];
+    if (section === "Plan")
+      return [guide(routes.length ? "orders" : "route"), ...supply];
+    return [
+      ...(site.assets.some((a) => a.recipes?.some((r) => r.filling))
+        ? [guide("resinQuality")]
+        : []),
+      ...supply,
+      guide("simulation"),
+    ];
+  }
   if (section === "Intake") return [guide("data")];
   if (
     section === "Equipment" &&

@@ -34,6 +34,18 @@ describe("Direct editor commands", () => {
       "Several",
     );
   });
+  it.each([
+    ["Setze Abholverzögerung auf 180 min", "Pickup delay"],
+    ["Setze frühere Auslagerung auf 60 min", "Earlier withdrawal"],
+    ["Aktiviere die palettenweise Bereitstellung", "Use pallet supply"],
+  ])("matches a single visible film supply input for %s", (request, label) => {
+    const parsed = editorRequest(request)!;
+    const target = { label };
+    expect(matchByLabel([target], parsed.label)).toBe(target);
+    expect(() => matchByLabel([target, target], parsed.label)).toThrow(
+      "Several",
+    );
+  });
   it("supports German requests and only unambiguous option labels", () => {
     expect(editorRequest("Wähle M1 bei Anlage auswählen")).toEqual({
       kind: "set",

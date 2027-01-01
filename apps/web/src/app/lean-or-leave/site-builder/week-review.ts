@@ -315,7 +315,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
         e.service === "logistics" ||
         (e.kind === "wait" &&
           e.plannedAt === undefined &&
-          /space|awaiting lab/i.test(e.label)),
+          /space|awaiting lab|delayed resin pickup/i.test(e.label)),
     ),
     lot.ready,
   );

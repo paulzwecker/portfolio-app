@@ -199,6 +199,53 @@ def booked_site(*, sale: bool = False) -> dict[str, Any]:
     }
 
 
+def test_publish_resin_supply_inputs_with_one_thaw_slot_and_no_private_results() -> None:
+    doc = booked_site()
+    doc["study"]["options"]["thawSlots"] = 1
+    order = doc["study"]["plan"]["orders"][0]
+    trial = {"advanceMinutes": 10080, "delayMinutes": 0}
+    order["resinSupply"] = {**trial, "readyAt": 77, "operator": "private"}
+    snapshot = public_twin(doc)
+    assert snapshot["study"]["plan"]["orders"][0]["resinSupply"] == trial
+    assert snapshot["study"]["options"]["thawSlots"] == 1
+    assert public_twin(snapshot) == snapshot
+    assert "private" in str(doc)
+
+
+@pytest.mark.parametrize(
+    "trial",
+    [
+        {"advanceMinutes": 0},
+        {"delayMinutes": 0},
+        {"advanceMinutes": -1, "delayMinutes": 0},
+        {"advanceMinutes": 0, "delayMinutes": 10081},
+        {"advanceMinutes": 0.5, "delayMinutes": 0},
+        {"advanceMinutes": 0, "delayMinutes": True},
+    ],
+)
+def test_publish_rejects_invalid_resin_supply(trial: dict[str, Any]) -> None:
+    doc = booked_site()
+    doc["study"]["plan"]["orders"][0]["resinSupply"] = trial
+    with pytest.raises(ValueError, match="Invalid resin supply"):
+        public_twin(doc)
+
+
+def test_resin_supply_requires_a_film_route_when_publishing() -> None:
+    supply = {"advanceMinutes": 0, "delayMinutes": 10080}
+    sale = booked_site(sale=True)
+    sale["study"]["plan"]["orders"][0]["resinSupply"] = supply
+    with pytest.raises(ValueError, match="requires a film route"):
+        public_twin(sale)
+    delivery = {"stage": "delivery", "modelId": "receipt", "releaseId": "approved"}
+    with pytest.raises(ValueError, match="requires a film route"):
+        project_orders({"process": delivery, "resinSupply": supply})
+    stale = booked_site()
+    stale["site"]["products"][0]["flows"][1]["to"]["assetId"] = "M2"
+    stale["study"]["plan"]["orders"][0]["resinSupply"] = supply
+    with pytest.raises(ValueError, match="requires a film route"):
+        public_twin(stale)
+
+
 def test_project_planned_starts_and_freezer_opening_without_private_fields() -> None:
     doc = booked_site()
     bookings = doc["study"]["plan"]["orders"][0]["bookings"]

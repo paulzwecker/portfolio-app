@@ -1,3 +1,4 @@
+import { supplyFilm } from "./week-film-supply";
 import { quarantineResin } from "./resin-quarantine";
 import { fillingPlan, type FillingPlan } from "./resin-filling";
 import {
@@ -62,6 +63,7 @@ import {
   WEEK,
   MAX_BATCHES,
   validResinReview,
+  validResinSupply,
   isSale,
   type TrialTimings,
   type ProcessStage,
@@ -89,6 +91,12 @@ type Demand = {
   length: number;
   width: number;
 };
+
+function palletSupply(order: WeekOrder, route: ProductionRoute) {
+  return (
+    !isSale(route) && !!(order.resinSupply || route.upper.mixRecipe.filling)
+  );
+}
 
 function materialDemand(
   order: WeekOrder,
@@ -301,6 +309,17 @@ export function simulatePeriod(
         "Check the resin quality trial on " +
           order.id +
           ". Enable timed filling or reset the trial in Orders.",
+      );
+    if (
+      order.resinSupply !== undefined &&
+      (!validResinSupply(order.resinSupply) ||
+        order.process?.stage === "delivery" ||
+        !routes.some((r) => r.id === order.routeId))
+    )
+      result.issues.push(
+        "Check the film supply trial on " +
+          order.id +
+          ". Choose a film route or reset the trial in Orders.",
       );
     if (order.bookings !== undefined)
       result.issues.push(
@@ -518,9 +537,9 @@ export function simulatePeriod(
       result.plannedArea += lot.plannedArea;
       result.plannedSaleKg += lot.plannedSaleKg ?? 0;
       if (lot.status === "blocked") continue;
-      const small = [b.freezer, destination].find(
-        (a) => lot.units.length > free(a),
-      );
+      const need = (a: Asset) =>
+        a === destination && palletSupply(order, route) ? 1 : lot.units.length;
+      const small = [b.freezer, destination].find((a) => need(a) > free(a));
       const dispatchTooSmall =
         !isSale(route) &&
         (options.pickupHours || options.dynamicLogistics) &&
@@ -571,8 +590,8 @@ export function simulatePeriod(
         lot.reason = small
           ? small.name +
             " needs " +
-            lot.units.length +
-            (lot.units.length === 1 ? " slot" : " slots") +
+            need(small) +
+            (need(small) === 1 ? " slot" : " slots") +
             " for this lot. " +
             free(small) +
             " free."
@@ -647,18 +666,31 @@ export function simulatePeriod(
       destination,
       b.outboundMinutes,
     );
+    const thawCapacity = palletSupply(order, r) ? free(destination) : undefined;
     const resinRequest = (at: number) =>
       isSale(r)
         ? 0
         : thawRequest(
-            at,
+            resinTarget === undefined
+              ? at
+              : at - (order.resinSupply?.advanceMinutes ?? 0),
             outboundTravel,
             travelTime(options, destination, r.upper.film, r.upper.feed),
             b.material,
             n,
             options,
+            thawCapacity,
           );
     const thawAt = resinTarget === undefined ? 0 : resinRequest(resinTarget);
+    const supply: WeekLot["supply"] =
+      !isSale(r) && thawCapacity !== undefined
+        ? {
+            filmId: r.upper.film.id,
+            target: resinTarget,
+            planned: resinTarget === undefined ? undefined : thawAt,
+          }
+        : undefined;
+    if (supply) lot.supply = supply;
     let draws = 0,
       filmOutputs = 0;
     let required = pairs * rolls;
@@ -668,7 +700,7 @@ export function simulatePeriod(
         lot.lastDraw = now();
         if (result.remainders)
           recordRest(result.remainders, b.material, lot.kg - lot.usedKg, "kg");
-        after(0, () => release(lot, destination));
+        if (!supply) after(0, () => release(lot, destination));
       }
     }
     const sharedTests = new Set<string>();
@@ -808,12 +840,15 @@ export function simulatePeriod(
       const { at, unitId } = resinDeadline(lot, b.material);
       if (!Number.isFinite(at)) return;
       if (at <= now()) {
+        const atFilm =
+          lot.ready !== undefined ||
+          lot.units.some((u) => u.id === unitId && u.atFilm !== undefined);
         failAt(
           now(),
           "Resin lot outtime exceeded",
           lot.units.some((u) => u.frozen === undefined)
             ? b.outbound
-            : lot.ready === undefined || isSale(r)
+            : !atFilm || isSale(r)
               ? destination
               : r.upper.film,
           false,
@@ -1607,37 +1642,56 @@ export function simulatePeriod(
               const cooling = minutes(options.coldMinutes);
               if (!isSale(r) && thawAt > now() + cooling)
                 lot.reason = "Frozen · Reserved for " + r.upper.film.name;
+              if (supply && !isSale(r)) {
+                lot.reason = "Frozen · Minimum cooling";
+                return after(cooling, () => {
+                  supply.coldReady = now();
+                  const retrieve = () =>
+                    supplyFilm(
+                      calendar,
+                      lot,
+                      r,
+                      supply,
+                      order.resinSupply?.delayMinutes ?? 0,
+                      outboundTravel,
+                      resinRequest,
+                      checkAge,
+                      () => {
+                        lot.ready = now();
+                        releaseGate();
+                      },
+                    );
+                  if (lot.labEnd !== undefined) return retrieve();
+                  lot.reason = "Frozen · Awaiting resin inspection";
+                  releaseWaits.set(lot, {
+                    asset: freezer.id,
+                    label: "Resin frozen · Awaiting lab release",
+                    since: now(),
+                  });
+                  awaitingLab = retrieve;
+                });
+              }
               after(Math.max(cooling, thawAt - now()), () => {
                 if (isSale(r)) {
                   lot.ready = now();
                   lot.reason = "In freezer · Waiting for lab release";
                   releaseGate();
                 } else {
-                  const retrieve = () =>
-                    pullWhenReady(
-                      calendar,
-                      {
-                        lot,
-                        machine: r.upper.film,
-                        recipe: r.upper.filmRecipe,
-                        target: resinTarget,
-                        requestAt: resinRequest,
-                      },
-                      () => {
-                        lot.reason =
-                          "Waiting for thawing space · " + destination.name;
-                        occupy(lot, destination, () => transfer(false));
-                      },
-                    );
-                  if (filling && lot.labEnd === undefined) {
-                    lot.reason = "Frozen · Awaiting resin inspection";
-                    releaseWaits.set(lot, {
-                      asset: freezer.id,
-                      label: "Resin frozen · Awaiting lab release",
-                      since: now(),
-                    });
-                    awaitingLab = retrieve;
-                  } else retrieve();
+                  pullWhenReady(
+                    calendar,
+                    {
+                      lot,
+                      machine: r.upper.film,
+                      recipe: r.upper.filmRecipe,
+                      target: resinTarget,
+                      requestAt: resinRequest,
+                    },
+                    () => {
+                      lot.reason =
+                        "Waiting for thawing space · " + destination.name;
+                      occupy(lot, destination, () => transfer(false));
+                    },
+                  );
                 }
               });
             } else if (isSale(r)) {
@@ -1895,6 +1949,7 @@ export function simulatePeriod(
                 true,
               );
             lot.labEnd = now();
+            if (supply) supply.reservedAt = now();
             if (awaitingLab) awaitingLab();
             else releaseGate();
           };
