@@ -396,3 +396,70 @@
     padding: 8px;
   }
 }
+.ma-perspective {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--muted);
+}
+.ma-perspective-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.ma-perspective-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+.ma-ratio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.ma-ratio select {
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--card);
+  color: var(--foreground);
+}
+.ma-corner-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ma-corner {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #183d2d;
+  border: 2px solid #236f55;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #0006;
+  pointer-events: auto;
+  touch-action: none;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: grab;
+}
+.ma-corner:active {
+  cursor: grabbing;
+}
+.ma-stage canvas[style],
+.ma-stage .ma-grid[style] {
+  object-fit: fill;
+  right: auto;
+  bottom: auto;
+}

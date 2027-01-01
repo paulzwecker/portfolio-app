@@ -21,6 +21,16 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeSelector } from "@/components/app/theme-selector";
+import {
+  detectCanvas,
+  framePoint,
+  initialQuad,
+  perspectiveMatrix,
+  stagePoint,
+  validQuad,
+  videoRect,
+  type Quad,
+} from "./perspective";
 
 const motifs = [
   ["Feurige Chilis", "Gemüse", "chilis", "Rot auf Rosa"],
@@ -54,6 +64,25 @@ export function Malatelier() {
   const [expanded, setExpanded] = useState(false);
   const [dimensions, setDimensions] = useState({ w: 0, h: 0 });
   const [videoSize, setVideoSize] = useState({ w: 0, h: 0 });
+  const [perspective, setPerspective] = useState(false);
+  const [tracking, setTracking] = useState(true);
+  const [corners, setCorners] = useState<Quad | null>(null);
+  const [detected, setDetected] = useState(false);
+  const [planeRatio, setPlaneRatio] = useState("motif");
+  const rect = videoRect(
+    dimensions.w || 1,
+    dimensions.h || 1,
+    videoSize.w || 1,
+    videoSize.h || 1,
+  );
+  const activeQuad = camera && perspective ? corners : null;
+  const screenQuad = activeQuad?.map((p) => stagePoint(p, rect)) as
+    Quad | undefined;
+  const warp = screenQuad ? perspectiveMatrix(screenQuad) : undefined;
+  const warpStyle = warp
+    ? { width: 100, height: 100, transformOrigin: "0 0", transform: warp }
+    : undefined;
+  const cornerDrag = useRef<number | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -77,6 +106,8 @@ export function Malatelier() {
     if (video.current) video.current.srcObject = null;
     setCamera(false);
     setPending(false);
+    setCorners(null);
+    setDetected(false);
   }
   useEffect(() => {
     const stop = () => {
@@ -163,12 +194,65 @@ export function Malatelier() {
     return () => cancelAnimationFrame(frame);
   }, [outline, drawing, edgeImage]);
   useEffect(() => {
+    if (!camera || !perspective || !tracking || locked) return;
+    const frame = document.createElement("canvas");
+    const ctx = frame.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    let misses = 0;
+    const tick = () => {
+      const v = video.current;
+      if (!v || v.readyState < 2 || !v.videoWidth) return;
+      const scale = Math.min(1, 240 / Math.max(v.videoWidth, v.videoHeight));
+      frame.width = Math.max(16, Math.round(v.videoWidth * scale));
+      frame.height = Math.max(16, Math.round(v.videoHeight * scale));
+      ctx.drawImage(v, 0, 0, frame.width, frame.height);
+      const q = detectCanvas(
+        ctx.getImageData(0, 0, frame.width, frame.height).data,
+        frame.width,
+        frame.height,
+      );
+      if (!q) {
+        if (++misses >= 3) setDetected(false);
+        return;
+      }
+      misses = 0;
+      setDetected(true);
+      setCorners((previous) => {
+        if (!previous) return q;
+        // Smooth small changes while allowing deliberate camera movement.
+        const delta = Math.max(
+          ...q.map((p, i) =>
+            Math.hypot(p.x - previous[i].x, p.y - previous[i].y),
+          ),
+        );
+        if (delta < 0.003) return previous;
+        if (delta > 0.12) return q;
+        return q.map((p, i) => ({
+          x: 0.45 * p.x + 0.55 * previous[i].x,
+          y: 0.45 * p.y + 0.55 * previous[i].y,
+        })) as Quad;
+      });
+    };
+    const id = window.setInterval(tick, 180);
+    return () => window.clearInterval(id);
+  }, [camera, perspective, tracking, locked]);
+  useEffect(() => {
     const c = canvas.current;
     const img = outline ? (edgeImage ?? drawing) : drawing;
     if (!c || !dimensions.w || !dimensions.h) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    c.width = Math.round(dimensions.w * dpr);
-    c.height = Math.round(dimensions.h * dpr);
+    const ratio =
+      planeRatio === "motif"
+        ? img
+          ? img instanceof HTMLImageElement
+            ? img.naturalWidth / img.naturalHeight
+            : img.width / img.height
+          : 1
+        : Number(planeRatio);
+    c.width = activeQuad ? 1000 : Math.round(dimensions.w * dpr);
+    c.height = activeQuad
+      ? Math.max(1, Math.round(1000 / ratio))
+      : Math.round(dimensions.h * dpr);
     const ctx = c.getContext("2d");
     if (!ctx || !img) return;
     const w = c.width,
@@ -177,7 +261,7 @@ export function Malatelier() {
     const ih = img instanceof HTMLImageElement ? img.naturalHeight : img.height;
     let aw = w,
       ah = h;
-    if (camera && videoSize.w && videoSize.h) {
+    if (!activeQuad && camera && videoSize.w && videoSize.h) {
       const aspect = videoSize.w / videoSize.h;
       if (w / h > aspect) aw = h * aspect;
       else ah = w / aspect;
@@ -200,6 +284,8 @@ export function Malatelier() {
     outline,
     dimensions,
     videoSize,
+    activeQuad,
+    planeRatio,
     camera,
     opacity,
     transform,
@@ -322,6 +408,17 @@ export function Malatelier() {
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function move(event: PointerEvent<HTMLDivElement>) {
+    if (cornerDrag.current !== null && activeQuad && !locked) {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const p = framePoint(
+        { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
+        rect,
+      );
+      const next = activeQuad.slice() as Quad;
+      next[cornerDrag.current] = p;
+      if (validQuad(next)) setCorners(next);
+      return;
+    }
     const d = drag.current;
     if (!d || d.id !== event.pointerId || locked) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -397,9 +494,18 @@ export function Malatelier() {
               }
               onPointerDown={down}
               onPointerMove={move}
-              onPointerUp={() => (drag.current = null)}
-              onPointerCancel={() => (drag.current = null)}
-              onLostPointerCapture={() => (drag.current = null)}
+              onPointerUp={() => {
+                drag.current = null;
+                cornerDrag.current = null;
+              }}
+              onPointerCancel={() => {
+                drag.current = null;
+                cornerDrag.current = null;
+              }}
+              onLostPointerCapture={() => {
+                drag.current = null;
+                cornerDrag.current = null;
+              }}
             >
               <video
                 ref={video}
@@ -411,8 +517,62 @@ export function Malatelier() {
                 }}
                 style={{ visibility: camera ? "visible" : "hidden" }}
               />
-              <canvas ref={canvas} aria-label={name} />
-              {grid && <div className="ma-grid" />}
+              <canvas
+                ref={canvas}
+                aria-label={name}
+                style={
+                  camera && perspective && !activeQuad
+                    ? { opacity: 0 }
+                    : warpStyle
+                }
+              />
+              {grid && <div className="ma-grid" style={warpStyle} />}
+              {camera && perspective && screenQuad && !locked && (
+                <div className="ma-corner-layer">
+                  {screenQuad.map((pt, i) => (
+                    <button
+                      type="button"
+                      key={i}
+                      className="ma-corner"
+                      style={{ left: pt.x, top: pt.y }}
+                      aria-label={
+                        [
+                          "Leinwandecke oben links",
+                          "Leinwandecke oben rechts",
+                          "Leinwandecke unten rechts",
+                          "Leinwandecke unten links",
+                        ][i]
+                      }
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setTracking(false);
+                        cornerDrag.current = i;
+                        stage.current?.setPointerCapture(e.pointerId);
+                      }}
+                      onKeyDown={(e) => {
+                        const deltas: Record<string, [number, number]> = {
+                          ArrowLeft: [-0.008, 0],
+                          ArrowRight: [0.008, 0],
+                          ArrowUp: [0, -0.008],
+                          ArrowDown: [0, 0.008],
+                        };
+                        const d = deltas[e.key];
+                        if (!d || !activeQuad) return;
+                        e.preventDefault();
+                        setTracking(false);
+                        const q = activeQuad.slice() as Quad;
+                        q[i] = {
+                          x: Math.min(1, Math.max(0, q[i].x + d[0])),
+                          y: Math.min(1, Math.max(0, q[i].y + d[1])),
+                        };
+                        if (validQuad(q)) setCorners(q);
+                      }}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="ma-stage-buttons">
                 <button
                   onClick={() => setLocked((v) => !v)}
@@ -476,6 +636,77 @@ export function Malatelier() {
                   >
                     Kamera wechseln
                   </Button>
+                </div>
+              )}
+              {mode === "Kamera" && (
+                <div className="ma-perspective">
+                  <label className="ma-perspective-toggle">
+                    <input
+                      type="checkbox"
+                      checked={perspective}
+                      onChange={(e) => {
+                        setPerspective(e.target.checked);
+                        setTracking(true);
+                        setCorners(null);
+                        setDetected(false);
+                      }}
+                    />
+                    <strong>Leinwand perspektivisch erfassen</strong>
+                  </label>
+                  {perspective && (
+                    <>
+                      <p role="status" className="ma-note">
+                        {!camera
+                          ? "Starte die Kamera, um die Leinwand zu erkennen."
+                          : locked
+                            ? "Ausrichtung fixiert."
+                            : !tracking
+                              ? "Manuelle Ausrichtung · Ziehe die vier Ecken."
+                              : detected
+                                ? "Leinwand erkannt · Live-Verfolgung aktiv."
+                                : corners
+                                  ? "Leinwand nicht sicher erkannt · Letzte Position bleibt erhalten."
+                                  : "Suche eine helle Leinwand mit sichtbaren vier Ecken …"}
+                      </p>
+                      <div className="ma-actions">
+                        <Button
+                          disabled={!camera || locked}
+                          variant={tracking ? "default" : "outline"}
+                          onClick={() => {
+                            setTracking(true);
+                            setDetected(false);
+                          }}
+                        >
+                          Automatisch erkennen
+                        </Button>
+                        <Button
+                          disabled={!camera || locked}
+                          variant={tracking ? "outline" : "default"}
+                          onClick={() => {
+                            setTracking(false);
+                            setCorners(corners ?? initialQuad);
+                          }}
+                        >
+                          Ecken manuell setzen
+                        </Button>
+                      </div>
+                      <label className="ma-ratio">
+                        Leinwandformat
+                        <select
+                          value={planeRatio}
+                          disabled={locked}
+                          onChange={(e) => setPlaneRatio(e.target.value)}
+                        >
+                          <option value="motif">Wie Motiv</option>
+                          <option value="1">Quadratisch (1:1)</option>
+                          <option value="1.3333333333">Querformat (4:3)</option>
+                          <option value="0.75">Hochformat (3:4)</option>
+                          <option value="1.5">Querformat (3:2)</option>
+                          <option value="0.6666666667">Hochformat (2:3)</option>
+                        </select>
+                      </label>
+                    </>
+                  )}
                 </div>
               )}
               <p className="ma-note">
@@ -627,7 +858,10 @@ export function Malatelier() {
           <strong>Kamera:</strong> Positioniere dein Handy stabil über der
           Leinwand, etwa auf einem Halter oder Glas mit überstehendem
           Kameraobjektiv. Erlaube den Kamerazugriff und passe Deckkraft und
-          Größe an. Zeichne mit Blick auf das Display.
+          Größe an. Zeichne mit Blick auf das Display. Bei schräger Kamera
+          aktiviere die perspektivische Leinwanderkennung. Alle vier Ecken
+          sollten sichtbar sein; korrigiere sie bei Bedarf manuell und fixiere
+          sie anschließend.
         </p>
         <p>
           <strong>Glasspiegelung:</strong> Richte eine transparente Scheibe so
