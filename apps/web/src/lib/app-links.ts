@@ -6,6 +6,7 @@ export const sharePaths = {
   "lf-detail": "/lf-detail",
   "lean-or-leave": "/lean-lab",
   plants: "/?app=blattwerk",
+  malatelier: "/?app=malatelier",
 } as const;
 
 export type AppId = keyof typeof sharePaths;
