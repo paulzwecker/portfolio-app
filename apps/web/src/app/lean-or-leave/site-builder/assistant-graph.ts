@@ -1,4 +1,10 @@
-import { inspectionOutcomes, isCargoAction, supplyLinks } from "./cargo-stock";
+import { hasStockDestination, usesManifest } from "./cargo-options";
+import {
+  inspectionOutcomes,
+  isCargoAction,
+  isPreparation,
+  supplyLinks,
+} from "./cargo-stock";
 import { proposedCargo } from "./assistant-cargo";
 import { checkProcessChange } from "@/app/api/lean-or-leave/assistant-contract";
 import { targetId, type GraphOperation } from "./assistant-types";
@@ -187,14 +193,15 @@ function patchBlock(
       delete b.outcomes;
       delete b.outcomeSource;
     }
-    if (b.cargoAction === "store" || b.cargoAction === "supply") delete b.to;
-    if (f.cargoAction === "supply") delete b.cargoSource;
+    if (hasStockDestination(b.cargoAction)) delete b.to;
+    if (!usesManifest(f.cargoAction)) delete b.cargoSource;
     if (b.cargoAction === "supply") delete b.demandQuantity;
     // A changed disposition must not silently widen one material to every
     // carrier in the manifest. Explicit material=none clears that filter.
     if (
       (b.cargoAction === "issue" ||
         b.cargoAction === "remove" ||
+        isPreparation(b.cargoAction) ||
         b.cargoAction === "supply") &&
       f.cargoAction !== "supply" &&
       f.cargoAction !== "issue" &&
@@ -244,9 +251,7 @@ function patchBlock(
       b.kind !== "message" &&
       b.kind !== "transport" &&
       !(
-        (b.flowRole === "inventory" ||
-          b.cargoAction === "store" ||
-          b.cargoAction === "supply") &&
+        (b.flowRole === "inventory" || hasStockDestination(b.cargoAction)) &&
         !f.from
       )
     )
@@ -471,6 +476,8 @@ export function editProcess(
       {
         kind: b.kind,
         ...timingSummary(b, refs),
+        asset: handles.get(b.assetId ?? ""),
+        to: handles.get(b.to ?? ""),
         material: b.materialId ? targetId("material", b.materialId) : undefined,
       },
     ]),

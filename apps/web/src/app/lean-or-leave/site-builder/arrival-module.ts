@@ -1,7 +1,8 @@
-import { incomingLoad, receivingVisit, withDemand } from "./receiving-demand";
-import { oneSlotReceiving, palletLoad } from "./one-slot-receiving";
+import { withPreparation } from "./preparation-example";
+import { receivingVisit, withDemand } from "./receiving-demand";
+import { oneSlotReceiving } from "./one-slot-receiving";
 import { inspectionOutcomes } from "./cargo-stock";
-import { arrivalCargo } from "./arrival-cargo";
+import { arrivalCargo, type ArrivalVariant } from "./arrival-cargo";
 import type { CargoUnit } from "./process-cargo";
 import { uid, type Point, type Site } from "./model";
 import {
@@ -321,7 +322,7 @@ export function arrivalModule(
   };
 }
 
-export type ArrivalVariant = boolean | "demand" | "competing";
+export type { ArrivalVariant } from "./arrival-cargo";
 
 // Scheduled offsets are outside the reusable visit. They can be replaced
 // by an actual incoming event without changing any of the internal steps.
@@ -334,7 +335,8 @@ export function addTruckArrivals(
 ) {
   const singleSlot = variant === true,
     competing = variant === "competing",
-    demand = variant === "demand" || competing;
+    preparation = variant === "preparation",
+    demand = variant === "demand" || competing || preparation;
   const existing = site.processComponents ?? [];
   if (existing.length >= limit) return "The library is full.";
   if (linkedRoot(model, parentId))
@@ -347,18 +349,16 @@ export function addTruckArrivals(
       : "Gate to dock";
   let name = base;
   for (let n = 2; names.has(name.toLowerCase()); n++) name = base + " " + n;
-  const { materials: all, manifests, additive } = arrivalCargo(site);
-  const materials =
-    singleSlot || demand
-      ? all.filter(
-          (m) => m.id === additive.materialId || site.materials?.includes(m),
-        )
-      : all;
+  const { materials, manifests } = arrivalCargo(site, variant);
+  // One visit provides the definition. Only the other visits override
+  // its manifest, so edits to the definition still update the original use.
+  const primary = variant ? 0 : 1;
+  const visit = arrivalModule(name, manifests[primary]);
   const def = demand
-    ? receivingVisit(arrivalModule(name, incomingLoad(additive, 0)))
+    ? receivingVisit(visit)
     : singleSlot
-      ? oneSlotReceiving(arrivalModule(name, palletLoad(additive)))
-      : arrivalModule(name, manifests[1]);
+      ? oneSlotReceiving(visit)
+      : visit;
   const truckDefs = new Set(
     existing.filter((c) => c.visit === "truck").map((c) => c.id),
   );
@@ -372,13 +372,15 @@ export function addTruckArrivals(
       ...model.groups,
       {
         id: root,
-        name: competing
-          ? "Competing orders"
-          : demand
-            ? "Receiving to production"
-            : singleSlot
-              ? "One-slot receiving"
-              : "Truck arrivals",
+        name: preparation
+          ? "Material preparation"
+          : competing
+            ? "Competing orders"
+            : demand
+              ? "Receiving to production"
+              : singleSlot
+                ? "One-slot receiving"
+                : "Truck arrivals",
         parentId,
         position,
       },
@@ -405,13 +407,7 @@ export function addTruckArrivals(
         ...(i === 2
           ? [{ key: "dock", alternatives: [def.graph.resources![2].id] }]
           : []),
-        ...(demand
-          ? i === 0
-            ? []
-            : [{ key: "unload", cargo: incomingLoad(additive, i) }]
-          : singleSlot || i === 1
-            ? []
-            : [{ key: "unload", cargo: manifests[i] }]),
+        ...(i === primary ? [] : [{ key: "unload", cargo: manifests[i] }]),
       ],
     );
     if (typeof linked === "string") return linked;
@@ -460,8 +456,16 @@ export function addTruckArrivals(
       ],
     };
   }
-  if (demand)
-    graph = withDemand(graph, def, root, additive.materialId, competing);
+  if (preparation)
+    graph = withPreparation(
+      graph,
+      def,
+      root,
+      manifests[0][0].materialId,
+      manifests[1][0].materialId,
+    );
+  else if (demand)
+    graph = withDemand(graph, def, root, manifests[0][0].materialId, competing);
   if (!isProcessGraph(graph))
     return "Make space for arrivals or open a blank process.";
   const processComponents = [...existing, def];

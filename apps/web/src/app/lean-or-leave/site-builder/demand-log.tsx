@@ -13,6 +13,7 @@ import type {
   ProcessEvent,
   ProcessStep,
 } from "./process-v7";
+import { PreparationLog } from "./preparation-log";
 import "./demand-log.css";
 
 type Outlook = {
@@ -23,7 +24,11 @@ type Outlook = {
 
 // A stock event names the action handling the pack. Two requests for
 // the same material can therefore never claim each other's deliveries.
-function amountsByRequest(stock: CargoStockRow[]) {
+function amountsByRequest(
+  stock: CargoStockRow[],
+  result: ProcessResult,
+  minute: number,
+) {
   const totals = new Map<
     string,
     {
@@ -34,26 +39,36 @@ function amountsByRequest(stock: CargoStockRow[]) {
       slots: Set<string>;
     }
   >();
-  for (const row of stock) {
-    if (!row.reserved && row.state !== "issued") continue;
-    const entry = totals.get(row.blockId) ?? {
+  function entryFor(id: string) {
+    const entry = totals.get(id) ?? {
       delivered: DemandTotal.zero,
       moving: DemandTotal.zero,
       reserved: DemandTotal.zero,
       staged: DemandTotal.zero,
       slots: new Set<string>(),
     };
-    const field = row.awaitingPickup
-      ? "reserved"
-      : row.reserved
-        ? "moving"
-        : "delivered";
+    totals.set(id, entry);
+    return entry;
+  }
+  // Delivery is historical. A later weighing or reissue must never erase
+  // a completed order or credit a second order for the full initial pack.
+  for (const event of result.stock ?? []) {
+    if (event.at > minute || event.delivered === undefined) continue;
+    const entry = entryFor(event.blockId);
+    entry.delivered = entry.delivered.plus(event.delivered);
+  }
+  for (const row of stock) {
+    if (!row.reserved && !row.deliveryPointId) continue;
+    const entry = entryFor(row.blockId);
+    const amount = row.remaining ?? row.actual;
     if (row.deliveryPointId) {
       entry.slots.add(JSON.stringify([row.sourceId, row.carrierId.trim()]));
-      if (row.state === "issued") entry.staged = entry.staged.plus(row.actual);
+      if (row.state === "issued") entry.staged = entry.staged.plus(amount);
     }
-    entry[field] = entry[field].plus(row.actual);
-    totals.set(row.blockId, entry);
+    if (row.reserved) {
+      const field = row.awaitingPickup ? "reserved" : "moving";
+      entry[field] = entry[field].plus(amount);
+    }
   }
   return totals;
 }
@@ -112,7 +127,7 @@ export function DemandLog({
   const included = requests.filter((b) => steps.has(b.id));
   if (!included.length) return null;
   const stock = cargoStockAt(result, minute);
-  const totals = amountsByRequest(stock);
+  const totals = amountsByRequest(stock, result, minute);
   const occupied = new Map<string, Set<string>>();
   for (const row of stock)
     if (row.deliveryPointId) {
@@ -147,131 +162,136 @@ export function DemandLog({
   });
   const count = rows.filter((row) => row.filled).length;
   return (
-    <details className="demand-log">
-      <summary>
-        Production demand · {count} of {rows.length} filled
-      </summary>
-      {rows.map(
-        ({
-          block,
-          point,
-          total,
-          target,
-          delivered,
-          moving,
-          filled,
-          surplus,
-          current,
-          ready,
-          waited,
-        }) => {
-          const material = site.materials?.find(
-            (m) => m.id === block.materialId,
-          );
-          const amount = (n: number) =>
-            Number(n.toPrecision(14)) + " " + (material?.unit ?? "");
-          const skipped = current?.state === "skipped";
-          const blocked = current?.state === "blocked";
-          const status = skipped
-            ? "Skipped"
-            : blocked
-              ? "Blocked"
-              : filled
-                ? "Filled"
-                : moving
-                  ? "In transit"
-                  : ready === undefined
-                    ? "Not requested yet"
-                    : "Waiting";
-          const timing = outlook?.find((row) => row.id === block.id);
-          const completed = current?.state === "done" ? current.at : undefined;
-          const forecast = timing?.forecast.end;
-          const planned = timing?.plan.end;
-          const observed = completed ?? minute;
-          return (
-            <div
-              role="region"
-              key={block.id}
-              aria-label={block.name}
-              data-state={status}
-            >
-              <div className="demand-heading">
-                <strong>
-                  {block.name} · {material?.name ?? "Missing material"}
-                </strong>
-                <b>
-                  {status}
-                  {completed !== undefined && " at " + format(completed)}
-                </b>
-              </div>
-              <div className="demand-totals">
-                <span>
-                  Requested <strong>{amount(target)}</strong>
-                </span>
-                <span>
-                  Delivered <strong>{amount(delivered)}</strong>
-                </span>
-                <span>
-                  In transit <strong>{amount(moving)}</strong>
-                </span>
-                {surplus > 0 ? (
+    <>
+      <details className="demand-log">
+        <summary>
+          Production demand · {count} of {rows.length} filled
+        </summary>
+        {rows.map(
+          ({
+            block,
+            point,
+            total,
+            target,
+            delivered,
+            moving,
+            filled,
+            surplus,
+            current,
+            ready,
+            waited,
+          }) => {
+            const material = site.materials?.find(
+              (m) => m.id === block.materialId,
+            );
+            const amount = (n: number) =>
+              Number(n.toPrecision(14)) + " " + (material?.unit ?? "");
+            const skipped = current?.state === "skipped";
+            const blocked = current?.state === "blocked";
+            const status = skipped
+              ? "Skipped"
+              : blocked
+                ? "Blocked"
+                : filled
+                  ? "Filled"
+                  : moving
+                    ? "In transit"
+                    : ready === undefined
+                      ? "Not requested yet"
+                      : "Waiting";
+            const timing = outlook?.find((row) => row.id === block.id);
+            const completed =
+              current?.state === "done" ? current.at : undefined;
+            const forecast = timing?.forecast.end;
+            const planned = timing?.plan.end;
+            const observed = completed ?? minute;
+            return (
+              <div
+                role="region"
+                key={block.id}
+                aria-label={block.name}
+                data-state={status}
+              >
+                <div className="demand-heading">
+                  <strong>
+                    {block.name} · {material?.name ?? "Missing material"}
+                  </strong>
+                  <b>
+                    {status}
+                    {completed !== undefined && " at " + format(completed)}
+                  </b>
+                </div>
+                <div className="demand-totals">
                   <span>
-                    Surplus <strong>{amount(surplus)}</strong>
+                    Requested <strong>{amount(target)}</strong>
                   </span>
-                ) : (
                   <span>
-                    Outstanding{" "}
-                    <strong>{amount(filled ? 0 : target - delivered)}</strong>
+                    Delivered <strong>{amount(delivered)}</strong>
                   </span>
+                  <span>
+                    In transit <strong>{amount(moving)}</strong>
+                  </span>
+                  {surplus > 0 ? (
+                    <span>
+                      Surplus <strong>{amount(surplus)}</strong>
+                    </span>
+                  ) : (
+                    <span>
+                      Outstanding{" "}
+                      <strong>{amount(filled ? 0 : target - delivered)}</strong>
+                    </span>
+                  )}
+                </div>
+                {point && (
+                  <p>
+                    <strong>{point.name}</strong> ·{" "}
+                    {occupied.get(point.id)?.size ?? 0}/{point.capacity} slots
+                    held by this process · {total?.slots.size ?? 0} for this
+                    order
+                    <br />
+                    Reserved in storage{" "}
+                    <strong>{amount(total?.reserved.value ?? 0)}</strong> · At
+                    delivery point{" "}
+                    <strong>{amount(total?.staged.value ?? 0)}</strong>
+                  </p>
+                )}
+                {ready !== undefined && (
+                  <p>
+                    Requested at {format(ready)} · Waited {waited} min
+                    {moving > 0 &&
+                      " · In transit counts toward outstanding until delivery."}
+                  </p>
+                )}
+                {current && (blocked || current.state === "waiting") && (
+                  <p>{current.reason}</p>
+                )}
+                {!skipped && planned !== undefined && (
+                  <p>
+                    Planned delivery {format(planned)}
+                    {completed === undefined &&
+                      forecast !== undefined &&
+                      " · Forecast " + format(forecast)}
+                    {observed > planned &&
+                      " · " + (observed - planned) + " min late"}
+                  </p>
+                )}
+                {!skipped && (
+                  <FollowingWork
+                    graph={graph}
+                    request={block.id}
+                    steps={steps}
+                    deliveredAt={completed}
+                    minute={minute}
+                    format={format}
+                  />
                 )}
               </div>
-              {point && (
-                <p>
-                  <strong>{point.name}</strong> ·{" "}
-                  {occupied.get(point.id)?.size ?? 0}/{point.capacity} slots
-                  held by this process · {total?.slots.size ?? 0} for this order
-                  <br />
-                  Reserved in storage{" "}
-                  <strong>{amount(total?.reserved.value ?? 0)}</strong> · At
-                  delivery point{" "}
-                  <strong>{amount(total?.staged.value ?? 0)}</strong>
-                </p>
-              )}
-              {ready !== undefined && (
-                <p>
-                  Requested at {format(ready)} · Waited {waited} min
-                  {moving > 0 &&
-                    " · In transit counts toward outstanding until delivery."}
-                </p>
-              )}
-              {current && (blocked || current.state === "waiting") && (
-                <p>{current.reason}</p>
-              )}
-              {!skipped && planned !== undefined && (
-                <p>
-                  Planned delivery {format(planned)}
-                  {completed === undefined &&
-                    forecast !== undefined &&
-                    " · Forecast " + format(forecast)}
-                  {observed > planned &&
-                    " · " + (observed - planned) + " min late"}
-                </p>
-              )}
-              {!skipped && (
-                <FollowingWork
-                  graph={graph}
-                  request={block.id}
-                  steps={steps}
-                  deliveredAt={completed}
-                  minute={minute}
-                  format={format}
-                />
-              )}
-            </div>
-          );
-        },
-      )}
-    </details>
+            );
+          },
+        )}
+      </details>
+      <PreparationLog {...{ site, graph, result, minute, format }} />
+    </>
   );
 }
 

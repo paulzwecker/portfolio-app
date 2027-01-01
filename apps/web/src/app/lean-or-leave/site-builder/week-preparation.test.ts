@@ -1,0 +1,222 @@
+import { describe, expect, it } from "vitest";
+import { addTruckArrivals } from "./arrival-module";
+import { cargoStockAt } from "./cargo-stock";
+import { plannedPurchases } from "./material-needs";
+import { parseProject } from "./storage";
+import { defaultSupport } from "./support";
+import { standardWeek } from "./week-defaults";
+import { simulateWeek } from "./week-engine";
+import { WEEK, type ProcessBinding, type WeekPlan } from "./week-model";
+import { compileProcesses, inspectProcess } from "./week-process";
+import { weekExample, weekRoutes } from "./week-routes";
+
+// The example prepares two of the three inputs in the site's 500 kg recipe.
+// The additive still uses regular supply and may need its own heating.
+function example() {
+  const sample = addTruckArrivals(
+    weekExample(),
+    { groups: [], blocks: [], edges: [] },
+    undefined,
+    undefined,
+    "preparation",
+  );
+  if (typeof sample === "string") throw Error(sample);
+  const { site, root, graph } = sample;
+  site.workflows = [{ id: "prep", name: "Prepare ingredients", graph }];
+  site.recipeVersion = 6;
+  site.support = defaultSupport();
+  site.support.supply.travel = 0;
+  site.support.supply.returnMinutes = 0;
+  site.support.rework.enabled = false;
+  const route = weekRoutes(site).routes[0];
+  const { mixer, mixRecipe } = route.upper;
+  const supply = graph.blocks.filter((b) => b.cargoAction === "supply");
+  const [a, b] = supply;
+  const ingredients = supply.map((call) =>
+    site.materials!.find((m) => m.id === call.materialId)!,
+  );
+  mixer.recipes = [
+    {
+      ...mixRecipe,
+      inputs: mixRecipe.inputs.map((row, i) =>
+        ingredients[i]
+          ? { ...row, materialId: ingredients[i].id, name: ingredients[i].name }
+          : row,
+      ),
+    },
+  ];
+  const binding: ProcessBinding = {
+    modelId: "prep",
+    groupId: root,
+    stage: "receiving",
+    releaseId: "",
+  };
+  const links = inspectProcess(site, binding, route);
+  expect(links.issues).toEqual([]);
+  expect(links.exits.map((e) => e.name)).toEqual(["Mix batch"]);
+  binding.releaseId = links.exits[0].id;
+  const plan: WeekPlan = {
+    campaign: 1,
+    commitments: [],
+    orders: [
+      {
+        id: "A",
+        routeId: route.id,
+        batches: 1,
+        release: 0,
+        priority: 1,
+        due: WEEK,
+        process: binding,
+      },
+    ],
+  };
+  const run = () =>
+    simulateWeek(parseProject(JSON.stringify(site)), plan, standardWeek());
+  const oven = graph.blocks.find((s) => s.cargoAction === "preheat")!;
+  const weigh = graph.blocks.filter((s) => s.cargoAction === "weigh");
+  const back = graph.blocks.find((s) => s.cargoAction === "return")!;
+  return { site, graph, plan, run, oven, weigh, back, binding, a, b };
+}
+
+describe("Material preparation in a production week", () => {
+  it("uses the actual oven once, waits for both weighings and returns the remainder independently", () => {
+    const { site, plan, run, oven, weigh, back, a, b } = example();
+    back.minutes = 180;
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const lot = week.lots[0];
+    const { result, releasedAt } = lot.process!;
+    const step = (id: string) => result.steps.find((s) => s.blockId === id)!;
+    expect(step(oven.id).end! - step(oven.id).start!).toBe(480);
+    expect(step(oven.id).start).toBeLessThan(step(b.id).start!);
+    expect(releasedAt).toBe(Math.max(...weigh.map((w) => step(w.id).end!)));
+    expect(lot.start).toBe(releasedAt);
+    expect(step(back.id).end).toBeGreaterThan(lot.start!);
+    expect(week.support?.ovenLoads).toBe(0);
+    const available = (at: number) =>
+      cargoStockAt(result, at).reduce((sum, r) => sum + r.available, 0);
+    expect(available(step(back.id).end! - 1)).toBe(0);
+    expect(available(step(back.id).end!)).toBe(195);
+    const purchases = plannedPurchases(site, [plan]).lines.map(
+      (l) => l.material.id,
+    );
+    expect(purchases).not.toContain(a.materialId);
+    expect(purchases).not.toContain(b.materialId);
+    expect(purchases).toContain("add-c");
+  });
+  it("keeps the heated resin unconsumed when the second ingredient is still under inspection at cutoff", () => {
+    const { graph, run, oven, weigh } = example();
+    graph.blocks.find((b) => b.name === "Truck 2 · Arrival")!.minutes =
+      WEEK - 60;
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const lot = week.lots[0];
+    const { result, releasedAt } = lot.process!;
+    expect(result.steps.find((s) => s.blockId === oven.id)?.state).toBe("done");
+    for (const w of weigh)
+      expect(
+        result.steps.find((s) => s.blockId === w.id)?.start,
+      ).toBeUndefined();
+    expect(result.stock?.some((event) => event.weighed)).toBe(false);
+    expect(releasedAt).toBeUndefined();
+    expect(lot.start).toBeUndefined();
+  });
+  it("prevents dispensing and keeps both materials in custody when the production check holds the batch", () => {
+    const { graph, run, oven, weigh, binding } = example();
+    const groupId = binding.groupId;
+    graph.blocks.push(
+      {
+        id: "permit",
+        groupId,
+        name: "Permit weighing",
+        kind: "decision",
+        condition: "signal",
+        value: "Weighing authorised",
+      },
+      { id: "held", groupId, name: "Await review", kind: "event", hold: true },
+    );
+    graph.edges.push(
+      { from: oven.id, to: "permit", kind: "control" },
+      { from: "permit", to: weigh[0].id, kind: "control", when: "yes" },
+      { from: "permit", to: "held", kind: "control", when: "no" },
+    );
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const lot = week.lots[0];
+    const { result, released } = lot.process!;
+    expect(result.issues.join(" ")).toContain("Lot held by Await review");
+    expect(result.stock?.some((event) => event.weighed)).toBe(false);
+    expect(
+      cargoStockAt(result).reduce(
+        (sum, r) => sum + (r.remaining ?? r.actual),
+        0,
+      ),
+    ).toBe(680);
+    expect(released).toBe(false);
+    expect(lot.start).toBeUndefined();
+  });
+  it("allows checks before the remaining input heats, without heating A twice", () => {
+    const { site, plan, run } = example();
+    site.materials!.find((m) => m.id === "add-c")!.warm = 1;
+    site.workflows!.push({
+      id: "check",
+      name: "Additional preparation",
+      graph: {
+        groups: [],
+        blocks: [
+          {
+            id: "check",
+            name: "Prepare next ingredient",
+            kind: "activity",
+            minutes: 15,
+          },
+        ],
+        edges: [],
+      },
+    });
+    plan.orders[0].additionalProcesses = [
+      { stage: "preparation", modelId: "check", releaseId: "check" },
+    ];
+    const week = run();
+    expect(week.issues).toEqual([]);
+    expect(week.support?.ovenLoads).toBe(1);
+    expect(week.lots[0].start).toBe(
+      week.lots[0].process!.releasedAt! + 15 + 10 + 60 + 10,
+    );
+  });
+  it("does not book a return into a store already managed by a material balance", () => {
+    const { site, plan, back, binding } = example();
+    const store = site.assets.find((a) => a.id === "res")!;
+    expect(store).toBeDefined();
+    back.to = store.id;
+    site.inventory = [
+      {
+        ...binding,
+        groupId: binding.groupId!,
+        locationId: store.id,
+        materialId: "add-c",
+        opening: 0,
+        confirmed: [],
+      },
+    ];
+    expect(compileProcesses(site, plan).issues.join(" ")).toContain(
+      "managed inventory",
+    );
+  });
+  it("rejects a missing preheat, a return as release, and a group ending before weighing", () => {
+    const { site, plan, graph, oven, weigh, back, binding, a } = example();
+    const issue = () => compileProcesses(site, plan).issues.join(" ");
+    expect(issue()).toBe("");
+    binding.releaseId = back.id;
+    expect(issue()).toContain("Select a valid release step");
+    binding.releaseId = inspectProcess(site, binding).exits[0].id;
+    const group = weigh[0].groupId;
+    delete weigh[0].groupId;
+    expect(issue()).toContain("its preparation and its return");
+    weigh[0].groupId = group;
+    graph.blocks = graph.blocks.filter((s) => s !== oven);
+    graph.edges = graph.edges.filter((e) => e.to !== oven.id);
+    graph.edges.find((e) => e.from === oven.id)!.from = a.id;
+    expect(issue()).toContain("Add preheating before weighing");
+  });
+});

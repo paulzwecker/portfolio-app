@@ -5,7 +5,8 @@ import {
   maxCycles,
   repetitionIssue,
 } from "./process-repeat";
-import { validDemand } from "./cargo-stock";
+import { usesManifest } from "./cargo-options";
+import { validDemand, isPreparation, preparationSupply } from "./cargo-stock";
 import { isCargo } from "./process-cargo";
 import { readMaterial } from "./process-data";
 import { outputs } from "./process-ports";
@@ -33,6 +34,8 @@ export const fieldLabels: Record<ModuleField, string> = {
 };
 
 export function fieldLabel(field: ModuleField, step?: ProcessBlock) {
+  if (field === "to" && step?.cargoAction === "return")
+    return "Return destination";
   if (field === "to" && step?.cargoAction === "supply") return "Delivery point";
   return field === "minutes" && step?.maxMinutes !== undefined
     ? "Minimum duration (min) · Maximum " + step.maxMinutes + " min"
@@ -45,9 +48,15 @@ export function availableFields(b: ProcessBlock): ModuleField[] {
     return [];
   const fields: ModuleField[] = [];
   if (b.kind === "transport") fields.push("materialId", "from", "to");
-  if (b.cargoAction === "store") fields.push("to");
+  if (b.cargoAction === "store" || b.cargoAction === "return")
+    fields.push("to");
   else if (b.cargo) fields.push("cargo");
-  else if (b.kind === "activity" && !b.outcomes && !b.measurement)
+  else if (
+    b.kind === "activity" &&
+    !b.outcomes &&
+    !b.measurement &&
+    !isPreparation(b.cargoAction)
+  )
     fields.push("materialId");
   if (b.kind === "activity" || b.kind === "transport") fields.push("assetId");
   if (b.kind === "activity" && b.assetId) fields.push("alternatives");
@@ -116,15 +125,18 @@ export function interfaceIssue(def: ProcessComponent): string | undefined {
   if (
     graph.blocks.some(
       (b) =>
-        b.cargoAction &&
-        b.cargoAction !== "supply" &&
-        !blocks.get(b.cargoSource ?? "")?.cargo,
+        usesManifest(b.cargoAction) && !blocks.get(b.cargoSource ?? "")?.cargo,
     )
   )
     return "Include the source cargo manifest in the same module.";
   if (graph.blocks.some((b) => b.holdUntil && !blocks.has(b.holdUntil)))
     return "Include the resource release step in the same module.";
   for (const block of graph.blocks) {
+    if (isPreparation(block.cargoAction) && !preparationSupply(graph, block))
+      return (
+        block.name +
+        " · Include the original supply and its material path in the same module."
+      );
     if (
       block.cargoAction === "supply" &&
       (!validDemand(block.demandQuantity) ||

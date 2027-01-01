@@ -544,13 +544,15 @@ def _check_port(
         raise ValueError("Incompatible module port")
 
 
-_ACTIONS = ("store", "inspect", "issue", "remove", "supply")
+_MANIFEST_ACTIONS = ("store", "inspect", "issue", "remove")
+_PREPARATION = ("preheat", "weigh", "return")
+_ACTIONS = (*_MANIFEST_ACTIONS, "supply", *_PREPARATION)
 type _CargoLinks = dict[str, tuple[str, str]]
 
 
 def _check_cargo_links(actions: _CargoLinks, manifests: set[str]) -> None:
     for ref, (action, source) in actions.items():
-        if ref in manifests or (action != "supply" and source not in manifests):
+        if ref in manifests or (action in _MANIFEST_ACTIONS and source not in manifests):
             raise ValueError("Choose an upstream cargo manifest in this process")
 
 
@@ -559,7 +561,7 @@ def _check_stock_change(
 ) -> None:
     prior, previous_source = actions.get(ref, ("", ""))
     action = fields.get("cargoAction", prior)
-    source = fields.get("cargoSource", "" if action == "supply" else previous_source)
+    source = fields.get("cargoSource", previous_source if action in _MANIFEST_ACTIONS else "")
     rate = fields.get("releasePercent")
     if not action and not source and not rate:
         return
@@ -569,11 +571,15 @@ def _check_stock_change(
     if (
         not activity
         or action not in _ACTIONS
-        or (bool(fields.keys() & {"cargoSource", "from"}) if action == "supply" else not source)
+        or (
+            not source
+            if action in _MANIFEST_ACTIONS
+            else bool(fields.keys() & {"cargoSource", "from"})
+        )
         or "role" in fields
         or (
-            action == "store"
-            and (fields.get("to") == "none" or (prior != "store" and "to" not in fields))
+            action in ("store", "return")
+            and (fields.get("to") == "none" or (prior != action and "to" not in fields))
         )
         or (action == "inspect" and prior != "inspect" and not rate)
         or (
@@ -615,6 +621,30 @@ def _check_repetition(
     action: str,
     changes: dict[str, str],
 ) -> None:
+    if action in _PREPARATION:
+        # The source material and quantity come from one upstream supply.
+        # The editor validates the final wiring after applying all operations.
+        duration = int(changes["minutes"]) if "minutes" in changes else timing.get("minutes")
+        asset = changes.get("asset", timing.get("asset"))
+        destination = changes.get("to", timing.get("to"))
+        if (
+            not activity
+            or type(duration) is not int
+            or not 1 <= duration <= 1_000_000
+            or cargo
+            or timing.get("role")
+            or timing.get("phases")
+            or timing.get("singleRun")
+            or "condition" in changes
+            or timing.get("condition")
+            or (action == "preheat" and (not asset or asset == "none"))
+            or (action != "return" and ("to" in changes or (not changes and "to" in timing)))
+            or (
+                action == "return"
+                and (not destination or destination == "none" or asset == destination)
+            )
+        ):
+            raise ValueError("Invalid material preparation activity")
     if action == "supply":
         amount = (
             _demand_value(changes["demandQuantity"])
@@ -769,7 +799,10 @@ def _process_refs(
                         row[2] != "activity"
                         or action not in _ACTIONS
                         or not isinstance(source, str)
-                        or (action == "supply" and details.keys() & {"cargoSource", "from"})
+                        or (
+                            action not in _MANIFEST_ACTIONS
+                            and details.keys() & {"cargoSource", "from"}
+                        )
                         or (
                             action == "inspect"
                             and (type(rate) not in (int, float) or not 0 <= rate <= 100)
@@ -1019,7 +1052,10 @@ def _check_operations(
                 if (
                     key == "asset"
                     or (key in ("from", "to") and kind in ("transport", "message"))
-                    or (key == "to" and actions.get(op.ref, ("", ""))[0] in ("store", "supply"))
+                    or (
+                        key == "to"
+                        and actions.get(op.ref, ("", ""))[0] in ("store", "supply", "return")
+                    )
                 ) and ref in local:
                     continue
                 if ref != "none" and (
@@ -2386,6 +2422,15 @@ If only some arrive, keep the production step waiting for the rest. Connect
 the supply to its scheduled trigger and then to production. Do not silently
 change the schedule, quantity or unit. To detach supply, send cargoAction=none
 and carriersPerTrip=none together. This clears the demand quantity as well.
+- For preparation, connect supply by one direct material edge to optional
+cargoAction=preheat and then cargoAction=weigh. Preheat requires an oven asset
+and an explicit duration in minutes. Preserve recipe dependencies. Weigh takes
+the exact demandQuantity from the linked supply. A separate cargoAction=return
+receives the remainder from weigh by a direct material edge and requires to
+(a compatible store or local resource). Keep the production path separate
+from the return. Use positive minutes on each activity. Never set cargoSource,
+from, demandQuantity, carriersPerTrip or repeatCount on these steps. Never assume
+a missing heating time or create new inventory by duplicating the manifest.
 - Repeated work requires positive minutes per cycle. Use repeatCount (total
 cycles, 2 to 64) only for a plain activity. For store, issue or remove use
 carriersPerTrip instead (1 to 64, maximum whole carriers per trip, including

@@ -53,3 +53,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.preparation-log .portion-list {
+  margin-block-start: 6px;
+  color: var(--action);
+  font-size: 12px;
+}
+.preparation-log .portion-list > summary {
+  cursor: pointer;
+}
+.preparation-log .portion-list > p {
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: 8px;
+  margin-block: 8px;
+}

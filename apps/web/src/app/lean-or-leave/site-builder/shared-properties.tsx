@@ -1,4 +1,5 @@
 "use client";
+import { hasStockDestination, returnDestinations } from "./cargo-options";
 import { DemandInput, demandMaterials } from "./cargo-stock-fields";
 import { ModuleRepeatField } from "./repeat-fields";
 import { cargoDestinations, deliveryPoints } from "./cargo-stock";
@@ -143,6 +144,11 @@ export function LinkedSettings({
             ) ?? { key: b.id };
             const fields = parameterFields(def, b);
             const source = shared.members.find((m) => m.key === b.cargoSource);
+            const member =
+              b.cargoAction === "return" &&
+              shared.members.find((m) => m.key === b.id);
+            const projected =
+              member && model.blocks.find((block) => block.id === member.id);
             const cargo =
               source &&
               model.blocks.find((step) => step.id === source.id)?.cargo;
@@ -245,8 +251,7 @@ export function LinkedSettings({
                         <AlternativeResources
                           options={reservations.filter(
                             (r) =>
-                              (b.cargoAction !== "store" &&
-                                b.cargoAction !== "supply") ||
+                              !hasStockDestination(b.cargoAction) ||
                               r.id !== (settings.to ?? b.to),
                           )}
                           preferred={preferred}
@@ -332,8 +337,7 @@ export function LinkedSettings({
                     );
                   const exclude =
                     field === "from" ||
-                    (field === "assetId" &&
-                      (b.cargoAction === "store" || b.cargoAction === "supply"))
+                    (field === "assetId" && hasStockDestination(b.cargoAction))
                       ? (settings.to ?? b.to)
                       : field === "to"
                         ? (settings.from ?? b.from)
@@ -346,8 +350,13 @@ export function LinkedSettings({
                           assetId: preferred,
                           alternatives,
                         })
-                      : field === "to" && b.cargoAction === "store"
-                        ? cargoDestinations(site, model, cargo ?? []).filter(
+                      : field === "to" &&
+                          (b.cargoAction === "store" ||
+                            b.cargoAction === "return")
+                        ? (projected
+                            ? returnDestinations(site, model, projected)
+                            : cargoDestinations(site, model, cargo ?? [])
+                          ).filter(
                             (d) =>
                               d.id !== preferred &&
                               !alternatives.includes(d.id),
@@ -367,8 +376,7 @@ export function LinkedSettings({
                             ? reservations.filter(
                                 (r) =>
                                   !alternatives.includes(r.id) &&
-                                  ((b.cargoAction !== "store" &&
-                                    b.cargoAction !== "supply") ||
+                                  (!hasStockDestination(b.cargoAction) ||
                                     r.id !== (settings.to ?? b.to)),
                               )
                             : places.filter((a) => a.id !== exclude);

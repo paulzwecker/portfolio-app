@@ -4,7 +4,10 @@ import {
   cargoSources,
   inspectionOutcomes,
   isCargoAction,
+  isPreparation,
+  preparationSupply,
 } from "./cargo-stock";
+import { returnDestinations, usesManifest } from "./cargo-options";
 import { endpointNames } from "./group-actions";
 import type { Site } from "./model";
 import { Choice } from "./process-choice";
@@ -16,6 +19,12 @@ const actions = [
   { id: "inspect", name: "Check quality" },
   { id: "issue", name: "Issue released stock" },
   { id: "remove", name: "Remove blocked stock" },
+];
+
+const preparation = [
+  { id: "preheat", name: "Preheat supplied material" },
+  { id: "weigh", name: "Weigh recipe quantity" },
+  { id: "return", name: "Return remaining material" },
 ];
 
 const supply = { id: "supply", name: "Supply production demand" };
@@ -101,6 +110,10 @@ export function CargoStockFields({
   if (!action && !sources.length && !canSupply) return null;
   const material = available.find((m) => m.id === block.materialId);
   const supplying = action === "supply";
+  const preparing = isPreparation(action);
+  const request = preparing ? preparationSupply(model, block) : undefined;
+  const ingredient =
+    request && available.find((m) => m.id === request.materialId);
   const names = endpointNames(model);
   const source = sources.find((b) => b.id === block.cargoSource);
   const units = source?.cargo ?? [];
@@ -119,23 +132,30 @@ export function CargoStockFields({
   function choose(value: string) {
     const next = isCargoAction(value) ? value : undefined;
     const target = next === "supply" ? (material ?? available[0]) : undefined;
+    const input =
+      next === "preheat"
+        ? preparationSupply(model, { ...block, cargoAction: next })
+        : undefined;
+    const warm = available.find((m) => m.id === input?.materialId)?.warm;
+    const minutes = warm && warm > 0 ? Math.ceil(warm * 60) : undefined;
     change({
       cargoAction: next,
       demandQuantity: target?.quantity,
       carriersPerTrip:
-        !next || next === "inspect"
+        !next || next === "inspect" || isPreparation(next)
           ? undefined
           : next === "supply"
             ? (block.carriersPerTrip ?? 1)
             : block.carriersPerTrip,
-      cargoSource:
-        next && next !== "supply" ? (source ?? sources[0])?.id : undefined,
+      cargoSource: usesManifest(next) ? (source ?? sources[0])?.id : undefined,
       to: undefined,
       materialId: target?.id,
       outcomes: next === "inspect" ? inspectionOutcomes() : undefined,
       outcomeSource: undefined,
-      ...(next && !block.minutes && { minutes: 1 }),
-      ...(next && block.maxMinutes === 0 && { maxMinutes: 1 }),
+      ...(next && (minutes || !block.minutes) && { minutes: minutes ?? 1 }),
+      ...(next &&
+        block.maxMinutes !== undefined &&
+        block.maxMinutes < (minutes ?? 1) && { maxMinutes: minutes ?? 1 }),
     });
   }
   return (
@@ -148,13 +168,14 @@ export function CargoStockFields({
           value={action}
           empty="None"
           options={[
-            ...(sources.length || (action && !supplying) ? actions : []),
+            ...(sources.length || usesManifest(action) ? actions : []),
             ...(canSupply || supplying ? [supply] : []),
+            ...(available.length || preparing ? preparation : []),
           ]}
           save={choose}
         />
       )}
-      {action && !supplying && (
+      {usesManifest(action) && (
         <Choice
           label="Source manifest"
           value={block.cargoSource}
@@ -168,7 +189,7 @@ export function CargoStockFields({
           }
         />
       )}
-      {action && !supplying && !source && (
+      {usesManifest(action) && !source && (
         <p>Connect an earlier manifest to this step.</p>
       )}
       {supplying && (
@@ -217,13 +238,65 @@ export function CargoStockFields({
           </p>
         </>
       )}
-      {action === "store" && (
+      {preparing && (
+        <>
+          {request && ingredient ? (
+            <p>
+              <strong>
+                {ingredient.name} · {request.demandQuantity} {ingredient.unit}
+              </strong>
+              <br />
+              From {names.get(request.id) ?? request.name}
+            </p>
+          ) : (
+            <p>
+              {action === "return"
+                ? "Connect a direct material input from weighing."
+                : action === "weigh"
+                  ? "Connect a direct material input from supply or preheating."
+                  : "Connect a direct material input from supply."}
+            </p>
+          )}
+          {block.materialId && (
+            <Choice
+              label="Required material"
+              options={ingredient ? [ingredient] : []}
+              value={block.materialId}
+              empty="Use the linked demand"
+              save={(id) => change({ materialId: id || undefined })}
+            />
+          )}
+          {action === "preheat" && (
+            <p>
+              Reserve an oven under Reserve resource. Set the duration in
+              minutes.
+              {ingredient &&
+                ingredient.warm > 0 &&
+                " Material setting · " +
+                  Math.ceil(ingredient.warm * 60) +
+                  " min."}
+            </p>
+          )}
+          {action === "weigh" && (
+            <p>
+              The linked demand sets the exact quantity. Connect a return step
+              to put leftover material back into storage.
+            </p>
+          )}
+        </>
+      )}
+      {(action === "store" || action === "return") && (
         <>
           <Choice
-            label="Storage destination"
+            label={
+              action === "return" ? "Return destination" : "Storage destination"
+            }
             value={block.to}
             empty="Choose storage"
-            options={cargoDestinations(site, model, units)
+            options={(action === "return"
+              ? returnDestinations(site, model, block)
+              : cargoDestinations(site, model, units)
+            )
               .filter(
                 (d) =>
                   d.id !== block.assetId && !block.alternatives?.includes(d.id),
@@ -239,9 +312,9 @@ export function CargoStockFields({
             save={(to) => change({ to: to || undefined })}
           />
           <p>
-            Each carrier takes one slot. Use a storage area on the map or add a
-            destination under Local resources. Quality checks can run in
-            parallel.
+            {action === "return"
+              ? "Each remaining carrier needs one free slot. The material becomes available again when the return finishes."
+              : "Each carrier takes one slot. Use a storage area on the map or add a destination under Local resources. Quality checks can run in parallel."}
           </p>
         </>
       )}

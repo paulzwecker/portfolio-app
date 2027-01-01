@@ -337,6 +337,24 @@ export function conversationStarters(
       guide(site.products.length ? "process" : "operations"),
     ];
     if (preview) {
+      const examples = durationExamples(targets);
+      const late = examples.filter(
+        (v) => v.preparing && v.inspection && v.use === 2 && v.minutes === 45,
+      );
+      if (late.length === 1) {
+        const { name, moduleName } = late[0];
+        suggestions.push({
+          kind: "details",
+          title: "Delay the second inspection",
+          detail: "Use 2 · 45 → 600 min · Check when weighing can start",
+          message:
+            "Set “" +
+            name +
+            "” to 600 min for use 2 of “" +
+            moduleName +
+            "” only.",
+        });
+      }
       const starts = earlierStarts(targets);
       if (starts.length === 1) {
         const { name } = starts[0];
@@ -425,7 +443,6 @@ export function conversationStarters(
             "”.",
         });
       }
-      const examples = durationExamples(targets);
       const durations = examples.filter((v) => !v.inspection);
       const checks = examples.filter(
         (v) => v.inspection && v.minutes <= 999970,

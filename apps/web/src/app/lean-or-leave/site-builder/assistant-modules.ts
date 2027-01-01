@@ -1,3 +1,4 @@
+import { hasStockDestination } from "./cargo-options";
 import { proposedCargo } from "./assistant-cargo";
 import {
   moduleIndex,
@@ -188,7 +189,7 @@ export function stageModules(
         if (
           field === "to" &&
           /^a[1-9]\d*$/.test(value) &&
-          !["store", "supply"].includes(
+          !hasStockDestination(
             def.graph.blocks.find((b) => b.id === key)?.cargoAction ?? "",
           )
         )

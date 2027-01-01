@@ -244,7 +244,9 @@ export function processResources(
         b.cargoAction === "supply" && b.to ? stations.get(b.to) : undefined;
       if (area?.kind === "inbound") registerPoint?.(area);
       if (
-        (b.cargoAction === "store" || b.cargoAction === "supply") &&
+        (b.cargoAction === "store" ||
+          b.cargoAction === "supply" ||
+          b.cargoAction === "return") &&
         b.to &&
         !stock.has(b.to)
       )

@@ -13,6 +13,10 @@ import {
   isCargoAction,
   validDemand,
 } from "@/app/lean-or-leave/site-builder/cargo-stock";
+import {
+  hasStockDestination,
+  usesManifest,
+} from "@/app/lean-or-leave/site-builder/cargo-options";
 import { isCargo } from "@/app/lean-or-leave/site-builder/process-cargo";
 import {
   checkOperation,
@@ -1175,7 +1179,7 @@ function checkCargoLinks(actions: CargoLinks, manifests: Set<string>) {
   for (const [ref, { action, source }] of actions) {
     if (
       manifests.has(ref) ||
-      (action !== "supply" && (!source || !manifests.has(source)))
+      (usesManifest(action) && (!source || !manifests.has(source)))
     )
       throw Error("Select an upstream cargo manifest in this process.");
   }
@@ -1190,10 +1194,10 @@ function checkStockChange(
   const prior = actions.get(ref);
   const action = values.get("cargoAction") ?? prior?.action;
   // Demand selects actual released stock across visits in this run.
-  // Switching to supply detaches the old visit, even for an existing step.
+  // Switching to production detaches the old visit, even for an existing step.
   const source =
     values.get("cargoSource") ??
-    (action === "supply" ? undefined : prior?.source);
+    (usesManifest(action) ? prior?.source : undefined);
   const rate = values.get("releasePercent");
   if (!action && !source && !rate) return;
   if (action === "none" && !values.has("cargoSource") && !rate && activity) {
@@ -1203,13 +1207,13 @@ function checkStockChange(
   if (
     !activity ||
     !isCargoAction(action) ||
-    (action === "supply"
-      ? values.has("cargoSource") || values.has("from")
-      : !source) ||
+    (usesManifest(action)
+      ? !source
+      : values.has("cargoSource") || values.has("from")) ||
     values.has("role") ||
-    (action === "store" &&
+    ((action === "store" || action === "return") &&
       (values.get("to") === "none" ||
-        (prior?.action !== "store" && !values.has("to")))) ||
+        (prior?.action !== action && !values.has("to")))) ||
     (action === "inspect" && prior?.action !== "inspect" && !rate) ||
     (rate &&
       (action !== "inspect" ||
@@ -1224,6 +1228,8 @@ function checkStockChange(
 
 const repeatFields = ["repeatCount", "carriersPerTrip"] as const;
 type Timing = {
+  asset?: string;
+  to?: string;
   kind?: string;
   read?: string;
   operator?: string;
@@ -1313,6 +1319,35 @@ function checkRepetition(
   action?: string,
   values?: Map<string, string>,
 ) {
+  if (action === "preheat" || action === "weigh" || action === "return") {
+    const duration = values?.has("minutes")
+      ? Number(values.get("minutes"))
+      : timing.minutes;
+    const asset = values?.get("asset") ?? timing.asset;
+    const destination = values?.get("to") ?? timing.to;
+    if (
+      !activity ||
+      duration === undefined ||
+      !Number.isInteger(duration) ||
+      duration <= 0 ||
+      duration > 1_000_000 ||
+      cargo ||
+      timing.role ||
+      timing.phases ||
+      timing.singleRun ||
+      timing.condition ||
+      values?.has("condition") ||
+      (action === "preheat" && (!asset || asset === "none")) ||
+      (action !== "return" &&
+        (values?.has("to") || (!values && timing.to !== undefined))) ||
+      (action === "return" &&
+        (!destination || destination === "none" || destination === asset))
+    ) {
+      throw Error(
+        "Set a positive duration, a resource for preheating and a separate store for returned stock.",
+      );
+    }
+  }
   if (action === "supply") {
     const quantity = values?.get("demandQuantity");
     const amount =
@@ -1463,9 +1498,9 @@ function processReferences(current: string) {
           if (
             row[2] !== "activity" ||
             !isCargoAction(last.cargoAction) ||
-            (last.cargoAction === "supply"
-              ? "cargoSource" in last || "from" in last
-              : !text(last.cargoSource, 5)) ||
+            (usesManifest(last.cargoAction)
+              ? !text(last.cargoSource, 5)
+              : "cargoSource" in last || "from" in last) ||
             (last.cargoAction === "inspect"
               ? typeof last.releasePercent !== "number" ||
                 !(last.releasePercent >= 0 && last.releasePercent <= 100)
@@ -1764,8 +1799,7 @@ export function checkProcessChange(
           (key === "asset" ||
             ((key === "from" || key === "to") &&
               (kind === "transport" || kind === "message")) ||
-            (key === "to" &&
-              ["store", "supply"].includes(actions.get(ref)?.action ?? ""))) &&
+            (key === "to" && hasStockDestination(actions.get(ref)?.action))) &&
           id &&
           locals.has(id)
         )

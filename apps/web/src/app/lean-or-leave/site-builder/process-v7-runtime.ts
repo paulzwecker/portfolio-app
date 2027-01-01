@@ -6,6 +6,8 @@ import {
 } from "./process-data";
 import { materialTrial } from "./material-trial";
 import { cargoTransfer } from "./process-cargo";
+import { isPreparation } from "./cargo-stock";
+import { holdsLot } from "./process-ports";
 import { cargoStockRuntime } from "./cargo-stock-runtime";
 import type { Site } from "./model";
 import type {
@@ -393,9 +395,18 @@ export function createScheduledProcess(
     }
     t.step.ready = now;
     record(t, "ready", "Prerequisites met");
-    if (t.block.carriersPerTrip && cargo!.emptyPutaway(t.block)) {
+    if (
+      (t.block.carriersPerTrip || t.block.cargoAction === "return") &&
+      cargo!.emptyPutaway(t.block)
+    ) {
       t.step.start = t.step.end = now;
-      record(t, "done", "No carriers to put away");
+      record(
+        t,
+        "done",
+        t.block.cargoAction === "return"
+          ? "No remainder to return"
+          : "No carriers to put away",
+      );
       propagate(t);
       return;
     }
@@ -429,6 +440,9 @@ export function createScheduledProcess(
   // people as the blocks, without moving another load or cloning its transport.
   function deliver(source: Task, edge: ProcessEdge, chosen: boolean) {
     const target = tasks.get(edge.to)!;
+    // A completed hold is a disposition, never permission to dispense.
+    if (isPreparation(target.block.cargoAction) && holdsLot(source.block))
+      chosen = false;
     if (chosen && edge.minutes && !source.handover) {
       let id: string;
       do {
@@ -461,7 +475,9 @@ export function createScheduledProcess(
     // release message alone must not start picking after a failed test.
     if (
       !chosen &&
-      (source.block.flowRole === "ready" ||
+      (isPreparation(target.block.cargoAction) ||
+        (isPreparation(source.block.cargoAction) && edge.kind === "material") ||
+        source.block.flowRole === "ready" ||
         target.block.flowRole === "released" ||
         (target.block.kind === "event" && target.block.inputRequired))
     )

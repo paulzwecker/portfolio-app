@@ -1,6 +1,6 @@
 import { downstreamSteps, upstreamSteps } from "./process-reservations";
 import { DemandTotal, demandReached } from "./demand-quantity";
-import { supplyLinks } from "./cargo-stock";
+import { isPreparation, preparationSupply, supplyLinks } from "./cargo-stock";
 import {
   MAX_PROCESS_SEED,
   orderProcesses,
@@ -23,11 +23,17 @@ import { validateProcess, type ProcessGraph } from "./process-v7";
 import { workflowProduct } from "./werk-process";
 import { weekRoutes } from "./week-routes";
 
+type Preparation = {
+  required: string[];
+  heated: ReadonlySet<string>;
+};
+
 type Inspection = {
   graph?: ProcessGraph;
   productId?: string;
   releaseBlock?: string;
   requestIds?: string[];
+  preparation?: Preparation;
   issues: string[];
   exits: { id: string; name: string; hold: boolean }[];
 };
@@ -116,6 +122,17 @@ export function inspectProcess(
       );
     }
     if (
+      binding.stage === "receiving" &&
+      model.graph.blocks.some((b) => {
+        if (!isPreparation(b.cargoAction) || inside.has(b.id)) return false;
+        const supply = preparationSupply(model.graph, b);
+        return supply && inside.has(supply.id);
+      })
+    )
+      issues.push(
+        "Keep each demand, its preparation and its return together in the receiving group.",
+      );
+    if (
       model.graph.edges.some(
         (e) => e.minutes && inside.has(e.from) !== inside.has(e.to),
       )
@@ -134,13 +151,29 @@ export function inspectProcess(
           );
       });
   }
+  // An ingredient may synchronise another order on a control edge. That
+  // instruction never assigns the ingredient or its remainder to that order.
+  const operations = graph.blocks.filter((b) => isPreparation(b.cargoAction));
+  const returns = new Set(
+    operations.filter((b) => b.cargoAction === "return").map((b) => b.id),
+  );
+  const handovers =
+    binding.stage === "receiving" && operations.length
+      ? {
+          ...graph,
+          edges: graph.edges.filter(
+            (e) => e.kind === "material" && !returns.has(e.from),
+          ),
+        }
+      : graph;
   const terminals = graph.blocks.filter((b) => {
     if (graph.edges.some((e) => e.from === b.id)) return false;
     if (!calls.length || holdsLot(b)) return true;
+    if (binding.stage === "receiving" && returns.has(b.id)) return false;
     // A dock handover cannot be used in place of the production output.
     const prior = new Set([
       b.id,
-      ...upstreamSteps(graph, b.id).map((x) => x.id),
+      ...upstreamSteps(handovers, b.id).map((x) => x.id),
     ]);
     return calls.some((c) => prior.has(c.id));
   });
@@ -158,12 +191,25 @@ export function inspectProcess(
     releaseBlock &&
     new Set([
       releaseBlock,
-      ...upstreamSteps(graph, releaseBlock).map((b) => b.id),
+      ...upstreamSteps(handovers, releaseBlock).map((b) => b.id),
     ]);
   const requestIds = path
     ? calls.filter((b) => path.has(b.id)).map((b) => b.id)
     : [];
+  let preparation: Preparation | undefined;
   if (binding.stage === "receiving" && path && calls.length) {
+    const required = operations.filter(
+      (b) => path.has(b.id) && !returns.has(b.id),
+    );
+    if (required.length) {
+      const heated = new Set<string>();
+      for (const step of required) {
+        if (step.cargoAction !== "preheat") continue;
+        const material = preparationSupply(graph, step)?.materialId;
+        if (material) heated.add(material);
+      }
+      preparation = { required: required.map((b) => b.id), heated };
+    }
     for (const call of calls) {
       if (!call.to || !path.has(call.id)) continue;
       const consumer = graph.edges.find(
@@ -232,7 +278,9 @@ export function inspectProcess(
   for (const original of graph.blocks) {
     const block = effectiveBlock(graph, original);
     const stations = [block.assetId, ...(block.alternatives ?? [])];
-    if (block.cargoAction === "store" && block.to) {
+    const stores =
+      block.cargoAction === "store" || block.cargoAction === "return";
+    if (stores && block.to) {
       // The purchase ledger accounts in material units and has no per-carrier
       // address. Counting that space again here could overbook an entire rack.
       const place = assets.get(block.to);
@@ -272,7 +320,7 @@ export function inspectProcess(
     if (
       (block.kind === "transport"
         ? [block.from, block.to, block.assetId]
-        : block.cargoAction === "store"
+        : stores
           ? [...stations, block.to]
           : stations
       ).some((id) => {
@@ -315,7 +363,15 @@ export function inspectProcess(
           block.name + " · Missing weekly sender for " + signal.trim() + ".",
         );
   }
-  return { graph, productId, issues, exits, releaseBlock, requestIds };
+  return {
+    graph,
+    productId,
+    issues,
+    exits,
+    releaseBlock,
+    requestIds,
+    preparation,
+  };
 }
 
 function usesProduct(checked: Inspection) {
@@ -380,6 +436,7 @@ export type ScheduledProcess = {
   materials: Set<string>;
   physicalDemand?: ReadonlyMap<string, number>;
   requestIds?: string[];
+  preparation?: Preparation;
   order?: Pick<WeekOrder, "release" | "due">;
 };
 export type ProcessSchedule = Map<
@@ -682,6 +739,7 @@ export function compileProcesses(
           ...(physicalDemand.size && {
             physicalDemand,
             requestIds: checked.requestIds,
+            preparation: checked.preparation,
           }),
           order,
         });

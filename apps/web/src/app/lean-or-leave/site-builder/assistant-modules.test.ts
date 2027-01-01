@@ -58,6 +58,116 @@ function setup(site: Site, graph: ProcessGraph) {
 }
 
 describe("Shared module proposals", () => {
+  it("reviews linked preparation times, a new destination and the exact source on reopening", () => {
+    const sample = addTruckArrivals(
+      emptySite(),
+      blank,
+      undefined,
+      undefined,
+      "preparation",
+    );
+    if (typeof sample === "string") throw Error(sample);
+    const { graph } = sample;
+    const steps = ["preheat", "weigh", "return"].map((action) =>
+      graph.blocks.findIndex((b) => b.cargoAction === action),
+    );
+    const [heat, weigh, back] = steps.map((index) => "b" + (index + 1));
+    const local = { id: "another-store", name: "Return store", capacity: 2 };
+    graph.resources!.push(local);
+    const to = "a" + graph.resources!.length;
+    const { site, catalogue, reply, model } = setup(sample.site, graph);
+    const proposed = reply([
+      op("block", heat, { minutes: "420" }),
+      op("block", weigh, { minutes: "12" }),
+      op("block", back, { to }),
+    ]);
+    const applied = parseProject(
+      JSON.stringify(
+        acceptChanges(site, previewChanges(site, catalogue, proposed)),
+      ),
+    );
+    const after = applied.workflows![0].graph;
+    expect(after.blocks[steps[0]].minutes).toBe(420);
+    expect(after.blocks[steps[1]].minutes).toBe(12);
+    expect(after.blocks[steps[2]].to).toBe(local.id);
+    expect(after.edges).toEqual(graph.edges);
+    expect(
+      after.blocks.find((b) => b.name === "Supply ingredient A")
+        ?.demandQuantity,
+    ).toBe(405);
+    expect(graph.blocks[steps[0]].minutes).toBe(480);
+    for (const invalid of [
+      op("block", heat, { asset: "none" }),
+      op("block", heat, { minutes: "0" }),
+      op("block", weigh, { demandQuantity: "400" }),
+      op("block", weigh, { cargoSource: "b1" }),
+      op("block", weigh, { carriersPerTrip: "1" }),
+      op("block", back, { to: "none" }),
+      op("block", back, { to: "a999" }),
+    ])
+      expect(() => reply([invalid])).toThrow();
+    const other = graph.blocks.find(
+      (b) => b.name === "Supply ingredient B",
+    )!.materialId!;
+    expect(() =>
+      editProcess(site, model, [
+        op("block", heat, { material: targetId("material", other) }),
+      ]),
+    ).toThrow(/same material/);
+  });
+  it("adds a preheat and a weighing step with no manifest or quantity override", () => {
+    const sample = addTruckArrivals(
+      emptySite(),
+      blank,
+      undefined,
+      undefined,
+      "demand",
+    );
+    if (typeof sample === "string") throw Error(sample);
+    const { graph } = sample;
+    const supply = graph.blocks.find((b) => b.cargoAction === "supply")!;
+    graph.resources!.push({ id: "oven", name: "Oven", capacity: 1 });
+    const asset = "a" + graph.resources!.length;
+    const { site, catalogue, reply } = setup(sample.site, graph);
+    const edge = "e" + (graph.edges.findIndex((e) => e.from === supply.id) + 1);
+    const request = reply([
+      op("insert", "B1", {
+        edge,
+        name: "Oven",
+        kind: "activity",
+        asset,
+        minutes: "480",
+        cargoAction: "preheat",
+      }),
+    ]);
+    const next = acceptChanges(site, previewChanges(site, catalogue, request));
+    const model = next.workflows![0].graph;
+    const heat = model.blocks.find((b) => b.cargoAction === "preheat")!;
+    expect(heat).toMatchObject({ minutes: 480, assetId: "oven" });
+    const after = setup(next, model);
+    const weighEdge =
+      "e" + (model.edges.findIndex((e) => e.from === heat.id) + 1);
+    const weigh = after.reply([
+      op("insert", "B1", {
+        edge: weighEdge,
+        name: "Scale",
+        kind: "activity",
+        minutes: "8",
+        cargoAction: "weigh",
+      }),
+    ]);
+    const updated = acceptChanges(
+      after.site,
+      previewChanges(after.site, after.catalogue, weigh),
+    );
+    const scale = updated.workflows![0].graph.blocks.find(
+      (b) => b.cargoAction === "weigh",
+    )!;
+    expect(scale.minutes).toBe(8);
+    expect(scale.materialId).toBeUndefined();
+    expect(scale.cargoSource).toBeUndefined();
+    expect(scale.demandQuantity).toBeUndefined();
+  });
   it("switches between direct and staged delivery for one order through a reviewed resource reference", () => {
     const sample = addTruckArrivals(
       emptySite(),

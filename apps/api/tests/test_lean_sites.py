@@ -2023,3 +2023,71 @@ def test_public_supply_uses_local_manifests_and_keeps_only_configured_demand() -
         template["graph"]["blocks"] = [manifest, {**call, **patch}]
         with pytest.raises(ValueError):
             public_twin(draft)
+
+
+def test_public_preparation_requires_one_physical_source_and_omits_execution_history() -> None:
+    material = {"id": "m", "name": "Resin", "unit": "kg", "quantity": 300, "container": "Drum"}
+    activity = {"kind": "activity", "minutes": 5}
+    unit = {
+        "id": "PRIVATE unit",
+        "carrierId": "PRIVATE carrier",
+        "lot": "PRIVATE lot",
+        "materialId": "m",
+        "expected": 300,
+        "container": "Drum",
+        "unit": "kg",
+    }
+    heat = {**activity, "id": "heat", "cargoAction": "preheat", "assetId": "oven", "minutes": 480}
+    weigh = {**activity, "id": "scale", "cargoAction": "weigh", "materialId": "m"}
+    put_back = {**activity, "id": "back", "cargoAction": "return", "to": "store"}
+    graph: dict[str, Any] = {
+        "blocks": [
+            {**activity, "id": "arrival", "cargo": [unit]},
+            {
+                **activity,
+                "id": "need",
+                "cargoAction": "supply",
+                "materialId": "m",
+                "demandQuantity": 405,
+                "carriersPerTrip": 1,
+            },
+            heat,
+            {**weigh, "consumed": "PRIVATE weight"},
+            {**put_back, "leftover": "PRIVATE remainder"},
+        ],
+        "edges": [
+            {"from": "need", "to": "heat", "kind": "material"},
+            {"from": "heat", "to": "scale", "kind": "material"},
+            {"from": "scale", "to": "back", "kind": "material"},
+        ],
+        "resources": [{"id": name, "name": name, "capacity": 1} for name in ("oven", "store")],
+    }
+    draft = {"site": {**SITE, "materials": [material], "workflows": [{"graph": graph}]}}
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    assert "PRIVATE" not in str(stable)
+    assert stable["site"]["workflows"][0]["graph"]["blocks"][2:] == [heat, weigh, put_back]
+    invalid_steps: list[tuple[int, dict[str, Any]]] = [
+        (2, {"assetId": "private name"}),
+        (2, {"cargoSource": "arrival"}),
+        (3, {"demandQuantity": 405}),
+        (3, {"materialId": "another"}),
+        (3, {"minutes": 0}),
+        (4, {"to": "missing"}),
+        (4, {"assetId": "store"}),
+    ]
+    for index, invalid in invalid_steps:
+        original = graph["blocks"][index]
+        graph["blocks"][index] = {**original, **invalid}
+        with pytest.raises(ValueError):
+            public_twin(draft)
+        graph["blocks"][index] = original
+    graph["blocks"].append({**put_back, "id": "duplicate"})
+    graph["edges"].append({"from": "scale", "to": "duplicate", "kind": "material"})
+    with pytest.raises(ValueError, match="Duplicate preparation"):
+        public_twin(draft)
+    graph["blocks"].pop()
+    graph["edges"].pop()
+    graph["edges"][1]["kind"] = "information"
+    with pytest.raises(ValueError, match="material input"):
+        public_twin(draft)

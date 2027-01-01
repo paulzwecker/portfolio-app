@@ -1,3 +1,4 @@
+import { hasStockDestination } from "./cargo-options";
 import { AlternativeResources } from "./alternative-resources";
 import { endpointNames } from "./group-actions";
 import { downstreamSteps, reservableAsset } from "./process-reservations";
@@ -76,9 +77,7 @@ export function ReservationFields({
       )}
       <AlternativeResources
         options={available.filter(
-          (a) =>
-            (block.cargoAction !== "store" && block.cargoAction !== "supply") ||
-            a.id !== block.to,
+          (a) => !hasStockDestination(block.cargoAction) || a.id !== block.to,
         )}
         preferred={block.assetId}
         value={block.alternatives ?? []}

@@ -13,6 +13,16 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.9 · Materialvorbereitung
+
+**1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Eine Fachkraft kann im [Beispiel mit zwei Zutaten](V22-PROZESSMODELLE.md#v229--materialvorbereitung) die Herkunft der 405 kg eingewogenen Harzes und den Verbleib der übrigen 195 kg bis zur erneuten Entnahme nachvollziehen.
+
+- **Manuell.** In „Material preparation“ das Vorwärmen von A während der Prüfung von B verfolgen. Die zweite Prüfung lokal auf 600 Minuten verlängern. Nur die Waage wartet jetzt auf B. Der Ofen endet wie zuvor in Minute 572. Der Mischbeginn verschiebt sich um 111 Minuten.
+- **Mit Assistenz.** „Delay the second inspection → Test draft“ verlängert dieselbe Prüfung. Der Vergleich reproduziert den manuellen Fall auch nach Übernahme und erneutem Öffnen. Keine Korrektur erforderlich. Dauer und Verknüpfungen bleiben im Editor zugänglich.
+- **Bedienung.** Zuerst „Test this process → Schedule outlook → Material preparation“ öffnen. „Trace 4 packs“ zeigt die Einzelmengen. Der Wechsel zwischen dem ursprünglichen Wareneingang und dem noch verfügbaren Inhalt ist die erste erklärungsbedürftige Stelle. „Storage & quality“ zeigt beides am selben Gebinde. Die Browserproben laufen für Desktop und Smartphone.
+- **Plausibilität.** Bei Ablehnung von B bleiben alle 600 kg A in der Vorbereitung. Ein Abbruch an der Waage erzeugt keine Teilbuchung. Bei unterbrochener Rückfahrt bleibt der Rest dem Auftrag zugeordnet. In der Werkswoche entnehmen zwei Aufträge je 405 kg aus insgesamt 900 kg. Die 90 kg Rest belegen nach der Rückgabe einen Lagerplatz.
+- **Reife und Entscheidung.** Bewertungen unverändert. Hypothetische Prozessdaten, vorgegebene Modellantworten und automatisierte Bedienproben. Die Vorwärmung läuft im Beispiel unbeaufsichtigt, die Einwaage übernimmt eine Lagerkraft. Die Zuständigkeiten und die Freigabe nach dem Öffnen sind im Werk zu klären. Keine Veröffentlichung in Produktion. Als Nächstes vorbereitete Mengen in einzelnen Mischphasen zugeben und die tatsächliche Bindung von Maschine und qualifiziertem Personal prüfen.
+
 ## V22.8 · Konkurrierende Mischaufträge
 
 **1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Im [Beispiel mit zwei Aufträgen](V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge) lässt sich erklären, warum B trotz 800 kg freigegebener Ware weitere 17 Minuten auf den Beginn der ersten Fahrt wartet.

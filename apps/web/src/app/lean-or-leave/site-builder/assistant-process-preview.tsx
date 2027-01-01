@@ -1,5 +1,11 @@
+import { hasStockDestination, returnDestinations } from "./cargo-options";
 import { CargoStockFields, DemandInput } from "./cargo-stock-fields";
-import { cargoDestinations, deliveryPoints } from "./cargo-stock";
+import {
+  cargoDestinations,
+  deliveryPoints,
+  isCargoAction,
+  isPreparation,
+} from "./cargo-stock";
 import { cargoValue } from "./assistant-cargo";
 import { acceptsCargo, type CargoUnit } from "./process-cargo";
 import { CargoEditor } from "./cargo-editor";
@@ -584,13 +590,12 @@ function Fields({
                   !units || units.some((u) => u.materialId === m.materialId),
               ),
             );
-          } else if (
-            field === "to" &&
-            (step.cargoAction === "store" || step.cargoAction === "supply")
-          ) {
+          } else if (field === "to" && hasStockDestination(step.cargoAction)) {
             for (const r of step.cargoAction === "supply"
               ? deliveryPoints(site, graph, projected ?? step)
-              : cargoDestinations(site, graph, units ?? [])) {
+              : step.cargoAction === "return"
+                ? returnDestinations(site, graph, projected ?? step)
+                : cargoDestinations(site, graph, units ?? [])) {
               if (
                 r.id === projected?.assetId ||
                 projected?.alternatives?.includes(r.id)
@@ -609,8 +614,7 @@ function Fields({
             }
           } else {
             const exclude =
-              field === "assetId" &&
-              (step.cargoAction === "store" || step.cargoAction === "supply")
+              field === "assetId" && hasStockDestination(step.cargoAction)
                 ? projected?.to
                 : undefined;
             for (const [j, r] of local.entries())
@@ -751,16 +755,22 @@ function Fields({
     );
   }
 
-  // A store needs both a source and a destination. Keep the pending source
-  // selectable while the proposal is waiting for a compatible destination.
+  // Keep the new action editable while the user is still choosing the
+  // required storage destination or oven for a pending proposal.
+  const pending = value("cargoAction", b?.cargoAction);
   const stockBlock =
     b &&
-    value("cargoAction", b.cargoAction) === "store" &&
-    value("to") === "none"
+    isCargoAction(pending) &&
+    (((pending === "store" || pending === "return") &&
+      value("to") === "none") ||
+      (pending === "preheat" && b.cargoAction !== pending))
       ? {
           ...b,
-          cargoAction: "store" as const,
-          cargoSource: draft.blocks.get(value("cargoSource")) ?? b.cargoSource,
+          cargoAction: pending,
+          cargoSource:
+            pending === "store"
+              ? (draft.blocks.get(value("cargoSource")) ?? b.cargoSource)
+              : undefined,
           to: undefined,
         }
       : b;
@@ -777,23 +787,25 @@ function Fields({
       ...(next.cargoAction === "supply" && {
         [ref + ".carriersPerTrip"]: String(next.carriersPerTrip ?? 1),
       }),
-      [ref + ".to"]:
-        next.cargoAction === "store" || next.cargoAction === "supply"
-          ? (resourceRef(next.to) ?? "none")
-          : undefined,
+      [ref + ".to"]: hasStockDestination(next.cargoAction)
+        ? (resourceRef(next.to) ?? "none")
+        : undefined,
       [ref + ".releasePercent"]:
         next.cargoAction === "inspect" ? String(rate) : undefined,
       [ref + ".material"]:
         next.cargoAction === "issue" ||
         next.cargoAction === "remove" ||
-        next.cargoAction === "supply"
+        next.cargoAction === "supply" ||
+        isPreparation(next.cargoAction)
           ? (materials.find((o) => o.materialId === next.materialId)?.id ??
             "none")
           : undefined,
       ...(patch.minutes && { [ref + ".minutes"]: String(patch.minutes) }),
       ...(next.cargoAction &&
         stockBlock?.repeatCount && { [ref + ".repeatCount"]: "none" }),
-      ...((!next.cargoAction || next.cargoAction === "inspect") &&
+      ...((!next.cargoAction ||
+        next.cargoAction === "inspect" ||
+        isPreparation(next.cargoAction)) &&
         stockBlock?.carriersPerTrip && { [ref + ".carriersPerTrip"]: "none" }),
     });
   }

@@ -1,3 +1,4 @@
+import { isPreparation, preparationSupply } from "./cargo-stock";
 import { rebindOperation } from "./assistant-operations";
 import { focusedTargets } from "./assistant-focus";
 import { shiftLabel } from "./assistant-rotation";
@@ -221,7 +222,10 @@ export function previewChanges(
           if (b.from) equipment.add(b.from);
           if (b.to) equipment.add(b.to);
           if (b.skillId) equipment.add(b.skillId);
-          if (b.cargoAction) {
+          if (isPreparation(b.cargoAction)) {
+            const material = preparationSupply(graph, b)?.materialId;
+            if (material) materials.add(material);
+          } else if (b.cargoAction) {
             graph.blocks
               .find((source) => source.id === b.cargoSource)
               ?.cargo?.forEach((u) => materials.add(u.materialId));

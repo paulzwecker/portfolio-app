@@ -134,6 +134,14 @@ export function ComponentLibrary({
         arrivals: "competing",
         part: () => ({ groups: [], blocks: [], edges: [] }),
       });
+      entries.items.push({
+        name: "Material preparation",
+        detail:
+          "Example · Preheat resin during inspection, weigh 405 kg and return 195 kg",
+        icon: "group",
+        arrivals: "preparation",
+        part: () => ({ groups: [], blocks: [], edges: [] }),
+      });
       categories.splice(2, 0, entries);
     }
     return categories;

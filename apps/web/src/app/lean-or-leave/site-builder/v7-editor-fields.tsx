@@ -1,3 +1,4 @@
+import { hasStockDestination } from "./cargo-options";
 import { RepeatFields } from "./repeat-fields";
 import { CargoStockFields } from "./cargo-stock-fields";
 import { Choice } from "./process-choice";
@@ -688,8 +689,7 @@ export function BlockFields({
             options={(reserved ? eligible : resources).filter(
               (r) =>
                 !b.alternatives?.includes(r.id) &&
-                ((b.cargoAction !== "store" && b.cargoAction !== "supply") ||
-                  b.to !== r.id),
+                (!hasStockDestination(b.cargoAction) || b.to !== r.id),
             )}
             empty="No reservation"
             value={b.assetId}
@@ -1129,8 +1129,7 @@ function LocalResources({
               <Plus /> New alternative resource
             </button>
           )}
-          {(block.cargoAction === "store" ||
-            block.cargoAction === "supply") && (
+          {hasStockDestination(block.cargoAction) && (
             <button
               type="button"
               className="ve-link"

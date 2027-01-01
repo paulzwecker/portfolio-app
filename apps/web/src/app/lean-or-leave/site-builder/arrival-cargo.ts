@@ -1,10 +1,14 @@
+import { palletLoad } from "./one-slot-receiving";
+import { incomingLoad } from "./receiving-demand";
 import type { Material, Site } from "./model";
 import { blankMaterial } from "./materials";
 import type { CargoUnit } from "./process-cargo";
 
+export type ArrivalVariant = boolean | "demand" | "competing" | "preparation";
+
 // The example uses editable catalogue entries. A second insertion can reuse
 // matching sample packs, but must never overwrite a pack edited by the user.
-export function arrivalCargo(site: Site) {
+export function arrivalCargo(site: Site, variant: ArrivalVariant = false) {
   const materials = [...(site.materials ?? [])];
   function sample(
     name: string,
@@ -12,6 +16,7 @@ export function arrivalCargo(site: Site) {
     quantity: number,
     count: number,
     heightMm: number,
+    warm = 0,
   ) {
     const ibc = container === "IBC";
     const tareKg = ibc ? 60 : 25;
@@ -20,6 +25,7 @@ export function arrivalCargo(site: Site) {
       name,
       container,
       quantity,
+      warm,
       materialType: "raw",
       containersPerSlot: count,
       carrier: {
@@ -41,6 +47,7 @@ export function arrivalCargo(site: Site) {
         used.container === container &&
         used.unit === "kg" &&
         used.quantity === quantity &&
+        (variant !== "preparation" || used.warm === warm) &&
         used.containersPerSlot === count &&
         used.carrier?.kind === material.carrier!.kind &&
         !used.packVariants?.some(
@@ -52,9 +59,6 @@ export function arrivalCargo(site: Site) {
     materials.push(material);
     return material;
   }
-  const liquid = sample("Demo · Liquid resin", "IBC", 1000, 1, 1160);
-  const additive = sample("Demo · Liquid additive", "Drum", 200, 2, 1030);
-  const dry = sample("Demo · Dry filler", "Bag", 25, 4, 500);
   function unit(
     m: Material,
     lot: string,
@@ -71,6 +75,35 @@ export function arrivalCargo(site: Site) {
       expected: m.quantity,
     };
   }
+  if (variant === "preparation") {
+    const resin = sample("Demo · Resin A", "Drum", 150, 2, 1030, 8);
+    const filler = sample("Demo · Filler B", "Sack", 20, 4, 500);
+    const contents = [1, 2, 3, 4];
+    return {
+      materials,
+      manifests: [
+        contents.map((n) =>
+          unit(resin, "A-401", "DRUM-" + n, "PAL-" + Math.ceil(n / 2)),
+        ),
+        contents.map((n) => unit(filler, "B-402", "SACK-" + n, "PAL-1")),
+      ],
+    };
+  }
+  const liquidAdditive = () =>
+    sample("Demo · Liquid additive", "Drum", 200, 2, 1030);
+  if (variant) {
+    const pack = unit(liquidAdditive(), "A-301", "DRUM");
+    return {
+      materials,
+      manifests:
+        variant === true
+          ? [palletLoad(pack)]
+          : [incomingLoad(pack, 0), incomingLoad(pack, 1)],
+    };
+  }
+  const liquid = sample("Demo · Liquid resin", "IBC", 1000, 1, 1160);
+  const additive = liquidAdditive();
+  const dry = sample("Demo · Dry filler", "Bag", 25, 4, 500);
   const manifests: CargoUnit[][] = [
     [
       unit(liquid, "R-101", "IBC-01"),
@@ -81,5 +114,5 @@ export function arrivalCargo(site: Site) {
     [unit(liquid, "R-102", "IBC-03")],
     [1, 2, 3, 4].map((n) => unit(dry, "F-301", "BAG-0" + n, "EUR-02")),
   ];
-  return { materials, manifests, additive: unit(additive, "A-301", "DRUM") };
+  return { materials, manifests };
 }

@@ -1608,7 +1608,8 @@ export function simulatePeriod(
         );
       }
     }
-    const received = stages?.get("receiving")?.materials;
+    const receiving = stages?.get("receiving");
+    const received = receiving?.materials;
     const raw = receipt("mix");
     const earliest = Math.max(order.release, planner?.report.signedAt ?? 0);
     const start = Math.max(earliest, raw?.at ?? 0);
@@ -1619,7 +1620,7 @@ export function simulatePeriod(
     const operation = lot.id + "-mix";
     // A scheduled visit runs independently of the other recipe inputs.
     // Wait for both before preparing the batch, whichever arrives last.
-    const physical = stages?.get("receiving")?.physicalDemand;
+    const physical = receiving?.physicalDemand;
     let pending = physical ? 2 : 1;
     const readyForPreparation = () => {
       if (--pending === 0 && lot.status === "open") {
@@ -1656,8 +1657,20 @@ export function simulatePeriod(
       const prep = stages?.get("preparation");
       const temper = stages?.get("tempering");
       const deferHeating = !!prep && !isInstantRecord(prep);
+      // An explicit oven activity has already occupied the process oven.
+      // Keep other inputs on the normal intake and heating path, including
+      // heating deferred until a separate preparation check has finished.
+      const heatedInputs = receiving?.preparation?.heated;
+      const remaining = heatedInputs?.size
+        ? {
+            ...b.mixRecipe,
+            inputs: b.mixRecipe.inputs.filter(
+              (i) => !i.materialId || !heatedInputs.has(i.materialId),
+            ),
+          }
+        : b.mixRecipe;
       const { ready: checked, preparedAt } = support.prepareMaterials(
-        b.mixRecipe,
+        remaining,
         requested,
         lot.id,
         order.id,
@@ -1706,7 +1719,7 @@ export function simulatePeriod(
       if (!deferHeating) return heated(requested, checked);
       wait(requested, checked, "Receiving", () =>
         gate("preparation", () =>
-          heated(now(), support.heatMaterials(b.mixRecipe, now(), lot.id)),
+          heated(now(), support.heatMaterials(remaining, now(), lot.id)),
         ),
       );
     }

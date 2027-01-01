@@ -2018,3 +2018,48 @@ def test_grouped_fields_validate_every_nested_row_before_review() -> None:
     ]:
         with pytest.raises(ValueError):
             verify(target, values)
+
+
+def test_preparation_uses_linked_demand_and_checked_resources(client: TestClient) -> None:
+    oven = {"cargoAction": "preheat", "minutes": 480, "asset": "a1"}
+    scale = {"cargoAction": "weigh", "minutes": 10}
+    put_back = {"cargoAction": "return", "minutes": 5, "to": "a2"}
+    graph = {
+        **GRAPH,
+        "resources": [["a1", "Oven"], ["a2", "Store"]],
+        "blocks": [
+            *GRAPH["blocks"],
+            ["b4", "Heat", "activity", None, oven],
+            ["b5", "Weigh", "activity", None, scale],
+            ["b6", "Return", "activity", None, put_back],
+        ],
+    }
+    data = {**INPUT, "targets": [{**PROCESS, "current": json.dumps(graph)}, *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        valid = [
+            operation("block", "b4", minutes="420"),
+            operation("block", "b5", minutes="20"),
+            operation("block", "b6", to="a2", asset="a1"),
+        ]
+        reply = {**REPLY, "changes": [{**PATCH, "operations": valid}]}
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        for action in ("preheat", "weigh", "return"):
+            assert "cargoAction=" + action in prompt
+        for bad in [
+            operation("block", "b4", asset="none"),
+            operation("block", "b4", minutes="0"),
+            operation("block", "b4", cargoSource="b1"),
+            operation("block", "b5", demandQuantity="12"),
+            operation("block", "b5", to="a2"),
+            operation("block", "b5", carriersPerTrip="1"),
+            operation("block", "b6", to="none"),
+            operation("block", "b6", to="a9"),
+            operation("block", "b6", asset="a2"),
+            operation("block", "b6", repeatCount="2"),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad

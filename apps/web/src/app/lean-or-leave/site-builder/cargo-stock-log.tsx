@@ -11,6 +11,8 @@ const states = {
   stored: "Stored",
   issued: "Issued",
   removed: "Removed",
+  consumed: "Weighed",
+  remaining: "Awaiting return",
 };
 const qualities = {
   unchecked: "Unchecked",
@@ -58,7 +60,7 @@ function stockSummary(rows: CargoStockRow[]) {
       available: 0,
     };
     if (row.state === "stored") {
-      total.stored += row.actual;
+      total.stored += row.remaining ?? row.actual;
       const byUnit = balances.get(unit) ?? {
         stored: 0,
         available: 0,
@@ -66,13 +68,14 @@ function stockSummary(rows: CargoStockRow[]) {
         blocked: 0,
         issuing: 0,
       };
-      byUnit.stored += row.actual;
+      byUnit.stored += row.remaining ?? row.actual;
       byUnit.available += row.available;
-      if (row.quality === "blocked") byUnit.blocked += row.actual;
+      if (row.quality === "blocked")
+        byUnit.blocked += row.remaining ?? row.actual;
       if (row.quality === "released" && row.reserved)
-        byUnit.issuing += row.actual;
+        byUnit.issuing += row.remaining ?? row.actual;
       if (row.quality === "testing" || row.quality === "unchecked")
-        byUnit.pending += row.actual;
+        byUnit.pending += row.remaining ?? row.actual;
       balances.set(unit, byUnit);
     }
     total.available += row.available;
@@ -245,8 +248,16 @@ export function CargoStockLog({
                       <span>
                         Actual {row.actual} {row.unit}
                       </span>
+                      {row.remaining !== undefined &&
+                        row.remaining !== row.actual && (
+                          <span>
+                            Remaining {Number(row.remaining.toPrecision(14))}{" "}
+                            {row.unit}
+                          </span>
+                        )}
                       <strong>
-                        Available {row.available} {row.unit}
+                        Available {Number(row.available.toPrecision(14))}{" "}
+                        {row.unit}
                       </strong>
                     </div>
                   </li>

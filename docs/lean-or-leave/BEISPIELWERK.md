@@ -22,6 +22,8 @@ Mit [„Receiving to production“](V22-PROZESSMODELLE.md#v226--vom-wareneingang
 
 Mit [„Competing orders“](V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge) denselben Ablauf auf zwei Mischaufträge erweitern. In Minute 123 sind die 800 kg für B im Lager reserviert. Den Bereitstellplatz nutzt A noch bis Minute 140. „Planned mixing start A“ von 140 auf 100 Minuten setzen oder den Entwurf „Try an earlier start“ prüfen. Der Mischer B beginnt 17 Minuten früher.
 
+Mit [„Material preparation“](V22-PROZESSMODELLE.md#v229--materialvorbereitung) die erste Zutat vorwärmen, während das Labor die zweite prüft. In Minute 582 unter „Trace 4 packs“ das dritte Fass der Charge A-401 auf Palette PAL-2 ansehen. Nach Entnahme von 105 kg bleiben im Fass 45 kg. Zusammen mit dem vollen vierten Fass stehen ab Minute 592 wieder 195 kg im Lager. Die Gegenprobe „Delay the second inspection“ verschiebt den Mischbeginn von Minute 587 auf 698.
+
 ### Produkt und Besetzung wechseln
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.

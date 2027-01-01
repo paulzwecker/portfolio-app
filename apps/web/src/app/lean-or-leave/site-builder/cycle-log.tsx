@@ -110,7 +110,10 @@ export function CycleLog({
       );
       if (amounts)
         for (const [unit, amount] of amounts)
-          totals.set(unit, (totals.get(unit) ?? 0) + amount);
+          totals.set(
+            unit,
+            (totals.get(unit) ?? 0) + (cycle.carrierAmounts?.[index] ?? amount),
+          );
     }
     return Array.from(
       totals,

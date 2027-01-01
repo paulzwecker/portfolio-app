@@ -116,7 +116,10 @@ class SharedSupply {
       (b) => this.steps.get(b.id)?.state === "skipped",
     );
     this.pending = this.pending.filter(({ lot, model, run, done }) => {
-      const steps = model.requestIds!.map((id) => this.steps.get(id)!);
+      const steps = [
+        ...model.requestIds!,
+        ...(model.preparation?.required ?? []),
+      ].map((id) => this.steps.get(id)!);
       const released =
         clear &&
         !run.result.issues.length &&
@@ -196,7 +199,11 @@ export class WeekProcesses {
     function collect({ graph }: ScheduledProcess) {
       for (const r of graph.resources ?? []) resources.set(r.id, r);
       for (const b of graph.blocks)
-        if (b.cargoAction === "store" || b.cargoAction === "supply")
+        if (
+          b.cargoAction === "store" ||
+          b.cargoAction === "supply" ||
+          b.cargoAction === "return"
+        )
           stores.push(b);
     }
     for (const stages of models.values())
@@ -418,6 +425,12 @@ export class WeekProcesses {
     const internal = model.physicalDemand
       ? new Set(graph.edges.map((e) => e.from))
       : undefined;
+    // A terminal weighing step takes custody itself. Only a terminal
+    // observation point must wait for the other inputs on the route.
+    if (internal)
+      for (const b of graph.blocks)
+        if (b.cargoAction === "weigh" || b.cargoAction === "preheat")
+          internal.add(b.id);
     let sharedSupply: SharedSupply | undefined;
     // The calendar starts dispatch only after every arrival at this minute.
     const engine = createScheduledProcess(
@@ -509,7 +522,11 @@ export class WeekProcesses {
     const holds = graph.blocks.filter(holdsLot);
     const states = new Map(run.result.steps.map((s) => [s.blockId, s]));
     const allSupplied = () =>
-      calls.every((b) => states.get(b.id)?.state === "done");
+      calls.every((b) => states.get(b.id)?.state === "done") &&
+      (model.preparation?.required.every(
+        (id) => states.get(id)?.state === "done",
+      ) ??
+        true);
     const job: Job = {
       // The physical receipt outlives each individual consuming batch.
       ...(sharedSupply && { sharedSupply, handedOff: true }),
@@ -530,8 +547,9 @@ export class WeekProcesses {
       release: releaseBlock,
       visits: new Map(),
       done: (approved) => {
-        // A parallel instruction to quarantine takes precedence over release.
-        const hold = approved && reachedHold(graph, run.result);
+        // A hold can run beside the release or prevent that branch entirely.
+        // In both cases the operator needs the actual reason for the stop.
+        const hold = reachedHold(graph, run.result);
         if (hold) run.result.issues.push("Lot held by " + hold.name);
         const released = approved && !hold && allSupplied();
         if (released && calls.length) run.releasedAt = this.cal.now;

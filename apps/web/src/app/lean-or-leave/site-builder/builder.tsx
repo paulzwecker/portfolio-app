@@ -1,4 +1,5 @@
 "use client";
+import { hasStockDestination } from "./cargo-options";
 import { resolveResources } from "./resource-sources";
 import {
   layoutFor,
@@ -952,10 +953,12 @@ function Editor({
         ) ||
         graph.blocks.some(
           (b) =>
-            ((b.cargoAction === "store" || b.cargoAction === "supply") &&
-              b.to === asset.id) ||
+            (hasStockDestination(b.cargoAction) && b.to === asset.id) ||
             b.alternatives?.includes(asset.id) ||
-            ((b.holdUntil || b.alternatives?.length) && b.assetId === asset.id),
+            ((b.holdUntil ||
+              b.alternatives?.length ||
+              b.cargoAction === "preheat") &&
+              b.assetId === asset.id),
         ),
     );
     if (binding) {

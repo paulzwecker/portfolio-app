@@ -31,12 +31,13 @@ export const COMPONENT_DRAG = "application/x-factory-twin-component";
 export function arrivalVariant(item: unknown): ArrivalVariant | undefined {
   if (item === true) return false;
   if (item === "one-slot") return true;
-  if (item === "demand" || item === "competing") return item;
+  if (item === "demand" || item === "competing" || item === "preparation")
+    return item;
 }
 
 export type ComponentItem = {
   sharedId?: string;
-  arrivals?: true | "one-slot" | "demand" | "competing";
+  arrivals?: true | "one-slot" | Exclude<ArrivalVariant, boolean>;
   name: string;
   detail: string;
   icon: ProcessKind | "group" | "equipment" | "pattern" | "data";

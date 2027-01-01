@@ -1,5 +1,10 @@
 import { maxCycles, repetitionIssue } from "./process-repeat";
-import { cargoActionIssue, isCargoAction, validDemand } from "./cargo-stock";
+import {
+  cargoActionIssue,
+  isCargoAction,
+  isPreparation,
+  validDemand,
+} from "./cargo-stock";
 import { acceptsCargo, cargoIssue, isCargo } from "./process-cargo";
 import { dataKeys, readMaterial, dataIssue } from "./process-data";
 import { leadsToPurchase, purchasePath } from "./purchase-workflow";
@@ -198,6 +203,7 @@ function block(x: Record<string, unknown>) {
     (x.cargoSource === undefined ||
       (x.cargoAction !== undefined &&
         x.cargoAction !== "supply" &&
+        !isPreparation(x.cargoAction) &&
         text(x.cargoSource) &&
         !!x.cargoSource.trim())) &&
     (x.condition !== "cargo" || x.kind === "decision") &&

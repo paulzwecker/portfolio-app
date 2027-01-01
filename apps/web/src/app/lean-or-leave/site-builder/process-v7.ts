@@ -206,6 +206,8 @@ export type ProcessCycle = {
   resourceId?: string;
   crew: string[];
   carrierIds?: string[];
+  /** Snapshot for repeat trips with opened packs. */
+  carrierAmounts?: number[];
   /** A pooled trip can contain identical carrier labels from different visits. */
   sourceIds?: string[];
   paused?: number;

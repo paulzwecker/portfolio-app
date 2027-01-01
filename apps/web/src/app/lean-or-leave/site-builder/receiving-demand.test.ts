@@ -420,6 +420,78 @@ describe("Independent production orders drawing from one physical delivery", () 
       true,
     );
   });
+  it("lets a second order reuse only the returned balance without claiming the first order on a control edge", () => {
+    const { site, plan, run, draft, a, b, binding, other } = sharedOrders(true);
+    const store = draft.blocks.find(
+      (block) => block.cargoAction === "store",
+    )!.to!;
+    for (const [source, target] of [
+      [a, binding],
+      [b, other],
+    ] as const) {
+      const flow = draft.edges.find(
+        (e) => e.from === source.id && e.kind === "material",
+      )!;
+      const weigh = "weigh-" + source.id;
+      draft.blocks.push({
+        id: weigh,
+        kind: "activity",
+        name: weigh,
+        groupId: binding.groupId,
+        cargoAction: "weigh",
+        minutes: 10,
+      });
+      flow.from = weigh;
+      draft.edges.push({ from: source.id, to: weigh, kind: "material" });
+      const back = source === a ? "back" : "back-b";
+      draft.blocks.push({
+        id: back,
+        name: source === a ? "Return A" : "Return B",
+        groupId: binding.groupId,
+        kind: "activity",
+        minutes: 100,
+        cargoAction: "return",
+        to: store,
+      });
+      draft.edges.push({ from: weigh, to: back, kind: "material" });
+      if (source === a)
+        draft.edges.push({ from: weigh, to: b.id, kind: "control" });
+      target.releaseId = inspectProcess(site, target).exits.find(
+        (e) => e.name === (source === a ? "Mix batch" : "Mix B"),
+      )!.id;
+    }
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const [first, second] = week.lots.map((lot) => lot.process!);
+    expect(first.releasedAt).toBe(102);
+    const returned = first.result.steps.find((s) => s.blockId === "back")!.end!;
+    expect(returned).toBeGreaterThan(first.releasedAt!);
+    expect(second.releasedAt).toBeGreaterThan(returned);
+    expect(second.result).toBe(first.result);
+    expect(
+      first.result.stock?.reduce((sum, r) => sum + (r.weighed ?? 0), 0),
+    ).toBe(810);
+    expect(
+      cargoStockAt(first.result)
+        .filter((row) => row.quality === "released")
+        .reduce((sum, row) => sum + (row.remaining ?? row.actual), 0),
+    ).toBe(90);
+    const putBack = first.result.steps.find(
+      (s) => s.blockId === "back-b",
+    )!.end!;
+    expect(putBack).toBeGreaterThan(second.releasedAt!);
+    const available = (at: number) =>
+      cargoStockAt(first.result, at).filter((r) => r.available > 0);
+    expect(available(putBack - 1)).toEqual([]);
+    expect(available(putBack)).toMatchObject([
+      { available: 90, locationId: store },
+    ]);
+    expect(week.lots.every((l) => l.start !== undefined)).toBe(true);
+    expect(
+      compileProcesses(site, plan).models.get(plan.orders[1])!.get("receiving")!
+        .requestIds,
+    ).toEqual([b.id]);
+  });
   it("does not reserve a carrier for a future order or inherit the other release", () => {
     const { plan, run, b } = sharedOrders();
     plan.orders[1].release = 300;

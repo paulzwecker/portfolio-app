@@ -245,6 +245,9 @@ function parameterExamples(
               use: n + 1,
               minutes,
               inspection: step?.cargoAction === "inspect",
+              preparing: graph.blocks.some(
+                (row) => row[4].cargoAction === "preheat",
+              ),
               focused: ids[i] === graph.focus,
             },
           ];

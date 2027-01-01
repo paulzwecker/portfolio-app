@@ -3,7 +3,7 @@ import type { Site } from "./model";
 import { handoffs, sourceId } from "./storage-uses";
 import { handoffAccepts, isStore } from "./places";
 import { eligibleSlots, supplySlots } from "./storage-layout";
-import type { CargoTransfer, CargoUnit } from "./process-cargo";
+import type { CargoTransfer } from "./process-cargo";
 import type {
   ProcessBlock,
   ProcessGraph,
@@ -12,10 +12,107 @@ import type {
   ResultOption,
 } from "./process-v7";
 
-const actions = ["store", "inspect", "issue", "remove", "supply"] as const;
+const actions = [
+  "store",
+  "inspect",
+  "issue",
+  "remove",
+  "supply",
+  "preheat",
+  "weigh",
+  "return",
+] as const;
 export type CargoAction = (typeof actions)[number];
 export function isCargoAction(value: unknown): value is CargoAction {
   return actions.some((action) => action === value);
+}
+
+export function isPreparation(
+  action?: CargoAction,
+): action is "preheat" | "weigh" | "return" {
+  return action === "preheat" || action === "weigh" || action === "return";
+}
+
+// Only a physical input gives custody of the carriers. A parallel release
+// or a second ingredient on a control edge never changes their provenance.
+function materialInput(graph: ProcessGraph, block: ProcessBlock) {
+  const edges = graph.edges.filter(
+    (e) => e.to === block.id && e.kind === "material",
+  );
+  if (edges.length !== 1 || edges[0].retryLimit || edges[0].minutes) return;
+  return graph.blocks.find((b) => b.id === edges[0].from);
+}
+export function preparationSupply(
+  graph: ProcessGraph,
+  block: ProcessBlock,
+): ProcessBlock | undefined {
+  let prior = materialInput(graph, block);
+  if (block.cargoAction === "return") {
+    if (prior?.cargoAction !== "weigh") return;
+    prior = materialInput(graph, prior);
+  }
+  if (block.cargoAction !== "preheat" && prior?.cargoAction === "preheat")
+    prior = materialInput(graph, prior);
+  return prior?.cargoAction === "supply" ? prior : undefined;
+}
+
+function preparationIssue(
+  site: Site,
+  graph: ProcessGraph,
+  block: ProcessBlock,
+) {
+  const prior = materialInput(graph, block);
+  const supply = preparationSupply(graph, block);
+  if (!prior || !supply?.materialId)
+    return block.cargoAction === "return"
+      ? "Connect a direct material input from one weighing step."
+      : "Connect one direct material input from supply, optionally through preheating before weighing.";
+  if (block.materialId && block.materialId !== supply.materialId)
+    return "Use the same material as the supply step.";
+  if (
+    prior.cargoAction === "supply" &&
+    prior.to &&
+    (prior.to === block.assetId || block.alternatives?.includes(prior.to))
+  )
+    return "Choose a separate resource to take the carriers from the delivery point.";
+  if (
+    block.cargoAction === "weigh" &&
+    prior.cargoAction !== "preheat" &&
+    (site.materials?.find((m) => m.id === supply.materialId)?.warm ?? 0) > 0
+  )
+    return "Add preheating before weighing this ingredient.";
+  if (
+    block.cargoSource !== undefined ||
+    block.carriersPerTrip !== undefined ||
+    block.repeatCount !== undefined ||
+    block.demandQuantity !== undefined ||
+    block.amount !== undefined
+  )
+    return "Preparation uses the quantity and carriers from its linked supply.";
+  const branches = graph.edges.filter(
+    (e) => e.from === prior.id && e.kind === "material",
+  );
+  if (
+    prior.cargoAction !== "weigh"
+      ? branches.length !== 1
+      : branches.filter((e) =>
+          graph.blocks.some((b) => b.id === e.to && b.cargoAction === "return"),
+        ).length !== 1
+  )
+    return "Use one preparation path and at most one return per supply.";
+  if (block.cargoAction === "preheat" && !block.assetId)
+    return "Choose an oven resource for preheating.";
+  if (block.cargoAction === "return") {
+    if (
+      !block.to ||
+      !cargoDestinations(site, graph, [{ materialId: supply.materialId }]).some(
+        (a) => a.id === block.to,
+      )
+    )
+      return "Choose compatible storage for the remaining material.";
+    if (block.assetId === block.to || block.alternatives?.includes(block.to))
+      return "Choose a handling resource separate from the storage destination.";
+  }
 }
 
 export type CargoStockEvent = {
@@ -25,7 +122,19 @@ export type CargoStockEvent = {
   unitId: string;
   locationId?: string;
   quality: "unchecked" | "testing" | "released" | "blocked";
-  state: "dock" | "moving" | "stored" | "issued" | "removed";
+  state:
+    | "dock"
+    | "moving"
+    | "stored"
+    | "issued"
+    | "removed"
+    | "consumed"
+    | "remaining";
+  /** Quantities at this event in the original manifest unit. */
+  remaining?: number;
+  delivered?: number;
+  weighed?: number;
+  returned?: number;
   reserved?: true;
   awaitingPickup?: true;
   deliveryPointId?: string;
@@ -58,7 +167,7 @@ export function cargoStockAt(
       event.quality === "released" &&
       !event.reserved &&
       check.status === "matched"
-        ? check.actual
+        ? (event.remaining ?? check.actual)
         : 0;
     rows.push({ ...check, ...event, available });
   }
@@ -81,7 +190,7 @@ export function cargoSources(graph: ProcessGraph, block: ProcessBlock) {
 export function cargoDestinations(
   site: Site,
   graph: ProcessGraph,
-  cargo: CargoUnit[],
+  cargo: { materialId: string }[],
 ): ProcessResource[] {
   const ids = new Set(cargo.map((u) => u.materialId));
   const materials = site.materials?.filter((m) => ids.has(m.id)) ?? [];
@@ -166,9 +275,13 @@ export function cargoActionIssue(
     block.from ||
     block.condition ||
     (action !== "inspect" && block.outcomes) ||
-    (action !== "store" && action !== "supply" && block.to)
+    (action !== "store" &&
+      action !== "supply" &&
+      action !== "return" &&
+      block.to)
   )
     return "Use a timed activity dedicated to this stock action.";
+  if (isPreparation(action)) return preparationIssue(site, graph, block);
   if (action === "supply") {
     if (
       source !== undefined ||

@@ -810,6 +810,72 @@ def _cargo(value: Any) -> list[Fields]:
     return validated_cargo(rows)
 
 
+_PREPARATION_INPUTS = {"preheat": ("supply",), "weigh": ("supply", "preheat"), "return": ("weigh",)}
+
+
+def _preparation(
+    block: Fields,
+    steps: dict[str, Fields],
+    incoming: dict[str, list[Fields]],
+    locations: set[str],
+    kinds: dict[str, str],
+) -> None:
+    action = block["cargoAction"]
+    if (
+        block.get("kind") != "activity"
+        or type(block.get("minutes")) is not int
+        or not 1 <= block["minutes"] <= 1_000_000
+        or block.keys()
+        & {
+            "cargoSource",
+            "from",
+            "amount",
+            "cargo",
+            "demandQuantity",
+            "carriersPerTrip",
+            "repeatCount",
+            "outcomes",
+            "flowRole",
+            "read",
+            "measurement",
+            "condition",
+            "compare",
+            "predicate",
+        }
+        or block.get("states")
+        or block.get("times")
+        or (action == "preheat" and "assetId" not in block)
+        or ("assetId" in block and block["assetId"] not in locations)
+        or ("to" in block) != (action == "return")
+        or (
+            action == "return"
+            and (
+                block["to"] not in locations
+                or (
+                    block["to"] in kinds
+                    and kinds[block["to"]] not in ("room", "rack", "buffer", "cold", "freezer")
+                )
+                or block["to"] == block.get("assetId")
+                or block["to"] in block.get("alternatives", [])
+            )
+        )
+    ):
+        raise ValueError("Invalid material preparation activity")
+    # These three links have distinct, acyclic predecessor types. An
+    # information edge cannot authorize taking or returning physical material.
+    source = block
+    while source.get("cargoAction") in _PREPARATION_INPUTS:
+        edges = incoming.get(source.get("id", ""), [])
+        if len(edges) != 1 or edges[0].get("minutes") or edges[0].get("retryLimit"):
+            raise ValueError("Expected one direct material input")
+        upstream = steps.get(edges[0].get("from", ""), {})
+        if upstream.get("cargoAction") not in _PREPARATION_INPUTS[source["cargoAction"]]:
+            raise ValueError("Invalid material preparation input")
+        source = upstream
+    if "materialId" in block and block["materialId"] != source.get("materialId"):
+        raise ValueError("Mismatched preparation material")
+
+
 def _stock_action(
     block: Fields,
     manifests: dict[str, set[str]],
@@ -1516,17 +1582,30 @@ def public_twin(document: Fields) -> Fields:
             if "id" in step and "cargo" in step
         }
         stock_parents: dict[str, list[str]] = {}
-        if manifests:
-            for edge in graph.get("edges", []):
-                if not edge.get("retryLimit") and "from" in edge and "to" in edge:
-                    stock_parents.setdefault(edge["to"], []).append(edge["from"])
+        material_inputs: dict[str, list[Fields]] = {}
+        preparation_sources: set[str] = set()
+        for edge in graph.get("edges", []):
+            if edge.get("kind") == "material" and "to" in edge:
+                material_inputs.setdefault(edge["to"], []).append(edge)
+                # The weighed portion may continue to production while its
+                # remainder returns to storage. Never claim that remainder twice.
+                if steps.get(edge["to"], {}).get("cargoAction") in _PREPARATION_INPUTS:
+                    source = edge.get("from", "")
+                    if source in preparation_sources:
+                        raise ValueError("Duplicate preparation source")
+                    preparation_sources.add(source)
+            if manifests and not edge.get("retryLimit") and "from" in edge and "to" in edge:
+                stock_parents.setdefault(edge["to"], []).append(edge["from"])
         for block in graph.get("blocks", []):
             _repeat_settings(block)
             if block.get("cargoAction") == "supply" and "to" in block:
                 target = block["to"]
                 if target in kinds and target not in delivery_ids:
                     raise ValueError("Invalid production delivery point")
-            _stock_action(block, manifests, locations, stock_parents)
+            if block.get("cargoAction") in _PREPARATION_INPUTS:
+                _preparation(block, steps, material_inputs, locations, kinds)
+            else:
+                _stock_action(block, manifests, locations, stock_parents)
             public_cargo(block.get("cargo", []))
             preferred = block.get("assetId")
             if ("holdUntil" in block or block.get("alternatives")) and (
