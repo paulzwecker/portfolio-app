@@ -55,7 +55,7 @@ import { AssistantDrawer } from "./assistant-drawer";
 import { assistantTargets, type ModelTarget } from "./assistant-model";
 import { processId, type ProcessFocus } from "./assistant-process";
 import type { WeekPlan } from "./week-model";
-import { processIssues } from "./week-process";
+import { weeklyLinkIssues } from "./process-coverage";
 import {
   AssistantLocation,
   AssistantProcessLocation,
@@ -322,7 +322,10 @@ export function AssistantWorkspace({
       activeId,
       processFocus,
       section === "People" ? location : undefined,
-      text,
+      section === "Processes" &&
+        /^(Receiving|Preheating|Creeling|Supply|Rework)$/.test(location)
+        ? location + " " + text
+        : text,
       section,
       priorMessage,
     );
@@ -729,10 +732,15 @@ export function AssistantWorkspace({
         accepted = acceptChanges(site, batch);
         if (
           plan &&
-          batch.some((p) => p.process || p.review.kind === "remove")
+          batch.some(
+            (p) =>
+              p.process ||
+              p.source.field === "workflow" ||
+              p.review.kind === "remove",
+          )
         ) {
-          const existing = new Set(processIssues(site, plan));
-          const issue = processIssues(accepted, plan).find(
+          const existing = new Set(weeklyLinkIssues(site, plan));
+          const issue = weeklyLinkIssues(accepted, plan).find(
             (i) => !existing.has(i),
           );
           if (issue) throw Error("Check the linked production plan. " + issue);

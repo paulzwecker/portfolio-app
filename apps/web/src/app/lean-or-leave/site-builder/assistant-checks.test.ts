@@ -229,3 +229,26 @@ describe("Review workflow gaps", () => {
     ]);
   });
 });
+
+it("surfaces stale inventory links even when the last receipt group was deleted", () => {
+  const { site } = baselineV7Study();
+  const model = site.workflows![0];
+  site.inventory = [
+    {
+      materialId: "base",
+      locationId: "stock",
+      modelId: model.id,
+      groupId: "deleted",
+      releaseId: "missing",
+      confirmed: [{ id: "PO1", quantity: 800, arrival: 30 }],
+    },
+  ];
+  expect(checkWorkflow(site, model)).toContainEqual(
+    expect.objectContaining({
+      key: "binding:base",
+      priority: "high",
+      rationale: expect.stringContaining("missing receiving group"),
+    }),
+  );
+  expect(site.inventory[0].confirmed).toHaveLength(1);
+});

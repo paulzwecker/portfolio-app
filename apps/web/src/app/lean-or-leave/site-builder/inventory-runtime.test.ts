@@ -534,3 +534,48 @@ describe("Purchase execution from editable material branches", () => {
     expect(run().issues.join(" ")).toContain("Move timed work");
   });
 });
+
+describe("Weekly links in the process editor", () => {
+  it("reports a removed release on ordinary activities as well as gates", () => {
+    const { site, plan } = fixture();
+    const step = {
+      id: "check",
+      kind: "activity" as const,
+      name: "Order check",
+      minutes: 5,
+    };
+    const graph = { blocks: [step], edges: [], groups: [] };
+    site.workflows!.push({ id: "check", name: "Order check", graph });
+    plan.orders = plan.orders.slice(0, 1);
+    const order = plan.orders[0];
+    order.process = {
+      stage: "preparation",
+      modelId: "check",
+      releaseId: "old",
+    };
+    expect(processCoverage(site, graph, "check", step, plan)).toMatchObject({
+      label: "Check weekly link",
+      hint: expect.stringContaining("valid release"),
+    });
+    order.process.releaseId = step.id;
+    expect(processCoverage(site, graph, "check", step, plan).label).toBe(
+      "Linked to week",
+    );
+  });
+  it("detects duplicate receiving before running the calendar", () => {
+    const { site, plan, policy, graph, lab, run } = fixture();
+    plan.orders = plan.orders.slice(0, 1);
+    plan.orders[0].process = {
+      stage: "receiving",
+      modelId: "goods",
+      groupId: policy.groupId,
+      releaseId: policy.releaseId,
+    };
+    const result = processCoverage(site, graph, "goods", lab, plan);
+    expect(result).toMatchObject({
+      label: "Check weekly link",
+      hint: expect.stringContaining("duplicate receiving"),
+    });
+    expect(run().issues).toContain(result.hint);
+  });
+});

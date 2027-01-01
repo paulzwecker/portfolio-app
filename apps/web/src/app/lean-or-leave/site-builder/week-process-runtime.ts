@@ -44,6 +44,7 @@ type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
   settleFirst?: boolean;
+  sharedSupply?: SharedSupply;
   // A batch can continue while unrelated receiving work still runs.
   handedOff?: boolean;
   canHandOff?: () => boolean;
@@ -70,6 +71,73 @@ type Receipt = {
   run: WeekProcessRun;
   followers: { run: WeekProcessRun; done: Done }[];
 };
+
+// Unlike a shared quality check, a shared physical delivery has a different
+// material exit for every customer. Only registered orders can reserve cargo.
+type Consignee = {
+  lot: WeekLot;
+  model: ScheduledProcess;
+  run: WeekProcessRun;
+  done: Done;
+};
+class SharedSupply {
+  private pending: Consignee[] = [];
+  readonly orders = new Map<string, WeekLot>();
+  private steps;
+  private holds;
+  constructor(
+    readonly first: WeekLot,
+    readonly engine: Run,
+    readonly run: WeekProcessRun,
+    graph: ProcessGraph,
+  ) {
+    this.steps = new Map(run.result.steps.map((s) => [s.blockId, s]));
+    this.holds = graph.blocks.filter(holdsLot);
+  }
+  register(lot: WeekLot, model: ScheduledProcess, done: Done) {
+    const run: WeekProcessRun =
+      lot === this.first
+        ? this.run
+        : {
+            modelId: this.run.modelId,
+            stage: "receiving",
+            seed: this.run.seed,
+            started: this.run.started,
+            sharedWith: this.first.id,
+            result: this.run.result,
+          };
+    record(lot, run);
+    for (const id of model.requestIds!) this.orders.set(id, lot);
+    this.pending.push({ lot, model, run, done });
+  }
+  settle(now: number, horizon: boolean) {
+    const held = this.holds.find((b) => this.steps.get(b.id)?.state === "done");
+    const clear = this.holds.every(
+      (b) => this.steps.get(b.id)?.state === "skipped",
+    );
+    this.pending = this.pending.filter(({ lot, model, run, done }) => {
+      const steps = model.requestIds!.map((id) => this.steps.get(id)!);
+      const released =
+        clear &&
+        !run.result.issues.length &&
+        this.steps.get(model.releaseBlock)?.state === "done" &&
+        steps.every((s) => s.state === "done");
+      if (!released && !this.engine.finished) {
+        if (horizon)
+          lot.reason =
+            steps.find((s) => s.state === "waiting")?.reason ??
+            "Waiting for shared delivery";
+        return true;
+      }
+      if (held && !run.result.issues.includes("Lot held by " + held.name))
+        run.result.issues.push("Lot held by " + held.name);
+      run.released = released;
+      if (released) run.releasedAt = now;
+      done(run);
+      return false;
+    });
+  }
+}
 
 function trialSeed({ binding }: ScheduledProcess, index: number) {
   return (
@@ -107,6 +175,12 @@ export class WeekProcesses {
     }
   >();
   private receipts = new Map<string, Receipt>();
+  private sharedSupplies = new Map<string, SharedSupply>();
+  private pickups = new Map<WeekLot, () => void>();
+  takeDelivery(lot: WeekLot) {
+    this.pickups.get(lot)?.();
+    this.pickups.delete(lot);
+  }
   private pool;
   private assets;
   private changed = false;
@@ -122,7 +196,8 @@ export class WeekProcesses {
     function collect({ graph }: ScheduledProcess) {
       for (const r of graph.resources ?? []) resources.set(r.id, r);
       for (const b of graph.blocks)
-        if (b.cargoAction === "store") stores.push(b);
+        if (b.cargoAction === "store" || b.cargoAction === "supply")
+          stores.push(b);
     }
     for (const stages of models.values())
       for (const model of stages.values()) collect(model);
@@ -137,6 +212,7 @@ export class WeekProcesses {
         resources: [...resources.values()],
       },
       {},
+      cal.storage.registerHandoff,
     );
   }
   // Only inbound work exists before Monday. Advance it on the same pool,
@@ -311,6 +387,18 @@ export class WeekProcesses {
   ) {
     const { graph, productId, releaseBlock, binding } = model;
     const { deliveryId, modelId, stage } = binding;
+    const common =
+      deliveryId && model.physicalDemand
+        ? this.sharedSupplies.get(deliveryId)
+        : undefined;
+    if (common) {
+      this.pickups.set(lot, () =>
+        common.engine.take(releaseBlock, this.cal.now - common.run.started),
+      );
+      common.register(lot, model, done);
+      if (common.engine.finished) common.settle(this.cal.now, false);
+      return;
+    }
     const existing = deliveryId && this.receipts.get(deliveryId);
     if (existing) {
       const run = { ...existing.run, modelId, sharedWith: existing.lotId };
@@ -325,6 +413,12 @@ export class WeekProcesses {
     const start = this.cal.now;
     const seed = trialSeed(model, index);
     const pool = this.pool;
+    // A group output is an observation point. Keep staged carriers there
+    // until the route can take them, including any other ingredient checks.
+    const internal = model.physicalDemand
+      ? new Set(graph.edges.map((e) => e.from))
+      : undefined;
+    let sharedSupply: SharedSupply | undefined;
     // The calendar starts dispatch only after every arrival at this minute.
     const engine = createScheduledProcess(
       this.site,
@@ -345,6 +439,27 @@ export class WeekProcesses {
       },
       {
         ...pool,
+        requested: (id) =>
+          !(deliveryId && model.physicalDemand) ||
+          !!sharedSupply?.orders.has(id),
+        deferPickup: (id) => !!internal && !internal.has(id),
+        claimCargo: (destination, pending, tripSize, deliveryPoint, block) =>
+          pool.claimCargo(
+            destination,
+            pending,
+            tripSize,
+            deliveryPoint,
+            block,
+            (point, eligible) =>
+              this.cal.storage.tryDelivery(
+                (block && sharedSupply?.orders.get(block.id)) ?? lot,
+                point,
+                eligible,
+              ),
+          ),
+        stagingChanged: () => {
+          this.changed = true;
+        },
         reserve: (block, cargo) => this.reserve(job, block, cargo),
         cancelWait: (block) => this.waiting.delete(block),
         release: (block, _crew, until) => this.free(block, false, until),
@@ -379,8 +494,16 @@ export class WeekProcesses {
       started: start,
       result: engine.result,
     };
-    record(lot, run);
-    if (deliveryId)
+    if (model.physicalDemand)
+      this.pickups.set(lot, () =>
+        engine.take(releaseBlock, this.cal.now - start),
+      );
+    if (deliveryId && model.physicalDemand) {
+      sharedSupply = new SharedSupply(lot, engine, run, graph);
+      this.sharedSupplies.set(deliveryId, sharedSupply);
+      sharedSupply.register(lot, model, done);
+    } else record(lot, run);
+    if (deliveryId && !sharedSupply)
       this.receipts.set(deliveryId, { lotId: lot.id, run, followers: [] });
     const calls = graph.blocks.filter((b) => b.cargoAction === "supply");
     const holds = graph.blocks.filter(holdsLot);
@@ -388,6 +511,8 @@ export class WeekProcesses {
     const allSupplied = () =>
       calls.every((b) => states.get(b.id)?.state === "done");
     const job: Job = {
+      // The physical receipt outlives each individual consuming batch.
+      ...(sharedSupply && { sharedSupply, handedOff: true }),
       ...(stage === "receiving" &&
         calls.length && {
           canHandOff: () =>
@@ -628,6 +753,7 @@ export class WeekProcesses {
         const { engine, lot, start } = job;
         if (!job.handedOff && lot.status !== "open") engine.stop(now - start);
         const deadline = engine.advance(now - start);
+        job.sharedSupply?.settle(now, now >= end);
         if (
           !job.handedOff &&
           lot.status === "open" &&

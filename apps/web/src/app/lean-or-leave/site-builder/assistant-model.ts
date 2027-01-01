@@ -1,4 +1,6 @@
 import { processTargets, stageProcesses } from "./assistant-process";
+import { changeWorkflowSettings, workflowTargets } from "./assistant-workflows";
+import type { PlantWorkflow } from "./support-workflows";
 import { requiredKg } from "./machines";
 import {
   targetId,
@@ -44,6 +46,7 @@ export type ModelTarget = ChatTarget & {
     | "resinCleaningCrew"
     | "department"
     | "leadDays"
+    | "workflow"
     | "equipment"
     | "location"
     | "process"
@@ -57,6 +60,7 @@ export type ModelTarget = ChatTarget & {
     | "operator"
     | "material";
   create?: boolean;
+  workflow?: PlantWorkflow;
   personId?: string;
   resourceId?: string;
   removalRevision?: number;
@@ -290,7 +294,11 @@ export function assistantTargets(
       [material.materialType, [...products]],
     );
   }
-  return rows.concat(objectTargets(site), processTargets(site, processIds));
+  return rows.concat(
+    workflowTargets(site),
+    objectTargets(site),
+    processTargets(site, processIds),
+  );
 }
 
 function editCycle(recipe: Recipe, change: NumericChange) {
@@ -395,6 +403,7 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
       }
   }
   const selectedCrews = new Map<string, number>();
+  const workflowChanges = new Map<string, number>();
   let next = site;
   for (const change of changes) {
     if (!("values" in change)) continue;
@@ -413,7 +422,9 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
     )
       throw Error("Check the proposed values.");
     const [value] = change.values;
-    if (target.field === "department") {
+    if (target.field === "workflow") {
+      workflowChanges.set(target.id, value);
+    } else if (target.field === "department") {
       if (!Number.isInteger(value) || value < 0 || value > 99)
         throw Error("Choose a whole number of positions from 0 to 99.");
       const staff = departmentStaff(next);
@@ -479,6 +490,8 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
       }
     }
   }
+  if (workflowChanges.size)
+    next = changeWorkflowSettings(next, workflowChanges);
   const batch = stageProcesses(
     site,
     objects.length ? applyObjects(next, objects) : next,

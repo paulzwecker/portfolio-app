@@ -63,10 +63,10 @@ import {
   validLinks,
 } from "./shared-process";
 import { visitLabels } from "./process-visits";
-import { addTruckArrivals } from "./arrival-module";
+import { addTruckArrivals, type ArrivalVariant } from "./arrival-module";
 import { LinkedSettings, SharedEditor, ShareGroup } from "./shared-properties";
 import { ResourceNavigator, resourceUses } from "./resource-navigator";
-import { basicBlock } from "./component-catalog";
+import { arrivalVariant, basicBlock } from "./component-catalog";
 import { outputs } from "./process-ports";
 import { clearStaleDuration } from "./process-duration";
 import { GroupTrialDialog } from "./group-trial-dialog";
@@ -297,7 +297,7 @@ export function V7Editor({
   function arrivals(
     target = parent,
     position?: Point,
-    variant: boolean | "demand" = false,
+    variant: ArrivalVariant = false,
   ) {
     if (!library?.canAdd)
       return warn("Open an editable process with space for a new group.");
@@ -521,20 +521,12 @@ export function V7Editor({
     } catch {
       part = undefined;
     }
-    if (
-      part &&
-      typeof part === "object" &&
-      "arrivals" in part &&
-      (part.arrivals === true ||
-        part.arrivals === "one-slot" ||
-        part.arrivals === "demand")
-    ) {
-      arrivals(
-        target,
-        position,
-        part.arrivals === "demand" ? "demand" : part.arrivals === "one-slot",
-      );
-      return;
+    if (part && typeof part === "object" && "arrivals" in part) {
+      const variant = arrivalVariant(part.arrivals);
+      if (variant !== undefined) {
+        arrivals(target, position, variant);
+        return;
+      }
     }
     if (
       part &&
@@ -1100,9 +1092,7 @@ export function V7Editor({
               product={product}
               model={model}
               onLink={library && !localGroup ? addLinkedGroup : undefined}
-              onArrivals={(singleSlot) =>
-                arrivals(parent, undefined, singleSlot)
-              }
+              onArrivals={(variant) => arrivals(parent, undefined, variant)}
               shared={!!localGroup}
               onInsert={(part) => insertComponent(part, undefined, parent)}
               onWorkflow={

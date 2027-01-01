@@ -3,6 +3,8 @@ import { proposedCargo } from "./assistant-cargo";
 import { checkProcessChange } from "@/app/api/lean-or-leave/assistant-contract";
 import { targetId, type GraphOperation } from "./assistant-types";
 import { basicBlock, testingBlock } from "./component-catalog";
+import { readMaterial } from "./process-data";
+import { readName } from "./process-data-palette";
 import { linkIssue } from "./inventory-runtime";
 import {
   materialBlock,
@@ -36,6 +38,9 @@ export function timingSummary(
   blocks: ReadonlyMap<string, string>,
 ) {
   return {
+    read: b.read,
+    operator: b.predicate?.operator,
+    limit: b.predicate?.value,
     minutes: b.minutes,
     repeatCount: b.repeatCount,
     carriersPerTrip: b.carriersPerTrip,
@@ -149,6 +154,22 @@ function patchBlock(
   if (f.inputRequired === "yes") b.inputRequired = true;
   if (f.inputRequired === "no") delete b.inputRequired;
   if (f.name) b.name = f.name;
+  if (f.read) {
+    const next = f.read as NonNullable<ProcessBlock["read"]>;
+    if (!f.name && b.read && b.name === readName(b.read))
+      b.name = readName(next);
+    if (!readMaterial(next)) delete b.materialId;
+    if (next !== "crew") delete b.owner;
+    b.read = next;
+  }
+  if (f.operator || f.limit) {
+    const operator = (f.operator ?? b.predicate?.operator) as NonNullable<
+      ProcessBlock["predicate"]
+    >["operator"];
+    b.predicate = { ...b.predicate, operator };
+    if (f.limit === "none") delete b.predicate.value;
+    else if (f.limit !== undefined) b.predicate.value = Number(f.limit);
+  }
   patchWork(b, f);
   for (const key of ["repeatCount", "carriersPerTrip"] as const) {
     if (f[key] === undefined) continue;
@@ -166,7 +187,7 @@ function patchBlock(
       delete b.outcomes;
       delete b.outcomeSource;
     }
-    if (b.cargoAction === "store") delete b.to;
+    if (b.cargoAction === "store" || b.cargoAction === "supply") delete b.to;
     if (f.cargoAction === "supply") delete b.cargoSource;
     if (b.cargoAction === "supply") delete b.demandQuantity;
     // A changed disposition must not silently widen one material to every
@@ -222,7 +243,12 @@ function patchBlock(
     if (
       b.kind !== "message" &&
       b.kind !== "transport" &&
-      !((b.flowRole === "inventory" || b.cargoAction === "store") && !f.from)
+      !(
+        (b.flowRole === "inventory" ||
+          b.cargoAction === "store" ||
+          b.cargoAction === "supply") &&
+        !f.from
+      )
     )
       throw Error(
         b.name + " · Select a transport or message for these endpoints.",
@@ -443,6 +469,7 @@ export function editProcess(
     before.blocks.map((b) => [
       refs.get(b.id)!,
       {
+        kind: b.kind,
         ...timingSummary(b, refs),
         material: b.materialId ? targetId("material", b.materialId) : undefined,
       },

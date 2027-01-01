@@ -321,6 +321,67 @@ export const durationExamples = (targets: ChatTarget[]) =>
 export const largerTripExamples = (targets: ChatTarget[]) =>
   parameterExamples(targets, "carriersPerTrip");
 
+// Only offer the offline comparison for a scheduled input to a consumer
+// whose staging area also serves another order. Resolve every ID from the
+// current graph again when the user sends the suggestion.
+export function earlierStarts(targets: ChatTarget[]) {
+  return targets.flatMap((t) => {
+    if (t.kind !== "process" || t.pending) return [];
+    const { blocks, edges } = JSON.parse(t.current) as Summary;
+    const supplies = blocks.filter(
+      ([, , , , b]) => b.cargoAction === "supply" && b.to,
+    );
+    const shared = new Set(
+      supplies
+        .filter(([id, , , , b]) =>
+          supplies.some(([other, , , , c]) => other !== id && b.to === c.to),
+        )
+        .map(([id]) => id),
+    );
+    if (!shared.size) return [];
+    const consumers = new Set(
+      edges
+        .filter(([, from, , kind]) => shared.has(from) && kind === "material")
+        .map(([, , to]) => to),
+    );
+    return blocks.flatMap(([ref, name, kind, , b]) =>
+      kind === "activity" &&
+      !b.locked &&
+      b.minutes === 140 &&
+      b.maxMinutes === undefined &&
+      !/[“”]/.test(name) &&
+      !edges.some(([, , to]) => to === ref) &&
+      edges.some(
+        ([, from, to, edge]) =>
+          from === ref && edge === "control" && consumers.has(to),
+      )
+        ? [{ id: t.id, ref, name }]
+        : [],
+    );
+  });
+}
+
+export function previewEarlierStart(
+  text: string,
+  targets: ChatTarget[],
+): ProcessChange | undefined {
+  const request =
+    text.match(/^Move “([^“”]+)” from 140 min to 100 min$/i) ??
+    text.match(/^Ziehe „([^„“]+)“ von 140 min auf 100 min vor$/i);
+  if (!request) return;
+  const choices = earlierStarts(targets).filter((v) => v.name === request[1]);
+  if (choices.length !== 1)
+    throw Error("Choose one scheduled start at 140 min with shared staging.");
+  const { id, ref } = choices[0];
+  return {
+    id,
+    reason:
+      "Move this start to minute 100 and check when the staging slots become available to the other order.",
+    assumption: false,
+    operations: [op("block", ref, { minutes: "100" })],
+  };
+}
+
 // Keep the offline example tied to the user's visible material and units.
 // An order can have any name, but a duplicate label is ambiguous in chat.
 export function smallerOrders(targets: ChatTarget[]) {

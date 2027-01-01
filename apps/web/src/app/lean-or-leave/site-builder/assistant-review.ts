@@ -217,20 +217,15 @@ export function previewChanges(
         for (const b of graph.blocks) {
           if (!members.has(b.id)) continue;
           b.cargo?.forEach((u) => materials.add(u.materialId));
+          if (b.materialId) materials.add(b.materialId);
+          if (b.from) equipment.add(b.from);
+          if (b.to) equipment.add(b.to);
+          if (b.skillId) equipment.add(b.skillId);
           if (b.cargoAction) {
-            if (b.materialId) materials.add(b.materialId);
             graph.blocks
               .find((source) => source.id === b.cargoSource)
               ?.cargo?.forEach((u) => materials.add(u.materialId));
-            if (b.to) equipment.add(b.to);
           }
-          if (
-            !b.repeatCount &&
-            !b.cargoAction &&
-            !b.holdUntil &&
-            !b.alternatives?.length
-          )
-            continue;
           if (b.assetId) equipment.add(b.assetId);
           b.alternatives?.forEach((id) => equipment.add(id));
         }

@@ -274,6 +274,9 @@ _BLOCK_FIELDS = {
     "value",
     "role",
     "inputRequired",
+    "read",
+    "operator",
+    "limit",
 }
 _OPERATIONS = {
     "module": ("Mg", {"module", "parent", "start"}, {"module"}),
@@ -320,6 +323,18 @@ _ROLES = {
     "laboratory",
     "sample",
 }
+_QUANTITIES = ("inventory", "demand", "reserved", "lotQuantity")
+_READS = (
+    *_QUANTITIES,
+    "deliveryNumber",
+    "supplierQualified",
+    "orderRelease",
+    "orderDue",
+    "elapsed",
+    "crew",
+    "inspectionDue",
+)
+_OPERATORS = ("lt", "lte", "eq", "gte", "gt")
 _RESOURCES = {
     "material": {"material"},
     "skill": {"equipment"},
@@ -554,11 +569,7 @@ def _check_stock_change(
     if (
         not activity
         or action not in _ACTIONS
-        or (
-            bool(fields.keys() & {"cargoSource", "from", "to"})
-            if action == "supply"
-            else not source
-        )
+        or (bool(fields.keys() & {"cargoSource", "from"}) if action == "supply" else not source)
         or "role" in fields
         or (
             action == "store"
@@ -758,7 +769,7 @@ def _process_refs(
                         row[2] != "activity"
                         or action not in _ACTIONS
                         or not isinstance(source, str)
-                        or (action == "supply" and details.keys() & {"cargoSource", "from", "to"})
+                        or (action == "supply" and details.keys() & {"cargoSource", "from"})
                         or (
                             action == "inspect"
                             and (type(rate) not in (int, float) or not 0 <= rate <= 100)
@@ -767,7 +778,23 @@ def _process_refs(
                     ):
                         raise ValueError("Invalid stock activity")
                     actions[row[0]] = (action, source)
-                timing[row[0]] = details
+                if (
+                    ("read" in details and (row[2] != "activity" or details["read"] not in _READS))
+                    or (
+                        "operator" in details
+                        and (row[2] != "decision" or details["operator"] not in _OPERATORS)
+                    )
+                    or (
+                        "limit" in details
+                        and (
+                            "operator" not in details
+                            or type(details["limit"]) not in (int, float)
+                            or not math.isfinite(float(str(details["limit"])))
+                        )
+                    )
+                ):
+                    raise ValueError("Invalid process data fields")
+                timing[row[0]] = {**details, "kind": row[2]}
                 _check_repetition(
                     row[2] == "activity",
                     details,
@@ -820,6 +847,42 @@ def _process_refs(
         actions,
         timing,
     )
+
+
+def _check_data_fields(prior: dict[str, object] | None, fields: dict[str, str]) -> None:
+    read = fields.get("read") or (prior or {}).get("read")
+    operator = fields.get("operator") or (prior or {}).get("operator")
+    limit = fields.get("limit")
+    if not read and not operator and not limit:
+        return
+    allowed = {"name", "group", "edge", "kind"}
+    if read:
+        if read not in _READS or (
+            not prior.get("read") if prior else fields.get("kind") != "activity"
+        ):
+            raise ValueError("Choose a data read")
+        allowed.add("read")
+        if read in _QUANTITIES:
+            allowed.add("material")
+        if read == "crew":
+            allowed.add("owner")
+    else:
+        if (
+            operator not in _OPERATORS
+            or (not prior.get("operator") if prior else fields.get("kind") != "decision")
+            or (
+                limit
+                and limit != "none"
+                and (
+                    not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", limit)
+                    or not math.isfinite(float(limit))
+                )
+            )
+        ):
+            raise ValueError("Choose a comparison and a finite limit or two data reads")
+        allowed.update(("operator", "limit"))
+    if fields.keys() - allowed:
+        raise ValueError("Use a separate activity for work or resources")
 
 
 def _check_operations(
@@ -915,6 +978,7 @@ def _check_operations(
                 elif key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
                     raise ValueError("Invalid block reference")
         else:
+            _check_data_fields(timing.get(op.ref), fields)
             if "cargo" in fields:
                 if op.ref not in activities and fields.get("kind") != "activity":
                     raise ValueError("Cargo requires an activity")
@@ -951,8 +1015,11 @@ def _check_operations(
                     _check_alternatives(alternatives, local, references, asset)
             for key, categories in _RESOURCES.items():
                 ref = fields.get(key, "none")
+                kind = fields.get("kind") or timing.get(op.ref, {}).get("kind")
                 if (
-                    key == "asset" or (key == "to" and actions.get(op.ref, ("", ""))[0] == "store")
+                    key == "asset"
+                    or (key in ("from", "to") and kind in ("transport", "message"))
+                    or (key == "to" and actions.get(op.ref, ("", ""))[0] in ("store", "supply"))
                 ) and ref in local:
                     continue
                 if ref != "none" and (
@@ -967,6 +1034,41 @@ def _check_operations(
 class TwinChatTurn(TwinPayload):
     role: Literal["user", "assistant"]
     text: str = Field(max_length=6000, repr=False)
+
+
+# Shared settings in the five standard plant workflows. The browser maps
+# choice indices back to typed booleans or enum values before local review.
+_WORKFLOW_LIMITS = {
+    "workflow:enabled": (0, 1),
+    **{f"workflow:{group}:enabled": (0, 1) for group in ("intake", "oven", "creel", "rework")},
+    **{
+        f"workflow:{group}:{field}": (1, 100)
+        for group, fields in {
+            "intake": ("batchesPerLot", "labSlots", "samplers"),
+            "oven": ("slots", "operators"),
+            "creel": ("slots", "operators"),
+            "supply": ("vehicles",),
+        }.items()
+        for field in fields
+    },
+    **{
+        f"workflow:{group}:{field}": (0, 10080)
+        for group, fields in {
+            "intake": ("transport", "notice", "scheduling", "feedback"),
+            "oven": ("load", "unload", "lead"),
+            "creel": ("lead",),
+            "supply": ("travel", "returnMinutes"),
+            "rework": ("order", "inbound", "outbound"),
+        }.items()
+        for field in fields
+    },
+    "workflow:creel:minutes": (1, 10080),
+    "workflow:rework:processing": (1, 480),
+    "workflow:rework:daily": (0, 24),
+    "workflow:rework:frozen": (0, 100),
+    "workflow:rework:firstShift": (0, 2),
+    "workflow:rework:source": (0, 2),
+}
 
 
 class TwinChatTarget(TwinPayload):
@@ -985,6 +1087,10 @@ class TwinChatTarget(TwinPayload):
             and self.kind != "object"
         ):
             raise ValueError("Invalid editor control")
+        if self.id.startswith("workflow:") and (
+            self.kind != "number" or self.id not in _WORKFLOW_LIMITS
+        ):
+            raise ValueError("Invalid plant workflow setting")
         if self.kind == "process":
             if not self.id.startswith("process:") or not self.id[8:].strip() or ":" in self.id[8:]:
                 raise ValueError("Invalid process target")
@@ -1665,6 +1771,10 @@ class TwinChatResponse(TwinPayload):
             if kind == "number":
                 if len(values) != 1 or abs(values[0]) > 9_007_199_254_740_991:
                     raise ValueError("Expected a single number")
+                if change.id in _WORKFLOW_LIMITS:
+                    lower, upper = _WORKFLOW_LIMITS[change.id]
+                    if not values[0].is_integer() or not lower <= values[0] <= upper:
+                        raise ValueError("Invalid plant workflow value")
             elif values:
                 # An empty list explicitly removes the distribution. A range is a time in
                 # the target's unit. The live editor additionally checks the domain limits.
@@ -2228,6 +2338,16 @@ replace the time of a phased block. Keep approvals and physical work separate. B
 decision conditions can test warm, suspect, crew (value is a count), signal (value is a
 signal name), or product (value requires the exact product ID). Use inventory only on
 inventory decision roles. Never guess a product ID or a condition threshold.
+- For transport or message endpoints from/to, you can also use local process resource
+handles (a1, a2 etc.) from the selected graph. Never substitute a name for a handle.
+- For instantaneous data reads use kind=activity and read=inventory, demand, reserved,
+lotQuantity, deliveryNumber, supplierQualified, orderRelease, orderDue, elapsed, crew
+or inspectionDue. Quantity reads may specify material. For crew use owner to choose
+the department. Compare with kind=decision and operator=lt, lte, eq, gte or gt.
+Connect one read as information plus a numeric limit, or two compatible reads in
+operand order without a limit. Connect both yes and no paths. Never mix these fields
+with work, resources, a role or a condition. Only change read on existing reads and
+operator or limit on existing comparisons. Never guess a limit.
 - For an unloading activity or an exposed cargo parameter, the value is a JSON
 string encoding the full ordered cargo array of 1 to 64 units. Preserve every
 unchanged unit. Each unit has id (unique here), lot, carrierId, materialId (a
@@ -2259,7 +2379,8 @@ remove a hold. Use cargoAction=none only when asked to detach an action.
 released carriers in storage across visits of this process run only. Supply
 uses material (a confirmed material ID), demandQuantity (a positive number up
 to 1000000000 in that material's unit), positive minutes per trip and a
-required carriersPerTrip (1 to 64). Never set cargoSource, to, from or a
+required carriersPerTrip (1 to 64). An optional to is a confirmed delivery point
+or a local process resource (a ref). Never set cargoSource, from or a
 releasePercent on supply. Whole carriers can exceed the requested minimum.
 If only some arrive, keep the production step waiting for the rest. Connect
 the supply to its scheduled trigger and then to production. Do not silently
@@ -2304,7 +2425,10 @@ warehouse check on e2 could use {"op":"insert","ref":"B1","fields":[{"key":"edge
 "value":"e2"},{"key":"kind","value":"activity"},{"key":"name","value":"Check lot"},
 {"key":"owner","value":"Warehouse"},{"key":"minutes","value":"5"}]}.
 
-For kind number send values [new value]. For kind triangular send [minimum, most likely,
+For kind number send values [new value]. Targets starting with workflow: affect all
+products. Confirm plant-wide scope when ambiguous. Respect the limits and numeric choice
+codes listed in impact. Never switch on a disabled workflow implicitly.
+For kind triangular send [minimum, most likely,
 maximum] in ascending order, e.g. [420,480,540] for 7 to 9 hours, usually 8, in minutes.
 Send [] only when specifically asked to remove an existing distribution. Never infer a
 mode from an interval alone. For each proposal give a concise reason citing the relevant

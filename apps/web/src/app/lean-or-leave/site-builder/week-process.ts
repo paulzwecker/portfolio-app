@@ -27,6 +27,7 @@ type Inspection = {
   graph?: ProcessGraph;
   productId?: string;
   releaseBlock?: string;
+  requestIds?: string[];
   issues: string[];
   exits: { id: string; name: string; hold: boolean }[];
 };
@@ -83,7 +84,9 @@ export function inspectProcess(
   if (
     binding.stage !== "delivery" &&
     graph.blocks.some((b) => b.cargo) &&
-    (binding.stage !== "receiving" || !calls.length || deliveryId !== undefined)
+    (binding.stage !== "receiving" ||
+      !calls.length ||
+      (deliveryId !== undefined && calls.length < 2))
   )
     issues.push(
       "Schedule cargo as a standalone delivery or use a material demand for a single receiving order without a shared delivery ID.",
@@ -139,7 +142,7 @@ export function inspectProcess(
       b.id,
       ...upstreamSteps(graph, b.id).map((x) => x.id),
     ]);
-    return calls.every((c) => prior.has(c.id));
+    return calls.some((c) => prior.has(c.id));
   });
   const exits = terminals.map((b) => ({
     id: boundary.get(b.id) ?? b.id,
@@ -149,6 +152,38 @@ export function inspectProcess(
   const selected = terminals[exits.findIndex((e) => e.id === releaseId)];
   const releaseBlock =
     selected && !holdsLot(selected) ? selected.id : undefined;
+  // A shared physical receipt is one graph with disjoint, named outputs.
+  // A release may only claim requests actually feeding that output.
+  const path =
+    releaseBlock &&
+    new Set([
+      releaseBlock,
+      ...upstreamSteps(graph, releaseBlock).map((b) => b.id),
+    ]);
+  const requestIds = path
+    ? calls.filter((b) => path.has(b.id)).map((b) => b.id)
+    : [];
+  if (binding.stage === "receiving" && path && calls.length) {
+    for (const call of calls) {
+      if (!call.to || !path.has(call.id)) continue;
+      const consumer = graph.edges.find(
+        (e) => e.from === call.id && e.kind === "material",
+      )?.to;
+      if (!consumer || !path.has(consumer))
+        issues.push(
+          call.name +
+            " · Choose the material handover or an exit after it. A parallel notification cannot release the order.",
+        );
+    }
+    if (requestIds.length < calls.length && !deliveryId)
+      issues.push(
+        "Set a shared delivery ID and assign each material output to a different production order.",
+      );
+    if (deliveryId && requestIds.length === calls.length && calls.length > 1)
+      issues.push(
+        "A shared delivery needs separate production outputs. Choose an exit for just this order.",
+      );
+  }
   if (selected && !releaseBlock)
     issues.push(
       selected.name + " puts the lot on hold. Choose a different release step.",
@@ -280,7 +315,18 @@ export function inspectProcess(
           block.name + " · Missing weekly sender for " + signal.trim() + ".",
         );
   }
-  return { graph, productId, issues, exits, releaseBlock };
+  return { graph, productId, issues, exits, releaseBlock, requestIds };
+}
+
+function usesProduct(checked: Inspection) {
+  return checked.graph?.blocks.some(
+    (x) =>
+      x.condition === "warm" ||
+      x.condition === "product" ||
+      x.states?.some(
+        (s) => s.condition === "warm" || s.condition === "product",
+      ),
+  );
 }
 
 // Reuse an incoming lot only when the rule and its physical bindings match.
@@ -290,14 +336,6 @@ function receiptKey(site: Site, b: ProcessBinding, checked: Inspection) {
   const root = model.graph.groups.find((g) => g.id === b.groupId);
   const shared = root?.shared;
   const exit = shared?.members.find((m) => m.id === b.releaseId);
-  const context = checked.graph?.blocks.some(
-    (x) =>
-      x.condition === "warm" ||
-      x.condition === "product" ||
-      x.states?.some(
-        (s) => s.condition === "warm" || s.condition === "product",
-      ),
-  );
   const identity =
     shared && exit
       ? [
@@ -325,7 +363,7 @@ function receiptKey(site: Site, b: ProcessBinding, checked: Inspection) {
       : [b.modelId, b.groupId, b.releaseId];
   return JSON.stringify([
     identity,
-    context ? checked.productId : undefined,
+    usesProduct(checked) ? checked.productId : undefined,
     b.seed ?? 1,
   ]);
 }
@@ -341,6 +379,7 @@ export type ScheduledProcess = {
   releaseBlock: string;
   materials: Set<string>;
   physicalDemand?: ReadonlyMap<string, number>;
+  requestIds?: string[];
   order?: Pick<WeekOrder, "release" | "due">;
 };
 export type ProcessSchedule = Map<
@@ -405,6 +444,10 @@ export function compileProcesses(
   }
   const byRoute = new Map(choices.map((r) => [r.id, r]));
   const receipts = new Map<string, string>();
+  const assignments = new Map<
+    string,
+    { all: Set<string>; used: Set<string> }
+  >();
   const pools = new Map<string, number>();
   const problems = plan.orders.flatMap((order) => {
     const extra = order.additionalProcesses;
@@ -445,7 +488,20 @@ export function compileProcesses(
       const physicalDemand = new Map<string, number>();
       if (graph && binding.stage === "receiving" && route) {
         const recipe = route.upper.mixRecipe.inputs;
-        const calls = graph.blocks.filter((b) => b.cargoAction === "supply");
+        const calls = graph.blocks.filter(
+          (b) =>
+            b.cargoAction === "supply" && checked.requestIds?.includes(b.id),
+        );
+        for (const call of calls) {
+          const point = site.assets.find((a) => a.id === call.to);
+          if (
+            point?.place?.machineId &&
+            point.place.machineId !== route.upper.mixer.id
+          )
+            issues.push(
+              call.name + " · Select a delivery point serving this mixer.",
+            );
+        }
         if (calls.length && order.batches !== 1)
           issues.push(
             "Use one batch per order for identified cargo. A second batch needs a new arrival.",
@@ -574,17 +630,46 @@ export function compileProcesses(
         const covered = materials.size
           ? [...materials]
           : route!.upper.mixRecipe.inputs.map((i) => i.materialId);
-        const key = JSON.stringify([
-          receiptKey(site, binding, checked),
-          [...new Set(covered)].sort(),
-        ]);
+        const physical = physicalDemand.size > 0;
+        const key = physical
+          ? JSON.stringify([
+              "cargo",
+              binding.modelId,
+              binding.groupId,
+              binding.seed ?? 1,
+              usesProduct(checked) ? checked.productId : undefined,
+            ])
+          : JSON.stringify([
+              receiptKey(site, binding, checked),
+              [...new Set(covered)].sort(),
+            ]);
         const other = receipts.get(binding.deliveryId);
         if (other && other !== key)
           issues.push(
             "Receiving lot " +
               binding.deliveryId +
-              " needs the same process, materials, release and seed on every use.",
+              (physical
+                ? " needs the same process, group, applicable product and seed on every use."
+                : " needs the same process, materials, release and seed on every use."),
           );
+        if (physical && graph) {
+          const group = assignments.get(binding.deliveryId) ?? {
+            all: new Set(
+              graph.blocks
+                .filter((b) => b.cargoAction === "supply")
+                .map((b) => b.id),
+            ),
+            used: new Set<string>(),
+          };
+          for (const id of checked.requestIds ?? []) {
+            if (group.used.has(id))
+              issues.push(
+                "This material request is already assigned. Choose a separate release step.",
+              );
+            group.used.add(id);
+          }
+          assignments.set(binding.deliveryId, group);
+        }
         receipts.set(binding.deliveryId, key);
       }
       if (!issues.length && graph && checked.releaseBlock)
@@ -594,7 +679,10 @@ export function compileProcesses(
           productId: checked.productId,
           releaseBlock: checked.releaseBlock,
           materials,
-          ...(physicalDemand.size && { physicalDemand }),
+          ...(physicalDemand.size && {
+            physicalDemand,
+            requestIds: checked.requestIds,
+          }),
           order,
         });
       return issues.map(
@@ -602,5 +690,12 @@ export function compileProcesses(
       );
     });
   });
+  for (const [deliveryId, group] of assignments)
+    if ([...group.all].some((id) => !group.used.has(id)))
+      problems.push(
+        "Receiving lot " +
+          deliveryId +
+          " · Assign each remaining material output to an order with the same shared delivery ID.",
+      );
   return { models, issues: problems };
 }

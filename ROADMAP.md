@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V22.6](docs/lean-or-leave/V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) verbindet zwei Lieferungen mit einem Produktionsbedarf. Die Werkswoche berücksichtigt die tatsächliche Übergabe an einen Mischauftrag. Als Nächstes die Abdeckung der Prozessbausteine in Editor und Assistenz prüfen.
+**Lean Lab** · [Factory Twin V22.8](docs/lean-or-leave/V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) ergänzt den Vergleich für 42 Prozessbausteine und 32 Werkseinstellungen. Zwei Mischaufträge teilen sich die gelieferten Paletten und den Bereitstellplatz. Im Beispiel startet B bei früherer Übernahme durch A in Minute 133 statt 150. Als Nächstes Temperaturvorbereitung, Einwaage und Restmengen am Beispiel eines Bedarfs von 405 kg prüfen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

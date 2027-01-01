@@ -1,4 +1,5 @@
 import { explicitIntent, explicitRequest } from "./assistant-explicit";
+import { previewWorkflow } from "./assistant-workflows";
 import { previewRotation } from "./assistant-rotation";
 import { previewPack } from "./assistant-pack-examples";
 import { previewResources } from "./assistant-resource-examples";
@@ -14,6 +15,7 @@ import {
   localProcess,
   previewLargerTrip,
   previewSmallerOrder,
+  previewEarlierStart,
   previewModuleDuration,
   previewCargoCorrection,
   previewPreferredOnly,
@@ -181,6 +183,7 @@ export function previewReply(input: unknown) {
     const explicit = !focus && explicitRequest(message, targets);
     if (explicit) return explicit;
     const result =
+      previewWorkflow(message, targets, focus) ??
       previewControl(message, targets, focus) ??
       (!focus ? previewPack(message, targets) : undefined) ??
       (!focus ? previewRotation(message, targets) : undefined) ??
@@ -650,7 +653,8 @@ export function previewReply(input: unknown) {
       "Use the backlog question to confirm how the plant works. Edit the item to capture the answer or change its priority. Open Examples to try a process change. Free-form discussion needs the connected assistant.",
     );
   }
-  const orderChange = previewSmallerOrder(text, targets);
+  const orderChange =
+    previewSmallerOrder(text, targets) ?? previewEarlierStart(text, targets);
   if (orderChange) {
     changes.push(orderChange);
     return done(

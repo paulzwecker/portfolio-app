@@ -1,3 +1,13 @@
+import {
+  dataNames,
+  comparisonSymbols,
+  readMaterial,
+  type DataKey,
+} from "@/app/lean-or-leave/site-builder/process-data";
+import {
+  validWorkflowValue,
+  workflowSettings,
+} from "@/app/lean-or-leave/site-builder/workflow-fields";
 import { maxCycles } from "@/app/lean-or-leave/site-builder/process-repeat";
 import {
   isCargoAction,
@@ -824,6 +834,9 @@ const blockFields = [
   "value",
   "role",
   "inputRequired",
+  "read",
+  "operator",
+  "limit",
 ];
 const processFields = {
   module: {
@@ -1191,7 +1204,7 @@ function checkStockChange(
     !activity ||
     !isCargoAction(action) ||
     (action === "supply"
-      ? values.has("cargoSource") || values.has("from") || values.has("to")
+      ? values.has("cargoSource") || values.has("from")
       : !source) ||
     values.has("role") ||
     (action === "store" &&
@@ -1211,6 +1224,9 @@ function checkStockChange(
 
 const repeatFields = ["repeatCount", "carriersPerTrip"] as const;
 type Timing = {
+  kind?: string;
+  read?: string;
+  operator?: string;
   minutes?: number;
   repeatCount?: number;
   carriersPerTrip?: number;
@@ -1222,6 +1238,45 @@ type Timing = {
   singleRun?: boolean;
   condition?: string;
 };
+
+// Keep a read or a comparison distinct from timed work and from ordinary
+// decisions. Geometry and operand compatibility use the editor's port rules.
+function checkDataFields(
+  prior: Timing | undefined,
+  values: Map<string, string>,
+) {
+  const read = values.get("read") ?? prior?.read;
+  const operator = values.get("operator") ?? prior?.operator;
+  const limit = values.get("limit");
+  if (!read && !operator && !limit) return;
+  const allowed = new Set(["name", "group", "edge", "kind"]);
+  if (read) {
+    if (
+      !Object.hasOwn(dataNames, read) ||
+      (prior ? !prior.read : values.get("kind") !== "activity")
+    )
+      throw Error("Choose a data read from the library.");
+    allowed.add("read");
+    if (readMaterial(read as DataKey)) allowed.add("material");
+    if (read === "crew") allowed.add("owner");
+  } else {
+    if (
+      !operator ||
+      !Object.hasOwn(comparisonSymbols, operator) ||
+      (prior ? !prior.operator : values.get("kind") !== "decision") ||
+      (limit &&
+        limit !== "none" &&
+        (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(limit) ||
+          !Number.isFinite(Number(limit))))
+    )
+      throw Error("Choose a comparison and a finite limit or two data reads.");
+    allowed.add("operator");
+    allowed.add("limit");
+  }
+  for (const key of values.keys())
+    if (!allowed.has(key))
+      throw Error("Use a separate activity for work or resources.");
+}
 
 function demandValue(value: string) {
   const quantity = Number(value);
@@ -1409,7 +1464,7 @@ function processReferences(current: string) {
             row[2] !== "activity" ||
             !isCargoAction(last.cargoAction) ||
             (last.cargoAction === "supply"
-              ? "cargoSource" in last || "from" in last || "to" in last
+              ? "cargoSource" in last || "from" in last
               : !text(last.cargoSource, 5)) ||
             (last.cargoAction === "inspect"
               ? typeof last.releasePercent !== "number" ||
@@ -1428,7 +1483,20 @@ function processReferences(current: string) {
           manifests.has(row[0]),
           actions.get(row[0])?.action,
         );
-        timing.set(row[0], last);
+        if (
+          ("read" in last &&
+            (row[2] !== "activity" ||
+              typeof last.read !== "string" ||
+              !Object.hasOwn(dataNames, last.read))) ||
+          ("operator" in last &&
+            (row[2] !== "decision" ||
+              typeof last.operator !== "string" ||
+              !Object.hasOwn(comparisonSymbols, last.operator))) ||
+          ("limit" in last &&
+            (!("operator" in last) || !Number.isFinite(last.limit)))
+        )
+          throw Error();
+        timing.set(row[0], { ...last, kind: row[2] });
         if ("holdUntil" in last) {
           if (
             !text(last.holdUntil, 5) ||
@@ -1647,6 +1715,7 @@ export function checkProcessChange(
           throw Error("Choose a block in this process.");
       }
     } else {
+      checkDataFields(timing.get(ref), values);
       const cargo = values.get("cargo");
       if (cargo) {
         if (!activities.has(ref) && values.get("kind") !== "activity")
@@ -1690,9 +1759,13 @@ export function checkProcessChange(
       }
       for (const [key, categories] of Object.entries(processResources)) {
         const id = values.get(key);
+        const kind = values.get("kind") ?? timing.get(ref)?.kind;
         if (
           (key === "asset" ||
-            (key === "to" && actions.get(ref)?.action === "store")) &&
+            ((key === "from" || key === "to") &&
+              (kind === "transport" || kind === "message")) ||
+            (key === "to" &&
+              ["store", "supply"].includes(actions.get(ref)?.action ?? ""))) &&
           id &&
           locals.has(id)
         )
@@ -1732,6 +1805,11 @@ function target(item: unknown): item is Target {
   if (
     /^(?:create:)?(?:control|breaks):/.test(item.id) &&
     item.kind !== "object"
+  )
+    return false;
+  if (
+    item.id.startsWith("workflow:") &&
+    (item.kind !== "number" || !workflowSettings.has(item.id))
   )
     return false;
   if (item.kind === "process") {
@@ -2130,6 +2208,8 @@ export function assistantReply(
       throw Error();
     const [a, b, c] = item.values;
     if (kind === "number") {
+      if (item.id.startsWith("workflow:") && !validWorkflowValue(item.id, a))
+        throw Error("Invalid workflow setting.");
       if (item.values.length !== 1 || Math.abs(a) > Number.MAX_SAFE_INTEGER)
         throw Error();
     } else if (

@@ -321,6 +321,8 @@ export function arrivalModule(
   };
 }
 
+export type ArrivalVariant = boolean | "demand" | "competing";
+
 // Scheduled offsets are outside the reusable visit. They can be replaced
 // by an actual incoming event without changing any of the internal steps.
 export function addTruckArrivals(
@@ -328,10 +330,11 @@ export function addTruckArrivals(
   model: ProcessGraph,
   parentId?: string,
   position?: Point,
-  variant: boolean | "demand" = false,
+  variant: ArrivalVariant = false,
 ) {
   const singleSlot = variant === true,
-    demand = variant === "demand";
+    competing = variant === "competing",
+    demand = variant === "demand" || competing;
   const existing = site.processComponents ?? [];
   if (existing.length >= limit) return "The library is full.";
   if (linkedRoot(model, parentId))
@@ -369,11 +372,13 @@ export function addTruckArrivals(
       ...model.groups,
       {
         id: root,
-        name: demand
-          ? "Receiving to production"
-          : singleSlot
-            ? "One-slot receiving"
-            : "Truck arrivals",
+        name: competing
+          ? "Competing orders"
+          : demand
+            ? "Receiving to production"
+            : singleSlot
+              ? "One-slot receiving"
+              : "Truck arrivals",
         parentId,
         position,
       },
@@ -455,7 +460,8 @@ export function addTruckArrivals(
       ],
     };
   }
-  if (demand) graph = withDemand(graph, def, root, additive.materialId);
+  if (demand)
+    graph = withDemand(graph, def, root, additive.materialId, competing);
   if (!isProcessGraph(graph))
     return "Make space for arrivals or open a blank process.";
   const processComponents = [...existing, def];

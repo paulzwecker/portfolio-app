@@ -510,7 +510,10 @@ export function WeekProcessEditor({
               />
             </label>
             {binding.stage === "receiving" &&
-              (!cargoDemand || binding.deliveryId) && (
+              (!cargoDemand ||
+                binding.deliveryId ||
+                (check?.graph?.blocks.filter((b) => b.cargoAction === "supply")
+                  .length ?? 0) > 1) && (
                 <label>
                   Shared delivery ID (optional)
                   <input
@@ -578,6 +581,9 @@ export function WeekProcessEditor({
           whole released carriers count. These inputs are supplied by this
           process and are excluded from automatic purchasing. Other inputs keep
           their receiving checks.
+          {(check?.graph?.blocks.filter((b) => b.cargoAction === "supply")
+            .length ?? 0) > 1 &&
+            " For competing orders, use the same shared delivery ID and a separate release step per order. Assign every request once. Calls wait for their own order release."}
         </p>
       )}
       {binding.stage === "receiving" && model && !cargoDemand && (

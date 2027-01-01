@@ -1207,7 +1207,13 @@ def test_production_supply_uses_material_demand_and_whole_trips(client: TestClie
             ["b4", "Unload", "activity", None, {"cargo": [unit]}],
             ["b5", "Supply", "activity", None, details],
         ]
-        return {**PROCESS, "current": json.dumps({**GRAPH, "blocks": rows, "modules": [module]})}
+        graph = {
+            **GRAPH,
+            "blocks": rows,
+            "modules": [module],
+            "resources": [["a1", "Delivery point"]],
+        }
+        return {**PROCESS, "current": json.dumps(graph)}
 
     data = {**INPUT, "targets": [target(supply), *OBJECTS]}
     with patch("portfolio_api.agent_router.build_opener") as opener:
@@ -1226,6 +1232,7 @@ def test_production_supply_uses_material_demand_and_whole_trips(client: TestClie
                 demandQuantity="0.5",
             ),
             operation("block", "b5", demandQuantity="800"),
+            operation("block", "b5", to="a1"),
             operation("block", "b5", demandQuantity="1000000000"),
             operation("block", "b5", cargoAction="none", carriersPerTrip="none"),
             operation("block", "b5", cargoAction="issue", cargoSource="b4"),
@@ -1258,6 +1265,7 @@ def test_production_supply_uses_material_demand_and_whole_trips(client: TestClie
             operation("block", "b5", material="material:unshared"),
             operation("block", "b5", material="none"),
             operation("block", "b5", cargoSource="b4"),
+            operation("block", "b5", to="a2"),
             operation("block", "b5", releasePercent="100"),
             operation("block", "b5", carriersPerTrip="none"),
             operation("module", "g2", p1="-1"),
@@ -1361,6 +1369,60 @@ def test_repetition_is_bounded_and_scoped_to_each_proposal(client: TestClient) -
                 == 422
             )
         send.assert_not_called()
+
+
+def test_read_compare_and_local_routes_follow_the_selected_graph(client: TestClient) -> None:
+    graph = {
+        **GRAPH,
+        "blocks": [
+            *GRAPH["blocks"],
+            ["b4", "Need", "activity", None, {"read": "demand"}],
+            ["b5", "Enough", "decision", None, {"operator": "gte", "limit": 100}],
+            ["b6", "Move", "transport", None, {"from": "a1", "to": "a2"}],
+        ],
+        "resources": [["a1", "Dock"], ["a2", "Stores"]],
+    }
+    target = {**PROCESS, "current": json.dumps(graph)}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for valid in [
+            operation(
+                "block",
+                "B1",
+                kind="activity",
+                name="Read",
+                read="inventory",
+                material="material:base",
+            ),
+            operation("block", "B1", kind="decision", name="Check", operator="lt", limit="12.5"),
+            operation("block", "b4", read="crew", owner="Lab"),
+            operation("block", "b5", operator="eq", limit="none"),
+            operation("block", "b6", **{"from": "a2", "to": "a1"}),
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": [valid]}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        for bad in [
+            operation("block", "b1", read="crew"),
+            operation("block", "b4", read="private"),
+            operation("block", "b4", minutes="1"),
+            operation("block", "b4", operator="gt"),
+            operation("block", "b5", limit="Infinity"),
+            operation("block", "b5", operator="="),
+            operation("block", "b6", to="a3"),
+            operation(
+                "block",
+                "B1",
+                name="Wrong",
+                kind="activity",
+                read="elapsed",
+                material="material:base",
+            ),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad
 
 
 def test_reservations_cannot_escape_their_process_or_module(client: TestClient) -> None:

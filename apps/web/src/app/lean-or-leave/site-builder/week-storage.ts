@@ -24,6 +24,10 @@ export function weekStorage(calendar: WeekCalendar) {
   const pending: Pending[] = [];
   const held: Hold[] = [];
   const used = new Map<string, number>();
+  // The process owns the physical carriers. Its cancellation and pickup
+  // callbacks, not a simultaneous route release, return these reservations.
+  const deliveries = new Set<Hold>();
+  const waitingDeliveries = new Set<string>();
   function registerHandoff(asset: Asset) {
     // All compatible consumers use one address, even when a material
     // restriction narrows one route to a subset of the available slots.
@@ -48,6 +52,32 @@ export function weekStorage(calendar: WeekCalendar) {
         : shared;
     return Math.max(0, limit - occupied(asset));
   };
+  // A forklift may only depart with a committed destination. Never enqueue
+  // a callback here: the next attempt must check staffing and the lift again.
+  function tryDelivery(lot: WeekLot, asset: Asset, eligible: number) {
+    if (
+      occupied(asset) >= eligible ||
+      free(asset) < 1 ||
+      pending.some(
+        ({ need }) => need.asset.id === asset.id && need.lot.status === "open",
+      )
+    ) {
+      waitingDeliveries.add(asset.id);
+      return;
+    }
+    const hold = { lot, asset, since: calendar.now, units: 1 };
+    deliveries.add(hold);
+    used.set(asset.id, (used.get(asset.id) ?? 0) + 1);
+    result.peak[asset.id] = Math.max(
+      result.peak[asset.id] ?? 0,
+      occupied(asset),
+    );
+    return () => {
+      if (!deliveries.delete(hold)) return;
+      finish(hold);
+      if (calendar.now < end) assign();
+    };
+  }
   function wait({ lot, since, asset, item }: Hold) {
     calendar.log(
       lot,
@@ -186,6 +216,15 @@ export function weekStorage(calendar: WeekCalendar) {
   }
   function finish({ asset, lot, item, since, units }: Hold) {
     used.set(asset.id, used.get(asset.id)! - units);
+    // A standard route can release a point after process dispatch for this
+    // minute. Revisit the calendar before it advances to the next deadline.
+    if (
+      waitingDeliveries.delete(asset.id) &&
+      calendar.now >= 0 &&
+      calendar.now < end
+    )
+      calendar.at(calendar.now, () => {});
+
     const stock =
       item?.kind === "slit"
         ? "finished"
@@ -256,6 +295,8 @@ export function weekStorage(calendar: WeekCalendar) {
   }
   function close() {
     for (const h of held) finish(h);
+    for (const h of deliveries) finish(h);
+    deliveries.clear();
     for (const { need } of pending) {
       need.lot.reason = "No space available · " + need.asset.name;
       wait(need);
@@ -263,6 +304,7 @@ export function weekStorage(calendar: WeekCalendar) {
   }
   return {
     registerHandoff,
+    tryDelivery,
     free,
     occupy,
     shipment,

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { cargoStockAt, inspectionOutcomes } from "./cargo-stock";
 import { DemandLog } from "./demand-log";
 import { departmentStaff } from "./department-staff";
-import { emptySite } from "./example";
+import { createAsset, emptySite } from "./example";
+import { defaultPlace } from "./places";
 import { blankMaterial } from "./materials";
 import type { Material } from "./model";
 import type { CargoUnit } from "./process-cargo";
@@ -467,5 +468,90 @@ describe("Scheduled demand for inspected stock", () => {
     expect(step(run, "mixneed").start).toBe(971);
     expect(run.personMinutes).toBe(4);
     expect(cargoStockAt(run)).toMatchObject([{ state: "issued" }]);
+  });
+});
+
+describe("Delivery point reservations", () => {
+  function staged() {
+    const sample = example();
+    const { graph, receipt, demand, site } = sample;
+    receipt("A", 2, 5, 2);
+    const call = demand("need", 160, 1);
+    graph.edges.find((e) => e.from === call.id)!.kind = "material";
+    const area = createAsset("buffer", site.assets, "stage");
+    area.storage = { mode: "inbound" };
+    area.place = defaultPlace("inbound");
+    area.capacity = 2;
+    site.assets.push(area);
+    call.to = area.id;
+    return { ...sample, area, call };
+  }
+  it("reserves eligible pallets before a lift is free and cancels both queued and moving claims", () => {
+    const { site, graph, area } = staged();
+    graph.blocks.push({ ...task("busy", 10), assetId: "lift", priority: 1 });
+    const pool = processResources(site, graph, {});
+    const engine = createScheduledProcess(site, graph, {}, pool);
+    expect(engine.result.issues).toEqual([]);
+    engine.advance(9);
+    expect(
+      cargoStockAt(engine.result).map((row) => row.awaitingPickup),
+    ).toEqual([true, true]);
+    expect(cargoStockAt(engine.result).some((r) => r.deliveryPointId)).toBe(
+      false,
+    );
+    engine.advance(11);
+    expect(
+      cargoStockAt(engine.result).filter(
+        (row) => row.deliveryPointId === area.id,
+      ),
+    ).toHaveLength(1);
+    engine.stop(12);
+    expect(cargoStockAt(engine.result).map((row) => row.available)).toEqual([
+      80, 80,
+    ]);
+    expect(pool.claimCargo(area.id, ["resin", "resin"], 2, true)).toHaveLength(
+      2,
+    );
+    expect(pool.occupied.size).toBe(0);
+  });
+  it("keeps a full delivery buffer occupied and rejects incompatible targets or ambiguous consumers", () => {
+    const { graph, site, area, call } = staged();
+    area.place!.occupied = 2;
+    const run = simulateProcess(site, graph);
+    expect(step(run).reason).toContain(area.name);
+    expect(trips(run)).toHaveLength(0);
+    area.place!.materialId = "powder";
+    const issues = () => simulateProcess(site, graph).issues.join(" ");
+    expect(issues()).toMatch(/compatible delivery point/);
+    call.to = "lift";
+    expect(issues()).toMatch(/compatible delivery point/);
+    call.to = "missing";
+    expect(issues()).toMatch(/compatible delivery point/);
+    call.to = "rack";
+    graph.edges.push({ from: call.id, to: "finish", kind: "material" });
+    graph.blocks.push(task("finish", 2));
+    expect(issues()).toContain("one direct material output");
+  });
+  it("never frees a point until its consumer can start or credits a waiting request as delivered", () => {
+    const { site, graph, area } = staged();
+    graph.resources!.push({ id: "mixer", name: "Mixer", capacity: 1 });
+    graph.blocks.push({ ...task("clean", 24), assetId: "mixer" });
+    graph.blocks.find((b) => b.id === "mixneed")!.assetId = "mixer";
+    const result = simulateProcess(site, graph);
+    expect(result.issues).toEqual([]);
+    expect(step(result, "mixneed").start).toBe(24);
+    expect(
+      cargoStockAt(result, 23).every((r) => r.deliveryPointId === area.id),
+    ).toBe(true);
+    expect(cargoStockAt(result, 24).some((r) => r.deliveryPointId)).toBe(false);
+    const at = (minute: number) =>
+      renderToStaticMarkup(
+        createElement(DemandLog, { site, graph, result, minute }),
+      ).replace(/<[^>]+>/g, "");
+    expect(at(7)).toContain("Reserved in storage 80 kg");
+    expect(at(7)).toContain("In transit 80 kg");
+    expect(at(7)).toContain("Delivered 0 kg");
+    expect(at(15)).toContain("At delivery point 160 kg");
+    expect(at(24)).toContain("At delivery point 0 kg");
   });
 });

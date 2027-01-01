@@ -4,6 +4,7 @@ import {
   materialRoles,
   type MaterialRole,
 } from "./material-flow";
+import type { ArrivalVariant } from "./arrival-module";
 import { laboratory } from "./process-ports";
 import { coverageExample, dataSection } from "./process-data-palette";
 import { canExchange, streamItems } from "./flows";
@@ -25,9 +26,17 @@ import { hierarchy } from "./v7-editor-layout";
 
 export const COMPONENT_DRAG = "application/x-factory-twin-component";
 
+// Both clicking a library item and dropping it on the canvas select the
+// same example. A drop can also contain an unrelated or invalid payload.
+export function arrivalVariant(item: unknown): ArrivalVariant | undefined {
+  if (item === true) return false;
+  if (item === "one-slot") return true;
+  if (item === "demand" || item === "competing") return item;
+}
+
 export type ComponentItem = {
   sharedId?: string;
-  arrivals?: true | "one-slot" | "demand";
+  arrivals?: true | "one-slot" | "demand" | "competing";
   name: string;
   detail: string;
   icon: ProcessKind | "group" | "equipment" | "pattern" | "data";

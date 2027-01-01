@@ -1,7 +1,8 @@
 import { upstreamSteps } from "./process-reservations";
 import type { Site } from "./model";
-import { isStore } from "./places";
-import { supplySlots } from "./storage-layout";
+import { handoffs, sourceId } from "./storage-uses";
+import { handoffAccepts, isStore } from "./places";
+import { eligibleSlots, supplySlots } from "./storage-layout";
 import type { CargoTransfer, CargoUnit } from "./process-cargo";
 import type {
   ProcessBlock,
@@ -26,6 +27,8 @@ export type CargoStockEvent = {
   quality: "unchecked" | "testing" | "released" | "blocked";
   state: "dock" | "moving" | "stored" | "issued" | "removed";
   reserved?: true;
+  awaitingPickup?: true;
+  deliveryPointId?: string;
 };
 export type CargoStockRow = CargoTransfer &
   CargoStockEvent & { available: number };
@@ -110,6 +113,33 @@ export function supplyLinks(graph: ProcessGraph) {
   });
 }
 
+// Only material-compatible delivery points and local capacity can stage
+// a withdrawal. The point may be full now and free later in the run.
+export function deliveryPoints(
+  site: Site,
+  graph: ProcessGraph,
+  block: ProcessBlock,
+): ProcessResource[] {
+  const material = site.materials?.find((m) => m.id === block.materialId);
+  const mapped = material
+    ? handoffs(site).flatMap((a) => {
+        // Use persistent map object IDs. A dedicated rack or floor buffer
+        // may have child areas with other roles, whose slots are excluded.
+        if (
+          a.id !== sourceId(a.id) ||
+          a.kind !== "inbound" ||
+          !handoffAccepts(site, a, material.id)
+        )
+          return [];
+        const capacity = eligibleSlots(site, a, material);
+        return capacity ? [{ id: a.id, name: a.name, capacity }] : [];
+      })
+    : [];
+  return [...(graph.resources ?? []), ...mapped].filter(
+    (r) => r.id !== block.assetId && !block.alternatives?.includes(r.id),
+  );
+}
+
 export function validDemand(value: unknown): value is number {
   return typeof value === "number" && value > 0 && value <= 1_000_000_000;
 }
@@ -136,7 +166,7 @@ export function cargoActionIssue(
     block.from ||
     block.condition ||
     (action !== "inspect" && block.outcomes) ||
-    (action !== "store" && block.to)
+    (action !== "store" && action !== "supply" && block.to)
   )
     return "Use a timed activity dedicated to this stock action.";
   if (action === "supply") {
@@ -153,6 +183,15 @@ export function cargoActionIssue(
       )
     )
       return "Select a material on at least one cargo manifest in this process.";
+    if (block.to !== undefined) {
+      if (!deliveryPoints(site, graph, block).some((p) => p.id === block.to))
+        return "Choose a compatible delivery point separate from the handling equipment.";
+      const edges = graph.edges.filter(
+        (e) => e.from === block.id && e.kind === "material",
+      );
+      if (edges.length !== 1 || edges[0].minutes || edges[0].retryLimit)
+        return "Connect one direct material output to the step that takes the staged carriers.";
+    }
     return;
   }
   const units = cargoSources(graph, block).find((b) => b.id === source)?.cargo;

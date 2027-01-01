@@ -170,6 +170,27 @@ export function focusedTargets(
     );
   const text = fold(clarification ? priorMessage + " " + message : message);
   const query = words(text);
+  // Only share the relevant standard workflow. Its limits are plant-wide,
+  // independent of a product's own graph or the active simulation scenario.
+  const workflows = [
+    ["intake", /incoming|receiving|wareneingang|materialempfang|probenahme/],
+    ["oven", /oven|preheat|ofen|vorwärm|temperier/],
+    ["creel", /creel|spulengatter/],
+    ["supply", /supply|staging vehicles|bereitstellung|versorgung/],
+    ["rework", /rework|nacharbeit|umspul/],
+  ] as const;
+  const matching = workflows
+    .filter(([, pattern]) => pattern.test(text))
+    .map(([key]) => key);
+  const all = /plant workflows?|standard workflows?|werksabläufe/.test(text);
+  for (const t of rows)
+    if (
+      t.field === "workflow" &&
+      (all ||
+        (matching.length && (!t.workflow || matching.includes(t.workflow))) ||
+        query.includes(words(t.label)))
+    )
+      add(t);
   const terms = new Set<Field>();
   const include = (...names: Field[]) => names.forEach((k) => terms.add(k));
   const capacity =

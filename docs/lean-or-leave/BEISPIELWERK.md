@@ -20,6 +20,8 @@ Bei einem neu eingesetzten Beispiel mit Standardbesetzung zeigt „Storage & qua
 
 Mit [„Receiving to production“](V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf) zwei Lieferungen zusammen prüfen. Unter „Production demand“ in Minute 100 fehlen 400 kg. Die dritte Fahrt endet in Minute 128. Den Bedarf manuell oder mit „Try a smaller order“ auf 800 kg verringern. Die zweite Lieferung prüft das Labor noch bis Minute 123. Das Mischen beginnt trotzdem planmäßig in Minute 100.
 
+Mit [„Competing orders“](V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge) denselben Ablauf auf zwei Mischaufträge erweitern. In Minute 123 sind die 800 kg für B im Lager reserviert. Den Bereitstellplatz nutzt A noch bis Minute 140. „Planned mixing start A“ von 140 auf 100 Minuten setzen oder den Entwurf „Try an earlier start“ prüfen. Der Mischer B beginnt 17 Minuten früher.
+
 ### Produkt und Besetzung wechseln
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.

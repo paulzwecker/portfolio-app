@@ -148,6 +148,9 @@ export function createScheduledProcess(
   options: ProcessOptions,
   pool?: ReturnType<typeof processResources> & {
     cancelWait?(block: ProcessBlock): void;
+    requested?(blockId: string): boolean;
+    deferPickup?(blockId: string): boolean;
+    stagingChanged?(): void;
   },
   drawMinutes?: DurationDraw,
 ) {
@@ -188,6 +191,7 @@ export function createScheduledProcess(
       advance: () => Infinity,
       delay: () => Infinity,
       continues: () => false,
+      take: () => false,
       snapshot() {},
       stop() {},
     };
@@ -220,7 +224,7 @@ export function createScheduledProcess(
   }
   const resources = pool ?? processResources(site, graph, options);
   const cargo = graph.blocks.some((b) => b.cargo)
-    ? cargoStockRuntime(result, resources)
+    ? cargoStockRuntime(result, resources, graph)
     : undefined;
   if (cargo && pool) pool.registerCargo(graph.blocks);
   const inputs = new Set(
@@ -373,6 +377,18 @@ export function createScheduledProcess(
     if (t.step.state === "skipped") {
       record(t, "skipped", "Path skipped");
       propagate(t);
+      return;
+    }
+    // A scheduled call-off cannot join the queue on behalf of an order
+    // that has yet to be released. Its age starts at the later event.
+    if (
+      t.block.cargoAction === "supply" &&
+      pool?.requested &&
+      !pool.requested(t.block.id)
+    ) {
+      t.step.reason = "Waiting for the production order to be released.";
+      record(t, "waiting", t.step.reason);
+      queue.add(t);
       return;
     }
     t.step.ready = now;
@@ -710,12 +726,21 @@ export function createScheduledProcess(
     else finish(t);
   }
 
+  let releasedPoint = false;
+  function take(id: string, at: number): boolean {
+    if (!cargo?.take(id, at)) return false;
+    pool?.stagingChanged?.();
+    return true;
+  }
   function start(t: Task) {
     const { block, step } = t;
     const signal = block.kind === "wait" && block.signal?.trim();
     if (signal && !inbox(t, signal).has(signal)) {
       wait(t, "Waiting for " + signal);
       return;
+    }
+    if (block.cargoAction === "supply") {
+      if (block.to) cargo!.earmark(block, now);
     }
     const slot = resources.reserve(
       block,
@@ -725,6 +750,8 @@ export function createScheduledProcess(
       wait(t, slot.wait, slot.blockers);
       return;
     }
+    if (!pool?.deferPickup?.(block.id) && take(block.id, now))
+      releasedPoint = true;
     stopWaiting(t, signal || undefined);
     if (step.wait === 0) {
       step.reason = "";
@@ -842,7 +869,17 @@ export function createScheduledProcess(
       // also preserves priorities across simultaneous paths of different depth.
       // State transitions inside running activities hold all reservations.
       // Retry after a completion, a message, a pickup or a calendar wakeup.
-      const ready = dispatch ? [...queue].sort(ordered) : [];
+      const ready: Task[] = [];
+      if (dispatch) {
+        for (const t of queue) {
+          if (t.step.ready === undefined) {
+            if (!pool?.requested?.(t.block.id)) continue;
+            activate(t);
+          }
+          ready.push(t);
+        }
+        ready.sort(ordered);
+      }
       // A zero-duration notification is visible to an independent decision
       // at this time. A nonzero transmission still has to finish first.
       const signalsNow = ready.filter(
@@ -890,7 +927,14 @@ export function createScheduledProcess(
         )
           break;
       }
-      if (redispatch && queue.size) continue;
+      if (releasedPoint) {
+        releasedPoint = false;
+        redispatch = true;
+      }
+      if (redispatch && queue.size) {
+        dispatch = true;
+        continue;
+      }
       dispatch = false;
       if (!running.size && !queue.size) break;
       const next = nextDeadline();
@@ -984,6 +1028,7 @@ export function createScheduledProcess(
       if (t.block.cargoAction) cargo!.finish(t.block, now, undefined, true);
       resources.abort(t.block, t.step.crew);
     }
+    cargo?.cancelRequests(now);
     for (const t of tasks.values()) {
       const step = t.step;
       stopWaiting(t);
@@ -1018,6 +1063,7 @@ export function createScheduledProcess(
   }
   return {
     result,
+    take,
     get finished() {
       return finished;
     },

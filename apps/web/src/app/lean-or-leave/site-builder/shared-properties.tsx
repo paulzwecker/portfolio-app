@@ -1,7 +1,7 @@
 "use client";
 import { DemandInput, demandMaterials } from "./cargo-stock-fields";
 import { ModuleRepeatField } from "./repeat-fields";
-import { cargoDestinations } from "./cargo-stock";
+import { cargoDestinations, deliveryPoints } from "./cargo-stock";
 import { CargoEditor } from "./cargo-editor";
 import { AlternativeResources } from "./alternative-resources";
 import { reservationOptions } from "./reservation-fields";
@@ -245,7 +245,8 @@ export function LinkedSettings({
                         <AlternativeResources
                           options={reservations.filter(
                             (r) =>
-                              b.cargoAction !== "store" ||
+                              (b.cargoAction !== "store" &&
+                                b.cargoAction !== "supply") ||
                               r.id !== (settings.to ?? b.to),
                           )}
                           preferred={preferred}
@@ -331,36 +332,46 @@ export function LinkedSettings({
                     );
                   const exclude =
                     field === "from" ||
-                    (field === "assetId" && b.cargoAction === "store")
+                    (field === "assetId" &&
+                      (b.cargoAction === "store" || b.cargoAction === "supply"))
                       ? (settings.to ?? b.to)
                       : field === "to"
                         ? (settings.from ?? b.from)
                         : undefined;
                   const options =
-                    field === "to" && b.cargoAction === "store"
-                      ? cargoDestinations(site, model, cargo ?? []).filter(
-                          (d) =>
-                            d.id !== preferred && !alternatives.includes(d.id),
-                        )
-                      : field === "materialId"
-                        ? b.cargoAction === "supply"
-                          ? demandMaterials(site, model)
-                          : b.cargoAction
-                            ? materials.filter((m) =>
-                                cargo?.some((u) => u.materialId === m.id),
+                    field === "to" && b.cargoAction === "supply"
+                      ? deliveryPoints(site, model, {
+                          ...b,
+                          materialId: selectedMaterial?.id,
+                          assetId: preferred,
+                          alternatives,
+                        })
+                      : field === "to" && b.cargoAction === "store"
+                        ? cargoDestinations(site, model, cargo ?? []).filter(
+                            (d) =>
+                              d.id !== preferred &&
+                              !alternatives.includes(d.id),
+                          )
+                        : field === "materialId"
+                          ? b.cargoAction === "supply"
+                            ? demandMaterials(site, model)
+                            : b.cargoAction
+                              ? materials.filter((m) =>
+                                  cargo?.some((u) => u.materialId === m.id),
+                                )
+                              : materials
+                          : field === "assetId" &&
+                              (b.holdUntil ||
+                                alternatives.length ||
+                                fields.includes("alternatives"))
+                            ? reservations.filter(
+                                (r) =>
+                                  !alternatives.includes(r.id) &&
+                                  ((b.cargoAction !== "store" &&
+                                    b.cargoAction !== "supply") ||
+                                    r.id !== (settings.to ?? b.to)),
                               )
-                            : materials
-                        : field === "assetId" &&
-                            (b.holdUntil ||
-                              alternatives.length ||
-                              fields.includes("alternatives"))
-                          ? reservations.filter(
-                              (r) =>
-                                !alternatives.includes(r.id) &&
-                                (b.cargoAction !== "store" ||
-                                  r.id !== (settings.to ?? b.to)),
-                            )
-                          : places.filter((a) => a.id !== exclude);
+                            : places.filter((a) => a.id !== exclude);
                   const fallback =
                     field === "materialId"
                       ? b.read

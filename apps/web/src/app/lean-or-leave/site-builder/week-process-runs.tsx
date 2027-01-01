@@ -59,6 +59,13 @@ export function WeekProcessRuns({
     ) ??
     runs.find((r) => r.released === false) ??
     runs[0];
+  // The receiving run may already be finished when the last ingredient
+  // becomes available and preparation collects the staged carriers.
+  const stockMinute =
+    process?.result.stock?.reduce(
+      (last, event) => Math.max(last, event.at),
+      process.result.duration,
+    ) ?? process?.result.duration;
   const current =
     bindings.find((b) => b.stage === process?.stage) ?? bindings[0];
   const pending = bindings.filter(
@@ -115,7 +122,10 @@ export function WeekProcessRuns({
           className="wtrace-related"
           onClick={() => select(process.sharedWith!)}
         >
-          Checked once · View {process.sharedWith} →
+          {process.releasedAt !== undefined
+            ? "Handover " + clock(process.releasedAt) + " · Shared receipt"
+            : "Checked once"}{" "}
+          · View {process.sharedWith} →
         </button>
       ) : process ? (
         <>
@@ -157,7 +167,7 @@ export function WeekProcessRuns({
                 site={site}
                 graph={model.graph}
                 result={process.result}
-                minute={process.result.duration}
+                minute={stockMinute ?? process.result.duration}
                 format={
                   process.preparedInAdvance
                     ? undefined
@@ -168,7 +178,7 @@ export function WeekProcessRuns({
                 site={site}
                 graph={model.graph}
                 result={process.result}
-                minute={process.result.duration}
+                minute={stockMinute ?? process.result.duration}
                 format={
                   process.preparedInAdvance
                     ? undefined

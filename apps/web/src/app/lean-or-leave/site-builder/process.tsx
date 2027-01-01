@@ -796,6 +796,7 @@ export function Process({
       !initialAsset &&
       !initialProduct &&
       !initialSample &&
+      !workflow?.workflow &&
       !workflow?.modelId &&
       !workflow?.blockId,
   );
@@ -829,7 +830,9 @@ export function Process({
   const route = routes.find((r) => r.id === model?.routeId);
   const operations = product ? operationIds(product, route) : undefined;
   const [panel, setPanel] = useState<"new" | "variants" | "vsm">();
-  const [plantFlow, viewFlow] = useState<PlantWorkflow>();
+  const [plantFlow, viewFlow] = useState<PlantWorkflow | undefined>(
+    workflow?.workflow,
+  );
   function openWorkflow(flow?: PlantWorkflow) {
     closeOperation();
     setStationKey(undefined);

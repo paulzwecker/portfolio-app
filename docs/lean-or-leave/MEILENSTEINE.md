@@ -13,6 +13,25 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.8 · Konkurrierende Mischaufträge
+
+**1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Im [Beispiel mit zwei Aufträgen](V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge) lässt sich erklären, warum B trotz 800 kg freigegebener Ware weitere 17 Minuten auf den Beginn der ersten Fahrt wartet.
+
+- **Manuell.** „Competing orders“ einfügen. Unter „Test this process → Schedule outlook → Production demand“ in Minute 123 den Bestand und die Platzbelegung prüfen. A belegt beide Plätze. B hat zwei Paletten im Lager reserviert. A übernimmt in Minute 140, B kann in Minute 150 beginnen. Eine Änderung von „Planned mixing start A“ auf 100 verschiebt den Start von B auf Minute 133. Der Modelltest prüft auch das erneute Öffnen.
+- **Mit Assistenz.** „Try an earlier start → Test draft“ vergleicht dieselben beiden Fälle. Die lokale Demo ändert die Startvorgabe für A. Die Wirkung auf B ergibt sich aus der Simulation. Der Vorschlag benötigt keine Korrektur. Nach Übernahme und Rücknahme bleibt die manuelle Bearbeitung möglich.
+- **Bedienung.** Automatisierte Browserproben prüfen auf Desktop und Smartphone die Platzwahl, die Zeitpunkte 122, 123, 140, 149 und 150 sowie die Gegenprobe im Assistenten. Die erste Hürde für eigene Modelle ist die Zuordnung eines eindeutigen Materialausgangs je Auftrag. Eine parallele Meldung genügt dafür nicht.
+- **Plausibilität.** In der Werkswoche dürfen beschädigte Gebinde die vollständig versorgte Charge nicht aufhalten. Bei gleicher Priorität erhält der zuerst wirksame Abruf die erste freigegebene Ware. Ein später freigegebener Auftrag kann keine Palette vorab beanspruchen. Der Wareneingang wird für beide Aufträge nur einmal ausgeführt.
+- **Reife und Entscheidung.** Bewertungen unverändert. Hypothetische Mengen und Zeiten, keine Abnahme durch eine Fachkraft, keine Veröffentlichung. In der Rezeptprobe stehen 600 kg für einen Bedarf von 405 kg bereit. Die 195 kg Differenz sind sichtbar. In V22.9 die Einwaage, den Verbleib der Restmenge und den frühestmöglichen Ofenstart bei laufender Prüfung einer anderen Zutat nachweisen.
+
+## V22.7 · Abdeckung von Editor und Assistenz
+
+**1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Der [automatisierte Vergleich](V22-PROZESSMODELLE.md#v227--abdeckung-von-editor-und-assistenz) umfasst 42 Einzelbausteine sowie 32 Einstellungen der fünf Werksabläufe einschließlich der gemeinsamen Aktivierung. Unter anderem lassen sich elf Datenabfragen und der Vergleich von Messwerten oder Grenzwerten über die Assistenz bearbeiten.
+
+- **Manuell und mit Assistenz.** Die Tests erzeugen ein Modell im Editor und über einen strukturierten Vorschlag, prüfen eine ungültige Zuordnung, ändern und übernehmen den Entwurf. Nach dem Wiederöffnen vergleichen sie das Verhalten beider Modelle. Einstellungen der Werksabläufe nutzen auf beiden Wegen dieselben Grenzen. Die Werksprobe vergleicht unter anderem Beladen, Entladen und Fahrzeit.
+- **Bedienung.** „Processes → Preheating“ öffnen. „Adjust Preheating“ schlägt zehn zusätzliche Minuten je Platz vor. Im Formular auf fünf zusätzliche Minuten korrigieren, übernehmen und rückgängig machen. Auf Desktop und Smartphone prüfen Browserproben den alten und den vorgeschlagenen Wert getrennt. Das ursprüngliche Feld bleibt ohne Chat nutzbar. Änderungen hier wirken auf das ganze Werk.
+- **Plausibilität.** Ein Anschluss an einen gelöschten Freigabeschritt und ein doppelt erfasster Wareneingang werden schon am betroffenen Prozess gemeldet. Eine nach der Vorschau geänderte Referenz erfordert eine neue Prüfung.
+- **Reife und Entscheidung.** Bewertungen unverändert. Die automatisierten Vergleiche nutzen vorgegebene Antworten. Freie Modellantworten, Bedienproben mit Fachkräften und reale Produktionsdaten bleiben offen. Die Tests laufen künftig bei Änderungen mit. Den übergreifenden Vergleich spätestens mit V22.13 wiederholen.
+
 ## V22.6 · Vom Wareneingang zum Produktionsbedarf
 
 **1. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die Fachkraft kann im [Beispiel mit zwei Lieferungen](V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf) erklären, weshalb der Mischer trotz eingelagerten Materials 28 Minuten wartet. V22.5 zeigte einzelne Fahrten. Jetzt ist erkennbar, welche davon den Auftrag versorgt.

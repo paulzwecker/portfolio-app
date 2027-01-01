@@ -688,7 +688,8 @@ export function BlockFields({
             options={(reserved ? eligible : resources).filter(
               (r) =>
                 !b.alternatives?.includes(r.id) &&
-                (b.cargoAction !== "store" || b.to !== r.id),
+                ((b.cargoAction !== "store" && b.cargoAction !== "supply") ||
+                  b.to !== r.id),
             )}
             empty="No reservation"
             value={b.assetId}
@@ -1128,14 +1129,18 @@ function LocalResources({
               <Plus /> New alternative resource
             </button>
           )}
-          {block.cargoAction === "store" && (
+          {(block.cargoAction === "store" ||
+            block.cargoAction === "supply") && (
             <button
               type="button"
               className="ve-link"
               disabled={resources.length >= 128}
               onClick={() => add("to")}
             >
-              <Plus /> New storage destination
+              <Plus />{" "}
+              {block.cargoAction === "supply"
+                ? "New delivery point"
+                : "New storage destination"}
             </button>
           )}
           {block.kind === "transport" &&

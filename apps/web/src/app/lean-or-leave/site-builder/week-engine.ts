@@ -1622,7 +1622,10 @@ export function simulatePeriod(
     const physical = stages?.get("receiving")?.physicalDemand;
     let pending = physical ? 2 : 1;
     const readyForPreparation = () => {
-      if (--pending === 0 && lot.status === "open") prepare(now());
+      if (--pending === 0 && lot.status === "open") {
+        if (physical) calendar.processes!.takeDelivery(lot);
+        prepare(now());
+      }
     };
     if (physical)
       calendar.at(earliest, () => gate("receiving", readyForPreparation));

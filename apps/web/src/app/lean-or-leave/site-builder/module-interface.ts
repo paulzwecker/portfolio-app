@@ -33,6 +33,7 @@ export const fieldLabels: Record<ModuleField, string> = {
 };
 
 export function fieldLabel(field: ModuleField, step?: ProcessBlock) {
+  if (field === "to" && step?.cargoAction === "supply") return "Delivery point";
   return field === "minutes" && step?.maxMinutes !== undefined
     ? "Minimum duration (min) · Maximum " + step.maxMinutes + " min"
     : fieldLabels[field];
@@ -52,7 +53,7 @@ export function availableFields(b: ProcessBlock): ModuleField[] {
   if (b.kind === "activity" && b.assetId) fields.push("alternatives");
   if (!b.states?.length && !b.times?.length && !b.durationDistribution)
     fields.push("minutes");
-  if (b.cargoAction === "supply") fields.push("demandQuantity");
+  if (b.cargoAction === "supply") fields.push("demandQuantity", "to");
   if (canRepeat(b)) fields.push("repeatCount");
   if (canBatch(b)) fields.push("carriersPerTrip");
   return fields;

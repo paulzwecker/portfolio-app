@@ -32,6 +32,7 @@
   border-radius: 7px;
   background: color-mix(in srgb, var(--mark) 5%, var(--paper));
 }
+.sb .twin-value select,
 .sb .twin-value input {
   width: 100%;
   min-width: 0;

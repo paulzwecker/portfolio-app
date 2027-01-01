@@ -94,6 +94,7 @@ export function processResources(
   site: Site,
   graph: ProcessGraph,
   options: ProcessOptions,
+  registerPoint?: (point: Asset) => void,
 ) {
   let shift = options.shift ?? "Früh";
   const people = rosterAt(site, site.people, trialAt[shift]);
@@ -238,9 +239,17 @@ export function processResources(
   // Once explicitly used as stores, anonymous transports need a real balance
   // there too. Their loads never include identified cargo, even after release.
   function registerCargo(blocks: ProcessBlock[]) {
-    for (const b of blocks)
-      if (b.cargoAction === "store" && b.to && !stock.has(b.to))
+    for (const b of blocks) {
+      const area =
+        b.cargoAction === "supply" && b.to ? stations.get(b.to) : undefined;
+      if (area?.kind === "inbound") registerPoint?.(area);
+      if (
+        (b.cargoAction === "store" || b.cargoAction === "supply") &&
+        b.to &&
+        !stock.has(b.to)
+      )
         stock.set(b.to, { initial: 0, loads: [], inbound: new Map() });
+    }
   }
   registerCargo(graph.blocks);
   function change(id: string, delta: number) {
@@ -348,8 +357,13 @@ export function processResources(
     destination: string,
     pending: string[],
     tripSize?: number,
+    deliveryPoint = false,
+    block?: ProcessBlock,
+    reservePoint?: (point: Asset, eligible: number) => (() => void) | undefined,
   ) {
-    const areas = roomStores.get(destination) ?? rackStores.get(destination);
+    const areas = deliveryPoint
+      ? undefined
+      : (roomStores.get(destination) ?? rackStores.get(destination));
     // When several racks can take the first load, include the other docked
     // carriers in the matching pass. A flexible rack may be the only one
     // suitable for a later material. Single-area stores need no lookahead.
@@ -429,9 +443,37 @@ export function processResources(
         const key = assigned.pop()!;
         free(key, assigned.length);
       }
+    const area = deliveryPoint && block ? stations.get(destination) : undefined;
+    const releases: (() => void)[] = [];
+    if (area && reservePoint) {
+      for (let i = 0; i < assigned.length; i++) {
+        const release = reservePoint(
+          area,
+          eligibleSlots(site, area, materials.get(materialIds[i])!),
+        );
+        if (release) {
+          releases.push(release);
+          continue;
+        }
+        // Roll back the undeliverable tail only. The trip can leave with
+        // a smaller load when some of the slots were available.
+        while (assigned.length > i) {
+          const key = assigned.pop()!;
+          free(key, assigned.length);
+        }
+        if (!assigned.length)
+          return {
+            wait: "No compatible slot currently free at " + area.name + ".",
+          };
+        break;
+      }
+    }
     return assigned.map((locationId, i) => ({
       locationId,
-      free: () => free(locationId, i),
+      free: () => {
+        free(locationId, i);
+        releases[i]?.();
+      },
     }));
   }
 

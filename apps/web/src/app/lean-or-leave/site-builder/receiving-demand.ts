@@ -1,9 +1,5 @@
 import { uid } from "./model";
-import type {
-  ProcessComponent,
-  ProcessGraph,
-  ProcessBlock,
-} from "./process-v7";
+import type { ProcessComponent, ProcessGraph } from "./process-v7";
 import type { CargoUnit } from "./process-cargo";
 import { palletLoad } from "./one-slot-receiving";
 
@@ -89,78 +85,90 @@ export function withDemand(
   def: ProcessComponent,
   groupId: string,
   materialId: string,
+  competing = false,
 ) {
-  const request = uid(),
-    supply = uid(),
-    slot = uid(),
-    mix = uid(),
-    mixer = uid(),
-    finished = uid();
   const lift = def.graph.blocks.find((b) => b.id === "unload")!.assetId!;
-  // The receiving group can also be attached to a production order. Its
-  // external material output then feeds the real route in place of this mixer.
   const parent = graph.groups.find((g) => g.id === groupId)?.parentId;
-  const blocks: ProcessBlock[] = [
-    {
-      id: request,
-      groupId,
-      kind: "activity",
-      minutes: 60,
-      name: "Scheduled call-off",
-    },
-    {
-      id: supply,
-      groupId,
-      kind: "activity",
-      name: "Supply mixing order",
-      minutes: 5,
-      people: 1,
-      owner: "Warehouse",
-      assetId: lift,
-      materialId,
-      cargoAction: "supply",
-      demandQuantity: 1200,
-      carriersPerTrip: 1,
-    },
-    {
-      id: slot,
-      groupId: parent,
-      kind: "activity",
-      name: "Planned mixing start",
-      minutes: 100,
-    },
-    {
-      id: mix,
-      groupId: parent,
-      kind: "activity",
-      name: "Mix batch",
-      minutes: 30,
-      owner: "Production",
-      assetId: mixer,
-      inputRequired: true,
-      materialId,
-    },
-    {
-      id: finished,
-      groupId: parent,
-      kind: "event",
-      name: "Mixing order complete",
-    },
-  ];
+  const staging = competing ? uid() : undefined;
+  const resources = [...(graph.resources ?? [])];
   const result: ProcessGraph = {
     ...graph,
-    resources: [
-      ...(graph.resources ?? []),
-      { id: mixer, name: "Demo mixer", capacity: 1 },
-    ],
-    blocks: [...graph.blocks, ...blocks],
-    edges: [
-      ...graph.edges,
+    resources,
+    blocks: [...graph.blocks],
+    edges: [...graph.edges],
+  };
+  if (staging)
+    resources.push({ id: staging, name: "Mixer staging", capacity: 2 });
+  // Each consumer has a separate mixer outside the receiving group. A
+  // weekly order can use the same material output in place of its demo mixer.
+  const orders = competing
+    ? [
+        { suffix: " A", requestAt: 60, startAt: 140, demandQuantity: 800 },
+        { suffix: " B", requestAt: 95, startAt: 100, demandQuantity: 800 },
+      ]
+    : [{ suffix: "", requestAt: 60, startAt: 100, demandQuantity: 1200 }];
+  for (const { suffix, requestAt, startAt, demandQuantity } of orders) {
+    const request = uid(),
+      supply = uid(),
+      slot = uid(),
+      mix = uid(),
+      mixer = uid(),
+      finished = uid();
+    resources.push({ id: mixer, name: "Demo mixer" + suffix, capacity: 1 });
+    result.blocks.push(
+      {
+        id: request,
+        groupId,
+        kind: "activity",
+        minutes: requestAt,
+        name: "Scheduled call-off" + suffix,
+      },
+      {
+        id: supply,
+        groupId,
+        kind: "activity",
+        name: "Supply mixing order" + suffix,
+        minutes: 5,
+        people: 1,
+        owner: "Warehouse",
+        assetId: lift,
+        materialId,
+        cargoAction: "supply",
+        demandQuantity,
+        ...(staging && { to: staging }),
+        carriersPerTrip: 1,
+      },
+      {
+        id: slot,
+        groupId: parent,
+        kind: "activity",
+        name: "Planned mixing start" + suffix,
+        minutes: startAt,
+      },
+      {
+        id: mix,
+        groupId: parent,
+        kind: "activity",
+        name: "Mix batch" + suffix,
+        minutes: 30,
+        owner: "Production",
+        assetId: mixer,
+        inputRequired: true,
+        materialId,
+      },
+      {
+        id: finished,
+        groupId: parent,
+        kind: "event",
+        name: "Mixing order complete" + suffix,
+      },
+    );
+    result.edges.push(
       { from: request, to: supply, kind: "control" },
       { from: supply, to: mix, kind: "material" },
       { from: slot, to: mix, kind: "control" },
       { from: mix, to: finished, kind: "control" },
-    ],
-  };
+    );
+  }
   return result;
 }

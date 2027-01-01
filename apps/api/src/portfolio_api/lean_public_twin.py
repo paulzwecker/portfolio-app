@@ -824,7 +824,15 @@ def _stock_action(
         if (
             "demandQuantity" not in block
             or "carriersPerTrip" not in block
-            or any(k in block for k in ("cargoSource", "from", "to", "amount", "outcomes"))
+            or any(k in block for k in ("cargoSource", "from", "amount", "outcomes"))
+            or (
+                "to" in block
+                and (
+                    block["to"] not in locations
+                    or block["to"] == block.get("assetId")
+                    or block["to"] in block.get("alternatives", [])
+                )
+            )
             or not any(block.get("materialId") in ids for ids in manifests.values())
         ):
             raise ValueError("Invalid production demand")
@@ -1431,6 +1439,12 @@ def public_twin(document: Fields) -> Fields:
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
     asset_ids = set(kinds)
+    delivery_ids = {
+        a["id"]
+        for a in site.get("assets", [])
+        if "id" in a
+        and (a.get("kind") == "inbound" or a.get("storage", {}).get("mode") == "inbound")
+    }
     material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
     # Private shipment references never leave the draft. Project only the
     # configured scenario, consistently across templates, uses and bindings.
@@ -1508,6 +1522,10 @@ def public_twin(document: Fields) -> Fields:
                     stock_parents.setdefault(edge["to"], []).append(edge["from"])
         for block in graph.get("blocks", []):
             _repeat_settings(block)
+            if block.get("cargoAction") == "supply" and "to" in block:
+                target = block["to"]
+                if target in kinds and target not in delivery_ids:
+                    raise ValueError("Invalid production delivery point")
             _stock_action(block, manifests, locations, stock_parents)
             public_cargo(block.get("cargo", []))
             preferred = block.get("assetId")

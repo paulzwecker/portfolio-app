@@ -1,7 +1,7 @@
 import { demandReached, DemandTotal } from "./demand-quantity";
 import type { CargoStockEvent } from "./cargo-stock";
 import type { CargoTransfer } from "./process-cargo";
-import type { ProcessBlock, ProcessResult } from "./process-v7";
+import type { ProcessBlock, ProcessGraph, ProcessResult } from "./process-v7";
 import type { processResources } from "./process-v7-resources";
 
 type Place = { locationId: string; free(): void };
@@ -17,6 +17,8 @@ type Carrier = {
   state: CargoStockEvent["state"];
   place?: Place;
   reserved?: true;
+  reservedFor?: string;
+  staging?: Place;
 };
 
 // Keys belong to one physical run. A second delivery of the same manifest can
@@ -24,6 +26,7 @@ type Carrier = {
 export function cargoStockRuntime(
   result: ProcessResult,
   resources: ReturnType<typeof processResources>,
+  graph: ProcessGraph,
 ) {
   const sources = new Map<string, Map<string, Carrier>>();
   const active = new Map<string, Carrier[]>();
@@ -31,6 +34,17 @@ export function cargoStockRuntime(
   // demand. Both indexes point at the same reservation and stock state.
   const byMaterial = new Map<string, Carrier[]>();
   const supplied = new Map<string, DemandTotal>();
+  const staged = new Map<string, Carrier[]>();
+  const consumers = new Map<string, string[]>();
+  for (const b of graph.blocks) {
+    if (b.cargoAction !== "supply" || !b.to) continue;
+    const target = graph.edges.find(
+      (e) => e.from === b.id && e.kind === "material",
+    )!.to;
+    const inputs = consumers.get(target) ?? [];
+    inputs.push(b.id);
+    consumers.set(target, inputs);
+  }
   // A putaway started on a given manifest must finish its own pending work.
   const puttingAway = new Map<string, string>();
 
@@ -46,6 +60,9 @@ export function cargoStockRuntime(
         state,
         ...(place && { locationId: place.locationId }),
         ...(reserved && { reserved }),
+        ...(carrier.reservedFor &&
+          !carrier.staging && { awaitingPickup: true }),
+        ...(carrier.staging && { deliveryPointId: carrier.staging.locationId }),
       });
   }
 
@@ -118,6 +135,51 @@ export function cargoStockRuntime(
       .map(([id]) => id);
   }
 
+  // Reserve observed, eligible carriers in request order, independently of
+  // lift and destination availability. No reservation ever covers future stock.
+  function earmark(b: ProcessBlock, now: number) {
+    const pending = loadsFor(b)!;
+    let amount = supplied.get(b.id) ?? DemandTotal.zero;
+    for (const c of pending)
+      if (c.reservedFor === b.id) amount = amount.plus(c.amount);
+    for (const c of pending
+      .filter((c) => !c.reserved && c.availableAt !== undefined)
+      .sort((a, b) => a.availableAt! - b.availableAt!)) {
+      if (demandReached(amount.value, b.demandQuantity!)) break;
+      c.reserved = true;
+      c.reservedFor = b.id;
+      amount = amount.plus(c.amount);
+      record(c, b.id, now);
+    }
+  }
+
+  function cancelRequests(now: number) {
+    for (const carriers of byMaterial.values())
+      for (const c of carriers) {
+        if (!c.reservedFor) continue;
+        const owner = c.reservedFor;
+        delete c.reservedFor;
+        delete c.reserved;
+        record(c, owner, now);
+      }
+  }
+
+  // The receiving operation takes all of its staged carriers together.
+  // A different request using the same point retains its own slots.
+  function take(id: string, now: number) {
+    let freed = false;
+    for (const request of consumers.get(id) ?? []) {
+      for (const c of staged.get(request) ?? []) {
+        c.staging!.free();
+        delete c.staging;
+        record(c, request, now);
+        freed = true;
+      }
+      staged.delete(request);
+    }
+    return freed;
+  }
+
   // A shipment can still be in transit or fail inspection. Only observed
   // carriers contribute to the reason and only eligible ones can be taken.
   function supplyTrip(b: ProcessBlock, pending: Carrier[]) {
@@ -125,7 +187,11 @@ export function cargoStockRuntime(
     let amount = supplied.get(b.id) ?? DemandTotal.zero;
     // Stable sort preserves receipt order for simultaneous availability.
     const ready = pending
-      .filter((c) => !c.reserved && c.availableAt !== undefined)
+      .filter(
+        (c) =>
+          (b.to ? c.reservedFor === b.id : !c.reserved) &&
+          c.availableAt !== undefined,
+      )
       .sort((a, b) => a.availableAt! - b.availableAt!);
     for (const c of ready) {
       loads.push(c);
@@ -202,6 +268,20 @@ export function cargoStockRuntime(
         const trip = supplyTrip(b, loads);
         if ("wait" in trip) return trip;
         loads = trip;
+        if (b.to) {
+          const slots = resources.claimCargo(
+            b.to,
+            loads.map((c) => c.materialId),
+            limit,
+            true,
+            b,
+          );
+          if ("wait" in slots) return slots;
+          loads = loads.slice(0, slots.length);
+          loads.forEach((c, i) => {
+            c.staging = slots[i];
+          });
+        }
         for (const c of loads) c.reserved = true;
         break;
       }
@@ -297,6 +377,17 @@ export function cargoStockRuntime(
         case "issue":
         case "remove":
           delete c.reserved;
+          delete c.reservedFor;
+          if (c.staging) {
+            if (cancelled) {
+              c.staging.free();
+              delete c.staging;
+            } else {
+              const list = staged.get(b.id) ?? [];
+              list.push(c);
+              staged.set(b.id, list);
+            }
+          }
           if (!cancelled) {
             if (b.cargoAction === "supply")
               supplied.set(
@@ -315,5 +406,15 @@ export function cargoStockRuntime(
     }
   }
 
-  return { receive, begin, finish, emptyPutaway, tripLoad, more };
+  return {
+    receive,
+    begin,
+    finish,
+    emptyPutaway,
+    tripLoad,
+    more,
+    earmark,
+    cancelRequests,
+    take,
+  };
 }

@@ -188,10 +188,12 @@ export function stageModules(
         if (
           field === "to" &&
           /^a[1-9]\d*$/.test(value) &&
-          def.graph.blocks.find((b) => b.id === key)?.cargoAction !== "store"
+          !["store", "supply"].includes(
+            def.graph.blocks.find((b) => b.id === key)?.cargoAction ?? "",
+          )
         )
           throw Error(
-            "Use a process-local destination for cargo storage only.",
+            "Use a process-local destination for storage or production supply.",
           );
         binding[field] = resourceId(value);
       }

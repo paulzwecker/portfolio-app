@@ -8,7 +8,10 @@ import { WEEK, type WeekPlan, type ProcessBinding } from "./week-model";
 import { plannedPurchases } from "./material-needs";
 import { it, expect, describe } from "vitest";
 import { addTruckArrivals } from "./arrival-module";
-import { emptySite } from "./example";
+import { createAsset, emptySite } from "./example";
+import { defaultPlace } from "./places";
+import { WeekCalendar } from "./week-calendar";
+import { processJob } from "./week-process-runtime";
 import { simulateProcess, type ProcessGraph } from "./process-v7";
 import { cargoStockAt } from "./cargo-stock";
 import { processOutlook } from "./process-outlook";
@@ -166,7 +169,7 @@ describe("Receiving to production", () => {
 
 // Retarget both visits to the site's actual 405 kg input, with two drums
 // per pallet. Each trip supplies 300 kg, so the second visit can finish later.
-function orderExample() {
+function orderExample(damagedSecond = false) {
   const { site, graph, id, supply, mix, root, groups, def } =
     example(weekExample());
   const route = weekRoutes(site).routes[0];
@@ -179,8 +182,11 @@ function orderExample() {
   for (const [index, group] of groups.entries()) {
     const cargo = graph.blocks
       .find((b) => b.id === id(index, "unload"))!
-      .cargo!.map((row) => ({
+      .cargo!.map((row, i) => ({
         ...row,
+        ...(damagedSecond &&
+          index === 1 &&
+          i === 0 && { damaged: true as const }),
         materialId: base.id,
         expected: base.quantity,
       }));
@@ -353,5 +359,188 @@ describe("Physical supply in a production week", () => {
     expect(lot.process?.releasedAt).toBeUndefined();
     expect(lot.reason).toContain("Waiting for additional cargo");
     expect(lot.process?.released).not.toBe(true);
+  });
+});
+
+function sharedOrders(damagedSecond = false) {
+  const { site, plan, binding, block, draft } = orderExample(damagedSecond);
+  const area = { id: "staging", name: "Mixer staging", capacity: 2 };
+  draft.resources!.push(area);
+  const a = block("Supply mixing order");
+  const mix = block("Mix batch");
+  a.to = area.id;
+  const b = { ...a, id: "for-b", name: "Supply B" };
+  draft.blocks.push(b, { ...mix, id: "mix-b", name: "Mix B" });
+  draft.edges.push(
+    { from: block("Scheduled call-off").id, to: b.id, kind: "control" },
+    { from: b.id, to: "mix-b", kind: "material" },
+  );
+  binding.deliveryId = "L-01";
+  const other = {
+    ...binding,
+    releaseId: inspectProcess(site, binding).exits.find(
+      (x) => x.name === "Mix B",
+    )!.id,
+  };
+  plan.orders.push({ ...plan.orders[0], id: "B", process: other });
+  return {
+    site,
+    plan,
+    binding,
+    other,
+    block,
+    draft,
+    a,
+    b,
+    area,
+    run: () =>
+      simulateWeek(parseProject(JSON.stringify(site)), plan, standardWeek()),
+  };
+}
+describe("Independent production orders drawing from one physical delivery", () => {
+  it("runs each arrival once, credits distinct pallets and hands off by order", () => {
+    const { run, a, b } = sharedOrders();
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const [first, second] = week.lots.map((lot) => lot.process!);
+    expect(first.releasedAt).toBe(92);
+    expect(second.releasedAt).toBe(133);
+    expect(second.sharedWith).toBe(week.lots[0].id);
+    expect(second.result).toBe(first.result);
+    expect(first.result.cargo).toHaveLength(8);
+    const rows = cargoStockAt(first.result);
+    for (const request of [a, b]) {
+      const packs = rows.filter((r) => r.blockId === request.id);
+      expect(packs.reduce((t, r) => t + r.actual, 0)).toBe(600);
+      expect(
+        packs.every((r) => r.state === "issued" && !r.deliveryPointId),
+      ).toBe(true);
+    }
+    expect(week.lots.every((l) => l.start! >= l.process!.releasedAt!)).toBe(
+      true,
+    );
+  });
+  it("does not reserve a carrier for a future order or inherit the other release", () => {
+    const { plan, run, b } = sharedOrders();
+    plan.orders[1].release = 300;
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const [first, second] = week.lots.map((l) => l.process!);
+    expect(first.releasedAt).toBe(92);
+    expect(second.releasedAt).toBe(310);
+    expect(
+      cargoStockAt(first.result, 299).some((r) => r.blockId === b.id),
+    ).toBe(false);
+    expect(
+      cargoStockAt(first.result, 299).reduce((s, r) => s + r.available, 0),
+    ).toBe(600);
+  });
+  it("uses the actual release to break ties when both call-offs precede the first inspection", () => {
+    const { plan, run, a, b } = sharedOrders(true);
+    plan.orders[0].release = 75;
+    const week = run();
+    expect(week.issues).toEqual([]);
+    const steps = week.lots[0].process!.result.steps;
+    expect(steps.find((s) => s.blockId === a.id)?.ready).toBe(75);
+    expect(steps.find((s) => s.blockId === b.id)?.ready).toBe(60);
+    expect(week.lots.find((l) => l.orderId === "B")?.process?.releasedAt).toBe(
+      92,
+    );
+    expect(week.lots.find((l) => l.orderId === "A")?.start).toBeUndefined();
+  });
+  it("keeps a short order waiting while the fully supplied order proceeds", () => {
+    const { run } = sharedOrders(true);
+    const week = run();
+    expect(week.issues).toEqual([]);
+    expect(week.lots[0].process?.releasedAt).toBe(92);
+    expect(week.lots[0].start).toBeDefined();
+    expect(week.lots[1].process?.released).not.toBe(true);
+    expect(week.lots[1].start).toBeUndefined();
+  });
+  it("does not mistake a parallel notification for a physical handover", () => {
+    const { site, plan, binding, a, draft } = sharedOrders();
+    draft.blocks.push({ id: "notify-a", name: "Notify A", kind: "event" });
+    draft.edges.push({ from: a.id, to: "notify-a", kind: "information" });
+    const check = inspectProcess(site, binding);
+    expect(check.issues).toEqual([]);
+    binding.releaseId = check.exits.find((e) => e.name === "Notify A")!.id;
+    expect(compileProcesses(site, plan).issues.join(" ")).toContain(
+      "Choose the material handover",
+    );
+  });
+  it("rejects duplicated exits, missing assignments and incompatible seeds", () => {
+    const { site, plan, other, binding } = sharedOrders();
+    const issues = () => compileProcesses(site, plan).issues.join(" ");
+    expect(issues()).toBe("");
+    other.seed = 12;
+    expect(issues()).toContain("same process");
+    delete other.seed;
+    other.releaseId = binding.releaseId;
+    expect(issues()).toContain("already assigned");
+    plan.orders.pop();
+    expect(issues()).toContain("remaining material output");
+    delete binding.deliveryId;
+    expect(issues()).toContain("shared delivery ID");
+  });
+});
+
+describe("Mapped delivery capacity in a production week", () => {
+  function mapped() {
+    const { site, draft, area, run } = sharedOrders();
+    draft.resources = draft.resources!.filter((r) => r !== area);
+    const point = createAsset("inbound", site.assets, area.id);
+    point.place = { ...defaultPlace("inbound"), occupied: 1 };
+    point.capacity = 3;
+    site.assets.push(point);
+    return { point, site, run };
+  }
+  it("counts opening stock, a slot per dispatched pallet and each actual consignee", () => {
+    const { run, point } = mapped();
+    const result = run();
+    expect(result.issues).toEqual([]);
+    expect(result.opening?.[point.id]).toBe(1);
+    expect(result.peak[point.id]).toBe(3);
+    const reservations = result.events.filter(
+      (e) => e.assetId === point.id && e.kind === "storage",
+    );
+    expect(reservations.map((e) => [e.lotId, e.units, e.start, e.end])).toEqual(
+      [
+        ["A-1", 1, 78, 92],
+        ["A-1", 1, 87, 92],
+        ["B-1", 1, 123, 133],
+        ["B-1", 1, 128, 133],
+      ],
+    );
+  });
+  it("shares capacity with route loads, preserves queue order and releases each claim once", () => {
+    const { run, point, site } = mapped();
+    const calendar = new WeekCalendar(site, standardWeek(), run(), 1);
+    const storage = calendar.storage;
+    const load = processJob("incoming", "incoming");
+    const route = processJob("route", "route");
+    const first = storage.tryDelivery(load, point, 3)!;
+    expect(storage.free(point)).toBe(1);
+    let release: (() => void) | undefined;
+    storage.occupy(
+      route,
+      point,
+      (done) => {
+        release = done;
+      },
+      undefined,
+      2,
+    );
+    expect(release).toBeUndefined();
+    expect(storage.tryDelivery(load, point, 3)).toBeUndefined();
+    first();
+    expect(release).toBeDefined();
+    first();
+    expect(storage.free(point)).toBe(0);
+    expect(storage.tryDelivery(load, point, 3)).toBeUndefined();
+    release!();
+    expect(storage.free(point)).toBe(2);
+    const again = storage.tryDelivery(load, point, 3)!;
+    expect(storage.free(point)).toBe(1);
+    again();
   });
 });

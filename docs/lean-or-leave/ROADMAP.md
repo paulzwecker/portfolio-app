@@ -47,7 +47,11 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.6 · [Vom Wareneingang zum Produktionsbedarf](V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf).** Zwei Lkw teilen sich Rampe, Stapler, Prüfung und zwei Plätze. Die dritte Palette erreicht den Mischer 28 Minuten nach dem geplanten Start. Die Gegenprobe mit geringerem Bedarf startet pünktlich. Die Werkswoche kann die Versorgung eines einzelnen Batches mit den Rezeptmengen abgleichen und Doppelbuchungen vermeiden.
 
-**Als Nächstes · V22.7.** Die Abdeckung aller Prozessbausteine in Editor und Assistenz vergleichen. Je Schritt einen gültigen und einen ungültigen Fall über Vorschau, Übernahme, Rücknahme, Speichern und erneutes Öffnen prüfen. Bei verknüpften Verwendungen auch lokale Abweichungen und die Wirkung in der Werkswoche vergleichen. Die Gegenproben umfassen Sperren, Teilmengen und einen verspäteten Abtransport. Automatische Versuche nutzen ausschließlich Demoantworten.
+**V22.7 · [Abdeckung von Editor und Assistenz](V22-PROZESSMODELLE.md#v227--abdeckung-von-editor-und-assistenz).** Dauerhafte Vergleiche für 42 Einzelbausteine und 32 Einstellungen der fünf Werksabläufe. Ungültige Referenzen, doppelte Eingänge und Änderungen an bereits vorgeschlagenen Zielen als Konflikte erkennen. Die Vergleiche mit jedem neuen Baustein erweitern.
+
+**V22.8 · [Konkurrierende Mischaufträge](V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge).** Zwei Aufträge nutzen eine gemeinsame Lieferung und reservieren einzelne Träger. Der Platz wird erst bei tatsächlicher Übernahme frei. Eine vorgezogene Übernahme durch A verkürzt die Wartezeit von B um 17 Minuten.
+
+**Als Nächstes · V22.9.** Eine freigegebene Zutat acht Stunden temperieren, während die nächste noch geprüft wird, sofern es das Rezept erlaubt. Von 600 kg bereitgestellter Ware 405 kg verwiegen. Herkunft, Lagerort und Verfügbarkeit der restlichen 195 kg bis zur erneuten Vergabe oder Rückgabe prüfen. Eine Sperre darf den Verbrauch verhindern, ohne den Bestand zu verlieren. Den bereichsübergreifenden Abdeckungstest spätestens für V22.13 wiederholen.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

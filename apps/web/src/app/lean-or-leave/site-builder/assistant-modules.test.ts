@@ -58,6 +58,42 @@ function setup(site: Site, graph: ProcessGraph) {
 }
 
 describe("Shared module proposals", () => {
+  it("switches between direct and staged delivery for one order through a reviewed resource reference", () => {
+    const sample = addTruckArrivals(
+      emptySite(),
+      blank,
+      undefined,
+      undefined,
+      "competing",
+    );
+    if (typeof sample === "string") throw Error(sample);
+    const { graph } = sample;
+    const i = graph.blocks.findIndex((b) => b.name === "Supply mixing order A");
+    const point = graph.blocks[i].to!;
+    const local = "a" + (graph.resources!.findIndex((r) => r.id === point) + 1);
+    const change = (source: Site, model: ProcessGraph, to: string) => {
+      const { site, catalogue, reply } = setup(source, model);
+      const changes = reply([op("block", "b" + (i + 1), { to })]);
+      return parseProject(
+        JSON.stringify(
+          acceptChanges(site, previewChanges(site, catalogue, changes)),
+        ),
+      );
+    };
+    expect(() => change(sample.site, graph, "a999")).toThrow();
+    const direct = change(sample.site, graph, "none");
+    const model = direct.workflows![0].graph;
+    expect(model.blocks[i].to).toBeUndefined();
+    expect(
+      model.blocks.find((b) => b.name === "Supply mixing order B")!.to,
+    ).toBe(point);
+    const staged = change(direct, model, local);
+    const applied = staged.workflows![0].graph;
+    expect(applied.blocks[i].to).toBe(point);
+    expect(simulateProcess(staged, applied).stock).toEqual(
+      simulateProcess(sample.site, graph).stock,
+    );
+  });
   it("resolves the selected step and explicit use in the offline assistant", () => {
     const sample = addTruckArrivals(emptySite(), blank);
     if (typeof sample === "string") throw Error(sample);

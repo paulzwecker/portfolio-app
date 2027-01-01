@@ -1,4 +1,9 @@
-import { cargoStockAt, validDemand, type CargoStockRow } from "./cargo-stock";
+import {
+  cargoStockAt,
+  validDemand,
+  deliveryPoints,
+  type CargoStockRow,
+} from "./cargo-stock";
 import { demandReached, DemandTotal } from "./demand-quantity";
 import type { Site } from "./model";
 import type {
@@ -21,15 +26,32 @@ type Outlook = {
 function amountsByRequest(stock: CargoStockRow[]) {
   const totals = new Map<
     string,
-    { delivered: DemandTotal; moving: DemandTotal }
+    {
+      delivered: DemandTotal;
+      moving: DemandTotal;
+      reserved: DemandTotal;
+      staged: DemandTotal;
+      slots: Set<string>;
+    }
   >();
   for (const row of stock) {
     if (!row.reserved && row.state !== "issued") continue;
     const entry = totals.get(row.blockId) ?? {
       delivered: DemandTotal.zero,
       moving: DemandTotal.zero,
+      reserved: DemandTotal.zero,
+      staged: DemandTotal.zero,
+      slots: new Set<string>(),
     };
-    const field = row.reserved ? "moving" : "delivered";
+    const field = row.awaitingPickup
+      ? "reserved"
+      : row.reserved
+        ? "moving"
+        : "delivered";
+    if (row.deliveryPointId) {
+      entry.slots.add(JSON.stringify([row.sourceId, row.carrierId.trim()]));
+      if (row.state === "issued") entry.staged = entry.staged.plus(row.actual);
+    }
     entry[field] = entry[field].plus(row.actual);
     totals.set(row.blockId, entry);
   }
@@ -89,17 +111,30 @@ export function DemandLog({
   const steps = new Map(result.steps.map((step) => [step.blockId, step]));
   const included = requests.filter((b) => steps.has(b.id));
   if (!included.length) return null;
-  const totals = amountsByRequest(cargoStockAt(result, minute));
+  const stock = cargoStockAt(result, minute);
+  const totals = amountsByRequest(stock);
+  const occupied = new Map<string, Set<string>>();
+  for (const row of stock)
+    if (row.deliveryPointId) {
+      const ids = occupied.get(row.deliveryPointId) ?? new Set<string>();
+      ids.add(JSON.stringify([row.sourceId, row.carrierId.trim()]));
+      occupied.set(row.deliveryPointId, ids);
+    }
   const rows = included.map((block) => {
     const total = totals.get(block.id);
     const delivered = total?.delivered.value ?? 0;
     const moving = total?.moving.value ?? 0;
+    const point =
+      block.to &&
+      deliveryPoints(site, graph, block).find((p) => p.id === block.to);
     const target = block.demandQuantity;
     const filled = demandReached(delivered, target);
     const surplus = !demandReached(target, delivered) ? delivered - target : 0;
     const { current, ready, waited } = requestAt(result, block.id, minute);
     return {
       block,
+      point,
+      total,
       target,
       delivered,
       moving,
@@ -119,6 +154,8 @@ export function DemandLog({
       {rows.map(
         ({
           block,
+          point,
+          total,
           target,
           delivered,
           moving,
@@ -188,6 +225,18 @@ export function DemandLog({
                   </span>
                 )}
               </div>
+              {point && (
+                <p>
+                  <strong>{point.name}</strong> ·{" "}
+                  {occupied.get(point.id)?.size ?? 0}/{point.capacity} slots
+                  held by this process · {total?.slots.size ?? 0} for this order
+                  <br />
+                  Reserved in storage{" "}
+                  <strong>{amount(total?.reserved.value ?? 0)}</strong> · At
+                  delivery point{" "}
+                  <strong>{amount(total?.staged.value ?? 0)}</strong>
+                </p>
+              )}
               {ready !== undefined && (
                 <p>
                   Requested at {format(ready)} · Waited {waited} min

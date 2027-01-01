@@ -686,7 +686,11 @@ function Editor({
     if (t === 5 || t === 6) simulate("week");
   }
   function visitSuggestion(field: ModelTarget, previewAsset?: Asset) {
-    if (field.field === "process") {
+    if (field.field === "workflow") {
+      openProcess(undefined, undefined, {
+        workflow: field.workflow ?? "intake",
+      });
+    } else if (field.field === "process") {
       openProcess(field.productId, undefined, { modelId: field.modelId });
     } else if (field.field === "location") {
       show(0);
@@ -948,7 +952,8 @@ function Editor({
         ) ||
         graph.blocks.some(
           (b) =>
-            (b.cargoAction === "store" && b.to === asset.id) ||
+            ((b.cargoAction === "store" || b.cargoAction === "supply") &&
+              b.to === asset.id) ||
             b.alternatives?.includes(asset.id) ||
             ((b.holdUntil || b.alternatives?.length) && b.assetId === asset.id),
         ),

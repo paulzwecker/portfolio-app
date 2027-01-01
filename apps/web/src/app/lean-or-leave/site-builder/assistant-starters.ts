@@ -2,6 +2,7 @@ import {
   durationExamples,
   largerTripExamples,
   smallerOrders,
+  earlierStarts,
   cargoExamples,
   alternativeExamples,
 } from "./assistant-process-examples";
@@ -306,10 +307,46 @@ export function conversationStarters(
       guide("material"),
     ];
   if (section === "Processes") {
+    const field = targets.find(
+      (t) =>
+        t.id.startsWith("workflow:") &&
+        t.label.startsWith(location + " · ") &&
+        t.unit === "min",
+    );
+    if (field && location) {
+      const current = Number(field.current);
+      const next = current > 10070 ? current - 10 : current + 10;
+      return [
+        guide("process"),
+        {
+          kind: "details",
+          title: "Adjust " + location,
+          detail:
+            field.label.split(" · ")[1] +
+            " · " +
+            current +
+            " → " +
+            next +
+            " min",
+          message: "Set " + field.label + " to " + next + " min.",
+          contextIds: [field.id],
+        },
+      ];
+    }
     const suggestions: Starter[] = [
       guide(site.products.length ? "process" : "operations"),
     ];
     if (preview) {
+      const starts = earlierStarts(targets);
+      if (starts.length === 1) {
+        const { name } = starts[0];
+        suggestions.push({
+          kind: "details",
+          title: "Try an earlier start",
+          detail: name + " · 140 → 100 min",
+          message: "Move “" + name + "” from 140 min to 100 min.",
+        });
+      }
       const orders = smallerOrders(targets);
       if (orders.length === 1) {
         const { name } = orders[0];

@@ -167,6 +167,35 @@ Ein solcher Auftrag hat einen Batch, je Zutat einen Abruf und keine gemeinsame L
 
 [Automatisierte Gegenproben](../../apps/web/src/app/lean-or-leave/site-builder/receiving-demand.test.ts) prüfen u. a. verzögerten Abtransport, beschädigte Ware, fehlende Liefermengen, Wiederöffnen, Rezeptabgleich und die tatsächliche Übergabe an die Werkswoche.
 
+## V22.7 · Abdeckung von Editor und Assistenz
+
+Der [Bausteinvergleich](../../apps/web/src/app/lean-or-leave/site-builder/assistant-blocks.test.ts) erzeugt für die 42 festen Einzelbausteine je einen Ablauf von Hand und mit einem strukturierten Vorschlag. Er verändert den Vorschlag, prüft die Ablehnung einer ungültigen Gruppenzuordnung, setzt den Entwurf zurück und vergleicht die Ereignisse nach Annahme und erneutem Öffnen. Die elf Datenabfragen und „Compare“ lassen sich über die Assistenz anlegen und ändern. Leseoperationen verändern keinen Bestand. Ein Vergleich verwendet eine Abfrage und einen Grenzwert oder zwei kompatible Abfragen.
+
+Der [Vergleich der Werksabläufe](../../apps/web/src/app/lean-or-leave/site-builder/assistant-workflows.test.ts) prüft 32 Einstellungen für Wareneingang, Vorwärmen, Creelen, Bereitstellung und Nacharbeit einschließlich der gemeinsamen Aktivierung. Änderungen gelten werksweit. Für eine Bedienprobe „Preheating“ öffnen und im Demo-Assistenten „Adjust Preheating“ auswählen. Die vorgeschlagene Beladezeit lässt sich vor der Übernahme im Formular ändern. „Undo assistant edit“ stellt den bisherigen Stand wieder her.
+
+Beide Testreihen gehören zum Webtestlauf. Bei neuen Bibliotheksbausteinen oder Einstellungen den Vergleich erweitern. Zusätzlich nach mehreren fachlichen Ausbaustufen die Bedienwege, Fehlerfälle und Auswirkungen in der Werkswoche zusammen prüfen. Die automatisierten Vorschläge sind vorgegeben. Die Qualität freier Modellantworten und die Bedienbarkeit für eine Fachkraft müssen im Werk geprüft werden.
+
+## V22.8 · Konkurrierende Mischaufträge
+
+„Processes → New product → Blank canvas → Shared processes → Competing orders“ einfügen. Zwei Aufträge fordern je 800 kg an. Zwei Lkw liefern je zwei Paletten mit jeweils 400 kg. Die Lieferungen nutzen eine Rampe, ein Prüfgerät und einen Stapler. Auf „Mixer staging“ passen zwei Paletten. Sämtliche Angaben sind hypothetisch.
+
+| Minute    | Beobachtung unter „Test this process → Schedule outlook → Production demand“                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| 60 und 95 | A und B melden ihren Bedarf. Erst die Freigabe und die Einlagerung erlauben eine Reservierung.                |
+| 78        | Die erste Palette fährt zu A. Die zweite bleibt exklusiv für A im Lager reserviert.                           |
+| 92        | Beide Paletten für A belegen den Bereitstellplatz. Die Lagerplätze sind wieder frei.                          |
+| 123       | B hat 800 kg im Lager reserviert. Der Bereitstellplatz ist voll. Der Stapler bleibt für andere Arbeiten frei. |
+| 140       | A beginnt zu mischen. Die erste Fahrt für B startet in derselben Minute.                                      |
+| 150       | Die zweite Palette erreicht B. Der Mischer B startet.                                                         |
+
+**Gegenprobe.** Bei „Planned mixing start A“ die Dauer von 140 auf 100 Minuten ändern. Alternativ in der Demo „Try an earlier start → Test draft“ wählen. A beginnt in Minute 100. B kann direkt nach der Freigabe in Minute 123 abholen und startet in Minute 133. Die 17 Minuten Unterschied erklären sich vollständig durch die Belegung des Bereitstellplatzes. Beide Lieferungen und Prüfzeiten bleiben gleich.
+
+**Eigenen Ablauf einrichten.** Unter „Supply production demand“ Material, Mindestmenge, Träger je Fahrt und optional „Delivery point“ wählen. Eine lokale Kapazität oder ein passender Anlieferpunkt der Karte ist möglich. Bei Regalen und Bodenstellplätzen die Grundzuordnung „Delivery“ verwenden. Abweichend zugeordnete Unterbereiche zählen nicht zu dieser Kapazität. Ein direkter Materialweg führt zum übernehmenden Schritt. Mit „Direct delivery“ bleibt das bisherige Verhalten erhalten. Bei einem zu kleinen Platz kann die letzte Palette dauerhaft warten, wenn der Empfänger die vollständige Menge benötigt.
+
+**Werkswoche.** Für beide Aufträge je einen Batch anlegen. Ladelisten, Gebinde, Material und Abrufmengen auf die Rezepturen abstimmen. In „Receiving“ dieselbe Gruppe „Competing orders“, dieselbe „Shared delivery ID“ und denselben Seed wählen. Je Auftrag einen eigenen Ausgang zuordnen, etwa „Mix batch A“ und „Mix batch B“. Der Wochenplan prüft die vollständige und eindeutige Zuordnung. Der zuerst freigegebene Auftrag aktiviert die gemeinsame Anlieferung. Jede Entnahme wartet zusätzlich auf ihren eigenen Auftrag. Bei gleicher Priorität zählt der Zeitpunkt, zu dem sowohl die Auftragsfreigabe als auch der Abruf vorliegen. Eine parallele Benachrichtigung kann die Materialübergabe nicht ersetzen. Ein erfüllter Abruf darf weiterlaufen, wenn der andere noch zu wenig Material hat. Eine ausdrücklich modellierte gemeinsame Sperre gilt für beide. Der echte Produktionsweg übernimmt an der Gruppengrenze, sobald die Vorbereitung auch die übrigen Zutaten erhält. Die Startvorgaben der zwei Demonstrationsmischer außerhalb der Gruppe werden in der Werkswoche durch den Produktionsplan ersetzt.
+
+**Grenze.** Ein Abruf bewegt ganze Ladungsträger. Die Werksprobe mit 405 kg Rezeptmenge stellt pro Auftrag zwei Paletten à 300 kg bereit. Die 195 kg Überschuss bleiben als Differenz sichtbar. Einwaage, Rückgabe und erneute Vergabe dieser Menge folgen getrennt. Eine gemeinsame Lieferkennung bezeichnet über den gesamten Simulationszeitraum genau einen Zugang. Für eine neue Lieferung eine neue Kennung vergeben.
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.
@@ -190,6 +219,6 @@ Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die b
 Der Einzelversuch und eine vollständig zugewiesene Gruppe in der Werkswoche können die Übergabe ausführen. Beim isolierten Gruppentest gelten äußere Eingänge als bereit. Eine Wochenzuordnung, die dadurch eine Voraussetzung des Material gate erfinden würde, wird mit einem Hinweis auf die fehlende Quelle abgewiesen. Die physische Belegung und die entnehmbare Menge sind im einzelnen Lieferablauf getrennt. Die Übergabe an einen eigenständigen Folgeauftrag erfordert eine eindeutige Herkunft.
 
 1. **Restmengen.** Wann darf eine angebrochene Palette am Mischer zurück ins Lager oder in einen Folgeauftrag?
-2. **Bestandsübergabe.** Wie teilen mehrere eigenständige Aufträge einen bestätigten Zugang mit eindeutiger Reservierung und Rückgabe?
+2. **Bestandsübergabe.** Die gemeinsame Reservierung ganzer Träger ist möglich. Wie kehren angebrochene Gebinde aus der Produktion in den verfügbaren Bestand zurück?
 3. **Arbeit und Verfügbarkeit.** Wie sieht die Fachkraft, welche Person gerade gebunden ist und welches Ereignis sie freigibt? Die Gegenprobe ist ein fehlendes qualifiziertes Lagerteam bei freiem Produktionspersonal.
 4. **Prüfbarkeit.** Für jeden neuen Baustein dieselbe Aufgabe manuell und per Assistenz vormerken. Positive und negative Verzweigungen, Wiederöffnen, Konflikte, Varianten und die Wirkung im verknüpften Wochenplan prüfen. Für stochastische Parameter bleibt der Ursprung der Verteilung nachvollziehbar.

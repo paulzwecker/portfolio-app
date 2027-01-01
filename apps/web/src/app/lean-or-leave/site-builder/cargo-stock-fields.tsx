@@ -1,5 +1,6 @@
 import {
   cargoDestinations,
+  deliveryPoints,
   cargoSources,
   inspectionOutcomes,
   isCargoAction,
@@ -187,6 +188,27 @@ export function CargoStockFields({
             />
           ) : (
             <p>Choose a material listed on a manifest in this process.</p>
+          )}
+          <Choice
+            label="Delivery point"
+            value={block.to}
+            empty="Direct delivery"
+            options={deliveryPoints(site, model, block).map((r) => ({
+              id: r.id,
+              name:
+                r.name +
+                " · " +
+                r.capacity +
+                (r.capacity === 1 ? " slot" : " slots"),
+            }))}
+            save={(to) => change({ to: to || undefined })}
+          />
+          {block.to && (
+            <p>
+              Reserve released stock for this request. Each carrier needs a slot
+              from dispatch until the next material step starts. Allow room for
+              the entire order.
+            </p>
           )}
           <p>
             Draw whole, released carriers from storage across all deliveries in

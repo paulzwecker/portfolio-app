@@ -18,10 +18,12 @@ import {
 } from "lucide-react";
 import {
   COMPONENT_DRAG,
+  arrivalVariant,
   basicBlock,
   componentCatalog,
   type ComponentSection,
 } from "./component-catalog";
+import type { ArrivalVariant } from "./arrival-module";
 import type { Product, Site } from "./model";
 import type { ProcessGraph, ProcessKind } from "./process-v7";
 import { kinds } from "./v7-editor-canvas";
@@ -56,7 +58,7 @@ type Props = {
   shared?: boolean;
   product?: Product;
   onLink?: (id: string) => void;
-  onArrivals?: (variant: boolean | "demand") => void;
+  onArrivals?: (variant: ArrivalVariant) => void;
   model: ProcessGraph;
   onInsert: (part: ProcessGraph) => void;
   onClose: () => void;
@@ -122,6 +124,14 @@ export function ComponentLibrary({
           "Example · 2 deliveries, 1 dock, 2 slots · Supply a 1200 kg mixing order",
         icon: "group",
         arrivals: "demand",
+        part: () => ({ groups: [], blocks: [], edges: [] }),
+      });
+      entries.items.push({
+        name: "Competing orders",
+        detail:
+          "Example · Two 800 kg orders share four pallets and two staging slots",
+        icon: "group",
+        arrivals: "competing",
         part: () => ({ groups: [], blocks: [], edges: [] }),
       });
       categories.splice(2, 0, entries);
@@ -260,9 +270,9 @@ export function ComponentLibrary({
             section={section}
             simple={section.name === sections[0].name}
             searching={searching}
-            onArrivals={(singleSlot) => {
+            onArrivals={(variant) => {
               setBrowse(false);
-              onArrivals?.(singleSlot);
+              onArrivals?.(variant);
             }}
             onLink={
               onLink &&
@@ -316,6 +326,7 @@ function Category({
         <div className="cl-items" data-simple={simple}>
           {matches.map(
             ({ icon, name, detail, part, sharedId, arrivals }, index) => {
+              const variant = arrivalVariant(arrivals);
               const Icon =
                 name === "Laboratory test" &&
                 section.name === "Material & testing"
@@ -336,12 +347,8 @@ function Category({
                   title={name + " · " + detail}
                   aria-label={"Add " + name + " · " + detail}
                   onClick={() =>
-                    arrivals
-                      ? onArrivals?.(
-                          arrivals === "demand"
-                            ? "demand"
-                            : arrivals === "one-slot",
-                        )
+                    variant !== undefined
+                      ? onArrivals?.(variant)
                       : sharedId !== undefined
                         ? onLink?.(sharedId)
                         : onInsert(part())

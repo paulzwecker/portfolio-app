@@ -199,7 +199,7 @@ export function CargoStockLog({
             <h4>Stock by unit</h4>
             <ol aria-label="Stock by unit">
               {rows.map((row) => {
-                const place = row.locationId;
+                const place = row.locationId ?? row.deliveryPointId;
                 const name = place && location(place);
                 return (
                   <li key={JSON.stringify([row.sourceId, row.unitId])}>
@@ -218,7 +218,9 @@ export function CargoStockLog({
                     </div>
                     <div>
                       <strong>
-                        {states[row.state]}
+                        {row.state === "issued" && row.deliveryPointId
+                          ? "At delivery point"
+                          : states[row.state]}
                         {name && " · " + name}
                       </strong>
                       <span
@@ -231,7 +233,12 @@ export function CargoStockLog({
                         }
                       >
                         {qualities[row.quality]}
-                        {row.reserved && " · Reserved for withdrawal"}
+                        {row.awaitingPickup
+                          ? " · Reserved in storage"
+                          : row.reserved && " · Reserved for withdrawal"}
+                        {row.reserved &&
+                          row.deliveryPointId &&
+                          " · In transit to " + location(row.deliveryPointId)}
                       </span>
                     </div>
                     <div>

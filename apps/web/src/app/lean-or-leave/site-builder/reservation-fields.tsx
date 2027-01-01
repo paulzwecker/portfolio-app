@@ -76,7 +76,9 @@ export function ReservationFields({
       )}
       <AlternativeResources
         options={available.filter(
-          (a) => block.cargoAction !== "store" || a.id !== block.to,
+          (a) =>
+            (block.cargoAction !== "store" && block.cargoAction !== "supply") ||
+            a.id !== block.to,
         )}
         preferred={block.assetId}
         value={block.alternatives ?? []}

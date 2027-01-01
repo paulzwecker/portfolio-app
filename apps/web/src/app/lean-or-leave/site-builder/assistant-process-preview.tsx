@@ -1,5 +1,5 @@
 import { CargoStockFields, DemandInput } from "./cargo-stock-fields";
-import { cargoDestinations } from "./cargo-stock";
+import { cargoDestinations, deliveryPoints } from "./cargo-stock";
 import { cargoValue } from "./assistant-cargo";
 import { acceptsCargo, type CargoUnit } from "./process-cargo";
 import { CargoEditor } from "./cargo-editor";
@@ -31,6 +31,14 @@ import { workflowProduct } from "./werk-process";
 import { weekRoutes } from "./week-routes";
 import { defaultOwner } from "./department-staff";
 import { effectiveBlock } from "./process-v7-validation";
+import {
+  dataKeys,
+  dataNames,
+  comparisonSymbols,
+  readMaterial,
+  type DataKey,
+} from "./process-data";
+import { readName } from "./process-data-palette";
 import { outputs, reachedHold } from "./process-ports";
 import {
   simulateProcess,
@@ -576,8 +584,13 @@ function Fields({
                   !units || units.some((u) => u.materialId === m.materialId),
               ),
             );
-          } else if (field === "to" && step.cargoAction === "store") {
-            for (const r of cargoDestinations(site, graph, units ?? [])) {
+          } else if (
+            field === "to" &&
+            (step.cargoAction === "store" || step.cargoAction === "supply")
+          ) {
+            for (const r of step.cargoAction === "supply"
+              ? deliveryPoints(site, graph, projected ?? step)
+              : cargoDestinations(site, graph, units ?? [])) {
               if (
                 r.id === projected?.assetId ||
                 projected?.alternatives?.includes(r.id)
@@ -596,7 +609,8 @@ function Fields({
             }
           } else {
             const exclude =
-              field === "assetId" && step.cargoAction === "store"
+              field === "assetId" &&
+              (step.cargoAction === "store" || step.cargoAction === "supply")
                 ? projected?.to
                 : undefined;
             for (const [j, r] of local.entries())
@@ -764,7 +778,7 @@ function Fields({
         [ref + ".carriersPerTrip"]: String(next.carriersPerTrip ?? 1),
       }),
       [ref + ".to"]:
-        next.cargoAction === "store"
+        next.cargoAction === "store" || next.cargoAction === "supply"
           ? (resourceRef(next.to) ?? "none")
           : undefined,
       [ref + ".releasePercent"]:
@@ -846,6 +860,57 @@ function Fields({
       {b && (
         <>
           {text("name", "Block name", b.name)}
+          {b.read && (
+            <>
+              {select(
+                "read",
+                "Data source",
+                dataKeys.map((id) => ({ id, label: dataNames[id] })),
+                b.read,
+                undefined,
+                (next) =>
+                  form.edit({
+                    [ref + ".read"]: next,
+                    ...(b.read &&
+                      value("name", b.name) === readName(b.read) && {
+                        [ref + ".name"]: readName(next as DataKey),
+                      }),
+                    ...(!readMaterial(next as DataKey) && {
+                      [ref + ".material"]: undefined,
+                    }),
+                    ...(next !== "crew" && { [ref + ".owner"]: undefined }),
+                  }),
+              )}
+              {readMaterial(b.read) &&
+                select(
+                  "material",
+                  "Material",
+                  materials,
+                  linkedMaterial,
+                  "From process",
+                )}
+              {b.read === "crew" &&
+                select("owner", "Department", owners, b.owner, "Automatic")}
+            </>
+          )}
+          {b.predicate && (
+            <>
+              {select(
+                "operator",
+                "Comparison",
+                Object.entries(comparisonSymbols).map(([id, label]) => ({
+                  id,
+                  label,
+                })),
+                b.predicate.operator,
+              )}
+              {b.predicate.value === undefined ? (
+                <p>Compare the two connected data reads.</p>
+              ) : (
+                text("limit", "Limit", b.predicate.value)
+              )}
+            </>
+          )}
           {b.states?.length ? (
             <p>Timing follows the sequence of states.</p>
           ) : b.times?.length ? (
@@ -946,15 +1011,15 @@ function Fields({
               {select(
                 "from",
                 b.kind === "transport" ? "Pickup" : "Sender",
-                places,
-                assetRef(b.from),
+                [...processResources, ...places],
+                resourceRef(b.from),
                 b.kind === "message" ? "No sender" : undefined,
               )}
               {select(
                 "to",
                 b.kind === "transport" ? "Destination" : "Recipient",
-                places,
-                assetRef(b.to),
+                [...processResources, ...places],
+                resourceRef(b.to),
                 b.kind === "message" ? "No recipient" : undefined,
               )}
             </>

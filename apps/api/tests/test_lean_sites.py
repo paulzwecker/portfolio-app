@@ -1963,6 +1963,17 @@ def test_public_supply_uses_local_manifests_and_keeps_only_configured_demand() -
     public = stable["site"]["workflows"][0]["graph"]
     assert public["blocks"][0] == projected
     assert public["groups"][0]["shared"]["bindings"] == [binding]
+    graph["resources"] = [{"id": "staging", "name": "Staging", "capacity": 2}]
+    request = graph["blocks"][0]
+    request.update(to="staging", reservedFor="PRIVATE order")
+    staged = public_twin(draft)
+    assert public_twin(staged) == staged
+    assert "PRIVATE" not in str(staged)
+    assert staged["site"]["workflows"][0]["graph"]["blocks"][0]["to"] == "staging"
+    request["assetId"] = "staging"
+    with pytest.raises(ValueError, match="Invalid production demand"):
+        public_twin(draft)
+    del request["assetId"], request["to"]
 
     for patch in (
         {"key": "arrival"},
