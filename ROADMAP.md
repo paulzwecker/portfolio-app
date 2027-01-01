@@ -22,7 +22,7 @@
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 
-**[Malatelier](docs/malatelier.md)** · Zeichenhilfe mit Kamera, Glasspiegelung, lokalen Fotos und sechs Acrylvorlagen. Im Entwicklungszweig; Freigabe und Prüfung am physischen Handy stehen aus.
+**[Malatelier](docs/malatelier.md)** · Zeichenhilfe mit Kamera, Glasspiegelung, lokalen Fotos und sechs Acrylvorlagen. V1.1 ergänzt die perspektivische Erfassung mit automatischer und manueller Eckenausrichtung; Vier Geometrietests und sechs Desktop-/Mobil-Browsertests bestanden; Prüfung am physischen Handy steht aus.
 
 **[Gemeinsamer Paper-Editor](docs/investment-thesis.md#investment-papers)** · Aus Thesis & risks, Valuation → Narrative und dem Annahmenreview lässt sich derselbe Entwurf im Browser-Tab fortsetzen. Eingeklappte Seitenleisten zeigen sichtbare Kapitel und den Agentenstatus. Die Freigabe der Modellannahmen bleibt separat. Desktop und Mobilansicht sind lokal getestet. Die Abnahme mit einem echten Vorschlag steht aus.
 
