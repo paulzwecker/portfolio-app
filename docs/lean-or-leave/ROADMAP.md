@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**31. Dezember 2026 · [V22.5 im Entwicklungszweig](MEILENSTEINE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**1. Januar 2027 · [V22.6 im Entwicklungszweig](MEILENSTEINE.md#v226--vom-wareneingang-zum-produktionsbedarf).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -45,7 +45,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.5 · [Einzelne Fahrten und wiederholte Tätigkeiten](V22-PROZESSMODELLE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten).** Bei einer freien Position passen drei Paletten nacheinander durch das Lager. Die Prüfung läuft parallel. Personal und Stapler werden je Fahrt neu angefordert. Die Wiedergabe unterscheidet Arbeitszeit, Warten und abgebrochene Durchläufe.
 
-**Als Nächstes · V22.6.** Den kompletten Wareneingang von der Terminprüfung bis zum richtigen Folgeauftrag aus vorhandenen Bausteinen zusammensetzen. Zwei Lieferungen im selben Schichtplan konkurrieren um Rampe, Stapler, Prüfung und Plätze. Mit und ohne Assistenz prüfen, ob Sperre, Teilfreigabe und ein verspäteter Abtransport dieselben Folgen für den Bedarf haben und keine doppelte Buchung entsteht. V22.7 prüft die Abdeckung über alle Bausteine und Bedienwege. Automatische Versuche nutzen weiterhin ausschließlich Demoantworten.
+**V22.6 · [Vom Wareneingang zum Produktionsbedarf](V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf).** Zwei Lkw teilen sich Rampe, Stapler, Prüfung und zwei Plätze. Die dritte Palette erreicht den Mischer 28 Minuten nach dem geplanten Start. Die Gegenprobe mit geringerem Bedarf startet pünktlich. Die Werkswoche kann die Versorgung eines einzelnen Batches mit den Rezeptmengen abgleichen und Doppelbuchungen vermeiden.
+
+**Als Nächstes · V22.7.** Die Abdeckung aller Prozessbausteine in Editor und Assistenz vergleichen. Je Schritt einen gültigen und einen ungültigen Fall über Vorschau, Übernahme, Rücknahme, Speichern und erneutes Öffnen prüfen. Bei verknüpften Verwendungen auch lokale Abweichungen und die Wirkung in der Werkswoche vergleichen. Die Gegenproben umfassen Sperren, Teilmengen und einen verspäteten Abtransport. Automatische Versuche nutzen ausschließlich Demoantworten.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

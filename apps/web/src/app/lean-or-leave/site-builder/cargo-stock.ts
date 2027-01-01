@@ -11,7 +11,7 @@ import type {
   ResultOption,
 } from "./process-v7";
 
-const actions = ["store", "inspect", "issue", "remove"] as const;
+const actions = ["store", "inspect", "issue", "remove", "supply"] as const;
 export type CargoAction = (typeof actions)[number];
 export function isCargoAction(value: unknown): value is CargoAction {
   return actions.some((action) => action === value);
@@ -94,6 +94,26 @@ export function cargoDestinations(
   ];
 }
 
+// A material dependency connects branches for scoping and validation.
+// It is deliberately not a timing edge. Demand can start before arrival.
+export function supplyLinks(graph: ProcessGraph) {
+  const requests = graph.blocks.filter(
+    (b) => b.cargoAction === "supply" && b.materialId,
+  );
+  if (!requests.length) return [];
+  return graph.blocks.flatMap((b) => {
+    if (!b.cargo) return [];
+    const materials = new Set(b.cargo.map((row) => row.materialId));
+    return requests
+      .filter((d) => materials.has(d.materialId!))
+      .map((d) => ({ from: b.id, to: d.id }));
+  });
+}
+
+export function validDemand(value: unknown): value is number {
+  return typeof value === "number" && value > 0 && value <= 1_000_000_000;
+}
+
 export function cargoActionIssue(
   site: Site,
   graph: ProcessGraph,
@@ -119,6 +139,22 @@ export function cargoActionIssue(
     (action !== "store" && block.to)
   )
     return "Use a timed activity dedicated to this stock action.";
+  if (action === "supply") {
+    if (
+      source !== undefined ||
+      !block.carriersPerTrip ||
+      !validDemand(block.demandQuantity)
+    )
+      return "Specify a minimum demand and carriers per trip without a single manifest.";
+    if (
+      !block.materialId ||
+      !graph.blocks.some((b) =>
+        b.cargo?.some((u) => u.materialId === block.materialId),
+      )
+    )
+      return "Select a material on at least one cargo manifest in this process.";
+    return;
+  }
   const units = cargoSources(graph, block).find((b) => b.id === source)?.cargo;
   if (!units)
     return "Connect an upstream cargo manifest and select it as the source.";

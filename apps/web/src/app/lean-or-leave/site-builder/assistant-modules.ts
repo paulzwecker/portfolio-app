@@ -173,7 +173,8 @@ export function stageModules(
       else if (
         field === "minutes" ||
         field === "repeatCount" ||
-        field === "carriersPerTrip"
+        field === "carriersPerTrip" ||
+        field === "demandQuantity"
       )
         binding[field] = Number(value);
       else if (field === "cargo")

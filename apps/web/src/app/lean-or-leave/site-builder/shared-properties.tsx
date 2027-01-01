@@ -1,4 +1,5 @@
 "use client";
+import { DemandInput, demandMaterials } from "./cargo-stock-fields";
 import { ModuleRepeatField } from "./repeat-fields";
 import { cargoDestinations } from "./cargo-stock";
 import { CargoEditor } from "./cargo-editor";
@@ -145,6 +146,9 @@ export function LinkedSettings({
             const cargo =
               source &&
               model.blocks.find((step) => step.id === source.id)?.cargo;
+            const selectedMaterial = materials.find(
+              (m) => m.id === (settings.materialId ?? b.materialId),
+            );
             const overrides = fields.filter((f) => settings[f] !== undefined);
             const preferred = settings.assetId ?? b.assetId;
             const alternatives = settings.alternatives ?? b.alternatives ?? [];
@@ -191,7 +195,29 @@ export function LinkedSettings({
                     per trip.
                   </p>
                 )}
+                {b.cargoAction === "supply" &&
+                  !fields.includes("demandQuantity") && (
+                    <p>
+                      Minimum quantity · {b.demandQuantity}{" "}
+                      {selectedMaterial?.unit}.
+                    </p>
+                  )}
                 {fields.map((field) => {
+                  if (field === "demandQuantity")
+                    return (
+                      <div key={field}>
+                        <DemandInput
+                          unit={selectedMaterial?.unit}
+                          value={settings.demandQuantity}
+                          inherit={b.demandQuantity}
+                          save={(value) => set(field, value)}
+                        />
+                        <p>
+                          Whole carriers only. Leave blank for the shared
+                          minimum.
+                        </p>
+                      </div>
+                    );
                   if (field === "cargo")
                     return (
                       <div key={field}>
@@ -317,11 +343,13 @@ export function LinkedSettings({
                             d.id !== preferred && !alternatives.includes(d.id),
                         )
                       : field === "materialId"
-                        ? b.cargoAction
-                          ? materials.filter((m) =>
-                              cargo?.some((u) => u.materialId === m.id),
-                            )
-                          : materials
+                        ? b.cargoAction === "supply"
+                          ? demandMaterials(site, model)
+                          : b.cargoAction
+                            ? materials.filter((m) =>
+                                cargo?.some((u) => u.materialId === m.id),
+                              )
+                            : materials
                         : field === "assetId" &&
                             (b.holdUntil ||
                               alternatives.length ||

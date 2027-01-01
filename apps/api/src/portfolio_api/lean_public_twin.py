@@ -816,9 +816,23 @@ def _stock_action(
     locations: set[str],
     parents: dict[str, list[str]],
 ) -> None:
+    action = block.get("cargoAction")
+    if action == "supply":
+        # A call-off can precede arrival. Match the material within this
+        # graph, not a particular upstream visit or an external stock ledger.
+        # _repeat_settings validates the timed activity and trip size.
+        if (
+            "demandQuantity" not in block
+            or "carriersPerTrip" not in block
+            or any(k in block for k in ("cargoSource", "from", "to", "amount", "outcomes"))
+            or not any(block.get("materialId") in ids for ids in manifests.values())
+        ):
+            raise ValueError("Invalid production demand")
+        return
+    if "demandQuantity" in block:
+        raise ValueError("Unexpected production demand")
     if "cargoSource" not in block and "cargoAction" not in block:
         return
-    action = block.get("cargoAction")
     seen: set[str] = set()
     pending = list(parents.get(block.get("id", ""), []))
     while pending:
@@ -896,7 +910,7 @@ def _repeat_settings(fields: Fields, *, binding: bool = False) -> None:
             or (field == "repeatCount" and "cargoAction" in fields)
             or (
                 field == "carriersPerTrip"
-                and fields.get("cargoAction") not in ("store", "issue", "remove")
+                and fields.get("cargoAction") not in ("store", "issue", "remove", "supply")
             )
         ):
             raise ValueError("Invalid repeated activity")
@@ -918,6 +932,7 @@ def _graph(group: Project) -> Project:
                 cargo=_cargo,
                 cargoAction=_text,
                 cargoSource=_text,
+                demandQuantity=_amount,
                 flowRole=_material_role,
                 amount=_amount,
                 outcomes=_list(_object("id name probability")),
@@ -944,6 +959,7 @@ def _binding(source: Any) -> Fields:
         assetId=_text,
         alternatives=_alternatives,
         cargo=_cargo,
+        demandQuantity=_amount,
         **{"from": _text},
     )(source)
     _repeat_settings(fields, binding=True)
@@ -966,7 +982,7 @@ def _interface(source: Any) -> Fields:
     )(source)
     if "visit" in definition and definition["visit"] not in ("truck", "van", "visitor"):
         raise ValueError("Invalid visit type")
-    keys = {b["id"] for b in definition.get("graph", {}).get("blocks", []) if "id" in b}
+    keys = {b["id"]: b for b in definition.get("graph", {}).get("blocks", []) if "id" in b}
     for parameter in definition.get("parameters", []):
         if parameter.get("key") not in keys or parameter.get("field") not in (
             "from",
@@ -978,8 +994,14 @@ def _interface(source: Any) -> Fields:
             "cargo",
             "repeatCount",
             "carriersPerTrip",
+            "demandQuantity",
         ):
             raise ValueError("Invalid module parameter")
+        if (
+            parameter["field"] == "demandQuantity"
+            and keys[parameter["key"]].get("cargoAction") != "supply"
+        ):
+            raise ValueError("Invalid demand parameter")
     for port in definition.get("ports", []):
         if (
             port.get("direction") not in ("in", "out")
@@ -1432,13 +1454,36 @@ def public_twin(document: Fields) -> Fields:
                 reference = row[key].strip() if key == "carrierId" else row[key]
                 row[key] = codes.setdefault(reference, f"{prefix}-{len(codes) + 1}")
 
+    demand_parameters = {
+        (component["id"], parameter["key"])
+        for component in site.get("processComponents", [])
+        if "id" in component
+        for parameter in component.get("parameters", [])
+        if parameter["field"] == "demandQuantity"
+    }
     for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})
+        steps = {step["id"]: step for step in graph.get("blocks", []) if "id" in step}
         locations = asset_ids | {r["id"] for r in graph.get("resources", []) if "id" in r}
         # A binding must reference a public ID. Reject a stale override instead
         # of leaking a recipient or silently switching to the definition's default.
         for group in graph.get("groups", []):
-            for binding in group.get("shared", {}).get("bindings", []):
+            shared = group.get("shared", {})
+            members = {
+                m["key"]: m["id"] for m in shared.get("members", []) if "key" in m and "id" in m
+            }
+            for binding in shared.get("bindings", []):
+                key = binding.get("key")
+                member = steps.get(members.get(key, ""), {})
+                if "demandQuantity" in binding and (
+                    (shared.get("componentId"), key) not in demand_parameters
+                    or member.get("cargoAction") != "supply"
+                ):
+                    raise ValueError("Invalid linked production demand")
+                if member.get("cargoAction") == "supply" and any(
+                    member.get(field) != value for field, value in binding.items() if field != "key"
+                ):
+                    raise ValueError("Invalid linked supply settings")
                 if any(
                     binding[k] not in locations for k in ("to", "from", "assetId") if k in binding
                 ):
@@ -1451,7 +1496,6 @@ def public_twin(document: Fields) -> Fields:
                 public_cargo(binding.get("cargo", []))
                 if "materialId" in binding and binding["materialId"] not in material_ids:
                     raise ValueError("Invalid linked material")
-        steps = {step["id"] for step in graph.get("blocks", []) if "id" in step}
         manifests = {
             step["id"]: {unit["materialId"] for unit in step["cargo"]}
             for step in graph.get("blocks", [])

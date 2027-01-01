@@ -294,14 +294,18 @@ export function V7Editor({
     showDetails(true);
     warn("");
   }
-  function arrivals(target = parent, position?: Point, singleSlot = false) {
+  function arrivals(
+    target = parent,
+    position?: Point,
+    variant: boolean | "demand" = false,
+  ) {
     if (!library?.canAdd)
       return warn("Open an editable process with space for a new group.");
     if (start || attach)
       return warn(
         "The example has its own schedule. Cancel the current connection first.",
       );
-    const demo = addTruckArrivals(site, model, target, position, singleSlot);
+    const demo = addTruckArrivals(site, model, target, position, variant);
     if (typeof demo === "string") return warn(demo);
     library.changeGraph(demo.graph, demo.site);
     openGroup(demo.root);
@@ -521,9 +525,15 @@ export function V7Editor({
       part &&
       typeof part === "object" &&
       "arrivals" in part &&
-      (part.arrivals === true || part.arrivals === "one-slot")
+      (part.arrivals === true ||
+        part.arrivals === "one-slot" ||
+        part.arrivals === "demand")
     ) {
-      arrivals(target, position, part.arrivals === "one-slot");
+      arrivals(
+        target,
+        position,
+        part.arrivals === "demand" ? "demand" : part.arrivals === "one-slot",
+      );
       return;
     }
     if (
@@ -802,7 +812,19 @@ export function V7Editor({
   }
   for (const b of blocks) {
     const asset = site.assets.find((a) => a.id === b.assetId);
-    if (b.read && b.materialId) {
+    if (b.cargoAction === "supply" && b.materialId) {
+      const material = site.materials?.find((m) => m.id === b.materialId);
+      labels.set(
+        b.id,
+        material
+          ? (b.demandQuantity ?? "—") +
+              " " +
+              material.unit +
+              " · " +
+              (cycleDuration(b) ?? "Set trip size")
+          : "Missing material",
+      );
+    } else if (b.read && b.materialId) {
       const material = site.materials?.find((m) => m.id === b.materialId);
       labels.set(
         b.id,

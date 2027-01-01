@@ -1,0 +1,55 @@
+.demand-log {
+  min-width: 0;
+  container: demand-log / inline-size;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.demand-log > summary {
+  cursor: pointer;
+  padding-block: 6px;
+  color: var(--action);
+  font-weight: 620;
+}
+.demand-log > [role="region"] {
+  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+}
+.demand-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+}
+.demand-log [data-state="Filled"] .demand-heading b {
+  color: var(--positive-signal);
+}
+.demand-log [data-state="Blocked"] .demand-heading b {
+  color: var(--signal);
+}
+.demand-log p,
+.demand-totals {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.demand-log p {
+  margin: 3px 0;
+}
+.demand-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 8px;
+}
+.demand-totals strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+}
+@container demand-log (max-width: 480px) {
+  .demand-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

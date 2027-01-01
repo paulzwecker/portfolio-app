@@ -17,6 +17,70 @@ const actions = [
   { id: "remove", name: "Remove blocked stock" },
 ];
 
+const supply = { id: "supply", name: "Supply production demand" };
+
+export function DemandInput({
+  value,
+  unit,
+  inherit,
+  save,
+  label,
+}: {
+  value?: number;
+  unit?: string;
+  inherit?: number;
+  save: (value?: number) => void;
+  label?: string;
+}) {
+  const linked = inherit !== undefined;
+  return (
+    <label>
+      {label ?? "Minimum quantity" + (unit ? " (" + unit + ")" : "")}
+      <input
+        type="number"
+        step="any"
+        min={0}
+        max={1_000_000_000}
+        key={JSON.stringify([value, inherit, unit])}
+        required={!linked}
+        defaultValue={value ?? ""}
+        placeholder={linked ? "Default · " + inherit : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === "Escape") {
+              e.currentTarget.value = String(value ?? "");
+            }
+            e.currentTarget.blur();
+          }
+        }}
+        onInput={(e) => e.currentTarget.setCustomValidity("")}
+        onBlur={(e) => {
+          const input = e.currentTarget;
+          if (input.value !== "" && input.valueAsNumber <= 0)
+            input.setCustomValidity("Enter a quantity above zero.");
+          if (!input.validity.valid) {
+            input.reportValidity();
+            input.value = String(value ?? "");
+            input.setCustomValidity("");
+            return;
+          }
+          const next = input.value === "" ? undefined : input.valueAsNumber;
+          if (next !== value) save(next);
+        }}
+      />
+    </label>
+  );
+}
+
+export function demandMaterials(site: Site, model: ProcessGraph) {
+  const ids = new Set(
+    model.blocks.flatMap((b) => b.cargo?.map((u) => u.materialId) ?? []),
+  );
+  return site.materials?.filter((m) => ids.has(m.id)) ?? [];
+}
+
 export function CargoStockFields({
   site,
   model,
@@ -31,7 +95,11 @@ export function CargoStockFields({
   const action = block.cargoAction;
   if (!action && (block.cargo || !acceptsCargo(block))) return null;
   const sources = cargoSources(model, block);
-  if (!action && !sources.length) return null;
+  const available = demandMaterials(site, model);
+  const canSupply = !!available.length && !block.holdUntil;
+  if (!action && !sources.length && !canSupply) return null;
+  const material = available.find((m) => m.id === block.materialId);
+  const supplying = action === "supply";
   const names = endpointNames(model);
   const source = sources.find((b) => b.id === block.cargoSource);
   const units = source?.cargo ?? [];
@@ -49,13 +117,20 @@ export function CargoStockFields({
     );
   function choose(value: string) {
     const next = isCargoAction(value) ? value : undefined;
+    const target = next === "supply" ? (material ?? available[0]) : undefined;
     change({
       cargoAction: next,
+      demandQuantity: target?.quantity,
       carriersPerTrip:
-        !next || next === "inspect" ? undefined : block.carriersPerTrip,
-      cargoSource: next ? (source ?? sources[0])?.id : undefined,
+        !next || next === "inspect"
+          ? undefined
+          : next === "supply"
+            ? (block.carriersPerTrip ?? 1)
+            : block.carriersPerTrip,
+      cargoSource:
+        next && next !== "supply" ? (source ?? sources[0])?.id : undefined,
       to: undefined,
-      materialId: undefined,
+      materialId: target?.id,
       outcomes: next === "inspect" ? inspectionOutcomes() : undefined,
       outcomeSource: undefined,
       ...(next && !block.minutes && { minutes: 1 }),
@@ -71,11 +146,14 @@ export function CargoStockFields({
           label="Stock action"
           value={action}
           empty="None"
-          options={actions}
+          options={[
+            ...(sources.length || (action && !supplying) ? actions : []),
+            ...(canSupply || supplying ? [supply] : []),
+          ]}
           save={choose}
         />
       )}
-      {action && (
+      {action && !supplying && (
         <Choice
           label="Source manifest"
           value={block.cargoSource}
@@ -89,7 +167,34 @@ export function CargoStockFields({
           }
         />
       )}
-      {action && !source && <p>Connect an earlier manifest to this step.</p>}
+      {action && !supplying && !source && (
+        <p>Connect an earlier manifest to this step.</p>
+      )}
+      {supplying && (
+        <>
+          <Choice
+            label="Demand material"
+            value={block.materialId}
+            options={available}
+            empty={block.materialId ? undefined : "Choose a material"}
+            save={(materialId) => change({ materialId })}
+          />
+          {material ? (
+            <DemandInput
+              unit={material.unit}
+              value={block.demandQuantity}
+              save={(demandQuantity) => change({ demandQuantity })}
+            />
+          ) : (
+            <p>Choose a material listed on a manifest in this process.</p>
+          )}
+          <p>
+            Draw whole, released carriers from storage across all deliveries in
+            this run. Production can start once the minimum arrives. The final
+            trip can bring a surplus.
+          </p>
+        </>
+      )}
       {action === "store" && (
         <>
           <Choice

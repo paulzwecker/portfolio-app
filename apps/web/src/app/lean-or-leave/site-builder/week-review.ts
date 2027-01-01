@@ -200,7 +200,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
         sharedWith ? [] : events.filter((e) => e.processStage === stage),
         visit.released === undefined || visit.preparedInAdvance
           ? undefined
-          : visit.started + visit.result.duration,
+          : (visit.releasedAt ?? visit.started + visit.result.duration),
         undefined,
         visit.preparedInAdvance
           ? "Prepared before the week"

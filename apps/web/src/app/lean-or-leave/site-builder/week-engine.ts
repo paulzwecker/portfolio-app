@@ -702,7 +702,9 @@ export function simulatePeriod(
             ...inventory?.read(operation, materialId),
             demand: rows?.length
               ? rows.reduce((sum, r) => sum + r.amount, 0)
-              : undefined,
+              : operation === lot.id + "-mix"
+                ? stages?.get("receiving")?.physicalDemand?.get(materialId)
+                : undefined,
           };
         },
       );
@@ -1615,6 +1617,19 @@ export function simulatePeriod(
       log(lot, mixer.id, "wait", lot.reason, earliest, raw.at);
     }
     const operation = lot.id + "-mix";
+    // A scheduled visit runs independently of the other recipe inputs.
+    // Wait for both before preparing the batch, whichever arrives last.
+    const physical = stages?.get("receiving")?.physicalDemand;
+    let pending = physical ? 2 : 1;
+    const readyForPreparation = () => {
+      if (--pending === 0 && lot.status === "open") prepare(now());
+    };
+    if (physical)
+      calendar.at(earliest, () => gate("receiving", readyForPreparation));
+    const remainingInputsReady = () => {
+      if (received && !physical) gate("receiving", readyForPreparation);
+      else readyForPreparation();
+    };
     if (inventory?.uses(operation)) {
       // The material call-off follows the scheduled production slot. A late
       // receipt delays preparation, an early one remains in stock until then.
@@ -1626,14 +1641,10 @@ export function simulatePeriod(
         : Math.max(order.release, bookings.get("mix") ?? 0) -
           (supportPlan.enabled ? supportPlan.oven.lead : 0);
       issue(operation, Math.max(callOff, raw?.at ?? 0), () => {
-        if (received)
-          calendar.at(Math.max(now(), start), () =>
-            gate("receiving", () => prepare(now())),
-          );
+        if (received) calendar.at(Math.max(now(), start), remainingInputsReady);
         else prepare(Math.max(now(), order.release));
       });
-    } else if (received)
-      calendar.at(start, () => gate("receiving", () => prepare(now())));
+    } else if (received) calendar.at(start, remainingInputsReady);
     else if (raw && raw.at > now()) calendar.at(raw.at, () => prepare(start));
     else prepare(start);
 

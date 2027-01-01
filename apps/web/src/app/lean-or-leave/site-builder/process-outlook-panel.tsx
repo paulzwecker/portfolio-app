@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Site } from "./model";
 import type { ProcessGraph, ProcessOptions, ProcessResult } from "./process-v7";
+import { DemandLog } from "./demand-log";
 import { CycleLog } from "./cycle-log";
 import { CargoLog } from "./cargo-log";
 import { ReservationLog } from "./reservation-log";
@@ -96,6 +97,13 @@ export function ProcessOutlook({
         minute={minute}
       />
       <CargoLog site={site} graph={graph} result={actual} minute={minute} />
+      <DemandLog
+        outlook={rows}
+        site={site}
+        graph={graph}
+        result={actual}
+        minute={minute}
+      />
       <CycleLog site={site} graph={graph} result={actual} minute={minute} />
       {notice && <p>{notice}</p>}
       {!!rows.length && (

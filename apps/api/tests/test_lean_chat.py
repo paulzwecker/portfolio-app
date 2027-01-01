@@ -1175,6 +1175,127 @@ def test_cargo_storage_and_quality_use_scoped_manifest_references(client: TestCl
         send.assert_not_called()
 
 
+def test_production_supply_uses_material_demand_and_whole_trips(client: TestClient) -> None:
+    module: dict[str, Any] = {
+        "ref": "m1",
+        "name": "Factory supply",
+        "parameters": [["p1", "Supply", "demandQuantity", "1200"]],
+        "ports": [],
+        "resources": [],
+        "uses": {"g2": ["b3"]},
+    }
+    unit = {
+        "id": "D1",
+        "carrierId": "C1",
+        "lot": "A",
+        "container": "Drum",
+        "unit": "kg",
+        "expected": 200,
+        "materialId": "material:base",
+    }
+    supply: dict[str, Any] = {
+        "cargoAction": "supply",
+        "material": "material:base",
+        "minutes": 4,
+        "carriersPerTrip": 1,
+        "demandQuantity": 1200,
+    }
+
+    def target(details: dict[str, Any]) -> dict[str, Any]:
+        rows = [
+            *GRAPH["blocks"],
+            ["b4", "Unload", "activity", None, {"cargo": [unit]}],
+            ["b5", "Supply", "activity", None, details],
+        ]
+        return {**PROCESS, "current": json.dumps({**GRAPH, "blocks": rows, "modules": [module]})}
+
+    data = {**INPUT, "targets": [target(supply), *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for valid in [
+            operation(
+                "block",
+                "B1",
+                kind="activity",
+                name="Supply",
+                minutes="3",
+                material="material:base",
+                cargoAction="supply",
+                carriersPerTrip="1",
+                demandQuantity="0.5",
+            ),
+            operation("block", "b5", demandQuantity="800"),
+            operation("block", "b5", demandQuantity="1000000000"),
+            operation("block", "b5", cargoAction="none", carriersPerTrip="none"),
+            operation("block", "b5", cargoAction="issue", cargoSource="b4"),
+            operation("module", "g2", p1="12.25"),
+            operation("module", "g2", p1="none"),
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": [valid]}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "cargoAction=supply" in prompt and "demandQuantity" in prompt
+        for bad in [
+            operation("block", "b1", demandQuantity="800"),
+            operation(
+                "block",
+                "b1",
+                minutes="3",
+                cargoAction="supply",
+                carriersPerTrip="1",
+                material="material:base",
+            ),
+            operation(
+                "block",
+                "b1",
+                minutes="3",
+                cargoAction="supply",
+                demandQuantity="800",
+                material="material:base",
+            ),
+            operation("block", "b5", material="material:unshared"),
+            operation("block", "b5", material="none"),
+            operation("block", "b5", cargoSource="b4"),
+            operation("block", "b5", releasePercent="100"),
+            operation("block", "b5", carriersPerTrip="none"),
+            operation("module", "g2", p1="-1"),
+            *[
+                operation("block", "b5", demandQuantity=q)
+                for q in ["0", "-1", "1.2kg", "NaN", "1e12", "none", "1000000001"]
+            ],
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad
+        send.reset_mock()
+        invalid_cases: list[dict[str, Any]] = [
+            {"demandQuantity": True},
+            {"demandQuantity": "5"},
+            {"demandQuantity": 0},
+            {"demandQuantity": 1e10},
+            {"cargoSource": "b4"},
+            {"minutes": 0},
+            {"material": "none"},
+            {"carriersPerTrip": False},
+            {"cargoAction": "issue", "cargoSource": "b4"},
+        ]
+        for invalid in invalid_cases:
+            broken = target({**supply, **invalid})
+            assert (
+                client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
+                == 422
+            )
+        module["parameters"] = [["p1", "Supply", "demandQuantity", None]]
+        assert (
+            client.post(
+                PATH, json={**data, "targets": [target(supply)]}, headers=session()
+            ).status_code
+            == 422
+        )
+        send.assert_not_called()
+
+
 def test_repetition_is_bounded_and_scoped_to_each_proposal(client: TestClient) -> None:
     module = {
         "ref": "m1",

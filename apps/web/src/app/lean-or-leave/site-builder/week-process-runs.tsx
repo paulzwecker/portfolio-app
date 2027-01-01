@@ -10,6 +10,7 @@ import type {
 } from "./week-model";
 import { reachedHold } from "./process-ports";
 import { inspectProcess } from "./week-process";
+import { DemandLog } from "./demand-log";
 import { CycleLog } from "./cycle-log";
 import { CargoLog } from "./cargo-log";
 import { ReservationLog } from "./reservation-log";
@@ -120,6 +121,8 @@ export function WeekProcessRuns({
         <>
           <p>
             <b>{status(lot, process)}</b>
+            {process.releasedAt !== undefined &&
+              " · Handover " + clock(process.releasedAt)}
             {process.itemId && " · " + process.itemId}
             {" · " +
               startLabel(process) +
@@ -151,6 +154,17 @@ export function WeekProcessRuns({
                 }
               />
               <CargoLog
+                site={site}
+                graph={model.graph}
+                result={process.result}
+                minute={process.result.duration}
+                format={
+                  process.preparedInAdvance
+                    ? undefined
+                    : (at) => clock(process.started + at)
+                }
+              />
+              <DemandLog
                 site={site}
                 graph={model.graph}
                 result={process.result}

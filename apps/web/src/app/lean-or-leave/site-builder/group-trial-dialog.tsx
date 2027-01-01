@@ -1,3 +1,4 @@
+import { DemandLog } from "./demand-log";
 import { CycleLog } from "./cycle-log";
 import { CargoLog } from "./cargo-log";
 import { ReservationLog } from "./reservation-log";
@@ -243,6 +244,12 @@ export function GroupTrialDialog({
           minute={result.duration}
         />
         <CargoLog
+          site={site}
+          graph={model}
+          result={result}
+          minute={result.duration}
+        />
+        <DemandLog
           site={site}
           graph={model}
           result={result}

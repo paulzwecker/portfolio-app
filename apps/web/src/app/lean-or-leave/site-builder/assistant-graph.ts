@@ -1,4 +1,4 @@
-import { inspectionOutcomes, isCargoAction } from "./cargo-stock";
+import { inspectionOutcomes, isCargoAction, supplyLinks } from "./cargo-stock";
 import { proposedCargo } from "./assistant-cargo";
 import { checkProcessChange } from "@/app/api/lean-or-leave/assistant-contract";
 import { targetId, type GraphOperation } from "./assistant-types";
@@ -39,6 +39,7 @@ export function timingSummary(
     minutes: b.minutes,
     repeatCount: b.repeatCount,
     carriersPerTrip: b.carriersPerTrip,
+    demandQuantity: b.demandQuantity,
     holdUntil: b.holdUntil ? blocks.get(b.holdUntil) : undefined,
     role: b.flowRole,
     phases: b.states?.length || b.times?.length ? true : undefined,
@@ -166,10 +167,15 @@ function patchBlock(
       delete b.outcomeSource;
     }
     if (b.cargoAction === "store") delete b.to;
+    if (f.cargoAction === "supply") delete b.cargoSource;
+    if (b.cargoAction === "supply") delete b.demandQuantity;
     // A changed disposition must not silently widen one material to every
     // carrier in the manifest. Explicit material=none clears that filter.
     if (
-      (b.cargoAction === "issue" || b.cargoAction === "remove") &&
+      (b.cargoAction === "issue" ||
+        b.cargoAction === "remove" ||
+        b.cargoAction === "supply") &&
+      f.cargoAction !== "supply" &&
       f.cargoAction !== "issue" &&
       f.cargoAction !== "remove"
     )
@@ -180,6 +186,7 @@ function patchBlock(
       delete b.cargoSource;
     }
   }
+  if (f.demandQuantity) b.demandQuantity = Number(f.demandQuantity);
   if (f.cargoSource) b.cargoSource = blocks.get(f.cargoSource);
   if (f.releasePercent) {
     if (b.outcomes && block.cargoAction !== "inspect")
@@ -335,10 +342,25 @@ function checkConnectivity(
   }
   const anchors = new Set(
     (before.blocks.length ? before.blocks : graph.blocks.slice(0, 1)).map((b) =>
-      component.get(b.id),
+      component.get(b.id)!,
     ),
   );
-  for (const id of starts) anchors.add(component.get(id));
+  for (const id of starts) anchors.add(component.get(id)!);
+  // A scheduled production request can run in parallel to the arrivals.
+  // Its material dependency anchors it without adding a control edge that
+  // would incorrectly wait for all receipts. Never use a virtual dependency
+  // to excuse a broken connection between pre-existing blocks.
+  const neighbors = new Map<string, Set<string>>();
+  for (const { from, to } of supplyLinks(graph)) {
+    const a = component.get(from)!,
+      b = component.get(to)!;
+    if (!neighbors.has(a)) neighbors.set(a, new Set());
+    if (!neighbors.has(b)) neighbors.set(b, new Set());
+    neighbors.get(a)!.add(b);
+    neighbors.get(b)!.add(a);
+  }
+  for (const anchor of anchors)
+    for (const linked of neighbors.get(anchor) ?? []) anchors.add(linked);
   if (
     [...component.values()].some((id) => !anchors.has(id)) ||
     before.edges.some((e) => component.get(e.from) !== component.get(e.to))
@@ -404,21 +426,27 @@ export function editProcess(
     handles.set(r.id, ref);
   });
   const manifests = new Set<string>();
-  const actions = new Map<string, { action: string; source: string }>();
+  const actions = new Map<string, { action: string; source?: string }>();
   const refs = new Map(before.blocks.map((b, i) => [b.id, "b" + (i + 1)]));
   before.blocks.forEach((b, i) => {
     const ref = refs.get(b.id)!;
     if (b.cargo) manifests.add(ref);
-    if (b.cargoAction && b.cargoSource)
+    if (b.cargoAction)
       actions.set(ref, {
         action: b.cargoAction,
-        source: refs.get(b.cargoSource)!,
+        source: b.cargoSource ? refs.get(b.cargoSource) : undefined,
       });
     if (b.kind === "activity" && !b.read)
       activities.set("b" + (i + 1), handles.get(b.assetId ?? ""));
   });
   const timing = new Map(
-    before.blocks.map((b) => [refs.get(b.id)!, timingSummary(b, refs)]),
+    before.blocks.map((b) => [
+      refs.get(b.id)!,
+      {
+        ...timingSummary(b, refs),
+        material: b.materialId ? targetId("material", b.materialId) : undefined,
+      },
+    ]),
   );
   checkProcessChange(
     operations,

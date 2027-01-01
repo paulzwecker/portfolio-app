@@ -5,6 +5,7 @@ import {
   maxCycles,
   repetitionIssue,
 } from "./process-repeat";
+import { validDemand } from "./cargo-stock";
 import { isCargo } from "./process-cargo";
 import { readMaterial } from "./process-data";
 import { outputs } from "./process-ports";
@@ -28,6 +29,7 @@ export const fieldLabels: Record<ModuleField, string> = {
   minutes: "Duration (min)",
   repeatCount: "Cycles per activity",
   carriersPerTrip: "Carriers per trip",
+  demandQuantity: "Minimum quantity",
 };
 
 export function fieldLabel(field: ModuleField, step?: ProcessBlock) {
@@ -50,6 +52,7 @@ export function availableFields(b: ProcessBlock): ModuleField[] {
   if (b.kind === "activity" && b.assetId) fields.push("alternatives");
   if (!b.states?.length && !b.times?.length && !b.durationDistribution)
     fields.push("minutes");
+  if (b.cargoAction === "supply") fields.push("demandQuantity");
   if (canRepeat(b)) fields.push("repeatCount");
   if (canBatch(b)) fields.push("carriersPerTrip");
   return fields;
@@ -111,13 +114,29 @@ export function interfaceIssue(def: ProcessComponent): string | undefined {
   const blocks = new Map(graph.blocks.map((b) => [b.id, b]));
   if (
     graph.blocks.some(
-      (b) => b.cargoAction && !blocks.get(b.cargoSource ?? "")?.cargo,
+      (b) =>
+        b.cargoAction &&
+        b.cargoAction !== "supply" &&
+        !blocks.get(b.cargoSource ?? "")?.cargo,
     )
   )
     return "Include the source cargo manifest in the same module.";
   if (graph.blocks.some((b) => b.holdUntil && !blocks.has(b.holdUntil)))
     return "Include the resource release step in the same module.";
   for (const block of graph.blocks) {
+    if (
+      block.cargoAction === "supply" &&
+      (!validDemand(block.demandQuantity) ||
+        !block.carriersPerTrip ||
+        !block.materialId ||
+        !graph.blocks.some((source) =>
+          source.cargo?.some((row) => row.materialId === block.materialId),
+        ))
+    )
+      return (
+        block.name +
+        " · Select the material, minimum quantity and carriers per trip."
+      );
     const problem = repetitionIssue(block);
     if (problem) return block.name + " · " + problem;
   }
@@ -212,6 +231,12 @@ export function bindingIssue(def: ProcessComponent, bindings: Binding[]) {
           settings.carriersPerTrip > maxCycles))
     )
       return b.name + " · Check the number of cycles or carriers per trip.";
+    if (
+      (settings.demandQuantity !== undefined &&
+        !validDemand(settings.demandQuantity)) ||
+      (b.cargoAction === "supply" && settings.carriersPerTrip === 0)
+    )
+      return b.name + " · Check minimum quantity and carriers per trip.";
     const problem = repetitionIssue({
       ...b,
       minutes: settings.minutes ?? b.minutes,

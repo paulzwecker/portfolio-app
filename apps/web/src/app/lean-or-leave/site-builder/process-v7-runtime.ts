@@ -752,7 +752,7 @@ export function createScheduledProcess(
         start: now,
         crew: [...slot.crew],
         ...(step.resourceId && { resourceId: step.resourceId }),
-        ...(block.carriersPerTrip && { carrierIds: cargo!.carrierIds(block) }),
+        ...(block.carriersPerTrip && cargo!.tripLoad(block)),
       };
       (result.cycles ??= []).push(repeat.current);
     }
@@ -786,8 +786,10 @@ export function createScheduledProcess(
       if (
         !repeat ||
         repeat.index === 1 ||
-        block.cargoSource !== claim.cargoSource ||
-        block.cargoAction !== claim.cargoAction ||
+        (claim.cargoAction === "supply"
+          ? block.cargoAction !== "issue"
+          : block.cargoSource !== claim.cargoSource ||
+            block.cargoAction !== claim.cargoAction) ||
         cargo!.more(block)
       )
         continue;
@@ -874,6 +876,7 @@ export function createScheduledProcess(
           redispatch = true;
         if (
           (t.block.cargoAction === "issue" ||
+            t.block.cargoAction === "supply" ||
             t.block.cargoAction === "remove") &&
           running.has(t) &&
           settleWithdrawals(t.block)

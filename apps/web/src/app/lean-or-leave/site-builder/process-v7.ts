@@ -11,6 +11,7 @@ export type ModuleField =
   | "minutes"
   | "alternatives"
   | "repeatCount"
+  | "demandQuantity"
   | "carriersPerTrip"
   | "cargo";
 export type ModuleParameter = { key: string; field: ModuleField };
@@ -82,7 +83,10 @@ export type ProcessBlock = {
   repeatCount?: number;
   /** A trip may carry fewer if space or stock is scarce. Absent = one atomic transfer. */
   carriersPerTrip?: number;
-  /** Stock actions reference the local manifest activity, never a global lot label. */
+  /** Minimum requested in the material's catalogue unit. Supply draws whole
+   * released carriers from the manifests of this process run only. */
+  demandQuantity?: number;
+  /** Manifest-specific actions reference a local step, never a lot label. */
   cargoAction?: import("./cargo-stock").CargoAction;
   cargoSource?: string;
   /** Manifest in handling order. Actual values are scenario inputs, not inventory. */
@@ -202,6 +206,8 @@ export type ProcessCycle = {
   resourceId?: string;
   crew: string[];
   carrierIds?: string[];
+  /** A pooled trip can contain identical carrier labels from different visits. */
+  sourceIds?: string[];
   paused?: number;
 };
 export type ProcessResult = {

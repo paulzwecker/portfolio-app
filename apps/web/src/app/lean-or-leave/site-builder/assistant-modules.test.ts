@@ -17,7 +17,7 @@ import {
 import { editProposal } from "./assistant-input";
 import { editProcess } from "./assistant-graph";
 import { moduleMember } from "./assistant-modules";
-import { type GraphOperation } from "./assistant-types";
+import { targetId, type GraphOperation } from "./assistant-types";
 import { type ProcessGraph, simulateProcess } from "./process-v7";
 import { parseProject } from "./storage";
 import type { Site } from "./model";
@@ -744,6 +744,299 @@ describe("Unloading proposals", () => {
 });
 
 describe("Scoped cycle and trip proposals", () => {
+  it.each(["blocked", "partial", "late pickup"])(
+    "keeps physical withdrawals identical after manual and assistant edits with %s cargo",
+    (scenario) => {
+      const sample = addTruckArrivals(
+        emptySite(),
+        blank,
+        undefined,
+        undefined,
+        "demand",
+      );
+      if (typeof sample === "string") throw Error(sample);
+      const { graph, def } = sample;
+      const group = graph.groups.find((g) => g.shared)!;
+      const unload = moduleMember(group, "unload")!;
+      const manifest = graph.blocks.find((b) => b.id === unload)!.cargo!;
+      const start = bindStep(
+        graph,
+        group,
+        def,
+        scenario === "late pickup"
+          ? { key: "collect", minutes: 80 }
+          : {
+              key: "unload",
+              cargo: manifest.map((u, i) =>
+                i === 0 ? { ...u, damaged: true } : u,
+              ),
+            },
+      );
+      if (typeof start === "string") throw Error(start);
+      const { site, catalogue, reply } = setup(sample.site, start);
+      const amount = scenario === "blocked" ? 1500 : 800;
+      const index = start.blocks.findIndex((b) => b.cargoAction === "supply");
+      const manual = structuredClone(start);
+      manual.blocks[index].demandQuantity = amount;
+      const changes = reply([
+        op("block", "b" + (index + 1), { demandQuantity: String(amount) }),
+      ]);
+      const updated = parseProject(
+        JSON.stringify(
+          acceptChanges(site, previewChanges(site, catalogue, changes)),
+        ),
+      );
+      const options =
+        scenario === "late pickup"
+          ? { forcedOutcomes: { [moduleMember(group, "lab")!]: "rejected" } }
+          : {};
+      const run = simulateProcess(
+        updated,
+        updated.workflows![0].graph,
+        options,
+      );
+      expect(run).toEqual(simulateProcess(site, manual, options));
+      expect(run.complete).toBe(scenario !== "blocked");
+      const stock = cargoStockAt(run);
+      expect(
+        stock
+          .filter((r) => r.state === "issued")
+          .reduce((n, r) => n + r.actual, 0),
+      ).toBe(scenario === "blocked" ? 1200 : 800);
+      expect(
+        new Set(stock.map((r) => JSON.stringify([r.sourceId, r.unitId]))).size,
+      ).toBe(8);
+      if (scenario === "late pickup") expect(run.duration).toBeGreaterThan(193);
+    },
+  );
+
+  it("edits a material call-off through an offline proposal without moving either delivery", () => {
+    const sample = addTruckArrivals(
+      emptySite(),
+      blank,
+      undefined,
+      undefined,
+      "demand",
+    );
+    if (typeof sample === "string") throw Error(sample);
+    const { graph } = sample;
+    const { site, catalogue, target, reply } = setup(sample.site, graph);
+    const targets = sharedTargets(catalogue, []);
+    const original = graph.blocks.find((b) => b.cargoAction === "supply")!;
+    const scoped = JSON.parse(target.current).blocks.find(
+      (row: string[]) => row[1] === original.name,
+    );
+    const ref = scoped[0];
+    expect(scoped[4]).toMatchObject({
+      cargoAction: "supply",
+      material: targetId("material", original.materialId!),
+      demandQuantity: 1200,
+    });
+    expect(scoped[4]).not.toHaveProperty("cargoSource");
+    const message = conversationStarters(
+      site,
+      targets,
+      undefined,
+      true,
+      "Processes",
+    ).find((v) => v.title === "Try a smaller order")!.message;
+    expect(message).toContain("800 kg");
+    const changes = assistantReply(
+      previewReply({ history: [], context: "Processes", message, targets }),
+      targets,
+    ).changes;
+    const draft = previewChanges(site, catalogue, changes);
+    const after = draft[0].process!.graph;
+    expect(after).toEqual({
+      ...graph,
+      blocks: graph.blocks.map((b) =>
+        b.id === original.id ? { ...b, demandQuantity: 800 } : b,
+      ),
+    });
+    const compare = (trial: ProcessGraph) => {
+      const run = simulateProcess(site, trial);
+      expect(run.issues).toEqual([]);
+      const mix = trial.blocks.find((b) => b.name === "Mix batch")!;
+      return {
+        trips: run.cycles!.filter((c) => c.blockId === original.id).length,
+        delivered: cargoStockAt(run)
+          .filter((row) => row.state === "issued")
+          .reduce((sum, r) => sum + r.actual, 0),
+        start: run.steps.find((s) => s.blockId === mix.id)!.start,
+      };
+    };
+    expect(compare(graph)).toEqual({ trips: 3, delivered: 1200, start: 128 });
+    expect(compare(after)).toEqual({ trips: 2, delivered: 800, start: 100 });
+    const saved = parseProject(JSON.stringify(acceptChanges(site, draft)));
+    expect(saved.workflows![0].graph).toEqual(after);
+    expect(saved.processComponents).toEqual(site.processComponents);
+    const adjust = (quantity: string) =>
+      editProposal(site, catalogue, draft, id, {
+        [ref + ".demandQuantity"]: quantity,
+      })[0];
+    expect(compare(adjust("799.5").process!.graph).delivered).toBe(800);
+    expect(adjust("0").draft?.error).toBeTruthy();
+    const stale = structuredClone(site);
+    stale.materials!.find((m) => m.id === original.materialId)!.name =
+      "Edited while under review";
+    expect(() => acceptChanges(stale, draft)).toThrow(/changed/);
+    const changesToReject: Record<string, string>[] = [
+      { demandQuantity: "0" },
+      { demandQuantity: "-1" },
+      { demandQuantity: "Infinity" },
+      { demandQuantity: "1e11" },
+      { demandQuantity: "800 kg" },
+      { demandQuantity: "none" },
+      { minutes: "0" },
+      { carriersPerTrip: "none" },
+      { material: "none" },
+      { cargoSource: "b1" },
+      { repeatCount: "3" },
+      { releasePercent: "100" },
+    ];
+    for (const patch of changesToReject)
+      expect(() => reply([op("block", ref, patch)])).toThrow();
+    const malformed = JSON.parse(target.current);
+    malformed.blocks.find((row: string[]) => row[0] === ref)[4].demandQuantity =
+      true;
+    expect(() =>
+      reply(
+        [op("block", ref, { demandQuantity: "600" })],
+        false,
+        JSON.stringify(malformed),
+      ),
+    ).toThrow();
+  });
+
+  it("can request supply from a scheduled branch and detach it without leaving a stale demand", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const { site, catalogue } = setup(sample.site, sample.graph);
+    const material = sample.graph.blocks.find((b) => b.cargo?.length === 1)!
+      .cargo![0].materialId;
+    const block = op("block", "B1", {
+      kind: "activity",
+      name: "Feed",
+      minutes: "4",
+      cargoAction: "supply",
+      material: targetId("material", material),
+      carriersPerTrip: "1",
+      demandQuantity: "2200.5",
+    });
+    const call = op("block", "B2", {
+      kind: "activity",
+      name: "Scheduled",
+      minutes: "100",
+    });
+    const request = op("edge", "E1", { from: "B2", to: "B1", kind: "control" });
+    const propose = (operations: GraphOperation[]) =>
+      assistantReply(
+        {
+          reply: "Review this request.",
+          questions: [],
+          changes: [
+            { id, operations, assumption: false, reason: "Try supply" },
+          ],
+        },
+        sharedTargets(catalogue, []),
+      ).changes;
+    const draft = previewChanges(
+      site,
+      catalogue,
+      propose([block, call, request]),
+    );
+    const edited = draft[0].process!.graph;
+    const feed = edited.blocks.find((b) => b.name === "Feed")!;
+    const ref = "b" + (edited.blocks.indexOf(feed) + 1);
+    expect(feed).toMatchObject({
+      materialId: material,
+      demandQuantity: 2200.5,
+      carriersPerTrip: 1,
+    });
+    expect(feed.cargoSource).toBeUndefined();
+    const run = simulateProcess(site, edited);
+    expect(run.complete).toBe(true);
+    expect(
+      cargoStockAt(run).filter((row) => row.blockId === feed.id),
+    ).toHaveLength(3);
+    const next = setup(site, edited);
+    const detached = previewChanges(
+      next.site,
+      next.catalogue,
+      next.reply([
+        op("block", ref, { cargoAction: "none", carriersPerTrip: "none" }),
+      ]),
+    )[0].process!.graph;
+    const plain = detached.blocks.find((b) => b.id === feed.id)!;
+    for (const key of [
+      "materialId",
+      "cargoAction",
+      "carriersPerTrip",
+      "demandQuantity",
+    ])
+      expect(plain).not.toHaveProperty(key);
+    expect(() =>
+      previewChanges(site, catalogue, propose([block, call])),
+    ).toThrow(/Connect/);
+    expect(() =>
+      propose([
+        op("block", "B1", {
+          kind: "activity",
+          name: "Feed",
+          minutes: "3",
+          cargoAction: "supply",
+          material: "material:unknown",
+          demandQuantity: "3",
+          carriersPerTrip: "1",
+        }),
+      ]),
+    ).toThrow();
+  });
+
+  it("overrides a linked minimum locally and restores the inherited quantity", () => {
+    const sample = addTruckArrivals(emptySite(), blank);
+    if (typeof sample === "string") throw Error(sample);
+    const def = structuredClone(sample.def);
+    const material = def.graph.blocks.find((b) => b.cargo)!.cargo![0];
+    def.graph.blocks.push({
+      id: "supply",
+      kind: "activity",
+      name: "Feed",
+      cargoAction: "supply",
+      minutes: 3,
+      carriersPerTrip: 1,
+      demandQuantity: 500,
+      materialId: material.materialId,
+    });
+    def.graph.edges.push({ from: "receipt", to: "supply", kind: "control" });
+    def.parameters = [{ key: "supply", field: "demandQuantity" }];
+    const { site, catalogue, reply, target } = setup(
+      { ...sample.site, processComponents: [def] },
+      blank,
+    );
+    const run = (p1: string) =>
+      previewChanges(
+        site,
+        catalogue,
+        reply([op("module", "M1", { module: "m1", p1 })]),
+      )[0].process!.graph.blocks.find((b) => b.cargoAction === "supply")!
+        .demandQuantity;
+    expect(run("800.5")).toBe(800.5);
+    expect(run("none")).toBe(500);
+    expect(() => run("0")).toThrow();
+    expect(() => run("1e13")).toThrow();
+    expect(def.graph.blocks.at(-1)!.demandQuantity).toBe(500);
+    const broken = JSON.parse(target.current);
+    broken.modules[0].parameters[0][3] = null;
+    expect(() =>
+      reply(
+        [op("module", "M1", { module: "m1" })],
+        false,
+        JSON.stringify(broken),
+      ),
+    ).toThrow();
+  });
+
   it("tries two carriers per trip on the first arrival and compares the same stock", () => {
     const sample = addTruckArrivals(emptySite(), blank);
     if (typeof sample === "string") throw Error(sample);

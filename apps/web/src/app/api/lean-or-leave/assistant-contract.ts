@@ -1,5 +1,8 @@
 import { maxCycles } from "@/app/lean-or-leave/site-builder/process-repeat";
-import { isCargoAction } from "@/app/lean-or-leave/site-builder/cargo-stock";
+import {
+  isCargoAction,
+  validDemand,
+} from "@/app/lean-or-leave/site-builder/cargo-stock";
 import { isCargo } from "@/app/lean-or-leave/site-builder/process-cargo";
 import {
   checkOperation,
@@ -807,6 +810,7 @@ const blockFields = [
   "holdUntil",
   "cargo",
   "cargoAction",
+  "demandQuantity",
   "cargoSource",
   "releasePercent",
   "repeatCount",
@@ -941,6 +945,7 @@ export type ModuleDescription = {
       | "minutes"
       | "repeatCount"
       | "carriersPerTrip"
+      | "demandQuantity"
       | "materialId"
       | "assetId"
       | "from"
@@ -1001,6 +1006,7 @@ export function moduleIndex(
             "minutes",
             "repeatCount",
             "carriersPerTrip",
+            "demandQuantity",
             "materialId",
             "assetId",
             "from",
@@ -1024,6 +1030,7 @@ export function moduleIndex(
       throw Error();
     const definition = entry as ModuleDescription;
     for (const [, , field, initial] of definition.parameters) {
+      if (field === "demandQuantity") demandValue(initial ?? "");
       if (initial === null) continue;
       if (field === "cargo") checkCargo(JSON.parse(initial));
       if (field === "repeatCount" || field === "carriersPerTrip")
@@ -1125,6 +1132,8 @@ function checkModule(
         );
     } else if (field === "repeatCount" || field === "carriersPerTrip") {
       repeatValue(field, value, true);
+    } else if (field === "demandQuantity") {
+      demandValue(value);
     } else if (field === "minutes") {
       if (!/^\d{1,7}$/.test(value) || Number(value) > 1_000_000)
         throw Error("Enter whole minutes between 0 and 1,000,000.");
@@ -1145,13 +1154,16 @@ function checkModule(
   if (creating) modules.set(ref, entry);
 }
 
-type CargoLinks = Map<string, { action: string; source: string }>;
+type CargoLinks = Map<string, { action: string; source?: string }>;
 
 // Resolve actions against the final manifest set so a new activity can refer
 // forward to an unload in the same proposal. The editor checks actual paths.
 function checkCargoLinks(actions: CargoLinks, manifests: Set<string>) {
-  for (const [ref, { source }] of actions) {
-    if (manifests.has(ref) || !manifests.has(source))
+  for (const [ref, { action, source }] of actions) {
+    if (
+      manifests.has(ref) ||
+      (action !== "supply" && (!source || !manifests.has(source)))
+    )
       throw Error("Select an upstream cargo manifest in this process.");
   }
 }
@@ -1164,7 +1176,11 @@ function checkStockChange(
 ) {
   const prior = actions.get(ref);
   const action = values.get("cargoAction") ?? prior?.action;
-  const source = values.get("cargoSource") ?? prior?.source;
+  // Demand selects actual released stock across visits in this run.
+  // Switching to supply detaches the old visit, even for an existing step.
+  const source =
+    values.get("cargoSource") ??
+    (action === "supply" ? undefined : prior?.source);
   const rate = values.get("releasePercent");
   if (!action && !source && !rate) return;
   if (action === "none" && !values.has("cargoSource") && !rate && activity) {
@@ -1174,7 +1190,9 @@ function checkStockChange(
   if (
     !activity ||
     !isCargoAction(action) ||
-    !source ||
+    (action === "supply"
+      ? values.has("cargoSource") || values.has("from") || values.has("to")
+      : !source) ||
     values.has("role") ||
     (action === "store" &&
       (values.get("to") === "none" ||
@@ -1196,12 +1214,23 @@ type Timing = {
   minutes?: number;
   repeatCount?: number;
   carriersPerTrip?: number;
+  demandQuantity?: number;
+  material?: string;
   role?: string;
   holdUntil?: string;
   phases?: boolean;
   singleRun?: boolean;
   condition?: string;
 };
+
+function demandValue(value: string) {
+  const quantity = Number(value);
+  if (!/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value) || !validDemand(quantity))
+    throw Error(
+      "Set a positive demand of at most 1,000,000,000 material units.",
+    );
+  return quantity;
+}
 
 function repeatValue(
   field: (typeof repeatFields)[number],
@@ -1229,6 +1258,28 @@ function checkRepetition(
   action?: string,
   values?: Map<string, string>,
 ) {
+  if (action === "supply") {
+    const quantity = values?.get("demandQuantity");
+    const amount =
+      quantity === undefined ? timing.demandQuantity : demandValue(quantity);
+    const material = values?.get("material") ?? timing.material;
+    const capacity = values?.get("carriersPerTrip") ?? timing.carriersPerTrip;
+    if (
+      !validDemand(amount) ||
+      !text(material, 360) ||
+      material.startsWith("create:") ||
+      objectEditor(material) !== "material" ||
+      capacity === undefined ||
+      capacity === "none"
+    )
+      throw Error(
+        "Choose a confirmed material, a positive demand and a trip size.",
+      );
+  } else if (
+    values?.has("demandQuantity") ||
+    (!values && timing.demandQuantity !== undefined)
+  )
+    throw Error("Only a production supply action can set a demand quantity.");
   for (const field of repeatFields) {
     const input = values?.get(field);
     if (input !== undefined && !activity)
@@ -1260,7 +1311,7 @@ function checkRepetition(
       (hold && hold !== "none") ||
       (field === "repeatCount"
         ? !!action
-        : !["store", "issue", "remove"].includes(action ?? ""))
+        : !["store", "issue", "remove", "supply"].includes(action ?? ""))
     )
       throw Error(
         "Repeat a timed activity or split a timed stock action into trips. Release resources between cycles.",
@@ -1357,7 +1408,9 @@ function processReferences(current: string) {
           if (
             row[2] !== "activity" ||
             !isCargoAction(last.cargoAction) ||
-            !text(last.cargoSource, 5) ||
+            (last.cargoAction === "supply"
+              ? "cargoSource" in last || "from" in last || "to" in last
+              : !text(last.cargoSource, 5)) ||
             (last.cargoAction === "inspect"
               ? typeof last.releasePercent !== "number" ||
                 !(last.releasePercent >= 0 && last.releasePercent <= 100)

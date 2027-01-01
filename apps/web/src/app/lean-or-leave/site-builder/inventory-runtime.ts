@@ -96,6 +96,10 @@ export function inventorySources(
       seed: p.seed,
     };
     const check = inspectProcess(site, binding);
+    if (check.graph?.blocks.some((b) => b.cargoAction === "supply"))
+      check.issues.push(
+        "A material demand cannot also credit a purchase. Bind it to the consuming order.",
+      );
     if (check.issues.length || !check.graph || !check.releaseBlock) {
       issues.push(
         name +

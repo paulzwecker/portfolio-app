@@ -104,8 +104,10 @@ export function CycleLog({
   function quantity(cycle: ProcessCycle) {
     const source = blocks.get(cycle.blockId)?.cargoSource;
     const totals = new Map<string, number>();
-    for (const id of cycle.carrierIds ?? []) {
-      const amounts = loads.get(JSON.stringify([source, id]));
+    for (const [index, id] of (cycle.carrierIds ?? []).entries()) {
+      const amounts = loads.get(
+        JSON.stringify([cycle.sourceIds?.[index] ?? source, id]),
+      );
       if (amounts)
         for (const [unit, amount] of amounts)
           totals.set(unit, (totals.get(unit) ?? 0) + amount);
@@ -114,6 +116,16 @@ export function CycleLog({
       totals,
       ([unit, amount]) => Number(amount.toPrecision(14)) + " " + unit,
     ).join(" · ");
+  }
+  function carrierLabel(cycle: ProcessCycle, id: string, i: number) {
+    const source = cycle.sourceIds?.[i];
+    if (!source) return id;
+    return (
+      id +
+      " (" +
+      (labels.get(source) ?? blocks.get(source)?.name ?? source) +
+      ")"
+    );
   }
   return (
     <details className="cycle-log">
@@ -150,7 +162,11 @@ export function CycleLog({
                   <strong>{stepName(c.blockId)}</strong>
                   <span>
                     {c.carrierIds ? "Trip" : "Cycle"} {c.index}
-                    {c.carrierIds && " · " + c.carrierIds.join(", ")}
+                    {c.carrierIds &&
+                      " · " +
+                        c.carrierIds
+                          .map((id, i) => carrierLabel(c, id, i))
+                          .join(", ")}
                   </span>
                   {load && <span>Load · {load}</span>}
                 </div>

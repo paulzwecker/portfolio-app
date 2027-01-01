@@ -122,6 +122,7 @@ export function projectInstance(
       to: params?.to ?? b.to,
       from: params?.from ?? b.from,
       minutes: params?.minutes ?? b.minutes,
+      demandQuantity: params?.demandQuantity ?? b.demandQuantity,
       ...localRepetition(b, params),
       assetId: params?.assetId ?? b.assetId,
       holdUntil: b.holdUntil && ref(b.holdUntil),

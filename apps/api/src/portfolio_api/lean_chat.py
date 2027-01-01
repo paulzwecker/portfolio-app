@@ -260,6 +260,7 @@ _BLOCK_FIELDS = {
     "alternatives",
     "cargo",
     "cargoAction",
+    "demandQuantity",
     "cargoSource",
     "releasePercent",
     "repeatCount",
@@ -348,6 +349,7 @@ class _Module(TwinPayload):
                 "minutes",
                 "repeatCount",
                 "carriersPerTrip",
+                "demandQuantity",
                 "materialId",
                 "assetId",
                 "from",
@@ -393,6 +395,8 @@ def _modules(entries: object, locks: dict[str, bool]) -> dict[str, _Module]:
         for _, _, field, initial in module.parameters:
             if field == "cargo" and initial is not None:
                 _check_cargo(json.loads(initial))
+            if field == "demandQuantity":
+                _demand_value(initial or "")
             if field in _REPEAT_MIN and initial is not None:
                 _repeat_value(field, initial)
         for ref, members in module.uses.items():
@@ -485,6 +489,8 @@ def _check_module(
         if field == "minutes":
             if not re.fullmatch(r"[0-9]{1,7}", value) or int(value) > 1_000_000:
                 raise ValueError("Invalid module duration")
+        elif field == "demandQuantity":
+            _demand_value(value)
         elif field in _REPEAT_MIN:
             _repeat_value(field, value, linked=True)
         elif field == "cargo":
@@ -523,13 +529,13 @@ def _check_port(
         raise ValueError("Incompatible module port")
 
 
-_ACTIONS = ("store", "inspect", "issue", "remove")
+_ACTIONS = ("store", "inspect", "issue", "remove", "supply")
 type _CargoLinks = dict[str, tuple[str, str]]
 
 
 def _check_cargo_links(actions: _CargoLinks, manifests: set[str]) -> None:
-    for ref, (_, source) in actions.items():
-        if ref in manifests or source not in manifests:
+    for ref, (action, source) in actions.items():
+        if ref in manifests or (action != "supply" and source not in manifests):
             raise ValueError("Choose an upstream cargo manifest in this process")
 
 
@@ -538,7 +544,7 @@ def _check_stock_change(
 ) -> None:
     prior, previous_source = actions.get(ref, ("", ""))
     action = fields.get("cargoAction", prior)
-    source = fields.get("cargoSource", previous_source)
+    source = fields.get("cargoSource", "" if action == "supply" else previous_source)
     rate = fields.get("releasePercent")
     if not action and not source and not rate:
         return
@@ -548,7 +554,11 @@ def _check_stock_change(
     if (
         not activity
         or action not in _ACTIONS
-        or not source
+        or (
+            bool(fields.keys() & {"cargoSource", "from", "to"})
+            if action == "supply"
+            else not source
+        )
         or "role" in fields
         or (
             action == "store"
@@ -571,6 +581,15 @@ def _check_stock_change(
 _REPEAT_MIN = {"repeatCount": 2, "carriersPerTrip": 1}
 
 
+def _demand_value(value: str) -> float:
+    if (
+        not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value)
+        or not 0 < float(value) <= 1e9
+    ):
+        raise ValueError("Invalid production demand quantity")
+    return float(value)
+
+
 def _repeat_value(field: str, value: str, *, linked: bool = False) -> int:
     minimum = _REPEAT_MIN[field] - int(linked)
     if not re.fullmatch(r"0|[1-9][0-9]?", value) or not minimum <= int(value) <= 64:
@@ -585,6 +604,27 @@ def _check_repetition(
     action: str,
     changes: dict[str, str],
 ) -> None:
+    if action == "supply":
+        amount = (
+            _demand_value(changes["demandQuantity"])
+            if "demandQuantity" in changes
+            else timing.get("demandQuantity")
+        )
+        material = changes.get("material", timing.get("material"))
+        trip_size = changes.get("carriersPerTrip", timing.get("carriersPerTrip"))
+        if (
+            not isinstance(amount, (int, float))
+            or isinstance(amount, bool)
+            or not 0 < amount <= 1e9
+            or not isinstance(material, str)
+            or material.startswith("create:")
+            or _category(material) != "material"
+            or trip_size is None
+            or trip_size == "none"
+        ):
+            raise ValueError("Supply requires a material, demand and trip size")
+    elif "demandQuantity" in changes or (not changes and "demandQuantity" in timing):
+        raise ValueError("Demand requires a supply action")
     for field, minimum in _REPEAT_MIN.items():
         if field in changes:
             if not activity:
@@ -615,7 +655,7 @@ def _check_repetition(
             or (
                 bool(action)
                 if field == "repeatCount"
-                else action not in ("store", "issue", "remove")
+                else action not in ("store", "issue", "remove", "supply")
             )
         ):
             raise ValueError("Choose timed work or a stock movement that releases its resource")
@@ -712,12 +752,13 @@ def _process_refs(
                     manifests.add(row[0])
                 if details.keys() & {"cargoAction", "cargoSource", "releasePercent"}:
                     action = details.get("cargoAction")
-                    source = details.get("cargoSource")
+                    source = details.get("cargoSource", "")
                     rate = details.get("releasePercent")
                     if (
                         row[2] != "activity"
                         or action not in _ACTIONS
                         or not isinstance(source, str)
+                        or (action == "supply" and details.keys() & {"cargoSource", "from", "to"})
                         or (
                             action == "inspect"
                             and (type(rate) not in (int, float) or not 0 <= rate <= 100)
@@ -2163,7 +2204,9 @@ parameters. Values are whole minutes, exact confirmed target IDs, listed local r
 resources for locations or assets, or none to restore the shared default.
 An exposed repeatCount or carriersPerTrip takes a whole number. Only on a
 module parameter, repeatCount=1 runs once and carriersPerTrip=0 moves the
-whole manifest in one trip. Use none instead to follow the shared setting.
+whole manifest in one trip, except that a supply requires a positive trip size.
+Use none instead to follow the shared setting. demandQuantity can override a
+shared supply target for one use, in the chosen material unit.
 An exposed storage destination (to on a store activity) may also use a listed
 process resource (a ref). Do not use the handling equipment as its destination.
 An alternatives parameter takes an ordered comma-separated list like r2,r3.
@@ -2198,7 +2241,8 @@ after one cargo activity can use condition=cargo. The yes path means every
 unit matched, no means damage or a quantity discrepancy. This is not a quality
 release or inventory booking.
 - To handle actual cargo, use timed ordinary activities without a library role.
-Set cargoSource to the upstream manifest's scoped b or B ref. A locked manifest
+For store, inspect, issue and remove, set cargoSource to the upstream
+manifest's scoped b or B ref. A locked manifest
 may be referenced but never edited directly. Use a split and a join for parallel
 storage and inspection after unloading. cargoAction=store requires to, a confirmed
 storage location or a local process resource (a ref). Each carrier with positive
@@ -2211,6 +2255,16 @@ explicit physical removal of blocked carriers on request only. Both may restrict
 material using a confirmed material ID. Do not equate physical stock with
 available stock. Never invent release, add an inventory credit or silently
 remove a hold. Use cargoAction=none only when asked to detach an action.
+- For a scheduled production request, cargoAction=supply draws from matching
+released carriers in storage across visits of this process run only. Supply
+uses material (a confirmed material ID), demandQuantity (a positive number up
+to 1000000000 in that material's unit), positive minutes per trip and a
+required carriersPerTrip (1 to 64). Never set cargoSource, to, from or a
+releasePercent on supply. Whole carriers can exceed the requested minimum.
+If only some arrive, keep the production step waiting for the rest. Connect
+the supply to its scheduled trigger and then to production. Do not silently
+change the schedule, quantity or unit. To detach supply, send cargoAction=none
+and carriersPerTrip=none together. This clears the demand quantity as well.
 - Repeated work requires positive minutes per cycle. Use repeatCount (total
 cycles, 2 to 64) only for a plain activity. For store, issue or remove use
 carriersPerTrip instead (1 to 64, maximum whole carriers per trip, including

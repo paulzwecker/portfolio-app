@@ -27,7 +27,7 @@ export const COMPONENT_DRAG = "application/x-factory-twin-component";
 
 export type ComponentItem = {
   sharedId?: string;
-  arrivals?: true | "one-slot";
+  arrivals?: true | "one-slot" | "demand";
   name: string;
   detail: string;
   icon: ProcessKind | "group" | "equipment" | "pattern" | "data";

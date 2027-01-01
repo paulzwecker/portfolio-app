@@ -1,3 +1,4 @@
+import { demandReached, DemandTotal } from "./demand-quantity";
 import type { CargoStockEvent } from "./cargo-stock";
 import type { CargoTransfer } from "./process-cargo";
 import type { ProcessBlock, ProcessResult } from "./process-v7";
@@ -8,6 +9,8 @@ type Carrier = {
   carrierId: string;
   sourceId: string;
   units: string[];
+  amount: DemandTotal;
+  availableAt?: number;
   materialId: string;
   exception: boolean;
   quality: CargoStockEvent["quality"];
@@ -24,6 +27,10 @@ export function cargoStockRuntime(
 ) {
   const sources = new Map<string, Map<string, Carrier>>();
   const active = new Map<string, Carrier[]>();
+  // The same carrier can be seen through a manifest or through material
+  // demand. Both indexes point at the same reservation and stock state.
+  const byMaterial = new Map<string, Carrier[]>();
+  const supplied = new Map<string, DemandTotal>();
   // A putaway started on a given manifest must finish its own pending work.
   const puttingAway = new Map<string, string>();
 
@@ -54,16 +61,20 @@ export function cargoStockRuntime(
         sourceId: blockId,
         materialId,
         units: [],
+        amount: DemandTotal.zero,
         exception: false,
         state: "dock",
         quality: "unchecked",
       };
       manifest.set(key, carrier);
+      if (!byMaterial.has(materialId)) byMaterial.set(materialId, []);
+      byMaterial.get(materialId)!.push(carrier);
     }
     // A missing pack cannot occupy space, but a short pallet still needs review.
     if (row.status !== "matched") carrier.exception = true;
     if (!row.actual) return;
     carrier.units.push(row.id);
+    carrier.amount = carrier.amount.plus(row.actual);
     (result.stock ??= []).push({
       sourceId: blockId,
       unitId: row.id,
@@ -75,6 +86,10 @@ export function cargoStockRuntime(
   }
 
   function loadsFor(b: ProcessBlock) {
+    if (b.cargoAction === "supply")
+      return (byMaterial.get(b.materialId!) ?? []).filter(
+        (c) => c.units.length && c.state !== "issued" && c.state !== "removed",
+      );
     const source = sources.get(b.cargoSource!);
     if (!source) return;
     return [...source.values()].filter(
@@ -86,13 +101,61 @@ export function cargoStockRuntime(
     return b.cargoAction === "store" && loadsFor(b)?.length === 0;
   }
 
-  function carrierIds(b: ProcessBlock) {
-    return active.get(b.id)?.map((c) => c.carrierId);
+  function tripLoad(b: ProcessBlock) {
+    const loads = active.get(b.id)!;
+    return {
+      carrierIds: loads.map((c) => c.carrierId),
+      ...(b.cargoAction === "supply" && {
+        sourceIds: loads.map((c) => c.sourceId),
+      }),
+    };
+  }
+
+  function blockingActions(loads: Carrier[]) {
+    const pending = new Set(loads);
+    return [...active]
+      .filter(([, carriers]) => carriers.some((c) => pending.has(c)))
+      .map(([id]) => id);
+  }
+
+  // A shipment can still be in transit or fail inspection. Only observed
+  // carriers contribute to the reason and only eligible ones can be taken.
+  function supplyTrip(b: ProcessBlock, pending: Carrier[]) {
+    const loads: Carrier[] = [];
+    let amount = supplied.get(b.id) ?? DemandTotal.zero;
+    // Stable sort preserves receipt order for simultaneous availability.
+    const ready = pending
+      .filter((c) => !c.reserved && c.availableAt !== undefined)
+      .sort((a, b) => a.availableAt! - b.availableAt!);
+    for (const c of ready) {
+      loads.push(c);
+      amount = amount.plus(c.amount);
+      if (
+        loads.length === b.carriersPerTrip ||
+        demandReached(amount.value, b.demandQuantity!)
+      )
+        break;
+    }
+    if (loads.length) return loads;
+    const wait = pending.some(
+      (c) => c.quality === "testing" || c.quality === "unchecked",
+    )
+      ? "Waiting for quality release."
+      : pending.some((c) => c.quality === "released" && c.state !== "stored")
+        ? "Waiting for cargo to reach storage."
+        : pending.some((c) => c.reserved && c.quality === "released")
+          ? "Cargo already reserved for withdrawal."
+          : pending.length
+            ? "Cargo blocked by quality control."
+            : "Waiting for additional cargo.";
+    return { wait, blockers: blockingActions(pending) };
   }
 
   // Inspect covers the whole manifest. By the time the first withdrawal
   // starts, its disposition is known for both stored and pending carriers.
   function more(b: ProcessBlock) {
+    if (b.cargoAction === "supply")
+      return !demandReached(supplied.get(b.id)?.value ?? 0, b.demandQuantity!);
     return loadsFor(b)!.some((c) =>
       b.cargoAction === "store"
         ? c.state === "dock"
@@ -135,6 +198,13 @@ export function cargoStockRuntime(
           return { wait: "Cargo already under inspection or checked." };
         for (const c of loads) c.quality = "testing";
         break;
+      case "supply": {
+        const trip = supplyTrip(b, loads);
+        if ("wait" in trip) return trip;
+        loads = trip;
+        for (const c of loads) c.reserved = true;
+        break;
+      }
       case "issue":
       case "remove": {
         const remove = b.cargoAction === "remove";
@@ -143,9 +213,7 @@ export function cargoStockRuntime(
         );
         // Preserve the causal link on the critical path even when withdrawal
         // was requested on a separate branch before putaway or inspection.
-        const blockers = [...active]
-          .filter(([, carriers]) => carriers.some((c) => loads.includes(c)))
-          .map(([id]) => id);
+        const blockers = blockingActions(loads);
         if (!loads.length)
           return {
             wait: remove
@@ -225,19 +293,27 @@ export function cargoStockRuntime(
               ? "released"
               : "blocked";
           break;
+        case "supply":
         case "issue":
         case "remove":
           delete c.reserved;
           if (!cancelled) {
-            c.state = b.cargoAction === "issue" ? "issued" : "removed";
+            if (b.cargoAction === "supply")
+              supplied.set(
+                b.id,
+                (supplied.get(b.id) ?? DemandTotal.zero).plus(c.amount),
+              );
+            c.state = b.cargoAction === "remove" ? "removed" : "issued";
             c.place!.free();
             delete c.place;
           }
           break;
       }
+      if (c.state === "stored" && c.quality === "released")
+        c.availableAt ??= now;
       record(c, b.id, now);
     }
   }
 
-  return { receive, begin, finish, emptyPutaway, carrierIds, more };
+  return { receive, begin, finish, emptyPutaway, tripLoad, more };
 }

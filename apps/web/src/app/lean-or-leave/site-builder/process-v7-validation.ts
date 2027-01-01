@@ -1,5 +1,5 @@
 import { maxCycles, repetitionIssue } from "./process-repeat";
-import { cargoActionIssue, isCargoAction } from "./cargo-stock";
+import { cargoActionIssue, isCargoAction, validDemand } from "./cargo-stock";
 import { acceptsCargo, cargoIssue, isCargo } from "./process-cargo";
 import { dataKeys, readMaterial, dataIssue } from "./process-data";
 import { leadsToPurchase, purchasePath } from "./purchase-workflow";
@@ -110,6 +110,7 @@ function validInstance(value: unknown) {
           (b.repeatCount === undefined || int(b.repeatCount, maxCycles, 1)) &&
           (b.carriersPerTrip === undefined ||
             int(b.carriersPerTrip, maxCycles)) &&
+          (b.demandQuantity === undefined || validDemand(b.demandQuantity)) &&
           (b.cargo === undefined || isCargo(b.cargo)) &&
           Object.keys(b).every((key) =>
             [
@@ -123,6 +124,7 @@ function validInstance(value: unknown) {
               "cargo",
               "repeatCount",
               "carriersPerTrip",
+              "demandQuantity",
             ].includes(key),
           ) &&
           [b.from, b.to, b.assetId, b.materialId].every(
@@ -186,6 +188,8 @@ function block(x: Record<string, unknown>) {
         int(x.repeatCount, maxCycles, 2))) &&
     (x.carriersPerTrip === undefined ||
       (x.kind === "activity" && int(x.carriersPerTrip, maxCycles, 1))) &&
+    (x.demandQuantity === undefined ||
+      (x.cargoAction === "supply" && validDemand(x.demandQuantity))) &&
     (x.cargo === undefined || isCargo(x.cargo)) &&
     (x.cargoAction === undefined ||
       (isCargoAction(x.cargoAction) &&
@@ -193,6 +197,7 @@ function block(x: Record<string, unknown>) {
         x.cargo === undefined)) &&
     (x.cargoSource === undefined ||
       (x.cargoAction !== undefined &&
+        x.cargoAction !== "supply" &&
         text(x.cargoSource) &&
         !!x.cargoSource.trim())) &&
     (x.condition !== "cargo" || x.kind === "decision") &&

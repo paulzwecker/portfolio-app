@@ -143,6 +143,30 @@ Die Dauer gilt je Durchlauf. Vor jedem Start konkurriert die Tätigkeit erneut u
 
 **Vergleich mit Assistenz.** Im neu eingefügten Beispiel „Truck arrivals“ beim ersten Lkw unter „Linked process settings → Store received carriers“ zwei Träger je Fahrt einstellen. Den Ausgangszustand wiederherstellen und mit „Try larger trips“ denselben Entwurf prüfen. Drei Träger benötigen zwei statt drei Fahrten. Die erste transportiert 2.000 kg, die zweite 390 kg. Das spart vier Minuten Staplerzeit. Die gemeinsame Definition und die anderen beiden Lkw bleiben unverändert. Eine unveränderte Laborzeit kann weiterhin den Abschluss bestimmen.
 
+## V22.6 · Vom Wareneingang zum Produktionsbedarf
+
+Unter „Processes → New product → Blank canvas → Shared processes“ das Beispiel „Receiving to production“ einsetzen. In „Test this process → Schedule outlook“ die Bereiche „Production demand“, „Cycle history“ und „Storage & quality“ aufklappen. Die beiden Lkw verwenden denselben Ablauf „Inbound supply“. Beide bringen je zwei Paletten mit je zwei Fässern à 200 kg desselben Materials. Das Beispiel nutzt hypothetische Zeiten und eine vorgegebene Planung.
+
+| Minute  | Vorgang                                                       | Wirkung                                                                                                           |
+| ------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 0 und 6 | Zwei Ankünfte, eine Rampe                                     | Die Entladung läuft von 17 bis 33 und von 47 bis 63.                                                              |
+| 33–41   | Der Stapler lagert die erste Lieferung ein.                   | Beide Plätze sind belegt. Die Laborprüfung läuft bis Minute 78.                                                   |
+| 60      | Der Auftrag fordert 1.200 kg an.                              | Die Freigabe fehlt. Der Stapler kann andere Arbeit übernehmen.                                                    |
+| 63–78   | Die zweite Lieferung wartet 15 Minuten auf den Prüfplatz.     | Der erste Lkw ist bereits abgefahren.                                                                             |
+| 78–96   | Der Stapler wechselt zwischen Bereitstellung und Einlagerung. | Die ersten beiden Paletten erreichen den Mischer in Minute 83 und 92. Neue Paletten belegen die geräumten Plätze. |
+| 100     | Geplanter Mischbeginn                                         | 800 kg bereit, 400 kg fehlen.                                                                                     |
+| 123–128 | Zweite Freigabe, dritte Fahrt zum Mischer                     | Mischen beginnt 28 Minuten später als geplant und endet in Minute 158. 400 kg bleiben im Lager verfügbar.         |
+
+**Vergleiche.** Im Schritt „Supply mixing order“ die „Minimum quantity (kg)“ auf 800 stellen. Die Bereitstellung endet in Minute 92. Der Mischer wartet auf den geplanten Start in Minute 100. In der Demo-Assistenz dieselbe Änderung vom Ausgangswert aus über „Try a smaller order → Test draft“ vergleichen. Bei 1.200 kg Bedarf unter „Scenario inputs“ die erste Prüfung auf „Rejected“ setzen. Nach dem Abtransport der Sperrware fehlen 400 kg. Die Produktion beginnt nicht. Bei einer verspäteten zweiten Ankunft in Minute 120 und zwei positiven Prüfungen beginnt das Mischen in Minute 203. Diese Versuche ändern keinen Termin automatisch.
+
+**Eigene Prozesse.** In einer Tätigkeit „Stock action → Supply production demand“ wählen. „Demand material“ referenziert den Katalog. Die Mindestmenge gilt in dessen Einheit. „Carriers per trip“ begrenzt die Fahrt auf einen bis 64 Träger. Die Tätigkeit wählt innerhalb ihres Durchlaufs zuerst Träger, die schon am längsten eingelagert und freigegeben sind. Ein Träger bleibt ganz. Übermengen werden am Ziel ausgewiesen. Eine beschädigte Einheit sperrt die zugehörige Palette. Jede Fahrt reserviert ihre Ladung exklusiv und gibt die Lagerplätze bei Abschluss frei. Eigene Freigabe- oder Sperrschritte für den Auftrag bleiben möglich.
+
+**Werkswoche.** Für eine Produktionsroute die Ladelisten beider Verwendungen auf das gewünschte Rezeptmaterial und dessen Gebinde umstellen. Den Abruf auf dieselbe Material-ID und die gesamte Rezeptmenge für einen Batch setzen. Unter „Receiving“ die Gruppe „Receiving to production“ mit dem Ausgang „Mix batch“ auswählen. Der Demonstrationsmischer bleibt außerhalb dieser Gruppe. Den Produktionsschritt übernimmt der Mischer der Route. Bei 405 kg Bedarf und Paletten à 300 kg kommen zwei ganze Paletten an. Die restlichen 195 kg am Mischer werden keinem weiteren Auftrag gutgeschrieben.
+
+Ein solcher Auftrag hat einen Batch, je Zutat einen Abruf und keine gemeinsame Liefernummer. Die Werkswoche plant für die abgedeckten Mischzutaten keinen zusätzlichen Einkauf ein. Eine parallele Bestandsführung derselben Zutat wird abgewiesen. Für weitere Zutaten und spätere Arbeitsgänge gelten die bisherigen Regeln. Der Abschluss der Übergabe kann vor dem Ende weiterer Prüfungen liegen. Eine ausdrücklich modellierte Auftragssperre hat Vorrang. Ein abgewiesener Lkw im Beispiel liefert nichts und sperrt keine anderen Lieferungen.
+
+[Automatisierte Gegenproben](../../apps/web/src/app/lean-or-leave/site-builder/receiving-demand.test.ts) prüfen u. a. verzögerten Abtransport, beschädigte Ware, fehlende Liefermengen, Wiederöffnen, Rezeptabgleich und die tatsächliche Übergabe an die Werkswoche.
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.
@@ -165,7 +189,7 @@ Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die b
 
 Der Einzelversuch und eine vollständig zugewiesene Gruppe in der Werkswoche können die Übergabe ausführen. Beim isolierten Gruppentest gelten äußere Eingänge als bereit. Eine Wochenzuordnung, die dadurch eine Voraussetzung des Material gate erfinden würde, wird mit einem Hinweis auf die fehlende Quelle abgewiesen. Die physische Belegung und die entnehmbare Menge sind im einzelnen Lieferablauf getrennt. Die Übergabe an einen eigenständigen Folgeauftrag erfordert eine eindeutige Herkunft.
 
-1. **Fahrten je Ladungsträger.** Wie kann ein Stapler bei einem freien Platz zunächst die erste Palette bringen und nach deren Entnahme mit der zweiten fortfahren?
-2. **Bestandsübergabe.** Wie referenziert ein nachfolgender Auftrag den bestätigten Zugang, ohne dass derselbe Bestand zusätzlich aus einem Einkaufsbeleg entsteht?
+1. **Restmengen.** Wann darf eine angebrochene Palette am Mischer zurück ins Lager oder in einen Folgeauftrag?
+2. **Bestandsübergabe.** Wie teilen mehrere eigenständige Aufträge einen bestätigten Zugang mit eindeutiger Reservierung und Rückgabe?
 3. **Arbeit und Verfügbarkeit.** Wie sieht die Fachkraft, welche Person gerade gebunden ist und welches Ereignis sie freigibt? Die Gegenprobe ist ein fehlendes qualifiziertes Lagerteam bei freiem Produktionspersonal.
 4. **Prüfbarkeit.** Für jeden neuen Baustein dieselbe Aufgabe manuell und per Assistenz vormerken. Positive und negative Verzweigungen, Wiederöffnen, Konflikte, Varianten und die Wirkung im verknüpften Wochenplan prüfen. Für stochastische Parameter bleibt der Ursprung der Verteilung nachvollziehbar.

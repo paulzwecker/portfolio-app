@@ -22,6 +22,8 @@ type Summary = {
       alternatives?: string[];
       cargo?: CargoUnit[];
       cargoAction?: string;
+      demandQuantity?: number;
+      locked?: boolean;
       cargoSource?: string;
       carriersPerTrip?: number;
       role?: string;
@@ -318,6 +320,56 @@ export const durationExamples = (targets: ChatTarget[]) =>
   parameterExamples(targets, "minutes");
 export const largerTripExamples = (targets: ChatTarget[]) =>
   parameterExamples(targets, "carriersPerTrip");
+
+// Keep the offline example tied to the user's visible material and units.
+// An order can have any name, but a duplicate label is ambiguous in chat.
+export function smallerOrders(targets: ChatTarget[]) {
+  return targets.flatMap((t) => {
+    if (t.kind !== "process" || t.pending) return [];
+    const graph = JSON.parse(t.current) as Summary;
+    return graph.blocks.flatMap(([ref, name, , , b]) => {
+      if (
+        b.locked ||
+        b.cargoAction !== "supply" ||
+        b.demandQuantity !== 1200 ||
+        !b.material ||
+        /[“”]/.test(name)
+      )
+        return [];
+      const packs = graph.blocks
+        .flatMap((row) => row[4].cargo ?? [])
+        .filter((u) => u.materialId === b.material);
+      return packs.length && packs.every((u) => u.unit === "kg")
+        ? [{ id: t.id, ref, name }]
+        : [];
+    });
+  });
+}
+
+export function previewSmallerOrder(
+  text: string,
+  targets: ChatTarget[],
+): ProcessChange | undefined {
+  const request =
+    text.match(
+      /^Try a minimum of 800 kg for “([^“”]+)” instead of 1200 kg$/i,
+    ) ??
+    text.match(
+      /^Teste einen Mindestbedarf von 800 kg für „([^„“]+)“ statt 1200 kg$/i,
+    );
+  if (!request) return;
+  const orders = smallerOrders(targets).filter((o) => o.name === request[1]);
+  if (orders.length !== 1)
+    throw Error("Select one editable production request for 1200 kg.");
+  const { id, ref } = orders[0];
+  return {
+    id,
+    reason:
+      "Compare 800 kg with the current 1200 kg minimum. Keep the delivery times, inspections and trip size unchanged.",
+    assumption: false,
+    operations: [op("block", ref, { demandQuantity: "800" })],
+  };
+}
 
 export function previewLargerTrip(
   text: string,

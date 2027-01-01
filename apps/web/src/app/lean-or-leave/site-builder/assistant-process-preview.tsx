@@ -1,8 +1,9 @@
-import { CargoStockFields } from "./cargo-stock-fields";
+import { CargoStockFields, DemandInput } from "./cargo-stock-fields";
 import { cargoDestinations } from "./cargo-stock";
 import { cargoValue } from "./assistant-cargo";
 import { acceptsCargo, type CargoUnit } from "./process-cargo";
 import { CargoEditor } from "./cargo-editor";
+import { DemandLog } from "./demand-log";
 import { CycleLog } from "./cycle-log";
 import { RepeatFields, ModuleRepeatField } from "./repeat-fields";
 import { CargoLog } from "./cargo-log";
@@ -464,6 +465,44 @@ function Fields({
           ];
           const k = "p" + (i + 1);
           const label = step.name + " · " + fieldLabel(field, step);
+          if (field === "demandQuantity") {
+            const materialId = graph.blocks.find(
+              (b) => b.id === memberId,
+            )?.materialId;
+            const unit = site.materials?.find((m) => m.id === materialId)?.unit;
+            return (
+              <div key={k}>
+                <DemandInput
+                  label={
+                    "Proposed " +
+                    label.toLowerCase() +
+                    (unit ? " (" + unit + ")" : "")
+                  }
+                  unit={unit}
+                  inherit={step.demandQuantity}
+                  value={count(
+                    k,
+                    typeof binding === "number" ? binding : undefined,
+                  )}
+                  save={(next) =>
+                    edit(k, next === undefined ? "none" : String(next))
+                  }
+                />
+                <p>
+                  {before &&
+                    "Current · " +
+                      before.demandQuantity +
+                      " " +
+                      (site.materials?.find((m) => m.id === before.materialId)
+                        ?.unit ?? "") +
+                      " · "}
+                  {binding === undefined
+                    ? "Uses shared default"
+                    : "Local override"}
+                </p>
+              </div>
+            );
+          }
           if (field === "repeatCount" || field === "carriersPerTrip")
             return (
               <div key={k}>
@@ -717,6 +756,13 @@ function Fields({
     form.edit({
       [ref + ".cargoAction"]: next.cargoAction ?? "none",
       [ref + ".cargoSource"]: reference(draft.blocks, next.cargoSource),
+      [ref + ".demandQuantity"]:
+        next.cargoAction === "supply" && next.demandQuantity !== undefined
+          ? String(next.demandQuantity)
+          : undefined,
+      ...(next.cargoAction === "supply" && {
+        [ref + ".carriersPerTrip"]: String(next.carriersPerTrip ?? 1),
+      }),
       [ref + ".to"]:
         next.cargoAction === "store"
           ? (resourceRef(next.to) ?? "none")
@@ -724,7 +770,9 @@ function Fields({
       [ref + ".releasePercent"]:
         next.cargoAction === "inspect" ? String(rate) : undefined,
       [ref + ".material"]:
-        next.cargoAction === "issue" || next.cargoAction === "remove"
+        next.cargoAction === "issue" ||
+        next.cargoAction === "remove" ||
+        next.cargoAction === "supply"
           ? (materials.find((o) => o.materialId === next.materialId)?.id ??
             "none")
           : undefined,
@@ -1167,6 +1215,12 @@ function DraftTest({
             <span>{status}</span>
             <b>{result.duration} min</b>
             <span>{result.personMinutes} person-min</span>
+            <DemandLog
+              site={site}
+              graph={graph}
+              result={result}
+              minute={Math.min(at, result.duration)}
+            />
             <CycleLog
               site={site}
               graph={graph}

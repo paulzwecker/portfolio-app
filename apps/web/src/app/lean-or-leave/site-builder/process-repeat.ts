@@ -28,7 +28,8 @@ export function canBatch(b: ProcessBlock) {
     timedWork(b) &&
     (b.cargoAction === "store" ||
       b.cargoAction === "issue" ||
-      b.cargoAction === "remove")
+      b.cargoAction === "remove" ||
+      b.cargoAction === "supply")
   );
 }
 
@@ -48,7 +49,7 @@ export function repetitionIssue(b: ProcessBlock) {
       b.carriersPerTrip < 1 ||
       b.carriersPerTrip > maxCycles)
   )
-    return "Use 1 to 64 carriers per trip on putaway, issue or removal. Release resources after each trip.";
+    return "Use 1 to 64 carriers per trip on putaway, supply, issue or removal. Release resources after each trip.";
 }
 
 // A blank setting inherits. An explicit one-off overrides a repeating default

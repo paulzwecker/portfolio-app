@@ -22,6 +22,7 @@ function CountInput({
   linked,
 }: FieldProps & { linked: boolean }) {
   const trips = field === "carriersPerTrip";
+  const supply = block.cargoAction === "supply";
   const single = trips ? 0 : 1;
   const fallback = trips ? "Whole manifest" : "Once";
   const current = linked ? (value ?? block[field]) : value;
@@ -33,7 +34,8 @@ function CountInput({
         <input
           key={JSON.stringify([block.id, field, value])}
           type="number"
-          min={linked ? single : single + 1}
+          min={linked && !supply ? single : single + 1}
+          required={supply && !linked}
           max={maxCycles}
           step={1}
           defaultValue={value ?? ""}
@@ -64,12 +66,16 @@ function CountInput({
         {trips
           ? "Up to 64 carriers per trip. Units on the same carrier stay together."
           : "Enter 2 to 64 cycles in total."}{" "}
-        {linked
-          ? "Leave blank to inherit. " +
-            (trips ? "Use 0 for one trip." : "Use 1 to run once.")
-          : trips
-            ? "Leave blank for one trip."
-            : "Leave blank to run once."}
+        {supply
+          ? linked
+            ? "Leave blank to inherit."
+            : "Enter at least one carrier."
+          : linked
+            ? "Leave blank to inherit. " +
+              (trips ? "Use 0 for one trip." : "Use 1 to run once.")
+            : trips
+              ? "Leave blank for one trip."
+              : "Leave blank to run once."}
         {repeated &&
           (trips
             ? " Duration applies per trip. Crew and equipment are free between trips."

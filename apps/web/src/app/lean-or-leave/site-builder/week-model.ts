@@ -261,6 +261,8 @@ export type WeekItem = {
   expires: number;
 };
 export type WeekProcessRun = {
+  /** Plant clock when the required material became available to the order. */
+  releasedAt?: number;
   preparedInAdvance?: true;
   stage: ProcessStage;
   itemId?: string;

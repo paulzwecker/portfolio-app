@@ -1,6 +1,7 @@
 import {
   durationExamples,
   largerTripExamples,
+  smallerOrders,
   cargoExamples,
   alternativeExamples,
 } from "./assistant-process-examples";
@@ -309,6 +310,17 @@ export function conversationStarters(
       guide(site.products.length ? "process" : "operations"),
     ];
     if (preview) {
+      const orders = smallerOrders(targets);
+      if (orders.length === 1) {
+        const { name } = orders[0];
+        suggestions.push({
+          kind: "details",
+          title: "Try a smaller order",
+          detail: name + " · 1200 → 800 kg",
+          message:
+            "Try a minimum of 800 kg for “" + name + "” instead of 1200 kg.",
+        });
+      }
       const cargo = cargoExamples(targets);
       const entry = cargo.find((v) => v.focused) ?? cargo[0];
       if (entry) {

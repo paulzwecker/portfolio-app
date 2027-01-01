@@ -335,6 +335,9 @@ export function WeekProcessEditor({
     (x) => !x.hold && x.id === binding.releaseId,
   );
   const holds = check?.exits.filter((x) => x.hold) ?? [];
+  const cargoDemand = check?.graph?.blocks.some(
+    (b) => b.cargoAction === "supply",
+  );
   const cargoDelivery =
     binding.stage === "delivery" &&
     check?.graph?.blocks.some((b) => b.cargoAction);
@@ -506,18 +509,19 @@ export function WeekProcessEditor({
                 onChange={(e) => change({ seed: Number(e.target.value) })}
               />
             </label>
-            {binding.stage === "receiving" && (
-              <label>
-                Shared delivery ID (optional)
-                <input
-                  type="text"
-                  maxLength={64}
-                  placeholder="One check per batch"
-                  value={binding.deliveryId ?? ""}
-                  onChange={(e) => chooseDelivery(e.target.value)}
-                />
-              </label>
-            )}
+            {binding.stage === "receiving" &&
+              (!cargoDemand || binding.deliveryId) && (
+                <label>
+                  Shared delivery ID (optional)
+                  <input
+                    type="text"
+                    maxLength={64}
+                    placeholder="One check per batch"
+                    value={binding.deliveryId ?? ""}
+                    onChange={(e) => chooseDelivery(e.target.value)}
+                  />
+                </label>
+              )}
           </>
         )}
       </div>
@@ -567,7 +571,16 @@ export function WeekProcessEditor({
           . Reuse it to repeat a draw.
         </p>
       )}
-      {binding.stage === "receiving" && model && (
+      {binding.stage === "receiving" && cargoDemand && (
+        <p>
+          Select the receiving group ending at the material handover. The route
+          runs the mixer. Match each demand to the quantity for one batch. Only
+          whole released carriers count. These inputs are supplied by this
+          process and are excluded from automatic purchasing. Other inputs keep
+          their receiving checks.
+        </p>
+      )}
+      {binding.stage === "receiving" && model && !cargoDemand && (
         <p>
           {check?.graph?.blocks.some((b) => b.materialId)
             ? "Only the named materials use this process. Other inputs keep their receiving checks."

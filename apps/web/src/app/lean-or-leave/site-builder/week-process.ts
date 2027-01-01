@@ -1,3 +1,6 @@
+import { downstreamSteps, upstreamSteps } from "./process-reservations";
+import { DemandTotal, demandReached } from "./demand-quantity";
+import { supplyLinks } from "./cargo-stock";
 import {
   MAX_PROCESS_SEED,
   orderProcesses,
@@ -41,7 +44,7 @@ function independentVisits(site: Site, graph: ProcessGraph) {
   );
   if (roots.length < 2) return false;
   const neighbours = new Map<string, string[]>();
-  for (const { from, to } of graph.edges) {
+  for (const { from, to } of [...graph.edges, ...supplyLinks(graph)]) {
     if (!neighbours.has(from)) neighbours.set(from, []);
     if (!neighbours.has(to)) neighbours.set(to, []);
     neighbours.get(from)!.push(to);
@@ -73,12 +76,17 @@ export function inspectProcess(
   const part = groupId ? groupTrial(model.graph, groupId) : undefined;
   const graph = part?.graph ?? model.graph;
   const issues = validateProcess(site, graph);
-  // A manifest records physical observations for one visit. A receiving
-  // service would credit the entire purchase on success, ignoring shortages.
-  // Production checks can also run once per batch or roll, repeating the load.
-  if (binding.stage !== "delivery" && graph.blocks.some((b) => b.cargo))
+  // A manifest by itself cannot credit a purchase or authorise mixing.
+  // A dedicated call-off is scoped to one batch and the physical withdrawals
+  // are matched to recipe inputs at compilation below.
+  const calls = graph.blocks.filter((b) => b.cargoAction === "supply");
+  if (
+    binding.stage !== "delivery" &&
+    graph.blocks.some((b) => b.cargo) &&
+    (binding.stage !== "receiving" || !calls.length || deliveryId !== undefined)
+  )
     issues.push(
-      "Schedule cargo as a standalone delivery. Use a separate check to release inventory or production.",
+      "Schedule cargo as a standalone delivery or use a material demand for a single receiving order without a shared delivery ID.",
     );
   if (independentVisits(site, graph))
     issues.push(
@@ -89,6 +97,21 @@ export function inspectProcess(
     const issue = gateBoundaryIssue(part);
     if (issue) issues.push(issue);
     const inside = new Set(graph.blocks.map((b) => b.id));
+    if (
+      binding.stage === "receiving" &&
+      model.graph.blocks.some(
+        (b) =>
+          b.cargoAction === "supply" &&
+          !inside.has(b.id) &&
+          downstreamSteps(model.graph, b.id).some((step) =>
+            inside.has(step.id),
+          ),
+      )
+    ) {
+      issues.push(
+        "Include the upstream material demand in the receiving group. A boundary input cannot deliver stock.",
+      );
+    }
     if (
       model.graph.edges.some(
         (e) => e.minutes && inside.has(e.from) !== inside.has(e.to),
@@ -108,9 +131,16 @@ export function inspectProcess(
           );
       });
   }
-  const terminals = graph.blocks.filter(
-    (b) => !graph.edges.some((e) => e.from === b.id),
-  );
+  const terminals = graph.blocks.filter((b) => {
+    if (graph.edges.some((e) => e.from === b.id)) return false;
+    if (!calls.length || holdsLot(b)) return true;
+    // A dock handover cannot be used in place of the production output.
+    const prior = new Set([
+      b.id,
+      ...upstreamSteps(graph, b.id).map((x) => x.id),
+    ]);
+    return calls.every((c) => prior.has(c.id));
+  });
   const exits = terminals.map((b) => ({
     id: boundary.get(b.id) ?? b.id,
     name: b.name,
@@ -285,6 +315,7 @@ function receiptKey(site: Site, b: ProcessBinding, checked: Inspection) {
                   x.minutes,
                   x.repeatCount,
                   x.carriersPerTrip,
+                  x.demandQuantity,
                   x.alternatives,
                   x.cargo,
                 ] as const,
@@ -309,6 +340,7 @@ export type ScheduledProcess = {
   productId?: string;
   releaseBlock: string;
   materials: Set<string>;
+  physicalDemand?: ReadonlyMap<string, number>;
   order?: Pick<WeekOrder, "release" | "due">;
 };
 export type ProcessSchedule = Map<
@@ -410,18 +442,60 @@ export function compileProcesses(
           );
       }
       const materials = new Set<string>();
+      const physicalDemand = new Map<string, number>();
       if (graph && binding.stage === "receiving" && route) {
-        const ids = new Set(
-          route.upper.mixRecipe.inputs.map((i) => i.materialId),
-        );
-        for (const b of graph.blocks) {
+        const recipe = route.upper.mixRecipe.inputs;
+        const calls = graph.blocks.filter((b) => b.cargoAction === "supply");
+        if (calls.length && order.batches !== 1)
+          issues.push(
+            "Use one batch per order for identified cargo. A second batch needs a new arrival.",
+          );
+        for (const b of calls.length ? calls : graph.blocks) {
           const id = effectiveBlock(graph, b).materialId;
           if (!id) continue;
-          if (!ids.has(id))
+          const rows = recipe.filter((r) => r.materialId === id);
+          if (!rows.length) {
             issues.push(
               b.name + " · Select an incoming material used by this recipe.",
             );
-          else materials.add(id);
+            continue;
+          }
+          if (calls.length) {
+            if (materials.has(id))
+              issues.push(
+                b.name + " · Use one combined demand for this ingredient.",
+              );
+            const unit = site.materials?.find((m) => m.id === id)?.unit;
+            const required = rows.reduce(
+              (sum, row) => sum.plus(row.amount),
+              DemandTotal.zero,
+            ).value;
+            physicalDemand.set(id, required);
+            if (
+              !unit ||
+              rows.some(
+                (r) =>
+                  r.unit.trim().toLowerCase() !== unit.trim().toLowerCase(),
+              ) ||
+              !b.demandQuantity ||
+              !demandReached(b.demandQuantity, required) ||
+              !demandReached(required, b.demandQuantity)
+            )
+              issues.push(
+                b.name +
+                  " · Match the mixing recipe demand of " +
+                  required +
+                  " " +
+                  rows[0].unit +
+                  ".",
+              );
+            if (site.inventory?.some((p) => p.materialId === id))
+              issues.push(
+                b.name +
+                  " · This ingredient already uses managed inventory. Choose only one source.",
+              );
+          }
+          materials.add(id);
         }
       }
       if (graph?.blocks.some((b) => b.flowRole === "inventory"))
@@ -520,6 +594,7 @@ export function compileProcesses(
           productId: checked.productId,
           releaseBlock: checked.releaseBlock,
           materials,
+          ...(physicalDemand.size && { physicalDemand }),
           order,
         });
       return issues.map(

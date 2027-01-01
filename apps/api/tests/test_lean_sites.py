@@ -1890,3 +1890,125 @@ def test_public_repeated_activities_keep_settings_and_strip_cycle_history() -> N
         binding["repeatCount"] = invalid
         with pytest.raises(ValueError, match="repetition"):
             public_twin(draft)
+
+
+def test_public_supply_uses_local_manifests_and_keeps_only_configured_demand() -> None:
+    material = {"id": "m", "name": "Resin", "unit": "kg", "quantity": 200, "container": "Drum"}
+    manifest = {
+        "id": "arrival",
+        "kind": "activity",
+        "minutes": 3,
+        "cargo": [
+            {
+                "id": "PRIVATE unit",
+                "lot": "PRIVATE lot",
+                "carrierId": "PRIVATE carrier",
+                "materialId": "m",
+                "expected": 200,
+                "container": "Drum",
+                "unit": "kg",
+            }
+        ],
+    }
+    call: dict[str, Any] = {
+        "id": "call",
+        "kind": "activity",
+        "minutes": 5,
+        "owner": "Warehouse",
+        "cargoAction": "supply",
+        "materialId": "m",
+        "demandQuantity": 1200,
+        "carriersPerTrip": 1,
+    }
+    template: dict[str, Any] = {
+        "id": "module",
+        "graph": {"blocks": [manifest, call]},
+        "parameters": [
+            {"key": "call", "field": "demandQuantity"},
+            {"key": "call", "field": "carriersPerTrip"},
+        ],
+    }
+    binding = {"key": "call", "demandQuantity": 800.25, "carriersPerTrip": 2}
+    projected = {**call, "id": "order", "demandQuantity": 800.25, "carriersPerTrip": 2}
+    shared: dict[str, Any] = {
+        "componentId": "module",
+        "members": [{"key": "call", "id": "order"}, {"key": "arrival", "id": "arrival"}],
+        "bindings": [{**binding, "issued": "PRIVATE history"}],
+    }
+    # The call can start before both arrivals on a separate schedule branch.
+    graph: dict[str, Any] = {
+        "groups": [{"id": "use", "shared": shared}],
+        "blocks": [
+            {**projected, "cycles": ["PRIVATE trip"]},
+            manifest,
+            {**manifest, "id": "second"},
+        ],
+        "stock": ["PRIVATE stock"],
+        "demand": ["PRIVATE history"],
+    }
+    draft = {
+        "site": {
+            **SITE,
+            "materials": [material, {**material, "id": "other"}],
+            "processComponents": [template],
+            "workflows": [{"graph": graph}],
+        }
+    }
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    assert "PRIVATE" not in str(stable)
+    component = stable["site"]["processComponents"][0]
+    assert component["parameters"] == template["parameters"]
+    assert component["graph"]["blocks"][1] == call
+    public = stable["site"]["workflows"][0]["graph"]
+    assert public["blocks"][0] == projected
+    assert public["groups"][0]["shared"]["bindings"] == [binding]
+
+    for patch in (
+        {"key": "arrival"},
+        {"key": "missing"},
+        {"materialId": "other"},
+        {"carriersPerTrip": 0},
+        {"demandQuantity": 0},
+        {"demandQuantity": 801},
+    ):
+        shared["bindings"] = [{**binding, **patch}]
+        with pytest.raises(ValueError):
+            public_twin(draft)
+    shared["bindings"] = [binding]
+    for key in ("arrival", "missing"):
+        template["parameters"][0]["key"] = key
+        with pytest.raises(ValueError, match="parameter"):
+            public_twin(draft)
+    template["parameters"][0]["key"] = "call"
+    template["parameters"].pop(0)
+    with pytest.raises(ValueError, match="Invalid linked production demand"):
+        public_twin(draft)
+    shared["bindings"] = []
+    # Matching cargo in the workflow cannot satisfy a standalone definition.
+    template["graph"]["blocks"] = [call]
+    with pytest.raises(ValueError, match="Invalid production demand"):
+        public_twin(draft)
+    for field in ("materialId", "demandQuantity", "carriersPerTrip"):
+        template["graph"]["blocks"] = [manifest, {k: v for k, v in call.items() if k != field}]
+        with pytest.raises(ValueError, match="Invalid production demand"):
+            public_twin(draft)
+    invalid_steps: list[dict[str, Any]] = [
+        {"materialId": "other"},
+        {"cargoSource": "arrival"},
+        {"cargoAction": "issue"},
+        {"minutes": 0},
+        {"kind": "transport"},
+        {"to": "warehouse"},
+        {"repeatCount": 2},
+        {"holdUntil": "arrival"},
+        *({"carriersPerTrip": v} for v in (0, 65, False, 2.5)),
+        *(
+            {"demandQuantity": v}
+            for v in (0, -1, True, 1_000_000_001, "3", float("nan"), float("inf"))
+        ),
+    ]
+    for patch in invalid_steps:
+        template["graph"]["blocks"] = [manifest, {**call, **patch}]
+        with pytest.raises(ValueError):
+            public_twin(draft)

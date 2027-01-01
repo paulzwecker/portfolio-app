@@ -18,6 +18,8 @@ Bei einem neu eingesetzten Beispiel mit Standardbesetzung zeigt „Storage & qua
 
 [„One-slot receiving“](V22-PROZESSMODELLE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten) auf einer eigenen leeren Zeichenfläche einsetzen. In Minute 40 unter „Cycle history“ die zweite Leerpalettenfahrt suchen. „Storage & quality“ zeigt zwei eingelagerte und vier wartende Fässer in Prüfung. In Minute 56 startet die zweite Einlagerung auf dem gerade geräumten Platz. Nach 74 Minuten sind alle sechs Fässer ausgegeben. Mit negativem Laborergebnis wiederholen und prüfen, dass alle sechs Fässer als „Removed“ enden.
 
+Mit [„Receiving to production“](V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf) zwei Lieferungen zusammen prüfen. Unter „Production demand“ in Minute 100 fehlen 400 kg. Die dritte Fahrt endet in Minute 128. Den Bedarf manuell oder mit „Try a smaller order“ auf 800 kg verringern. Die zweite Lieferung prüft das Labor noch bis Minute 123. Das Mischen beginnt trotzdem planmäßig in Minute 100.
+
 ### Produkt und Besetzung wechseln
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.

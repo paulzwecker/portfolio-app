@@ -11,7 +11,7 @@ import { processKey } from "./distribution-keys";
 import { canDistributeDuration } from "./process-duration";
 import { isMachine, type Asset, type LabWork, type Site } from "./model";
 import type { ProcessBlock, ProcessResource } from "./process-v7";
-import { reachedHold } from "./process-ports";
+import { reachedHold, holdsLot } from "./process-ports";
 import { processResources, type CargoGate } from "./process-v7-resources";
 import {
   createScheduledProcess,
@@ -44,6 +44,9 @@ type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
   settleFirst?: boolean;
+  // A batch can continue while unrelated receiving work still runs.
+  handedOff?: boolean;
+  canHandOff?: () => boolean;
   lot: WeekLot;
   engine: Run;
   run: Partial<Pick<WeekProcessRun, "stage" | "itemId">>;
@@ -379,7 +382,19 @@ export class WeekProcesses {
     record(lot, run);
     if (deliveryId)
       this.receipts.set(deliveryId, { lotId: lot.id, run, followers: [] });
+    const calls = graph.blocks.filter((b) => b.cargoAction === "supply");
+    const holds = graph.blocks.filter(holdsLot);
+    const states = new Map(run.result.steps.map((s) => [s.blockId, s]));
+    const allSupplied = () =>
+      calls.every((b) => states.get(b.id)?.state === "done");
     const job: Job = {
+      ...(stage === "receiving" &&
+        calls.length && {
+          canHandOff: () =>
+            states.get(releaseBlock)?.state === "done" &&
+            allSupplied() &&
+            holds.every((b) => states.get(b.id)?.state === "skipped"),
+        }),
       settleFirst: graph.blocks.some(
         (b) => b.alternatives?.length || b.repeatCount || b.carriersPerTrip,
       ),
@@ -393,7 +408,8 @@ export class WeekProcesses {
         // A parallel instruction to quarantine takes precedence over release.
         const hold = approved && reachedHold(graph, run.result);
         if (hold) run.result.issues.push("Lot held by " + hold.name);
-        const released = approved && !hold;
+        const released = approved && !hold && allSupplied();
+        if (released && calls.length) run.releasedAt = this.cal.now;
         run.released = released;
         done(run);
         if (!deliveryId) return;
@@ -475,7 +491,7 @@ export class WeekProcesses {
               other.alternatives?.includes(station.id)) &&
             prior.since < since &&
             prior.deferredAt !== this.cal.now &&
-            prior.job.lot.status === "open"
+            (prior.job.handedOff || prior.job.lot.status === "open")
           )
             return { wait: "Test station busy", service: "lab" };
         if (previous && previous.deferredAt !== this.cal.now)
@@ -579,7 +595,7 @@ export class WeekProcesses {
       // order of older waiters even with three or more competing lots.
       for (const job of pending) {
         const { lot, engine, start } = job;
-        if (lot.status !== "open") engine.stop(now - start);
+        if (!job.handedOff && lot.status !== "open") engine.stop(now - start);
         else engine.advance(now - start, true);
         if (engine.requeuedAt === now - start && !engine.finished) {
           this.jobs.delete(job);
@@ -610,8 +626,17 @@ export class WeekProcesses {
       this.next = Infinity;
       for (const job of this.jobs) {
         const { engine, lot, start } = job;
-        if (lot.status !== "open") engine.stop(now - start);
+        if (!job.handedOff && lot.status !== "open") engine.stop(now - start);
         const deadline = engine.advance(now - start);
+        if (
+          !job.handedOff &&
+          lot.status === "open" &&
+          !engine.finished &&
+          job.canHandOff?.()
+        ) {
+          job.handedOff = true;
+          job.done(true);
+        }
         if (!engine.finished && now < end) {
           this.next = Math.min(this.next, start + deadline);
           continue;
@@ -619,6 +644,10 @@ export class WeekProcesses {
         this.jobs.delete(job);
         for (const [b, w] of this.waiting)
           if (w.job === job) this.waiting.delete(b);
+        if (job.handedOff) {
+          if (!engine.finished) engine.snapshot(now - start);
+          continue;
+        }
         if (lot.status !== "open") continue;
         if (!engine.finished) {
           engine.snapshot(now - start);

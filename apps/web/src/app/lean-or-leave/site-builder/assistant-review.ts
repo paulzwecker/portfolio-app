@@ -218,6 +218,7 @@ export function previewChanges(
           if (!members.has(b.id)) continue;
           b.cargo?.forEach((u) => materials.add(u.materialId));
           if (b.cargoAction) {
+            if (b.materialId) materials.add(b.materialId);
             graph.blocks
               .find((source) => source.id === b.cargoSource)
               ?.cargo?.forEach((u) => materials.add(u.materialId));

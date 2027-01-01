@@ -13,6 +13,7 @@ import { requestsInspections } from "./lab-example";
 import {
   localProcess,
   previewLargerTrip,
+  previewSmallerOrder,
   previewModuleDuration,
   previewCargoCorrection,
   previewPreferredOnly,
@@ -647,6 +648,13 @@ export function previewReply(input: unknown) {
   if (text.startsWith("Review backlog item “")) {
     return done(
       "Use the backlog question to confirm how the plant works. Edit the item to capture the answer or change its priority. Open Examples to try a process change. Free-form discussion needs the connected assistant.",
+    );
+  }
+  const orderChange = previewSmallerOrder(text, targets);
+  if (orderChange) {
+    changes.push(orderChange);
+    return done(
+      "Use Test draft to compare the delivered amounts and see when production can start.",
     );
   }
   const localChange =
