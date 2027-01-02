@@ -43,7 +43,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 20 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 21 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -170,6 +170,125 @@ describe("versioned week studies", () => {
     });
     expect(draft.study?.plan).toEqual(variant.plan);
     expect(draft.study?.pinned?.plan).toEqual(baseline.plan);
+  });
+
+  it("round-trips an order campaign separately from its pinned roll-only baseline", () => {
+    const baseline = baselineV7Study();
+    baseline.plan.orders = baseline.plan.orders.slice(0, 2);
+    baseline.plan.orders[0].filmRolls = {
+      dailyM: 12000,
+      packMinutes: 2,
+      labelMinutes: 1,
+      directMinutes: 60,
+    };
+    const as20 = (study: typeof baseline) =>
+      parseStudy(
+        JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine: 20 }),
+      );
+    expect(as20(baseline).plan).toEqual(baseline.plan);
+    const variant = structuredClone(baseline);
+    variant.plan.orders[0].filmCampaign = {
+      mode: "adaptive",
+      setSize: 3,
+      minLeadMinutes: 60,
+      crossBatch: true,
+      rollChangeMinutes: 5,
+    };
+    expect(() => as20(variant)).toThrow(/Film campaigns require a newer/);
+    const reopened = parseStudy(serializeStudy(variant));
+    expect(compatible(reopened.site, reopened)).toBe(true);
+    expect(comparisonOrders({ baseline, variant: reopened }).orders).toEqual(
+      variant.plan.orders,
+    );
+    expect(
+      comparisonOrders({ baseline: reopened, variant: baseline }).orders,
+    ).toEqual(baseline.plan.orders);
+    // Changing only the policy on the same live order must also apply.
+    const edited = {
+      ...baseline,
+      plan: {
+        ...baseline.plan,
+        orders: baseline.plan.orders.map((o, i) =>
+          i ? o : { ...o, filmCampaign: variant.plan.orders[0].filmCampaign },
+        ),
+      },
+    };
+    expect(comparisonOrders({ baseline, variant: edited }).orders).toEqual(
+      variant.plan.orders,
+    );
+    const draft = normalizeDocument({
+      site: reopened.site,
+      study: {
+        plan: reopened.plan,
+        options: reopened.options,
+        pinned: baseline,
+      },
+    });
+    expect(draft.study?.plan).toEqual(variant.plan);
+    expect(draft.study?.pinned?.plan).toEqual(baseline.plan);
+  });
+
+  it("requires individual film tracking and a complete, bounded campaign on a film route", () => {
+    const { plan } = fixture();
+    const [order] = plan.orders;
+    const filmRolls = {
+      dailyM: 0,
+      packMinutes: 0,
+      labelMinutes: 0,
+      directMinutes: 0,
+    };
+    const policy = {
+      mode: "fixed",
+      setSize: 1,
+      minLeadMinutes: 0,
+      crossBatch: false,
+      rollChangeMinutes: 0,
+    };
+    const valid = (filmCampaign: unknown, change = {}) =>
+      validPlan({
+        ...plan,
+        orders: [{ ...order, filmRolls, filmCampaign, ...change }],
+      });
+    expect(valid(policy)).toBe(true);
+    expect(valid(policy, { filmRolls: undefined })).toBe(false);
+    expect(valid(policy, { routeId: JSON.stringify(["sale", "resin"]) })).toBe(
+      false,
+    );
+    expect(
+      valid(policy, {
+        routeId: "",
+        process: { stage: "delivery", modelId: "in", releaseId: "approved" },
+      }),
+    ).toBe(false);
+    for (const mode of ["alternate", "fixed", "adaptive"])
+      expect(
+        valid({
+          ...policy,
+          mode,
+          setSize: 160,
+          minLeadMinutes: WEEK,
+          rollChangeMinutes: WEEK,
+          crossBatch: true,
+        }),
+      ).toBe(true);
+    for (const key of ["setSize", "minLeadMinutes", "rollChangeMinutes"]) {
+      const first = key === "setSize" ? 1 : 0;
+      const last = key === "setSize" ? 160 : WEEK;
+      for (const value of [first - 1, last + 1, 1.5, true, "1", undefined])
+        expect(valid({ ...policy, [key]: value })).toBe(false);
+    }
+    for (const bad of [
+      null,
+      [],
+      {},
+      { ...policy, mode: "custom" },
+      { ...policy, mode: undefined },
+      { ...policy, crossBatch: "false" },
+      { ...policy, crossBatch: 1 },
+      { ...policy, crossBatch: undefined },
+      { ...policy, lotId: "A" },
+    ])
+      expect(valid(bad)).toBe(false);
   });
 
   it("keeps a stale roll draft editable but blocks replay against a drum recipe or an invalid roll length", () => {

@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**2. Januar 2027 · [V22.16 im Entwicklungszweig](MEILENSTEINE.md#v2216--filmrollen-einzeln-übergeben).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.17 im Entwicklungszweig](MEILENSTEINE.md#v2217--filmkampagnen-und-tapeline).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -67,7 +67,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.16 · [Filmrollen einzeln übergeben](V22-PROZESSMODELLE.md#v2216--filmrollen-einzeln-übergeben).** Aus Tray-Kisten entstehen nacheinander einzelne Ober- und Unterfilme. Während die nächste Rolle läuft, können Probenverarbeitung und Transport der ersten Rolle parallel stattfinden. Der erwartete Bedarf der Tapeline entscheidet über die Kühlung. Nur eingetroffene, freigegebene Paare gelangen in die Produktion.
 
-**Als Nächstes · V22.17.** Die erste Taperolle aus einem freigegebenen Filmpaar herstellen. Prüfen, wie sich ein später Unterfilm und ein noch nicht gerüstetes Creel auf Start und Wartezeit auswirken. Bei einem Stopp müssen Restmeter auf beiden Filmen erhalten bleiben. Beim Wechsel die Restmeter und die benötigte Mannschaft nachweisen.
+**V22.17 · [Filmkampagnen und Tapeline](V22-PROZESSMODELLE.md#v2217--filmkampagnen-und-tapeline).** Bei geringem Vorsprung kann die Filmanlage früher auf Unterfilm wechseln. Die Tapeline nimmt freigegebene, passende Filme desselben Harzsystems auch aus verschiedenen Chargen an. Verbrauch und Wickelende folgen der tatsächlichen Laufzeit. Verwertbare Restrollen benötigen Transport und Stellplätze.
+
+**Als Nächstes · V22.18.** Rückgelagerte Filmreste für einen zweiten Auftrag reservieren. Qualität, Harzsystem, nutzbare Restmeter, Auftauzeit und Outtime prüfen. Bei gleicher Eignung den zuerst ablaufenden Bestand einsetzen. Die Gegenprobe soll zeigen, wann sich eine neue Filmrolle vermeiden lässt und wann ein zusätzlicher Wechsel die Tapeline warten lässt.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

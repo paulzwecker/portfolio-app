@@ -18,13 +18,14 @@ import { qty } from "./packaging";
 import { resinDecision } from "./resin-balance";
 import { FilmSupplyTrace } from "./resin-supply-panel";
 import { resinMinutesLeft } from "./week-outtime";
-import type { Material, Site } from "./model";
+import type { Site } from "./model";
 import { WeekProcessRuns } from "./week-process-runs";
 import { stageName } from "./week-process-editor";
 import {
   cargoLabel,
   delay as waiting,
   pendingItem,
+  traceSources,
   precedingUse,
 } from "./week-review";
 import {
@@ -133,6 +134,7 @@ export function WeekTrace({
   jump,
   experiment,
 }: TraceProps) {
+  const [pickedFilm, pickFilm] = useState<string>();
   const lot = run.lots.find((l) => l.id === lotId) ?? run.lots[0];
   if (!lot) return <p>Lot tracking needs an order that can run.</p>;
   const decision = resinDecision(lot);
@@ -438,6 +440,12 @@ export function WeekTrace({
         <FilmRunTrace
           key={"production-" + lot.id}
           {...{ lot, route, events, jump }}
+          lots={run.lots}
+          picked={pickedFilm}
+          pick={(lotId, filmId) => {
+            if (lot.id !== lotId) select(lotId);
+            pickFilm(filmId);
+          }}
         />
       )}
       <InventoryTrace
@@ -457,8 +465,8 @@ export function WeekTrace({
         <History
           key={"history-" + lot.id}
           lot={lot}
-          pickup={a?.outbound.id}
-          material={a?.material}
+          lots={run.lots}
+          routes={byRoute}
           name={name}
           jump={jump}
         />
@@ -692,30 +700,38 @@ function ancestry(item: WeekItem | undefined, index: Map<string, WeekItem>) {
 
 function History({
   lot,
-  material,
-  pickup,
+  lots,
+  routes,
   name,
   jump,
 }: {
   lot: WeekLot;
-  material?: Material;
-  pickup?: string;
+  lots: WeekLot[];
+  routes: Map<string, ProductionRoute>;
   name: EventProps["name"];
   jump: TraceProps["jump"];
 }) {
   const direct = lot.saleKg !== undefined;
   const [itemId, pick] = useState("");
-  const index = new Map(lot.items.map((i) => [i.id, i]));
+  const { items: index, donors } = traceSources(lot, lots);
   const item =
     index.get(itemId) ??
     index.get(lot.expiredItemId ?? "") ??
     lot.items.find((i) => i.kind === "slit" && i.release !== undefined) ??
     lot.items.at(-1);
   const parents = ancestry(item, index);
-  const units = lot.units.filter((u) => parents.has(u.id));
+  const sources = [...new Set([lot, ...donors.values()])];
+  const rows = sources.flatMap((source) =>
+    source.units
+      .filter((unit) => source === lot || parents.has(unit.id))
+      .map((unit) => ({ unit, source })),
+  );
+  const units = rows.filter(({ unit }) => parents.has(unit.id));
   const stages = [["upper", "lower"], ["tape"], ["slit"]]
     .map((kinds) =>
-      lot.items.filter((i) => kinds.includes(i.kind) && parents.has(i.id)),
+      [...index.values()].filter(
+        (i) => kinds.includes(i.kind) && parents.has(i.id),
+      ),
     )
     .filter((s) => s.length > 0);
   return (
@@ -750,10 +766,15 @@ function History({
         <>
           <div className="wtrace-chain">
             <div>
-              {units.map((u) => (
+              {units.map(({ unit: u, source }) => (
                 <button
                   key={u.id}
-                  onClick={() => jump(u.pickup ?? lot.batchEnd ?? 0, pickup)}
+                  onClick={() =>
+                    jump(
+                      u.pickup ?? source.batchEnd ?? 0,
+                      routes.get(source.routeId)?.upper.outbound.id,
+                    )
+                  }
                 >
                   <strong>{u.id}</strong>
                   <span>Resin · {qty(u.kg)} kg</span>
@@ -778,7 +799,7 @@ function History({
                       {clock(i.at)}
                       {i.release !== undefined
                         ? " · Free " + clock(i.release)
-                        : " · " + pendingItem(lot, i.id)}
+                        : " · " + pendingItem(donors.get(i.id) ?? lot, i.id)}
                     </small>
                   </button>
                 ))}
@@ -830,19 +851,23 @@ function History({
       )}
       <details className="wtrace-stock" open={!item}>
         <summary>
-          Load units · {lot.units.length}
+          Load units · {rows.length}
           <ChevronDown size={16} />
         </summary>
         <p>
-          Outtime starts when mixing ends ({stamp(lot.batchEnd)}) and pauses in
-          the freezer.{" "}
+          {rows.length > lot.units.length
+            ? "Outtime starts when mixing ends for each source lot and pauses in the freezer."
+            : "Outtime starts when mixing ends (" +
+              stamp(lot.batchEnd) +
+              ") and pauses in the freezer."}{" "}
           {item && "Highlighted rows belong to the selected output."}
         </p>
         <div className="wtrace-units">
-          {lot.units.map((u) => {
+          {rows.map(({ unit: u, source }) => {
+            const material = routes.get(source.routeId)?.upper.material;
             const remaining =
-              material && u.exit !== undefined && lot.batchEnd !== undefined
-                ? resinMinutesLeft(lot, u, material, u.exit)
+              material && u.exit !== undefined && source.batchEnd !== undefined
+                ? resinMinutesLeft(source, u, material, u.exit)
                 : undefined;
             return (
               <div key={u.id} data-parent={parents.has(u.id)}>

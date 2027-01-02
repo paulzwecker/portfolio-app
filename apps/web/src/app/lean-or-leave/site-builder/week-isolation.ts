@@ -17,17 +17,22 @@ export function isolate(
   at: number,
   rolls: number,
   areaPerBundle: number,
+  exchangeable = false,
 ) {
   const film = item.kind === "upper" || item.kind === "lower";
   const pair = item.id.slice(lot.id.length + 2);
-  const partner = film
-    ? lot.id + (item.kind === "upper" ? "-U" : "-O") + pair
-    : undefined;
-  const ids = partner
-    ? [item.id, partner, lot.id + "-T" + pair]
-    : item.kind === "tape"
-      ? [item.id, item.id + "-S"]
-      : [item.id];
+  const partner =
+    film && !exchangeable
+      ? lot.id + (item.kind === "upper" ? "-U" : "-O") + pair
+      : undefined;
+  const ids =
+    film && exchangeable
+      ? [item.id, lot.id + "-T" + pair]
+      : partner
+        ? [item.id, partner, lot.id + "-T" + pair]
+        : item.kind === "tape"
+          ? [item.id, item.id + "-S"]
+          : [item.id];
   for (const row of lot.items) if (ids.includes(row.id)) row.removedAt = at;
   const bundles = film ? rolls : 1;
   (lot.rollLosses ??= []).push({

@@ -1,3 +1,4 @@
+import { trayKg } from "./film-rolls";
 import { coatingIndex } from "./week-coating";
 import { mixingIssue } from "./mixing-program";
 import { roomForMaterial } from "./storage-layout";
@@ -165,14 +166,8 @@ function resolveFilmPair(
     );
     return;
   }
-  if (upper.demand + lower.demand > upper.kg + 1e-8) {
-    problem(
-      "There is too little resin in the batch for a full film pair on " +
-        film.name +
-        ".",
-    );
-    return;
-  }
+  // Each film has to fit a single batch (checked by batchRoutes). The
+  // order decides whether its two films have to fit the same batch.
   const tapeRecipe = recipe(tape, product, tapeStep);
   if (
     !tapeRecipe ||
@@ -181,6 +176,20 @@ function resolveFilmPair(
     )
   ) {
     problem("Check the phases and fibre quantity in kg for " + tape.name + ".");
+    return;
+  }
+  if (
+    upper.demand + lower.demand > upper.kg + 1e-8 &&
+    (!upper.filmRecipe.web ||
+      !lower.filmRecipe.web ||
+      !tapeRecipe.web ||
+      !trayKg(upper))
+  ) {
+    problem(
+      "There is too little resin in the batch for a full film pair on " +
+        film.name +
+        ".",
+    );
     return;
   }
   const films = bindings(

@@ -1291,7 +1291,7 @@ _options = _object(
     travelTimes=_list(_object("from to minutes")),
     breakMode=_break_mode,
 )
-_bookings = _list(_object("batch at derived duration", step=_text, assetId=_text))
+_bookings = _list(_object("batch at derived duration filmWindow", step=_text, assetId=_text))
 _operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
 _production_stages = {
     "receiving",
@@ -1336,6 +1336,23 @@ def _trial_limits(label: str, **limits: int) -> Project:
         return trial
 
     return select
+
+
+def _film_campaign(value: Any) -> Fields:
+    # Preserve the policy, never its simulated sequence or material ancestry.
+    campaign = _object("mode setSize minLeadMinutes crossBatch rollChangeMinutes")(value)
+    if (
+        campaign.get("mode") not in ("alternate", "fixed", "adaptive")
+        or type(campaign.get("crossBatch")) is not bool
+        or type(campaign.get("setSize")) is not int
+        or not 1 <= campaign["setSize"] <= 160
+        or any(
+            type(campaign.get(key)) is not int or not 0 <= campaign[key] <= _week_minutes
+            for key in ("minLeadMinutes", "rollChangeMinutes")
+        )
+    ):
+        raise ValueError("Invalid film campaign")
+    return campaign
 
 
 def _week_release(graph: Fields, release: str, group: str | None) -> bool:
@@ -1413,7 +1430,7 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
     seen: set[tuple[int, str]] = set()
     for row in starts:
         # Stripping these fields would turn a calculated slot into a manual pin.
-        if "derived" in row or "duration" in row:
+        if "derived" in row or "duration" in row or "filmWindow" in row:
             raise ValueError("Cannot publish a calculated operation booking")
         batch, step, asset, at = (
             row.get("batch"),
@@ -1943,6 +1960,7 @@ def public_twin(document: Fields) -> Fields:
         filmTrial=_trial_limits(
             "film trial", stagingMinutes=_week_minutes, changeMinutes=_week_minutes
         ),
+        filmCampaign=_film_campaign,
         filmRolls=_trial_limits(
             "film rolls",
             dailyM=1_000_000,
@@ -1967,6 +1985,8 @@ def public_twin(document: Fields) -> Fields:
             _validate_bookings(site, item)
         if "resinReview" in item and item.get("process", {}).get("stage") == "delivery":
             raise ValueError("Resin review requires a production order")
+        if "filmCampaign" in item and "filmRolls" not in item:
+            raise ValueError("A film campaign requires individual film rolls")
         if "resinSupply" in item or "filmTrial" in item or "filmRolls" in item:
             if item.get("process", {}).get("stage") == "delivery":
                 raise ValueError("This trial requires a film route")

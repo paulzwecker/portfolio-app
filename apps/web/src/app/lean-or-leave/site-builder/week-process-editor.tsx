@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { GitBranch, Plus } from "lucide-react";
-import { filmDemand, routeForOrder, setOrders } from "./commitment";
+import { filmDemand, filmLayout, routeForOrder, setOrders } from "./commitment";
 import type { Site } from "./model";
 import {
   MAX_PROCESS_SEED,
@@ -200,11 +200,19 @@ function nextSeed(orders: WeekOrder[], routes: ProductionRoute[]) {
     const route = base && routeForOrder(base, order);
     // Reserve a full batch's worth of draws even for partially filled orders.
     const web = route && !isSale(route) && filmDemand(route);
+    const split =
+      route &&
+      !isSale(route) &&
+      order.filmCampaign?.crossBatch &&
+      filmLayout(route, { ...order, target: undefined }, 0).extra;
+    const pairs = web
+      ? web.pairs * order.batches + (split ? Math.floor(order.batches / 2) : 0)
+      : 0;
     for (const binding of orderProcesses(order)) {
       let count = binding.deliveryId ? 1 : order.batches;
-      if (web && binding.stage === "film") count *= 2 * web.pairs;
+      if (web && binding.stage === "film") count = 2 * pairs;
       if (web && (binding.stage === "tape" || binding.stage === "slit"))
-        count *= web.pairs * web.rolls;
+        count = pairs * web.rolls;
       if (!Number.isSafeInteger(count) || count < 1) count = order.batches;
       last = Math.max(last, (binding.seed ?? 1) + count - 1);
     }

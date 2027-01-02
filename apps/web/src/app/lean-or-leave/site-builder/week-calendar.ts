@@ -1,3 +1,4 @@
+import type { SequenceJob } from "./film-sequence";
 import {
   advanceFilm,
   coatingIndex,
@@ -5,6 +6,13 @@ import {
   type Coating,
   type FilmStep,
 } from "./week-coating";
+import {
+  advanceTape,
+  tapePhaseEnd,
+  tapeProgram,
+  type TapeWinding,
+  type TapeStep,
+} from "./tape-progress";
 import { minimumRemainder } from "./material-policy";
 import { mixDescription, mixingProgram } from "./mixing-sequence";
 import { fitsMixerSlot } from "./nominal-mixer";
@@ -65,7 +73,9 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
 type Call = () => void;
 type Task = {
+  sequenceJob?: SequenceJob;
   coating?: Coating;
+  tapeRun?: TapeWinding;
   stageInputs?: (enqueue: Call) => void;
   finishing?: "fill" | "clean";
   working?: Call;
@@ -91,15 +101,18 @@ const runnable = ({
   itemId,
   finishing,
   coating,
-}: Pick<Task, "lot" | "itemId" | "finishing" | "coating">) =>
+  tapeRun,
+}: Pick<Task, "lot" | "itemId" | "finishing" | "coating" | "tapeRun">) =>
   // Losing a wound roll stops its downstream tasks. The line still owes
   // the remainder of this cycle, including routine cleaning.
   finishing === "clean" ||
   coating?.run.roll?.wound !== undefined ||
+  (tapeRun !== undefined && tapeRun.run.wound.length === tapeRun.run.rolls) ||
   (lot.status === "open" && !stopped(lot, itemId));
 type PauseReason = "staff" | "closed" | "outage" | "wait";
 type Work = {
   film?: FilmStep;
+  tape?: TapeStep;
   left: number;
   stopIndex?: number;
   phase?: string;
@@ -228,14 +241,14 @@ function staffedSegments(
   }
   const singleCrew =
     !policy && !phases.some((p) => p.people !== undefined || p.attendance);
-  if (!task.coating && singleCrew) return work;
+  if (!task.coating && !task.tapeRun && singleCrew) return work;
   const total = phases.reduce((v, p) => v + p.minutes, 0);
   if (!total) return work;
   const duration = work.reduce((v, p) => v + (p.stopIndex ? 0 : p.left), 0);
   let elapsed = 0;
   let index = 0;
   let nominal = phases[0].minutes;
-  const coating = task.coating ? coatingIndex(phases) : -1;
+  const production = task.coating || task.tapeRun ? coatingIndex(phases) : -1;
   let minEnd = 0;
   const segments: Active["work"] = [];
   for (const part of work) {
@@ -249,16 +262,18 @@ function staffedSegments(
       let end =
         index === phases.length - 1
           ? duration
-          : Math.round((duration * nominal) / total);
+          : task.tapeRun
+            ? tapePhaseEnd(duration, total, nominal, index < production)
+            : Math.round((duration * nominal) / total);
       // Even at a very high web speed, retain one productive minute.
-      // Borrow it from the surrounding phases without lengthening the job.
-      if (index < coating) end = Math.min(end, duration - 1);
-      if (index === coating) minEnd = elapsed + 1;
+      // Each physical master roll will also need its own winding edge.
+      if (index < production) end = Math.min(end, duration - 1);
+      if (index === production) minEnd = elapsed + 1;
       end = Math.max(minEnd, end);
       const n = Math.min(left, end - elapsed);
       const { attendance, people } = phaseStaffing(phase, task.machine, policy);
-      if (n > 0)
-        segments.push({
+      if (n > 0) {
+        const segment = {
           left: n,
           phase: phase.name,
           attendance,
@@ -266,7 +281,18 @@ function staffedSegments(
             attendance === "automatic" || phase.people !== undefined
               ? people
               : undefined,
-        });
+        };
+        if (task.tapeRun && index === production)
+          segments.push(
+            ...tapeProgram(
+              segment,
+              task.tapeRun,
+              task.machine.crew,
+              policy?.interruptSetup === false,
+            ),
+          );
+        else segments.push(segment);
+      }
       left -= n;
       elapsed += n;
       if (elapsed >= end && index < phases.length - 1)
@@ -1040,7 +1066,16 @@ export class WeekCalendar {
           );
         continue;
       }
-      const task = this.choose(id, q);
+      const preferred = this.choose(id, q);
+      const selection = preferred.sequenceJob?.sequence.select(
+        preferred,
+        q,
+        this.now,
+        (job, at) => this.machineReadyAt(job.tape, at, job.tapeRecipe),
+        this.previous.get(id),
+        this.rolls,
+      );
+      const task = selection?.chosen ?? preferred;
       const ready = this.kanban.ready(
         task.machine,
         task.recipe,
@@ -1053,6 +1088,8 @@ export class WeekCalendar {
           t === task && !ready ? this.kanban.reason(id) : undefined,
         );
       if (!ready) continue;
+      if (selection && task.sequenceJob?.run.roll)
+        task.sequenceJob.run.roll.campaign = selection.decision;
       q.splice(q.indexOf(task), 1);
       const { machine, lot } = task;
       this.log(
@@ -1337,6 +1374,14 @@ export class WeekCalendar {
         if (t.coating) t.coating.run.started = this.now;
         const prior = this.previous.get(id);
         const change = changeTime(t, prior, this.now, this.rolls, this.site);
+        if (t.sequenceJob?.run.roll?.campaign) {
+          t.sequenceJob.sequence.started(t.sequenceJob.run.stage);
+          t.sequenceJob.run.roll.campaign.paperChanges = change.paperChanges;
+          t.sequenceJob.run.roll.campaign.paperSwitch =
+            !!prior?.paper &&
+            !!change.next.paper &&
+            prior.paper.id !== change.next.paper.id;
+        }
         if (this.result.remainders)
           this.result.paperChanges =
             (this.result.paperChanges ?? 0) + change.paperChanges;
@@ -1441,6 +1486,7 @@ export class WeekCalendar {
         continue;
       }
       const change = t.setup > 0;
+      const rollChange = !change && t.work[0].tape?.kind === "change";
       const stopIndex = change ? undefined : t.work[0].stopIndex;
       if (until > this.now && t.working) {
         t.working();
@@ -1449,7 +1495,7 @@ export class WeekCalendar {
       const interval = this.log(
         t.lot,
         id,
-        change ? "setup" : "work",
+        change || rollChange ? "setup" : "work",
         change
           ? this.changeSegment(t).cleaning
             ? "Deep cleaning · " + t.transition
@@ -1490,8 +1536,21 @@ export class WeekCalendar {
         const part = t.work[0];
         if (part.film && t.coating)
           advanceFilm(t.lot, t.coating, part.film, part.left, this.now, until);
+        if (part.tape && t.tapeRun) {
+          const tape = t.tapeRun;
+          const roll = advanceTape(
+            tape.run,
+            part.tape,
+            part.left,
+            this.now,
+            until,
+          );
+          if (roll !== undefined) this.at(until, () => tape.wound(roll, until));
+          if (rollChange) this.result.setup += until - this.now;
+        }
         if (
           stopIndex === undefined &&
+          !rollChange &&
           part.film?.kind !== "change" &&
           until > this.now
         )

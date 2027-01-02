@@ -250,8 +250,9 @@ export function OrderSizing({
   // An untargeted roll trial uses its own nominal yield, as on week lock.
   const target =
     order.target ??
-    nominalQuantity(order.filmRolls && selected ? selected : route) *
-      order.batches;
+    (order.filmRolls && planned !== undefined
+      ? planned
+      : nominalQuantity(route) * order.batches);
   const tolerance = order.tolerance ?? TOLERANCE;
   const patch = (p: Partial<WeekOrder>) => update({ target, tolerance, ...p });
   const fits =
@@ -283,6 +284,7 @@ export function OrderSizing({
               order.id,
               order.routeId,
               order.filmRolls,
+              order.filmCampaign,
               order.filmM,
               order.tapeM,
             ])}
@@ -312,7 +314,11 @@ export function OrderSizing({
       </div>
       <p aria-live="polite" data-alert={!fits}>
         {planned === undefined ? (
-          "Check lengths. The batch must yield both films and the pair must cover at least one master roll."
+          order.filmCampaign?.crossBatch ? (
+            "Check lengths and batch count. The order needs a top and a bottom film for at least one tape roll."
+          ) : (
+            "Check lengths. The batch must yield both films and the pair must cover at least one master roll."
+          )
         ) : (
           <>
             Planned {qty(planned)} {unit} · target range{" "}

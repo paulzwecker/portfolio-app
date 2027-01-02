@@ -56,6 +56,7 @@ export function RollFields({
         order.id,
         order.routeId,
         order.filmM,
+        order.filmCampaign,
         kg,
         current,
       ])}

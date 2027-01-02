@@ -387,7 +387,7 @@ Während des Stopps bleiben 60 kg im Fass. Der Unterfilm verbraucht die verbleib
 | Rollen zu 1.000 m aus drei Kisten |                12 |                24 |
 | Vollständige Filmpaare daraus     |                 6 |                12 |
 
-Bei 2.500 m pro Rolle braucht ein langsames Filmpaar 312,5 kg Harz. Eine einzelne Charge von 250 kg reicht dafür nicht. Die 1.000-kg-Charge von M3 ergibt drei langsame oder sechs schnelle Paare. In beiden Fällen bleiben 62,5 kg übrig. Das Modell mischt keine Harzchargen für ein Paar.
+Bei 2.500 m pro Rolle braucht ein langsames Filmpaar 312,5 kg Harz. Eine einzelne Charge von 250 kg reicht dafür nicht. Die 1.000-kg-Charge von M3 ergibt drei langsame oder sechs schnelle Paare. In beiden Fällen bleiben 62,5 kg übrig. Ab V22.17 können Ober- und Unterfilm aus zwei passenden Chargen kommen. Jede einzelne Rolle bleibt einer Charge zugeordnet.
 
 **Gegenprobe mit verlängerter Laborzeit.** Im [Simulationstest](../../apps/web/src/app/lean-or-leave/site-builder/week-film-rolls.test.ts) läuft A01 auf F2 mit einer Charge, ohne Mengenziel, 1.000 m und 12.000 m pro Tag. Für den Oberfilm dauert die Messung 150 Minuten, für den Unterfilm 120 Minuten. Die Zeiten sind für diesen Versuch gesetzt.
 
@@ -404,6 +404,43 @@ Bei 2.500 m pro Rolle braucht ein langsames Filmpaar 312,5 kg Harz. Eine einzeln
 Bei einer Buchung der Tapeline für Donnerstag um 03:10 Uhr kommt O1 am Dienstag um 13:52 Uhr in den Freezer. Das Labor erteilt die Freigabe während der Kühlung. Am Mittwoch um 07:10 Uhr beginnt die Auslagerung. Nach Auftauen und Transport erreicht die Rolle den gebuchten Termin. Ein gesonderter Versuch sperrt O1 nach Ankunft. Dann erzeugt nur das zweite Paar Tape.
 
 Die [Browserprobe](../../apps/web/e2e/plant-film-rolls.spec.ts) vergleicht Editor und Assistenz mit vier Rollen zu 1.500 m. Die [Transporttests](../../apps/web/src/app/lean-or-leave/site-builder/week-roll-routing.test.ts) prüfen auch belegte Stellplätze, Verzögerungen und Sperren. Die Prognose verwendet den bekannten Plan und die aktuelle Warteschlange. Künftige Laborergebnisse und tatsächliche Wartezeiten auf Fahrzeuge bleiben offen.
+
+## V22.17 · Filmkampagnen und Tapeline
+
+**Wann lohnt es sich, das Papier zu wechseln?** Ein früher Unterfilm macht das erste Paar schneller verfügbar. Mehrere Oberfilme hintereinander sparen Wechsel, solange das Papier auf der Anlage reicht. Bei der adaptiven Folge prüft die Filmanlage vor jeder Zuteilung neu, wie viel Zeit bis zum nächsten Bedarf der Tapeline bleibt.
+
+### Bedienung
+
+1. „Simulate → Orders“ öffnen und einen Filmauftrag aufrufen. Unter „Film production trial“ zuerst „Track individual film rolls“ und dann „Plan film campaigns“ aktivieren. Vorhandene Wochen behalten ohne diese Auswahl ihr bisheriges Verhalten.
+2. Unter „Film sequence“ die Fahrweise wählen. „Alternate“ wechselt nach jedem Film. „Fixed sets“ gruppiert je Seite bis zu „Films per set“ Filme. „Adaptive sets“ kann das Maximum bei knappem Vorsprung reduzieren. „Minimum tape lead“ gibt den gewünschten zeitlichen Puffer vor. Konkrete Buchungen, verfügbare Materialien und Ressourcen gehen vor.
+3. „Allow different resin batches“ zum Paaren kompatibler Chargen wählen. Bei mehreren Aufträgen müssen beide den Tausch erlauben. Für „Tape roll change“ die Minuten zwischen zwei Taperollen desselben Paars eingeben. Wechsel des Eingangsfilms und der Faser werden weiterhin an der Anlage gepflegt.
+4. Unter „Replay → Lot tracking → Film run“ den Film wählen. „Film campaign“ zeigt die echte Startreihenfolge und die Entscheidung je Rolle. „Tape production“ zeigt beide Quellen, Creel-Bereitschaft, Ist-Verbrauch, Wickelzeiten, Laborfreigaben und verbleibende Meter. Über die Rollenkennung zur Herkunft springen.
+
+Mit der Assistenz funktionieren beispielsweise „Aktiviere Filmkampagnen planen“, „Wähle Adaptive Sätze bei Filmreihenfolge“, „Setze Filme pro Satz auf 4“, „Setze Mindestvorsprung zur Tapeline auf 45 min“, „Aktiviere Unterschiedliche Harzchargen erlauben“ und „Setze Taperollenwechsel auf 5 min“. Jede vorgeschlagene Änderung einzeln prüfen und bestätigen.
+
+### Drei Fahrweisen bei gleichem Bedarf
+
+Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-campaign.test.ts) verwendet A01 mit einer 250-kg-Charge, acht Filmen zu 1.000 m, 24.000 m pro Tag und einer Sollzeit für das erste Paar am Dienstag um 17 Uhr. Die folgenden drei Termine liegen je 80 Minuten auseinander. Für den Vergleich gelten 6.000 m je Papierrolle, fünf Minuten Verpacken, zwei Minuten Kennzeichnen, 360 Minuten Direktfenster, fünf Minuten Taperollenwechsel und 45 Minuten Mindestvorsprung. Das sind Versuchsannahmen.
+
+| Fahrweise               | Tatsächliche Folge                                | Papierwechsel | Erstes Paar verwendbar | Erster Tapestart |
+| ----------------------- | ------------------------------------------------- | ------------: | ---------------------- | ---------------- |
+| Abwechselnd             | Viermal je ein Ober- und Unterfilm                |             7 | 14:04 Uhr              | 17:00 Uhr        |
+| Feste Vierersätze       | Vier Oberfilme, vier Unterfilme                   |             1 | 17:04 Uhr              | 17:04 Uhr        |
+| Adaptiv, höchstens vier | Drei Oberfilme, drei Unterfilme, ein letztes Paar |             3 | 16:04 Uhr              | 17:00 Uhr        |
+
+Alle drei Läufe ergeben 4.000 m Tape. Bei sofortigem Bedarf beginnt die adaptive Folge mit einem einzelnen Paar, bei großem Vorsprung mit einem Vierersatz. Bei einem 180-minütigen Stillstand im ersten Oberfilm wechselt die Linie nach Wiederanlauf früher auf den Unterfilm. Der Puffer ist ein Planungsziel. Laborverzögerungen, Personalengpässe und kurzfristige Störungen können ihn aufbrauchen.
+
+**Papierlänge gegenprüfen.** Mit den 1.000 m Trägerpapier im unveränderten Beispielwerk ist nach jedem dieser Filme die Rolle leer. Auch die feste Vierergruppe hat sieben physische Wechsel, davon nur einen Sortenwechsel. „Paper switches“ zählt den Wechsel der Papiersorte. „Paper roll changes“ zählt zusätzlich die verbrauchten Rollen, die durch gleichartiges Papier ersetzt werden. Die Wechselmatrix bestimmt die Zusatzzeit.
+
+### Von zwei Harzchargen zur fertigen Taperolle
+
+Für ein langsames Produkt mit 12.000 m pro Tag braucht ein 2.500-m-Film 156,25 kg. Zwei 250-kg-Chargen können je eine Seite liefern. Aus dem Paar entstehen fünf Taperollen zu 500 m. In jeder Harzcharge bleiben 93,75 kg. Beide Seiten müssen zum selben Harzsystem gehören, der freigegebenen Filmspezifikation entsprechen und an derselben Tapeline eingetroffen und freigegeben sein. Der Harzverbrauch bleibt bei der jeweiligen Quellcharge. Die Tapemenge zählt nur einmal.
+
+Die erste Taperolle kann schon zur Prüfung, während die nächste läuft. Ein 31-minütiger Stopp unterbricht alle drei Materialentnahmen und verschiebt das erste Wickelende im Test um 31 Minuten. Die Restmeter bleiben bis zur Wiederaufnahme erhalten. Verfällt ein Film, stoppt der betroffene Tapelauf auch dann, wenn die andere Charge den Tapeauftrag führt. Die bereits gewickelten Rollen haben eigene Fristen.
+
+Bei 1.200 m Eingangsfilm und zwei Taperollen zu 500 m bleiben je Seite 200 m übrig. Ab der Mindestrestmenge aus dem Materialstamm wird ein Stellplatz reserviert und die Rückfahrt zum Freezer angefordert. Erst der physische Eingang stoppt die Outtime. Kleinere Reste zählen als Ausschuss. Die automatische Wiederverwendung dieser Rückläufer im Folgeauftrag steht noch aus.
+
+[Browserprobe](../../apps/web/e2e/plant-film-campaign.spec.ts) · [Chargenpaarung und Ablauf](../../apps/web/src/app/lean-or-leave/site-builder/week-pairing.test.ts) · [Rollenwechsel und Personal](../../apps/web/src/app/lean-or-leave/site-builder/tape-progress.test.ts) · [Planung und Materialbedarf](../../apps/web/src/app/lean-or-leave/site-builder/campaign-planning.test.ts)
 
 ## Was gehört wohin?
 

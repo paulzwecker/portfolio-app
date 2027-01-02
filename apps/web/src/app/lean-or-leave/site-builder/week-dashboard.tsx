@@ -1550,7 +1550,7 @@ function ScheduledWeek({
   function updateTrial(
     patch: Pick<
       WeekOrder,
-      "resinReview" | "resinSupply" | "filmTrial" | "filmRolls"
+      "resinReview" | "resinSupply" | "filmTrial" | "filmRolls" | "filmCampaign"
     >,
   ) {
     if (plan.frozen || !resinOrder) return;
@@ -1559,9 +1559,12 @@ function ScheduledWeek({
     if (!edited.resinSupply) delete edited.resinSupply;
     if (!edited.filmTrial) delete edited.filmTrial;
     if (!edited.filmRolls) delete edited.filmRolls;
+    if (!edited.filmRolls || !edited.filmCampaign) delete edited.filmCampaign;
     if (
       edited.bookings?.length &&
-      edited.filmRolls !== resinOrder.filmRolls &&
+      (edited.filmRolls !== resinOrder.filmRolls ||
+        !!edited.filmCampaign?.crossBatch !==
+          !!resinOrder.filmCampaign?.crossBatch) &&
       resinRoute &&
       routeForOrder(resinRoute, edited)
     )
@@ -2040,6 +2043,7 @@ function ScheduledWeek({
                   frozen={plan.frozen}
                   save={(filmTrial) => updateTrial({ filmTrial })}
                   saveRolls={(filmRolls) => updateTrial({ filmRolls })}
+                  saveCampaign={(filmCampaign) => updateTrial({ filmCampaign })}
                 />
               )}
               <LotStream

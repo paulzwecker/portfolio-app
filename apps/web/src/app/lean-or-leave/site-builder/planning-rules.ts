@@ -6,7 +6,8 @@ import { nominalInbound } from "./nominal-inbound";
 import { SupportRuntime } from "./support-runtime";
 import { supportSettings } from "./support";
 import { plannedPurchases } from "./material-needs";
-import type { ProductionPlanner, Site, Step } from "./model";
+import type { ProductionPlanner, Recipe, Site, Step } from "./model";
+import { nominalTapeExtra } from "./tape-progress";
 import {
   mixerWindows,
   compareJobs,
@@ -147,6 +148,7 @@ type Job = {
   offset: number;
   label: string;
   bookings: OperationBooking[];
+  filmWindows: Map<number, number>;
 };
 type Task = {
   job: Job;
@@ -166,11 +168,42 @@ type Task = {
   gap?: GapRule;
   source: RuleTarget["source"];
   parents: Task[];
+  filmRank?: number;
   start: number;
   release: number;
   ready: number;
   predecessor: number;
 };
+
+// Shared by the nominal plan and the fallback load of an unfinished job.
+// A tape roll change is work between two rolls, independent of matrix setup.
+export function bookingDuration(
+  order: WeekOrder,
+  step: string,
+  recipe: Recipe,
+  assetId: string,
+  options?: WeekOptions,
+) {
+  const duration = nominalDuration(recipe, assetId, options ?? {});
+  if (step.endsWith("-S")) return duration + slitterDelay(options);
+  return step.startsWith("T") && order.filmCampaign
+    ? duration +
+        nominalTapeExtra(recipe, duration, order.filmCampaign.rollChangeMinutes)
+    : duration;
+}
+
+// An adaptive set is estimated conservatively as single pairs. The
+// runtime dispatcher can extend it when actual tape supply permits.
+function filmRank(order: WeekOrder, step: string) {
+  const policy = order.filmCampaign;
+  if (!policy || policy.mode !== "fixed") return;
+  const n = Number(step.slice(1)) - 1;
+  return (
+    Math.floor(n / policy.setSize) * 2 * policy.setSize +
+    (step[0] === "U" ? policy.setSize : 0) +
+    (n % policy.setSize)
+  );
+}
 
 // Nominal lead time is a planning input. The calendar remains responsible
 // for actual inspections, shared resources, modeled approvals and outtime.
@@ -184,6 +217,12 @@ function nominalChecks(site: Site, options: WeekOptions) {
       ? sampleMinutes(sample.labId ? sample : { ...sample, labId: fallbackLab })
       : undefined;
     const due = end + (elapsed ?? options.labMinutes);
+    const films = task.job.order.filmRolls;
+    if (films && /^[OU]/.test(task.step))
+      return Math.max(
+        due,
+        end + (sample?.sampling ?? 0) + films.packMinutes + films.labelMinutes,
+      );
     const material = sampleMaterial(site, task.check);
     const frequency = material?.inspection?.frequency;
     if (!material || (frequency !== "lot" && frequency !== "order")) return due;
@@ -253,7 +292,11 @@ function allocate(
     .filter((t) => !t.pin)
     .sort(
       (a, b) =>
-        a.ready - b.ready || a.job.order.priority - b.job.order.priority,
+        a.ready - b.ready ||
+        a.job.order.priority - b.job.order.priority ||
+        (a.job === b.job && a.batch === b.batch
+          ? (a.filmRank ?? 0) - (b.filmRank ?? 0)
+          : 0),
     );
   const started = new Set<Job>();
   let previous: LastRun | undefined;
@@ -463,8 +506,14 @@ function compile(
   if (!validPlanningRules(rules))
     throw Error("Check planning rules and product overrides.");
   const cadence = ruleGapMinutes(rules.cadence);
-  const rolls = forecast && paperRolls(site.materials ?? []);
-  const machines = forecast && new Map(site.assets.map((a) => [a.id, a]));
+  // Reserve nominal paper and tape changeovers even when compiling
+  // spacing rules directly, before there is an inventory forecast.
+  const campaigns = plans.some((p) => p.orders.some((o) => o.filmCampaign));
+  const rolls = (forecast || campaigns) && paperRolls(site.materials ?? []);
+  const machines =
+    forecast || campaigns
+      ? new Map(site.assets.map((a) => [a.id, a]))
+      : undefined;
   const routes = new Map(planningRoutes(site).routes.map((r) => [r.id, r]));
   const stages = {
     mix: new Map<string, Task[]>(),
@@ -500,14 +549,18 @@ function compile(
         offset: wi * WEEK,
         label: "W" + (wi + 1) + " · " + order.id,
         bookings: [...(order.bookings ?? [])],
+        filmWindows: new Map(),
       };
       jobs.push(job);
       const pins = new Map(
         order.bookings?.map((b) => [b.batch + ":" + b.step, b]),
       );
       const overrides = rules.overrides?.[route.upper.product.id];
+      const batches = new Map<number, Map<string, Task>>();
+      const tapeTasks: Task[] = [];
       for (let batch = 1; batch <= order.batches; batch++) {
         const batchTasks = new Map<string, Task>();
+        batches.set(batch, batchTasks);
         for (const { assetId, step, recipe } of bookingSteps(
           order,
           route,
@@ -534,17 +587,12 @@ function compile(
                   : step.startsWith("O")
                     ? route.upper.filmStep
                     : route.lower.filmStep;
-          const previous =
-            stage === "mix"
-              ? []
-              : stage === "film"
-                ? ["mix"]
-                : stage === "tape"
-                  ? ["O" + step.slice(1), "U" + step.slice(1)]
-                  : [step.split(".")[0]];
-          const duration =
-            nominalDuration(recipe, assetId, options) +
-            (stage === "slit" ? slitterDelay(options) : 0);
+          const parents =
+            stage === "film"
+              ? [batchTasks.get("mix")!]
+              : stage === "slit"
+                ? [batchTasks.get(step.split(".")[0])!]
+                : [];
           const task: Task = {
             job,
             batch,
@@ -553,21 +601,26 @@ function compile(
             pin,
             gap,
             check,
-            duration,
-            parents: previous.map((id) => batchTasks.get(id)!),
+            duration: bookingDuration(order, step, recipe, assetId, options),
+            parents,
+            filmRank: stage === "film" ? filmRank(order, step) : undefined,
             source:
-              pin && !pin.derived ? "manual" : override ? "product" : "plant",
+              pin && !pin.derived && pin.filmWindow === undefined
+                ? "manual"
+                : override
+                  ? "product"
+                  : "plant",
             start: job.offset + (pin?.at ?? 0),
             release: 0,
             ready: 0,
             predecessor: 0,
           };
-          if (forecast && rolls) {
+          if (rolls && (forecast || stage === "film" || stage === "tape")) {
             const machine = machines?.get(assetId);
             const id =
               plans.length > 1 ? runOrderId(site, wi, order.id) : order.id;
             const lot = { id: id + "-" + batch };
-            const material = forecast.arrivals.get(lot.id + "-" + step);
+            const material = forecast?.arrivals.get(lot.id + "-" + step);
             if (material)
               task.materialReady =
                 Math.max(material.at, job.offset + order.release) +
@@ -593,11 +646,28 @@ function compile(
                   rolls,
                 );
           }
+          if (stage === "tape") tapeTasks.push(task);
           batchTasks.set(step, task);
           const queue = stages[stage].get(assetId) ?? [];
           queue.push(task);
           stages[stage].set(assetId, queue);
         }
+      }
+      // A shared pair belongs to the top film’s batch. Its matching bottom
+      // film is the extra roll of the next batch in this order only. Resolve
+      // after building all tasks so both real releases gate the tape start.
+      for (const task of tapeTasks) {
+        const batch = batches.get(task.batch)!;
+        const pair = task.step.slice(1);
+        const upper = batch.get("O" + pair);
+        const lower =
+          batch.get("U" + pair) ??
+          (order.filmCampaign?.crossBatch
+            ? batches.get(task.batch + 1)?.get("U" + pair)
+            : undefined);
+        if (!upper || !lower)
+          throw Error("Missing film for " + job.label + " · " + task.step);
+        task.parents = [upper, lower];
       }
       return order;
     });
@@ -634,11 +704,20 @@ function compile(
           const { job, assetId, batch, step, start, pin, gap, source } = task;
           task.release = inspected(task, start + task.duration);
           const at = pin?.at ?? start - job.offset;
+          // Preserve each nominal start in the forecast. At execution the
+          // sequence can change once this batch is eligible.
+          // Manual pins retain their exact lower bounds.
+          let filmWindow = pin?.filmWindow;
+          if (!pin && stage === "film" && job.order.filmCampaign) {
+            filmWindow = job.filmWindows.get(batch) ?? at;
+            job.filmWindows.set(batch, filmWindow);
+          }
           const booking = {
             assetId,
             batch,
             step,
             at,
+            ...(filmWindow !== undefined && { filmWindow }),
             ...(mixer &&
               !pin && {
                 derived: true as const,

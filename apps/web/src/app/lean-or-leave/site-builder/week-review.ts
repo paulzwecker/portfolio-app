@@ -6,6 +6,7 @@ import {
   WEEK,
   type WeekEvent,
   type WeekLot,
+  type WeekItem,
   type WeekOrder,
   type WeekPlan,
   type WeekResult,
@@ -160,12 +161,40 @@ export function pendingItem(lot: WeekLot, id: string) {
   return lot.status === "open" ? "Awaiting release" : "Interrupted";
 }
 
+// Include only the film IDs used by the tape runs. A donor lot may
+// contain unrelated rolls and its own tape jobs.
+export function traceSources(lot: WeekLot, lots: WeekLot[]) {
+  const items = new Map<string, WeekItem>(lot.items.map((i) => [i.id, i]));
+  const donors = new Map<string, WeekLot>();
+  const missing = new Set(
+    (lot.tapeRuns ?? [])
+      .flatMap((t) => t.parents)
+      .filter((id) => !items.has(id)),
+  );
+  if (missing.size) {
+    for (const source of lots) {
+      if (source === lot) continue;
+      for (const row of source.items) {
+        if (
+          (row.kind === "upper" || row.kind === "lower") &&
+          missing.delete(row.id)
+        ) {
+          items.set(row.id, row);
+          donors.set(row.id, source);
+        }
+      }
+      if (!missing.size) break;
+    }
+  }
+  return { items, donors };
+}
+
 // Trace a single real output backwards through its actual parents. Both
 // films belong to a tape roll. Parallel waits must never be added together.
 export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   const rows: TimingStep[] = [];
   const events = run.events.filter((e) => e.lotId === lot.id);
-  const byId = new Map(lot.items.map((i) => [i.id, i]));
+  const { items: byId, donors } = traceSources(lot, run.lots);
   const visits = lot.processRuns ?? (lot.process ? [lot.process] : []);
   const held = visits.find((v) => v.released === false);
   const output =
@@ -271,13 +300,27 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
     const item = byId.get(id);
     if (!item || seen.has(id)) return;
     seen.add(id);
-    const rejected = visits.find(
+    const owner = donors.get(id) ?? lot;
+    const checks =
+      owner === lot
+        ? visits
+        : (owner.processRuns ?? (owner.process ? [owner.process] : []));
+    const rejected = checks.find(
       (v) => v.itemId === id && v.released === false,
     );
-    const matching = events.filter(
+    const sourceEvents =
+      owner === lot ? events : run.events.filter((e) => e.lotId === owner.id);
+    // In a physical tape run the next roll may still be winding when this
+    // one is released. Later cuts cannot account for this roll's start.
+    const physical =
+      item.workId && lot.tapeRuns?.some((t) => t.id === item.workId);
+    const matching = sourceEvents.filter(
       (e) =>
         e.kind !== "loss" &&
-        (carries(e, id) || (!!item.workId && carries(e, item.workId))),
+        (carries(e, id) ||
+          (!!item.workId &&
+            carries(e, item.workId) &&
+            (!physical || e.start < item.at))),
     );
     add(
       {
@@ -293,7 +336,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
         ? "Excluded"
         : item.release !== undefined
           ? "Released"
-          : pendingItem(lot, id),
+          : pendingItem(owner, id),
     );
     for (const p of item.parents
       .slice()

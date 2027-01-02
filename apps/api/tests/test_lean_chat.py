@@ -2068,6 +2068,13 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "Wrap roll",
             "Label roll",
             "Direct transfer window",
+            "Plan film campaigns",
+            "Film sequence",
+            "Adaptive sets",
+            "Films per set",
+            "Minimum tape lead",
+            "Allow different resin batches",
+            "Tape roll change",
         ):
             assert field in prompt
         for unsupported in (
@@ -2082,6 +2089,11 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "packMinutes",
             "labelMinutes",
             "directMinutes",
+            "filmCampaign",
+            "setSize",
+            "crossBatch",
+            "minLeadMinutes",
+            "rollChangeMinutes",
         ):
             change = object_change(machine, recipe="Blend", **{unsupported: "1"})
             read.return_value = completion({**reply, "changes": [change]})
@@ -2119,6 +2131,9 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
         ("Wrap roll", 5),
         ("Label roll", 2),
         ("Direct transfer window", 90),
+        ("Films per set", 3),
+        ("Minimum tape lead", 60),
+        ("Tape roll change", 5),
     ],
 )
 def test_film_trial_sends_only_one_numeric_control_for_review(

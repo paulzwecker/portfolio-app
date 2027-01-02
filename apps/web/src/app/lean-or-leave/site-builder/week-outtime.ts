@@ -47,12 +47,14 @@ export function rollDeadline(
   material: Material,
   parents: string[],
   now: number,
+  films?: WeekItem[],
+  consume = true,
 ) {
-  const sources = lot.items.filter((p) => parents.includes(p.id));
+  const sources = films ?? lot.items.filter((p) => parents.includes(p.id));
   const inherited = sources.length
     ? Math.min(...sources.map((p) => p.expires))
     : (lot.expires ?? Infinity);
-  for (const p of sources) p.consumed = now;
+  if (consume) for (const p of sources) p.consumed = now;
   return Math.min(inherited, now + limit(material));
 }
 

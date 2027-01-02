@@ -179,6 +179,13 @@ const guides = {
     reply:
       "In Orders, open Film production trial for a film order using resin in tray crates. Enable Track individual film rolls. Use Top and bottom film to set a permitted roll length from 1,000 to 2,500 m. Enter whole numbers without grouping. Film metres per day at 0 keeps the recipe. A rate such as 12000 or 24000 also adjusts resin demand to three tray crates per day for this order. Set Wrap roll and Label roll in minutes. Rolls needed within the Direct transfer window go to tape. Others go to the freezer. Under Simulate → Replay → Lot tracking → Film production, compare the roll’s destination, arrival and lab release. Transport can overlap testing. The tape line needs both delivery and release before it can use the roll.",
   },
+  filmCampaign: {
+    title: "Plan film campaigns",
+    detail: "Paper changes and tape supply",
+    message: "How do I reduce paper changes without starving the tape line?",
+    reply:
+      "In Orders, open Film production trial. Enable Track individual film rolls and then Plan film campaigns. For Film sequence, choose Alternate to make a top film followed by a bottom film. Choose Fixed sets to group the top films first, then the bottom films. Enter Films per set for each side. Adaptive sets can shorten the group when the tape line needs film soon. Set Minimum tape lead in minutes. Allow different resin batches only for compatible films with the same resin system. Tape roll change sets the minutes between rolls. Compare the paper changes and the wait for film under Simulate → Replay → Lot tracking.",
+  },
   filmRun: {
     title: "Check a film run",
     detail: "Resin use and interruptions",

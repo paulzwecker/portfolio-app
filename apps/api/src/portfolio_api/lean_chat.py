@@ -2221,6 +2221,13 @@ Wrap roll, Label roll and Direct transfer window are whole minutes (0 to 10080).
 Propose only a single selected control. Rolls needed within the window go to
 the tape line, others to the freezer. Transport may overlap testing. Tape use requires both arrival
 and release. Inspect individual rolls under Replay → Lot tracking → Film production.
+In Film production trial, Plan film campaigns requires Track individual film
+rolls. Film sequence accepts Alternate, Fixed sets or Adaptive sets. Alternate
+switches sides after each roll. Enter Films per set (1 to 160) for fixed or
+adaptive groups. Adaptive sets may shorten the group when supply runs low.
+Minimum tape lead and Tape roll change use whole minutes (0 to 10080).
+Allow different resin batches applies only to compatible films with the same
+resin system. Never bypass approvals or assign a particular batch yourself.
 Keep these trials separate from machine recipes and changeover matrix cells.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.

@@ -19,6 +19,7 @@ import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
+  validFilmCampaign,
   validFilmRolls,
   validFilmTrial,
   validResinReview,
@@ -42,7 +43,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 20;
+export const STUDY_ENGINE = 21;
 // Schema 7 has one continuous series of engines. Experiments embed two
 // studies and must remain importable when a new engine joins the series.
 export function supportedEngine(value: unknown): value is number {
@@ -391,6 +392,7 @@ export function validPlan(
           "resinSupply",
           "filmTrial",
           "filmRolls",
+          "filmCampaign",
           "bookings",
         ],
       ) ||
@@ -412,6 +414,9 @@ export function validPlan(
         !validResinSupply(order.resinSupply)) ||
       (order.filmTrial !== undefined && !validFilmTrial(order.filmTrial)) ||
       (order.filmRolls !== undefined && !validFilmRolls(order.filmRolls)) ||
+      (order.filmCampaign !== undefined &&
+        (order.filmRolls === undefined ||
+          !validFilmCampaign(order.filmCampaign))) ||
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
@@ -495,13 +500,22 @@ export function planningIssue(
     )
       return "Opening stock exceeds freezer capacity at " + asset.name + ".";
   for (const order of plan.orders) {
+    if (
+      order.filmCampaign !== undefined &&
+      (!order.filmRolls || !validFilmCampaign(order.filmCampaign))
+    )
+      return (
+        "Check the film campaign and enable individual film rolls on " +
+        order.id +
+        "."
+      );
     if (!order.bookings?.length && !order.filmRolls) continue;
     const route = routes.find((r) => r.id === order.routeId);
     const rollIssue = filmRollIssue(site, route, order, options);
     if (rollIssue) return rollIssue;
     if (order.filmRolls && (!route || !routeForOrder(route, order)))
       return (
-        "Check film and tape lengths, daily rate and resin for one pair on " +
+        "Check film and tape lengths, daily rate and available resin on " +
         order.id +
         "."
       );
@@ -730,6 +744,8 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
     throw new Error(
       "Individual film rolls require a newer production week file.",
     );
+  if (engine < 21 && data.plan.orders.some((o) => o.filmCampaign))
+    throw new Error("Film campaigns require a newer production week file.");
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);
   const conflict = planningIssue(site, data.plan, data.options, routes);

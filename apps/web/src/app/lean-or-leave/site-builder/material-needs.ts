@@ -62,7 +62,10 @@ function purchases(site: Site, plans: WeekPlan[], execution?: WeekOptions) {
           : undefined;
 
       const bookings = new Map(
-        order.bookings?.map((b) => [b.batch + ":" + b.step, b.at]),
+        order.bookings?.map((b) => [
+          b.batch + ":" + b.step,
+          b.filmWindow ?? b.at,
+        ]),
       );
       for (let batch = 1; batch <= order.batches; batch++) {
         const lot =

@@ -614,7 +614,10 @@ export function TimingTrace({
   const order = plan.orders.find((o) => o.id === lot.orderId);
   if (!order) return null;
   const { output, rows } = timingSteps(lot, run, chosen);
-  const bindings = orderProcesses(order);
+  const orders = new Map(plan.orders.map((o) => [o.id, o]));
+  const sourceOrders = new Map(
+    run.lots.map((l) => [l.id, orders.get(l.orderId)]),
+  );
   const names = new Map(site.assets.map((a) => [a.id, a.name]));
   const reason =
     lot.status === "complete" && lot.end !== undefined
@@ -726,7 +729,13 @@ export function TimingTrace({
               .map((e, j) => {
                 const prior = precedingUse(e, run.events, site);
                 const role = eventRole(site, e);
-                const model = bindings.find((b) => b.stage === e.processStage);
+                const source = sourceOrders.get(e.lotId);
+                const model =
+                  source && e.processStage
+                    ? orderProcesses(source).find(
+                        (b) => b.stage === e.processStage,
+                      )
+                    : undefined;
                 const block =
                   e.blockId &&
                   site.workflows

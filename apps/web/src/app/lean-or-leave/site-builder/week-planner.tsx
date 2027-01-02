@@ -392,6 +392,7 @@ function OrderDetails({
             frozen={frozen}
             save={(filmTrial) => update({ filmTrial })}
             saveRolls={(filmRolls) => update({ filmRolls })}
+            saveCampaign={(filmCampaign) => update({ filmCampaign })}
           />
         )}
         <OrderChecks
@@ -818,6 +819,8 @@ export function WeekPlanner({
                       delete next.filmTrial;
                     if (next.routeId !== order.routeId || !next.filmRolls)
                       delete next.filmRolls;
+                    if (!next.filmRolls || !next.filmCampaign)
+                      delete next.filmCampaign;
                     if (
                       next.bookings?.length &&
                       (next.routeId !== order.routeId ||
@@ -825,7 +828,9 @@ export function WeekPlanner({
                         next.filmM !== order.filmM ||
                         next.tapeM !== order.tapeM ||
                         next.target !== order.target ||
-                        (next.filmRolls !== order.filmRolls &&
+                        ((next.filmRolls !== order.filmRolls ||
+                          !!next.filmCampaign?.crossBatch !==
+                            !!order.filmCampaign?.crossBatch) &&
                           route &&
                           routeForOrder(route, next)))
                     )

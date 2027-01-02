@@ -46,6 +46,14 @@ describe("Direct editor commands", () => {
     ["Setze Rolle verpacken auf 5 min", "Wrap roll"],
     ["Setze Rolle kennzeichnen auf 2 min", "Label roll"],
     ["Setze Direkttransportfenster auf 90 min", "Direct transfer window"],
+    ["Aktiviere Filmkampagnen planen", "Plan film campaigns"],
+    ["Setze Filme pro Satz auf 3", "Films per set"],
+    ["Setze Mindestvorsprung zur Tapeline auf 60 min", "Minimum tape lead"],
+    [
+      "Aktiviere Unterschiedliche Harzchargen erlauben",
+      "Allow different resin batches",
+    ],
+    ["Setze Taperollenwechsel auf 5 min", "Tape roll change"],
     ["Set container change to 7 min", "Container change"],
     ["Wähle F1 bei Technischer Stopp", "Technical stop"],
     ["Setze Stillstandsdauer auf 20 min", "Stop duration"],
@@ -62,6 +70,35 @@ describe("Direct editor commands", () => {
       "Several",
     );
   });
+  it.each([
+    ["Abwechselnd", "Alternate"],
+    ["Feste Sätze", "Fixed sets"],
+    ["Adaptive Sätze", "Adaptive sets"],
+  ])(
+    "selects the labelled film sequence %s in German or English",
+    (label, english) => {
+      const options = ["Alternate", "Fixed sets", "Adaptive sets"].map(
+        (label) => ({ label }),
+      );
+      const field = { label: "Film sequence" };
+      for (const request of [
+        "Wähle " + label + " bei Filmreihenfolge",
+        "Select " + english + " for Film sequence",
+      ]) {
+        const command = editorRequest(request);
+        if (command?.kind !== "set") throw Error(request);
+        expect(command.selectOnly).toBe(true);
+        expect(matchByLabel([field], command.label)).toBe(field);
+        expect(matchOption(options, command.value)?.label).toBe(english);
+        expect(
+          matchOption(
+            options.filter((o) => o.label !== english),
+            command.value,
+          ),
+        ).toBeUndefined();
+      }
+    },
+  );
   it("supports German requests and only unambiguous option labels", () => {
     expect(editorRequest("Wähle M1 bei Anlage auswählen")).toEqual({
       kind: "set",

@@ -209,10 +209,19 @@ def test_publish_film_trials_with_one_thaw_slot_and_no_private_results() -> None
     order["filmTrial"] = {**film, "usedKg": 33, "operator": "private"}
     rolls = {"dailyM": 24000, "packMinutes": 0, "labelMinutes": 3, "directMinutes": 10080}
     order["filmRolls"] = {**rolls, "release": 700, "results": ["private"]}
+    campaign = {
+        "mode": "adaptive",
+        "setSize": 3,
+        "minLeadMinutes": 60,
+        "crossBatch": True,
+        "rollChangeMinutes": 5,
+    }
+    order["filmCampaign"] = {**campaign, "parents": ["private"], "draws": ["private"]}
     snapshot = public_twin(doc)
     assert snapshot["study"]["plan"]["orders"][0]["resinSupply"] == trial
     assert snapshot["study"]["plan"]["orders"][0]["filmTrial"] == film
     assert snapshot["study"]["plan"]["orders"][0]["filmRolls"] == rolls
+    assert snapshot["study"]["plan"]["orders"][0]["filmCampaign"] == campaign
     assert "private" not in str(snapshot)
     assert snapshot["study"]["options"]["thawSlots"] == 1
     assert public_twin(snapshot) == snapshot
@@ -281,6 +290,46 @@ def test_individual_film_rolls_require_all_bounded_whole_inputs(field: str, limi
 
 
 @pytest.mark.parametrize(
+    ("field", "valid", "invalid"),
+    [
+        ("mode", ("alternate", "fixed", "adaptive"), ("", "bypass", 1, False)),
+        ("setSize", (1, 160), (0, 161, 1.5, True, "2")),
+        ("minLeadMinutes", (0, 10080), (-1, 10081, 1.5, True, "2")),
+        ("crossBatch", (True, False), ("yes", "false", 1, 0)),
+        ("rollChangeMinutes", (0, 10080), (-1, 10081, 1.5, True, "2")),
+    ],
+)
+def test_film_campaign_requires_valid_settings_and_individual_films(
+    field: str, valid: tuple[Any, ...], invalid: tuple[Any, ...]
+) -> None:
+    doc = booked_site()
+    order = doc["study"]["plan"]["orders"][0]
+    campaign = {
+        "mode": "fixed",
+        "setSize": 3,
+        "minLeadMinutes": 0,
+        "crossBatch": False,
+        "rollChangeMinutes": 5,
+    }
+    order["filmCampaign"] = campaign
+    with pytest.raises(ValueError, match="requires individual film rolls"):
+        public_twin(doc)
+    order["filmRolls"] = {"dailyM": 0, "packMinutes": 5, "labelMinutes": 1, "directMinutes": 60}
+    for value in valid:
+        order["filmCampaign"] = {**campaign, field: value}
+        assert (
+            public_twin(doc)["study"]["plan"]["orders"][0]["filmCampaign"] == order["filmCampaign"]
+        )
+    for bad in invalid:
+        order["filmCampaign"] = {**campaign, field: bad}
+        with pytest.raises(ValueError, match="Invalid film campaign"):
+            public_twin(doc)
+    del order["filmCampaign"][field]
+    with pytest.raises(ValueError, match="Invalid film campaign"):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize(
     ("field", "trial"),
     [
         ("resinSupply", {"advanceMinutes": 0, "delayMinutes": 10080}),
@@ -339,6 +388,7 @@ def test_project_planned_starts_and_freezer_opening_without_private_fields() -> 
         {"at": "private"},
         {"derived": True, "duration": 120},
         {"derived": False},
+        {"step": "O1", "assetId": "F2", "filmWindow": 0},
         {"assetId": "gone"},
         {"step": "O1", "assetId": "F1"},
         {"step": "O161", "assetId": "F2"},

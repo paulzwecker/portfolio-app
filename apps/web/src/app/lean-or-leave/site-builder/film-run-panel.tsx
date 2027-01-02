@@ -1,12 +1,18 @@
-import { useState } from "react";
 import { ChevronDown, MapPin, PaintRoller } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { Field } from "./fields";
+import {
+  CampaignFields,
+  CampaignTrace,
+  type PickFilm,
+} from "./film-campaign-panel";
+import { TapeRunTrace } from "./tape-run-panel";
 import { RollFields, RollJourney } from "./film-roll-panel";
 import { qty } from "./packaging";
 import { stoppedAt } from "./week-isolation";
 import {
   WEEK,
+  type FilmCampaign,
   type FilmRollPolicy,
   type FilmTrial,
   type WeekEvent,
@@ -22,12 +28,14 @@ export function FilmRunPanel({
   frozen,
   save,
   saveRolls,
+  saveCampaign,
 }: {
   order: WeekOrder;
   route: WeekRoute;
   frozen?: boolean;
   save: (trial?: FilmTrial) => void;
   saveRolls: (rolls?: FilmRollPolicy) => void;
+  saveCampaign: (campaign?: FilmCampaign) => void;
 }) {
   const trial = order.filmTrial ?? { stagingMinutes: 0, changeMinutes: 0 };
   function change(patch: Partial<FilmTrial>) {
@@ -80,6 +88,7 @@ export function FilmRunPanel({
         frozen={frozen}
         save={saveRolls}
       />
+      <CampaignFields order={order} frozen={frozen} save={saveCampaign} />
     </details>
   );
 }
@@ -87,17 +96,22 @@ export function FilmRunPanel({
 const stamp = (at?: number) => (at === undefined ? "–" : clock(at));
 
 export function FilmRunTrace({
+  lots,
+  picked,
+  pick,
   lot,
   route,
   events,
   jump,
 }: {
   lot: WeekLot;
+  lots: WeekLot[];
+  picked?: string;
+  pick: PickFilm;
   route: WeekRoute;
   events: WeekEvent[];
   jump: (minute: number, station?: string) => void;
 }) {
-  const [picked, select] = useState<string>();
   const runs = lot.filmRuns;
   if (!runs?.length) return null;
   // A later booking for the first planned roll can put another roll first.
@@ -164,7 +178,7 @@ export function FilmRunTrace({
         <select
           aria-label="Film run"
           value={run.id}
-          onChange={(e) => select(e.target.value)}
+          onChange={(e) => pick(lot.id, e.target.value)}
         >
           {runs.map((r) => (
             <option key={r.id} value={r.id}>
@@ -193,6 +207,9 @@ export function FilmRunTrace({
           </>
         )}
       </p>
+      {runs.some((f) => f.roll?.campaign) && (
+        <CampaignTrace lot={lot} lots={lots} run={run} pick={pick} />
+      )}
       {run.roll && (
         <RollJourney roll={run.roll} runs={runs} output={output} stop={stop} />
       )}
@@ -303,6 +320,14 @@ export function FilmRunTrace({
           <p>No resin drawn for this run.</p>
         )}
       </details>
+      <TapeRunTrace
+        key={run.id}
+        lots={lots}
+        run={run}
+        pick={pick}
+        machineId={route.tape.id}
+        jump={jump}
+      />
     </section>
   );
 }

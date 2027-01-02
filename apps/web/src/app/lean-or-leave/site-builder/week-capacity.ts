@@ -1,18 +1,19 @@
-import { nominalDuration } from "./nominal-mixer";
 import { rosterAt, nextDutyChange } from "./shift-model";
 import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
 import { plannedPurchases } from "./procurement-plan";
-import { scheduleRules, type RuleTarget } from "./planning-rules";
+import {
+  bookingDuration,
+  scheduleRules,
+  type RuleTarget,
+} from "./planning-rules";
 import { shiftMinutes } from "./shift-policy";
 import { canStaff } from "./staffing";
 import { bookingSteps } from "./week-bookings";
 import { SAT22, SUN22 } from "./week-calendar";
-import { slitterDelay } from "./flow-settings";
 import { planningRoutes } from "./week-defaults";
 import {
   WEEK,
-  isSale,
   type WeekEvent,
   type WeekOptions,
   type WeekPlan,
@@ -102,6 +103,12 @@ function completions(run: WeekResult) {
     if ((lot.filling ? lot.mixerFree : lot.batchEnd) !== undefined)
       done.add(lot.id);
     for (const item of lot.items) done.add(item.workId ?? item.id);
+    // Winding releases each roll independently. The machine may still be
+    // cleaning or winding further rolls from the same film pair.
+    for (const run of lot.filmRuns ?? [])
+      if (run.roll && run.finished === undefined) done.delete(run.id);
+    for (const run of lot.tapeRuns ?? [])
+      if (run.finished === undefined) done.delete(run.id);
   }
   return done;
 }
@@ -199,6 +206,11 @@ export function plannedOperations(
     : new Map<string, WeekEvent[]>();
   const done = run && completions(run);
   const referenceDone = control && completions(control);
+  const changes = new Map(
+    control?.lots.flatMap(
+      (l) => l.tapeRuns?.map((t) => [t.id, t.changeMinutes] as const) ?? [],
+    ),
+  );
   const rows: ScheduledOperation[] = [];
   const deliveries = new Map<
     string,
@@ -244,15 +256,21 @@ export function plannedOperations(
           baseline?.delete(id);
           observed.delete(id);
           const estimated = !referenceDone?.has(itemId ?? lotId);
-          const nominal = nominalDuration(recipe, assetId, options ?? {});
-          const cuts =
-            !isSale(route) && route.slitter.id === assetId
-              ? slitterDelay(options)
-              : 0;
+          const nominal = bookingDuration(
+            order,
+            step,
+            recipe,
+            assetId,
+            options,
+          );
+          // The calendar records inter-roll changes as setup. Subtract their
+          // elapsed minutes separately, never the setup at the start of a pair.
           const remaining = estimated
             ? Math.max(
                 0,
-                nominal + cuts - duration(ref.filter((e) => e.kind === "work")),
+                nominal -
+                  duration(ref.filter((e) => e.kind === "work")) -
+                  (changes.get(itemId ?? "") ?? 0),
               )
             : 0;
           const operationId = JSON.stringify([

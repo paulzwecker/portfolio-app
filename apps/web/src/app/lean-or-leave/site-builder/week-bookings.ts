@@ -1,4 +1,4 @@
-import { filmDemand, pairsForBatch, routeForOrder } from "./commitment";
+import { filmDemand, filmLayout, routeForOrder } from "./commitment";
 import type { Asset, Recipe } from "./model";
 import {
   isSale,
@@ -40,21 +40,22 @@ export function bookingSteps(
   });
   if (isSale(route)) return steps;
   const { upper } = route;
-  const { pairs: capacity, rolls, length } = filmDemand(route);
-  const pairs = pairsForBatch(order, capacity, rolls * length, batch - 1);
+  const { rolls } = filmDemand(route);
+  const { pairs, extra, local } = filmLayout(route, order, batch - 1);
   if (
     !Number.isSafeInteger(pairs) ||
     !Number.isSafeInteger(rolls) ||
-    pairs < 1 ||
+    (pairs < 1 && !extra) ||
     rolls < 1 ||
     pairs * rolls > 160
   )
     return steps;
-  for (let pair = 1; pair <= pairs; pair++) {
+  for (let pair = 1; pair <= local + Number(!!extra); pair++) {
     for (const [prefix, side] of [
       ["O", upper],
       ["U", route.lower],
     ] as const) {
+      if (pair > local && (prefix === "O") !== (extra === "upper")) continue;
       steps.push({
         step: prefix + pair,
         assetId: upper.film.id,
@@ -62,6 +63,7 @@ export function bookingSteps(
         label: side.filmStep.name,
       });
     }
+    if (pair > pairs) continue;
     const tape = "T" + pair;
     steps.push({
       step: tape,
@@ -147,8 +149,26 @@ export function bookingIssues(
 ): string[] {
   if (order.bookings === undefined) return [];
   const bookings =
-    Array.isArray(order.bookings) && order.bookings.some((b) => b?.derived)
+    Array.isArray(order.bookings) &&
+    order.bookings.some((b) => b?.derived || b?.filmWindow !== undefined)
       ? order.bookings.map((b) => {
+          // Generated lower bounds exist only in the compiled calendar.
+          // validBookings still requires exactly four fields in a user pin.
+          if (
+            order.filmCampaign &&
+            b?.filmWindow !== undefined &&
+            /^[OU]/.test(b.step) &&
+            Number.isInteger(b.filmWindow) &&
+            b.filmWindow >= 0 &&
+            b.filmWindow <= b.at &&
+            Object.keys(b).length === 5
+          )
+            return {
+              batch: b.batch,
+              step: b.step,
+              assetId: b.assetId,
+              at: b.at,
+            };
           if (
             !b?.derived ||
             b.derived !== true ||

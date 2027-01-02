@@ -1,3 +1,6 @@
+import { FilmPool, tapeBalance, type FilmPair } from "./film-pairing";
+import { FilmSequence, nominalHandover } from "./film-sequence";
+import { returnFilm } from "./film-returns";
 import { handOverFilm, filmRollIssue } from "./film-rolls";
 import { filmInputs, stageFilmInputs } from "./week-film-inputs";
 import { supplyFilm } from "./week-film-supply";
@@ -18,7 +21,7 @@ import { matchingHandoff } from "./places";
 import {
   filmDemand,
   inTolerance,
-  pairsForBatch,
+  filmLayout,
   routeForOrder,
 } from "./commitment";
 import { compareJobs } from "./nominal-mixer";
@@ -66,6 +69,7 @@ import {
   MAX_BATCHES,
   validResinReview,
   validFilmTrial,
+  validFilmCampaign,
   type FilmRun,
   validResinSupply,
   isSale,
@@ -91,6 +95,7 @@ type Demand = {
   lot: WeekLot;
   route: ProductionRoute;
   order: WeekOrder;
+  layout?: ReturnType<typeof filmLayout>;
   pairs: number;
   rolls: number;
   length: number;
@@ -130,12 +135,9 @@ function materialDemand(
   );
   const sale = isSale(route);
   const width = sale ? opt.width : (route.tapeRecipe.web?.widthM ?? opt.width);
-  const {
-    pairs: capacity,
-    rolls,
-    length,
-  } = sale ? { pairs: 0, rolls: 0, length: 0 } : filmDemand(route);
-  const pairs = pairsForBatch(order, capacity, rolls * length, index);
+  const { rolls, length } = sale ? { rolls: 0, length: 0 } : filmDemand(route);
+  const layout = sale ? undefined : filmLayout(route, order, index);
+  const pairs = layout?.pairs ?? 0;
   const id = order.id + "-" + (index + 1);
   const lot: WeekLot = {
     id,
@@ -185,7 +187,7 @@ function materialDemand(
       (pairs * rolls > 160 ||
         !Number.isSafeInteger(pairs * rolls) ||
         rolls < 1 ||
-        pairs < 1))
+        !layout?.films))
   ) {
     lot.status = "blocked";
     lot.reason = sale
@@ -224,6 +226,7 @@ function materialDemand(
     lot,
     order,
     route,
+    layout,
     pairs,
     rolls,
     length,
@@ -341,6 +344,15 @@ export function simulatePeriod(
         "Check the film production trial on " +
           order.id +
           ". Choose a film route or reset the trial in Orders.",
+      );
+    if (
+      order.filmCampaign !== undefined &&
+      (!order.filmRolls || !validFilmCampaign(order.filmCampaign))
+    )
+      result.issues.push(
+        "Check film campaign settings and enable individual film rolls on " +
+          order.id +
+          ".",
       );
     if (order.filmRolls !== undefined) {
       const issue = filmRollIssue(
@@ -520,7 +532,7 @@ export function simulatePeriod(
         "Order " +
           order.id +
           (order.filmRolls
-            ? " · Check the 1,000–2,500 m roll length, tape length, time for Production and resin for one pair."
+            ? " · Check the 1,000–2,500 m roll length, tape length, time for Production and resin for one pair. To split across two batches, enable matching resin batches and plan both batches."
             : " · Check lengths or resin quantity for one film pair."),
       );
       continue;
@@ -657,6 +669,8 @@ export function simulatePeriod(
     { asset: string; label: string; since: number }
   >();
   const now = () => calendar.now;
+  const filmPool = new FilmPool();
+  const sequences = new Map<WeekOrder, FilmSequence>();
   function schedule({
     containerKg,
     filling,
@@ -665,11 +679,18 @@ export function simulatePeriod(
     lot,
     order,
     route: r,
+    layout,
     pairs,
     rolls,
     length,
     width,
   }: Demand) {
+    const batchNumber = index + 1;
+    const filmCount = layout?.films ?? 0;
+    const campaign = order.filmCampaign;
+    if (campaign && !sequences.has(order))
+      sequences.set(order, new FilmSequence(campaign));
+    const sequence = sequences.get(order);
     const stages = scheduleModels.models.get(order);
     const timings = trial?.routeId === r.id ? trial : undefined;
     const b = r.upper;
@@ -682,7 +703,7 @@ export function simulatePeriod(
     const week = order.release - (order.release % WEEK);
     for (const booking of order.bookings ?? []) {
       if (booking.batch === index + 1)
-        bookings.set(booking.step, booking.at + week);
+        bookings.set(booking.step, (booking.filmWindow ?? booking.at) + week);
     }
     const films = Array.from(bookings).filter(
       ([step]) => step[0] === "O" || step[0] === "U",
@@ -690,7 +711,7 @@ export function simulatePeriod(
     // All film runs draw from one lot. A still unbooked run may need the
     // resin immediately, so only defer thawing when every run has a target.
     const resinTarget =
-      !isSale(r) && films.length === pairs * 2
+      !isSale(r) && films.length === filmCount
         ? Math.min(...films.map(([, at]) => at))
         : undefined;
     const outboundTravel = travelTime(
@@ -734,10 +755,10 @@ export function simulatePeriod(
     function issueToLine(id: string) {
       if (supply || issued.has(id)) return;
       issued.add(id);
-      if (issued.size === pairs * 2) after(0, () => release(lot, destination));
+      if (issued.size === filmCount) after(0, () => release(lot, destination));
     }
     function finishDraw(at = now()) {
-      if (++draws === pairs * 2) {
+      if (++draws === filmCount) {
         lot.lastDraw = at;
         if (result.remainders)
           recordRest(result.remainders, b.material, lot.kg - lot.usedKg, "kg");
@@ -876,7 +897,7 @@ export function simulatePeriod(
       if (
         lot.status !== "open" ||
         lot.batchEnd === undefined ||
-        (!isSale(r) && filmOutputs === pairs * 2)
+        (!isSale(r) && filmOutputs === filmCount)
       )
         return;
       const { at, unitId } = resinDeadline(lot, b.material);
@@ -1090,6 +1111,8 @@ export function simulatePeriod(
       material: Material,
       parents: string[],
       area: number,
+      physical?: FilmPair,
+      consume = true,
     ) {
       const row: WeekItem = {
         kind,
@@ -1098,11 +1121,54 @@ export function simulatePeriod(
         assetId: asset.id,
         at: now(),
         area,
-        expires: rollDeadline(lot, material, parents, now()),
+        expires: rollDeadline(
+          lot,
+          material,
+          parents,
+          now(),
+          physical?.map((i) => i.row),
+          consume,
+        ),
       };
       lot.items.push(row);
       expire(row);
       return row;
+    }
+    // The upper film owns the tape order, including any loss of a bottom
+    // film supplied by another batch. Already wound outputs keep their own
+    // expiry clocks and must not be subtracted twice.
+    function losePair(route: WeekRoute, expired: WeekItem, inputs: FilmPair) {
+      const tapeId = inputs[0].slot;
+      const run = lot.tapeRuns?.find((t) => t.id === tapeId);
+      const bundles = rolls - (run?.wound.length ?? 0);
+      if (!bundles || stopped(lot, tapeId)) return;
+      for (const i of inputs) i.row.removedAt = now();
+      if (options.isolateExpiredRolls) {
+        (lot.rollLosses ??= []).push({
+          at: now(),
+          ids: [...inputs.map((i) => i.row.id), tapeId],
+          itemId: expired.id,
+          bundles,
+          area: bundles * length * width,
+        });
+        required -= bundles;
+      }
+      if (!options.isolateExpiredRolls || !required)
+        failAt(now(), "Outtime · " + expired.id, route.tape, false, expired.id);
+      else {
+        storage.isolate(lot, route.dispatch, required, inputs[0].row);
+        log(
+          lot,
+          route.tape.id,
+          "loss",
+          "Isolated · " + expired.id,
+          now(),
+          now() + 1,
+          { itemId: expired.id },
+        );
+        tryShip(route);
+      }
+      for (const input of inputs) input.consumed();
     }
     function expire(row: WeekItem) {
       const deadline = row.expires;
@@ -1110,15 +1176,38 @@ export function simulatePeriod(
       calendar.at(
         Math.max(now(), deadline),
         () => {
-          if (lot.status !== "open" || !runningClock(row, deadline)) return;
+          if (!runningClock(row, deadline)) return;
+          const claimed = filmPool.claims.get(row);
+          if (claimed) return claimed[0].lost(row, claimed);
+          if (lot.status !== "open") return;
           const asset = site.assets.find((a) => a.id === row.assetId) ?? mixer;
           if (options.isolateExpiredRolls && !isSale(r)) {
+            // Until matched, a bottom film in the shared pool doesn't own a
+            // tape order. Its original top may already use a different roll.
+            if (campaign?.crossBatch && row.kind === "lower") {
+              row.removedAt = now();
+              storage.isolate(lot, r.dispatch, required, row);
+              log(
+                lot,
+                asset.id,
+                "loss",
+                "Isolated · " + row.id,
+                now(),
+                now() + 1,
+                { itemId: row.id },
+              );
+              if (!pairs)
+                failAt(now(), "Outtime · " + row.id, asset, false, row.id);
+              else settleFilms(r);
+              return;
+            }
             const { partner, bundles } = isolate(
               lot,
               row,
               now(),
               rolls,
               length * width,
+              campaign?.crossBatch,
             );
             required -= bundles;
             if (required > 0) {
@@ -1178,7 +1267,35 @@ export function simulatePeriod(
       travelTime(options, freezer, route.dispatch, route.dispatchMove),
       travelTime(options, route.slitter, route.dispatch, route.dispatchMove),
     ];
+    function allInputsSettled() {
+      return (
+        filmOutputs >= filmCount &&
+        lot.items.every(
+          (i) =>
+            (i.kind !== "upper" && i.kind !== "lower") ||
+            i.consumed !== undefined ||
+            i.removedAt !== undefined,
+        )
+      );
+    }
+    function settleFilms(route: WeekRoute) {
+      if (lot.status !== "open" || !allInputsSettled()) return;
+      if (pairs === 0) {
+        const removed = lot.items.find((i) => i.removedAt !== undefined);
+        if (removed) {
+          lot.status = "expired";
+          lot.end = now();
+          lot.expiredItemId = removed.id;
+          lot.reason = "Outtime during film supply · " + removed.id;
+        } else {
+          lot.status = "complete";
+          lot.end = now();
+          lot.reason = "Film supplied to another resin batch";
+        }
+      } else tryShip(route);
+    }
     function tryShip(route: WeekRoute) {
+      if (campaign?.crossBatch && !allInputsSettled()) return;
       if (lot.status !== "open" || !required) return;
       if (shipping) return checkStaged?.();
       if (survivors().length !== required) return;
@@ -1401,21 +1518,69 @@ export function simulatePeriod(
         },
       });
     }
-    function impregnate(r: WeekRoute, index: number, parents: string[]) {
+    function impregnate(
+      r: WeekRoute,
+      index: number,
+      parents: string[],
+      physical?: FilmPair,
+      creelAt = 0,
+    ) {
       const { tape } = r;
       const id = lot.id + "-T" + index;
+      const run = physical ? tapeBalance(physical, creelAt) : undefined;
+      if (run) (lot.tapeRuns ??= []).push(run);
+      function wound(j: number, at: number) {
+        if (lot.status !== "open" || stopped(lot, id)) return;
+        const ordinal = (pairOffset + index - 1) * rolls + j - 1;
+        const mother = item(
+          "tape",
+          id + "." + j,
+          tape,
+          r.rollMaterial,
+          parents,
+          length * width,
+          physical,
+          !physical || j === rolls,
+        );
+        mother.workId = id;
+        run?.wound.push(at);
+        if (physical && run && j === rolls) {
+          returnFilm(calendar, physical, run);
+          for (const input of physical) input.consumed();
+        }
+        qc(
+          tape,
+          r.tapeStep,
+          () => sendRoll(r, mother, ordinal),
+          mother,
+          ordinal,
+        );
+      }
       calendar.enqueue({
         lot,
         priority,
         machine: tape,
-        bookedAt: bookings.get(id.slice(lot.id.length + 1)),
-        receipt: receipt(id.slice(lot.id.length + 1)),
+        bookedAt: bookings.get("T" + index),
+        receipt: receipt("T" + index),
         recipe: r.tapeRecipe,
         runMinutes: timings?.work["tape"],
         resin: r.resin,
         label: "Impregnate",
         itemId: id,
+        ...(run && campaign
+          ? {
+              tapeRun: {
+                run,
+                changeMinutes: campaign.rollChangeMinutes,
+                wound,
+              },
+            }
+          : {}),
         begin: () => {
+          if (run) {
+            run.started = now();
+            return;
+          }
           if (!result.remainders) return;
           for (const [part, material] of [
             [r.upper, r.upperMaterial],
@@ -1435,39 +1600,30 @@ export function simulatePeriod(
           }
         },
         done: () => {
-          for (let j = 1; j <= rolls; j++) {
-            // The physical roll number is stable even if a different
-            // staffing or laboratory schedule changes completion order.
-            const ordinal = (pairOffset + index - 1) * rolls + j - 1;
-            const mother = item(
-              "tape",
-              id + "." + j,
-              tape,
-              r.rollMaterial,
-              parents,
-              length * width,
-            );
-            mother.workId = id;
-            qc(
-              tape,
-              r.tapeStep,
-              () => sendRoll(r, mother, ordinal),
-              mother,
-              ordinal,
-            );
-          }
+          if (run) run.finished = now();
+          else for (let j = 1; j <= rolls; j++) wound(j, now());
         },
       });
     }
-    function makePair(r: WeekRoute, index: number) {
+    function makePair(r: WeekRoute, index: number, only?: "upper" | "lower") {
+      const donor = only === "lower";
+      const slot =
+        (donor ? order.id + "-" + (batchNumber - 1) : lot.id) + "-T" + index;
       const { tape } = r;
       const { film } = r.upper;
-      const pair: string[] = [];
-      const target = bookings.get("T" + index);
+      let readyCount = 0;
+      const otherBooking = (delta: number, step: string) => {
+        const batch = batchNumber + delta;
+        const booking = order.bookings?.find(
+          (b) => b.batch === batch && b.step === step,
+        );
+        return booking ? (booking.filmWindow ?? booking.at) + week : undefined;
+      };
+      const target = donor
+        ? otherBooking(-1, "T" + index)
+        : bookings.get("T" + index);
       const fibre = fibreId(r.tapeRecipe);
-      const fibreAt = fibre
-        ? byInput.get(lot.id + "-T" + index)?.get(fibre)
-        : undefined;
+      const fibreAt = fibre ? byInput.get(slot)?.get(fibre) : undefined;
       const incoming =
         fibreAt !== undefined
           ? {
@@ -1483,14 +1639,29 @@ export function simulatePeriod(
           ? target - creelLead
           : now();
       const request = Math.max(now(), plannedPrep, incoming?.at ?? 0);
+      let physicalPair: FilmPair | undefined;
+      let creelAt = 0;
+      let started = false;
       let prepared = false;
       const startTape = () => {
         if (
+          !started &&
           prepared &&
-          pair.length === 2 &&
+          readyCount === 2 &&
           !stopped(lot, lot.id + "-T" + index)
-        )
-          impregnate(r, index, [lot.id + "-O" + index, lot.id + "-U" + index]);
+        ) {
+          started = true;
+          impregnate(
+            r,
+            index,
+            physicalPair?.map((f) => f.row.id) ?? [
+              lot.id + "-O" + index,
+              lot.id + "-U" + index,
+            ],
+            physicalPair,
+            creelAt,
+          );
+        }
       };
       const prepareCreel = () =>
         !stopped(lot, lot.id + "-T" + index) &&
@@ -1505,12 +1676,14 @@ export function simulatePeriod(
               ? request
               : incoming?.at,
         )(() => {
+          creelAt = now();
           prepared = true;
           startTape();
         });
       const requestCreel = () =>
         issue(lot.id + "-T" + index, request, prepareCreel);
-      if (request > now()) {
+      // The upper film's batch owns the only creel reservation.
+      if (!donor && request > now()) {
         if (incoming && incoming.at > Math.max(now(), plannedPrep)) {
           const from = Math.max(now(), plannedPrep);
           calendar.at(Math.min(request, end), () =>
@@ -1526,8 +1699,9 @@ export function simulatePeriod(
           );
         }
         after(request - now(), requestCreel);
-      } else requestCreel();
+      } else if (!donor) requestCreel();
       for (const stage of ["upper", "lower"] as const) {
+        if (only && only !== stage) continue;
         const part = r[stage];
         const material = stage === "upper" ? r.upperMaterial : r.lowerMaterial;
         const id = lot.id + (stage === "upper" ? "-O" : "-U") + index;
@@ -1552,11 +1726,33 @@ export function simulatePeriod(
           };
         (lot.filmRuns ??= []).push(run);
         function ready() {
-          pair.push(id);
+          if (campaign) {
+            const row = lot.items.find((i) => i.id === id)!;
+            filmPool.offer({
+              route: r,
+              lot,
+              run,
+              row,
+              slot,
+              allowExchange: campaign.crossBatch,
+              consumed: () => settleFilms(r),
+              lost: (expired, inputs) => losePair(r, expired, inputs),
+              accept: (inputs) => {
+                physicalPair = inputs;
+                readyCount = 2;
+                bothReady();
+              },
+            });
+          } else {
+            readyCount++;
+            bothReady();
+          }
+        }
+        function bothReady() {
           // Both films may expire while waiting for the scheduled
           // preparation window, before the tape job is enqueued.
           if (
-            pair.length === 2 &&
+            readyCount === 2 &&
             !prepared &&
             target !== undefined &&
             plannedPrep > now()
@@ -1599,9 +1795,9 @@ export function simulatePeriod(
             (pairOffset + index - 1) * 2 + (stage === "upper" ? 0 : 1);
           // Both films and this pair's fibre are required at the tape line.
           // Bound the transfer by known dates only, never a future QC result.
-          const partnerAt = bookings.get(
-            (stage === "upper" ? "U" : "O") + index,
-          );
+          const partnerAt = only
+            ? otherBooking(donor ? -1 : 1, (donor ? "O" : "U") + index)
+            : bookings.get((stage === "upper" ? "U" : "O") + index);
           const demandAt =
             policy && (partnerAt !== undefined || fibreAt !== undefined)
               ? Math.max(target ?? 0, partnerAt ?? 0, fibreAt ?? 0)
@@ -1658,6 +1854,31 @@ export function simulatePeriod(
           lot,
           priority,
           machine: film,
+          ...(sequence && policy
+            ? {
+                sequenceJob: {
+                  sequence,
+                  run,
+                  tape,
+                  tapeRecipe: r.tapeRecipe,
+                  target,
+                  allowance: nominalHandover(
+                    part.filmRecipe,
+                    policy,
+                    travelTime(
+                      options,
+                      film,
+                      tape,
+                      timings?.transfer[stage] ?? r.filmMove,
+                    ),
+                    stages?.has("film")
+                      ? undefined
+                      : (timings?.samples.get(part.filmStep.id) ??
+                          activeProductionSample(site, part.filmStep)),
+                  ),
+                },
+              }
+            : {}),
           stageInputs: (next) =>
             stageFilmInputs(
               calendar,
@@ -1724,7 +1945,8 @@ export function simulatePeriod(
         );
       } else {
         lot.reason = "Film orders ready";
-        for (let i = 1; i <= pairs; i++) makePair(r, i);
+        for (let i = 1; i <= layout!.local; i++) makePair(r, i);
+        if (layout!.extra) makePair(r, layout!.local + 1, layout!.extra);
       }
     }
     function transfer(inbound: boolean, window?: PickupWindow) {

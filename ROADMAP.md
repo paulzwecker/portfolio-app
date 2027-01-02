@@ -18,7 +18,7 @@
 
 **LF Detail** · [V18.2](docs/architecture/personal-universe.md#web-routing) zeigt mobil den laufenden Film oder eine Nahaufnahme des Lackschutzes. Angebote, Leistungsliste und Anfahrt bleiben direkt erreichbar. Die Anfrage bündelt optionale Angaben. Produktionsbuild und lokale LF-Tests sind grün. Vor Veröffentlichung Mobilansicht, Kontakt und Standbild auf einem echten Handy prüfen. Echte Referenzen brauchen freigegebene Fotos.
 
-**Lean Lab** · [Factory Twin V22.16](docs/lean-or-leave/V22-PROZESSMODELLE.md#v2216--filmrollen-einzeln-übergeben) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) verfolgt jede Filmrolle von der Tray-Kiste bis zur Tapeline. Im Versuch trifft der erste Oberfilm 113 Minuten vor seiner Laborfreigabe ein. Die Tapeline wartet auch auf die Freigabe des Unterfilms. Als Nächstes den tatsächlichen Verbrauch des Filmpaars und den Rollenwechsel an der Tapeline prüfen.
+**Lean Lab** · [Factory Twin V22.17](docs/lean-or-leave/V22-PROZESSMODELLE.md#v2217--filmkampagnen-und-tapeline) in [#200](https://github.com/paulzwecker/portfolio-app/pull/200) bildet Filmsätze nach dem Vorsprung zur Tapeline und verarbeitet freigegebene Filme verschiedener Harzchargen. Im Beispiel mit langen Papierrollen verringert die adaptive Folge die Wechsel von sieben auf drei und hält den Tapetermin. Als Nächstes Rückläufer aus dem Freezer für den Folgeauftrag nutzbar machen.
 
 **[Blattwerk](docs/plants.md)** · Der geschützte Pflegekalender unter `/plants` führt Gießen, Trockendünger und Fotohistorie lokal im Browser. Desktop- und Mobiltests mit simulierten Modellantworten decken Pflege, Fotovergleich und Wiederherstellung ab. Abnahme mit echten Pflanzenfotos und Freigabe stehen aus.
 

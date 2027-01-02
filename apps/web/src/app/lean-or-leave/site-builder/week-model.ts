@@ -86,6 +86,7 @@ export type ProcessBinding = {
 // Earliest setup time, in minutes from the order week's Monday 06:00.
 // The operation stays on the approved route even if that route is edited.
 export type OperationBooking = {
+  filmWindow?: number;
   /** Computed only in a compiled schedule, never a saved manual pin. */
   derived?: true;
   cadence?: number;
@@ -164,6 +165,74 @@ export type FilmDraw = {
   start: number;
   end: number;
 };
+export type FilmCampaign = {
+  mode: "alternate" | "fixed" | "adaptive";
+  setSize: number;
+  minLeadMinutes: number;
+  crossBatch: boolean;
+  rollChangeMinutes: number;
+};
+export function validFilmCampaign(value: unknown): value is FilmCampaign {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const c = value as Partial<FilmCampaign>;
+  const within = (v: unknown, min: number, max: number) =>
+    typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+  return (
+    Object.keys(c).length === 5 &&
+    [
+      "mode",
+      "setSize",
+      "minLeadMinutes",
+      "crossBatch",
+      "rollChangeMinutes",
+    ].every((k) => Object.hasOwn(c, k)) &&
+    (c.mode === "alternate" || c.mode === "fixed" || c.mode === "adaptive") &&
+    typeof c.crossBatch === "boolean" &&
+    within(c.setSize, 1, 160) &&
+    within(c.minLeadMinutes, 0, WEEK) &&
+    within(c.rollChangeMinutes, 0, WEEK)
+  );
+}
+export type TapeRun = {
+  returns?: {
+    id: string;
+    side: "upper" | "lower";
+    metres: number;
+    status: "waiting" | "frozen" | "scrap" | "expired";
+    frozen?: number;
+  }[];
+  id: string;
+  parents: string[];
+  rolls: number;
+  lengthM: number;
+  upperM: number;
+  lowerM: number;
+  fibreM: number;
+  upperUsedM: number;
+  lowerUsedM: number;
+  fibreUsedM: number;
+  upperStockM: number;
+  lowerStockM: number;
+  fibreKg?: number;
+  fibreUsedKg?: number;
+  readyAt: number;
+  creelAt: number;
+  started?: number;
+  finished?: number;
+  wound: number[];
+  draws: {
+    start: number;
+    end: number;
+    roll: number;
+    metres: number;
+    fibreKg?: number;
+    upperM: number;
+    lowerM: number;
+    fibreM: number;
+  }[];
+  changes: number;
+  changeMinutes: number;
+};
 export type FilmRollPolicy = {
   dailyM: number;
   packMinutes: number;
@@ -197,6 +266,15 @@ export type FilmRun = {
   roll?: {
     lengthM: number;
     crateKg: number;
+    campaign?: {
+      mode: FilmCampaign["mode"];
+      leadMinutes: number;
+      size: number;
+      paperChanges: number;
+      paperSwitch?: boolean;
+      reason: string;
+    };
+    tapeId?: string;
     wound?: number;
     wrapped?: number;
     labelled?: number;
@@ -225,6 +303,7 @@ export type FilmRun = {
 };
 export type WeekOrder = {
   filmRolls?: FilmRollPolicy;
+  filmCampaign?: FilmCampaign;
   filmTrial?: FilmTrial;
   resinSupply?: ResinSupply;
   resinReview?: ResinReview;
@@ -433,6 +512,7 @@ export type WeekProcessRun = {
 };
 export type WeekLot = {
   filmRuns?: FilmRun[];
+  tapeRuns?: TapeRun[];
   supply?: {
     filmId: string;
     target?: number;

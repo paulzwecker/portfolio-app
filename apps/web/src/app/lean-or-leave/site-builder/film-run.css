@@ -165,3 +165,95 @@
 .film-roll-journey .film-roll-status[data-hold="true"] {
   color: var(--signal);
 }
+.film-campaign {
+  padding-block: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.film-campaign ol,
+.tape-run > ol {
+  margin: 10px 0;
+  padding: 2px;
+  list-style: none;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.film-campaign li,
+.tape-run > ol li {
+  max-width: 100%;
+}
+.film-campaign button,
+.tape-run > ol button {
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 7px 10px;
+  font-weight: 650;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.film-campaign button[data-stage="lower"] {
+  background: var(--canvas);
+}
+.film-campaign button:hover,
+.tape-run > ol button:hover {
+  border-color: var(--action);
+}
+.film-campaign button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--action);
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.film-campaign .film-run-metrics {
+  margin-bottom: 0;
+}
+.tape-run table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-bottom: 8px;
+  text-align: right;
+}
+.tape-run :is(td, th) {
+  border-bottom: 1px solid var(--rule);
+  padding: 8px 0 8px 6px;
+  vertical-align: top;
+}
+.tape-run th:first-child {
+  text-align: left;
+  padding-left: 0;
+  width: 40%;
+}
+.tape-run thead {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tape-run .tape-source {
+  color: var(--action);
+  font-weight: 650;
+  font-size: 12px;
+  display: block;
+  padding: 5px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-align: left;
+}
+.tape-run > ol small {
+  font-weight: 500;
+}
+.tape-run > ol svg {
+  color: var(--action);
+  vertical-align: middle;
+}
+.tape-returns {
+  list-style: none;
+  padding: 8px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

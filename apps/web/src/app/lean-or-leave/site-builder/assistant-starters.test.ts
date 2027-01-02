@@ -493,6 +493,36 @@ describe("Current editor and local setup gaps", () => {
       expect(answer.reply).toContain("both delivery and release");
     },
   );
+  it.each(["Plan", "Simulate"])(
+    "explains film campaigns without changing a route in %s",
+    (section) => {
+      const site = werkSite();
+      const current = targets(site);
+      const prompt = conversationStarters(
+        site,
+        current,
+        undefined,
+        true,
+        section,
+      ).find((s) => s.title === "Plan film campaigns")!;
+      const answer = previewReply({
+        message: prompt.message,
+        targets: current,
+        context: section,
+        history: [],
+      });
+      expect(answer.changes).toEqual([]);
+      for (const text of [
+        "Alternate",
+        "Fixed sets",
+        "Adaptive sets",
+        "Minimum tape lead",
+        "same resin system",
+        "Tape roll change",
+      ])
+        expect(answer.reply).toContain(text);
+    },
+  );
   it("explains pallet custody offline when the plant has timed resin filling", () => {
     const site = werkSite();
     const mixer = site.assets.find((a) => a.id === "M1")!;
