@@ -27,11 +27,13 @@ import {
   analysisReply,
   type Diagnosis,
 } from "./diagnostic-report";
+import { materialWaitQuestion } from "./assistant-material-wait";
 import { SimulationContext } from "./simulation-context";
 import type { SimulationRequest } from "./assistant-types";
 import { useBacklog } from "./use-backlog";
 import type { BacklogEntry } from "./assistant-backlog";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -126,6 +128,17 @@ export function AssistantWorkspace({
   const [processFocus, pointTo] = useState<ProcessFocus>();
 
   const [analysis, register] = useState<Diagnosis>();
+  // Plan can show a filtered delivery and a full-week result side by side.
+  // Never pick one on the user's behalf. Layout cleanup drops inactive views.
+  const waits = useRef(new Map<symbol, string>());
+  const registerWait = useCallback((answer: string) => {
+    const key = Symbol();
+    const current = waits.current;
+    current.set(key, answer);
+    return () => {
+      current.delete(key);
+    };
+  }, []);
   const [messages, record] = useState<Message[]>([]);
   const [sending, send] = useState<Message>();
   const [questions, ask] = useState<string[]>([]);
@@ -292,9 +305,17 @@ export function AssistantWorkspace({
   const queryEnabled = !!saved && !preview && localEnabled;
   const roomId = section === "Plant map" ? activeId : undefined;
   function localRequest(text: string) {
-    return resolveRequest(site, plantTargets, text, roomId, clarification);
+    return resolveRequest(
+      site,
+      plantTargets,
+      text,
+      roomId,
+      clarification,
+      processFocus,
+    );
   }
   function targetsFor(text: string, image?: string, floorPlan?: boolean) {
+    if (!image && materialWaitQuestion(text)) return [];
     if (floorPlan) return layoutTargets(targets);
     if (image || fieldTarget || review || !text.trim()) return targets;
     if (queryEnabled && directLookup(text)) return [];
@@ -381,10 +402,23 @@ export function AssistantWorkspace({
         });
         return;
       }
-      onNavigate(
-        target,
-        proposals.find((p) => p.source.id === id)?.previewAsset,
-      );
+      const proposal = proposals.find((p) => p.source.id === id);
+      const draft = proposal?.process;
+      const operation = draft?.operations[0];
+      // The proposal replaces the canvas. Restore an explicitly selected
+      // block after accepting or declining its single-step edit.
+      if (
+        target.field === "process" &&
+        processFocus?.blockId &&
+        target.modelId === processFocus.modelId &&
+        draft?.operations.length === 1 &&
+        operation?.op === "block" &&
+        draft.blocks.get(operation.ref) === processFocus.blockId
+      ) {
+        onProcess(processFocus.modelId, target.productId, processFocus.blockId);
+        return;
+      }
+      onNavigate(target, proposal?.previewAsset);
     }
   }
   function cancel() {
@@ -395,12 +429,16 @@ export function AssistantWorkspace({
   function explain(
     text = "Analyze the selected experiment and suggest the next test.",
   ) {
-    if (!analysis || request.current) return false;
+    if (!analysis) return false;
+    return explainLocally(text, analysisReply(analysis, text));
+  }
+  function explainLocally(text: string, answer: string) {
+    if (request.current) return false;
     const turn: Message[] = [
       { role: "user", text, shared: false, local: true },
       {
         role: "assistant",
-        text: analysisReply(analysis, text),
+        text: answer,
         shared: false,
         local: true,
       },
@@ -422,6 +460,22 @@ export function AssistantWorkspace({
     if (control.action) {
       warn("Accept or decline the selected editor action first.");
       return false;
+    }
+    if (!image && materialWaitQuestion(text)) {
+      if (!localEnabled) {
+        warn(
+          "Finish the current review or detach the selected field before asking about material waits.",
+        );
+        return false;
+      }
+      const answers = [...new Set(waits.current.values())];
+      return explainLocally(
+        text,
+        answers.length > 1
+          ? "Several results are open. Choose Ask assistant on the material wait you want to inspect."
+          : (answers[0] ??
+              "Open a completed simulation in Results to inspect material waits. No current result is available."),
+      );
     }
     if (
       analysis &&
@@ -837,6 +891,8 @@ export function AssistantWorkspace({
               <SimulationContext.Provider
                 value={{
                   register,
+                  registerWait,
+                  explainWait: localEnabled ? explainLocally : undefined,
                   explain: () => {
                     if (explain()) {
                       amend(undefined);

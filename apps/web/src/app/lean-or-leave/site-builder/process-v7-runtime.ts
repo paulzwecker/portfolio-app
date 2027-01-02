@@ -95,7 +95,7 @@ function timingChain(tasks: Map<string, Task>, duration: number) {
     const release = t.repeat?.releases.get(at);
     if (visited.has(release ?? t)) continue;
     visited.add(release ?? t);
-    if (!t.handover) ids.add(t.block.id);
+    ids.add(t.block.id);
     const { resumed, blockedBy } = release ?? {
       resumed: t.resumed,
       blockedBy: t.step.blockedBy,
@@ -462,6 +462,11 @@ export function createScheduledProcess(
       );
       transfer.inputs.push(source);
       transfer.handover = edge;
+      (result.handovers ??= []).push({
+        step: transfer.step,
+        label: transfer.block.name,
+        owner: transfer.block.owner,
+      });
       activate(transfer);
       return;
     }
@@ -1083,7 +1088,17 @@ export function createScheduledProcess(
     result.complete =
       !issues.length &&
       steps.every((s) => s.state === "done" || s.state === "skipped");
-    if (result.complete) result.criticalPath = timingChain(tasks, now);
+    if (result.complete) {
+      const path = timingChain(tasks, now);
+      // The canvas highlights actual blocks. The material trace can also
+      // distinguish limiting handovers from shorter parallel branches.
+      result.criticalPath = path.filter((id) => !tasks.get(id)?.handover);
+      if (result.handovers) {
+        const critical = new Set(path);
+        for (const link of result.handovers)
+          if (critical.has(link.step.blockId)) link.critical = true;
+      }
+    }
     if (handovers)
       for (const step of steps)
         if (step.blockedBy)

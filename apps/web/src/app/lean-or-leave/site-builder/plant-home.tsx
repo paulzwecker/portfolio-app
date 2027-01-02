@@ -29,7 +29,8 @@ import {
 import { baselineV7Study } from "./baseline-v7";
 import { exampleResources } from "./resource-example";
 import { emptySite } from "./example";
-import { parseProject } from "./storage";
+import { validateProject } from "./storage";
+import { readStudy, STUDY_ENGINE } from "./week-study";
 import { createProject, describe, listProjects } from "./project-api";
 import {
   projectKinds,
@@ -78,9 +79,30 @@ function StartPlant({
     try {
       if (source.size > 8000000)
         throw Error("Choose a plant file smaller than 8 MB.");
-      const site = parseProject(await source.text());
-      select({ site });
-      rename(site.name.slice(0, 120));
+      const text = await source.text();
+      // The disconnected preview can replay an input-only test week in a
+      // fresh tab. Keep archive imports and saved comparisons on their own path.
+      let doc: ProjectDocument;
+      let value;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw Error("The file does not contain valid JSON.");
+      }
+      if (preview && value?.kind === "lean-or-leave-week") {
+        const { engine, study, recorded, comparison } = readStudy(text);
+        if (engine !== STUDY_ENGINE || recorded || comparison)
+          throw Error(
+            "Use a current input-only week here. Open saved results and comparisons via Import experiment file in your private plant.",
+          );
+        const { site, plan, options, period } = study;
+        doc = { site, study: { plan, options, period } };
+      } else {
+        validateProject(value);
+        doc = { site: value };
+      }
+      select(doc);
+      rename(doc.site.name.slice(0, 120));
     } catch (e) {
       fail(describe(e));
     } finally {
@@ -173,8 +195,12 @@ function StartPlant({
                 ? [
                     imported.site.assets.length + " map objects",
                     imported.site.materials?.length ?? 0,
-                  ].join(" · ") + " materials"
-                : "Use a plant export from Project. Plans, experiments and background images stay separate."}
+                  ].join(" · ") +
+                  " materials" +
+                  (imported.study ? " · Test week included" : "")
+                : preview
+                  ? "Choose a plant export or a test week with plant, orders and settings. Changes stay in this tab."
+                  : "Use a plant export from Project. Plans, experiments and background images stay separate."}
             </p>
           </>
         )}

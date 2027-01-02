@@ -903,6 +903,7 @@ export function simulatePeriod(
         Math.max(at, order.release),
         next,
         (reason) => failAt(now(), reason, mixer, true),
+        operation === lot.id + "-mix" ? mixer.id : undefined,
       );
     }
     function enqueue(task: Parameters<WeekCalendar["enqueue"]>[0]) {
@@ -2410,7 +2411,9 @@ export function simulatePeriod(
     requestInputs(false);
     function requestInputs(changed: boolean) {
       if (changed) revisedAt = now();
-      const raw = receipt("mix");
+      const raw = inventory?.uses(operation)
+        ? inventory.otherArrival(operation)
+        : receipt("mix");
       // A standard recipe may be scheduled at the start of the week but
       // still be waiting for its raw materials. Keep that wait revisable
       // until call-off without shifting the rest of the plant to rolling prep.

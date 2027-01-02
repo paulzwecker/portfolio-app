@@ -60,6 +60,7 @@ export type PlanningView =
   | "results"
   | "weekly";
 type Props = WeekStudy & {
+  editModel?: (modelId: string, blockId: string) => void;
   fleetLink?: number;
   mode: PlanningView;
   restoredLot?: string;
@@ -571,7 +572,11 @@ export function ProductionPlanning(props: Props) {
                       </div>
                       <LotBalance lots={run.lots} />
                     </div>
-                    <ProcurementResults site={site} run={run} />
+                    <ProcurementResults
+                      site={site}
+                      run={run}
+                      editModel={props.editModel}
+                    />
                     <PlannerLog site={site} run={run} inspect={inspectLot} />
                     <OperatingLog site={site} run={run} inspect={inspectLot} />
                     <ShiftSummary
@@ -655,7 +660,11 @@ export function ProductionPlanning(props: Props) {
               if (mode === "dispatch")
                 return (
                   <>
-                    <ProcurementResults site={site} run={report.run} />
+                    <ProcurementResults
+                      site={site}
+                      run={report.run}
+                      editModel={props.editModel}
+                    />
                     <DispatchReview
                       {...{ site, report, week: planningWeek }}
                       initialFocus={trace}

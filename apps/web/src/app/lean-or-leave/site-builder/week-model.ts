@@ -467,6 +467,13 @@ export type EventKind =
   | "handling"
   | "loss";
 export type WeekEvent = {
+  // A batch waiting for inputs has not yet occupied its mixer.
+  materialWait?: {
+    machineId: string;
+    operation: string;
+    status: "released" | "held" | "pending";
+    blockingId?: string;
+  };
   rollHandling?: true;
   scrapKg?: number;
   waitingForCharge?: string;

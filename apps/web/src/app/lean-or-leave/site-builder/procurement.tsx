@@ -10,6 +10,7 @@ import type { Material, Site } from "./model";
 import type { Scenario } from "./project-model";
 import { planningSeries } from "./production-plan";
 import { procurementPlan, plannedPurchases } from "./procurement-plan";
+import { MaterialWaitView } from "./material-wait-view";
 import { PurchaseTimeline } from "./purchase-timeline";
 import type { PurchaseTrace } from "./purchase-timing";
 import type { WeekResult } from "./week-model";
@@ -176,12 +177,15 @@ export function MaterialReallocation({
 export function ProcurementResults({
   site,
   run,
+  editModel,
 }: {
   site: Site;
   run: WeekResult;
+  editModel?: (modelId: string, blockId: string) => void;
 }) {
   return (
     <>
+      <MaterialWaitView site={site} run={run} editModel={editModel} />
       <MaterialReallocation site={site} run={run} />
       <PurchaseTimeline site={site} run={run} />
     </>
@@ -308,6 +312,7 @@ export function Procurement({
   linkedMaterial,
   separateModel,
   simulate,
+  editModel,
 }: {
   site: Site;
   study?: Scenario;
@@ -315,6 +320,7 @@ export function Procurement({
   linkedMaterial?: Material;
   separateModel?: boolean;
   simulate?: () => WeekResult;
+  editModel?: (modelId: string, blockId: string) => void;
 }) {
   const input = study?.plan;
   const options = study?.options;
@@ -541,6 +547,17 @@ export function Procurement({
             <button onClick={openMaterials}>← Back to materials</button>
           )}
         </div>
+      )}
+      {result && (
+        <MaterialWaitView
+          key={JSON.stringify([scope, focus?.need])}
+          site={site}
+          run={result}
+          editModel={editModel}
+          materialId={scope}
+          shares={focus?.shares}
+          expanded
+        />
       )}
       {result && simulated && (
         <MaterialReallocation

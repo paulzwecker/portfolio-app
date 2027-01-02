@@ -48,8 +48,11 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 25 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 26 });
     const loaded = parseStudy(json);
+    expect(
+      parseStudy(JSON.stringify({ ...JSON.parse(json), engine: 25 })),
+    ).toEqual(loaded);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
     expect(loaded.site.people[0]).toMatchObject({

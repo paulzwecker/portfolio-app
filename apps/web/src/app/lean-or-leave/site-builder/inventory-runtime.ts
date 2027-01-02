@@ -601,6 +601,7 @@ export function startInventory(
     at: number,
     next: Call,
     stop: (reason: string) => void,
+    mixerId?: string,
   ) {
     if (stopped(lot, operation)) return;
     const allocations = assignedTo(operation);
@@ -610,6 +611,31 @@ export function startInventory(
     const supplies = [...new Set(allocations.map((a) => a.stock))];
     (lot.stockUses ??= []).push(...allocations.map((a) => a.use));
     const begin = Math.max(calendar.now, at);
+    function recordWait(
+      status: "released" | "held" | "pending",
+      end: number,
+      blockingId?: string,
+    ) {
+      if (end <= begin) return;
+      calendar.log(
+        lot,
+        supplies[0].source.policy.locationId,
+        "wait",
+        "Material release · " + operation,
+        begin,
+        end,
+        mixerId
+          ? {
+              materialWait: {
+                machineId: mixerId,
+                operation,
+                status,
+                ...(blockingId && { blockingId }),
+              },
+            }
+          : {},
+      );
+    }
     function close() {
       pendingWaits.delete(endWait);
       for (const s of supplies) s.waiting.delete(wake);
@@ -631,6 +657,10 @@ export function startInventory(
           (row.expires !== undefined && calendar.now >= row.expires)
         ) {
           if (row.status !== "held") row.status = "expired";
+          // An inspection can stop a waiting batch. Do not lose elapsed time
+          // or include time spent picking after the release.
+          if (mixerId && pendingWaits.has(endWait))
+            recordWait("held", calendar.now, row.id);
           fail(
             source.name +
               " · " +
@@ -655,16 +685,7 @@ export function startInventory(
         return;
       }
       close();
-      const elapsed = calendar.now;
-      if (elapsed > begin)
-        calendar.log(
-          lot,
-          supplies[0].source.policy.locationId,
-          "wait",
-          "Material release · " + operation,
-          begin,
-          elapsed,
-        );
+      recordWait("released", calendar.now);
       const tasks = [...new Set(supplies.map((s) => s.source))].filter(
         (s) => s.issue,
       );
@@ -728,14 +749,7 @@ export function startInventory(
         begin < calendar.end &&
         supplies.some((s) => s.waiting.has(wake))
       )
-        calendar.log(
-          lot,
-          supplies[0].source.policy.locationId,
-          "wait",
-          "Material release · " + operation,
-          begin,
-          calendar.end,
-        );
+        recordWait("pending", calendar.end);
       close();
     }
   }
@@ -751,7 +765,17 @@ export function startInventory(
       )
         row.status = "expired";
   }
+  const names = new Map(site.materials?.map((m) => [m.id, m.name]));
   return {
+    // The gate observes real receipts, including delay and refusal. Never
+    // postpone its call to a sampled future arrival for the same input.
+    otherArrival(operation: string) {
+      let latest: { at: number; material: string } | undefined;
+      for (const [id, at] of purchases.byInput.get(operation) ?? [])
+        if (!profiles.has(id) && (!latest || latest.at < at))
+          latest = { at, material: names.get(id) ?? id };
+      return latest;
+    },
     gate,
     close,
     picked: (operation: string) => allocation.has(operation),

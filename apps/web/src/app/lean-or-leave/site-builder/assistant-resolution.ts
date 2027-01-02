@@ -6,6 +6,7 @@ import {
 } from "./assistant-explicit";
 import { deliveryLeadDays } from "./material-policy";
 import { objectLinks } from "./assistant-master-data";
+import type { ProcessFocus } from "./assistant-process";
 import type { ModelTarget } from "./assistant-model";
 import { shareStorageFocus } from "./assistant-storage";
 import type { ChatChange } from "./assistant-types";
@@ -132,9 +133,10 @@ export function resolveRequest(
   input: string,
   roomId?: string,
   prior?: FollowUp,
+  process?: ProcessFocus,
 ): Resolution | undefined {
   try {
-    return resolveValid(site, catalogue, input, roomId, prior);
+    return resolveValid(site, catalogue, input, roomId, prior, process);
   } catch {
     // The Context pane runs the same resolution while the user is typing.
     // Malformed numbers or out-of-range values are a question, never a partial edit.
@@ -150,6 +152,7 @@ function resolveValid(
   input: string,
   roomId?: string,
   prior?: FollowUp,
+  process?: ProcessFocus,
 ): Resolution | undefined {
   const lines = input
     .split(/[;\r\n]+/)
@@ -188,6 +191,74 @@ function resolveValid(
       return ask(
         "I could not identify a unique answer. Can you repeat the full request with an exact name and value?",
       );
+  }
+  // Use the selected block on the open canvas. A name from an earlier
+  // diagnostic answer cannot authorize an edit to another graph or revision.
+  const duration =
+    text.match(
+      /^setze die dauer von [„"“]([^„"“”]+)[“"”] von (\d+)(?: min(?:uten)?)? auf (\d+) min(?:uten)?$/iu,
+    ) ??
+    text.match(
+      /^change the duration of [“"]([^“"”]+)[”"] from (\d+)(?: min(?:utes?)?)? to (\d+) min(?:utes?)?$/iu,
+    );
+  if (duration && !input.includes("?")) {
+    const target =
+      process &&
+      catalogue.find(
+        (t) => t.field === "process" && t.modelId === process.modelId,
+      );
+    const model =
+      target && site.workflows?.find((w) => w.id === target.modelId);
+    const block = model?.graph.blocks.find((b) => b.id === process?.blockId);
+    const index = block && target?.processBlocks?.indexOf(block.id);
+    if (
+      !target ||
+      !block ||
+      index === undefined ||
+      index < 0 ||
+      fold(block.name) !== fold(duration[1]) ||
+      block.minutes !== Number(duration[2])
+    )
+      return ask(
+        "Select the named step in Processes and check its current duration before repeating the request.",
+      );
+    if (
+      block.maxMinutes !== undefined ||
+      block.times?.length ||
+      block.states?.length ||
+      block.durationDistribution
+    )
+      return ask(
+        "This step has additional timing rules. Review its duration in Processes.",
+      );
+    return review(
+      assistantReply(
+        {
+          reply: "Review the duration change for " + block.name + ".",
+          questions: [],
+          changes: [
+            {
+              id: target.id,
+              assumption: false,
+              reason:
+                "Change the selected step from " +
+                block.minutes +
+                " to " +
+                duration[3] +
+                " min. Rerun the same plan to compare material waits.",
+              operations: [
+                {
+                  op: "block",
+                  ref: "b" + (index + 1),
+                  fields: [{ key: "minutes", value: duration[3] }],
+                },
+              ],
+            },
+          ],
+        },
+        [target],
+      ),
+    );
   }
   // Change only timing in the master record. This request never places an order.
   const timing = text.match(

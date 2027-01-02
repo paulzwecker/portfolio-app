@@ -1,5 +1,6 @@
 import { FilmRunTrace } from "./film-run-panel";
 import { mixDescription } from "./mixing-sequence";
+import { MaterialWaitView } from "./material-wait-view";
 import { InventoryTrace } from "./inventory-trace";
 import { carries } from "./week-cargo";
 import { useState, type ReactNode } from "react";
@@ -316,6 +317,14 @@ export function WeekTrace({
           site={site}
         />
       </div>
+      <MaterialWaitView
+        key={lot.id}
+        site={site}
+        run={run}
+        lotId={lot.id}
+        editModel={edit}
+        expanded
+      />
       {children}
       {lot.mixCheck && (
         <section className="wtrace-box" aria-label="Before mixing">
@@ -708,7 +717,12 @@ function Delays({
             Show in plant
           </button>
         )}
-        {feedback ? (
+        {e.materialWait ? (
+          <small>
+            See Material waits below for the supply lot, responsible team and
+            process steps.
+          </small>
+        ) : feedback ? (
           <small>
             Check Extra feedback time in Resin quality trial. This delay uses no
             lab station.

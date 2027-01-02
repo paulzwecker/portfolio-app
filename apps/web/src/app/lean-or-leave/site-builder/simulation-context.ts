@@ -8,6 +8,8 @@ import type { BacklogEntry } from "./assistant-backlog";
 export const SimulationContext = createContext<{
   register: (report: Diagnosis | undefined) => void;
   explain: () => void;
+  registerWait?: (answer: string) => () => void;
+  explainWait?: (text: string, answer: string) => void;
   preview: boolean;
   busy: boolean;
   proposal?: SimulationRequest;

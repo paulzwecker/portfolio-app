@@ -1051,6 +1051,7 @@ export function WeekDashboard({
                       setTrace,
                     }}
                     change={set}
+                    editModel={source === "site" ? onEditModel : undefined}
                     restoredLot={restoredLot}
                     onResultLot={rememberResults}
                     copy={trySchedule}
@@ -1068,6 +1069,7 @@ export function WeekDashboard({
                   {section === "orders" && (
                     <Procurement
                       simulate={inventoryRun}
+                      editModel={source === "site" ? onEditModel : undefined}
                       key={activeLink?.key}
                       site={current}
                       study={{ plan, options, period }}
@@ -1350,6 +1352,7 @@ function OrderEditor({
   linkedOrder,
   inspectOrder,
   set,
+  edit,
   horizon,
 }: RunProps) {
   const [compare, show] = useState(false);
@@ -1380,7 +1383,7 @@ function OrderEditor({
         </div>
       )}
       {run && !run.issues.length && <WeekSummary plan={plan} custom={run} />}
-      {run && <ProcurementResults site={site} run={run} />}
+      {run && <ProcurementResults site={site} run={run} editModel={edit} />}
       {!!run?.issues.length && (
         <div className="ww-alert" role="alert">
           {run.issues.slice(0, 4).join(" ")}
@@ -1782,7 +1785,7 @@ function ScheduledWeek({
                 custom={custom}
                 base={selected === fixed[0] ? undefined : fixed[0].run}
               />
-              <ProcurementResults site={site} run={custom} />
+              <ProcurementResults site={site} run={custom} editModel={edit} />
             </>
           )}
           {tab === 6 && (
@@ -1930,7 +1933,7 @@ function ScheduledWeek({
                 inspect={inspect}
               />
               {custom.support && <SupportResults summary={custom.support} />}
-              <ProcurementResults site={site} run={custom} />
+              <ProcurementResults site={site} run={custom} editModel={edit} />
               {custom.remainders && (
                 <details className="ww-balance">
                   <summary>

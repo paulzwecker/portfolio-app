@@ -213,6 +213,14 @@ export type ProcessCycle = {
   paused?: number;
 };
 export type ProcessResult = {
+  // Timed edges are real work. Their local task IDs never identify an
+  // editable block on the canvas.
+  handovers?: {
+    step: ProcessStep;
+    label: string;
+    owner?: FlowOwner;
+    critical?: true;
+  }[];
   cycles?: ProcessCycle[];
   stock?: import("./cargo-stock").CargoStockEvent[];
   /** Observed checks only. Cancelled or pending units do not create a receipt. */

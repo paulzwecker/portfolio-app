@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**2. Januar 2027 · [V22.21 im Entwicklungszweig](MEILENSTEINE.md#v2221--bestellanforderung-und-lieferantenbindung).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.22 im Entwicklungszweig](MEILENSTEINE.md#v2222--warum-wartet-der-mischer).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -77,7 +77,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.21 · [Bestellanforderung und Lieferantenbindung](V22-PROZESSMODELLE.md#v2221--bestellanforderung-und-lieferantenbindung).** Bei gleicher geplanter Ankunft entfällt die Anforderung für C01 bis eine Minute vor der Bindung. Ab der Bindung bleiben 125 kg Basisharz aus B01 frei. Die Beispielzeiten bleiben mit dem Einkauf abzugleichen.
 
-**Nächste Gegenprobe.** Dieselbe Charge einmal auf einen verspäteten Einkauf, einmal auf die Entladung und einmal auf die Laborfreigabe warten lassen. Vom Mischer bis zum verursachenden Schritt prüfen, ob Wartezeit, zuständige Rolle und Zeitstempel im Prozess, im Plan und im Ergebnis zusammenpassen. Die Fachkraft soll den Engpass ohne und mit Assistenz finden können.
+**V22.22 · [Warum wartet der Mischer?](V22-PROZESSMODELLE.md#v2222--warum-wartet-der-mischer)** Dieselbe Charge wartet jeweils 260 Minuten auf Material. Bei gleichem Ergebnis lassen sich Einkauf, Entladung und Labor als unterschiedliche Ursachen erkennen. Nach der einzelnen Korrektur dauert die Wartezeit wieder 140 Minuten. Die vorhandenen Bausteine reichen für diesen Vergleich aus.
+
+**Nächste Gegenprobe an der Tapeline.** Bei identischer Bandlänge jeweils Oberfilm, Unterfilm oder Faserbereitstellung verzögern. Verfolgen, welche Freigabe den tatsächlichen Start bestimmt, ob sich Wartezeiten überschneiden und wie viel davon der vorhandene Vorsprung abfängt. Schichtprotokolle sind für eine Bewertung im realen Werk weiterhin nötig.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

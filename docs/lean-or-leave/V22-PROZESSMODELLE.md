@@ -558,6 +558,37 @@ Unter **Plan → Orders → Delivery plan** das Material wählen und in „Inven
 
 [Bedienvergleich](../../apps/web/e2e/plant-purchasing-time.spec.ts) · [Einzelprozess](../../apps/web/src/app/lean-or-leave/site-builder/purchase-trial.test.ts) · [Verknüpfter Einkauf und Wareneingang](../../apps/web/src/app/lean-or-leave/site-builder/inventory-runtime.test.ts)
 
+## V22.22 · Warum wartet der Mischer?
+
+**Ergebnis der Abdeckungsprüfung.** Die Prozessbausteine reichen aus, um bei identischer Materialwartezeit zwischen einem späten Einkauf, einer längeren Entladung und einer längeren Laborprüfung zu unterscheiden. Die Aussage gilt für die verknüpfte Materialversorgung im Testwerk. Eine lange Aktivität allein belegt noch keine vermeidbare Verzögerung.
+
+### Dieselbe Charge viermal rechnen
+
+Die [Teststudie](../../apps/web/src/app/lean-or-leave/site-builder/material-wait.fixture.ts) verwendet einen Auftrag A01 auf M2, eine Reservierung über 125 kg Basisharz und eine Werkswoche ab Montag 06:00 Uhr. Der Einkauf fordert um 07:00 Uhr an. Das Prüffenster und die anschließende Lieferzeit dauern je eine Stunde. Die Charge ruft das Material um 09:00 Uhr ab. In der Referenz dauern die drei geprüften Tätigkeiten je 60 Minuten. Jede Variante verlängert nur eine davon auf 180 Minuten.
+
+| Variante | Betroffener Schritt                 | Wareneingang | Verfügbar | Wartezeit ab Abruf | Start M2 |
+| -------- | ----------------------------------- | ------------ | --------- | -----------------: | -------- |
+| Referenz | Keiner                              | Mo 09:00     | Mo 11:20  |            140 min | Mo 22:30 |
+| Einkauf  | Purchase approval · 07:00 bis 10:00 | Mo 11:00     | Mo 13:20  |            260 min | Di 00:30 |
+| Lager    | Unload truck · 09:05 bis 12:05      | Mo 09:00     | Mo 13:20  |            260 min | Di 00:30 |
+| Labor    | Laboratory test · 10:10 bis 13:10   | Mo 09:00     | Mo 13:20  |            260 min | Di 00:30 |
+
+Alle Läufe liefern 3.000 m². Die 260 Minuten bezeichnen die Wartezeit der Charge bis zur Verfügbarkeit des Materials. Ausgabe und Kommissionierung dauern weitere 15 Minuten, die anschließende Vorbereitung 655 Minuten. Der Mischer kann während der vorgelagerten Arbeit für andere Aufträge zur Verfügung stehen. Erst der Vergleich mit der Referenz zeigt den um **120 Minuten** späteren Mischstart.
+
+### Den Befund überprüfen
+
+Die isolierte Werksvorschau öffnet über **Import plant** auch eine Testwoche mit Auftrag und Einstellungen. Dafür eine einzelne JSON-Datei der aktuellen Engine ohne Ergebnisprotokoll oder Vergleich wählen. „Test week included“ prüfen und „Import as new plant“ wählen. Diese Kopie bleibt im Tab. Der normale Werksexport enthält weiterhin nur das Werk. Gespeicherte Auswertungen und ältere Dateien öffnet der private Arbeitsbereich weiterhin über „Import experiment file“.
+
+1. Im Werk eine Materialversorgung mit Einkauf und Wareneingang verknüpfen und die Woche berechnen. Die oben genannten Werte gehören zur Teststudie. Ein vorhandener Entwurf behält seine eigenen Zeiten.
+2. Unter **Plan → Orders → Delivery plan → Inventory lots** das Material wählen und „Simulation results“ öffnen. Auch **Simulate → Results** und die Losverfolgung unter „Replay“ zeigen „Material waits“.
+3. Charge, Materiallos, Zeitfenster und Zuständigkeit abgleichen. „Check first“ nennt die längsten beobachteten Schritte auf dem zeitbestimmenden Pfad oder die Überschreitung eines bekannten Termins. Bei Gleichstand erscheinen mehrere Hinweise. Überlappende Intervalle dürfen nicht addiert werden.
+4. Über „Open step“ in einem bearbeitbaren Werk den zugehörigen Prozessblock öffnen. Für die Gegenprobe in einer Kopie die feste „Duration (min)“ auf 60 zurücksetzen. Eine zeitgesteuerte Verbindung ist über den Übergang im Prozess zu bearbeiten. Gespeicherte Ergebnisstände bleiben schreibgeschützt.
+5. Alternativ „Ask assistant“ wählen oder „Warum wartet der Mischer auf Material?“ eingeben. Die Antwort bezieht sich auf den ausgewählten Lauf und Filter. Im geöffneten Prozess mit Werkskontext etwa `Setze die Dauer von „Unload truck“ von 180 auf 60 Minuten` anfordern. Den Entwurf kontrollieren, mit „Accept“ bestätigen und den unveränderten Auftrag neu berechnen. Für die beiden anderen Varianten den passenden Schrittnamen einsetzen.
+
+Die Probe mit zwei Zugängen zählt von Minute 180 bis 320 genau 140 Minuten, obwohl bereits bei Minute 240 eine Teilmenge freigegeben wird. Eine Quarantäne beendet den Versuch nach 130 Minuten Wartezeit ohne Ausgabe. Bei unbesetztem Einkauf endet die Beobachtung am Wochenende mit offenem Bedarf. Eine zeitgesteuerte Übergabe zwischen zwei Schritten kann selbst die längste Verzögerung sein.
+
+[Prozess, Plan und Ergebnis](../../apps/web/src/app/lean-or-leave/site-builder/material-wait.test.ts) · [Anzeige](../../apps/web/src/app/lean-or-leave/site-builder/material-wait-view.test.ts) · [Assistent](../../apps/web/src/app/lean-or-leave/site-builder/assistant-material-wait.test.ts) · [Bedienvergleich](../../apps/web/e2e/plant-material-wait.spec.ts)
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.
