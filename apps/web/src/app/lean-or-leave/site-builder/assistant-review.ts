@@ -1,3 +1,5 @@
+import { scrapRecipe } from "./assistant-recipe-names";
+import { scrapFields } from "./recipe-scrap";
 import { isPreparation, preparationSupply } from "./cargo-stock";
 import { rebindOperation } from "./assistant-operations";
 import { focusedTargets } from "./assistant-focus";
@@ -501,6 +503,26 @@ export function reviseProposals(
     const reviews = reviewProposals(catalogue, previous);
     changes = changes.map((change) => {
       if (!("fields" in change)) return change;
+      if (change.fields.some((f) => scrapFields.some((k) => k === f.key))) {
+        const label = change.fields.find((f) => f.key === "recipe")?.value;
+        const target = catalogue.find(
+          (t) => t.id === change.id && t.field === "equipment",
+        );
+        const machine =
+          target?.assetId && site.assets.find((a) => a.id === target.assetId);
+        const row = machine && label && scrapRecipe(site, machine, label);
+        if (!row)
+          throw Error(
+            "Choose one unique recipe or output on this machine before setting scrap.",
+          );
+        if (row.name !== label)
+          change = rebindOperation(
+            change,
+            change.fields.map((f) =>
+              f.key === "recipe" ? { ...f, value: row.name } : f,
+            ),
+          );
+      }
       const index = previous.findIndex((p) => p.source.id === change.id);
       const prior = previous[index];
       if (!prior || reviews[index].conflict || !("fields" in prior.change))

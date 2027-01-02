@@ -1,4 +1,4 @@
-import { namedRecipes } from "./assistant-recipe-names";
+import { scrapRecipe } from "./assistant-recipe-names";
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
 import {
   explicitIntent,
@@ -210,15 +210,13 @@ function resolveValid(
         fold(name(t)) === fold(unquote(equipment)),
     );
     const machine = site.assets.find((a) => a.id === matches[0]?.assetId);
-    const recipes =
-      machine &&
-      namedRecipes(site, machine).filter((r) => fold(r.name) === fold(label));
+    const selected = machine && scrapRecipe(site, machine, label);
     const basis =
-      machine &&
-      recipes?.length === 1 &&
-      scrapBasis(recipes[0].recipe, machine.kind);
+      machine && selected && scrapBasis(selected.recipe, machine.kind);
     if (
       matches.length !== 1 ||
+      !machine ||
+      !selected ||
       !basis ||
       fold(unit) !== basis.unit ||
       fold(tailUnit) !== basis.unit
@@ -235,7 +233,7 @@ function resolveValid(
             {
               id: matches[0].id,
               fields: [
-                { key: "recipe", value: recipes[0].name },
+                { key: "recipe", value: selected.name },
                 { key: basis.fields[0], value: start },
                 { key: basis.fields[1], value: end },
               ],

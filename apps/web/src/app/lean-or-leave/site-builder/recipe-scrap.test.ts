@@ -3,6 +3,7 @@ import { assistantTargets, applyAssistant } from "./assistant-model";
 import {
   acceptChanges,
   previewChanges,
+  reviseProposals,
   sharedTargets,
 } from "./assistant-review";
 import { resolveRequest } from "./assistant-resolution";
@@ -101,6 +102,38 @@ describe("Fixed startup and post-production losses", () => {
       ).toBe("ask");
     },
   );
+  it("resolves the visible film output for both a model response and a local edit, refusing label collisions", () => {
+    const site = werkSite();
+    const catalogue = assistantTargets(site);
+    const request = {
+      id: "equipment:F2",
+      fields: [
+        { key: "recipe", value: "Film H1-A" },
+        { key: "startupScrapM", value: "20" },
+        { key: "changeoverScrapM", value: "10" },
+      ],
+      reason: "Ends",
+      assumption: false,
+    };
+    const drafts = reviseProposals(site, catalogue, [], [request]);
+    const saved = acceptChanges(site, drafts);
+    const before = recipeAt(site, "F2");
+    expect(recipeAt(saved, "F2")).toMatchObject({
+      name: before.name,
+      web: before.web,
+      startupScrapM: 20,
+      changeoverScrapM: 10,
+    });
+    const text = message({ ...before, name: "Film H1-A" }, "F2", "m");
+    expect(resolveRequest(site, catalogue, text)?.kind).toBe("review");
+    site.assets.find((a) => a.id === "F2")!.recipes![1].name = "Film H1-A";
+    expect(resolveRequest(site, assistantTargets(site), text)?.kind).toBe(
+      "ask",
+    );
+    expect(() =>
+      reviseProposals(site, assistantTargets(site), [], [request]),
+    ).toThrow(/unique recipe/);
+  });
   it("keeps the same gross duration when switching from speed to manual minutes", () => {
     const site = werkSite();
     const before = recipeAt(site, "F1");

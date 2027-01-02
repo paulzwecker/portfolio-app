@@ -26,3 +26,24 @@ export function namedRecipes(site: Site, machine: Asset) {
     name: blocked.has(key(recipe.name)) ? recipe.name : names[i],
   }));
 }
+
+// “Recipe for” shows the output while “Recipe name” can include the
+// machine suffix. Accept either exact label only if both point to one row.
+export function scrapRecipe(site: Site, machine: Asset, label: string) {
+  const wanted = key(label);
+  if (!wanted || wanted === "new") return;
+  const rows = namedRecipes(site, machine);
+  const outputs = recipeGroups(site, machine).filter(
+    (group) => key(group.name) === wanted,
+  );
+  const matches = rows.filter(
+    (row) =>
+      key(row.name) === wanted ||
+      outputs.some((group) => group.recipe === row.recipe),
+  );
+  if (matches.length !== 1 || outputs.some((group) => !group.recipe)) return;
+  const [match] = matches;
+  if (rows.some((row) => row !== match && key(row.name) === key(match.name)))
+    return;
+  return match;
+}
