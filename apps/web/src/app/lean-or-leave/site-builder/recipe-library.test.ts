@@ -30,6 +30,32 @@ const formula = {
   ],
 };
 describe("Recipe library", () => {
+  it("preserves mixer links by catalog ID and refuses orphan or premature checks", () => {
+    const site = { ...emptySite(), materials: [raw, output] };
+    const charge = {
+      name: "Feed",
+      minutes: 3,
+      attendance: "manual" as const,
+      charge: raw.id,
+    };
+    const check = {
+      name: "Test",
+      minutes: 2,
+      attendance: "manual" as const,
+      check: { materialId: raw.id, shortfall: 1, topUpMinutes: 4 },
+    };
+    const program = { ...formula, phases: [charge, check] };
+    const saved = saveBase(site, "mixer", program);
+    const reopened = parseProject(JSON.stringify(saved.site));
+    expect(reopened.products[0].steps[0].phases).toEqual(program.phases);
+    expect(() =>
+      saveBase(site, "mixer", { ...program, phases: [check, charge] }),
+    ).toThrow(/before/);
+    expect(() => saveBase(site, "mixer", { ...program, inputs: [] })).toThrow(
+      /input/,
+    );
+    expect(() => saveBase(site, "film", program)).toThrow(/mixer/);
+  });
   it("round trips a typed base with no machines or demand and recognizes zero as a temperature bound", () => {
     const { site } = saveBase(
       { ...emptySite(), materials: [raw, output] },

@@ -116,6 +116,10 @@ export function releasedOee(study: WeekStudy, run: WeekResult) {
         item.kind === "slit"
       )
         continue;
+      // Withdrawn film at the tape line keeps its original release. Its
+      // metres already counted when the coating machine produced the roll.
+      if (item.kind !== "tape" && item.assetId !== r[item.kind].film.id)
+        continue;
       const c = counters.get(item.assetId);
       if (!c) continue;
       const recipe =

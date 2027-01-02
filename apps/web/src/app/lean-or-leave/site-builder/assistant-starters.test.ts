@@ -58,6 +58,60 @@ const object = (id: string, fields: Record<string, string>): ObjectChange => ({
 });
 
 describe("Contextual assistant prompts", () => {
+  it("proposes timing only in the local example and uses the named mixer output", () => {
+    const site = werkSite();
+    const starter = (preview: boolean) =>
+      conversationStarters(
+        site,
+        targets(site),
+        "M1",
+        preview,
+        "Equipment",
+        "Recipes & BOM",
+      ).find((s) => s.title === "Time the filling");
+    const message = starter(true)!.message;
+    expect(starter(false)).toBeUndefined();
+    const reply = previewReply({
+      message,
+      targets: targets(site),
+      context: "Equipment",
+      history: [],
+    });
+    const proposals = reviseProposals(
+      site,
+      assistantTargets(site),
+      [],
+      reply.changes,
+    );
+    expect(proposals[0].review.after).toContain("last 40 kg · 18 min filling");
+    const discussed = previewReply({
+      message: "5 min per container",
+      focus: "equipment:M1",
+      targets: sharedTargets(assistantTargets(site), proposals),
+      context: "Equipment",
+      history: [],
+    });
+    const revised = reviseProposals(
+      site,
+      assistantTargets(site),
+      proposals,
+      discussed.changes,
+    );
+    expect(revised[0].review.after).toContain("last 40 kg · 21 min filling");
+    const saved = acceptChanges(site, revised);
+    expect(
+      saved.assets.find((a) => a.id === "M1")!.recipes![0].filling,
+    ).toMatchObject({
+      container: "Drum",
+      minutesPerContainer: 5,
+      minutesPerSlot: 3,
+    });
+    expect(
+      saved.assets.find((a) => a.id === "M2")!.recipes![0].filling,
+    ).toBeUndefined();
+    delete site.materials!.find((m) => m.id === "h1")!.packVariants;
+    expect(starter(true)).toBeUndefined();
+  });
   it("uses the first machine, not a hall or store, to switch to setup questions", () => {
     const site = emptySite();
     expect(suggestions(site).map((s) => s.title)).toEqual([
@@ -415,6 +469,123 @@ describe("Current editor and local setup gaps", () => {
         }).changes,
       ).toEqual([]);
     }
+  });
+  it.each(["Plan", "Simulate"])(
+    "explains individual film movement and QC in %s without editing the order",
+    (section) => {
+      const site = werkSite();
+      const current = targets(site);
+      const starter = conversationStarters(
+        site,
+        current,
+        undefined,
+        true,
+        section,
+      ).find((s) => s.title === "Track individual film rolls")!;
+      const answer = previewReply({
+        message: starter.message,
+        targets: current,
+        context: section,
+        history: [],
+      });
+      expect(answer.changes).toEqual([]);
+      expect(answer.reply).toContain("tray crates");
+      expect(answer.reply).toContain("both delivery and release");
+    },
+  );
+  it.each(["Plan", "Simulate"])(
+    "explains film campaigns, reuse and material planning without changing a route in %s",
+    (section) => {
+      const site = werkSite();
+      const current = targets(site);
+      const starters = conversationStarters(
+        site,
+        current,
+        undefined,
+        true,
+        section,
+      );
+      for (const [title, topics] of [
+        [
+          "Reallocate released materials",
+          [
+            "Plan → Schedule → Flow settings",
+            "whole plan",
+            "frees its paper",
+            "Check before mixing",
+            "whole containers",
+            "Confirmed orders stay fixed",
+            "supplier lead time",
+            "purchase review window",
+            "Simulate → Results, open Material reallocation",
+            "original reservations",
+          ],
+        ],
+        [
+          "Plan film campaigns",
+          [
+            "Alternate",
+            "Fixed sets",
+            "Adaptive sets",
+            "Minimum tape lead",
+            "same resin system",
+            "Tape roll change",
+          ],
+        ],
+        [
+          "Use returned film",
+          [
+            "Minimum remainder",
+            "Remainder unit",
+            "Plan film campaigns",
+            "Film reuse policy",
+            "Check before mixing",
+            "cover all planned films",
+            "preparation can start later",
+            "Manual mixer bookings",
+            "after mixing",
+            "Prefer remnants",
+            "whole tape rolls",
+            "same batch",
+            "Save time",
+            "transport and thawing",
+            "Remnant change",
+          ],
+        ],
+      ] as const) {
+        const prompt = starters.find((s) => s.title === title)!;
+        const answer = previewReply({
+          message: prompt.message,
+          targets: current,
+          context: section,
+          history: [],
+        });
+        expect(answer.changes).toEqual([]);
+        for (const text of topics) expect(answer.reply).toContain(text);
+      }
+    },
+  );
+  it("explains pallet custody offline when the plant has timed resin filling", () => {
+    const site = werkSite();
+    const mixer = site.assets.find((a) => a.id === "M1")!;
+    mixer.recipes![0].filling = { minutesPerContainer: 4, minutesPerSlot: 3 };
+    const current = targets(site);
+    const [guide] = conversationStarters(
+      site,
+      current,
+      undefined,
+      true,
+      "Simulate",
+    );
+    expect(guide.title).toBe("Trace a resin hold");
+    const answer = previewReply({
+      message: guide.message,
+      targets: current,
+      context: "Simulate",
+      history: [],
+    });
+    expect(answer.changes).toEqual([]);
+    expect(answer.reply).toContain("Departed pallets finish their trip");
   });
   it.each(["Processes", "Materials", "People", "Plan", "Simulate", "Intake"])(
     "keeps %s help usable offline",

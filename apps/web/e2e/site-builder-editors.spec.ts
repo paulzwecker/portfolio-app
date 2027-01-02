@@ -86,7 +86,9 @@ test("stored container data is shared across the catalog, pickup packaging and B
     page.getByLabel("Material at location").locator("option:checked"),
   ).toHaveText("Resin Alpha");
   await button("About Batch packaging").click();
-  await expect(page.getByText(/Full batch · 4 containers/)).toBeVisible();
+  await expect(
+    page.getByText(/Material default at capacity · 4 containers/),
+  ).toBeVisible();
   await expect(page.getByLabel("Occupied", { exact: true })).toHaveValue("0");
   await openModel(page, "Processes");
   await button("Top film").click();
@@ -193,8 +195,9 @@ test("follows material and information flows and keeps the sample plan as their 
   await expect(info).toBeVisible();
   await page.getByLabel("Station in focus").selectOption("asset:F1");
   await button("Edit flow · Stage resin · Thaw → F1").click();
-  await page.getByLabel("Supply").selectOption("kanban");
-  await expect(page.getByLabel("Supply")).toHaveAccessibleDescription(
+  const supply = page.getByRole("combobox", { name: "Supply", exact: true });
+  await supply.selectOption("kanban");
+  await expect(supply).toHaveAccessibleDescription(
     /does not change delivery timing/,
   );
   await button("Save").click();

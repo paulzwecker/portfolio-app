@@ -1,13 +1,19 @@
+import { TapeSupplyView } from "./tape-supply-view";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Visits } from "./inventory-trace";
-import { duration } from "./batch-engine";
+import { clock, duration } from "./batch-engine";
+import type { MaterialChange } from "./dynamic-materials";
+import { materialChangeSummary } from "./material-change-summary";
 import type { InventoryLot } from "./inventory-ledger";
 import type { InventoryRecord } from "./inventory-policy";
 import type { Material, Site } from "./model";
 import type { Scenario } from "./project-model";
 import { planningSeries } from "./production-plan";
 import { procurementPlan, plannedPurchases } from "./procurement-plan";
+import { MaterialWaitView } from "./material-wait-view";
+import { PurchaseTimeline } from "./purchase-timeline";
+import type { PurchaseTrace } from "./purchase-timing";
 import type { WeekResult } from "./week-model";
 import "./procurement.css";
 
@@ -33,12 +39,168 @@ const origin = {
   purchase: "Planned purchase",
 };
 
+function countLabel(n: number, label: string) {
+  return format(n) + " " + label + (n === 1 ? "" : "s");
+}
+
+function ChangeRow({
+  change,
+  material,
+}: {
+  change: MaterialChange;
+  material?: Material;
+}) {
+  const amount = (quantity: number) =>
+    format(quantity) + " " + (material?.unit ?? "");
+  return (
+    <li>
+      <span>
+        {clock(change.at)} · {material?.name ?? change.materialId}
+      </span>
+      {change.kind === "reduce" ? (
+        <>
+          <strong>
+            {change.after ? "Reduced purchase" : "Cancelled purchase"} ·{" "}
+            {amount(change.before)} → {amount(change.after)}
+          </strong>
+          <span>
+            {change.lotId} · {countLabel(change.containers, "container")}{" "}
+            removed · {countLabel(change.slots, "inbound slot")} avoided
+          </span>
+        </>
+      ) : (
+        <>
+          <strong>
+            {change.kind === "release" ? "Released" : "Reassigned"}{" "}
+            {amount(change.amount)} · {change.operation}
+          </strong>
+          <span>
+            {change.kind === "transfer" && change.previousLotId + " → "}
+            {change.lotId}
+          </span>
+        </>
+      )}
+    </li>
+  );
+}
+
+export function MaterialReallocation({
+  site,
+  run,
+  materialId,
+  expanded = false,
+}: {
+  site: Site;
+  run: WeekResult;
+  materialId?: string;
+  expanded?: boolean;
+}) {
+  const [page, go] = useState(0);
+  const changes = useMemo(() => {
+    const all = run.materialPlan?.changes;
+    return materialId ? all?.filter((c) => c.materialId === materialId) : all;
+  }, [run.materialPlan, materialId]);
+  const stats = useMemo(
+    () => changes && materialChangeSummary(changes),
+    [changes],
+  );
+  if (!changes || !stats || run.issues.length) return null;
+  const catalogue = new Map(site.materials?.map((m) => [m.id, m]));
+  const size = 10;
+  const current = Math.min(
+    page,
+    Math.max(0, Math.ceil(changes.length / size) - 1),
+  );
+  const start = current * size;
+  return (
+    <section aria-label="Material reallocation">
+      <details className="sb-receipts sb-reallocation" open={expanded}>
+        <summary>
+          Material reallocation
+          {materialId &&
+            " · " + (catalogue.get(materialId)?.name ?? materialId)}
+          <span>
+            {changes.length
+              ? countLabel(stats.releases, "release") +
+                " · " +
+                countLabel(stats.transfers, "reassignment") +
+                " · " +
+                countLabel(stats.containers, "container") +
+                " avoided · " +
+                countLabel(stats.slots, "inbound slot") +
+                " avoided"
+              : "No material changes"}
+          </span>
+        </summary>
+        <p>
+          Open purchases can shrink by whole containers until supplier
+          commitment. Confirmed orders stay fixed even when delayed. The
+          original delivery plan is unchanged.
+        </p>
+        {changes.length > size && (
+          <div className="sb-receipt-pages">
+            <button
+              type="button"
+              disabled={!current}
+              onClick={() => go(current - 1)}
+            >
+              Previous changes
+            </button>
+            <span>
+              {start + 1}–{Math.min(start + size, changes.length)} of{" "}
+              {changes.length}
+            </span>
+            <button
+              type="button"
+              disabled={start + size >= changes.length}
+              onClick={() => go(current + 1)}
+            >
+              Next changes
+            </button>
+          </div>
+        )}
+        {changes.length > 0 && (
+          <ol start={start + 1}>
+            {changes.slice(start, start + size).map((change, i) => (
+              <ChangeRow
+                key={i}
+                change={change}
+                material={catalogue.get(change.materialId)}
+              />
+            ))}
+          </ol>
+        )}
+      </details>
+    </section>
+  );
+}
+
+export function ProcurementResults({
+  site,
+  run,
+  editModel,
+}: {
+  site: Site;
+  run: WeekResult;
+  editModel?: (modelId: string, blockId: string) => void;
+}) {
+  return (
+    <>
+      <MaterialWaitView site={site} run={run} editModel={editModel} />
+      <TapeSupplyView run={run} />
+      <MaterialReallocation site={site} run={run} />
+      <PurchaseTimeline site={site} run={run} />
+    </>
+  );
+}
+
 function LotTrace({
   site,
   lot,
   material,
   location,
   record,
+  timing,
   issued,
 }: {
   site: Site;
@@ -46,12 +208,13 @@ function LotTrace({
   material: Material;
   location?: string;
   record?: InventoryRecord;
+  timing?: PurchaseTrace;
   issued: Map<string, number>;
 }) {
   const fmt = (n: number) => format(n) + " " + material.unit;
   const [expanded, setExpanded] = useState(false);
   const uses = expanded ? lot.uses : lot.uses.slice(0, 5);
-  const arrival = record?.arrival ?? lot.plannedAt;
+  const arrival = timing ? timing.arrivedAt : (record?.arrival ?? lot.arrival);
   return (
     <article className="sb-receipt-lot">
       <header>
@@ -59,7 +222,10 @@ function LotTrace({
           {material.name} · {fmt(lot.quantity)}
         </strong>
         <span>
-          {origin[lot.source]} {lot.reference}
+          {timing?.committedAt !== undefined
+            ? "Committed purchase"
+            : origin[lot.source]}{" "}
+          {lot.reference}
         </span>
         {record && <b data-status={record.status}>{record.status}</b>}
       </header>
@@ -70,7 +236,9 @@ function LotTrace({
           <>
             {" "}
             · Expected {day(lot.plannedAt)}
-            {arrival !== lot.plannedAt && " → " + day(arrival)}
+            {arrival !== undefined &&
+              arrival !== lot.plannedAt &&
+              " → " + day(arrival)}
           </>
         )}
         {record?.readyAt !== undefined && " · Released " + day(record.readyAt)}
@@ -94,9 +262,11 @@ function LotTrace({
             (record.inspectionDue ? " · Inspection due" : " · Outside sample")}
         </div>
       )}
-      {record?.arrival !== undefined && record.arrival > lot.plannedAt && (
-        <div>Arrived {duration(record.arrival - lot.plannedAt)} after plan</div>
-      )}
+      {arrival !== undefined &&
+        (record ? record.deliveryNumber !== undefined : !!timing) &&
+        arrival > lot.plannedAt && (
+          <div>Arrived {duration(arrival - lot.plannedAt)} after plan</div>
+        )}
       {record?.approval && (
         <Visits site={site} visit={record.approval} approval />
       )}
@@ -117,7 +287,7 @@ function LotTrace({
                   : "Issued " + day(issuedAt)}
               </span>
             )}
-            {earliest > share.need && (
+            {earliest !== undefined && earliest > share.need && (
               <b>
                 {record?.readyAt === undefined ? "Arrival" : "Release"}{" "}
                 {duration(earliest - share.need)} after need
@@ -144,6 +314,7 @@ export function Procurement({
   linkedMaterial,
   separateModel,
   simulate,
+  editModel,
 }: {
   site: Site;
   study?: Scenario;
@@ -151,6 +322,7 @@ export function Procurement({
   linkedMaterial?: Material;
   separateModel?: boolean;
   simulate?: () => WeekResult;
+  editModel?: (modelId: string, blockId: string) => void;
 }) {
   const input = study?.plan;
   const options = study?.options;
@@ -205,15 +377,41 @@ export function Procurement({
     trace && trace !== "all"
       ? lines.find((l) => l.material.id === trace.id && l.need === trace.need)
       : undefined;
-  const ids = focus && new Set(focus.shares.map((s) => s.lotId));
-  const lots = plan.lots.filter((l) =>
-    ids ? ids.has(l.id) : !selected || l.materialId === selected,
-  );
   const byId = new Map(plan.lots.map((l) => [l.id, l]));
   const result =
-    trace && comparison?.plan === plan ? comparison.result : undefined;
+    trace && simulate && comparison?.plan === plan
+      ? comparison.result
+      : undefined;
+  const simulated =
+    result && !result.issues.length ? result.materialPlan : undefined;
+  // A demand can be supplied by an entirely different lot in the run.
+  // Match by material and time, including the case where all uses vanished.
+  const scope = focus?.material.id ?? selected;
+  const finalLots = simulated?.lots ?? result?.purchaseLots;
+  const lots = (finalLots ?? plan.lots).filter(
+    (l) =>
+      (!scope || scope === l.materialId) &&
+      (!focus || l.uses.some((u) => u.need === focus.need)),
+  );
+  const focusedQuantity =
+    focus && finalLots
+      ? lots.reduce(
+          (total, l) =>
+            total +
+            l.uses.reduce(
+              (sum, u) => sum + (u.need === focus.need ? u.amount : 0),
+              0,
+            ),
+          0,
+        )
+      : focus?.quantity;
   const records = new Map(
     result?.issues.length ? [] : result?.inventory?.map((row) => [row.id, row]),
+  );
+  const timings = new Map(
+    result?.issues.length
+      ? []
+      : result?.purchases?.map((row) => [row.lotId, row]),
   );
   const issued = useMemo(() => {
     const times = new Map<string, number>();
@@ -233,6 +431,7 @@ export function Procurement({
       <summary>
         Delivery plan{" "}
         <span>
+          {(simulated || timings.size > 0) && "Original plan · "}
           {plan.lots.length
             ? receipts.length +
               " receipts · " +
@@ -263,7 +462,9 @@ export function Procurement({
           your plant.
         </p>
       )}
-      {(openMaterials || materials.size > 0) && (
+      {(openMaterials ||
+        materials.size > 0 ||
+        (simulate && options?.dynamicMaterials)) && (
         <div className="sb-receipt-pages">
           <select
             ref={target}
@@ -308,9 +509,10 @@ export function Procurement({
             <button
               type="button"
               aria-pressed={!!result}
-              onClick={() =>
-                compare(result ? undefined : { plan, result: simulate() })
-              }
+              onClick={() => {
+                compare(result ? undefined : { plan, result: simulate() });
+                go(0);
+              }}
             >
               Simulation results
             </button>
@@ -320,9 +522,13 @@ export function Procurement({
               {start + 1}–{Math.min(start + size, count)} of {count}
             </span>
           ) : (
-            selected && (
+            (scope || finalLots) && (
               <span role="status">
-                {trace ? "No lots in this plan" : "No demand in this plan"}
+                {finalLots
+                  ? "No matching lots in this run"
+                  : trace
+                    ? "No lots in this plan"
+                    : "No demand in this plan"}
               </span>
             )
           )}
@@ -344,18 +550,70 @@ export function Procurement({
           )}
         </div>
       )}
+      {result && (
+        <MaterialWaitView
+          key={JSON.stringify([scope, focus?.need])}
+          site={site}
+          run={result}
+          editModel={editModel}
+          materialId={scope}
+          shares={focus?.shares}
+          expanded
+        />
+      )}
+      {result && !scope && <TapeSupplyView run={result} expanded />}
+      {result && simulated && (
+        <MaterialReallocation
+          key={scope}
+          site={site}
+          run={result}
+          materialId={scope}
+          expanded
+        />
+      )}
+      {trace && (
+        <PurchaseTimeline
+          key={JSON.stringify([scope, focus?.need, !!result])}
+          site={site}
+          run={result}
+          lots={lots}
+          materialId={scope}
+          lotIds={
+            focus
+              ? new Set([
+                  ...focus.shares.map((s) => s.lotId),
+                  ...lots.map((l) => l.id),
+                ])
+              : undefined
+          }
+          expanded
+        />
+      )}
       {trace ? (
-        <section className="sb-receipt-lots" aria-label="Inventory lots">
+        <section
+          key={String(!!result) + scope}
+          className="sb-receipt-lots"
+          aria-label="Inventory lots"
+        >
           {result && !result.issues.length && (
             <p role="status">
-              Simulation results · Actual arrival, release and issue times for
-              linked materials. These outcomes do not change the plan.
+              Simulation results ·{" "}
+              {finalLots && "Final lot quantities and reservations. "}
+              {!!result.inventory?.length &&
+                "Actual arrival, release and issue times for linked materials. "}
+              These outcomes do not change the plan.
             </p>
           )}
-          {focus && (
+          {focus && focusedQuantity !== undefined && (
             <p>
-              Lots supplying {format(focus.quantity)} {focus.material.unit} of{" "}
-              {focus.material.name} on {day(focus.need)} ·{" "}
+              Lots supplying {format(focusedQuantity)} {focus.material.unit} of{" "}
+              {focus.material.name} on {day(focus.need)}
+              {finalLots &&
+                " · Originally " +
+                  format(focus.quantity) +
+                  " " +
+                  focus.material.unit}{" "}
+              ·{" "}
               <button
                 type="button"
                 onClick={() => {
@@ -375,6 +633,7 @@ export function Procurement({
               material={catalogue.get(lot.materialId)!}
               location={site.assets.find((a) => a.id === lot.locationId)?.name}
               record={records.get(lot.id)}
+              timing={timings.get(lot.id)}
               issued={issued}
             />
           ))}

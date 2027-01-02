@@ -11,9 +11,13 @@ import { processKey } from "./distribution-keys";
 import { canDistributeDuration } from "./process-duration";
 import { isMachine, type Asset, type LabWork, type Site } from "./model";
 import type { ProcessBlock, ProcessResource } from "./process-v7";
-import { reachedHold } from "./process-ports";
-import { processResources } from "./process-v7-resources";
-import { createScheduledProcess, simulateProcess } from "./process-v7-runtime";
+import { reachedHold, holdsLot } from "./process-ports";
+import { processResources, type CargoGate } from "./process-v7-resources";
+import {
+  createScheduledProcess,
+  simulateProcess,
+  visitName,
+} from "./process-v7-runtime";
 import type { WeekCalendar } from "./week-calendar";
 import type { WeekLot, WeekProcessRun } from "./week-model";
 import type { ProcessSchedule, ScheduledProcess } from "./week-process";
@@ -39,6 +43,11 @@ export function processJob(id: string, product: string): WeekLot {
 type Done = (run: WeekProcessRun) => void;
 type Run = ReturnType<typeof createScheduledProcess>;
 type Job = {
+  settleFirst?: boolean;
+  sharedSupply?: SharedSupply;
+  // A batch can continue while unrelated receiving work still runs.
+  handedOff?: boolean;
+  canHandOff?: () => boolean;
   lot: WeekLot;
   engine: Run;
   run: Partial<Pick<WeekProcessRun, "stage" | "itemId">>;
@@ -63,6 +72,76 @@ type Receipt = {
   followers: { run: WeekProcessRun; done: Done }[];
 };
 
+// Unlike a shared quality check, a shared physical delivery has a different
+// material exit for every customer. Only registered orders can reserve cargo.
+type Consignee = {
+  lot: WeekLot;
+  model: ScheduledProcess;
+  run: WeekProcessRun;
+  done: Done;
+};
+class SharedSupply {
+  private pending: Consignee[] = [];
+  readonly orders = new Map<string, WeekLot>();
+  private steps;
+  private holds;
+  constructor(
+    readonly first: WeekLot,
+    readonly engine: Run,
+    readonly run: WeekProcessRun,
+    graph: ProcessGraph,
+  ) {
+    this.steps = new Map(run.result.steps.map((s) => [s.blockId, s]));
+    this.holds = graph.blocks.filter(holdsLot);
+  }
+  register(lot: WeekLot, model: ScheduledProcess, done: Done) {
+    const run: WeekProcessRun =
+      lot === this.first
+        ? this.run
+        : {
+            modelId: this.run.modelId,
+            stage: "receiving",
+            seed: this.run.seed,
+            started: this.run.started,
+            sharedWith: this.first.id,
+            result: this.run.result,
+          };
+    record(lot, run);
+    for (const id of model.requestIds!) this.orders.set(id, lot);
+    this.pending.push({ lot, model, run, done });
+  }
+  settle(now: number, horizon: boolean) {
+    const held = this.holds.find((b) => this.steps.get(b.id)?.state === "done");
+    const clear = this.holds.every(
+      (b) => this.steps.get(b.id)?.state === "skipped",
+    );
+    this.pending = this.pending.filter(({ lot, model, run, done }) => {
+      const steps = [
+        ...model.requestIds!,
+        ...(model.preparation?.required ?? []),
+      ].map((id) => this.steps.get(id)!);
+      const released =
+        clear &&
+        !run.result.issues.length &&
+        this.steps.get(model.releaseBlock)?.state === "done" &&
+        steps.every((s) => s.state === "done");
+      if (!released && !this.engine.finished) {
+        if (horizon)
+          lot.reason =
+            steps.find((s) => s.state === "waiting")?.reason ??
+            "Waiting for shared delivery";
+        return true;
+      }
+      if (held && !run.result.issues.includes("Lot held by " + held.name))
+        run.result.issues.push("Lot held by " + held.name);
+      run.released = released;
+      if (released) run.releasedAt = now;
+      done(run);
+      return false;
+    });
+  }
+}
+
 function trialSeed({ binding }: ScheduledProcess, index: number) {
   return (
     1 +
@@ -83,6 +162,10 @@ export class WeekProcesses {
   private shift = -Infinity;
   private jobs = new Set<Job>();
   private slots = new Map<ProcessBlock, Slot>();
+  private holds = new Map<
+    ProcessBlock,
+    Pick<Slot, "job" | "station" | "resource">
+  >();
   private waiting = new Map<
     ProcessBlock,
     {
@@ -95,6 +178,12 @@ export class WeekProcesses {
     }
   >();
   private receipts = new Map<string, Receipt>();
+  private sharedSupplies = new Map<string, SharedSupply>();
+  private pickups = new Map<WeekLot, () => void>();
+  takeDelivery(lot: WeekLot) {
+    this.pickups.get(lot)?.();
+    this.pickups.delete(lot);
+  }
   private pool;
   private assets;
   private changed = false;
@@ -106,16 +195,31 @@ export class WeekProcesses {
     receiving: ScheduledProcess[] = [],
   ) {
     const resources = new Map<string, ProcessResource>();
-    for (const stages of models.values())
-      for (const { graph } of stages.values())
-        for (const r of graph.resources ?? []) resources.set(r.id, r);
-    for (const { graph } of receiving)
+    const stores: ProcessBlock[] = [];
+    function collect({ graph }: ScheduledProcess) {
       for (const r of graph.resources ?? []) resources.set(r.id, r);
+      for (const b of graph.blocks)
+        if (
+          b.cargoAction === "store" ||
+          b.cargoAction === "supply" ||
+          b.cargoAction === "return"
+        )
+          stores.push(b);
+    }
+    for (const stages of models.values())
+      for (const model of stages.values()) collect(model);
+    for (const model of receiving) collect(model);
     this.assets = new Map(site.assets.map((a) => [a.id, a]));
     this.pool = processResources(
       site,
-      { groups: [], blocks: [], edges: [], resources: [...resources.values()] },
+      {
+        groups: [],
+        blocks: stores,
+        edges: [],
+        resources: [...resources.values()],
+      },
       {},
+      cal.storage.registerHandoff,
     );
   }
   // Only inbound work exists before Monday. Advance it on the same pool,
@@ -259,8 +363,10 @@ export class WeekProcesses {
       {},
       {
         ...this.pool,
-        reserve: (block) => this.reserve(job, block),
-        release: (block) => this.free(block, false),
+        reserve: (block, cargo) => this.reserve(job, block, cargo),
+        cancelWait: (block) => this.waiting.delete(block),
+        release: (block, _crew, until) => this.free(block, false, until),
+        releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
           this.free(block, true);
         },
@@ -288,6 +394,18 @@ export class WeekProcesses {
   ) {
     const { graph, productId, releaseBlock, binding } = model;
     const { deliveryId, modelId, stage } = binding;
+    const common =
+      deliveryId && model.physicalDemand
+        ? this.sharedSupplies.get(deliveryId)
+        : undefined;
+    if (common) {
+      this.pickups.set(lot, () =>
+        common.engine.take(releaseBlock, this.cal.now - common.run.started),
+      );
+      common.register(lot, model, done);
+      if (common.engine.finished) common.settle(this.cal.now, false);
+      return;
+    }
     const existing = deliveryId && this.receipts.get(deliveryId);
     if (existing) {
       const run = { ...existing.run, modelId, sharedWith: existing.lotId };
@@ -302,6 +420,18 @@ export class WeekProcesses {
     const start = this.cal.now;
     const seed = trialSeed(model, index);
     const pool = this.pool;
+    // A group output is an observation point. Keep staged carriers there
+    // until the route can take them, including any other ingredient checks.
+    const internal = model.physicalDemand
+      ? new Set(graph.edges.map((e) => e.from))
+      : undefined;
+    // A terminal weighing step takes custody itself. Only a terminal
+    // observation point must wait for the other inputs on the route.
+    if (internal)
+      for (const b of graph.blocks)
+        if (b.cargoAction === "weigh" || b.cargoAction === "preheat")
+          internal.add(b.id);
+    let sharedSupply: SharedSupply | undefined;
     // The calendar starts dispatch only after every arrival at this minute.
     const engine = createScheduledProcess(
       this.site,
@@ -322,8 +452,31 @@ export class WeekProcesses {
       },
       {
         ...pool,
-        reserve: (block) => this.reserve(job, block),
-        release: (block) => this.free(block, false),
+        requested: (id) =>
+          !(deliveryId && model.physicalDemand) ||
+          !!sharedSupply?.orders.has(id),
+        deferPickup: (id) => !!internal && !internal.has(id),
+        claimCargo: (destination, pending, tripSize, deliveryPoint, block) =>
+          pool.claimCargo(
+            destination,
+            pending,
+            tripSize,
+            deliveryPoint,
+            block,
+            (point, eligible) =>
+              this.cal.storage.tryDelivery(
+                (block && sharedSupply?.orders.get(block.id)) ?? lot,
+                point,
+                eligible,
+              ),
+          ),
+        stagingChanged: () => {
+          this.changed = true;
+        },
+        reserve: (block, cargo) => this.reserve(job, block, cargo),
+        cancelWait: (block) => this.waiting.delete(block),
+        release: (block, _crew, until) => this.free(block, false, until),
+        releaseAsset: (block) => this.releaseAsset(block),
         abort: (block) => {
           this.free(block, true);
         },
@@ -331,7 +484,7 @@ export class WeekProcesses {
       (block, attempt) => {
         if (!canDistributeDuration(block)) return;
         // A shared receipt has one visit even when the first consuming order
-        // differs across plans. A retry is a fresh physical visit.
+        // differs across plans. Each retry or cycle is a fresh visit.
         const event = JSON.stringify([
           stage,
           deliveryId,
@@ -354,10 +507,46 @@ export class WeekProcesses {
       started: start,
       result: engine.result,
     };
-    record(lot, run);
-    if (deliveryId)
+    if (model.physicalDemand)
+      this.pickups.set(lot, () =>
+        engine.take(releaseBlock, this.cal.now - start),
+      );
+    if (deliveryId && model.physicalDemand) {
+      sharedSupply = new SharedSupply(lot, engine, run, graph);
+      this.sharedSupplies.set(deliveryId, sharedSupply);
+      sharedSupply.register(lot, model, done);
+    } else record(lot, run);
+    if (deliveryId && !sharedSupply)
       this.receipts.set(deliveryId, { lotId: lot.id, run, followers: [] });
+    const calls = graph.blocks.filter((b) => b.cargoAction === "supply");
+    const holds = graph.blocks.filter(holdsLot);
+    const states = new Map(run.result.steps.map((s) => [s.blockId, s]));
+    const firstPort =
+      model.preparation?.charges &&
+      [...model.preparation.charges.values()].find(
+        (port) => port.exit === releaseBlock,
+      );
+    const allSupplied = () =>
+      firstPort
+        ? states.get(firstPort.weigh)?.state === "done"
+        : calls.every((b) => states.get(b.id)?.state === "done") &&
+          (model.preparation?.required.every(
+            (id) => states.get(id)?.state === "done",
+          ) ??
+            true);
     const job: Job = {
+      // The physical receipt outlives each individual consuming batch.
+      ...(sharedSupply && { sharedSupply, handedOff: true }),
+      ...(stage === "receiving" &&
+        calls.length && {
+          canHandOff: () =>
+            states.get(releaseBlock)?.state === "done" &&
+            allSupplied() &&
+            holds.every((b) => states.get(b.id)?.state === "skipped"),
+        }),
+      settleFirst: graph.blocks.some(
+        (b) => b.alternatives?.length || b.repeatCount || b.carriersPerTrip,
+      ),
       lot,
       run,
       start,
@@ -365,10 +554,12 @@ export class WeekProcesses {
       release: releaseBlock,
       visits: new Map(),
       done: (approved) => {
-        // A parallel instruction to quarantine takes precedence over release.
-        const hold = approved && reachedHold(graph, run.result);
+        // A hold can run beside the release or prevent that branch entirely.
+        // In both cases the operator needs the actual reason for the stop.
+        const hold = reachedHold(graph, run.result);
         if (hold) run.result.issues.push("Lot held by " + hold.name);
-        const released = approved && !hold;
+        const released = approved && !hold && allSupplied();
+        if (released && calls.length) run.releasedAt = this.cal.now;
         run.released = released;
         done(run);
         if (!deliveryId) return;
@@ -383,9 +574,24 @@ export class WeekProcesses {
     this.jobs.add(job);
   }
 
-  private closed(block: ProcessBlock) {
-    const { options, now } = this.cal;
+  // An operation completing a reservation depends on the equipment it
+  // releases, even when it also needs its own personnel or a second tool.
+  private interrupted(block: ProcessBlock, job: Job) {
     if (this.cal.technicalStop(block.assetId)) return true;
+    if (!this.cal.options.outageAsset) return false;
+    for (const [held, slot] of this.holds)
+      if (
+        slot.job === job &&
+        held.holdUntil === block.id &&
+        this.cal.technicalStop(held.assetId)
+      )
+        return true;
+    return false;
+  }
+
+  private closed(block: ProcessBlock, job: Job) {
+    const { options, now } = this.cal;
+    if (this.interrupted(block, job)) return true;
     if (!this.cal.weekend(now)) return false;
     const asset = this.assets.get(block.assetId ?? "");
     return (
@@ -399,57 +605,62 @@ export class WeekProcesses {
     );
   }
 
-  private reserve(job: Job, block: ProcessBlock) {
-    const previous = this.waiting.get(block);
+  private reserve(job: Job, request: ProcessBlock, cargo?: CargoGate) {
+    const previous = this.waiting.get(request);
     const since = previous?.since ?? this.cal.now;
-    const wait = (reason: string, service?: "lab", staff?: boolean) => {
-      this.waiting.set(block, {
-        job,
-        reason,
-        staff,
-        since,
-        service,
-        deferredAt: service ? undefined : this.cal.now,
-      });
-      return { wait: reason };
-    };
-    if (
-      this.closed(block) &&
-      (block.minutes || block.states?.length || block.times?.length)
-    )
-      return wait(
-        this.cal.technicalStop(block.assetId)
-          ? "Technical stop"
-          : "Weekend shutdown",
-      );
-    const asset = this.assets.get(block.assetId ?? "");
-    const station =
-      asset && (asset.kind === "lab" || isMachine(asset)) ? asset : undefined;
-    const resource = station && this.cal.processSlot(station, since);
-    if (station && !resource)
-      return station.kind === "lab"
-        ? wait("Test station busy", "lab")
-        : wait(station.name + " occupied");
-    if (station?.kind === "lab") {
-      // A process can start early but reach the lab late. Give earlier
-      // arrivals first refusal, then retry younger jobs at this same minute
-      // if qualification or staffing prevents them taking a free bench.
-      for (const [other, prior] of this.waiting)
-        if (
-          other.assetId === station.id &&
-          prior.since < since &&
-          prior.deferredAt !== this.cal.now &&
-          prior.job.lot.status === "open"
-        )
-          return wait("Test station busy", "lab");
-      if (previous && previous.deferredAt !== this.cal.now) this.changed = true;
-    }
-    const reservation = this.pool.reserve(block);
+    let station: Asset | undefined;
+    let resource: string | undefined;
+    const reservation = this.pool.reserve(request, cargo, (block) => {
+      if (
+        (block.minutes ||
+          block.states?.length ||
+          block.times?.length ||
+          block.holdUntil ||
+          block.alternatives?.length) &&
+        this.closed(block, job)
+      )
+        return {
+          wait: this.interrupted(block, job)
+            ? "Technical stop"
+            : "Weekend shutdown",
+        };
+      const asset = this.assets.get(block.assetId ?? "");
+      station =
+        asset && (asset.kind === "lab" || isMachine(asset)) ? asset : undefined;
+      resource = station && this.cal.processSlot(station, since);
+      if (station && !resource)
+        return station.kind === "lab"
+          ? { wait: "Test station busy", service: "lab" }
+          : { wait: station.name + " occupied" };
+      if (station?.kind === "lab") {
+        // Earlier eligible requests get first refusal. A deferred attempt
+        // (e.g. no lab crew) lets the next job try at this same instant.
+        for (const [other, prior] of this.waiting)
+          if (
+            (other.assetId === station.id ||
+              other.alternatives?.includes(station.id)) &&
+            prior.since < since &&
+            prior.deferredAt !== this.cal.now &&
+            (prior.job.handedOff || prior.job.lot.status === "open")
+          )
+            return { wait: "Test station busy", service: "lab" };
+        if (previous && previous.deferredAt !== this.cal.now)
+          this.changed = true;
+      }
+    });
     if ("wait" in reservation) {
-      wait(reservation.wait, undefined, reservation.staff);
+      this.waiting.set(request, {
+        job,
+        reason: reservation.wait,
+        staff: reservation.staff,
+        since,
+        service: reservation.service,
+        deferredAt: reservation.service ? undefined : this.cal.now,
+      });
       return reservation;
     }
-    this.waiting.delete(block);
+    const block = reservation.selected ?? request;
+    this.waiting.delete(request);
     if (station && resource) this.cal.processLock(station, resource, true);
     job.visits.set(block.id, (job.visits.get(block.id) ?? 0) + 1);
     const crew = reservation.crew;
@@ -457,8 +668,17 @@ export class WeekProcesses {
     if (block.kind === "transport") this.changed = true;
     return reservation;
   }
-  private free(block: ProcessBlock, cancel: boolean) {
-    const { crew, station, previous, resource } = this.slots.get(block)!;
+  private releaseAsset(block: ProcessBlock) {
+    const held = this.holds.get(block);
+    if (!held) return; // A cancelled acquisition was already returned by abort.
+    const { station, resource } = held;
+    if (station && resource) this.cal.processLock(station, resource, false);
+    this.holds.delete(block);
+    this.pool.releaseAsset(block);
+    this.changed = true;
+  }
+  private free(block: ProcessBlock, cancel: boolean, until?: string) {
+    const { crew, station, previous, resource, job } = this.slots.get(block)!;
     if (
       this.cal.now >= 0 &&
       !cancel &&
@@ -467,10 +687,13 @@ export class WeekProcesses {
       previous
     )
       this.cal.shifts?.arrive(previous, block.to);
-    if (station && resource) this.cal.processLock(station, resource, false);
+    if (block.holdUntil && !cancel)
+      this.holds.set(block, { job, station, resource });
+    else if (station && resource)
+      this.cal.processLock(station, resource, false);
     this.slots.delete(block);
     this.changed = true;
-    if (!cancel) return this.pool.release(block, crew);
+    if (!cancel) return this.pool.release(block, crew, until);
     this.pool.abort(block, crew);
     return "";
   }
@@ -513,16 +736,33 @@ export class WeekProcesses {
         true,
       );
     }
+    // A later order can be returning a preferred station exactly when
+    // an earlier order would otherwise take its second choice. Return
+    // all due reservations first, without starting new work in this pass.
+    const pending = this.jobs.size > 1 ? [...this.jobs] : undefined;
+    if (pending?.some((job) => job.settleFirst)) {
+      // Return repeating jobs to the back of the queue. This preserves the
+      // order of older waiters even with three or more competing lots.
+      for (const job of pending) {
+        const { lot, engine, start } = job;
+        if (!job.handedOff && lot.status !== "open") engine.stop(now - start);
+        else engine.advance(now - start, true);
+        if (engine.requeuedAt === now - start && !engine.finished) {
+          this.jobs.delete(job);
+          this.jobs.add(job);
+        }
+      }
+    }
     // A block that resumes after a shift handover keeps its machine and
     // its chosen time/crew row. Only the people on duty can take it over.
     do {
       this.changed = false;
       for (const [b, s] of this.slots) {
-        if (s.crew.length && this.cal.technicalStop(b.assetId)) {
+        if (s.crew.length && this.interrupted(b, s.job)) {
           for (const id of s.crew) this.pool.occupied.delete(id);
           s.crew = [];
         }
-        if (s.crew.length < s.count && !this.closed(b)) {
+        if (s.crew.length < s.count && !this.closed(b, s.job)) {
           const replacements = this.pool.takeOver(
             b,
             s.count - s.crew.length,
@@ -536,8 +776,18 @@ export class WeekProcesses {
       this.next = Infinity;
       for (const job of this.jobs) {
         const { engine, lot, start } = job;
-        if (lot.status !== "open") engine.stop(now - start);
+        if (!job.handedOff && lot.status !== "open") engine.stop(now - start);
         const deadline = engine.advance(now - start);
+        job.sharedSupply?.settle(now, now >= end);
+        if (
+          !job.handedOff &&
+          lot.status === "open" &&
+          !engine.finished &&
+          job.canHandOff?.()
+        ) {
+          job.handedOff = true;
+          job.done(true);
+        }
         if (!engine.finished && now < end) {
           this.next = Math.min(this.next, start + deadline);
           continue;
@@ -545,6 +795,10 @@ export class WeekProcesses {
         this.jobs.delete(job);
         for (const [b, w] of this.waiting)
           if (w.job === job) this.waiting.delete(b);
+        if (job.handedOff) {
+          if (!engine.finished) engine.snapshot(now - start);
+          continue;
+        }
         if (lot.status !== "open") continue;
         if (!engine.finished) {
           engine.snapshot(now - start);
@@ -569,7 +823,7 @@ export class WeekProcesses {
         if (
           !s.count ||
           s.crew.length < s.count ||
-          this.closed(b) ||
+          this.closed(b, s.job) ||
           this.pool.ownerOf(b) !== "Production"
         )
           continue;
@@ -611,9 +865,33 @@ export class WeekProcesses {
         },
       );
     }
+    // Retention consumes capacity, but does not book the arrival crew a
+    // second time or charge any handover/shift minutes to them.
+    for (const [b, { job, station: asset, resource }] of this.holds) {
+      this.cal.log(
+        job.lot,
+        station(b),
+        this.cal.technicalStop(b.assetId)
+          ? "closed"
+          : asset?.kind === "lab"
+            ? "lab"
+            : "work",
+        "Reserved · " + b.name,
+        now,
+        until,
+        {
+          crew: [],
+          resource,
+          blockId: b.id,
+          processStage: job.run.stage,
+          processOwner: b.owner,
+          itemId: job.run.itemId,
+        },
+      );
+    }
     for (const [b, slot] of this.slots) {
       const { job, crew, count, resource, station: asset, approaching } = slot;
-      const pause = this.closed(b)
+      const pause = this.closed(b, job)
         ? "closed"
         : crew.length < count || approaching
           ? "staff"
@@ -631,15 +909,14 @@ export class WeekProcesses {
         slot.workedInShift = true;
       }
       const move = b.kind === "transport";
-      const retry = job.visits.get(b.id)! - 1;
+      const visit = job.visits.get(b.id)!;
       this.cal.log(
         job.lot,
         station(b),
         pause ?? (move ? "move" : asset?.kind === "lab" ? "lab" : "work"),
-        b.name +
-          (retry ? " · Retry " + retry : "") +
+        visitName(b, visit) +
           (pause === "closed"
-            ? this.cal.technicalStop(b.assetId)
+            ? this.interrupted(b, job)
               ? " · Technical stop"
               : " · Weekend shutdown"
             : pause

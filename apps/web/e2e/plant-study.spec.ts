@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { baselineV7Study } from "../src/app/lean-or-leave/site-builder/baseline-v7";
 import { exampleSchedule } from "../src/app/lean-or-leave/site-builder/example-schedule";
+import { useLegacyResinPacks } from "../src/app/lean-or-leave/site-builder/legacy-schedule.fixture";
 import { calculateStudy } from "../src/app/lean-or-leave/site-builder/study-results";
 import {
   readStudy,
@@ -130,6 +131,7 @@ test("open valid legacy inputs even when the new calculation reports a staffing 
 }) => {
   const { site, options } = baselineV7Study();
   const study = exampleSchedule(site, options);
+  useLegacyResinPacks(study.site);
   study.site.support!.rework.daily = 3;
   const rewinders = study.site.assets
     .filter((a) => a.kind === "rewinder")
@@ -137,8 +139,13 @@ test("open valid legacy inputs even when the new calculation reports a staffing 
   study.site.people = study.site.people.filter(
     (p) => !p.skills.some((id) => rewinders.includes(id)),
   );
-  const old = { ...JSON.parse(serializeStudy(study)), schema: 4, engine: 4 };
-  await choose(page, JSON.stringify(old));
+  const old = JSON.stringify({
+    ...JSON.parse(serializeStudy(study)),
+    schema: 4,
+    engine: 4,
+  });
+  expect(readStudy(old).engine).toBe(4);
+  await choose(page, old);
   await button(page, "Recalculate and open").click();
   await expect(imported(page)).toHaveValue("import");
   await page.getByText(/Inputs only · Recalculation unavailable/).click();

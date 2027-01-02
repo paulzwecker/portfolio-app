@@ -11,12 +11,95 @@ import {
   transferableRecipes,
 } from "./recipe-creation";
 import { qualificationGroups } from "./recipe-groups";
+import { fillingMaterial, fillingPlan } from "./resin-filling";
+import { mixerCycle, withMixerCycle } from "./recipe-scaling";
+import { procedureMinutes, procedureRows } from "./mixing-editor";
 import { storedRecipe } from "./recipes";
 import { parseProject } from "./storage";
 
 const machine = (site: Site, id: string) =>
   site.assets.find((a) => a.id === id)!;
 describe("Creating and qualifying equipment recipes", () => {
+  it("times the selected output pack on each machine without counting the old filling phase twice", () => {
+    const site = campusSite();
+    const material = site.materials!.find((m) => m.id === "base")!;
+    const start = createRecipe(site, machine(site, "M1"), {
+      name: "Timed resin",
+      outputId: "h1",
+      inputs: [{ ...inputFromMaterial(material), amount: 200 }],
+      phases: [
+        { name: "Production", minutes: 60 },
+        { name: "Fill containers", minutes: 20 },
+        { name: "Cleaning", minutes: 10 },
+      ],
+      filling: { container: "Drum", minutesPerContainer: 4, minutesPerSlot: 3 },
+    });
+    const output = fillingMaterial(
+      start.site,
+      machine(start.site, "M1"),
+      start.recipe,
+    )!;
+    const plan = fillingPlan(start.recipe, output, 200)!;
+    expect(plan).toMatchObject({
+      containers: 3,
+      slots: 2,
+      lastKg: 40,
+      minutes: 18,
+    });
+    expect(mixerCycle(start.recipe)).toEqual({ minutes: 60, fixed: 0 });
+    expect(
+      withMixerCycle(start.recipe, 75).phases.map((p) => p.minutes),
+    ).toEqual([75, 20, 10]);
+    expect(procedureRows(start.recipe, plan).map((p) => p.minutes)).toEqual([
+      60, 18, 10,
+    ]);
+    expect(procedureMinutes(start.recipe, plan)).toBe(88);
+    expect(mixerCycle({ ...start.recipe, filling: undefined })?.minutes).toBe(
+      80,
+    );
+    const copy = qualifyRecipe(
+      start.site,
+      machine(start.site, "M2"),
+      machine(start.site, "M1"),
+      start.recipe,
+    );
+    expect(fillingPlan(copy.recipe, output, 300)).toMatchObject({
+      containers: 4,
+      slots: 2,
+      lastKg: 60,
+      minutes: 22,
+    });
+    expect(copy.recipe.filling).not.toBe(start.recipe.filling);
+    expect(parseProject(JSON.stringify(copy.site))).toEqual(copy.site);
+  });
+  it("keeps the fixed batch shortfall on installation and scales it once on qualification", () => {
+    const site = campusSite();
+    const material = site.materials!.find((m) => m.id === "base")!;
+    const start = createRecipe(site, machine(site, "M1"), {
+      name: "Small batch",
+      outputId: "h1",
+      inputs: [{ ...inputFromMaterial(material), amount: 100 }],
+      phases: [
+        { name: "Feed", minutes: 5, charge: material.id, attendance: "manual" },
+        {
+          name: "Check",
+          minutes: 2,
+          attendance: "manual",
+          check: { materialId: material.id, shortfall: 1.5, topUpMinutes: 4 },
+        },
+      ],
+    });
+    expect(start.recipe.phases[1].check!.shortfall).toBe(1.5);
+    const copy = qualifyRecipe(
+      start.site,
+      machine(start.site, "M2"),
+      machine(start.site, "M1"),
+      start.recipe,
+    );
+    expect(copy.recipe.phases[1].check!.shortfall).toBe(4.5);
+    expect(start.recipe.phases[1].check!.shortfall).toBe(1.5);
+    expect(parseProject(JSON.stringify(copy.site))).toEqual(copy.site);
+  });
   it("adds a material and product operation and scales a local copy without changing the source", () => {
     const site = campusSite();
     const raw = {

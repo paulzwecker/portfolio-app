@@ -1,3 +1,5 @@
+import { filmRollIssue } from "./film-rolls";
+import { routeForOrder } from "./commitment";
 import { scheduled } from "./maintenance-policy";
 import { resolveResources, resourceSources } from "./resource-sources";
 import { codedRoster } from "./coded-roster";
@@ -17,6 +19,12 @@ import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
+  validFilmCampaign,
+  validFilmReuse,
+  validFilmRolls,
+  validFilmTrial,
+  validResinReview,
+  validResinSupply,
   processStages,
   WEEK,
   type ProcessBinding,
@@ -36,7 +44,17 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 14;
+export const STUDY_ENGINE = 27;
+// Schema 7 has one continuous series of engines. Experiments embed two
+// studies and must remain importable when a new engine joins the series.
+export function supportedEngine(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 7 &&
+    value <= STUDY_ENGINE
+  );
+}
 const format = {
   kind: "lean-or-leave-week",
   schema: 7,
@@ -224,6 +242,21 @@ function validBinding(v: unknown): v is ProcessBinding {
   );
 }
 
+// An editable draft can outlive a route. Recognize the seven-part film
+// route key even while the owner repairs its connections in the plant.
+function filmRouteKey(routeId: string) {
+  try {
+    const key: unknown = JSON.parse(routeId);
+    return (
+      Array.isArray(key) &&
+      key.length === 7 &&
+      key.every((part) => typeof part === "string" && part.trim())
+    );
+  } catch {
+    return false;
+  }
+}
+
 function validRoute(order: Record<string, unknown>, available?: Set<string>) {
   const { routeId, process, additionalProcesses: extra = [] } = order;
   if (
@@ -239,6 +272,10 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
     if (process.stage === "delivery")
       return (
         routeId === "" &&
+        order.resinReview === undefined &&
+        order.resinSupply === undefined &&
+        order.filmTrial === undefined &&
+        order.filmRolls === undefined &&
         !extra.length &&
         order.target === undefined &&
         order.tolerance === undefined &&
@@ -258,7 +295,14 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
       stages.add(binding.stage);
     }
   }
-  return !!routeId.trim() && (!available || available.has(routeId));
+  return (
+    !!routeId.trim() &&
+    (!available || available.has(routeId)) &&
+    ((order.resinSupply === undefined &&
+      order.filmTrial === undefined &&
+      order.filmRolls === undefined) ||
+      filmRouteKey(routeId))
+  );
 }
 
 export function validPlan(
@@ -345,6 +389,12 @@ export function validPlan(
           "commitmentId",
           "process",
           "additionalProcesses",
+          "resinReview",
+          "resinSupply",
+          "filmTrial",
+          "filmRolls",
+          "filmCampaign",
+          "filmReuse",
           "bookings",
         ],
       ) ||
@@ -360,6 +410,18 @@ export function validPlan(
           !contracts.has(order.id) ||
           contracts.get(order.id)?.target !== order.target ||
           contracts.get(order.id)?.tolerance !== order.tolerance)) ||
+      (order.resinReview !== undefined &&
+        !validResinReview(order.resinReview)) ||
+      (order.resinSupply !== undefined &&
+        !validResinSupply(order.resinSupply)) ||
+      (order.filmTrial !== undefined && !validFilmTrial(order.filmTrial)) ||
+      (order.filmRolls !== undefined && !validFilmRolls(order.filmRolls)) ||
+      (order.filmCampaign !== undefined &&
+        (order.filmRolls === undefined ||
+          !validFilmCampaign(order.filmCampaign))) ||
+      (order.filmReuse !== undefined &&
+        (order.filmCampaign === undefined ||
+          !validFilmReuse(order.filmReuse))) ||
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
@@ -443,11 +505,32 @@ export function planningIssue(
     )
       return "Opening stock exceeds freezer capacity at " + asset.name + ".";
   for (const order of plan.orders) {
+    if (
+      order.filmCampaign !== undefined &&
+      (!order.filmRolls || !validFilmCampaign(order.filmCampaign))
+    )
+      return (
+        "Check the film campaign and enable individual film rolls on " +
+        order.id +
+        "."
+      );
+    if (
+      order.filmReuse !== undefined &&
+      (!order.filmCampaign || !validFilmReuse(order.filmReuse))
+    )
+      return "Check film reuse and enable film campaigns on " + order.id + ".";
+    if (!order.bookings?.length && !order.filmRolls) continue;
+    const route = routes.find((r) => r.id === order.routeId);
+    const rollIssue = filmRollIssue(site, route, order, options);
+    if (rollIssue) return rollIssue;
+    if (order.filmRolls && (!route || !routeForOrder(route, order)))
+      return (
+        "Check film and tape lengths, daily rate and available resin on " +
+        order.id +
+        "."
+      );
     if (!order.bookings?.length) continue;
-    const [issue] = bookingIssues(
-      order,
-      routes.find((r) => r.id === order.routeId),
-    );
+    const [issue] = bookingIssues(order, route);
     if (issue) return issue;
   }
 }
@@ -495,15 +578,7 @@ export function readStudy(text: string): StudyArchive {
         !("comparison" in data)) ||
       (data.schema === 5 && data.engine === 5) ||
       (data.schema === 6 && data.engine === 6) ||
-      (data.schema === format.schema &&
-        (data.engine === 7 ||
-          data.engine === 8 ||
-          data.engine === 9 ||
-          data.engine === 10 ||
-          data.engine === 11 ||
-          data.engine === 12 ||
-          data.engine === 13 ||
-          data.engine === STUDY_ENGINE))
+      (data.schema === format.schema && supportedEngine(data.engine))
     )
   )
     throw new Error("Choose a supported Factory Twin production week file.");
@@ -592,6 +667,10 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
     throw new Error("Invalid period in the production week file.");
   if (!validOptions(data.options))
     throw new Error("Invalid experiment settings in the production week file.");
+  if (engine < 24 && data.options.dynamicMaterials !== undefined)
+    throw new Error(
+      "Dynamic material planning requires a newer production week file.",
+    );
   if (engine < 13 && (data.options.plantFleet || data.options.plantStations))
     throw new Error("Linked resources require a newer production week file.");
   let site: Site;
@@ -600,6 +679,19 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   } catch {
     throw new Error("The plant model in this production week file is invalid.");
   }
+  if (
+    engine < 25 &&
+    site.materials?.some(
+      (m) =>
+        m.supplierLeadHours !== undefined ||
+        m.purchaseReviewHours !== undefined,
+    )
+  )
+    throw new Error("Purchasing times require a newer production week file.");
+  if (engine < 15 && site.assets.some((a) => a.recipes?.some((r) => r.filling)))
+    throw new Error(
+      "Timed resin filling requires a newer production week file.",
+    );
   if (engine < 14 && requiresEngine14(site))
     throw new Error(
       "Phase staffing, maintenance conditions, new material settings and workforce rules require a newer production week file.",
@@ -660,6 +752,31 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
       "Check the weekly plan, due dates and approved routes. Maximum of " +
         MAX_BATCHES +
         " batches.",
+    );
+  if (engine < 16 && data.plan.orders.some((o) => o.resinReview))
+    throw new Error(
+      "Resin quality trials require a newer production week file.",
+    );
+  if (engine < 18 && data.plan.orders.some((o) => o.resinSupply))
+    throw new Error("Film supply trials require a newer production week file.");
+  if (engine < 19 && data.plan.orders.some((o) => o.filmTrial))
+    throw new Error(
+      "Film production trials require a newer production week file.",
+    );
+  if (engine < 20 && data.plan.orders.some((o) => o.filmRolls))
+    throw new Error(
+      "Individual film rolls require a newer production week file.",
+    );
+  if (engine < 21 && data.plan.orders.some((o) => o.filmCampaign))
+    throw new Error("Film campaigns require a newer production week file.");
+  if (engine < 22 && data.plan.orders.some((o) => o.filmReuse))
+    throw new Error("Film reuse requires a newer production week file.");
+  if (
+    engine < 23 &&
+    data.plan.orders.some((o) => o.filmReuse?.beforeMix !== undefined)
+  )
+    throw new Error(
+      "Checking film before mixing requires a newer production week file.",
     );
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);

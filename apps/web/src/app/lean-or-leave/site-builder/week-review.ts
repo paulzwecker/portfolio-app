@@ -6,6 +6,8 @@ import {
   WEEK,
   type WeekEvent,
   type WeekLot,
+  type WeekItem,
+  type FilmUse,
   type WeekOrder,
   type WeekPlan,
   type WeekResult,
@@ -160,12 +162,71 @@ export function pendingItem(lot: WeekLot, id: string) {
   return lot.status === "open" ? "Awaiting release" : "Interrupted";
 }
 
+// Include only the film IDs used by the tape runs. A donor lot may
+// contain unrelated rolls and its own tape jobs.
+export function traceSources(lot: WeekLot, lots: WeekLot[]) {
+  const items = new Map<string, WeekItem>(lot.items.map((i) => [i.id, i]));
+  const donors = new Map<string, WeekLot>();
+  const remnants = new Map<string, { use: FilmUse; sourceItem: string }>();
+  const missing = new Set(
+    (lot.tapeRuns ?? [])
+      .flatMap((t) => t.parents)
+      .concat(
+        lot.items.flatMap((row) => (row.kind === "tape" ? row.parents : [])),
+      )
+      .filter((id) => !items.has(id)),
+  );
+  if (
+    !missing.size &&
+    !lot.filmRuns?.some((f) => f.reuse?.reserved !== undefined)
+  )
+    return { items, donors, remnants };
+
+  // A returned length is a physical link between two films, even after the
+  // first order was shipped. Trace every reservation back to its source.
+  const sourceLots = new Map(lots.map((l) => [l.id, l]));
+  const include = (owner: WeekLot, row: WeekItem) => {
+    if (owner !== lot) {
+      items.set(row.id, row);
+      donors.set(row.id, owner);
+    }
+    const use = owner.filmRuns?.find(
+      (f) =>
+        f.reuse?.reserved !== undefined &&
+        row.parents.includes(f.reuse.sourceId),
+    )?.reuse;
+    if (!use || remnants.has(use.sourceId)) return;
+    const origin = sourceLots.get(use.sourceLot);
+    // A partially used remnant and a fresh roll can return separately
+    // from one film run. Follow the exact piece, not the shared run ID.
+    const source = origin?.items.find((i) => i.id + "-rest" === use.sourceId);
+    if (origin && source) {
+      remnants.set(use.sourceId, { use, sourceItem: source.id });
+      include(origin, source);
+    }
+  };
+  for (const row of lot.items)
+    if (row.kind === "upper" || row.kind === "lower") include(lot, row);
+  for (const source of lots) {
+    if (!missing.size) break;
+    if (source === lot) continue;
+    for (const row of source.items) {
+      if (
+        (row.kind === "upper" || row.kind === "lower") &&
+        missing.delete(row.id)
+      )
+        include(source, row);
+    }
+  }
+  return { items, donors, remnants };
+}
+
 // Trace a single real output backwards through its actual parents. Both
 // films belong to a tape roll. Parallel waits must never be added together.
 export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   const rows: TimingStep[] = [];
   const events = run.events.filter((e) => e.lotId === lot.id);
-  const byId = new Map(lot.items.map((i) => [i.id, i]));
+  const { items: byId, donors, remnants } = traceSources(lot, run.lots);
   const visits = lot.processRuns ?? (lot.process ? [lot.process] : []);
   const held = visits.find((v) => v.released === false);
   const output =
@@ -200,7 +261,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
         sharedWith ? [] : events.filter((e) => e.processStage === stage),
         visit.released === undefined || visit.preparedInAdvance
           ? undefined
-          : visit.started + visit.result.duration,
+          : (visit.releasedAt ?? visit.started + visit.result.duration),
         undefined,
         visit.preparedInAdvance
           ? "Prepared before the week"
@@ -218,10 +279,19 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   if (lot.status === "expired" || lot.rollLosses?.length) {
     add(
       "Outtime",
-      events.filter((e) => e.kind === "loss"),
+      events.filter((e) => e.kind === "loss" && e.scrapKg === undefined),
       lot.rollLosses?.[0]?.at ?? lot.end,
       undefined,
       lot.reason,
+    );
+  }
+  if (lot.filling?.heldAt !== undefined) {
+    add(
+      "Resin quality hold",
+      events.filter((e) => e.scrapKg !== undefined),
+      lot.filling.heldAt,
+      undefined,
+      "Held",
     );
   }
   add(
@@ -242,6 +312,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   // a roll. Keep them separate from a selected finished roll's genealogy.
   if (!outputId && lot.status !== "complete") {
     const made = new Set(lot.items.flatMap((i) => [i.id, i.workId]));
+    for (const id of remnants.keys()) made.add(id);
     const pending = new Map<string, WeekEvent[]>();
     for (const e of events) {
       if (e.kind === "loss" || !e.itemId || made.has(e.itemId)) continue;
@@ -259,16 +330,50 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   }
   const seen = new Set<string>();
   const parents = (id: string) => {
-    const item = byId.get(id);
-    if (!item || seen.has(id)) return;
+    if (seen.has(id)) return;
     seen.add(id);
-    const rejected = visits.find(
+    const remnant = remnants.get(id);
+    if (remnant) {
+      const { use, sourceItem } = remnant;
+      add(
+        "Returned film",
+        run.events.filter((e) => carries(e, id)),
+        use.expired ?? use.arrived ?? use.picked ?? use.reserved,
+        id,
+        use.expired !== undefined
+          ? "Outtime exceeded"
+          : use.arrived !== undefined
+            ? "At tape line"
+            : use.picked !== undefined
+              ? "Withdrawn"
+              : "Reserved",
+      );
+      parents(sourceItem);
+      return;
+    }
+    const item = byId.get(id);
+    if (!item) return;
+    const owner = donors.get(id) ?? lot;
+    const checks =
+      owner === lot
+        ? visits
+        : (owner.processRuns ?? (owner.process ? [owner.process] : []));
+    const rejected = checks.find(
       (v) => v.itemId === id && v.released === false,
     );
-    const matching = events.filter(
+    const sourceEvents =
+      owner === lot ? events : run.events.filter((e) => e.lotId === owner.id);
+    // In a physical tape run the next roll may still be winding when this
+    // one is released. Later cuts cannot account for this roll's start.
+    const physical =
+      item.workId && lot.tapeRuns?.some((t) => t.id === item.workId);
+    const matching = sourceEvents.filter(
       (e) =>
         e.kind !== "loss" &&
-        (carries(e, id) || (!!item.workId && carries(e, item.workId))),
+        (carries(e, id) ||
+          (!!item.workId &&
+            carries(e, item.workId) &&
+            (!physical || e.start < item.at))),
     );
     add(
       {
@@ -283,8 +388,10 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       item.removedAt !== undefined
         ? "Excluded"
         : item.release !== undefined
-          ? "Released"
-          : pendingItem(lot, id),
+          ? item.parents.some((p) => remnants.has(p))
+            ? "Original release"
+            : "Released"
+          : pendingItem(owner, id),
     );
     for (const p of item.parents
       .slice()
@@ -306,7 +413,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
         e.service === "logistics" ||
         (e.kind === "wait" &&
           e.plannedAt === undefined &&
-          /space|awaiting lab/i.test(e.label)),
+          /space|awaiting lab|delayed resin pickup/i.test(e.label)),
     ),
     lot.ready,
   );
@@ -322,7 +429,9 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       batch.filter(
         (e) => e.kind === "sample" || e.kind === "lab" || e.service === "lab",
       ),
-      lot.labEnd,
+      lot.filling?.heldAt ?? lot.labEnd,
+      undefined,
+      lot.filling?.heldAt !== undefined ? "Held" : undefined,
     );
   }
   add(
@@ -331,9 +440,11 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       (e) =>
         (!e.service && ["setup", "work", "staff", "closed"].includes(e.kind)) ||
         (e.kind === "wait" &&
-          (e.plannedAt !== undefined || e.label.includes("occupied"))),
+          (e.plannedAt !== undefined ||
+            e.waitingForCharge ||
+            e.label.includes("occupied"))),
     ),
-    lot.batchEnd,
+    lot.filling ? lot.mixerFree : lot.batchEnd,
   );
   gates(["mixing"]);
   const preparation = (...labels: string[]) =>

@@ -1,4 +1,5 @@
 import { validMaterials } from "./materials";
+import { mixingIssue } from "./mixing-program";
 import {
   uid,
   validAttendance,
@@ -68,6 +69,8 @@ export function saveBase(
     )
   )
     throw new Error("Check the quantities and units in the bill of materials.");
+  const issue = mixingIssue(draft, kind === "mixer");
+  if (issue) throw new Error(issue);
   // Update every captured source together. Route identities and local
   // machine copies are independent of this shared recipe definition.
   const selected = new Set<Step>();

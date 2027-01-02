@@ -13,6 +13,7 @@ import { evidence, record } from "./intake-provenance";
 import { machineKinds, type Site } from "./model";
 import { qualification, staffing } from "./staffing";
 import { parseProject } from "./storage";
+import { weekRoutes } from "./week-routes";
 import { werkSite } from "./werk-v7";
 
 const edit = (id: string, data: Record<string, string>): ObjectChange => ({
@@ -142,6 +143,24 @@ describe("Factory Twin assistant master data", () => {
     expect(objectResult(site, read, mixer).id).toBe(
       targetId("equipment", m4.id),
     );
+  });
+
+  it("reviews and saves the minimum usable length on a single film material", () => {
+    const site = werkSite();
+    const { upperMaterial, lowerMaterial } = weekRoutes(site).routes[0];
+    const id = targetId("material", upperMaterial.id);
+    const proposals = previewChanges(site, assistantTargets(site), [
+      edit(id, { minRest: "125.5", minRestUnit: "m" }),
+    ]);
+    expect(proposals[0].review.after).toContain("Minimum remainder 125.5 m");
+    expect(upperMaterial.minRest).not.toBe(125.5);
+    const next = parseProject(JSON.stringify(acceptChanges(site, proposals)));
+    const [route] = weekRoutes(next).routes;
+    expect(route.upperMaterial).toMatchObject({
+      minRest: 125.5,
+      minRestUnit: "m",
+    });
+    expect(route.lowerMaterial).toEqual(lowerMaterial);
   });
 
   it("preserves an existing recipe and measured evidence, and propagates master renames without changing input amounts", () => {
@@ -408,6 +427,9 @@ describe("Factory Twin assistant master data", () => {
       }),
       edit("material:agent-h1", { quantity: "0" }),
       edit("material:agent-h1", { deliveryLeadDays: "2.5" }),
+      edit("material:agent-h1", { supplierLeadHours: "8761" }),
+      edit("material:agent-h1", { purchaseReviewHours: "2.5" }),
+      edit("material:h1", { supplierLeadHours: "16" }),
     ];
     for (const bad of invalid)
       expect(

@@ -39,6 +39,71 @@ const aliases = new Map([
   ["ablauf", "Procedure"],
   ["stückliste", "Bill of materials"],
   ["abfüllung", "Filling"],
+  ["prozessmodell", "Process model"],
+  ["prozessabschnitt", "Process stage"],
+  ["prozessumfang", "Process scope"],
+  ["freigabeschritt", "Release step"],
+  ["prozessstartwert", "Process seed"],
+  ["produktionsauftrag", "Production order"],
+  ["zufallsstartwert", "Random seed"],
+  ["zusätzliche bereitstellungszeit", "Extra staging time"],
+  ["gebindewechsel", "Container change"],
+  ["einzelrollen verfolgen", "Track individual film rolls"],
+  ["filmrollen einzeln verfolgen", "Track individual film rolls"],
+  ["filmmeter pro tag", "Film metres per day"],
+  ["filmlänge", "Top and bottom film"],
+  ["ober- und unterfilm", "Top and bottom film"],
+  ["rolle verpacken", "Wrap roll"],
+  ["rolle kennzeichnen", "Label roll"],
+  ["direkttransportfenster", "Direct transfer window"],
+  ["filmkampagnen planen", "Plan film campaigns"],
+  ["filmreihenfolge", "Film sequence"],
+  ["abwechselnd", "Alternate"],
+  ["feste sätze", "Fixed sets"],
+  ["adaptive sätze", "Adaptive sets"],
+  ["filme pro satz", "Films per set"],
+  ["mindestvorsprung zur tapeline", "Minimum tape lead"],
+  ["unterschiedliche harzchargen erlauben", "Allow different resin batches"],
+  ["taperollenwechsel", "Tape roll change"],
+  ["restfilm verwenden", "Use returned film"],
+  ["restrollen verwenden", "Use returned film"],
+  ["restrollen vor dem mischen prüfen", "Check before mixing"],
+  ["vor dem mischen prüfen", "Check before mixing"],
+  ["before mixing", "Check before mixing"],
+  ["dynamische materialbedarfsplanung", "Reallocate released materials"],
+  ["dynamic material planning", "Reallocate released materials"],
+  ["dynamic material requirements planning", "Reallocate released materials"],
+  ["restfilmstrategie", "Film reuse policy"],
+  ["restrollen bevorzugen", "Prefer remnants"],
+  ["zeit sparen", "Save time"],
+  ["restrollenwechsel", "Remnant change"],
+  ["mindestrestmenge", "Minimum remainder"],
+  ["restmengeneinheit", "Remainder unit"],
+  ["technischer stopp", "Technical stop"],
+  ["anlagenstillstand", "Technical stop"],
+  ["stoppdauer", "Stop duration"],
+  ["stillstandsdauer", "Stop duration"],
+  ["stoppbeginn woche", "Stop start · Week"],
+  ["stoppbeginn tag", "Stop start · Day"],
+  ["stoppbeginn uhrzeit", "Stop start · Time"],
+  ["kein stillstand", "No outage"],
+  ["palettenweise bereitstellung", "Use pallet supply"],
+  ["frühere auslagerung", "Earlier withdrawal"],
+  ["abholverzögerung", "Pickup delay"],
+  ["verzögerung der abholung", "Pickup delay"],
+  ["harzprüfung", "After resin inspection"],
+  ["zusätzliche rückmeldezeit", "Extra feedback time"],
+  ["qualitätssperre", "Simulate a quality hold"],
+  ["prüfergebnis übernehmen", "Follow inspection result"],
+  ["mischer und abholung", "Mixer and pickup"],
+  ["transport und tiefkühllager", "Transport and freezer"],
+  ["in quarantäne lassen", "Keep in quarantine"],
+  ["nach klärung verwerfen", "Scrap after clearance"],
+  ["klärungszeit mischer und abholung", "Mixer and pickup clearance"],
+  [
+    "klärungszeit transport und tiefkühllager",
+    "Transport and freezer clearance",
+  ],
   ["objekte", "Objects"],
   ["bausteine", "Blocks"],
   ["raum", "Room"],
@@ -57,6 +122,9 @@ const aliases = new Map([
   ["maximale chargengröße", "Maximum batch size"],
   ["besatzungsstärke", "Crew size"],
   ["materialname", "Material name"],
+  ["lieferantenbindung", "Supplier lead time (h)"],
+  ["lieferantenvorlauf", "Supplier lead time (h)"],
+  ["prüffenster", "Purchase review window (h)"],
   ["menge pro gebinde", "Quantity per container"],
   ["lagerbedingungen", "Storage conditions"],
   ["tore", "Gates"],
@@ -101,9 +169,15 @@ export function editorRequest(input: string): EditorRequest | undefined {
       label: unquote(check[2]),
       value: /^(check|aktiviere)$/i.test(check[1]) ? "yes" : "no",
     };
-  const pick = text.match(
-    /^(?:select|choose|wähle) (.+?) (?:in|for|bei|für|im) (?:(?:the|dem|der|das) )?(?:(?:field|feld) )?(.+)$/i,
-  );
+  // “Keep in quarantine” and “In Quarantäne lassen” are complete options.
+  // Prefer an explicit “for” or “für” to an “in” inside the option.
+  const pick =
+    text.match(
+      /^(?:select|choose|wähle) (.+?) (?:for|bei|für) (?:(?:the|dem|der|das) )?(?:(?:field|feld) )?(.+)$/i,
+    ) ??
+    text.match(
+      /^(?:select|choose|wähle) (.+) (?:in|im) (?:(?:the|dem|der|das) )?(?:(?:field|feld) )?(.+)$/i,
+    );
   if (pick)
     return {
       kind: "set",
@@ -116,6 +190,18 @@ export function editorRequest(input: string): EditorRequest | undefined {
   );
   if (field)
     return { kind: "set", label: unquote(field[1]), value: unquote(field[2]) };
+}
+
+// Units are local to the selected control. Strip a matching unit only
+// after a number, leaving any mismatch to the ordinary input validator.
+export function stripFieldUnit(raw: string, unit?: string) {
+  const text = raw.trim();
+  if (!unit) return text;
+  const amount = text.match(/^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)/)?.[0];
+  return amount &&
+    text.slice(amount.length).trim().toLowerCase() === unit.toLowerCase()
+    ? amount
+    : text;
 }
 
 export function matchByLabel<T extends { label: string }>(

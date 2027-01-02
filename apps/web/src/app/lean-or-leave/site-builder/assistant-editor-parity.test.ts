@@ -63,6 +63,8 @@ editor<Material>("material", {
   minTemperatureC: "minTemperatureC",
   maxTemperatureC: "maxTemperatureC",
   deliveryLeadDays: "deliveryLeadDays",
+  supplierLeadHours: "supplierLeadHours",
+  purchaseReviewHours: "purchaseReviewHours",
   minRest: "minRest",
   minRestUnit: "minRestUnit",
   resinSystem: "resinSystem",
@@ -188,10 +190,20 @@ editor<Recipe>("equipment", {
   inputs: "ingredient",
   phases: "phase",
   speedMPerMinute: "webSpeed",
+  startupScrapM: "startupScrapM",
+  changeoverScrapM: "changeoverScrapM",
+  startupScrapKg: "startupScrapKg",
+  changeoverScrapKg: "changeoverScrapKg",
   web: "runLength",
   bottomPaperId: "bottomPaper",
   uncertainty: selected,
   packaging: "material.pack",
+  filling: "minutesPerContainer",
+});
+editor<NonNullable<Recipe["filling"]>>("equipment", {
+  container: "fillPack",
+  minutesPerContainer: "minutesPerContainer",
+  minutesPerSlot: "minutesPerSlot",
 });
 editor<Recipe["inputs"][number]>("equipment", {
   materialId: "ingredient",
@@ -205,6 +217,13 @@ editor<Recipe["phases"][number]>("equipment", {
   minutes: "phaseMinutes",
   attendance: "phaseMode",
   people: "phasePeople",
+  charge: "phaseCharge",
+  check: "phaseCheck",
+});
+editor<NonNullable<Recipe["phases"][number]["check"]>>("equipment", {
+  materialId: "phaseCheck",
+  shortfall: "shortfall",
+  topUpMinutes: "topUpMinutes",
 });
 editor<WebReference>("equipment", {
   lengthM: "runLength",

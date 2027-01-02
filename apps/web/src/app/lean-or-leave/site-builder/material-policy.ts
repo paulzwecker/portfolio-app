@@ -129,6 +129,10 @@ export function minimumRemainder(m: Material, unit: string) {
   return (m.minRest * target) / source;
 }
 
+export function containerLimit(kind?: string) {
+  return kind === "ibc" ? 1 : kind === "euro-pallet" ? 4 : 1_000_000;
+}
+
 function loadIssue(pack: MaterialPack, unit: string) {
   const { carrier } = pack;
   const count = pack.containersPerSlot ?? 1;
@@ -137,8 +141,7 @@ function loadIssue(pack: MaterialPack, unit: string) {
   if (carrier === undefined) return;
   if (!carrier || !["ibc", "euro-pallet", "custom"].includes(carrier.kind))
     return "Choose a carrier type.";
-  const limit =
-    carrier.kind === "ibc" ? 1 : carrier.kind === "euro-pallet" ? 4 : 1_000_000;
+  const limit = containerLimit(carrier.kind);
   if (count > limit)
     return limit === 1
       ? "An IBC holds one container."
@@ -233,6 +236,14 @@ export function materialPackIssue(m: Material) {
 
 export function purchased(type: MaterialType) {
   return type === "raw" || type === "consumable";
+}
+
+export const maxPurchaseHours = 365 * 24;
+export function validPurchaseHours(value: number | undefined) {
+  return (
+    value === undefined ||
+    (Number.isInteger(value) && value >= 0 && value <= maxPurchaseHours)
+  );
 }
 
 export const standardLeadDays = 10;

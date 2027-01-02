@@ -41,24 +41,32 @@ import {
   groupTiles,
   type Tile,
 } from "./v7-editor-layout";
-import { V7Canvas, kinds, ProcessLevels } from "./v7-editor-canvas";
+import {
+  V7Canvas,
+  kinds,
+  ProcessLevels,
+  cycleDuration,
+} from "./v7-editor-canvas";
 import { BlockFields, Choice, Field, StateMachine } from "./v7-editor-fields";
 import { BlockLinks, GroupLinks, linkBlocks } from "./v7-editor-links";
 import { ComponentLibrary, COMPONENT_DRAG } from "./component-library";
-import { addFragment } from "./process-library";
+import { addFragment, fragment, splitReservation } from "./process-library";
 import { isProcessGraph } from "./process-v7";
 import {
   definitionOf,
   insertShared,
   limit,
+  linkIssue,
   linkedRoot,
   linkSource,
   receivingExample,
   validLinks,
 } from "./shared-process";
+import { visitLabels } from "./process-visits";
+import { addTruckArrivals, type ArrivalVariant } from "./arrival-module";
 import { LinkedSettings, SharedEditor, ShareGroup } from "./shared-properties";
 import { ResourceNavigator, resourceUses } from "./resource-navigator";
-import { basicBlock } from "./component-catalog";
+import { arrivalVariant, basicBlock } from "./component-catalog";
 import { outputs } from "./process-ports";
 import { clearStaleDuration } from "./process-duration";
 import { GroupTrialDialog } from "./group-trial-dialog";
@@ -234,6 +242,11 @@ export function V7Editor({
     if (!group) return;
     if (library && !library.canAdd)
       return warn("Remove an unused process variant first.");
+    const reservationIssue = splitReservation(
+      model,
+      new Set(review?.part.blocks.map((b) => b.id)),
+    );
+    if (reservationIssue) return warn(reservationIssue);
     const result = linked
       ? linkCopy(model, group, site)
       : duplicateGroup(model, group);
@@ -252,10 +265,8 @@ export function V7Editor({
     if (typeof next === "string") return warn(next);
     if (!isProcessGraph(next))
       return warn("Check the block names, sizes and values.");
-    if (!validLinks(next, definitions))
-      return warn(
-        "Edit the shared process to change its steps, or detach this use.",
-      );
+    const issue = linkIssue(next, definitions);
+    if (issue) return warn(issue);
     warn("");
     commit(next);
   }
@@ -283,6 +294,22 @@ export function V7Editor({
     showDetails(true);
     warn("");
   }
+  function arrivals(
+    target = parent,
+    position?: Point,
+    variant: ArrivalVariant = false,
+  ) {
+    if (!library?.canAdd)
+      return warn("Open an editable process with space for a new group.");
+    if (start || attach)
+      return warn(
+        "The example has its own schedule. Cancel the current connection first.",
+      );
+    const demo = addTruckArrivals(site, model, target, position, variant);
+    if (typeof demo === "string") return warn(demo);
+    library.changeGraph(demo.graph, demo.site);
+    openGroup(demo.root);
+  }
   function addLinkedGroup(id: string, position?: Point, targetGroup = parent) {
     if (!library) return;
     if (linkedRoot(model, targetGroup))
@@ -305,8 +332,8 @@ export function V7Editor({
     const target = id
       ? site
       : { ...site, processComponents: [...definitions, component] };
-    if (!validLinks(next, target.processComponents ?? []))
-      return warn("Check the selected component.");
+    const issue = linkIssue(next, target.processComponents ?? []);
+    if (issue) return warn(issue);
     library.changeGraph(next, target);
     linkFrom(undefined);
     openGroup(instance.root);
@@ -355,6 +382,25 @@ export function V7Editor({
     position?: Point,
     target?: string,
   ) {
+    if (
+      part.blocks.some(
+        (b) =>
+          b.cargoSource &&
+          !part.blocks.some((source) => source.id === b.cargoSource),
+      )
+    )
+      return warn(
+        "Include the source cargo manifest when copying a stock action. Choose the enclosing group.",
+      );
+    if (
+      part.blocks.some(
+        (b) =>
+          b.holdUntil && !part.blocks.some((end) => end.id === b.holdUntil),
+      )
+    )
+      return warn(
+        "Include the release step when copying a reservation. Choose the enclosing group.",
+      );
     // A linked group is a view of one shared definition. Adding a block
     // starts a draft there and still requires the explicit Apply to all.
     const shared = linkedRoot(model, target);
@@ -474,6 +520,13 @@ export function V7Editor({
       part = JSON.parse(data);
     } catch {
       part = undefined;
+    }
+    if (part && typeof part === "object" && "arrivals" in part) {
+      const variant = arrivalVariant(part.arrivals);
+      if (variant !== undefined) {
+        arrivals(target, position, variant);
+        return;
+      }
     }
     if (
       part &&
@@ -653,6 +706,8 @@ export function V7Editor({
       warn(result);
       return;
     }
+    const issue = linkIssue(result, definitions);
+    if (issue) return warn(issue);
     onChange(result);
     const target = result.blocks.find((b) => b.id === to);
     if (target?.kind === "decision") choose(target.id);
@@ -668,6 +723,21 @@ export function V7Editor({
     } else if (group) onChange(changeLevel(model, "g:" + group.id, value));
   }
   function removeBlock() {
+    const action = block && blocks.find((b) => b.cargoSource === block.id);
+    if (action)
+      return warn(
+        "Change the source manifest on " +
+          action.name +
+          " before removing this step.",
+      );
+    const owner =
+      block && blocks.find((b) => b.holdUntil === block.id && b !== block);
+    if (owner)
+      return warn(
+        "Change the resource release step on " +
+          owner.name +
+          " before removing this step.",
+      );
     if (
       !block ||
       !window.confirm(
@@ -727,13 +797,46 @@ export function V7Editor({
   const selectedStation =
     block && (block.kind === "transport" ? block.from : block.assetId);
   const labels = new Map<string, string>();
+  const visits = visitLabels(site, model);
+  for (const g of groups) {
+    const visit = visits.get(g.id);
+    if (visit) labels.set(g.id, visit + " · Linked");
+  }
   for (const b of blocks) {
     const asset = site.assets.find((a) => a.id === b.assetId);
-    if (b.read && b.materialId) {
+    if (b.cargoAction === "supply" && b.materialId) {
+      const material = site.materials?.find((m) => m.id === b.materialId);
+      labels.set(
+        b.id,
+        material
+          ? (b.demandQuantity ?? "—") +
+              " " +
+              material.unit +
+              " · " +
+              (cycleDuration(b) ?? "Set trip size")
+          : "Missing material",
+      );
+    } else if (b.read && b.materialId) {
       const material = site.materials?.find((m) => m.id === b.materialId);
       labels.set(
         b.id,
         material ? material.name + " · " + material.unit : "Missing material",
+      );
+    } else if (
+      b.kind === "activity" &&
+      (b.holdUntil || b.alternatives?.length)
+    ) {
+      const first =
+        asset?.name ??
+        model.resources?.find((r) => r.id === b.assetId)?.name ??
+        "Missing resource";
+      const release =
+        b.holdUntil && blocks.find((item) => item.id === b.holdUntil);
+      labels.set(
+        b.id,
+        first +
+          (b.alternatives?.length ? " + " + b.alternatives.length : "") +
+          (release ? " · Until " + release.name : ""),
       );
     } else if (asset && b.kind === "activity") {
       const minutes =
@@ -742,10 +845,10 @@ export function V7Editor({
         b.id,
         asset.name +
           " · " +
-          (b.times?.length
-            ? b.times.map((t) => t.minutes).join(" / ")
-            : (minutes ?? 0)) +
-          " min",
+          (cycleDuration(b) ??
+            (b.times?.length
+              ? b.times.map((t) => t.minutes).join(" / ")
+              : (minutes ?? 0)) + " min"),
       );
     }
   }
@@ -989,6 +1092,7 @@ export function V7Editor({
               product={product}
               model={model}
               onLink={library && !localGroup ? addLinkedGroup : undefined}
+              onArrivals={(variant) => arrivals(parent, undefined, variant)}
               shared={!!localGroup}
               onInsert={(part) => insertComponent(part, undefined, parent)}
               onWorkflow={
@@ -1096,7 +1200,15 @@ export function V7Editor({
                 type="button"
                 aria-label="Test group"
                 title="Test this group in isolation"
-                onClick={() => testGroup(true)}
+                onClick={() => {
+                  const part = fragment(model, "g:" + group.id);
+                  const issue = splitReservation(
+                    model,
+                    new Set(part.blocks.map((b) => b.id)),
+                  );
+                  if (issue) return warn(issue);
+                  testGroup(true);
+                }}
               >
                 <FlaskConical />
                 <span className="ve-wide">Test group</span>
@@ -1298,6 +1410,7 @@ export function V7Editor({
                   site={site}
                   model={model}
                   root={owningGroup}
+                  openStep={(id) => choose(id, "Transitions")}
                   def={def}
                   save={onChange}
                   edit={() => editShared({ id: def.id })}

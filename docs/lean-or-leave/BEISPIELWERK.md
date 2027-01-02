@@ -8,6 +8,28 @@
 
 Die Vorlage übernimmt Gelände, Anlagen und Rezepte des [Prepreg-Campus](#prepreg-campus-07). Für H1-A Carbon dürfen nur M1 und M2 die beiden Filmseiten beliefern. Damit bleiben 70 interne Wege. Eine weitere Person ist für M1 qualifiziert. In der Basis kommen keine zusätzlichen Umspulaufträge aus dem Bestand hinzu.
 
+### Ankünfte am Werkstor ausprobieren
+
+Das [Beispiel für drei Lkw](V22-PROZESSMODELLE.md#v224--einlagerung-und-qualitätsprüfung) lässt sich in einem leeren Prozess jedes Werks einsetzen. Es verändert die Vorlage „Das Werk“ nicht. In Minute 10 konkurrieren zwei Fahrzeuge um dieselbe Rampe, ein drittes nutzt eine andere. Im Einzelversuch die Dokumente des ersten Lkw auf „Clarification needed“ setzen und denselben Zeitpunkt erneut betrachten. Jetzt sollte der zweite Lkw bereits an der ersten Rampe sein. Anschließend unter „Resource reservations“ prüfen, ob sie auch während der Ladungsprüfung und des Wartens auf den gemeinsamen Stapler belegt bleibt. Bei „Refuse load“ endet die Reservierung vor der Entladung.
+
+Beim Einfügen legt „Truck arrivals“ drei bearbeitbare Beispielmaterialien im gewählten Werk an. In „Cargo checks“ zum Entladeende springen. Für das Additivlos A-201 müssen zwei Fässer auf EUR-01 und zusammen 390 von 400 kg sichtbar sein. Wird Lkw 1 abgewiesen, entfallen A-201 und R-101 vollständig. Die beiden anderen Fahrzeuge liefern weiterhin fünf Gebinde.
+
+Bei einem neu eingesetzten Beispiel mit Standardbesetzung zeigt „Storage & quality“ am Ende der letzten Einlagerungsfahrt fünf belegte Plätze und 3.490 kg eingelagerten Bestand. Zu diesem Zeitpunkt sind noch 0 kg entnehmbar. Am Ende sind 3.100 kg verfügbar. Beide Fässer bleiben gesperrt und belegen weiter einen Platz. Für den Vergleich beim ersten Lkw die Laborprüfung über „Linked process settings“ auf 120 Minuten verlängern. 105 Minuten nach Beginn seiner ersten Einlagerungsfahrt wartet das Harz R-101 dann noch auf das Ergebnis. Bei schnellem Andocken kann der dritte Lkw zuerst entladen werden. Daher die tatsächliche Startzeit in „Cycle history“ ablesen. Die Rampenbelegung ändert sich dadurch nicht.
+
+[„One-slot receiving“](V22-PROZESSMODELLE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten) auf einer eigenen leeren Zeichenfläche einsetzen. In Minute 40 unter „Cycle history“ die zweite Leerpalettenfahrt suchen. „Storage & quality“ zeigt zwei eingelagerte und vier wartende Fässer in Prüfung. In Minute 56 startet die zweite Einlagerung auf dem gerade geräumten Platz. Nach 74 Minuten sind alle sechs Fässer ausgegeben. Mit negativem Laborergebnis wiederholen und prüfen, dass alle sechs Fässer als „Removed“ enden.
+
+Mit [„Receiving to production“](V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf) zwei Lieferungen zusammen prüfen. Unter „Production demand“ in Minute 100 fehlen 400 kg. Die dritte Fahrt endet in Minute 128. Den Bedarf manuell oder mit „Try a smaller order“ auf 800 kg verringern. Die zweite Lieferung prüft das Labor noch bis Minute 123. Das Mischen beginnt trotzdem planmäßig in Minute 100.
+
+Mit [„Competing orders“](V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge) denselben Ablauf auf zwei Mischaufträge erweitern. In Minute 123 sind die 800 kg für B im Lager reserviert. Den Bereitstellplatz nutzt A noch bis Minute 140. „Planned mixing start A“ von 140 auf 100 Minuten setzen oder den Entwurf „Try an earlier start“ prüfen. Der Mischer B beginnt 17 Minuten früher.
+
+Mit [„Material preparation“](V22-PROZESSMODELLE.md#v229--materialvorbereitung) die erste Zutat vorwärmen, während das Labor die zweite prüft. In Minute 582 unter „Trace 4 packs“ das dritte Fass der Charge A-401 auf Palette PAL-2 ansehen. Nach Entnahme von 105 kg bleiben im Fass 45 kg. Zusammen mit dem vollen vierten Fass stehen ab Minute 592 wieder 195 kg im Lager. Die Gegenprobe „Delay the second inspection“ verschiebt den Mischbeginn von Minute 587 auf 698.
+
+Mit [„Staged mixing“](V22-PROZESSMODELLE.md#v2210--mischen-in-phasen) die Einwaagen unabhängig freigeben. Am Ende der Wiedergabe „Mixer trial“ öffnen. Eine Person betreut M2 von Minute 592 bis 612, während M1 automatisch mischt. „Attend the entire blend“ einschalten und die Belegung von M2 vergleichen. „Second charge short by 2 kg“ verlängert den Ablauf an M1 um neun Minuten. In beiden Fällen erhält M1 insgesamt 485 kg.
+
+Für die [Abfüllprobe](V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe) in einem neuen Beispielwerk M1 und das erste H1-Rezept wählen. Im Reiter „Filling“ auf zeitgesteuerte Abfüllung umstellen und die Fassvariante wählen. In „Simulate → Replay → Lot tracking“ bei A09-1 auf M1 prüfen, dass 200 kg als 160 kg und 40 kg zur Abholung bereitstehen. Die 25 Minuten Reinigung folgen der letzten Abfahrt.
+
+Für die [Sperrprobe](V22-PROZESSMODELLE.md#v2212--palettenabholung-und-harzfreigabe) pro Fass 26 Minuten und je Palette 3 Minuten einstellen. Beim Laborentscheid sind 160 kg unterwegs und 40 kg noch am Mischer. In „Resin quality trial“ den Fall „Simulate a quality hold“ wählen. Die erste Palette fährt ins Gefrierlager. Die zweite bleibt beim Mischer. „Reset quality trial“ stellt die reguläre Prüfung wieder her.
+
 ### Produkt und Besetzung wechseln
 
 Das kurze Modell „Übung · Ofen oder Direktweg“ nimmt für H1-A Glas eine vorgewärmte Lieferung an. Dieses Produkt benötigt im Versuch 15 Minuten. Die übrigen Produkte belegen den Ofen acht Stunden. Eine zweite Person verkürzt das Be- und Entladen zusammen um 20 Minuten. Eine dritte ändert die Dauer nicht. Die Übung ist unabhängig vom Auftragsbuch und den Materialdaten der beiden Produktionsmodelle.

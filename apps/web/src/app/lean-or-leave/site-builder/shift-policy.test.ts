@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { baselineV7Study } from "./baseline-v7";
 import { describe, expect, it } from "vitest";
 import { comparisonChanges, shiftPresets } from "./comparison-inputs";
@@ -139,6 +140,7 @@ describe("shift policy", () => {
       ...baselineV7Study(),
       period: { weeks: 1, week: 1, demand: "carry" },
     };
+    useLegacyResinPacks(baseline.site);
     baseline.plan.orders = baseline.plan.orders.slice(0, 1);
     const study = structuredClone(baseline);
     study.options.breakMode = "random";

@@ -1,10 +1,21 @@
+import { fittingRolls, resizeProduction, scrapMetres } from "./web-scrap";
+import { validTapeProduction } from "./tape-progress";
+import { rollRate } from "./film-rolls";
 import { mass, type BatchRoute } from "./batch-routes";
 import { projectBom } from "./bom";
-import type { Material, Site, WebReference } from "./model";
+import {
+  isProductionPhase,
+  type Material,
+  type Site,
+  type WebReference,
+} from "./model";
 import { timedRecipe } from "./recipes";
 import { planningRoutes } from "./week-defaults";
 import {
   isSale,
+  validFilmRolls,
+  validFilmCampaign,
+  validFilmReuse,
   MAX_BATCHES,
   WEEK,
   type Commitment,
@@ -47,12 +58,21 @@ function within(value: number, ref: WebReference) {
   return Number.isFinite(value) && value >= ref.minM && value <= ref.maxM;
 }
 
-function filmRun(stage: BatchRoute, lengthM: number) {
+function filmRun(stage: BatchRoute, lengthM: number, individual: boolean) {
   const web = stage.filmRecipe.web;
   if (!web || !within(lengthM, web)) return;
-  const filmRecipe = timedRecipe(
-    projectBom(stage.filmRecipe, { ...web, lengthM, rolls: 1 }),
-  );
+  const next = { ...web, lengthM, rolls: 1 };
+  const filmRecipe = scrapMetres(stage.filmRecipe)
+    ? resizeProduction(stage.filmRecipe, next)
+    : timedRecipe(projectBom(stage.filmRecipe, next));
+  // Fixed-time references can describe a whole group. Only the winding
+  // phase scales with metres. Each individual roll still needs its setup.
+  if (individual && !filmRecipe.speedMPerMinute && !scrapMetres(filmRecipe)) {
+    const scale = lengthM / (web.lengthM * web.rolls);
+    filmRecipe.phases = filmRecipe.phases.map((p) =>
+      isProductionPhase(p) ? { ...p, minutes: p.minutes * scale } : p,
+    );
+  }
   const demand = mass(
     filmRecipe.inputs.filter((i) => i.materialId === stage.material.id),
     stage.kg,
@@ -62,12 +82,27 @@ function filmRun(stage: BatchRoute, lengthM: number) {
 }
 
 // Never mutate the shared master recipes. Each side consumes its own paper
-// and resin, then both travel together for one tape run.
+// and resin. Both must reach the line for one tape run.
 export function routeForOrder(
   route: ProductionRoute,
   order: WeekOrder,
 ): ProductionRoute | undefined {
-  if (order.filmM === undefined && order.tapeM === undefined) return route;
+  const policy = order.filmRolls;
+  const campaign = order.filmCampaign;
+  if (
+    order.filmReuse !== undefined &&
+    (!campaign || !validFilmReuse(order.filmReuse))
+  )
+    return;
+  if (campaign !== undefined && (!policy || !validFilmCampaign(campaign)))
+    return;
+  if (
+    policy !== undefined &&
+    (!validFilmRolls(policy) || order.process?.stage === "delivery")
+  )
+    return;
+  if (!policy && order.filmM === undefined && order.tapeM === undefined)
+    return isSale(route) || filmDemand(route).pairs > 0 ? route : undefined;
   if (isSale(route)) return;
   const limits = lengthLimits(route);
   const web = route.tapeRecipe.web;
@@ -75,25 +110,48 @@ export function routeForOrder(
   const filmM = order.filmM ?? limits.filmM;
   const tapeM = order.tapeM ?? web.lengthM;
   if (!within(tapeM, web)) return;
-  const upper = filmRun(route.upper, filmM);
-  const lower = filmRun(route.lower, filmM);
-  if (!upper || !lower || upper.demand + lower.demand > upper.kg + 1e-8) return;
-  const single = projectBom(route.tapeRecipe, {
-    ...web,
-    lengthM: tapeM,
-    rolls: 1,
-  });
-  const required = Math.max(
-    ...[route.upperMaterial, route.lowerMaterial].map(
-      (m) =>
-        single.inputs.find((i) => i.materialId === m.id)?.amount ?? Infinity,
-    ),
-  );
-  const rolls = Math.floor(filmM / required + 1e-9);
+  // A multi-roll reference describes a BOM. Under individual tracking the
+  // line winds one physical roll per operation, with its own tape partner.
+  const roll = (side: BatchRoute) => {
+    const part = filmRun(side, filmM, !!policy);
+    return part && policy ? rollRate(part, policy) : part;
+  };
+  const upper = roll(route.upper);
+  const lower = roll(route.lower);
+  if (!upper || !lower) return;
+  if (
+    upper.demand + lower.demand > upper.kg + 1e-8 &&
+    (!campaign?.crossBatch ||
+      order.batches < 2 ||
+      order.batches % 2 !== 0 ||
+      Math.max(upper.demand, lower.demand) > upper.kg + 1e-8)
+  )
+    return;
+  if (campaign && !validTapeProduction(route.tapeRecipe)) return;
+  const films = [route.upperMaterial.id, route.lowerMaterial.id];
+  let rolls: number;
+  if (scrapMetres(route.tapeRecipe)) {
+    rolls = fittingRolls(route.tapeRecipe, films, filmM, tapeM);
+  } else {
+    const single = projectBom(route.tapeRecipe, {
+      ...web,
+      lengthM: tapeM,
+      rolls: 1,
+    });
+    const required = Math.max(
+      ...films.map(
+        (id) =>
+          single.inputs.find((i) => i.materialId === id)?.amount ?? Infinity,
+      ),
+    );
+    rolls = Math.floor(filmM / required + 1e-9);
+  }
   if (rolls < 1 || rolls > 160 || !Number.isInteger(rolls)) return;
-  const tapeRecipe = timedRecipe(
-    projectBom(route.tapeRecipe, { ...web, lengthM: tapeM, rolls }),
-  );
+  const targetWeb = { ...web, lengthM: tapeM, rolls };
+  const tapeRecipe = scrapMetres(route.tapeRecipe)
+    ? resizeProduction(route.tapeRecipe, targetWeb)
+    : timedRecipe(projectBom(route.tapeRecipe, targetWeb));
+  if (tapeM <= scrapMetres(route.slitRecipe)) return;
   const slitRecipe = timedRecipe({
     ...route.slitRecipe,
     inputs: route.slitRecipe.inputs.map((i) =>
@@ -116,10 +174,20 @@ export function filmDemand(route: WeekRoute) {
     metres(route.lowerMaterial),
   );
   const rolls = web?.rolls ?? Math.floor(pairLength / length + 1e-9);
-  const pairs = Math.floor(
-    route.upper.kg / (route.upper.demand + route.lower.demand) + 1e-9,
-  );
-  return { pairs, rolls, length };
+  // Do not propose or run an undersized reference. An explicit order
+  // may still resize its film and tape within their recipe limits.
+  const film = route.upper.filmRecipe.web;
+  const tooShort =
+    film &&
+    scrapMetres(route.tapeRecipe) > 0 &&
+    Math.max(metres(route.upperMaterial), metres(route.lowerMaterial)) >
+      film.lengthM * film.rolls + 1e-8;
+  const pairs = tooShort
+    ? 0
+    : Math.floor(
+        route.upper.kg / (route.upper.demand + route.lower.demand) + 1e-9,
+      );
+  return { pairs, rolls, length: length - scrapMetres(route.slitRecipe) };
 }
 
 export function nominalQuantity(route: ProductionRoute): number {
@@ -322,7 +390,7 @@ export function freezePlanning(
     const route = routes.find((r) => r.id === order.routeId);
     const selected = route && routeForOrder(route, order);
     const target =
-      order.target ?? (selected && nominalQuantity(selected) * order.batches);
+      order.target ?? (selected && plannedQuantity(selected, order));
     if (!target || target <= 0 || !Number.isFinite(target)) return order;
     return { ...order, target, tolerance: order.tolerance ?? TOLERANCE };
   });
@@ -355,12 +423,44 @@ export function pairsForBatch(
   );
 }
 
+// Plan complete pairs first. When each of two batches can still coat one
+// whole side, book the tape (and cuts) once against the top film's lot.
+// Neither an individual film nor its resin draw ever spans two batches.
+export function filmLayout(route: WeekRoute, order: WeekOrder, index: number) {
+  const { pairs: capacity, rolls, length } = filmDemand(route);
+  const local = pairsForBatch(order, capacity, rolls * length, index);
+  const remaining =
+    route.upper.kg - capacity * (route.upper.demand + route.lower.demand);
+  const group = Math.floor(index / 2);
+  const targetPairs =
+    order.target === undefined
+      ? Infinity
+      : Math.round(order.target / (rolls * length));
+  const split =
+    !!order.filmCampaign?.crossBatch &&
+    group * 2 + 1 < order.batches &&
+    (capacity + 1) * rolls <= 160 &&
+    Math.max(route.upper.demand, route.lower.demand) <= remaining + 1e-8 &&
+    (!capacity || targetPairs > capacity * order.batches + group);
+  const extra: "upper" | "lower" | undefined = split
+    ? index % 2 === 0
+      ? "upper"
+      : "lower"
+    : undefined;
+  return {
+    local,
+    extra,
+    pairs: local + (extra === "upper" ? 1 : 0),
+    films: 2 * local + Number(split),
+  };
+}
+
 export function plannedQuantity(route: ProductionRoute, order: WeekOrder) {
   if (isSale(route)) return route.upper.kg * order.batches;
-  const { pairs, rolls, length } = filmDemand(route);
+  const { rolls, length } = filmDemand(route);
   const perPair = rolls * length;
   let result = 0;
   for (let i = 0; i < order.batches; i++)
-    result += pairsForBatch(order, pairs, perPair, i) * perPair;
+    result += filmLayout(route, order, i).pairs * perPair;
   return result;
 }

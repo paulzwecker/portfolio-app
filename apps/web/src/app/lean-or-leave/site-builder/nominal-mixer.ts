@@ -1,3 +1,5 @@
+import { isFillingPhase } from "./resin-filling";
+import { mixingProgram } from "./mixing-sequence";
 import { nextDutyChange, onDuty } from "./shift-model";
 import { changeTime, paperRolls, type LastRun } from "./changeover-time";
 import { departmentStaff } from "./department-staff";
@@ -25,12 +27,25 @@ export function compareJobs(
 export function nominalDuration(
   recipe: Recipe,
   assetId: string,
-  options: WeekOptions,
+  options: Pick<WeekOptions, "fasterAsset">,
 ) {
-  const nominal = recipe.phases.reduce((sum, p) => sum + p.minutes, 0);
-  return Math.max(
-    1,
-    Math.ceil((nominal * (options.fasterAsset === assetId ? 90 : 100)) / 100),
+  // Speed changes apply only to the mix. Timed filling and cleaning keep
+  // their own rates and are rounded separately on the plant clock.
+  const tail = recipe.filling ? recipe.phases.findIndex(isFillingPhase) : -1;
+  const mix = tail < 0 ? recipe.phases : recipe.phases.slice(0, tail);
+  const fixed =
+    tail < 0
+      ? 0
+      : recipe.phases
+          .slice(tail)
+          .reduce((sum, p) => sum + Math.ceil(p.minutes), 0);
+  const nominal = mix.reduce((sum, p) => sum + p.minutes, 0);
+  return (
+    fixed +
+    Math.max(
+      mix.some((p) => p.charge) ? mix.length : 1,
+      Math.ceil((nominal * (options.fasterAsset === assetId ? 90 : 100)) / 100),
+    )
   );
 }
 
@@ -116,23 +131,44 @@ export function mixerWindows(
       );
   const windows = workWindows(available, rotation);
   const duration = nominalDuration(recipe, machine.id, options);
-  const total = recipe.phases.reduce((sum, p) => sum + p.minutes, 0);
+  const tail = recipe.filling ? recipe.phases.findIndex(isFillingPhase) : -1;
+  const mix =
+    tail >= 0
+      ? { ...recipe, filling: undefined, phases: recipe.phases.slice(0, tail) }
+      : recipe;
+  const mixMinutes =
+    tail >= 0 ? nominalDuration(mix, machine.id, options) : duration;
+  const total = mix.phases.reduce((sum, p) => sum + p.minutes, 0);
   const policy = effectiveShiftPolicy(site, options);
   const phases: Work[] = [];
   let elapsed = 0,
     nominal = 0;
   // Match the calendar's rounded cumulative phase boundaries, including
   // a faster station that can round an individual phase down to zero.
-  if (total)
-    for (const phase of recipe.phases) {
+  const program = mixingProgram(mix, mixMinutes);
+  if (program) {
+    // A corrective charge is not known to the planner before the check.
+    for (const { phase, minutes, mix } of program) {
+      if (mix?.kind === "topUp" || mix?.kind === "recheck") continue;
+      const { people } = phaseStaffing(phase, machine, policy);
+      phases.push({ people, minutes });
+    }
+  } else if (total)
+    for (const phase of mix.phases) {
       nominal += phase.minutes;
-      const end = Math.round((duration * nominal) / total);
+      const end = Math.round((mixMinutes * nominal) / total);
       if (end > elapsed) {
         const { people } = phaseStaffing(phase, machine, policy);
         phases.push({ people, minutes: end - elapsed });
       }
       elapsed = end;
     }
+  if (tail >= 0)
+    for (const phase of recipe.phases.slice(tail))
+      phases.push({
+        people: phaseStaffing(phase, machine, policy).people,
+        minutes: Math.ceil(phase.minutes),
+      });
   if (!phases.length) phases.push({ minutes: duration, people: machine.crew });
   const first = phases[0].people;
   const deep = machine.changeEvents?.resinCleaningCrew;

@@ -20,6 +20,7 @@ export type PlanningSlot = {
   manual: boolean;
   revision?: number;
   readyAt?: number;
+  releasedAt?: number;
 };
 export type PlanningLog = {
   scheduled?: number;
@@ -27,6 +28,14 @@ export type PlanningLog = {
   decisions: PlanningDecision[];
   slots: PlanningSlot[];
 };
+// A vehicle delay alone does not interrupt work on the vessel.
+const mixerRunning = ({ lot, slot }: Ticket) =>
+  slot.releasedAt === undefined &&
+  lot.status === "open" &&
+  lot.start !== undefined &&
+  (lot.filling
+    ? lot.mixerFree === undefined && !lot.filling.waiting
+    : lot.batchEnd === undefined);
 type Call = () => void;
 type Ticket = {
   slot: PlanningSlot;
@@ -49,7 +58,10 @@ type Mixer = {
 };
 const target = (t: Ticket) => t.slot.revision ?? t.slot.at;
 const pending = (t: Ticket) =>
-  !t.dispatched && t.lot.status === "open" && t.lot.start === undefined;
+  t.slot.releasedAt === undefined &&
+  !t.dispatched &&
+  t.lot.status === "open" &&
+  t.lot.start === undefined;
 
 // One plan for the whole horizon. Only callbacks on the plant clock reveal
 // actual arrivals, test failures and machine availability to this process.
@@ -158,12 +170,34 @@ export class PlannerRuntime {
     for (const call of waiting) call();
   }
 
+  // The target stays in the original plan. Film supply can now start on
+  // this lot without occupying a mixer or establishing a new mixer cadence.
+  skipMix(lot: WeekLot) {
+    const ticket = this.tickets.get(lot.id);
+    if (!ticket || ticket.dispatched || ticket.slot.releasedAt !== undefined)
+      return;
+    const { slot } = ticket;
+    slot.releasedAt = this.cal.now;
+    const reason = "Returned film covers the batch";
+    this.report.decisions.push({
+      at: this.cal.now,
+      finished: this.cal.now,
+      lotId: lot.id,
+      assetId: slot.assetId,
+      reason,
+      action: "Release mixer slot",
+    });
+    this.evaluate(slot.assetId, reason);
+  }
+
   private wake(t: Ticket) {
     const at = Math.max(this.cal.now, target(t), t.order.release);
     this.cal.at(
       at,
       () => {
         if (t.dispatched || target(t) > this.cal.now) return;
+        if (t.slot.releasedAt !== undefined)
+          return this.evaluate(t.slot.assetId, "Released mixer slot");
         if (t.submit && pending(t)) this.send(t);
         else
           this.observe(
@@ -221,7 +255,13 @@ export class PlannerRuntime {
     for (const operation of operations) {
       if (!operation.endsWith("-mix")) continue;
       const t = this.tickets.get(operation.slice(0, -4));
-      if (!t || t.dispatched || seen.has(t.slot.assetId)) continue;
+      if (
+        !t ||
+        t.dispatched ||
+        t.slot.releasedAt !== undefined ||
+        seen.has(t.slot.assetId)
+      )
+        continue;
       seen.add(t.slot.assetId);
       this.observe(t.slot.assetId, reason, t.lot.id);
     }
@@ -237,12 +277,7 @@ export class PlannerRuntime {
     if (this.policy.recovery !== "review" || this.report.signedAt === undefined)
       return;
     if (down) {
-      const batch = mixer.queue.find(
-        (t) =>
-          t.lot.start !== undefined &&
-          t.lot.batchEnd === undefined &&
-          t.lot.status === "open",
-      );
+      const batch = mixer.queue.find(mixerRunning);
       if (batch) mixer.stopped = { batch, at: this.cal.now };
       return;
     }
@@ -256,8 +291,7 @@ export class PlannerRuntime {
     const projectedEnd =
       batch.lot.start! + batch.duration + (this.cal.now - stop.at);
     const affected = () => {
-      if (batch.lot.batchEnd !== undefined || batch.lot.status !== "open")
-        return [];
+      if (!mixerRunning(batch)) return [];
       const moves: { ticket: Ticket; to: number }[] = [];
       let until = projectedEnd;
       for (const ticket of mixer.queue) {
@@ -339,7 +373,11 @@ export class PlannerRuntime {
     // A released job already waiting on this station has precedence. A
     // manual appointment is never moved, or deliberately overrun to fill a gap.
     const opening = mixer.queue.find(
-      (t) => !t.filled && !t.dispatched && target(t) <= now && !t.submit,
+      (t) =>
+        !t.filled &&
+        !t.dispatched &&
+        !t.submit &&
+        (t.slot.releasedAt !== undefined || target(t) <= now),
     );
     if (!opening) return;
     const pin = mixer.pins.find((t) => pending(t) && target(t) > now);
@@ -355,6 +393,7 @@ export class PlannerRuntime {
         (!t.cadence ||
           !mixer.queue.some(
             (other) =>
+              other.slot.releasedAt === undefined &&
               other.order.id !== t.order.id &&
               ((other.lot.start !== undefined &&
                 other.lot.start + t.cadence > now) ||

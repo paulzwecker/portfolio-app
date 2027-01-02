@@ -1,4 +1,5 @@
 import { RotateCcw } from "lucide-react";
+import { workflowSettings } from "./workflow-fields";
 import { useId } from "react";
 import { useProposalEditor } from "./assistant-edit";
 import "./assistant-value-form.css";
@@ -28,6 +29,7 @@ export function ValueForm({
   if (cycle && cycleFields.every(([key]) => values[key] === undefined))
     return null; // An explicit removal has no replacement range.
   const fields = cycle ? cycleFields : valueField;
+  const choices = workflowSettings.get(id)?.choices;
   return (
     <div
       role="group"
@@ -42,31 +44,49 @@ export function ValueForm({
           <label key={key}>
             {cycle ? label : compact ? "Draft" : "Proposed value"}
             <span>
-              <input
-                type="text"
-                inputMode={
-                  cycle || target.field === "capacity" ? "decimal" : "numeric"
-                }
-                size={compact ? 2 : 7}
-                maxLength={160}
-                autoComplete="off"
-                spellCheck={false}
-                aria-label={`Proposed ${label.toLowerCase()} · ${review.label}`}
-                aria-describedby={`${uid}-${key}` + (error ? " " + uid : "")}
-                aria-invalid={!!error}
-                disabled={disabled}
-                value={values[key] ?? ""}
-                onFocus={() => {
-                  if (form.active?.id !== id) form.select();
-                }}
-                onChange={(e) => form.edit({ [key]: e.currentTarget.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    e.currentTarget.blur();
+              {choices ? (
+                <select
+                  aria-label={"Proposed value · " + review.label}
+                  disabled={disabled}
+                  value={values[key] ?? ""}
+                  onFocus={() => {
+                    if (form.active?.id !== id) form.select();
+                  }}
+                  onChange={(e) => form.edit({ [key]: e.currentTarget.value })}
+                >
+                  {choices.map((choice, i) => (
+                    <option key={choice} value={i}>
+                      {choice}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  inputMode={
+                    cycle || target.field === "capacity" ? "decimal" : "numeric"
                   }
-                }}
-              />
+                  size={compact ? 2 : 7}
+                  maxLength={160}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={`Proposed ${label.toLowerCase()} · ${review.label}`}
+                  aria-describedby={`${uid}-${key}` + (error ? " " + uid : "")}
+                  aria-invalid={!!error}
+                  disabled={disabled}
+                  value={values[key] ?? ""}
+                  onFocus={() => {
+                    if (form.active?.id !== id) form.select();
+                  }}
+                  onChange={(e) => form.edit({ [key]: e.currentTarget.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                />
+              )}
               <small id={uid + "-" + key}>{target.unit}</small>
             </span>
           </label>

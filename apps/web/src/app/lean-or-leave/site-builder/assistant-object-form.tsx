@@ -6,6 +6,7 @@ import { rotationValues, rotationDraft } from "./assistant-rotation";
 import { RotationFields } from "./rotation-fields";
 import { byAmount, frequencies } from "./sample-plan";
 import type { Inspection } from "./model";
+import { fillingPack } from "./resin-filling";
 import { useLayoutEffect, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 import { entryEditors, useProposalEditor } from "./assistant-edit";
@@ -180,13 +181,46 @@ function Equipment({ form }: { form: Editor }) {
   const { values, edit, options, target } = form;
   const kind = machineKinds.find((k) => k === values.kind) ?? form.asset?.kind;
   if (values.recipe || matrixFields.some((key) => values[key] !== undefined)) {
+    const name = (values.recipeName ?? values.recipe)
+      ?.trim()
+      .normalize("NFC")
+      .toLowerCase();
+    const recipe = form.asset?.recipes?.find(
+      (r, i) =>
+        (values.recipeName ? r.name : (target.recipeLabels?.[i] ?? r.name))
+          .trim()
+          .normalize("NFC")
+          .toLowerCase() === name,
+    );
+    const output =
+      target.recipeOutputs?.[
+        target.recipes?.findIndex(
+          (r) =>
+            r.productId === recipe?.productId && r.stepId === recipe.stepId,
+        ) ?? -1
+      ];
+    const packs = output ? [output, ...(output.packVariants ?? [])] : [];
+    const checkedId = options.find(
+      (o) => o.id === values.phaseCheck,
+    )?.materialId;
+    const unit =
+      checkedId && recipe?.inputs.find((i) => i.materialId === checkedId)?.unit;
     const labels: Record<string, string> = {
       recipeName: "Recipe name",
       amount: "Total ingredient quantity",
       phaseName: "Phase name",
       phaseMinutes: "Phase duration (min)",
       phasePeople: "Phase crew",
+      phasePosition: "Phase position",
+      shortfall: "Charge shortfall" + (unit ? " (" + unit + ")" : ""),
+      topUpMinutes: "Top-up duration (min)",
+      minutesPerContainer: "Minutes per container",
+      minutesPerSlot: "Minutes per slot",
       webSpeed: "Web speed (m/min)",
+      startupScrapM: "Startup scrap (m)",
+      changeoverScrapM: "Changeover scrap (m)",
+      startupScrapKg: "Startup scrap (kg)",
+      changeoverScrapKg: "Changeover scrap (kg)",
       rollWidth: "Width (m)",
       runLength: "Run length (m)",
       rolls: "Rolls",
@@ -208,6 +242,59 @@ function Equipment({ form }: { form: Editor }) {
         </legend>
         <p>Proposed · {form.review.after}</p>
         <div className="twin-controls">
+          {output && values.minutesPerContainer !== undefined && (
+            <label>
+              Filling pack
+              <select
+                aria-label="Proposed filling pack"
+                value={values.fillPack ?? ""}
+                onChange={(e) =>
+                  edit({ fillPack: e.currentTarget.value || undefined })
+                }
+              >
+                <option value="">Material default · {output.container}</option>
+                {packs.map((pack) => {
+                  const name = pack.container.trim();
+                  if (!fillingPack(output, name)) return null;
+                  return (
+                    <option key={name} value={name}>
+                      {name} · {pack.quantity} kg
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+          )}
+          {(["phaseCharge", "phaseCheck"] as const).map((field) => {
+            if (!values[field] || values[field] === "none") return null;
+            return (
+              <label key={field}>
+                {field === "phaseCharge"
+                  ? "Charge ingredient"
+                  : "Check ingredient"}
+                <select
+                  value={values[field]}
+                  onChange={(e) => edit({ [field]: e.currentTarget.value })}
+                >
+                  {options
+                    .filter(
+                      (o) =>
+                        o.field === "material" &&
+                        (o.id === values[field] ||
+                          (o.materialId &&
+                            recipe?.inputs.some(
+                              (input) => input.materialId === o.materialId,
+                            ))),
+                    )
+                    .map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            );
+          })}
           {Object.entries(choices).map(
             ([key, [label, items]]) =>
               values[key] && (
@@ -369,7 +456,12 @@ function Material({ form }: { form: Editor }) {
                   edit(
                     purchased(materialType)
                       ? { materialType }
-                      : { materialType, deliveryLeadDays: undefined },
+                      : {
+                          materialType,
+                          deliveryLeadDays: undefined,
+                          supplierLeadHours: undefined,
+                          purchaseReviewHours: undefined,
+                        },
                   );
                 }}
               >
@@ -380,8 +472,31 @@ function Material({ form }: { form: Editor }) {
                 ))}
               </select>
             </label>
-            {purchased(type) &&
-              entry(form, "deliveryLeadDays", "Lead time", "decimal", "days")}
+            {purchased(type) && (
+              <>
+                {entry(
+                  form,
+                  "deliveryLeadDays",
+                  "Lead time",
+                  "decimal",
+                  "days",
+                )}
+                {entry(
+                  form,
+                  "supplierLeadHours",
+                  "Supplier lead time",
+                  "decimal",
+                  "h",
+                )}
+                {entry(
+                  form,
+                  "purchaseReviewHours",
+                  "Purchase review window",
+                  "decimal",
+                  "h",
+                )}
+              </>
+            )}
           </>
         )}
         {entry(form, "container", "Container", "text")}

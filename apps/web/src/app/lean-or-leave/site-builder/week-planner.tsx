@@ -1,3 +1,6 @@
+import { FilmRunPanel } from "./film-run-panel";
+import { ResinReviewPanel } from "./resin-review-panel";
+import { ResinSupplyPanel } from "./resin-supply-panel";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -22,6 +25,7 @@ import { CommitmentPanel, OrderSizing } from "./commitment-editor";
 import {
   inTolerance,
   nominalQuantity,
+  routeForOrder,
   setOrders,
   TOLERANCE,
 } from "./commitment";
@@ -354,6 +358,43 @@ function OrderDetails({
               Clear planned starts
             </button>
           </div>
+        )}
+        {order.resinReview && !route?.upper.mixRecipe.filling && (
+          <button
+            type="button"
+            className="wplan-link"
+            onClick={() => update({ resinReview: undefined })}
+          >
+            Reset quality trial
+          </button>
+        )}
+        {route?.upper.mixRecipe.filling && (
+          <ResinReviewPanel
+            order={order}
+            frozen={frozen}
+            save={(resinReview) => update({ resinReview })}
+          />
+        )}
+        {route && !isSale(route) && (
+          <ResinSupplyPanel
+            key={"supply-" + order.routeId}
+            route={route}
+            order={order}
+            frozen={frozen}
+            save={(resinSupply) => update({ resinSupply })}
+          />
+        )}
+        {route && !isSale(route) && (
+          <FilmRunPanel
+            key={"production-" + order.routeId}
+            route={route}
+            order={order}
+            frozen={frozen}
+            save={(filmTrial) => update({ filmTrial })}
+            saveRolls={(filmRolls) => update({ filmRolls })}
+            saveCampaign={(filmCampaign) => update({ filmCampaign })}
+            saveReuse={(filmReuse) => update({ filmReuse })}
+          />
         )}
         <OrderChecks
           key={order.routeId}
@@ -695,6 +736,15 @@ export function WeekPlanner({
                         "Missing route"}
                     </b>
                     <small>{route ? routeName(route) : "Delivery"}</small>
+                    {order.resinReview && route?.upper.mixRecipe.filling && (
+                      <small>Resin quality trial</small>
+                    )}
+                    {order.resinSupply && route && !isSale(route) && (
+                      <small>Film supply trial</small>
+                    )}
+                    {(order.filmTrial || order.filmRolls) &&
+                      route &&
+                      !isSale(route) && <small>Film production trial</small>}
                     {order.process && route && (
                       <small>
                         {order.additionalProcesses?.length
@@ -762,13 +812,30 @@ export function WeekPlanner({
                   max={MAX_BATCHES - batches + order.batches}
                   update={(patch) => {
                     let next = { ...order, ...patch };
+                    if (next.routeId !== order.routeId || !next.resinReview)
+                      delete next.resinReview;
+                    if (next.routeId !== order.routeId || !next.resinSupply)
+                      delete next.resinSupply;
+                    if (next.routeId !== order.routeId || !next.filmTrial)
+                      delete next.filmTrial;
+                    if (next.routeId !== order.routeId || !next.filmRolls)
+                      delete next.filmRolls;
+                    if (!next.filmRolls || !next.filmCampaign)
+                      delete next.filmCampaign;
+                    if (!next.filmCampaign || !next.filmReuse)
+                      delete next.filmReuse;
                     if (
                       next.bookings?.length &&
                       (next.routeId !== order.routeId ||
                         next.batches !== order.batches ||
                         next.filmM !== order.filmM ||
                         next.tapeM !== order.tapeM ||
-                        next.target !== order.target)
+                        next.target !== order.target ||
+                        ((next.filmRolls !== order.filmRolls ||
+                          !!next.filmCampaign?.crossBatch !==
+                            !!order.filmCampaign?.crossBatch) &&
+                          route &&
+                          routeForOrder(route, next)))
                     )
                       next = pruneBookings(
                         next,

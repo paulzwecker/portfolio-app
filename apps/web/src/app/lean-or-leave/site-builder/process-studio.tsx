@@ -9,7 +9,11 @@ import { fromRoute, workflowProduct, type Workflow } from "./werk-process";
 
 import "./process-studio.css";
 
-export type WorkflowFocus = { modelId?: string; blockId?: string };
+export type WorkflowFocus = {
+  workflow?: import("./support-workflows").PlantWorkflow;
+  modelId?: string;
+  blockId?: string;
+};
 type Props = {
   site: Site;
   onClose: () => void;

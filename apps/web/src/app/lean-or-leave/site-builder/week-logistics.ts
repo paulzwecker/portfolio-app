@@ -1,7 +1,7 @@
 import { effectiveDrivers } from "./resource-capacity";
 import { defaultMaxQueueHours } from "./flow-settings";
 import type { QueuedService, WeekCalendar } from "./week-calendar";
-import type { WeekEvent, WeekItem, WeekLot } from "./week-model";
+import type { FilmRun, WeekEvent, WeekItem, WeekLot } from "./week-model";
 
 export const HANDLING_MINUTES = 2;
 
@@ -18,8 +18,15 @@ export type Load = {
   from: string;
   to: string;
   units: number;
+  // A ready pallet requests a vehicle. Claim further finished pallets only
+  // at departure. A dispatched load must arrive even after a quality hold.
+  takeReady?: (capacity: number) => number;
+  pallets?: readonly { id: string }[];
   depart: Call;
   rolls?: WeekItem[];
+  // An individual film may request a truck before lab feedback. Only a
+  // known hold before departure can cancel or redirect this particular leg.
+  film?: { roll: Pick<NonNullable<FilmRun["roll"]>, "heldAt">; onHold: Call };
   // true: warm resin to storage or film, false: cold resin leaving storage.
   resin?: boolean;
 };
@@ -175,6 +182,12 @@ export class WeekLogistics {
         stop();
         return true;
       }
+      if (load.film?.roll.heldAt !== undefined) {
+        stop();
+        // A redirect can request another vehicle. Remove this service first.
+        cal.at(cal.now, load.film.onHold);
+        return true;
+      }
       if (!cal.options.logistics24 && cal.weekend(cal.now))
         return wait("Logistics during weekend shutdown");
       // A new vehicle starts at its first pickup. Prefer a truck already
@@ -251,7 +264,9 @@ export class WeekLogistics {
     itemId?: string,
   ) {
     const cal = this.calendar;
-    const { from, to, units } = load;
+    const { from, to } = load;
+    let units = load.units;
+    let palletIds: string[] | undefined;
     const release = (at: string) => {
       vehicle.at = at;
       vehicle.busy = driver.busy = false;
@@ -274,7 +289,7 @@ export class WeekLogistics {
         loaded: label,
         dropoff: "Drop-off",
       }[kind];
-      function advance(elapsed: number) {
+      function advance(elapsed: number, decided = false) {
         const { now, options } = cal;
         if (now >= cal.end) return;
         if (!options.logistics24 && cal.weekend(now)) {
@@ -291,6 +306,17 @@ export class WeekLogistics {
           cal.at(restart, () => advance(elapsed));
           return;
         }
+        // A lab result or expiry at the end of loading takes effect before
+        // departure, including after a weekend at the pickup point.
+        if (
+          kind === "loaded" &&
+          !elapsed &&
+          (load.takeReady || load.film) &&
+          !decided
+        ) {
+          cal.at(now, () => advance(0, true), true);
+          return;
+        }
         // A cancelled request can still leave the truck at the pickup.
         // Never start a phantom load. Once departed, finish the physical trip.
         if (
@@ -302,12 +328,21 @@ export class WeekLogistics {
         )
           return release(from);
         if (kind === "loaded" && elapsed === 0) {
+          if (load.film?.roll.heldAt !== undefined) {
+            release(from);
+            load.film.onHold();
+            return;
+          }
           if (load.rolls?.some((r) => r.removedAt !== undefined)) {
             const remaining = load.rolls.filter(
               (r) => r.removedAt === undefined,
             );
             info.itemId = remaining[0]?.id;
             info.itemIds = remaining.map((r) => r.id);
+          }
+          if (load.takeReady) {
+            units = load.takeReady(options.vehicleSlots);
+            palletIds = load.pallets?.map((unit) => unit.id);
           }
           cal.result.loadedTrips = (cal.result.loadedTrips ?? 0) + 1;
           load.depart();
@@ -326,6 +361,7 @@ export class WeekLogistics {
               from: asset,
               to: approach ? from : to,
               units: approach ? 0 : (info.itemIds?.length ?? units),
+              ...(!approach && palletIds && { itemIds: palletIds }),
               progressStart: elapsed / duration,
               progressEnd: (elapsed + length) / duration,
             }),
@@ -342,7 +378,7 @@ export class WeekLogistics {
     };
     const delivered = () => {
       release(to);
-      if (lot.status === "open") done();
+      if (lot.status === "open" || load.takeReady) done();
     };
     const pickup = () =>
       phase("pickup", HANDLING_MINUTES, () =>

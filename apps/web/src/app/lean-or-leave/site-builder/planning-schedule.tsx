@@ -55,14 +55,16 @@ const two = (n: number) => String(n).padStart(2, "0");
 const label = (o: Operation) => o.lotId + " · " + o.step + " · " + o.label;
 const stamp = (t?: number) => (t === undefined ? "Pending" : clock(t));
 const starts = (o: Operation) =>
-  !o.planned.length
-    ? "No target"
-    : o.actualStart === undefined
-      ? "No start"
-      : o.actualStart === o.plannedStart
-        ? "On time"
-        : duration(Math.abs(o.actualStart - o.plannedStart)) +
-          (o.actualStart > o.plannedStart ? " later" : " earlier");
+  o.skipped
+    ? "Skipped"
+    : !o.planned.length
+      ? "No target"
+      : o.actualStart === undefined
+        ? "No start"
+        : o.actualStart === o.plannedStart
+          ? "On time"
+          : duration(Math.abs(o.actualStart - o.plannedStart)) +
+            (o.actualStart > o.plannedStart ? " later" : " earlier");
 
 // A vehicle event can point at a secondary roll rather than its machine.
 // Prefer the producing operation or, when it lies outside the visible week,
@@ -730,7 +732,9 @@ export function Schedule({
               <div>
                 <small>Simulated · {starts(selected)}</small>
                 <b>
-                  {stamp(selected.actualStart)}
+                  {selected.skipped
+                    ? "Returned film"
+                    : stamp(selected.actualStart)}
                   {selected.actualStart !== undefined
                     ? " – " +
                       (selected.complete
@@ -744,7 +748,7 @@ export function Schedule({
               <div>
                 <small>Run time / Changeover</small>
                 <b>
-                  {selected.actualStart === undefined
+                  {selected.actualStart === undefined && !selected.skipped
                     ? "–"
                     : duration(selected.work) +
                       " / " +
@@ -753,7 +757,7 @@ export function Schedule({
               </div>
             )}
           </div>
-          {showRun && rule && currentLot && (
+          {showRun && !selected.skipped && rule && currentLot && (
             <RuleBuffer target={rule} lot={currentLot} />
           )}
           {!!stops.length && (
@@ -764,8 +768,9 @@ export function Schedule({
           )}
           {selected.overlap && (
             <p className="pp-note">
-              Another operation is planned on this machine at the same time. The
-              simulation queues the work.
+              Another operation is planned on this machine at the same time.
+              {(!showRun || !selected.skipped) &&
+                " The simulation queues the work."}
             </p>
           )}
           {constraints.get(selected.lotId) && (
@@ -909,7 +914,10 @@ function OperationPicker({
               {showRun && (
                 <>
                   <br />
-                  Simulated {stamp(op.actualStart)}
+                  Simulated{" "}
+                  {op.skipped
+                    ? "· Skipped for returned film"
+                    : stamp(op.actualStart)}
                   {op.actualEnd !== undefined && " – " + clock(op.actualEnd)}
                 </>
               )}

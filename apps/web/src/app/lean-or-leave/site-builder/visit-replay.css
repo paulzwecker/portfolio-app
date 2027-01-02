@@ -1,0 +1,109 @@
+.vr-visits {
+  margin: 10px 0 16px;
+}
+.vr-visits h4,
+.vr-board strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 14px;
+}
+.vr-visits h4 span,
+.vr-board small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.vr-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.vr-board > div {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted);
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 12px;
+  background: var(--canvas);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.vr-board > div[data-present="true"] {
+  border-left-color: var(--positive-signal);
+  background: color-mix(in srgb, var(--positive-signal) 6%, var(--canvas));
+}
+.vr-board > div[data-wait="true"] {
+  border-left-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 6%, var(--canvas));
+}
+.vr-board b {
+  color: var(--positive-signal);
+}
+.vr-board > div[data-wait="true"] > span {
+  color: var(--signal);
+}
+.vr-map {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.vr-map ol {
+  flex: 1 1 152px;
+  padding-left: 22px;
+  overflow-wrap: anywhere;
+}
+.vr-map li {
+  margin: 8px 0;
+}
+.vr-map svg {
+  max-height: 210px;
+  width: min(360px, 100%);
+  background: var(--canvas);
+  border-radius: 8px;
+}
+.vr-map rect {
+  fill: var(--muted);
+  opacity: 0.11;
+  stroke: var(--ink);
+  vector-effect: non-scaling-stroke;
+}
+.vr-map rect[data-linked="true"] {
+  fill: var(--positive-signal);
+  opacity: 0.4;
+}
+.vr-map circle {
+  fill: var(--muted);
+}
+.vr-map g[data-present="true"] circle {
+  fill: var(--positive-signal);
+}
+.vr-map text {
+  fill: var(--canvas);
+  font-weight: 700;
+}
+.vr-visits p {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.vr-cargo {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+}
+.vr-cargo progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--positive-signal);
+}

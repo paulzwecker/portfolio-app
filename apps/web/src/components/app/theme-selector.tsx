@@ -42,11 +42,29 @@ export function useThemeSync() {
     };
   }, []);
 
-  return { select, selectedRef };
+  function choose(theme: Theme) {
+    selectedRef.current = theme;
+    try {
+      if (theme === "system") localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey, theme);
+    } catch {
+      // The selected appearance still applies to this page without storage.
+    }
+    applyTheme(
+      theme,
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+    );
+  }
+  function toggleTheme() {
+    choose(
+      document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+    );
+  }
+  return { select, choose, toggleTheme };
 }
 
 export function ThemeSelector() {
-  const { select, selectedRef } = useThemeSync();
+  const { select, choose } = useThemeSync();
   return (
     <label className="relative flex shrink-0 items-center rounded-lg border bg-card text-foreground focus-within:ring-2 focus-within:ring-ring">
       <SunMoon
@@ -58,20 +76,7 @@ export function ThemeSelector() {
         aria-label="Appearance"
         defaultValue="system"
         className="size-10 cursor-pointer appearance-none rounded-lg pl-9 text-transparent sm:h-10 sm:w-auto sm:appearance-auto sm:pr-2 sm:text-xs sm:text-foreground [&_option]:bg-card [&_option]:text-foreground"
-        onChange={(event) => {
-          const theme = event.currentTarget.value as Theme;
-          selectedRef.current = theme;
-          try {
-            if (theme === "system") localStorage.removeItem(storageKey);
-            else localStorage.setItem(storageKey, theme);
-          } catch {
-            // The selected appearance still applies to this page without storage.
-          }
-          applyTheme(
-            theme,
-            window.matchMedia("(prefers-color-scheme: dark)").matches,
-          );
-        }}
+        onChange={(event) => choose(event.currentTarget.value as Theme)}
       >
         <option value="system">System</option>
         <option value="light">Light</option>

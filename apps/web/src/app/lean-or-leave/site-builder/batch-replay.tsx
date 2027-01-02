@@ -14,6 +14,7 @@ import {
 import { type BatchResult, clock, duration, exposureAt } from "./batch-engine";
 import { type BatchRoute } from "./batch-routes";
 import { BatchTimeline } from "./batch-timeline";
+import { qty } from "./packaging";
 
 function milestones(route: BatchRoute, r: BatchResult) {
   const first = (lane: string) =>
@@ -23,7 +24,7 @@ function milestones(route: BatchRoute, r: BatchResult) {
     {
       icon: PackageOpen,
       name: route.outbound.name,
-      at: r.mixerFree,
+      at: r.lastPickup,
       tag: "Last departure",
     },
     {
@@ -92,6 +93,20 @@ export function BatchReplay({
     return () => window.clearInterval(id);
   }, [playing, atEnd, run.end]);
   const running = playing && !atEnd;
+  const ready = run.filled?.filter((load) => load.ready <= minute);
+  const picked = ready?.filter(
+    (load) => load.pickup !== undefined && load.pickup <= minute,
+  );
+  const firstPickup = run.filled?.[0]?.pickup;
+  const frozen = picked?.filter(
+    (load) => load.frozen !== undefined && load.frozen <= minute,
+  );
+  const kg = (loads: NonNullable<BatchResult["filled"]>) =>
+    loads.reduce((sum, load) => sum + load.kg, 0);
+  const held =
+    run.status === "rejected" &&
+    run.labEnd !== undefined &&
+    minute >= run.labEnd;
   const stages = milestones(route, run);
   const now = stages
     .slice(0, 5)
@@ -164,6 +179,39 @@ export function BatchReplay({
           Outtime used · {duration(exposureAt(run, minute))} of{" "}
           {duration(run.limit)}
         </p>
+        {ready && picked && frozen && (
+          <p>
+            Packed · {qty(kg(ready))} of {qty(route.kg)} kg
+            {minute >= run.batchEnd &&
+              (run.coldExit === undefined || minute < run.coldExit) && (
+                <>
+                  {" "}
+                  · To pack {qty(route.kg - kg(ready))} kg · At pickup{" "}
+                  {qty(kg(ready) - kg(picked))} kg · In transit{" "}
+                  {qty(kg(picked) - kg(frozen))} kg ·{" "}
+                  {held ? "Frozen on hold" : "In freezer"} {qty(kg(frozen))} kg
+                </>
+              )}
+            {firstPickup !== undefined && (
+              <>
+                {" "}
+                ·{" "}
+                <button type="button" onClick={() => seek(firstPickup)}>
+                  First pickup · {clock(firstPickup)}
+                </button>
+              </>
+            )}
+            {run.mixerFree !== undefined && (
+              <>
+                {" "}
+                ·{" "}
+                <button type="button" onClick={() => seek(run.mixerFree!)}>
+                  Mixer free · {clock(run.mixerFree)}
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </section>
       <BatchTimeline events={run.events} minute={minute} seek={seek} />
     </>

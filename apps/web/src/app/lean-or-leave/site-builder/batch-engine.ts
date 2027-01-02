@@ -1,7 +1,11 @@
+import { mixingProgram, mixDescription } from "./mixing-sequence";
 import { containersPerSlot } from "./material-policy";
 import type { BatchRoute } from "./batch-routes";
-import { packBatch, validPackaging } from "./packaging";
-import type { Packaging } from "./model";
+import { packBatch, qty, validPackaging } from "./packaging";
+import { fillingIssue, fillingPack, fillingPlan } from "./resin-filling";
+import { eligibleSlots, roomForMaterial } from "./storage-layout";
+import { sourceAsset } from "./storage-uses";
+import type { Packaging, Site } from "./model";
 
 export type BatchEvent = {
   lane: "mixer" | "pickup" | "transport" | "freezer" | "thaw" | "lab" | "film";
@@ -39,6 +43,14 @@ export type BatchResult = {
   end: number;
   usedKg: number;
   remainingKg: number;
+  filled?: {
+    kg: number;
+    containers: number;
+    ready: number;
+    pickup?: number;
+    frozen?: number;
+  }[];
+  lastPickup?: number;
   mixerFree?: number;
   lastArrival?: number;
   coldExit?: number;
@@ -81,6 +93,35 @@ export function defaultsFor(route: BatchRoute): BatchOptions {
     earlyPlanning: false,
     verdict: "pass",
   };
+}
+
+// Changing a load carrier in a trial can change the number of usable slots.
+// Check the same physical handoff and rooms without editing the saved recipe.
+export function fillingTrials(site: Site, route: BatchRoute) {
+  const { material, mixRecipe, outbound, thaw, freezer } = route;
+  const spec = mixRecipe.filling;
+  if (!spec) return [];
+  return [material, ...(material.packVariants ?? [])].flatMap((p, index) => {
+    const container = index ? p.container.trim() : undefined;
+    const pack = fillingPack(material, container);
+    if (!pack) return [];
+    const current =
+      container === spec.container ||
+      (!index && spec.container === material.container.trim());
+    const trial = current
+      ? route
+      : {
+          ...route,
+          mixRecipe: { ...mixRecipe, filling: { ...spec, container } },
+          outbound: {
+            ...outbound,
+            capacity: eligibleSlots(site, outbound, pack),
+          },
+          freezer: roomForMaterial(site, sourceAsset(site, freezer), pack),
+          thaw: roomForMaterial(site, sourceAsset(site, thaw), pack),
+        };
+    return [{ route: trial, container: pack.container, current }];
+  });
 }
 
 type Lane = BatchEvent["lane"];
@@ -201,11 +242,14 @@ export function simulateBatch(
 ): BatchResult {
   const opt = { ...defaultsFor(route), ...patch };
   const { mixer, outbound, freezer, thaw, film, material, kg, demand } = route;
+  const recipe = route.mixRecipe;
+  const filling = fillingPlan(recipe, material, kg);
+  const pack = fillingPack(material, recipe.filling?.container) ?? material;
   const packing = packBatch(
     kg,
-    material.quantity,
-    opt.packaging,
-    containersPerSlot(material),
+    pack.quantity,
+    recipe.filling ? undefined : opt.packaging,
+    containersPerSlot(pack),
   );
   const { containers, slots: required } = packing;
   const limit = (material.outtime ?? 0) * 60;
@@ -216,7 +260,15 @@ export function simulateBatch(
     return end;
   };
   let batchEnd = 0;
-  for (const phase of route.mixRecipe.phases) {
+  const mixRecipe = filling?.mix ?? recipe;
+  const procedure =
+    mixingProgram(mixRecipe)?.map(({ phase, mix }) => ({
+      ...phase,
+      name: mix ? mixDescription(mixRecipe, mix) : phase.name,
+    })) ?? mixRecipe.phases;
+  const invalidFill =
+    recipe.filling && (!filling || opt.packaging !== undefined);
+  for (const phase of invalidFill ? [] : procedure) {
     batchEnd = add(
       "mixer",
       batchEnd,
@@ -232,6 +284,7 @@ export function simulateBatch(
     end: batchEnd,
     limit,
     events,
+    ...(filling && { filled: [] }),
     trips: 0,
     usedKg: 0,
     remainingKg: kg,
@@ -240,7 +293,7 @@ export function simulateBatch(
     status: "blocked",
     reason: "",
   };
-  const departures: number[] = [];
+  const departures: { at: number; units: number }[] = [];
   // The last group spends longest outside cold storage before entry. All
   // groups leave together, so its remaining time governs the entire lot.
   function finish(
@@ -285,12 +338,23 @@ export function simulateBatch(
     result.reason = first.reason;
     result.end = first.at;
     if (first.status !== "complete") {
+      // A quality hold prevents new pickups. A departed vehicle must still
+      // reach frozen quarantine, and an emptied mixer can finish cleaning.
+      const hold = !!result.filled && first.status === "rejected";
+      const emptied =
+        hold && result.lastPickup !== undefined && result.lastPickup < first.at;
+      const settle = (e: BatchEvent) =>
+        (hold && e.lane === "transport" && e.start < first.at) ||
+        (emptied && e.lane === "mixer" && e.start >= result.lastPickup!);
       result.events = events
         .filter(
-          (e) => e.start < first.at || (e.end === first.at && e.lane === "lab"),
+          (e) =>
+            e.start < first.at ||
+            (e.end === first.at && e.lane === "lab") ||
+            settle(e),
         )
         .map((e) =>
-          e.end <= first.at
+          e.end <= first.at || settle(e)
             ? e
             : {
                 ...e,
@@ -298,6 +362,13 @@ export function simulateBatch(
                 detail: e.detail + " · ended early",
               },
         );
+      if (hold) {
+        result.end = result.events.reduce(
+          (end, e) => Math.max(end, e.end),
+          first.at,
+        );
+        delete result.coldExit;
+      }
       result.events.push({
         lane: first.lane,
         start: first.at,
@@ -311,26 +382,50 @@ export function simulateBatch(
         "filmStart",
         "filmEnd",
         "mixerFree",
+        "lastPickup",
         "lastArrival",
         "coldExit",
         "ready",
       ] as const) {
+        if (emptied && (field === "lastArrival" || field === "mixerFree"))
+          continue;
         if ((result[field] ?? 0) > first.at) delete result[field];
       }
-      if (result.mixerFree === first.at) delete result.mixerFree;
+      if (result.lastPickup === first.at) delete result.lastPickup;
+      if (result.mixerFree === first.at && !emptied) delete result.mixerFree;
       if (result.filmStart === first.at) delete result.filmStart;
       if (result.filmStart === undefined) delete result.remainingAtStart;
-      result.pickupWait = Math.min(
-        result.pickupWait,
-        Math.max(0, first.at - batchEnd - route.unload),
-      );
+      if (result.filled) {
+        result.filled = result.filled.filter((u) => u.ready <= first.at);
+        for (const unit of result.filled) {
+          if (unit.pickup !== undefined && unit.pickup >= first.at)
+            delete unit.pickup;
+          if (unit.pickup === undefined || (unit.frozen ?? 0) > result.end)
+            delete unit.frozen;
+        }
+        if (hold && !emptied) delete result.lastArrival;
+      }
+      const waitFrom = filling
+        ? (result.lastArrival ?? Infinity) + opt.coldMinutes
+        : result.ready;
       result.labHold =
-        result.ready === undefined
+        waitFrom === undefined
           ? 0
-          : Math.min(result.labHold, first.at - result.ready);
+          : Math.max(0, Math.min(result.labHold, first.at - waitFrom));
     }
+    // A hold can interrupt a load in progress. Count only elapsed idle
+    // intervals, never the active filling or cleaning time.
+    result.pickupWait = result.events.reduce(
+      (total, e) =>
+        e.lane === "mixer" && e.kind === "wait"
+          ? total + e.end - e.start
+          : total,
+      0,
+    );
+    if (first.status === "complete")
+      result.end = Math.max(first.at, result.mixerFree ?? 0);
     result.trips = departures.filter(
-      (t) => t < first.at || first.status === "complete",
+      (trip) => trip.at < first.at || first.status === "complete",
     ).length;
     if (result.filmStart !== undefined) {
       result.usedKg = demand;
@@ -340,6 +435,21 @@ export function simulateBatch(
     return result;
   }
 
+  if (invalidFill)
+    return finish(
+      "blocked",
+      batchEnd,
+      fillingIssue(recipe, material, kg) ??
+        "Choose a container from the output material for this filling recipe.",
+      "mixer",
+    );
+  if (filling && outbound.capacity < 1)
+    return finish(
+      "blocked",
+      batchEnd,
+      outbound.name + " has no suitable slot for this load carrier.",
+      "pickup",
+    );
   if (
     (opt.vehicleSlots !== undefined &&
       (!Number.isInteger(opt.vehicleSlots) ||
@@ -424,7 +534,7 @@ export function simulateBatch(
     );
   }
   const loads = Math.ceil(required / perTrip);
-  if (loads > 100)
+  if (!filling && loads > 100)
     return finish(
       "blocked",
       batchEnd,
@@ -440,11 +550,75 @@ export function simulateBatch(
         mixer.name + " → " + outbound.name,
       )
     : batchEnd;
-  let depart = release,
-    arrival = release;
+  let filledAt = release;
+  if (filling && recipe.filling && result.filled) {
+    // Loads are filled and picked up in order. A slot can be reused at
+    // departure, including while its previous load is still on the road.
+    for (const [index, unit] of filling.loads.entries()) {
+      const slotFree = result.filled[index - free]?.pickup ?? release;
+      if (slotFree > filledAt)
+        filledAt = add(
+          "mixer",
+          filledAt,
+          slotFree - filledAt,
+          "Pickup slots full",
+          "Waiting for pickup space at " + outbound.name,
+          "wait",
+        );
+      filledAt = add(
+        "mixer",
+        filledAt,
+        unit.containers * recipe.filling.minutesPerContainer,
+        "Fill load " + (index + 1) + " of " + required,
+        unit.containers +
+          " × " +
+          filling.container +
+          " · " +
+          qty(unit.kg) +
+          " kg · last container " +
+          qty(unit.lastKg) +
+          " kg",
+      );
+      if (recipe.filling.minutesPerSlot)
+        filledAt = add(
+          "mixer",
+          filledAt,
+          recipe.filling.minutesPerSlot,
+          "Prepare load unit",
+          "Load " + (index + 1) + " of " + required + " · " + outbound.name,
+        );
+      result.filled.push({
+        kg: unit.kg,
+        containers: unit.containers,
+        ready: filledAt,
+      });
+      if (!opt.split) continue;
+      // The first ready pallet calls the vehicle. Additional ready loads
+      // can share the return pickup without delaying its departure.
+      const last = departures.at(-1);
+      if (last && last.at >= filledAt && last.units < perTrip) last.units++;
+      else
+        departures.push({
+          at: last
+            ? Math.max(filledAt, last.at + route.inbound + opt.returnMinutes)
+            : filledAt,
+          units: 1,
+        });
+      result.filled[index].pickup = departures.at(-1)!.at;
+    }
+  }
+  if (!filling || !opt.split) {
+    let at = filledAt;
+    for (let left = required; left > 0; left -= perTrip) {
+      departures.push({ at, units: Math.min(perTrip, left) });
+      at += route.inbound + opt.returnMinutes;
+    }
+  }
+  const depart = departures.at(-1)!.at;
+  let arrival = release;
   const entries: number[] = [];
-  for (let i = 0; i < loads; i++) {
-    const n = Math.min(perTrip, required - i * perTrip);
+  let loaded = 0;
+  for (const [i, { at, units: n }] of departures.entries()) {
     const detail =
       n +
       (opt.packaging?.kind === "drums"
@@ -455,7 +629,7 @@ export function simulateBatch(
           ? n === 1
             ? " crate"
             : " crates"
-          : containersPerSlot(material) > 1
+          : containersPerSlot(pack) > 1
             ? n === 1
               ? " slot"
               : " slots"
@@ -466,32 +640,48 @@ export function simulateBatch(
       outbound.name +
       " → " +
       freezer.name;
-    departures.push(depart);
-    add("pickup", depart, 0, "Pickup " + (i + 1) + " of " + loads, detail);
-    arrival = add("transport", depart, route.inbound, "Put away", detail);
+    add(
+      "pickup",
+      at,
+      0,
+      "Pickup " + (i + 1) + " of " + departures.length,
+      detail,
+    );
+    arrival = add("transport", at, route.inbound, "Put away", detail);
     entries.push(arrival);
-    if (i + 1 < loads) {
-      depart = opt.returnMinutes
-        ? add(
-            "transport",
-            arrival,
-            opt.returnMinutes,
-            "Empty trip",
-            "Return to " + outbound.name,
-          )
-        : arrival;
-    }
+    if (result.filled)
+      for (const unit of result.filled.slice(loaded, loaded + n)) {
+        unit.pickup = at;
+        unit.frozen = arrival;
+      }
+    loaded += n;
+    if (i + 1 < departures.length && opt.returnMinutes)
+      add(
+        "transport",
+        arrival,
+        opt.returnMinutes,
+        "Empty trip",
+        "Return to " + outbound.name,
+      );
   }
-  result.mixerFree = depart;
-  result.pickupWait = depart - release;
-  if (depart > release)
+  result.lastPickup = depart;
+  if (depart > filledAt)
     add(
       "mixer",
-      release,
-      depart - release,
+      filledAt,
+      depart - filledAt,
       "Waiting for pickup",
-      mixer.name + " remains occupied until the last departure.",
+      mixer.name + " needs the last pickup before it can continue.",
       "wait",
+    );
+  result.mixerFree = depart;
+  for (const phase of filling?.cleaning ?? [])
+    result.mixerFree = add(
+      "mixer",
+      result.mixerFree,
+      Math.ceil(phase.minutes),
+      phase.name,
+      mixer.name + " · Routine cleaning after final pickup",
     );
   result.lastArrival = arrival;
   result.coldExit = arrival + opt.coldMinutes;
@@ -512,10 +702,30 @@ export function simulateBatch(
     packing.summary + " in " + freezer.name + " · Outtime paused.",
     "cold",
   );
+  if (filling && result.labEnd !== undefined) {
+    if (result.labEnd > result.coldExit) {
+      result.labHold = result.labEnd - result.coldExit;
+      result.coldExit = add(
+        "freezer",
+        result.coldExit,
+        result.labHold,
+        "Waiting for result",
+        "Resin stays frozen until the lab releases the lot.",
+        "cold",
+      );
+    }
+    if (opt.verdict === "reject")
+      return finish(
+        "rejected",
+        result.labEnd,
+        "The lab test failed. The entire lot stays on hold.",
+        "lab",
+      );
+  }
   if (required > thaw.capacity)
     return finish(
       "blocked",
-      arrival,
+      filling ? result.coldExit : arrival,
       thaw.name +
         " has " +
         thaw.capacity +
@@ -555,8 +765,8 @@ export function simulateBatch(
       thaw.name + " → " + film.name,
     );
   result.ready = time;
-  result.labHold = Math.max(0, (result.labEnd ?? 0) - time);
-  if (result.labHold)
+  if (!filling) result.labHold = Math.max(0, (result.labEnd ?? 0) - time);
+  if (!filling && result.labHold)
     time = add(
       "film",
       time,
@@ -602,6 +812,8 @@ function expiryMinute(r: BatchResult) {
 }
 
 export function exposureAt(r: BatchResult, t: number) {
+  // Cleaning on the mixer may outlast the first film run.
+  t = Math.min(t, r.filmEnd ?? t);
   const pause =
     r.lastArrival !== undefined
       ? Math.max(0, Math.min(r.coldExit ?? r.end, t) - r.lastArrival)

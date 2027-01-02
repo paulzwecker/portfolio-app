@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { describe, expect, it } from "vitest";
 import { plantSchedule, plantScope, currentScenario } from "./plant-process";
 import { refreshRouteDefaults } from "./process-board";
@@ -98,6 +99,7 @@ describe("The plant view uses the editable plan", () => {
   });
   it("handles old route templates without rewriting study snapshots or authored events", () => {
     const site = werkSite();
+    useLegacyResinPacks(site);
     const graph = site.workflows![0].graph;
     const blocks = graph.blocks;
     const entry = blocks.find((b) => b.id === "order")!;

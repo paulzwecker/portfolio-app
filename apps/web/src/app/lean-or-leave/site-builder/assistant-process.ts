@@ -1,4 +1,6 @@
-import { editProcess, graphLocks } from "./assistant-graph";
+import { describeCargo, processReferences } from "./assistant-cargo";
+import { editProcess, graphLocks, timingSummary } from "./assistant-graph";
+import { moduleCatalogue } from "./assistant-modules";
 import type { ModelTarget } from "./assistant-model";
 import {
   targetId,
@@ -13,6 +15,7 @@ import {
   refreshRouteDefaults,
 } from "./process-board";
 import { outputs } from "./process-ports";
+import { visitLabels } from "./process-visits";
 import type { ProcessGraph } from "./process-v7";
 import { validateProject } from "./storage";
 import { weekRoutes } from "./week-routes";
@@ -64,49 +67,92 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
   const blocks = new Map(graph.blocks.map((b, i) => [b.id, "b" + (i + 1)]));
   const groups = new Map(graph.groups.map((g, i) => [g.id, "g" + (i + 1)]));
   const locks = graphLocks(graph);
+  const visits = visitLabels(site, graph);
   const assets = new Map(
     site.assets.map((a) => [
       a.id,
       targetId(isMachine(a) ? "equipment" : "location", a.id),
     ]),
   );
+  const processResources = new Map(
+    graph.resources?.map((resource, i) => [resource.id, "a" + (i + 1)]),
+  );
+  const locals = new Map<string, Map<string, string>>();
+  for (const g of graph.groups) {
+    if (!g.shared) continue;
+    const def = site.processComponents?.find(
+      (c) => c.id === g.shared!.componentId,
+    );
+    if (!def?.graph.resources?.length) continue;
+    const refs = new Map(
+      def.graph.resources.map((r, i) => [r.id, "r" + (i + 1)]),
+    );
+    for (const member of g.shared.members) locals.set(member.id, refs);
+  }
   function reference(id?: string) {
     if (id) links.add(id);
     return id;
   }
-  return JSON.stringify({
+  const context = {
+    ...(processResources.size && {
+      resources: graph.resources?.map((r) => [
+        processResources.get(r.id),
+        r.name,
+      ]),
+    }),
     groups: graph.groups.map((g, i) => {
       const ref = "g" + (i + 1);
-      return [ref, g.name, groups.get(g.parentId ?? ""), !!locks.get(ref)];
+      const visit = visits.get(g.id);
+      return [
+        ref,
+        visit ? visit + " · " + g.name : g.name,
+        groups.get(g.parentId ?? ""),
+        !!locks.get(ref),
+      ];
     }),
     blocks: graph.blocks.map((b, i) => {
       const ref = "b" + (i + 1);
+      const resource = (id?: string) =>
+        id
+          ? (locals.get(b.id)?.get(id) ??
+            processResources.get(id) ??
+            reference(assets.get(id)))
+          : undefined;
+      const cargo = b.cargo && describeCargo(b.cargo);
+      cargo?.forEach((unit) => links.add(unit.materialId));
       return [
         ref,
         b.name,
         b.kind,
         groups.get(b.groupId ?? ""),
         {
-          minutes: b.minutes,
+          ...timingSummary(b, blocks),
+          cargo,
+          cargoAction: b.cargoAction,
+          cargoSource: b.cargoSource ? blocks.get(b.cargoSource) : undefined,
+          releasePercent:
+            b.cargoAction === "inspect"
+              ? b.outcomes?.find((o) => o.id === "released")?.probability
+              : undefined,
+          maxMinutes: b.maxMinutes,
           people: b.people,
           owner: b.owner,
-          role: b.flowRole,
-          asset: reference(assets.get(b.assetId ?? "")),
+          inputRequired: b.inputRequired,
+          asset: resource(b.assetId),
+          alternatives: b.alternatives?.map(resource).filter(Boolean),
           skill: reference(assets.get(b.skillId ?? "")),
           material: b.materialId
             ? reference(targetId("material", b.materialId))
             : undefined,
-          from: reference(assets.get(b.from ?? "")),
-          to: reference(assets.get(b.to ?? "")),
+          from: resource(b.from),
+          to: resource(b.to),
           signal: b.signal,
-          condition: b.condition,
           value: b.value,
           ports:
             b.kind === "decision"
               ? outputs(graph, b).map((o) => o.id)
               : undefined,
           locked: locks.get(ref) || undefined,
-          phases: b.states?.length || b.times?.length ? true : undefined,
         },
       ];
     }),
@@ -127,6 +173,25 @@ function describe(site: Site, graph: ProcessGraph, links: Set<string>) {
         },
       ];
     }),
+  };
+  const modules = moduleCatalogue(site, graph);
+  if (!modules?.length) return JSON.stringify(context);
+  const visible = [];
+  // Keep space for the active block's focus handle even with a full library.
+  let remaining = 47964 - JSON.stringify(context).length - 13;
+  for (const entry of modules.toSorted(
+    (a, b) => Object.keys(b.uses).length - Object.keys(a.uses).length,
+  )) {
+    const size = JSON.stringify(entry).length + 1;
+    if (size > remaining) continue;
+    remaining -= size;
+    visible.push(entry);
+    for (const [, , , value] of entry.parameters)
+      if (value) for (const token of processReferences(value)) links.add(token);
+  }
+  return JSON.stringify({
+    ...context,
+    ...(visible.length && { modules: visible }),
   });
 }
 
@@ -151,7 +216,11 @@ export function processTargets(
     if (id.length > 180 || label.length > 240) return [];
     const links = new Set<string>();
     const current = describe(site, model.graph, links);
-    if (current.length > 48000) return [];
+    if (
+      current.length > 48000 ||
+      [...links].some((ref) => ref.startsWith("material:") && ref.length > 180)
+    )
+      return [];
     return [
       {
         id,
@@ -169,7 +238,7 @@ export function processTargets(
           graphSize(model.graph) +
           ". Changes stay together. This edits the process canvas. Weekly orders use only their linked processes.",
         // Order and IDs are significant when resolving scoped b/g/e references.
-        fingerprint: JSON.stringify(model, (k, v) =>
+        fingerprint: JSON.stringify([model, site.processComponents], (k, v) =>
           k === "mapSource" || k === "note" || k === "source" ? undefined : v,
         ),
       },
@@ -180,18 +249,25 @@ export function processTargets(
 export function graphReferences(operations: GraphOperation[]) {
   return [
     ...new Set(
-      operations.flatMap((op) =>
-        op.op === "block" || op.op === "insert"
-          ? op.fields
-              .filter(
-                (f) =>
-                  ["asset", "skill", "material", "from", "to"].includes(
-                    f.key,
-                  ) && f.value !== "none",
-              )
-              .map((f) => f.value)
-          : [],
-      ),
+      operations.flatMap((op) => {
+        if (op.op !== "module" && op.op !== "block" && op.op !== "insert")
+          return [];
+        const fields =
+          op.op === "module"
+            ? op.fields
+            : op.fields.filter((f) =>
+                [
+                  "asset",
+                  "alternatives",
+                  "cargo",
+                  "skill",
+                  "material",
+                  "from",
+                  "to",
+                ].includes(f.key),
+              );
+        return fields.flatMap((f) => processReferences(f.value));
+      }),
     ),
   ];
 }
@@ -220,7 +296,12 @@ export function stageProcesses(
         );
       if (JSON.stringify(change.operations).length > 32000)
         throw Error("Split the proposal into smaller process changes.");
-      const patch = editProcess(next, model, change.operations);
+      const patch = editProcess(
+        next,
+        model,
+        change.operations,
+        change.assumption,
+      );
       next = putWorkflow(next, { ...model, graph: patch.graph });
       processes.set(change.id, {
         ...patch,

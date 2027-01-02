@@ -187,6 +187,7 @@ const styles = {
   storage: ["Storage", "#3174a4"],
   thaw: ["Thawing area", "#3174a4"],
   wait: ["Wait", "#976600"],
+  handling: ["Roll handling", "#346577"],
   sample: ["Sample", "#70499c"],
   loss: ["Loss", "#ae2d42"],
   idle: ["Idle", "var(--technical)"],
@@ -900,7 +901,7 @@ export function WeekMap({
                       : activity === "Kanban"
                         ? "Kanban replenishment"
                         : (selected.resource ?? activity))}{" "}
-                  {selected.itemId &&
+                  {(selected.itemId || selected.itemIds?.length) &&
                     " · " + (selected.itemIds?.join(", ") ?? selected.itemId)}
                 </span>
                 <span>

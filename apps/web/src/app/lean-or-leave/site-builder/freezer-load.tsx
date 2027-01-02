@@ -3,7 +3,7 @@ import { ChartGantt, MapPin, Route } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import type { PairMargin } from "./buffer-history";
 import type { Site } from "./model";
-import type { WeekEvent, WeekLot } from "./week-model";
+import type { Unit, WeekEvent, WeekLot } from "./week-model";
 import { replayPoint, type ReplayFocus } from "./week-review";
 
 export type OpenTrace = (
@@ -60,6 +60,25 @@ export function loadJourney(
 
 const stamp = (value?: number) =>
   value === undefined ? "Pending" : clock(value);
+
+// Unlike the planned route, the stock view follows the selected minute.
+// Cold disposal waits for the last vehicle and can fall in a later week.
+export function heldLoadLabel(lot: WeekLot, unit: Unit, at: number) {
+  const fill = lot.filling;
+  if (fill?.heldAt === undefined || at < fill.heldAt) return;
+  const departed = unit.pickup !== undefined && unit.pickup <= at;
+  const clearance = departed ? fill.coldClearedAt : fill.mixerClearedAt;
+  if (clearance !== undefined && clearance <= at)
+    return "Scrapped " + stamp(clearance);
+  if (departed)
+    return unit.frozen !== undefined && unit.frozen <= at
+      ? "Quarantined in freezer · Frozen " + stamp(unit.frozen)
+      : "On hold in transit";
+  return unit.fill?.ready !== undefined && unit.fill.ready <= at
+    ? "Quarantined at pickup"
+    : "On hold at mixer";
+}
+
 const margin = (target: number, actual?: number) =>
   actual === undefined
     ? "Pending"
@@ -108,6 +127,7 @@ export function FreezerLoad({
     : undefined;
   const place = (id?: string) =>
     site.assets.find((a) => a.id === id)?.name ?? id;
+  const hold = load && "slots" in load && heldLoadLabel(lot, load, at);
   return (
     <section className="pp-load" aria-label="Load journey">
       {id && (
@@ -126,10 +146,14 @@ export function FreezerLoad({
           </select>
         </label>
       )}
-      {load?.frozen !== undefined && (
-        <small>
-          Frozen {stamp(load.frozen)} · Left {stamp(load.exit)}
-        </small>
+      {hold ? (
+        <small>{hold}</small>
+      ) : (
+        load?.frozen !== undefined && (
+          <small>
+            Frozen {stamp(load.frozen)} · Left {stamp(load.exit)}
+          </small>
+        )
       )}
       {pair && (
         <div className="pp-pair">

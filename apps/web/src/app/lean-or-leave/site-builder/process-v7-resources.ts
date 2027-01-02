@@ -23,9 +23,15 @@ import { conditionsFit, storageProfile, eligibleSlots } from "./storage-layout";
 import { asLocation, visitRegions } from "./storage-uses";
 import type { ProcessGraph, ProcessBlock, ProcessOptions } from "./process-v7";
 
+type Unavailable = {
+  wait: string;
+  blockers?: string[];
+  staff?: true;
+  service?: "lab";
+};
+export type CargoGate = () => Unavailable | undefined;
 type Reservation =
-  | { crew: string[]; minutes: number }
-  | { wait: string; blockers?: string[]; staff?: true };
+  { crew: string[]; minutes: number; selected?: ProcessBlock } | Unavailable;
 type SlotGroup = StorageCondition & {
   free: number;
   claims: Map<Material, number>;
@@ -88,6 +94,7 @@ export function processResources(
   site: Site,
   graph: ProcessGraph,
   options: ProcessOptions,
+  registerPoint?: (point: Asset) => void,
 ) {
   let shift = options.shift ?? "Früh";
   const people = rosterAt(site, site.people, trialAt[shift]);
@@ -125,9 +132,11 @@ export function processResources(
   }
   const pickups = new Map<string, Asset[]>();
   const roomStores = new Map<string, Asset[]>();
+  const rackStores = new Map<string, Asset[]>();
   for (const a of site.assets) {
     register(a);
     if (!a.storage || (a.kind !== "rack" && a.kind !== "buffer")) continue;
+    rackStores.set(a.id, []);
     // A room with racks aliases their ordinary stock. Even a room with
     // exclusively dedicated handoffs has no independent floor balance.
     const room = a.kind === "rack" ? a.storage.parentId : undefined;
@@ -168,7 +177,10 @@ export function processResources(
       );
       register(location);
       stock.get(location.id)!.groups = groups;
-      if (room && use.role === "random") roomStores.get(room)!.push(location);
+      if (use.role === "random") {
+        rackStores.get(a.id)!.push(location);
+        if (room) roomStores.get(room)!.push(location);
+      }
       if (use.role === "outbound") {
         const list = pickups.get(a.id) ?? [];
         list.push(location);
@@ -223,6 +235,25 @@ export function processResources(
     slots.set(r.id, r.capacity);
     names.set(r.id, r.name);
   }
+  // Legacy rooms and local resources used to be unbounded transfer endpoints.
+  // Once explicitly used as stores, anonymous transports need a real balance
+  // there too. Their loads never include identified cargo, even after release.
+  function registerCargo(blocks: ProcessBlock[]) {
+    for (const b of blocks) {
+      const area =
+        b.cargoAction === "supply" && b.to ? stations.get(b.to) : undefined;
+      if (area?.kind === "inbound") registerPoint?.(area);
+      if (
+        (b.cargoAction === "store" ||
+          b.cargoAction === "supply" ||
+          b.cargoAction === "return") &&
+        b.to &&
+        !stock.has(b.to)
+      )
+        stock.set(b.to, { initial: 0, loads: [], inbound: new Map() });
+    }
+  }
+  registerCargo(graph.blocks);
   function change(id: string, delta: number) {
     slots.set(id, slots.get(id)! + delta);
   }
@@ -314,7 +345,174 @@ export function processResources(
     if ((place?.materialIds?.length ?? 0) <= 1) return place?.materialId;
   }
 
-  function reserve(b: ProcessBlock): Reservation {
+  function claimSlot(balance: Stock, id?: string) {
+    const need = requirement(id);
+    return (
+      !balance.groups || !need || claim(balance.groups, need, balance.initial)
+    );
+  }
+
+  // Putaway is atomic at carrier level. Reuse exactly the slots and material
+  // permissions that ordinary transports claim. A room is an alias for its
+  // racks, excluding delivery points, pickup points and Kanban positions.
+  function claimCargo(
+    destination: string,
+    pending: string[],
+    tripSize?: number,
+    deliveryPoint = false,
+    block?: ProcessBlock,
+    reservePoint?: (point: Asset, eligible: number) => (() => void) | undefined,
+  ) {
+    const areas = deliveryPoint
+      ? undefined
+      : (roomStores.get(destination) ?? rackStores.get(destination));
+    // When several racks can take the first load, include the other docked
+    // carriers in the matching pass. A flexible rack may be the only one
+    // suitable for a later material. Single-area stores need no lookahead.
+    const matchAcrossTrips =
+      (areas?.length ?? 0) > 1 && pending.some((id) => id !== pending[0]);
+    const materialIds =
+      tripSize && !matchAcrossTrips ? pending.slice(0, tripSize) : pending;
+    const choices = new Map<string, string[]>();
+    for (const id of new Set(materialIds)) {
+      const material = materials.get(id)!;
+      const candidates = areas?.map((a) => a.id) ?? [destination];
+      choices.set(
+        id,
+        candidates.filter((key) => {
+          const area = stations.get(key);
+          return !area || eligibleSlots(site, area, material) > 0;
+        }),
+      );
+    }
+    const assigned: string[] = [];
+    // An earlier carrier of this putaway may have taken the last suitable
+    // rack for the next one. Reassign only this batch, never stored pallets
+    // or an in-flight putaway from another visit.
+    function place(i: number, seen: Set<number>): boolean {
+      seen.add(i);
+      const id = materialIds[i];
+      const candidates = choices.get(id)!;
+      for (const key of candidates) {
+        if (!slots.get(key) || !claimSlot(stock.get(key)!, id)) continue;
+        change(key, -1);
+        assigned[i] = key;
+        return true;
+      }
+      for (const [j, key] of assigned.entries()) {
+        const previous = materialIds[j];
+        if (seen.has(j) || previous === id || !candidates.includes(key))
+          continue;
+        // Probe the swap on a copy: even a failed attempt must retain
+        // temperature and hazard counts at the original address.
+        const balance = stock.get(key)!;
+        const before = balance.groups;
+        if (before)
+          balance.groups = before.map((g) => ({
+            ...g,
+            claims: new Map(g.claims),
+          }));
+        relinquish(balance, previous);
+        if (claimSlot(balance, id) && place(j, seen)) {
+          assigned[i] = key;
+          return true;
+        }
+        balance.groups = before;
+      }
+      return false;
+    }
+    function free(locationId: string, i: number) {
+      relinquish(stock.get(locationId)!, materialIds[i]);
+      change(locationId, 1);
+    }
+    for (let i = 0; i < materialIds.length; i++) {
+      if (place(i, new Set())) continue;
+      // A repeated trip may depart with an ordered prefix of this load.
+      // Never skip an incompatible pallet, or split one across several slots.
+      if (tripSize && assigned.length) break;
+      assigned.forEach(free);
+      return {
+        wait:
+          "No compatible slot currently free at " +
+          names.get(destination) +
+          ".",
+      };
+    }
+    // Only the departing trip holds capacity. Every other provisional match
+    // goes back to the shared pool before any competing request runs.
+    if (tripSize)
+      while (assigned.length > tripSize) {
+        const key = assigned.pop()!;
+        free(key, assigned.length);
+      }
+    const area = deliveryPoint && block ? stations.get(destination) : undefined;
+    const releases: (() => void)[] = [];
+    if (area && reservePoint) {
+      for (let i = 0; i < assigned.length; i++) {
+        const release = reservePoint(
+          area,
+          eligibleSlots(site, area, materials.get(materialIds[i])!),
+        );
+        if (release) {
+          releases.push(release);
+          continue;
+        }
+        // Roll back the undeliverable tail only. The trip can leave with
+        // a smaller load when some of the slots were available.
+        while (assigned.length > i) {
+          const key = assigned.pop()!;
+          free(key, assigned.length);
+        }
+        if (!assigned.length)
+          return {
+            wait: "No compatible slot currently free at " + area.name + ".",
+          };
+        break;
+      }
+    }
+    return assigned.map((locationId, i) => ({
+      locationId,
+      free: () => {
+        free(locationId, i);
+        releases[i]?.();
+      },
+    }));
+  }
+
+  // Only the winning candidate is committed. A failed staffing or calendar
+  // check cannot partially occupy a slot or enter another waiting queue.
+  function reserve(
+    request: ProcessBlock,
+    cargo?: CargoGate,
+    unavailable?: (candidate: ProcessBlock) => Unavailable | undefined,
+  ): Reservation {
+    if (!request.alternatives?.length)
+      return unavailable?.(request) ?? attempt(request, cargo);
+    const reasons = new Set<string>();
+    const blockers = new Set<string>();
+    let staff: true | undefined;
+    let allLabBusy = true;
+    for (const assetId of [request.assetId!, ...request.alternatives]) {
+      const candidate = { ...request, assetId };
+      candidate.owner = ownerOf(candidate);
+      const slot = unavailable?.(candidate) ?? attempt(candidate, cargo);
+      if (!("wait" in slot)) return { ...slot, selected: candidate };
+      reasons.add(slot.wait);
+      for (const id of slot.blockers ?? []) blockers.add(id);
+      staff ||= slot.staff;
+      allLabBusy &&= slot.service === "lab";
+    }
+    return {
+      wait: [...reasons].join(" · "),
+      blockers: [...blockers],
+      staff,
+      service: allLabBusy ? "lab" : undefined,
+    };
+  }
+
+  const retained = new Map<ProcessBlock, string>();
+
+  function attempt(b: ProcessBlock, cargo?: CargoGate): Reservation {
     let from = endpoint(b, false),
       to = endpoint(b, true);
     if (from === null || to === null)
@@ -373,13 +571,16 @@ export function processResources(
     if (destination && (slots.get(to!) ?? 0) <= 0)
       return { wait: "Destination " + names.get(to!) + " full." };
     if (asset && !slots.get(asset) && !(asset === b.from && source)) {
-      const users = busy.get(asset);
+      const users = [...(busy.get(asset) ?? [])];
+      const first = users[0];
+      const until = first && retained.get(first);
       return {
-        blockers: users ? [...users].map((x) => x.id) : [],
-        wait:
-          label +
-          (users?.size ? " occupied by " + [...users][0].name : " full") +
-          ".",
+        blockers: users.map((x) => (retained.has(x) ? x.holdUntil! : x.id)),
+        wait: !first
+          ? label + " full."
+          : until
+            ? label + " occupied · reserved through " + until + "."
+            : label + " occupied by " + first.name + ".",
       };
     }
     const candidates = b.people || b.times?.length ? available(b) : [];
@@ -428,14 +629,13 @@ export function processResources(
       };
     }
 
+    // A cargo action is always a plain activity. No further availability
+    // check can fail once its storage transition has been committed.
+    const blocked = cargo?.();
+    if (blocked) return blocked;
     // Commit personnel, pickup, staging space and equipment as one transaction.
     let load = b.materialId || pickup || soleMaterial(to!);
-    const claimSlot = (balance: Stock, id?: string) => {
-      const need = requirement(id);
-      return (
-        !balance.groups || !need || claim(balance.groups, need, balance.initial)
-      );
-    };
+
     if (targets) {
       // Try the next rack if the first one's matching positions are busy.
       // The selected address stays pinned to this trip through release.
@@ -474,7 +674,11 @@ export function processResources(
     }
     return { crew, minutes: choice.minutes };
   }
-  function release(b: ProcessBlock, crew: string[]) {
+  function releaseAsset(b: ProcessBlock) {
+    retained.delete(b);
+    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+  }
+  function release(b: ProcessBlock, crew: string[], until?: string) {
     const { from, to } = endpoints.get(b) ?? b;
     endpoints.delete(b);
     for (const id of crew) occupied.delete(id);
@@ -483,7 +687,8 @@ export function processResources(
       destination.loads.push(destination.inbound.get(b));
       destination.inbound.delete(b);
     }
-    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+    if (b.holdUntil) retained.set(b, until ?? b.name);
+    else releaseAsset(b);
     if (b.kind === "transport")
       return (
         (materials.get(b.materialId ?? "")?.name ?? "Load") +
@@ -504,7 +709,7 @@ export function processResources(
       destination.inbound.delete(b);
       change(to!, 1);
     }
-    if (b.assetId && busy.get(b.assetId)?.delete(b)) change(b.assetId, 1);
+    releaseAsset(b);
   }
   // A shift change replaces the team, never the material or station locks.
   function changeShift(
@@ -542,8 +747,11 @@ export function processResources(
   }
   return {
     ownerOf,
+    registerCargo,
+    claimCargo,
     reserve,
     release,
+    releaseAsset,
     available,
     abort,
     changeShift,

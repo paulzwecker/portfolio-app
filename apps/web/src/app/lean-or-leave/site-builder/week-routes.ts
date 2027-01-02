@@ -1,3 +1,13 @@
+import { validTapeProduction } from "./tape-progress";
+import {
+  fittingRolls,
+  productionRecipe,
+  resizeProduction,
+  scrapMetres,
+} from "./web-scrap";
+import { trayKg } from "./film-rolls";
+import { coatingIndex } from "./week-coating";
+import { mixingIssue } from "./mixing-program";
 import { roomForMaterial } from "./storage-layout";
 import { transferLocation } from "./places";
 import { resinSystem } from "./materials-resin";
@@ -59,6 +69,7 @@ function recipe(asset: Asset, p: Product, step: Step) {
   const r = recipeFor(asset, p.id, step.id) ?? copyRecipe(asset, p.id, step);
   if (
     !r.phases.length ||
+    mixingIssue(r, asset.kind === "mixer") ||
     !r.phases.every((phase) => phase.minutes > 0) ||
     !Number.isFinite(r.phases.reduce((n, phase) => n + phase.minutes, 0))
   )
@@ -142,6 +153,18 @@ function resolveFilmPair(
   if (pair.length !== 2) return;
   if (pair[0].filmStep.bottom) pair.reverse();
   const [upper, lower] = pair;
+  for (const side of pair)
+    if (
+      coatingIndex(side.filmRecipe.phases) < 0 ||
+      (scrapMetres(side.filmRecipe) && !validTapeProduction(side.filmRecipe))
+    ) {
+      problem(
+        "Add a Production phase for " +
+          side.filmRecipe.name +
+          " before running the film line.",
+      );
+      return;
+    }
   if (
     upper.filmRecipe.web &&
     lower.filmRecipe.web &&
@@ -153,15 +176,9 @@ function resolveFilmPair(
     );
     return;
   }
-  if (upper.demand + lower.demand > upper.kg + 1e-8) {
-    problem(
-      "There is too little resin in the batch for a full film pair on " +
-        film.name +
-        ".",
-    );
-    return;
-  }
-  const tapeRecipe = recipe(tape, product, tapeStep);
+  // Each film has to fit a single batch (checked by batchRoutes). The
+  // order decides whether its two films have to fit the same batch.
+  let tapeRecipe = recipe(tape, product, tapeStep);
   if (
     !tapeRecipe ||
     !tapeRecipe.inputs.some(
@@ -170,6 +187,62 @@ function resolveFilmPair(
   ) {
     problem("Check the phases and fibre quantity in kg for " + tape.name + ".");
     return;
+  }
+  if (
+    upper.demand + lower.demand > upper.kg + 1e-8 &&
+    (!upper.filmRecipe.web ||
+      !lower.filmRecipe.web ||
+      !tapeRecipe.web ||
+      !trayKg(upper))
+  ) {
+    problem(
+      "There is too little resin in the batch for a full film pair on " +
+        film.name +
+        ".",
+    );
+    return;
+  }
+  let needsOrderLength = false;
+  if (scrapMetres(tapeRecipe)) {
+    if (!validTapeProduction(tapeRecipe)) {
+      problem("Define one Production phase for the tape scrap calculation.");
+      return;
+    }
+    if (!tapeRecipe.web || !upper.filmRecipe.web || !lower.filmRecipe.web) {
+      problem(
+        "Define web dimensions for both films and tape before adding scrap.",
+      );
+      return;
+    }
+    const available = upper.filmRecipe.web.lengthM * upper.filmRecipe.web.rolls;
+    const { web } = tapeRecipe;
+    const projected = productionRecipe(tapeRecipe);
+    const ids = projected.inputs
+      .filter((i) => metres(i.unit))
+      .map((i) => i.materialId!);
+    const rolls = Math.min(
+      web.rolls,
+      fittingRolls(projected, ids, available, web.lengthM),
+    );
+    if (rolls < 1) {
+      // The reference length can be too short even though a longer film
+      // or shorter master roll within the order limits works.
+      const maxFilm = Math.min(
+        upper.filmRecipe.web.maxM,
+        lower.filmRecipe.web.maxM,
+      );
+      if (fittingRolls(projected, ids, maxFilm, web.minM) < 1) {
+        problem(
+          "Allow enough top and bottom film for a complete tape roll including startup and changeover scrap.",
+        );
+        return;
+      }
+      needsOrderLength = true;
+    }
+    tapeRecipe =
+      rolls === web.rolls
+        ? projected
+        : resizeProduction(projected, { ...web, rolls: Math.max(1, rolls) });
   }
   const films = bindings(
     tapeRecipe,
@@ -206,7 +279,7 @@ function resolveFilmPair(
       )!.amount;
       return (
         web &&
-        (demand > web.lengthM * web.rolls + 1e-8 ||
+        ((!needsOrderLength && demand > web.lengthM * web.rolls + 1e-8) ||
           (tapeRecipe.web && tapeRecipe.web.widthM > web.widthM + 1e-8))
       );
     })

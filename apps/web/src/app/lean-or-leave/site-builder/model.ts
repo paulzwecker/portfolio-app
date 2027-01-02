@@ -122,7 +122,10 @@ export type Material = MaterialPack & {
   packVariants?: MaterialPack[];
   minTemperatureC?: number;
   maxTemperatureC?: number;
+  // Receipt buffer before consumption, then two separate offsets upstream.
   deliveryLeadDays?: number;
+  supplierLeadHours?: number;
+  purchaseReviewHours?: number;
   minRest?: number;
   minRestUnit?: string;
   resinSystem?: string;
@@ -164,8 +167,19 @@ export type Recipe = {
   bottomPaperId?: string;
   alsoFor?: RecipeUse[];
   web?: WebReference;
+  // Fixed losses before and after the usable output of a production run.
+  startupScrapM?: number;
+  changeoverScrapM?: number;
+  startupScrapKg?: number;
+  changeoverScrapKg?: number;
   speedMPerMinute?: number;
   packaging?: Packaging;
+  // The chosen output pack lives in Materials. Omission follows its default.
+  filling?: {
+    container?: string;
+    minutesPerContainer: number;
+    minutesPerSlot: number;
+  };
   productId: string;
   stepId: string;
   name: string;
@@ -244,6 +258,9 @@ export type Step = {
     name: string;
     minutes: number;
     attendance?: PhaseAttendance;
+    // Material ID of the weighed BOM portion assigned to this mixer phase.
+    charge?: string;
+    check?: { materialId: string; shortfall: number; topUpMinutes: number };
     // Unspecified manual staffing follows the machine crew.
     people?: number;
   }[];

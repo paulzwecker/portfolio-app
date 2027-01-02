@@ -222,7 +222,7 @@ def lookup_twin(
         keys = (
             "name materialType unit container quantity packVariants carrier containersPerSlot "
             "massKg spoolLengthM twoSigmaPct hazards minTemperatureC maxTemperatureC "
-            "deliveryLeadDays resinSystem thaw warm outtime"
+            "deliveryLeadDays supplierLeadHours purchaseReviewHours resinSystem thaw warm outtime"
         )
     else:
         source = _site["assets"]
@@ -240,7 +240,19 @@ def lookup_twin(
         # Explicit FROM order keeps the nested array correlated to its machine.
         recipes = _items(entry["recipes"])
         recipe = recipes.c.value
-        columns.extend(recipe[k].label("recipe_" + k) for k in ("name", "inputs", "phases"))
+        columns.extend(
+            recipe[k].label("recipe_" + k)
+            for k in (
+                "name",
+                "inputs",
+                "phases",
+                "filling",
+                "startupScrapM",
+                "changeoverScrapM",
+                "startupScrapKg",
+                "changeoverScrapKg",
+            )
+        )
         order.append(recipes.c.ordinality)
     if query.topic == "equipment":
         columns.append(sa.func.jsonb_array_length(entry["recipes"]).label("recipes"))
@@ -419,6 +431,8 @@ def _material(row: dict[str, Any]) -> list[str]:
         _number(row["minTemperatureC"], "°C min"),
         _number(row["maxTemperatureC"], "°C max"),
         _number(row["deliveryLeadDays"], "days lead time"),
+        _number(row["supplierLeadHours"], "h supplier lead time"),
+        _number(row["purchaseReviewHours"], "h purchase review window"),
         _number(row["thaw"], "h thaw"),
         _number(row["warm"], "h preheat"),
         _number(row["outtime"], "h outtime"),
@@ -545,20 +559,61 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
 
 def _recipe(row: dict[str, Any]) -> list[str]:
     fields = [_text(row["name"]), _text(row["recipe_name"])]
+    for key, label in (("startup", "Startup scrap"), ("changeover", "Changeover scrap")):
+        for unit, scope in (("M", "m per run"), ("Kg", "kg per batch")):
+            if scrap := _number(row.get(f"recipe_{key}Scrap{unit}"), scope):
+                fields.append(f"{label} {scrap}")
+    filling = row.get("recipe_filling")
+    if isinstance(filling, dict):
+        fields.extend(
+            [
+                "Filling · " + (_text(filling.get("container")) or "Material default"),
+                _number(filling.get("minutesPerContainer"), "min per container"),
+                _number(filling.get("minutesPerSlot"), "min per slot"),
+            ]
+        )
+    ingredients: dict[str, tuple[str, str]] = {}
     for item in row["recipe_inputs"] or []:
         unit = _text(item.get("unit"))
+        if isinstance(item.get("materialId"), str):
+            ingredients[item["materialId"]] = (_text(item.get("name")), unit)
         if basis := _text(item.get("basis")):
             unit += " per run (" + basis + " basis)"
         fields.extend([_text(item.get("name")), _number(item.get("amount"), unit)])
     for phase in row["recipe_phases"] or []:
+        label = _text(phase.get("name"))
+        timed = isinstance(filling, dict) and label.lower() in (
+            "fill",
+            "fill containers",
+            "abfüllen",
+        )
         fields.extend(
             [
-                _text(phase.get("name")),
-                _number(phase.get("minutes"), "min"),
+                label,
+                "timed by pack" if timed else _number(phase.get("minutes"), "min"),
                 _text(phase.get("attendance")),
                 _number(phase.get("people"), "staff"),
             ]
         )
+        check = phase.get("check", {})
+        if not isinstance(check, dict):
+            continue
+        ref = phase.get("charge", check.get("materialId"))
+        if not isinstance(ref, str) or ref not in ingredients:
+            continue
+        name, unit = ingredients[ref]
+        if "charge" in phase:
+            fields.append("Charge " + name)
+        else:
+            fields.extend(
+                [
+                    "Check " + name,
+                    _number(check.get("shortfall"), unit + " shortfall"),
+                    _number(check.get("topUpMinutes"), "min top-up if short"),
+                ]
+            )
+            if type(check.get("shortfall")) in (int, float) and check["shortfall"] > 0:
+                fields.append(_number(phase.get("minutes"), "min recheck"))
     return fields
 
 

@@ -1,3 +1,5 @@
+import { fillingIssue, fillingMaterial } from "./resin-filling";
+import { mixingIssue, rescaleChecks } from "./mixing-program";
 import {
   isProductionPhase,
   validAttendance,
@@ -8,6 +10,7 @@ import {
   type Step,
 } from "./model";
 import { validBom } from "./bom";
+import { scrapIssue } from "./recipe-scrap";
 import { validPackaging } from "./packaging";
 import { mixerProjection } from "./process-helpers";
 
@@ -27,15 +30,16 @@ export function copyRecipe(
   step: Step,
 ): Recipe {
   const projection = mixerProjection(step, [asset])?.mixers[0];
+  const inputs = step.inputs.map((item, i) => ({
+    ...item,
+    amount: projection?.amounts[i] ?? item.amount,
+  }));
   return {
     productId,
     stepId: step.id,
     name: step.name + " · " + asset.name,
-    inputs: step.inputs.map((item, i) => ({
-      ...item,
-      amount: projection?.amounts[i] ?? item.amount,
-    })),
-    phases: step.phases.map((phase) => ({ ...phase })),
+    inputs,
+    phases: rescaleChecks(step.inputs, inputs, step.phases),
   };
 }
 
@@ -79,7 +83,8 @@ export function validRecipes(
           label(p?.name) &&
           positive(p.minutes) &&
           validAttendance(p.attendance, p.people),
-      )
+      ) ||
+      mixingIssue(recipe, asset.kind === "mixer")
     )
       return false;
     if (
@@ -93,6 +98,7 @@ export function validRecipes(
       return false;
     if (
       (recipe.web !== undefined && site.recipeVersion !== 6) ||
+      scrapIssue(recipe, asset.kind) ||
       !validBom(recipe, asset)
     )
       return false;
@@ -109,6 +115,11 @@ export function validRecipes(
             label(u.productId) &&
             label(u.stepId),
         ))
+    )
+      return false;
+    if (
+      recipe.filling !== undefined &&
+      fillingIssue(recipe, fillingMaterial(site, asset, recipe))
     )
       return false;
     for (const use of recipeUses(recipe)) {

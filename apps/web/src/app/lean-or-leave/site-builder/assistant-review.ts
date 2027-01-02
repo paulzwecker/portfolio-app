@@ -1,3 +1,6 @@
+import { scrapRecipe } from "./assistant-recipe-names";
+import { scrapFields } from "./recipe-scrap";
+import { isPreparation, preparationSupply } from "./cargo-stock";
 import { rebindOperation } from "./assistant-operations";
 import { focusedTargets } from "./assistant-focus";
 import { shiftLabel } from "./assistant-rotation";
@@ -197,6 +200,80 @@ export function previewChanges(
         );
       return row;
     });
+    // A material edit can change the number of handling operations while
+    // leaving a pending mixer recipe untouched.
+    if (source.recipeOutputs && "fields" in change) {
+      const label = change.fields.find((f) => f.key === "recipe")?.value;
+      const index =
+        source.recipes?.findIndex(
+          (r, i) =>
+            (source.recipeLabels?.[i] ?? r.name)
+              .trim()
+              .normalize("NFC")
+              .toLowerCase() === label?.trim().normalize("NFC").toLowerCase(),
+        ) ?? -1;
+      const output = source.recipeOutputs[index];
+      if (
+        output &&
+        (source.recipes?.[index].filling ||
+          change.fields.some((f) => f.key === "minutesPerContainer"))
+      ) {
+        const row = catalogue.find(
+          (t) => t.field === "material" && t.materialId === output.id,
+        );
+        if (!row) throw Error("Check the output material in Materials.");
+        if (!references.includes(row)) references.push(row);
+      }
+    }
+    // A proposed hold can extend an existing reservation without naming
+    // the asset again. Inspect both snapshots, including inherited choices.
+    if (process) {
+      const equipment = new Set<string>();
+      const materials = new Set<string>();
+      for (const graph of [process.model.graph, process.graph]) {
+        const members = new Set<string>();
+        for (const { op, ref } of process.operations) {
+          if (op === "module") {
+            const group = graph.groups.find(
+              (g) => g.id === process.groups.get(ref),
+            );
+            group?.shared?.members.forEach((m) => members.add(m.id));
+          } else if (op === "block" || op === "insert") {
+            members.add(process.blocks.get(ref)!);
+          }
+        }
+        for (const b of graph.blocks) {
+          if (!members.has(b.id)) continue;
+          b.cargo?.forEach((u) => materials.add(u.materialId));
+          if (b.materialId) materials.add(b.materialId);
+          if (b.from) equipment.add(b.from);
+          if (b.to) equipment.add(b.to);
+          if (b.skillId) equipment.add(b.skillId);
+          if (isPreparation(b.cargoAction)) {
+            const material = preparationSupply(graph, b)?.materialId;
+            if (material) materials.add(material);
+          } else if (b.cargoAction) {
+            graph.blocks
+              .find((source) => source.id === b.cargoSource)
+              ?.cargo?.forEach((u) => materials.add(u.materialId));
+          }
+          if (b.assetId) equipment.add(b.assetId);
+          b.alternatives?.forEach((id) => equipment.add(id));
+        }
+      }
+      for (const row of catalogue) {
+        if (
+          ((row.assetId &&
+            equipment.has(row.assetId) &&
+            (row.field === "location" || row.field === "equipment")) ||
+            (row.materialId &&
+              materials.has(row.materialId) &&
+              row.field === "material")) &&
+          !references.includes(row)
+        )
+          references.push(row);
+      }
+    }
     const replacesPositions =
       source.create &&
       (source.field === "warehouse" || source.field === "labstaff") &&
@@ -426,6 +503,26 @@ export function reviseProposals(
     const reviews = reviewProposals(catalogue, previous);
     changes = changes.map((change) => {
       if (!("fields" in change)) return change;
+      if (change.fields.some((f) => scrapFields.some((k) => k === f.key))) {
+        const label = change.fields.find((f) => f.key === "recipe")?.value;
+        const target = catalogue.find(
+          (t) => t.id === change.id && t.field === "equipment",
+        );
+        const machine =
+          target?.assetId && site.assets.find((a) => a.id === target.assetId);
+        const row = machine && label && scrapRecipe(site, machine, label);
+        if (!row)
+          throw Error(
+            "Choose one unique recipe or output on this machine before setting scrap.",
+          );
+        if (row.name !== label)
+          change = rebindOperation(
+            change,
+            change.fields.map((f) =>
+              f.key === "recipe" ? { ...f, value: row.name } : f,
+            ),
+          );
+      }
       const index = previous.findIndex((p) => p.source.id === change.id);
       const prior = previous[index];
       if (!prior || reviews[index].conflict || !("fields" in prior.change))
@@ -486,6 +583,12 @@ function sameResult(a: Proposal, b?: Proposal) {
       p.previewRotation,
       p.previewBreaks,
       p.source.field === "breaks" && p.review.after,
+      // Accepting just the recipe must not change the quantities and timing
+      // shown for a linked pack edit that is still awaiting review.
+      box?.recipes?.some((r) => r.filling) &&
+        "fields" in p.change &&
+        p.change.fields.some((f) => f.key === "recipe") &&
+        p.review.after,
       box && [
         box.x,
         box.y,

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from portfolio_api.lean_chat import _FIELDS, TwinObjectChange
+from portfolio_api.lean_lookup import _recipe
 
 FIXTURES = Path(__file__).parents[3] / "packages/contracts/fixtures/twin-assistant.json"
 
@@ -51,12 +52,81 @@ def test_editors_accept_the_web_examples_and_cover_every_field() -> None:
     ("fields", "assumption"),
     [
         ({"recipe": "Blend", "removeRecipe": "yes"}, True),
+        ({"recipe": "Blend", "removeFilling": "yes"}, True),
+        ({"recipe": "Blend", "removeFilling": "no"}, False),
+        ({"recipe": "Blend", "fillPack": "Drum"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "2"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "0", "minutesPerSlot": "1"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "1", "minutesPerSlot": "1,5"}, False),
+        ({"recipe": "Blend", "minutesPerContainer": "3", "minutesPerSlot": "10081"}, False),
+        (
+            {"recipe": "Blend", "minutesPerContainer": "3", "minutesPerSlot": "1", "crew": "2"},
+            False,
+        ),
         ({"recipe": "Blend", "phase": "Charge", "removePhase": "yes"}, True),
         ({"recipe": "Blend", "ingredient": "material:base", "removeInput": "yes"}, True),
         ({"recipe": "Blend", "phaseMinutes": "25"}, False),
+        ({"recipe": "Blend", "phase": "Pour", "phaseCharge": "equipment:M2"}, False),
+        (
+            {
+                "recipe": "Blend",
+                "phase": "Pour",
+                "phaseCharge": "material:base",
+                "phaseMode": "automatic",
+            },
+            False,
+        ),
+        (
+            {
+                "recipe": "Blend",
+                "phase": "Pour",
+                "phaseCharge": "material:base",
+                "phasePeople": "0",
+            },
+            False,
+        ),
+        ({"recipe": "Blend", "phase": "Pour", "phaseCharge": "none"}, True),
+        ({"recipe": "Blend", "phase": "Pour", "phaseCheck": "none"}, True),
+        ({"recipe": "Blend", "phase": "Pour", "phasePosition": "0"}, False),
+        ({"recipe": "Blend", "phase": "Pour", "phaseCheck": "material:base"}, False),
+        (
+            {
+                "recipe": "Blend",
+                "phase": "Pour",
+                "phaseCheck": "material:base",
+                "shortfall": "1",
+                "topUpMinutes": "1.5",
+            },
+            False,
+        ),
+        (
+            {
+                "recipe": "Blend",
+                "phase": "Pour",
+                "phaseCheck": "material:base",
+                "shortfall": "1",
+                "topUpMinutes": "0",
+            },
+            False,
+        ),
+        (
+            {
+                "recipe": "Blend",
+                "phase": "Pour",
+                "phaseCheck": "material:base",
+                "shortfall": "-1",
+                "topUpMinutes": "4",
+            },
+            False,
+        ),
+        ({"recipe": "Blend", "phase": "Pour", "shortfall": "1", "topUpMinutes": "4"}, False),
         ({"recipe": "Blend", "amount": "50", "ingredient": "equipment:M2"}, False),
         ({"recipe": "new", "recipeName": "Blend"}, False),
         ({"recipe": "Blend", "webSpeed": "-12"}, False),
+        ({"recipe": "Film", "startupScrapM": "-1"}, False),
+        ({"recipe": "Film", "changeoverScrapM": "1000001"}, False),
+        ({"recipe": "Film", "changeoverScrapM": "0.001"}, False),
+        ({"startupScrapM": "25"}, False),
         (
             {
                 "activity": "cleaning",
@@ -129,3 +199,66 @@ def test_bad_bom_cannot_be_proposed(inputs: str, amounts: str) -> None:
                 "material:product": "material",
             }
         )
+
+
+def test_recipe_lookup_describes_check_and_conditional_top_up_without_raw_references() -> None:
+    rows = _recipe(
+        {
+            "name": "M1",
+            "recipe_name": "Blend",
+            "recipe_inputs": [
+                {"name": "Base", "materialId": "local-1", "amount": 10, "unit": "kg"}
+            ],
+            "recipe_phases": [
+                {"name": "Add", "minutes": 2, "charge": "local-1"},
+                {
+                    "name": "Confirm",
+                    "minutes": 4,
+                    "check": {
+                        "materialId": "local-1",
+                        "shortfall": 1.5,
+                        "topUpMinutes": 2,
+                        "notes": "private",
+                    },
+                },
+            ],
+        }
+    )
+    assert "Charge Base" in rows
+    assert rows[-4:] == ["Check Base", "1.5 kg shortfall", "2 min top-up if short", "4 min recheck"]
+    assert "local-1" not in str(rows) and "private" not in str(rows)
+
+
+def test_recipe_lookup_reports_both_web_losses_even_when_one_is_zero() -> None:
+    rows = _recipe(
+        {
+            "name": "F1",
+            "recipe_name": "Film",
+            "recipe_inputs": [],
+            "recipe_phases": [],
+            "recipe_startupScrapM": 12.5,
+            "recipe_changeoverScrapM": 0,
+        }
+    )
+    assert "Startup scrap 12.5 m per run" in rows
+    assert "Changeover scrap 0 m per run" in rows
+
+
+def test_recipe_lookup_uses_filling_times_and_excludes_the_replaced_duration() -> None:
+    rows = _recipe(
+        {
+            "name": "M1",
+            "recipe_name": "Blend",
+            "recipe_inputs": [],
+            "recipe_phases": [{"name": "Fill containers", "minutes": 45}],
+            "recipe_filling": {
+                "container": "Drum",
+                "minutesPerContainer": 7,
+                "minutesPerSlot": 0,
+                "private": "do not share",
+            },
+        }
+    )
+    assert "Filling · Drum" in rows and "7 min per container" in rows
+    assert "0 min per slot" in rows and "timed by pack" in rows
+    assert "45 min" not in str(rows) and "do not share" not in str(rows)

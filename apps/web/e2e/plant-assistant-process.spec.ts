@@ -165,3 +165,90 @@ test("connected editor shares the selected workflow and the user's revised field
   await click(page, "Accept");
   await click(page, "Undo assistant edit");
 });
+
+test("the assistant proposes one physical input and a required signal in the same process editor", async ({
+  page,
+}) => {
+  await page.route("**/api/lean-or-leave/assistant/chat", async (route) => {
+    const body: components["schemas"]["TwinChatRequest"] = route
+      .request()
+      .postDataJSON();
+    const process = body.targets.find((t) => t.kind === "process")!;
+    const graph = JSON.parse(process.current);
+    const path = graph.edges.find(
+      (e: [string, string, string, string, null, { locked?: boolean }]) =>
+        e[3] === "material" && !e[5].locked,
+    );
+    await route.fulfill({
+      json: {
+        reply: "Review the material gate.",
+        questions: [],
+        changes: [
+          {
+            id: process.id,
+            reason: "Wait for material and a transfer confirmation.",
+            assumption: false,
+            operations: [
+              {
+                op: "insert",
+                ref: "B1",
+                fields: [
+                  { key: "kind", value: "event" },
+                  { key: "name", value: "Release handover" },
+                  { key: "edge", value: path[0] },
+                  { key: "inputRequired", value: "yes" },
+                ],
+              },
+              {
+                op: "block",
+                ref: "B2",
+                fields: [
+                  { key: "kind", value: "message" },
+                  { key: "name", value: "Transfer confirmed" },
+                  { key: "signal", value: "Ready" },
+                ],
+              },
+              {
+                op: "edge",
+                ref: "E2",
+                fields: [
+                  { key: "kind", value: "information" },
+                  { key: "from", value: path[1] },
+                  { key: "to", value: "B2" },
+                ],
+              },
+              {
+                op: "edge",
+                ref: "E1",
+                fields: [
+                  { key: "kind", value: "information" },
+                  { key: "from", value: "B2" },
+                  { key: "to", value: "B1" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/lean-or-leave/site-builder#processes");
+  await openModel(page, "Processes");
+  await click(page, "Open assistant");
+  await page.getByLabel("Include plant context").check();
+  await send(
+    page,
+    "Add a transfer confirmation after the first step. Require both the confirmation and the material at the handover.",
+  );
+  const rule = field(page, "input rule");
+  await expect(rule).toHaveValue("yes");
+  const required = page.getByRole("region", { name: "Required inputs" });
+  await expect(required).toContainText("Material ·");
+  await expect(required).toContainText("Information · Transfer confirmed");
+  await rule.selectOption("no");
+  await expect(required).toHaveCount(0);
+  await rule.selectOption("yes");
+  await expect(required).toBeVisible();
+  await click(page, "Accept");
+  await click(page, "Undo assistant edit");
+});

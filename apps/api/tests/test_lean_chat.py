@@ -336,7 +336,12 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
             object_change(RAW, name="Base", container="Drum", quantity="90", unit="kg"),
             object_change(HALL, name="Hall 4", kind="hall"),
             object_change("operator:P001", assignment="none"),
-            object_change("material:base", deliveryLeadDays="3"),
+            object_change(
+                "material:base",
+                deliveryLeadDays="3",
+                supplierLeadHours="16",
+                purchaseReviewHours="4",
+            ),
             TIMES,
         ],
     }
@@ -427,6 +432,7 @@ def test_material_and_storage_fields_conversions_removals_and_single_control(
         containersPerSlot="3",
         deliveryLeadDays="2",
         minRest="1",
+        minRestUnit="kg",
         thaw="1",
         warm="2",
         outtime="10",
@@ -738,6 +744,9 @@ def test_no_implicit_creation_wrong_references_or_private_fields(client: TestCli
         object_change("equipment:M2", assignment="none"),
         object_change(HALL, kind="freezer", name="F", hall=HALL),
         object_change("material:base", materialType="illegal"),
+        object_change("material:base", supplierLeadHours="8761"),
+        object_change("material:base", purchaseReviewHours="1.5"),
+        object_change("material:base", materialType="wip", purchaseReviewHours="2"),
         object_change(CAPACITY["id"], capacity="300"),
         {**CHANGE, "id": RAW},
         {**M4, "values": []},
@@ -956,6 +965,710 @@ def test_process_edits_are_atomic_and_focus_revises_the_pending_graph(client: Te
         assert json.loads(content[0]["text"])["targets"][0] == draft
 
 
+def test_unloading_accepts_only_confirmed_materials_and_scoped_cargo(client: TestClient) -> None:
+    unit: dict[str, Any] = {
+        "id": "D-01",
+        "lot": "L-1",
+        "materialId": "material:base",
+        "carrierId": "EUR-1",
+        "container": "Drum",
+        "unit": "kg",
+        "expected": 200,
+    }
+    units = [
+        unit,
+        {**unit, "id": "D-02", "actual": 190},
+        {**unit, "id": "D-03", "carrierId": "EUR-2", "damaged": True},
+    ]
+    manifest = json.dumps(units)
+    assert len(manifest) > 360
+    module = {
+        "ref": "m1",
+        "name": "Unload",
+        "parameters": [["p1", "Unload", "cargo", json.dumps([unit])]],
+        "ports": [],
+        "resources": [],
+        "uses": {"g2": ["b3"]},
+    }
+    graph = {
+        **GRAPH,
+        "blocks": [*GRAPH["blocks"], ["b4", "Unload", "activity", None, {"cargo": units}]],
+        "modules": [module],
+    }
+    target = {**PROCESS, "current": json.dumps(graph)}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [
+            [operation("block", "b1", cargo=manifest), operation("module", "g2", p1=manifest)],
+            [operation("block", "b4", cargo="none"), operation("module", "g2", p1="none")],
+            [
+                operation("block", "B1", kind="activity", name="Unload", cargo=manifest),
+                operation("block", "B2", kind="decision", name="Matched?", condition="cargo"),
+            ],
+            [operation("module", "M1", module="m1", p1=json.dumps([{**unit, "actual": 0}]))],
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "condition=cargo" in prompt
+        invalid: list[object] = [
+            [],
+            [unit, {**unit, "id": " D-01 "}],
+            [{**unit, "expected": 0}],
+            [{**unit, "damaged": "yes"}],
+            [{**unit, "actual": -1}],
+            [{**unit, "actual": True}],
+            [{**unit, "carrierId": " "}],
+            [{**unit, "id": "a" * 81}],
+            [{**unit, "lot": "a\nGroup"}],
+            [{**unit, "private": "secret"}],
+            [{**unit, "materialId": "equipment:M2"}],
+            [{**unit, "materialId": "create:material:1"}],
+            [{**unit, "id": str(i)} for i in range(65)],
+        ]
+        for value in [*invalid, [{**unit, "materialId": "material:missing"}]]:
+            for bad in [
+                operation("block", "b1", cargo=json.dumps(value)),
+                operation("module", "g2", p1=json.dumps(value)),
+            ]:
+                read.return_value = completion(
+                    {**REPLY, "changes": [{**PATCH, "operations": [bad]}]}
+                )
+                assert client.post(PATH, json=data, headers=session()).status_code == 502
+        send.reset_mock()
+        for value in invalid:
+            broken = {
+                **target,
+                "current": json.dumps(
+                    {
+                        **graph,
+                        "blocks": [
+                            *GRAPH["blocks"],
+                            ["b4", "Unload", "activity", None, {"cargo": value}],
+                        ],
+                    }
+                ),
+            }
+            assert (
+                client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
+def test_cargo_storage_and_quality_use_scoped_manifest_references(client: TestClient) -> None:
+    units = [
+        {
+            "id": "IBC-01",
+            "carrierId": "C-01",
+            "lot": "L-01",
+            "unit": "kg",
+            "expected": 600,
+            "container": "IBC",
+            "materialId": "material:base",
+        }
+    ]
+    inspection = {"cargoAction": "inspect", "cargoSource": "b4", "releasePercent": 96.5}
+    blocks = [
+        *GRAPH["blocks"],
+        ["b4", "Unload", "activity", None, {"cargo": units}],
+        ["b5", "Test", "activity", None, inspection],
+        [
+            "b6",
+            "Store",
+            "activity",
+            None,
+            {
+                "cargoAction": "store",
+                "cargoSource": "b4",
+                "to": "a1",
+                "minutes": 4,
+                "carriersPerTrip": 1,
+            },
+        ],
+    ]
+    module = {
+        "ref": "m1",
+        "name": "Incoming",
+        "parameters": [["p1", "Storage", "to", "r1"]],
+        "ports": [],
+        "resources": [["r1", "Primary"]],
+        "uses": {"g2": ["b3"]},
+    }
+    graph = {**GRAPH, "blocks": blocks, "resources": [["a1", "Warehouse"]], "modules": [module]}
+    target = {**PROCESS, "current": json.dumps(graph)}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [
+            [
+                operation(
+                    "block",
+                    "B2",
+                    kind="activity",
+                    name="Store",
+                    cargoAction="store",
+                    cargoSource="B1",
+                    to="a1",
+                    minutes="5",
+                    carriersPerTrip="2",
+                ),
+                operation(
+                    "block",
+                    "B3",
+                    kind="activity",
+                    name="Inspect",
+                    cargoAction="inspect",
+                    cargoSource="B1",
+                    releasePercent="99.5",
+                    minutes="90",
+                ),
+                operation("block", "B1", kind="activity", name="Unload", cargo=json.dumps(units)),
+            ],
+            [operation("block", "b5", releasePercent="0"), operation("block", "b6", to="a1")],
+            [
+                operation(
+                    "block", "b1", cargoAction="issue", cargoSource="b4", material="material:base"
+                )
+            ],
+            [operation("block", "b1", cargoAction="remove", cargoSource="b4")],
+            [operation("block", "b5", cargoAction="none")],
+            [operation("block", "b6", carriersPerTrip="2")],
+            [operation("block", "b6", carriersPerTrip="none", cargoAction="none")],
+            [operation("module", "g2", p1="a1")],
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "cargoAction=store" in prompt
+        assert "releasePercent" in prompt
+        for bad in [
+            operation("block", "b1", cargoAction="issue", cargoSource="b2"),
+            operation("block", "b1", cargoAction="release", cargoSource="b4"),
+            operation("block", "b1", cargoAction="inspect", cargoSource="b4"),
+            operation("block", "b1", cargoAction="store", cargoSource="b4", to="a2"),
+            operation("block", "b4", cargo="none"),
+            operation("block", "b5", releasePercent="-1"),
+            operation("block", "b5", releasePercent="100.1"),
+            operation("block", "b6", releasePercent="99"),
+            operation("block", "b6", cargoSource="B1"),
+            operation("block", "b6", carriersPerTrip="0"),
+            operation("block", "b6", minutes="0"),
+            operation("block", "b6", cargoAction="none"),
+            operation("block", "b6", repeatCount="3"),
+            operation("block", "b5", minutes="1", carriersPerTrip="2"),
+            operation("block", "b4", minutes="1", repeatCount="2"),
+            operation("module", "g2", p1="a2"),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502
+        send.reset_mock()
+        invalid_cases: list[dict[str, Any]] = [
+            {"cargoSource": "b3"},
+            {"releasePercent": True},
+            {"releasePercent": 101},
+            {"cargoAction": "approve"},
+        ]
+        for invalid in invalid_cases:
+            rows = [*blocks, ["b7", "Inspection", "activity", None, {**inspection, **invalid}]]
+            broken = {**target, "current": json.dumps({**graph, "blocks": rows})}
+            assert (
+                client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
+def test_production_supply_uses_material_demand_and_whole_trips(client: TestClient) -> None:
+    module: dict[str, Any] = {
+        "ref": "m1",
+        "name": "Factory supply",
+        "parameters": [["p1", "Supply", "demandQuantity", "1200"]],
+        "ports": [],
+        "resources": [],
+        "uses": {"g2": ["b3"]},
+    }
+    unit = {
+        "id": "D1",
+        "carrierId": "C1",
+        "lot": "A",
+        "container": "Drum",
+        "unit": "kg",
+        "expected": 200,
+        "materialId": "material:base",
+    }
+    supply: dict[str, Any] = {
+        "cargoAction": "supply",
+        "material": "material:base",
+        "minutes": 4,
+        "carriersPerTrip": 1,
+        "demandQuantity": 1200,
+    }
+
+    def target(details: dict[str, Any]) -> dict[str, Any]:
+        rows = [
+            *GRAPH["blocks"],
+            ["b4", "Unload", "activity", None, {"cargo": [unit]}],
+            ["b5", "Supply", "activity", None, details],
+        ]
+        graph = {
+            **GRAPH,
+            "blocks": rows,
+            "modules": [module],
+            "resources": [["a1", "Delivery point"]],
+        }
+        return {**PROCESS, "current": json.dumps(graph)}
+
+    data = {**INPUT, "targets": [target(supply), *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for valid in [
+            operation(
+                "block",
+                "B1",
+                kind="activity",
+                name="Supply",
+                minutes="3",
+                material="material:base",
+                cargoAction="supply",
+                carriersPerTrip="1",
+                demandQuantity="0.5",
+            ),
+            operation("block", "b5", demandQuantity="800"),
+            operation("block", "b5", to="a1"),
+            operation("block", "b5", demandQuantity="1000000000"),
+            operation("block", "b5", cargoAction="none", carriersPerTrip="none"),
+            operation("block", "b5", cargoAction="issue", cargoSource="b4"),
+            operation("module", "g2", p1="12.25"),
+            operation("module", "g2", p1="none"),
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": [valid]}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "cargoAction=supply" in prompt and "demandQuantity" in prompt
+        for bad in [
+            operation("block", "b1", demandQuantity="800"),
+            operation(
+                "block",
+                "b1",
+                minutes="3",
+                cargoAction="supply",
+                carriersPerTrip="1",
+                material="material:base",
+            ),
+            operation(
+                "block",
+                "b1",
+                minutes="3",
+                cargoAction="supply",
+                demandQuantity="800",
+                material="material:base",
+            ),
+            operation("block", "b5", material="material:unshared"),
+            operation("block", "b5", material="none"),
+            operation("block", "b5", cargoSource="b4"),
+            operation("block", "b5", to="a2"),
+            operation("block", "b5", releasePercent="100"),
+            operation("block", "b5", carriersPerTrip="none"),
+            operation("module", "g2", p1="-1"),
+            *[
+                operation("block", "b5", demandQuantity=q)
+                for q in ["0", "-1", "1.2kg", "NaN", "1e12", "none", "1000000001"]
+            ],
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad
+        send.reset_mock()
+        invalid_cases: list[dict[str, Any]] = [
+            {"demandQuantity": True},
+            {"demandQuantity": "5"},
+            {"demandQuantity": 0},
+            {"demandQuantity": 1e10},
+            {"cargoSource": "b4"},
+            {"minutes": 0},
+            {"material": "none"},
+            {"carriersPerTrip": False},
+            {"cargoAction": "issue", "cargoSource": "b4"},
+        ]
+        for invalid in invalid_cases:
+            broken = target({**supply, **invalid})
+            assert (
+                client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
+                == 422
+            )
+        module["parameters"] = [["p1", "Supply", "demandQuantity", None]]
+        assert (
+            client.post(
+                PATH, json={**data, "targets": [target(supply)]}, headers=session()
+            ).status_code
+            == 422
+        )
+        send.assert_not_called()
+
+
+def test_repetition_is_bounded_and_scoped_to_each_proposal(client: TestClient) -> None:
+    module = {
+        "ref": "m1",
+        "name": "Incoming",
+        "parameters": [
+            ["p1", "Store", "carriersPerTrip", "1"],
+            ["p2", "Label", "repeatCount", "3"],
+        ],
+        "ports": [],
+        "resources": [],
+        "uses": {"g2": ["b3", "b3"]},
+    }
+    work = {"minutes": 3, "repeatCount": 2}
+
+    def target(details: dict[str, Any]) -> dict[str, Any]:
+        rows = [*GRAPH["blocks"], ["b4", "Label", "activity", None, details]]
+        graph = {**GRAPH, "blocks": rows, "modules": [module]}
+        return {**PROCESS, "current": json.dumps(graph)}
+
+    data = {**INPUT, "targets": [target(work), *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for valid in [
+            operation("block", "b1", minutes="5", repeatCount="64"),
+            operation("block", "b4", minutes="0", repeatCount="none"),
+            operation("module", "g2", p1="2", p2="4"),
+            operation("module", "g2", p1="0", p2="1"),
+            operation("module", "g2", p1="none", p2="none"),
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": [valid]}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "repeatCount" in prompt and "carriersPerTrip" in prompt
+        for bad in [
+            operation("block", "b1", repeatCount="2"),
+            operation("block", "b2", minutes="3", repeatCount="2"),
+            operation("block", "b4", repeatCount="1"),
+            operation("block", "b4", repeatCount="1.5"),
+            operation("block", "b4", repeatCount="65"),
+            operation("block", "b4", carriersPerTrip="1"),
+            operation("block", "b4", asset="equipment:M2", holdUntil="b1"),
+            operation("module", "g2", p1="65"),
+            operation("module", "g2", p2="0"),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502
+        send.reset_mock()
+        invalid_cases: list[dict[str, Any]] = [
+            {"minutes": 0},
+            {"repeatCount": True},
+            {"repeatCount": "2"},
+            {"repeatCount": 1},
+            {"carriersPerTrip": 1},
+            {"phases": True},
+            {"singleRun": True},
+        ]
+        for invalid in invalid_cases:
+            broken = target({**work, **invalid})
+            assert (
+                client.post(PATH, json={**data, "targets": [broken]}, headers=session()).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
+def test_read_compare_and_local_routes_follow_the_selected_graph(client: TestClient) -> None:
+    graph = {
+        **GRAPH,
+        "blocks": [
+            *GRAPH["blocks"],
+            ["b4", "Need", "activity", None, {"read": "demand"}],
+            ["b5", "Enough", "decision", None, {"operator": "gte", "limit": 100}],
+            ["b6", "Move", "transport", None, {"from": "a1", "to": "a2"}],
+        ],
+        "resources": [["a1", "Dock"], ["a2", "Stores"]],
+    }
+    target = {**PROCESS, "current": json.dumps(graph)}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for valid in [
+            operation(
+                "block",
+                "B1",
+                kind="activity",
+                name="Read",
+                read="inventory",
+                material="material:base",
+            ),
+            operation("block", "B1", kind="decision", name="Check", operator="lt", limit="12.5"),
+            operation("block", "b4", read="crew", owner="Lab"),
+            operation("block", "b5", operator="eq", limit="none"),
+            operation("block", "b6", **{"from": "a2", "to": "a1"}),
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": [valid]}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        for bad in [
+            operation("block", "b1", read="crew"),
+            operation("block", "b4", read="private"),
+            operation("block", "b4", minutes="1"),
+            operation("block", "b4", operator="gt"),
+            operation("block", "b5", limit="Infinity"),
+            operation("block", "b5", operator="="),
+            operation("block", "b6", to="a3"),
+            operation(
+                "block",
+                "B1",
+                name="Wrong",
+                kind="activity",
+                read="elapsed",
+                material="material:base",
+            ),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad
+
+
+def test_reservations_cannot_escape_their_process_or_module(client: TestClient) -> None:
+    module = {
+        "ref": "m1",
+        "name": "Dock visit",
+        "parameters": [["p1", "Dock", "alternatives", "r1"]],
+        "ports": [],
+        "resources": [["r1", "Covered"], ["r2", "Outside"]],
+        "uses": {"g2": ["b3"]},
+    }
+    graph = {
+        **GRAPH,
+        "blocks": [*GRAPH["blocks"], ["b4", "Unload", "event", "g1", {}]],
+        "resources": [["a1", "Door 1"], ["a2", "Door 2"]],
+        "modules": [module],
+    }
+    target = {**PROCESS, "current": json.dumps(graph)}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    change = operation("block", "b1", asset="a1", alternatives="a2,equipment:M2", holdUntil="b4")
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [
+            [change, operation("module", "g2", p1="r2,r1")],
+            [operation("module", "g2", p1="empty")],
+            [operation("module", "g2", p1="none")],
+            [
+                operation("block", "B1", kind="activity", name="Dock", asset="a1", holdUntil="B2"),
+                operation("block", "B2", kind="event", name="Done"),
+            ],
+        ]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "holdUntil" in prompt and "alternatives" in prompt
+        resources = [[f"a{i}", f"Door {i}"] for i in range(1, 129)]
+        large = {**target, "current": json.dumps({**graph, "resources": resources})}
+        ordered = ",".join(r[0] for r in resources)
+        full = operation("block", "b1", asset="equipment:M2", alternatives=ordered)
+        reply = {**REPLY, "changes": [{**PATCH, "operations": [full]}]}
+        read.return_value = completion(reply)
+        assert (
+            client.post(PATH, json={**data, "targets": [large, *OBJECTS]}, headers=session()).json()
+            == reply
+        )
+        oversized = [
+            operation(
+                "block",
+                f"B{i}",
+                kind="activity",
+                name="Hold",
+                asset="equipment:M2",
+                alternatives=ordered,
+            )
+            for i in range(1, 61)
+        ]
+        read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": oversized}]})
+        assert (
+            client.post(
+                PATH, json={**data, "targets": [large, *OBJECTS]}, headers=session()
+            ).status_code
+            == 502
+        )
+        for bad in [
+            operation("block", "b1", name="A" * 361),
+            operation("block", "b1", holdUntil="b4"),
+            operation("block", "b1", asset="a1", holdUntil="b1"),
+            operation("block", "b1", asset="a1", holdUntil="b3"),
+            operation("block", "b1", asset="a1", holdUntil="B2"),
+            operation("block", "b1", asset="a1", holdUntil="g1"),
+            operation("block", "b4", asset="a1", holdUntil="b1"),
+            operation("block", "b1", asset="a3"),
+            operation("block", "b1", asset="a1", alternatives="a1"),
+            operation("block", "b1", asset="a1", alternatives="a2,a2"),
+            operation("block", "b1", asset="a1", alternatives="a2,r1"),
+            operation("block", "b1", asset="a1", alternatives="equipment:unshared"),
+            operation("module", "g2", p1="r2,r2"),
+            operation("module", "g2", p1="a1"),
+            operation("module", "g2", p1="r1,material:base"),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad
+        send.reset_mock()
+        invalid_graphs: list[dict[str, Any]] = [
+            {"resources": [["a2", "out of sequence"]]},
+            {"resources": [["a1", "Door", "private"]]},
+            {"blocks": [["b1", "Door", "activity", None, {"holdUntil": "b7"}]]},
+            {"blocks": [["b1", "Door", "activity", None, {"asset": "a1", "alternatives": [{}]}]]},
+            {"blocks": [["b1", "Door", "activity", None, {"asset": "a1", "alternatives": ["r1"]}]]},
+            {"blocks": [["b1", "Door", "activity", None, {"asset": "a1", "alternatives": ["a1"]}]]},
+            {"blocks": [["b1", "Door", "event", None, {"asset": "a1", "alternatives": ["a2"]}]]},
+        ]
+        for malformed in invalid_graphs:
+            invalid = {**target, "current": json.dumps({**graph, **malformed})}
+            assert (
+                client.post(
+                    PATH, json={**data, "targets": [invalid]}, headers=session()
+                ).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
+def test_module_links_are_local_to_the_shared_process(client: TestClient) -> None:
+    definition = {
+        "ref": "m1",
+        "name": "Gate to dock",
+        "parameters": [
+            ["p1", "Check", "minutes", "7"],
+            ["p2", "Dock", "assetId", "r1"],
+            ["p3", "Dock", "materialId", None],
+        ],
+        "ports": [
+            ["v1", "Arrived", "in", "control", None],
+            ["v2", "Assigned", "out", "information", None],
+        ],
+        "resources": [["r1", "Dock A"], ["r2", "Dock B"]],
+        "uses": {"g2": ["b3", "b3", "b3"]},
+    }
+    target = {**PROCESS, "current": json.dumps({**GRAPH, "modules": [definition]})}
+    data = {**INPUT, "targets": [target, *OBJECTS]}
+    place = operation("module", "M1", module="m1", parent="g1", p1="6", p2="r2")
+    update = operation("module", "g2", p1="none", p2="equipment:M2", p3="material:base")
+    edge = operation("edge", "E1", **{"from": "b1", "to": "M1.v1", "kind": "control"})
+    link = operation("edge", "E2", **{"from": "g2.v2", "to": "b1", "kind": "information"})
+    standalone = operation("module", "M1", module="m1", start="independent")
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [[edge, place, update, link], [standalone]]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "M1.v1" in prompt and "shared default" in prompt
+        for invalid in [
+            [operation("module", "M1", module="m2")],
+            [operation("module", "M1", module="m1", parent="g2")],
+            [operation("module", "g1", p1="5")],
+            [operation("module", "g2", module="m1")],
+            [operation("module", "g2", p1="-1")],
+            [operation("module", "g2", p2="equipment:unshared")],
+            [operation("module", "g2", p2="r3")],
+            [operation("module", "g2", p3="r1")],
+            [operation("module", "g2", p3="equipment:M2")],
+            [operation("module", "g2", p4="10")],
+            [operation("module", "g2", name="Rename")],
+            [operation("block", "b3", minutes="3")],
+            [edge],
+            [operation("edge", "E1", **{"from": "b1", "to": "g2.v2"})],
+            [operation("edge", "E1", **{"from": "g2.v2", "to": "b1", "kind": "material"})],
+            [standalone],
+        ]:
+            read.return_value = completion(
+                {
+                    **REPLY,
+                    "changes": [
+                        {**PATCH, "operations": invalid, "assumption": invalid == [standalone]}
+                    ],
+                }
+            )
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, invalid
+        send.reset_mock()
+        for malformed in [
+            None,
+            [definition, definition],
+            [{**definition, "uses": {"g1": ["b3"] * 3}}],
+            [{**definition, "parameters": [["p1", "Check", "name", "5"]]}],
+            [{**definition, "private": "secret"}],
+        ]:
+            change = {**target, "current": json.dumps({**GRAPH, "modules": malformed})}
+            assert (
+                client.post(PATH, json={**data, "targets": [change]}, headers=session()).status_code
+                == 422
+            )
+        send.assert_not_called()
+
+
+def test_required_event_inputs_use_scoped_refs_and_explicit_relaxation(client: TestClient) -> None:
+    graph = {
+        **GRAPH,
+        "blocks": [
+            *GRAPH["blocks"],
+            ["b4", "Handover", "event", "g1", {}],
+            ["b5", "Approval", "message", "g1", {}],
+            ["b6", "Delivery", "transport", "g1", {"inputRequired": True}],
+            ["b7", "Linked event", "event", "g2", {"locked": True}],
+            ["b8", "Order", "event", "g1", {"role": "order"}],
+        ],
+        "edges": [
+            *GRAPH["edges"],
+            ["e2", "b6", "b4", "material", None, {}],
+            ["e3", "b5", "b4", "information", None, {}],
+        ],
+    }
+    data = {**INPUT, "targets": [{**PROCESS, "current": json.dumps(graph)}]}
+    require = operation("block", "b4", inputRequired="yes")
+    relax = operation("block", "b4", inputRequired="no")
+    create = operation("block", "B1", kind="event", name="Ready", inputRequired="yes")
+    insert = operation("insert", "B1", kind="event", name="Ready", inputRequired="yes", edge="e1")
+    delivery = operation("edge", "E1", **{"from": "b6", "to": "B1", "kind": "material"})
+    approval = operation("edge", "E2", **{"from": "b5", "to": "B1", "kind": "information"})
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for ops in [[require], [create, delivery, approval], [insert, approval]]:
+            reply = {**REPLY, "changes": [{**PATCH, "operations": ops}]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        assert "inputRequired=yes" in prompt and "ignores skipped paths" in prompt
+        graph["blocks"][3][-1] = {"inputRequired": True}
+        data["targets"][0]["current"] = json.dumps(graph)
+        reply = {**REPLY, "changes": [{**PATCH, "operations": [relax]}]}
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=data, headers=session()).json() == reply
+        for invalid, assumed in [
+            (relax, True),
+            (operation("block", "b4", inputRequired="true"), False),
+            (operation("block", "b6", inputRequired="yes"), False),
+            (operation("block", "b7", inputRequired="yes"), False),
+            (operation("block", "b8", inputRequired="yes"), False),
+            (operation("block", "B1", name="All", kind="join", inputRequired="yes"), False),
+            (
+                operation(
+                    "block", "B1", name="Start", kind="event", role="order", inputRequired="yes"
+                ),
+                False,
+            ),
+        ]:
+            change = {**PATCH, "operations": [invalid], "assumption": assumed}
+            read.return_value = completion({**REPLY, "changes": [change]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502
+
+
 def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient) -> None:
     with patch("portfolio_api.agent_router.build_opener") as opener:
         for invalid in [
@@ -969,6 +1682,14 @@ def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient)
                 "current": json.dumps(
                     {
                         **GRAPH,
+                        "blocks": [["b2", "Gate", "event", "g1", {"inputRequired": "yes"}]],
+                    }
+                )
+            },
+            {
+                "current": json.dumps(
+                    {
+                        **GRAPH,
                         "edges": [["e1", "b1", "b2", "material", None, {"mapSource": "Private"}]],
                     }
                 )
@@ -978,6 +1699,7 @@ def test_reject_invalid_workflow_targets_and_pending_context(client: TestClient)
             {"pending": "x" * 32001},
             {"pending": json.dumps([CURRENT_BLOCK] * 61)},
             {"pending": json.dumps([operation("block", "b90", name="Unknown")])},
+            {"pending": json.dumps([operation("block", "b1", inputRequired="yes")])},
         ]:
             result = client.post(
                 PATH, json={**INPUT, "targets": [{**PROCESS, **invalid}]}, headers=session()
@@ -1288,6 +2010,8 @@ def test_grouped_fields_validate_every_nested_row_before_review() -> None:
     }
     verify("create:location:1", {"kind": "room", "name": "Stores", **gates})
     verify("material:base", packs)
+    verify("material:base", {**packs, "containersPerSlot": "1", "containersPerSlot#2": "4"})
+    verify("material:base", {"containersPerSlot": "1000000"})
     verify("equipment:m1", parts)
     for target, values in [
         ("location:room", {**gates, "gateWall#2": "Z"}),
@@ -1298,6 +2022,14 @@ def test_grouped_fields_validate_every_nested_row_before_review() -> None:
         ("location:room", {"gate": "new", "gate#2": "G1", "gateRemove#2": "yes"}),
         ("material:base", {**packs, "twoSigmaPct#2": "200"}),
         ("material:base", {**packs, "quantity#2": "-2"}),
+        ("material:base", {"containersPerSlot": "0"}),
+        ("material:base", {"containersPerSlot": "1.5"}),
+        ("material:base", {"containersPerSlot": "1000001"}),
+        ("material:base", {"carrierType": "ibc", "containersPerSlot": "2"}),
+        (
+            "material:base",
+            {**packs, "carrierType#2": "euro-pallet", "containersPerSlot#2": "5"},
+        ),
         ("material:base", {**packs, "packDefault#2": "yes"}),
         ("equipment:m1", {**parts, "component#2": "valve"}),
         ("equipment:m1", {**parts, "intervalHours#2": "0"}),
@@ -1305,3 +2037,204 @@ def test_grouped_fields_validate_every_nested_row_before_review() -> None:
     ]:
         with pytest.raises(ValueError):
             verify(target, values)
+
+
+def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: TestClient) -> None:
+    # One reviewed recipe edit per turn. The quality trial uses only a
+    # selected field, separate from the machine and the saved recipe.
+    machine = "equipment:M2"
+    focused = [row for row in OBJECTS if row["id"] in (machine, "material:base")]
+    recipe = {
+        "message": "Ändere das Mischrezept.",
+        "context": "Equipment",
+        "history": [],
+        "focus": machine,
+        "targets": focused,
+    }
+    edits = [
+        {"phase": "Add", "phaseCharge": "material:base", "phasePeople": "1"},
+        {"phase": "Check", "phaseCheck": "material:base", "shortfall": "0,25", "topUpMinutes": "5"},
+        {"fillPack": "Drum", "minutesPerContainer": "6", "minutesPerSlot": "0"},
+    ]
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        for edit in edits:
+            change = object_change(machine, recipe="Blend", **edit)
+            reply = {"reply": "Vorschlag", "questions": [], "changes": [change]}
+            read.return_value = completion(reply)
+            assert client.post(PATH, json=recipe, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        for field in (
+            "phaseCharge",
+            "phaseCheck",
+            "minutesPerSlot",
+            "Resin quality trial",
+            "Film supply trial",
+            "Film production trial",
+            "Track individual film rolls",
+            "Film metres per day",
+            "Wrap roll",
+            "Label roll",
+            "Direct transfer window",
+            "Plan film campaigns",
+            "Film sequence",
+            "Adaptive sets",
+            "Films per set",
+            "Minimum tape lead",
+            "Allow different resin batches",
+            "Tape roll change",
+            "Use returned film",
+            "Check before mixing",
+            "Reallocate released materials",
+            "dynamic material planning",
+            "Material reallocation",
+            "Confirmed orders stay fixed",
+            "manual mixer bookings",
+            "Film reuse policy",
+            "Prefer remnants",
+            "Save time",
+            "Remnant change",
+            "Minimum remainder",
+            "Remainder unit",
+        ):
+            assert field in prompt
+        for unsupported in (
+            "resinReview",
+            "hold",
+            "mixerScrapMinutes",
+            "release",
+            "filmTrial",
+            "stagingMinutes",
+            "filmRolls",
+            "dailyM",
+            "packMinutes",
+            "labelMinutes",
+            "directMinutes",
+            "filmReuse",
+            "beforeMix",
+            "dynamicMaterials",
+            "filmCampaign",
+            "setSize",
+            "crossBatch",
+            "minLeadMinutes",
+            "rollChangeMinutes",
+        ):
+            change = object_change(machine, recipe="Blend", **{unsupported: "1"})
+            read.return_value = completion({**reply, "changes": [change]})
+            assert client.post(PATH, json=recipe, headers=session()).status_code == 502
+
+        control = {
+            "id": "control:C1",
+            "kind": "object",
+            "label": "Selected field",
+            "current": "Hidden",
+            "unit": "",
+            "impact": "Select · Use the visible option label.",
+        }
+        selected = {
+            "message": "Set this field to Simulate a quality hold.",
+            "context": "Selected form field",
+            "history": [TURN],
+            "targets": [control],
+        }
+        change = object_change(control["id"], value="Simulate a quality hold")
+        read.return_value = completion({**reply, "changes": [change]})
+        assert client.post(PATH, json=selected, headers=session()).json()["changes"] == [change]
+        body = json.loads(send.call_args.args[0].data)
+        assert json.loads(body["messages"][1]["content"][0]["text"]) == {**selected, "history": []}
+        read.return_value = completion({**reply, "changes": [{**change, "assumption": True}]})
+        assert client.post(PATH, json=selected, headers=session()).status_code == 502
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("Extra staging time", 15),
+        ("Container change", 3),
+        ("Film metres per day", 24000),
+        ("Wrap roll", 5),
+        ("Label roll", 2),
+        ("Direct transfer window", 90),
+        ("Films per set", 3),
+        ("Minimum tape lead", 60),
+        ("Tape roll change", 5),
+        ("Remnant change", 8),
+        ("Check before mixing", "yes"),
+        ("Check before mixing", "no"),
+        ("Reallocate released materials", "yes"),
+        ("Reallocate released materials", "no"),
+    ],
+)
+def test_film_and_material_trials_send_only_one_control_for_review(
+    client: TestClient, field: str, value: int | str
+) -> None:
+    kind = "Number" if isinstance(value, int) else "Checkbox"
+    control = {
+        "id": "control:C1",
+        "kind": "object",
+        "label": "Selected field",
+        "current": "0" if kind == "Number" else ("yes" if value == "no" else "no"),
+        "unit": "",
+        "impact": f"{kind} · Explicitly selected in this editor. Use the requested value only.",
+    }
+    request = {
+        "context": "Selected form field",
+        "message": f"Set {field} to {value}",
+        "history": [TURN],
+        "targets": [control],
+    }
+    change = object_change(control["id"], value=str(value))
+    reply = {"reply": "Review this setting.", "questions": [], "changes": [change]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=request, headers=session()).json() == reply
+        body = json.loads(send.call_args.args[0].data)
+        assert json.loads(body["messages"][1]["content"][0]["text"]) == {**request, "history": []}
+
+
+def test_preparation_uses_linked_demand_and_checked_resources(client: TestClient) -> None:
+    oven = {"cargoAction": "preheat", "minutes": 480, "asset": "a1"}
+    scale = {"cargoAction": "weigh", "minutes": 10}
+    put_back = {"cargoAction": "return", "minutes": 5, "to": "a2"}
+    graph = {
+        **GRAPH,
+        "resources": [["a1", "Oven"], ["a2", "Store"]],
+        "blocks": [
+            *GRAPH["blocks"],
+            ["b4", "Heat", "activity", None, oven],
+            ["b5", "Weigh", "activity", None, scale],
+            ["b6", "Return", "activity", None, put_back],
+        ],
+    }
+    data = {**INPUT, "targets": [{**PROCESS, "current": json.dumps(graph)}, *OBJECTS]}
+    with patch("portfolio_api.agent_router.build_opener") as opener:
+        send = opener.return_value.open
+        read = send.return_value.__enter__.return_value.read
+        valid = [
+            operation("block", "b4", minutes="420"),
+            operation("block", "b5", minutes="20"),
+            operation("block", "b6", to="a2", asset="a1"),
+        ]
+        reply = {**REPLY, "changes": [{**PATCH, "operations": valid}]}
+        read.return_value = completion(reply)
+        assert client.post(PATH, json=data, headers=session()).json() == reply
+        prompt = json.loads(send.call_args.args[0].data)["messages"][0]["content"]
+        for action in ("preheat", "weigh", "return"):
+            assert "cargoAction=" + action in prompt
+        for bad in [
+            operation("block", "b4", asset="none"),
+            operation("block", "b4", minutes="0"),
+            operation("block", "b4", cargoSource="b1"),
+            operation("block", "b5", demandQuantity="12"),
+            operation("block", "b5", to="a2"),
+            operation("block", "b5", carriersPerTrip="1"),
+            operation("block", "b6", to="none"),
+            operation("block", "b6", to="a9"),
+            operation("block", "b6", asset="a2"),
+            operation("block", "b6", repeatCount="2"),
+        ]:
+            read.return_value = completion({**REPLY, "changes": [{**PATCH, "operations": [bad]}]})
+            assert client.post(PATH, json=data, headers=session()).status_code == 502, bad

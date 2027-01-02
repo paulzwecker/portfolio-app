@@ -1,0 +1,52 @@
+.sbp-process .sbr-mixing {
+  grid-column: 1 / -1;
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 8px;
+  margin-bottom: 5px;
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 12px;
+}
+.sbp-process .sbr-mixing[data-linked="true"] {
+  background: var(--soft);
+  color: var(--action);
+}
+.sbr-mixing > label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 600;
+}
+.sbr-mixing small {
+  color: var(--ink);
+  line-height: 1.5;
+  font-size: 12px;
+}
+.sbr-check {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+.sbp-process .sbr-assign {
+  color: var(--action);
+  font-size: 12px;
+}
+.sbr-assign-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sbp-process .sbr-check .sbi-control input:not([type="checkbox"]) {
+  border: 0;
+  padding-inline: 0;
+  height: 36px;
+}
+.sbr-check .sbi-control:focus-within {
+  border-color: var(--action);
+}

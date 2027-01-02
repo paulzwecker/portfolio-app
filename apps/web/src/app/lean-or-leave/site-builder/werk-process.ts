@@ -34,8 +34,10 @@ export function workflowProduct(
 }
 
 export function linkedBlocks(graph: ProcessGraph, id: string) {
-  return graph.blocks.filter((b) =>
-    [b.assetId, b.skillId, b.from, b.to].includes(id),
+  return graph.blocks.filter(
+    (b) =>
+      [b.assetId, b.skillId, b.from, b.to].includes(id) ||
+      b.alternatives?.includes(id),
   );
 }
 

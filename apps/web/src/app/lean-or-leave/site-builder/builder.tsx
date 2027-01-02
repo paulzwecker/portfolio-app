@@ -1,4 +1,5 @@
 "use client";
+import { hasStockDestination } from "./cargo-options";
 import { resolveResources } from "./resource-sources";
 import {
   layoutFor,
@@ -17,7 +18,9 @@ import { useThemeSync } from "@/components/app/theme-selector";
 import { HorizonSession } from "./horizon-comparison";
 import type { Variable } from "./distribution-catalog";
 import { recipeUseKey } from "./recipe-groups";
+import { scrapFields } from "./recipe-scrap";
 import {
+  type ReactNode,
   Activity,
   useCallback,
   useEffect,
@@ -28,6 +31,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  Moon,
+  Sun,
   ChartGantt,
   Play,
   Factory,
@@ -175,16 +180,32 @@ function initial(): ProjectDocument & { error: boolean } {
   }
 }
 
+function usePlantTheme() {
+  const { toggleTheme } = useThemeSync();
+  return (
+    <button
+      type="button"
+      className="sb-icon sb-theme"
+      aria-label="Toggle light and dark mode"
+      title="Toggle light and dark mode"
+      onClick={toggleTheme}
+    >
+      <Moon aria-hidden="true" size={18} />
+      <Sun aria-hidden="true" size={18} />
+    </button>
+  );
+}
+
 type WorkspaceProps = { privateHome?: boolean; publishing?: boolean };
 export function Builder(props: WorkspaceProps) {
-  useThemeSync();
+  const themeToggle = usePlantTheme();
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
   if (!ready) return <div className="sb-loading">Loading projects…</div>;
-  return <Workspace {...props} />;
+  return <Workspace {...props} themeToggle={themeToggle} />;
 }
 
 type TwinSession = { initial: Twin; draft: ProjectDocument; key: number };
@@ -197,7 +218,7 @@ export function FactoryTwin({
   connected: boolean;
   preview?: boolean;
 }) {
-  useThemeSync();
+  const themeToggle = usePlantTheme();
   const [session, start] = useState<TwinSession>();
   const [failure, warn] = useState("");
   useEffect(() => {
@@ -239,6 +260,7 @@ export function FactoryTwin({
     );
   return (
     <Editor
+      themeToggle={themeToggle}
       key={session.key}
       visitor
       assistantPreview={preview && !connected && !owner}
@@ -260,12 +282,13 @@ export function FactoryTwin({
 // This disconnected workspace never mounts the archive, its storage or the
 // owner chat. A plant file is the only way in or out of this tab.
 export function PlantPreview() {
-  useThemeSync();
+  const themeToggle = usePlantTheme();
   const [doc, start] = useState<ProjectDocument>();
   const [key, reset] = useState(0);
-  if (!doc) return <PlantHome preview={start} />;
+  if (!doc) return <PlantHome themeToggle={themeToggle} preview={start} />;
   return (
     <Editor
+      themeToggle={themeToggle}
       key={key}
       visitor
       assistantPreview
@@ -278,7 +301,11 @@ export function PlantPreview() {
   );
 }
 
-function Workspace({ privateHome, publishing }: WorkspaceProps) {
+function Workspace({
+  privateHome,
+  publishing,
+  themeToggle,
+}: WorkspaceProps & { themeToggle: ReactNode }) {
   const router = useRouter();
   const projectParam = privateHome ? "project" : "projekt";
   const [id] = useState(() =>
@@ -340,9 +367,16 @@ function Workspace({ privateHome, publishing }: WorkspaceProps) {
       </div>
     );
   if (privateHome && !loaded.project)
-    return <PlantHome publishing={publishing} onCreated={activate} />;
+    return (
+      <PlantHome
+        themeToggle={themeToggle}
+        publishing={publishing}
+        onCreated={activate}
+      />
+    );
   return (
     <Editor
+      themeToggle={themeToggle}
       key={loaded.key}
       project={loaded.project}
       activate={activate}
@@ -377,6 +411,7 @@ type EditorProps =
     };
 
 function Editor({
+  themeToggle,
   privateHome,
   previewPlant,
   assistantPreview,
@@ -387,7 +422,7 @@ function Editor({
   onReset,
   project,
   activate,
-}: EditorProps) {
+}: EditorProps & { themeToggle: ReactNode }) {
   const [first] = useState(() => {
     const draft = twin?.draft ?? project?.document;
     return draft ? { ...draft, error: false } : initial();
@@ -686,7 +721,11 @@ function Editor({
     if (t === 5 || t === 6) simulate("week");
   }
   function visitSuggestion(field: ModelTarget, previewAsset?: Asset) {
-    if (field.field === "process") {
+    if (field.field === "workflow") {
+      openProcess(undefined, undefined, {
+        workflow: field.workflow ?? "intake",
+      });
+    } else if (field.field === "process") {
       openProcess(field.productId, undefined, { modelId: field.modelId });
     } else if (field.field === "location") {
       show(0);
@@ -713,7 +752,17 @@ function Editor({
     } else if (field.assetId) {
       show(3);
       chooseMachine(field.assetId);
-      if (field.field === "capacity" || field.field === "equipment")
+      const changedRecipe = previewAsset?.recipes?.find((recipe) =>
+        field.recipes?.some(
+          (old) =>
+            old.productId === recipe.productId &&
+            old.stepId === recipe.stepId &&
+            (JSON.stringify(recipe.filling) !== JSON.stringify(old.filling) ||
+              scrapFields.some((k) => recipe[k] !== old[k])),
+        ),
+      );
+      if (changedRecipe) focusRecipe(recipeUseKey(changedRecipe));
+      else if (field.field === "capacity" || field.field === "equipment")
         setEquipmentView("details");
       if (field.field === "cycle") setEquipmentView("procedure");
       focusEquipment((prev) => ({
@@ -934,14 +983,31 @@ function Editor({
   }
   function remove() {
     if (!asset) return;
-    const binding = site.workflows?.find((w) =>
-      w.graph.groups.some((g) =>
-        g.shared?.bindings?.some((b) => b.to === asset.id),
-      ),
+    const binding = [
+      ...(site.workflows ?? []),
+      ...(site.processComponents ?? []),
+    ].find(
+      ({ graph }) =>
+        graph.groups.some((g) =>
+          g.shared?.bindings?.some((b) =>
+            [b.to, b.from, b.assetId, ...(b.alternatives ?? [])].includes(
+              asset.id,
+            ),
+          ),
+        ) ||
+        graph.blocks.some(
+          (b) =>
+            (hasStockDestination(b.cargoAction) && b.to === asset.id) ||
+            b.alternatives?.includes(asset.id) ||
+            ((b.holdUntil ||
+              b.alternatives?.length ||
+              b.cargoAction === "preheat") &&
+              b.assetId === asset.id),
+        ),
     );
     if (binding) {
       notify(
-        "Change the linked destination in Processes · " +
+        "Change the linked resource in Processes · " +
           binding.name +
           " before removing " +
           asset.name +
@@ -1289,6 +1355,7 @@ function Editor({
               {warning ? "Unsaved" : cloud.status}
             </span>
           )}
+          {themeToggle}
           <div className="sb-history" ref={setHistoryHost} />
           {modelHistory && (
             <>

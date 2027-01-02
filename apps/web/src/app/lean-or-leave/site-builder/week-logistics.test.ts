@@ -81,6 +81,107 @@ function checkPool(events: WeekEvent[]) {
 }
 
 describe("Warehouse dispatch", () => {
+  it.each([
+    [false, 17, 27, 2],
+    [true, 23, 35, 3],
+  ] as const)(
+    "loads only pallets ready at departure and finishes a trip after quarantine (dynamic %s)",
+    (dynamicLogistics, departure, arrival, units) => {
+      const { cal, result, site, move } = fixture({
+        dynamicLogistics,
+        vehicleSlots: 3,
+      });
+      move("A", "B");
+      const batch = lot("resin");
+      const times: number[] = [];
+      const pallets: { id: string }[] = [];
+      let ready = 1;
+      cal.at(1, () =>
+        cal.service(
+          batch,
+          "logistics",
+          site.assets[0],
+          1,
+          10,
+          "Transfer",
+          () => times.push(cal.now),
+          {
+            from: "Mixer",
+            to: "Cold",
+            units: 1,
+            resin: true,
+            pallets,
+            takeReady(capacity) {
+              expect(batch.status).toBe("open");
+              expect(cal.now).toBe(departure);
+              expect(capacity).toBe(3);
+              for (let i = 0; i < Math.min(ready, capacity); i++)
+                pallets.push({ id: "P" + i });
+              return pallets.length;
+            },
+            depart: () => times.push(cal.now),
+          },
+        ),
+      );
+      cal.at(15, () => ready++);
+      cal.at(20, () => {
+        ready += 2;
+      });
+      cal.at(departure + 1, () => {
+        batch.end = cal.now;
+        batch.status = "blocked";
+      });
+      cal.run();
+      expect(times).toEqual([departure, arrival]);
+      expect(result.events.filter((e) => e.label === "Transfer")).toMatchObject(
+        [{ start: departure, units, itemIds: pallets.map((p) => p.id) }],
+      );
+      expect(result.events.filter((e) => e.itemIds)).toHaveLength(1);
+    },
+  );
+
+  it.each([false, true])(
+    "cancels a dispatch on a same-minute rejection without consuming the vehicle (dynamic %s)",
+    (dynamicLogistics) => {
+      const { cal, site, result, move, departed } = fixture({
+        dynamicLogistics,
+      });
+      const batch = lot("resin");
+      const reject = () => {
+        batch.end = cal.now;
+        batch.status = "blocked";
+      };
+      const unexpected = (): never => {
+        throw Error("Rejected pallets cannot leave");
+      };
+      cal.at(0, () => {
+        cal.service(
+          batch,
+          "logistics",
+          site.assets[0],
+          1,
+          10,
+          "Transfer",
+          unexpected,
+          {
+            from: "Mixer",
+            to: "Cold",
+            units: 1,
+            resin: true,
+            takeReady: unexpected,
+            depart: unexpected,
+          },
+        );
+        if (dynamicLogistics) cal.at(1, () => cal.at(HANDLING_MINUTES, reject));
+        else cal.service(batch, "lab", site.assets[0], 1, 0, "Test", reject);
+      });
+      move("Mixer", "Other", dynamicLogistics ? HANDLING_MINUTES : 0);
+      cal.run();
+      expect(departed).toEqual([dynamicLogistics ? 2 * HANDLING_MINUTES : 0]);
+      expect(result.events.some((e) => e.label === "Transfer")).toBe(false);
+    },
+  );
+
   it("uses the last drop-off as the next origin and never changes stock on an empty leg", () => {
     const { cal, result, move, departed, delivered } = fixture();
     move("A", "B");

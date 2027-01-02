@@ -193,8 +193,10 @@ export function TwinControls({
             </p>
             <p>
               This includes the layout, object names and IDs, recipes,
-              processes, staffing, orders and simulation settings. Only publish
-              data you are allowed to share.
+              processes, cargo quantities and exceptions, staffing, orders and
+              simulation settings. Cargo unit, lot and carrier identifiers are
+              replaced with anonymous codes. Only publish data you are allowed
+              to share.
             </p>
             <p>
               Operator codes and anonymous role labels replace names. Notes,

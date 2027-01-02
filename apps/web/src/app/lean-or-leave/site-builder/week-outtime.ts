@@ -1,8 +1,25 @@
 import type { Material } from "./model";
-import type { WeekItem, WeekLot } from "./week-model";
+import type { Unit, WeekItem, WeekLot } from "./week-model";
 
 const limit = (material: Material) =>
   material.outtime === undefined ? Infinity : material.outtime * 60;
+
+// A slot reservation does not pause the clock. Only time physically
+// between cold receipt and withdrawal is excluded from exposure.
+export function resinMinutesLeft(
+  lot: WeekLot,
+  unit: Unit,
+  material: Material,
+  at: number,
+) {
+  const budget = limit(material);
+  if (lot.batchEnd === undefined || at <= lot.batchEnd) return budget;
+  const cold =
+    unit.frozen === undefined
+      ? 0
+      : Math.max(0, Math.min(at, unit.exit ?? at) - unit.frozen);
+  return Math.max(0, budget - (at - lot.batchEnd - cold));
+}
 
 // All units of one batch share the shortest remaining budget. A reservation
 // or a journey to the freezer never counts as physical cold storage.
@@ -30,12 +47,14 @@ export function rollDeadline(
   material: Material,
   parents: string[],
   now: number,
+  films?: WeekItem[],
+  consume = true,
 ) {
-  const sources = lot.items.filter((p) => parents.includes(p.id));
+  const sources = films ?? lot.items.filter((p) => parents.includes(p.id));
   const inherited = sources.length
     ? Math.min(...sources.map((p) => p.expires))
     : (lot.expires ?? Infinity);
-  for (const p of sources) p.consumed = now;
+  if (consume) for (const p of sources) p.consumed = now;
   return Math.min(inherited, now + limit(material));
 }
 

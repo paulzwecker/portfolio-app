@@ -12,6 +12,51 @@ import { werkSite } from "./werk-v7";
 const empty: ProcessGraph = { groups: [], blocks: [], edges: [] };
 
 describe("Process component library", () => {
+  it("adds a material gate that skips an unapproved move while a Join continues", () => {
+    const site = werkSite();
+    const gate = componentCatalog(site, undefined, empty)
+      .flatMap((section) => section.items)
+      .find((entry) => entry.name === "Material gate")!
+      .part().blocks[0];
+    expect(gate).toMatchObject({ kind: "event", inputRequired: true });
+    const graph: ProcessGraph = {
+      groups: [],
+      blocks: [
+        { id: "lot", kind: "activity", name: "Lot", minutes: 5 },
+        { id: "rule", kind: "decision", name: "Rule", condition: "warm" },
+        {
+          id: "allow",
+          kind: "message",
+          name: "Allow",
+          signal: "Approved",
+          minutes: 8,
+        },
+        { id: "stop", kind: "event", name: "Stop" },
+        gate,
+        { id: "join", kind: "join", name: "Join" },
+      ],
+      edges: [
+        { from: "rule", to: "allow", when: "yes" },
+        { from: "rule", to: "stop", when: "no" },
+        { from: "lot", to: gate.id, kind: "material" },
+        { from: "allow", to: gate.id, kind: "information" },
+        { from: "lot", to: "join", kind: "material" },
+        { from: "allow", to: "join", kind: "information" },
+      ],
+    };
+    for (const warm of [true, false]) {
+      const run = simulateProcess(site, graph, { warm });
+      expect(run.issues).toEqual([]);
+      expect(run.steps.find((s) => s.blockId === gate.id)).toMatchObject(
+        warm ? { state: "done", start: 8 } : { state: "skipped" },
+      );
+      expect(run.steps.find((s) => s.blockId === "join")).toMatchObject({
+        state: "done",
+        start: warm ? 8 : 5,
+      });
+    }
+  });
+
   it("can drag every component to a different canvas without dangling group references", () => {
     const site = werkSite();
     const current = site.workflows![0].graph;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { GitBranch, Plus } from "lucide-react";
-import { filmDemand, routeForOrder, setOrders } from "./commitment";
+import { filmDemand, filmLayout, routeForOrder, setOrders } from "./commitment";
 import type { Site } from "./model";
 import {
   MAX_PROCESS_SEED,
@@ -16,6 +16,7 @@ import {
 } from "./week-model";
 import { reachedHold } from "./process-ports";
 import type { ProcessResult } from "./process-v7";
+import { visitLabels } from "./process-visits";
 import { inspectProcess, processIssues } from "./week-process";
 
 export const stageName: Record<ProcessStage, string> = {
@@ -128,7 +129,11 @@ export function ApplyToOrder({
   const checks = order ? orderProcesses(order) : [];
   const choices = freeStages(route, checks);
   return (
-    <section className="wplan" aria-label="Apply to order">
+    <section
+      className="wplan"
+      aria-label="Apply to order"
+      data-process-fields={JSON.stringify([initialModel.id, order?.id])}
+    >
       {plan.frozen ? (
         <div className="wplan-buttons">
           <p>Unlock the production week to change its orders.</p>
@@ -195,11 +200,19 @@ function nextSeed(orders: WeekOrder[], routes: ProductionRoute[]) {
     const route = base && routeForOrder(base, order);
     // Reserve a full batch's worth of draws even for partially filled orders.
     const web = route && !isSale(route) && filmDemand(route);
+    const split =
+      route &&
+      !isSale(route) &&
+      order.filmCampaign?.crossBatch &&
+      filmLayout(route, { ...order, target: undefined }, 0).extra;
+    const pairs = web
+      ? web.pairs * order.batches + (split ? Math.floor(order.batches / 2) : 0)
+      : 0;
     for (const binding of orderProcesses(order)) {
       let count = binding.deliveryId ? 1 : order.batches;
-      if (web && binding.stage === "film") count *= 2 * web.pairs;
+      if (web && binding.stage === "film") count = 2 * pairs;
       if (web && (binding.stage === "tape" || binding.stage === "slit"))
-        count *= web.pairs * web.rolls;
+        count = pairs * web.rolls;
       if (!Number.isSafeInteger(count) || count < 1) count = order.batches;
       last = Math.max(last, (binding.seed ?? 1) + count - 1);
     }
@@ -244,6 +257,8 @@ export function OrderChecks({
       {checks.map((binding) => {
         const model = site.workflows?.find((m) => m.id === binding.modelId);
         const group = model?.graph.groups.find((g) => g.id === binding.groupId);
+        const label =
+          model && group && visitLabels(site, model.graph).get(group.id);
         const stage = stageName[binding.stage];
         return (
           <div
@@ -259,7 +274,8 @@ export function OrderChecks({
               </b>
               <p>
                 {model?.name ?? "Missing process"}
-                {group && " · " + group.name} · Seed {binding.seed ?? 1}
+                {group && " · " + (label ?? group.name)} · Seed{" "}
+                {binding.seed ?? 1}
               </p>
             </div>
             <button
@@ -325,17 +341,26 @@ export function WeekProcessEditor({
   );
   const route = routes.find((r) => r.id === order.routeId);
   const model = site.workflows?.find((m) => m.id === binding.modelId);
+  const visits = model && visitLabels(site, model.graph);
   const check = model && inspectProcess(site, binding, route);
   const release = check?.exits.find(
     (x) => !x.hold && x.id === binding.releaseId,
   );
   const holds = check?.exits.filter((x) => x.hold) ?? [];
+  const cargoDemand = check?.graph?.blocks.some(
+    (b) => b.cargoAction === "supply",
+  );
+  const cargoDelivery =
+    binding.stage === "delivery" &&
+    check?.graph?.blocks.some((b) => b.cargoAction);
   const preview =
     trial && !binding.groupId && release && check?.graph
       ? trial.complete &&
         !reachedHold(check.graph, trial) &&
         trial.steps.some((s) => s.blockId === release.id && s.state === "done")
-        ? "Released"
+        ? cargoDelivery
+          ? "Delivery completed"
+          : "Released"
         : trial.complete
           ? "Held"
           : "Incomplete"
@@ -384,7 +409,18 @@ export function WeekProcessEditor({
           ? "Run a process on the plant calendar. Delivery orders use people and equipment and count towards on-time delivery. They add no production volume."
           : "Decisions use the ordered product. Each lot must reach the release step to continue."}
       </p>
-      <div className="wplan-process-fields">
+      <div
+        className="wplan-process-fields"
+        data-process-fields={JSON.stringify([
+          order.id,
+          binding.stage,
+          binding.modelId,
+          binding.groupId,
+          binding.releaseId,
+          binding.seed,
+          binding.deliveryId,
+        ])}
+      >
         {!delivery && (
           <label>
             Process stage
@@ -459,13 +495,15 @@ export function WeekProcessEditor({
                   )}
                 {model.graph.groups.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name}
+                    {visits?.get(g.id)
+                      ? visits.get(g.id) + " · " + g.name
+                      : g.name}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Release step
+              {cargoDelivery ? "Completion step" : "Release step"}
               <select
                 value={release?.id ?? ""}
                 disabled={!check?.exits.some((x) => !x.hold)}
@@ -483,6 +521,12 @@ export function WeekProcessEditor({
                   ))}
               </select>
             </label>
+            {check?.preparation?.charges && (
+              <p>
+                Separate additions · This output starts the batch. Each later
+                addition waits for its own weighing. The mixer stays occupied.
+              </p>
+            )}
             <label>
               Process seed
               <input
@@ -494,30 +538,37 @@ export function WeekProcessEditor({
                 onChange={(e) => change({ seed: Number(e.target.value) })}
               />
             </label>
-            {binding.stage === "receiving" && (
-              <label>
-                Shared delivery ID (optional)
-                <input
-                  type="text"
-                  maxLength={64}
-                  placeholder="One check per batch"
-                  value={binding.deliveryId ?? ""}
-                  onChange={(e) => chooseDelivery(e.target.value)}
-                />
-              </label>
-            )}
+            {binding.stage === "receiving" &&
+              (!cargoDemand ||
+                binding.deliveryId ||
+                (check?.graph?.blocks.filter((b) => b.cargoAction === "supply")
+                  .length ?? 0) > 1) && (
+                <label>
+                  Shared delivery ID (optional)
+                  <input
+                    type="text"
+                    maxLength={64}
+                    placeholder="One check per batch"
+                    value={binding.deliveryId ?? ""}
+                    onChange={(e) => chooseDelivery(e.target.value)}
+                  />
+                </label>
+              )}
           </>
         )}
       </div>
       {check && (
         <div className="wplan-outcomes" role="status">
           <span>
-            <b>Release</b> {release?.name ?? "Choose a successful exit"}
+            <b>{cargoDelivery ? "Completion" : "Release"}</b>{" "}
+            {release?.name ?? "Choose a successful exit"}
           </span>
           <span>
             <b>Hold</b>{" "}
             {holds.length ? holds.map((x) => x.name).join(" · ") + " or " : ""}
-            any run that misses release
+            {cargoDelivery
+              ? "any run that misses completion"
+              : "any run that misses release"}
           </span>
           {preview && (
             <span>
@@ -535,6 +586,12 @@ export function WeekProcessEditor({
       {binding.groupId && (
         <p>External inputs are ready when this group starts.</p>
       )}
+      {cargoDelivery && (
+        <p>
+          Delivery completion tracks the order. Check Storage &amp; quality for
+          the actual quantity available to production.
+        </p>
+      )}
       {model && !binding.deliveryId && (
         <p>
           The seed increases by one per{" "}
@@ -546,7 +603,20 @@ export function WeekProcessEditor({
           . Reuse it to repeat a draw.
         </p>
       )}
-      {binding.stage === "receiving" && model && (
+      {binding.stage === "receiving" && cargoDemand && (
+        <p>
+          Select the receiving group ending at the material handover. The route
+          runs the mixer. Match each demand to the quantity for one batch. Only
+          whole released carriers count. These inputs are supplied by this
+          process and are excluded from automatic purchasing. Other inputs keep
+          their receiving checks.
+          {!check?.preparation?.charges &&
+            (check?.graph?.blocks.filter((b) => b.cargoAction === "supply")
+              .length ?? 0) > 1 &&
+            " For competing orders, use the same shared delivery ID and a separate release step per order. Assign every request once. Calls wait for their own order release."}
+        </p>
+      )}
+      {binding.stage === "receiving" && model && !cargoDemand && (
         <p>
           {check?.graph?.blocks.some((b) => b.materialId)
             ? "Only the named materials use this process. Other inputs keep their receiving checks."

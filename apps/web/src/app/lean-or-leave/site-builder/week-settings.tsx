@@ -172,8 +172,9 @@ export function WeekSettings({
           {o.packaging === "recipe"
             ? "Uses the output material’s pack and containers per slot. Existing recipe overrides take precedence."
             : o.packaging === "drums"
-              ? "All lots use a maximum of 80 kg per drum and two drums per pallet."
-              : "All lots use a maximum of 250 kg of resin per crate."}
+              ? "Untimed lots use a maximum of 80 kg per drum and two drums per pallet."
+              : "Untimed lots use a maximum of 250 kg of resin per crate."}{" "}
+          Timed filling always uses the output pack selected in the recipe.
         </p>
       </Group>
       <Group label="Storage areas" icon={Snowflake}>
@@ -434,6 +435,18 @@ function VehicleSettings({
       <p>
         Delays purchased materials after their planned receipt. Only shortages
         need a delivery. Opening stock is available immediately.
+      </p>
+      <label className="wsetting-toggle" data-process-fields="dynamicMaterials">
+        Reallocate released materials
+        <input
+          type="checkbox"
+          checked={!!o.dynamicMaterials}
+          onChange={(e) => set({ dynamicMaterials: e.target.checked })}
+        />
+      </label>
+      <p>
+        Across the plan, later batches can use inputs freed by film reuse. Only
+        open purchases can shrink. Confirmed orders stay fixed.
       </p>
       <label className="wsetting-toggle">
         Shared vehicles and drivers
@@ -738,7 +751,15 @@ function StopSettings({ site, options: o, onChange }: Props) {
   const set = (change: Partial<WeekOptions>) => onChange({ ...o, ...change });
   const machines = site.assets.filter(acceptsOutage);
   return (
-    <>
+    <div
+      style={{ display: "contents" }}
+      data-process-fields={JSON.stringify([
+        "outage",
+        o.outageAsset,
+        o.outageStart,
+        o.outageMinutes,
+      ])}
+    >
       <label className="sbi-field">
         Technical stop
         <select
@@ -795,7 +816,7 @@ function StopSettings({ site, options: o, onChange }: Props) {
           the available stock.
         </p>
       )}
-    </>
+    </div>
   );
 }
 

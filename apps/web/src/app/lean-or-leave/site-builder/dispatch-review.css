@@ -76,6 +76,7 @@
   border-radius: 0;
 }
 .wd-lanes [data-kind="wait"] i,
+.wd-lanes [data-kind="scrap"] i,
 .wd-lanes [data-kind="stop"] i {
   background: var(--orange);
 }

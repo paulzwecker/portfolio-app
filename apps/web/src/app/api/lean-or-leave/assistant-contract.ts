@@ -1,4 +1,25 @@
 import {
+  dataNames,
+  comparisonSymbols,
+  readMaterial,
+  type DataKey,
+} from "@/app/lean-or-leave/site-builder/process-data";
+import {
+  validWorkflowValue,
+  workflowSettings,
+} from "@/app/lean-or-leave/site-builder/workflow-fields";
+import { containerLimit } from "@/app/lean-or-leave/site-builder/material-policy";
+import { maxCycles } from "@/app/lean-or-leave/site-builder/process-repeat";
+import {
+  isCargoAction,
+  validDemand,
+} from "@/app/lean-or-leave/site-builder/cargo-stock";
+import {
+  hasStockDestination,
+  usesManifest,
+} from "@/app/lean-or-leave/site-builder/cargo-options";
+import { isCargo } from "@/app/lean-or-leave/site-builder/process-cargo";
+import {
   checkOperation,
   destructiveField,
   matrixFields,
@@ -165,6 +186,8 @@ export const fieldsByEditor = {
     "unit",
     "storage",
     "deliveryLeadDays",
+    "supplierLeadHours",
+    "purchaseReviewHours",
     "minRest",
     "thaw",
     "warm",
@@ -207,6 +230,8 @@ const required: Record<Editor, string[]> = {
 const links = {
   recipeOutput: "material",
   ingredient: "material",
+  phaseCharge: "material",
+  phaseCheck: "material",
   bottomPaper: "material",
   recipeSource: "equipment",
   material: "material",
@@ -440,6 +465,25 @@ function checkMaterial(values: Map<string, string>, creating: boolean) {
       throw Error();
   }
   const carrier = values.get("carrierType");
+  for (const key of ["supplierLeadHours", "purchaseReviewHours"]) {
+    const hours = values.get(key);
+    if (
+      hours !== undefined &&
+      (!/^\d+$/.test(hours) ||
+        Number(hours) > 8760 ||
+        ["wip", "finished"].includes(values.get("materialType") ?? ""))
+    )
+      throw Error();
+  }
+  const count = values.get("containersPerSlot");
+  // The full editor also checks an existing carrier when the patch omits it.
+  if (
+    count !== undefined &&
+    (!/^\d+$/.test(count) ||
+      Number(count) < 1 ||
+      Number(count) > containerLimit(carrier))
+  )
+    throw Error();
   const dimensions = ["widthMm", "depthMm", "heightMm", "grossKg"];
   if (
     (carrier && !["ibc", "euro-pallet", "custom", "none"].includes(carrier)) ||
@@ -800,6 +844,15 @@ const blockFields = [
   "people",
   "owner",
   "asset",
+  "alternatives",
+  "holdUntil",
+  "cargo",
+  "cargoAction",
+  "demandQuantity",
+  "cargoSource",
+  "releasePercent",
+  "repeatCount",
+  "carriersPerTrip",
   "skill",
   "material",
   "from",
@@ -808,8 +861,17 @@ const blockFields = [
   "condition",
   "value",
   "role",
+  "inputRequired",
+  "read",
+  "operator",
+  "limit",
 ];
 const processFields = {
+  module: {
+    pattern: /^(?:M|g)[1-9]\d{0,3}$/,
+    fields: ["module", "parent", "start"],
+    required: ["module"],
+  },
   group: {
     pattern: /^[gG][1-9]\d{0,3}$/,
     fields: ["name", "parent"],
@@ -889,6 +951,7 @@ const conditions = [
   "crew",
   "signal",
   "suspect",
+  "cargo",
   "inventory",
   "none",
 ];
@@ -907,12 +970,497 @@ const blockDetailKeys = [
   "ports",
   "locked",
   "phases",
+  "singleRun",
+  "maxMinutes",
 ];
 const edgeDetailKeys = ["name", "owner", "minutes", "people", "locked"];
+// Handles belong to the exact workflow context sent for review. A definition
+// exposes parameter and port names, never a serialised graph or a private ID.
+export type ModuleDescription = {
+  ref: string;
+  name: string;
+  parameters: [
+    string,
+    string,
+    (
+      | "minutes"
+      | "repeatCount"
+      | "carriersPerTrip"
+      | "demandQuantity"
+      | "materialId"
+      | "assetId"
+      | "from"
+      | "to"
+      | "alternatives"
+      | "cargo"
+    ),
+    string | null,
+  ][];
+  ports: [
+    string,
+    string,
+    "in" | "out",
+    "control" | "material" | "information",
+    string | null,
+  ][];
+  resources: [string, string][];
+  uses: Record<string, string[]>;
+};
+type ModuleIndex = Map<string, ModuleDescription>;
+export function moduleIndex(
+  entries: unknown,
+  locks: ReadonlyMap<string, boolean>,
+) {
+  const index: ModuleIndex = new Map();
+  if (entries === undefined) return index;
+  if (!Array.isArray(entries) || entries.length > 128) throw Error();
+  for (const entry of entries) {
+    if (
+      !only(entry, "ref", "name", "parameters", "ports", "resources", "uses") ||
+      !text(entry.ref, 5) ||
+      !/^m[1-9]\d{0,3}$/.test(entry.ref) ||
+      index.has(entry.ref) ||
+      !text(entry.name, 240) ||
+      !Array.isArray(entry.parameters) ||
+      !Array.isArray(entry.ports) ||
+      !Array.isArray(entry.resources) ||
+      !entry.uses ||
+      typeof entry.uses !== "object" ||
+      Array.isArray(entry.uses)
+    )
+      throw Error();
+    const pairs = (rows: unknown[], prefix: string, width: number) =>
+      rows.every(
+        (row, i) =>
+          Array.isArray(row) &&
+          row.length === width &&
+          row[0] === prefix + (i + 1) &&
+          text(row[1], 240, true),
+      );
+    if (
+      !pairs(entry.parameters, "p", 4) ||
+      !pairs(entry.ports, "v", 5) ||
+      !pairs(entry.resources, "r", 2) ||
+      entry.parameters.some(
+        ([, , field, value]) =>
+          ![
+            "minutes",
+            "repeatCount",
+            "carriersPerTrip",
+            "demandQuantity",
+            "materialId",
+            "assetId",
+            "from",
+            "to",
+            "alternatives",
+            "cargo",
+          ].includes(field) ||
+          (value !== null &&
+            !text(
+              value,
+              field === "alternatives" || field === "cargo" ? 48000 : 360,
+            )),
+      ) ||
+      entry.ports.some(
+        ([, , direction, kind, when]) =>
+          !["in", "out"].includes(direction) ||
+          !edgeKinds.includes(kind) ||
+          (when !== null && !text(when, 160)),
+      )
+    )
+      throw Error();
+    const definition = entry as ModuleDescription;
+    for (const [, , field, initial] of definition.parameters) {
+      if (field === "demandQuantity") demandValue(initial ?? "");
+      if (initial === null) continue;
+      if (field === "cargo") checkCargo(JSON.parse(initial));
+      if (field === "repeatCount" || field === "carriersPerTrip")
+        repeatValue(field, initial);
+    }
+    index.set(definition.ref, definition);
+    for (const [ref, members] of Object.entries(definition.uses)) {
+      if (
+        !ref.startsWith("g") ||
+        !locks.get(ref) ||
+        index.has(ref) ||
+        !Array.isArray(members) ||
+        members.length !== definition.parameters.length ||
+        members.some(
+          (id) => !text(id, 5) || !id.startsWith("b") || !locks.get(id),
+        )
+      )
+        throw Error();
+      index.set(ref, definition);
+    }
+  }
+  return index;
+}
+
+// A list always belongs to exactly one namespace: the graph's a handles
+// or a module's r handles. Confirmed plant objects can be used in either.
+function checkAlternatives(
+  value: string,
+  local: ReadonlySet<string>,
+  references?: ReadonlyMap<string, string>,
+  preferred?: string,
+) {
+  const values = value.split(",").map((v) => v.trim());
+  if (
+    values.length > 128 ||
+    new Set(values).size !== values.length ||
+    values.some(
+      (v) =>
+        v.length > 360 ||
+        v === preferred ||
+        (!local.has(v) &&
+          (v.startsWith("create:") ||
+            !processResources.asset.includes(objectEditor(v) ?? "") ||
+            (references &&
+              !processResources.asset.includes(references.get(v) ?? "")))),
+    )
+  )
+    throw Error(
+      "Choose distinct, confirmed alternatives other than the preferred resource.",
+    );
+}
+
+function checkCargo(units: unknown, references?: ReadonlyMap<string, string>) {
+  if (
+    !isCargo(units) ||
+    units.some(
+      (u) =>
+        u.materialId.startsWith("create:") ||
+        objectEditor(u.materialId) !== "material" ||
+        (references && references.get(u.materialId) !== "material"),
+    )
+  )
+    throw Error(
+      "Use distinct cargo units and confirmed material packs from this plant.",
+    );
+}
+
+function checkModule(
+  ref: string,
+  values: Map<string, string>,
+  modules: ModuleIndex,
+  references: ReadonlyMap<string, string> | undefined,
+  assumption: boolean,
+  locals: ReadonlySet<string>,
+) {
+  const creating = ref.startsWith("M");
+  const name = creating ? values.get("module") : ref;
+  const entry = name && modules.get(name);
+  if (!entry || (creating && entry.ref !== name))
+    throw Error("Choose a shared module from this process.");
+  for (const [key, value] of values) {
+    if (creating && (key === "module" || key === "parent")) continue;
+    if (creating && key === "start" && value === "independent" && !assumption)
+      continue;
+    const field = entry.parameters.find(([p]) => p === key)?.[2];
+    if (
+      !field ||
+      (field !== "alternatives" && field !== "cargo" && value.length > 360)
+    )
+      throw Error("Change only a parameter exposed by this module.");
+    if (value === "none") continue;
+    if (field === "cargo") checkCargo(JSON.parse(value), references);
+    else if (field === "alternatives") {
+      if (value !== "empty")
+        checkAlternatives(
+          value,
+          new Set(entry.resources.map(([id]) => id)),
+          references,
+        );
+    } else if (field === "repeatCount" || field === "carriersPerTrip") {
+      repeatValue(field, value, true);
+    } else if (field === "demandQuantity") {
+      demandValue(value);
+    } else if (field === "minutes") {
+      if (!/^\d{1,7}$/.test(value) || Number(value) > 1_000_000)
+        throw Error("Enter whole minutes between 0 and 1,000,000.");
+    } else {
+      if (field === "to" && locals.has(value)) continue;
+      if (field !== "materialId" && entry.resources.some(([r]) => r === value))
+        continue;
+      const kinds =
+        field === "materialId" ? ["material"] : ["equipment", "location"];
+      if (
+        value.startsWith("create:") ||
+        !kinds.includes(objectEditor(value) ?? "") ||
+        (references && !kinds.includes(references.get(value) ?? ""))
+      )
+        throw Error("Choose an existing resource for this module.");
+    }
+  }
+  if (creating) modules.set(ref, entry);
+}
+
+type CargoLinks = Map<string, { action: string; source?: string }>;
+
+// Resolve actions against the final manifest set so a new activity can refer
+// forward to an unload in the same proposal. The editor checks actual paths.
+function checkCargoLinks(actions: CargoLinks, manifests: Set<string>) {
+  for (const [ref, { action, source }] of actions) {
+    if (
+      manifests.has(ref) ||
+      (usesManifest(action) && (!source || !manifests.has(source)))
+    )
+      throw Error("Select an upstream cargo manifest in this process.");
+  }
+}
+
+function checkStockChange(
+  actions: CargoLinks,
+  ref: string,
+  activity: boolean,
+  values: Map<string, string>,
+) {
+  const prior = actions.get(ref);
+  const action = values.get("cargoAction") ?? prior?.action;
+  // Demand selects actual released stock across visits in this run.
+  // Switching to production detaches the old visit, even for an existing step.
+  const source =
+    values.get("cargoSource") ??
+    (usesManifest(action) ? prior?.source : undefined);
+  const rate = values.get("releasePercent");
+  if (!action && !source && !rate) return;
+  if (action === "none" && !values.has("cargoSource") && !rate && activity) {
+    actions.delete(ref);
+    return;
+  }
+  if (
+    !activity ||
+    !isCargoAction(action) ||
+    (usesManifest(action)
+      ? !source
+      : values.has("cargoSource") || values.has("from")) ||
+    values.has("role") ||
+    ((action === "store" || action === "return") &&
+      (values.get("to") === "none" ||
+        (prior?.action !== action && !values.has("to")))) ||
+    (action === "inspect" && prior?.action !== "inspect" && !rate) ||
+    (rate &&
+      (action !== "inspect" ||
+        !/^\d+(?:\.\d+)?$/.test(rate) ||
+        Number(rate) > 100))
+  )
+    throw Error(
+      "Choose a cargo action, manifest, storage destination or release percentage as needed.",
+    );
+  actions.set(ref, { action, source });
+}
+
+const repeatFields = ["repeatCount", "carriersPerTrip"] as const;
+type Timing = {
+  asset?: string;
+  to?: string;
+  kind?: string;
+  read?: string;
+  operator?: string;
+  minutes?: number;
+  repeatCount?: number;
+  carriersPerTrip?: number;
+  demandQuantity?: number;
+  material?: string;
+  role?: string;
+  holdUntil?: string;
+  phases?: boolean;
+  singleRun?: boolean;
+  condition?: string;
+};
+
+// Keep a read or a comparison distinct from timed work and from ordinary
+// decisions. Geometry and operand compatibility use the editor's port rules.
+function checkDataFields(
+  prior: Timing | undefined,
+  values: Map<string, string>,
+) {
+  const read = values.get("read") ?? prior?.read;
+  const operator = values.get("operator") ?? prior?.operator;
+  const limit = values.get("limit");
+  if (!read && !operator && !limit) return;
+  const allowed = new Set(["name", "group", "edge", "kind"]);
+  if (read) {
+    if (
+      !Object.hasOwn(dataNames, read) ||
+      (prior ? !prior.read : values.get("kind") !== "activity")
+    )
+      throw Error("Choose a data read from the library.");
+    allowed.add("read");
+    if (readMaterial(read as DataKey)) allowed.add("material");
+    if (read === "crew") allowed.add("owner");
+  } else {
+    if (
+      !operator ||
+      !Object.hasOwn(comparisonSymbols, operator) ||
+      (prior ? !prior.operator : values.get("kind") !== "decision") ||
+      (limit &&
+        limit !== "none" &&
+        (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(limit) ||
+          !Number.isFinite(Number(limit))))
+    )
+      throw Error("Choose a comparison and a finite limit or two data reads.");
+    allowed.add("operator");
+    allowed.add("limit");
+  }
+  for (const key of values.keys())
+    if (!allowed.has(key))
+      throw Error("Use a separate activity for work or resources.");
+}
+
+function demandValue(value: string) {
+  const quantity = Number(value);
+  if (!/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value) || !validDemand(quantity))
+    throw Error(
+      "Set a positive demand of at most 1,000,000,000 material units.",
+    );
+  return quantity;
+}
+
+function repeatValue(
+  field: (typeof repeatFields)[number],
+  value: string,
+  linked = false,
+) {
+  const minimum = (field === "repeatCount" ? 2 : 1) - Number(linked);
+  if (
+    !/^(0|[1-9]\d?)$/.test(value) ||
+    Number(value) < minimum ||
+    Number(value) > maxCycles
+  )
+    throw Error(
+      "Enter a whole number between " + minimum + " and " + maxCycles + ".",
+    );
+  return Number(value);
+}
+
+// Validate the final state, including a change to the duration, reservation
+// or stock action of a step that already repeats.
+function checkRepetition(
+  activity: boolean,
+  timing: Timing,
+  cargo: boolean,
+  action?: string,
+  values?: Map<string, string>,
+) {
+  if (action === "preheat" || action === "weigh" || action === "return") {
+    const duration = values?.has("minutes")
+      ? Number(values.get("minutes"))
+      : timing.minutes;
+    const asset = values?.get("asset") ?? timing.asset;
+    const destination = values?.get("to") ?? timing.to;
+    if (
+      !activity ||
+      duration === undefined ||
+      !Number.isInteger(duration) ||
+      duration <= 0 ||
+      duration > 1_000_000 ||
+      cargo ||
+      timing.role ||
+      timing.phases ||
+      timing.singleRun ||
+      timing.condition ||
+      values?.has("condition") ||
+      (action === "preheat" && (!asset || asset === "none")) ||
+      (action !== "return" &&
+        (values?.has("to") || (!values && timing.to !== undefined))) ||
+      (action === "return" &&
+        (!destination || destination === "none" || destination === asset))
+    ) {
+      throw Error(
+        "Set a positive duration, a resource for preheating and a separate store for returned stock.",
+      );
+    }
+  }
+  if (action === "supply") {
+    const quantity = values?.get("demandQuantity");
+    const amount =
+      quantity === undefined ? timing.demandQuantity : demandValue(quantity);
+    const material = values?.get("material") ?? timing.material;
+    const capacity = values?.get("carriersPerTrip") ?? timing.carriersPerTrip;
+    if (
+      !validDemand(amount) ||
+      !text(material, 360) ||
+      material.startsWith("create:") ||
+      objectEditor(material) !== "material" ||
+      capacity === undefined ||
+      capacity === "none"
+    )
+      throw Error(
+        "Choose a confirmed material, a positive demand and a trip size.",
+      );
+  } else if (
+    values?.has("demandQuantity") ||
+    (!values && timing.demandQuantity !== undefined)
+  )
+    throw Error("Only a production supply action can set a demand quantity.");
+  for (const field of repeatFields) {
+    const input = values?.get(field);
+    if (input !== undefined && !activity)
+      throw Error("Repeat an activity only.");
+    if (input === "none") continue;
+    const count =
+      input === undefined ? timing[field] : repeatValue(field, input);
+    if (count === undefined) continue;
+    const duration = values?.has("minutes")
+      ? Number(values.get("minutes"))
+      : timing.minutes;
+    const hold = values?.get("holdUntil") ?? timing.holdUntil;
+    if (
+      !activity ||
+      duration === undefined ||
+      !Number.isInteger(duration) ||
+      duration <= 0 ||
+      duration > 1_000_000 ||
+      !Number.isInteger(count) ||
+      count > maxCycles ||
+      count < (field === "repeatCount" ? 2 : 1) ||
+      cargo ||
+      timing.phases ||
+      timing.singleRun ||
+      timing.role ||
+      values?.has("role") ||
+      timing.condition ||
+      values?.has("condition") ||
+      (hold && hold !== "none") ||
+      (field === "repeatCount"
+        ? !!action
+        : !["store", "issue", "remove", "supply"].includes(action ?? ""))
+    )
+      throw Error(
+        "Repeat a timed activity or split a timed stock action into trips. Release resources between cycles.",
+      );
+  }
+}
+
 function processReferences(current: string) {
   const graph: unknown = JSON.parse(current);
-  if (!only(graph, "groups", "blocks", "edges", "focus")) throw Error();
+  if (
+    !only(graph, "groups", "blocks", "edges", "focus", "modules", "resources")
+  )
+    throw Error();
+  const locals = new Set<string>();
+  if ("resources" in graph) {
+    if (!Array.isArray(graph.resources) || graph.resources.length > 128)
+      throw Error();
+    for (const entry of graph.resources) {
+      if (
+        !Array.isArray(entry) ||
+        entry.length !== 2 ||
+        entry[0] !== "a" + (locals.size + 1) ||
+        !text(entry[1], 240, true)
+      )
+        throw Error();
+      locals.add(entry[0]);
+    }
+  }
+  const activities = new Map<string, string | undefined>();
+  const manifests = new Set<string>();
+  const actions: CargoLinks = new Map();
+  const timing = new Map<string, Timing>();
+  const releases: string[] = [];
   const refs = new Map<string, boolean>();
+  const events = new Set<string>();
   for (const [key, pattern, width] of [
     ["groups", /^g[1-9]\d{0,3}$/, 4],
     ["blocks", /^b[1-9]\d{0,3}$/, 5],
@@ -938,6 +1486,99 @@ function processReferences(current: string) {
       const locked =
         key === "groups" ? last : "locked" in last ? last.locked : false;
       if (typeof locked !== "boolean") throw Error();
+      if (key === "blocks") {
+        if (
+          "maxMinutes" in last &&
+          (!Number.isInteger(last.maxMinutes) ||
+            last.maxMinutes < 0 ||
+            last.maxMinutes > 1_000_000)
+        )
+          throw Error();
+        if ("singleRun" in last && typeof last.singleRun !== "boolean")
+          throw Error();
+        if ("inputRequired" in last && typeof last.inputRequired !== "boolean")
+          throw Error();
+        if (row[2] === "event" && !("role" in last)) events.add(row[0]);
+        if (row[2] === "activity")
+          activities.set(
+            row[0],
+            typeof last.asset === "string" ? last.asset : undefined,
+          );
+        if (
+          ("holdUntil" in last || last.alternatives?.length) &&
+          !activities.get(row[0])
+        )
+          throw Error();
+        if ("cargo" in last) {
+          if (row[2] !== "activity") throw Error();
+          checkCargo(last.cargo);
+          manifests.add(row[0]);
+        }
+        if (
+          "cargoAction" in last ||
+          "cargoSource" in last ||
+          "releasePercent" in last
+        ) {
+          if (
+            row[2] !== "activity" ||
+            !isCargoAction(last.cargoAction) ||
+            (usesManifest(last.cargoAction)
+              ? !text(last.cargoSource, 5)
+              : "cargoSource" in last || "from" in last) ||
+            (last.cargoAction === "inspect"
+              ? typeof last.releasePercent !== "number" ||
+                !(last.releasePercent >= 0 && last.releasePercent <= 100)
+              : "releasePercent" in last)
+          )
+            throw Error();
+          actions.set(row[0], {
+            action: last.cargoAction,
+            source: last.cargoSource,
+          });
+        }
+        checkRepetition(
+          row[2] === "activity",
+          last,
+          manifests.has(row[0]),
+          actions.get(row[0])?.action,
+        );
+        if (
+          ("read" in last &&
+            (row[2] !== "activity" ||
+              typeof last.read !== "string" ||
+              !Object.hasOwn(dataNames, last.read))) ||
+          ("operator" in last &&
+            (row[2] !== "decision" ||
+              typeof last.operator !== "string" ||
+              !Object.hasOwn(comparisonSymbols, last.operator))) ||
+          ("limit" in last &&
+            (!("operator" in last) || !Number.isFinite(last.limit)))
+        )
+          throw Error();
+        timing.set(row[0], { ...last, kind: row[2] });
+        if ("holdUntil" in last) {
+          if (
+            !text(last.holdUntil, 5) ||
+            !last.holdUntil.startsWith("b") ||
+            last.holdUntil === row[0]
+          )
+            throw Error();
+          releases.push(last.holdUntil);
+        }
+        if ("alternatives" in last) {
+          const options = last.alternatives;
+          if (
+            !Array.isArray(options) ||
+            options.length > 128 ||
+            options.some((v: unknown) => !text(v, 360) || v.includes(",")) ||
+            new Set(options).size !== options.length ||
+            options.includes(last.asset)
+          )
+            throw Error();
+          if (!locked && options.length)
+            checkAlternatives(options.join(","), locals);
+        }
+      }
       refs.set(row[0], locked);
     }
   }
@@ -948,15 +1589,45 @@ function processReferences(current: string) {
       !refs.has(graph.focus))
   )
     throw Error();
-  return refs;
+  if (releases.some((ref) => !refs.has(ref))) throw Error();
+  checkCargoLinks(actions, manifests);
+  return {
+    manifests,
+    actions,
+    timing,
+    locks: refs,
+    events,
+    modules: moduleIndex(graph.modules, refs),
+    locals,
+    activities,
+  };
 }
 
 // Confirmed object references are optional when reading a local pending
 // draft. Model output must reference only the resources on the sent list.
 export function checkProcessChange(
   operations: unknown,
-  existing: ReadonlyMap<string, boolean>,
+  {
+    locks: existing,
+    events,
+    modules: catalogue,
+    manifests: currentManifests,
+    actions: currentActions,
+    timing,
+    locals,
+    activities,
+  }: {
+    locks: ReadonlyMap<string, boolean>;
+    events: ReadonlySet<string>;
+    modules?: ModuleIndex;
+    manifests: ReadonlySet<string>;
+    actions: CargoLinks;
+    timing: ReadonlyMap<string, Timing>;
+    locals: ReadonlySet<string>;
+    activities: ReadonlyMap<string, string | undefined>;
+  },
   references?: ReadonlyMap<string, string>,
+  assumption = false,
 ): asserts operations is Operation[] {
   if (
     !Array.isArray(operations) ||
@@ -971,7 +1642,14 @@ export function checkProcessChange(
   if (used.size !== operations.length)
     throw Error("Review each group, block and connection only once.");
   const slots = new Set([...existing.keys(), ...used]);
-  for (const item of operations) {
+  const modules = new Map(catalogue);
+  const manifests = new Set(currentManifests);
+  const actions = new Map(currentActions);
+  // Register new uses first so edges can precede their module.
+  const ordered = [...operations].sort(
+    (a, b) => Number(b?.op === "module") - Number(a?.op === "module"),
+  );
+  for (const item of ordered) {
     if (
       !only(item, "op", "ref", "fields") ||
       typeof item.op !== "string" ||
@@ -983,7 +1661,7 @@ export function checkProcessChange(
     if (
       !text(ref, 5) ||
       !rule.pattern.test(ref) ||
-      (/^[gbe]/.test(ref) && existing.get(ref) !== false)
+      (op !== "module" && /^[gbe]/.test(ref) && existing.get(ref) !== false)
     )
       throw Error("Choose an editable item in this process.");
     if (!Array.isArray(fields) || !fields.length || fields.length > 20)
@@ -993,13 +1671,23 @@ export function checkProcessChange(
       if (
         !only(field, "key", "value") ||
         !text(field.key, 40) ||
-        !text(field.value, 360) ||
-        !rule.fields.includes(field.key) ||
+        !text(
+          field.value,
+          field.key === "alternatives" ||
+            field.key === "cargo" ||
+            (op === "module" && /^p[1-9]\d{0,3}$/.test(field.key))
+            ? 32000
+            : 360,
+        ) ||
+        (!rule.fields.includes(field.key) &&
+          !(op === "module" && /^p[1-9]\d{0,3}$/.test(field.key))) ||
         values.has(field.key)
       )
         throw Error("Complete each permitted process field once.");
       values.set(field.key, field.value.trim());
     }
+    if (op === "module")
+      checkModule(ref, values, modules, references, assumption, locals);
     if (/^[GBE]/.test(ref) && !rule.required.every((k) => values.has(k)))
       throw Error("Complete the required fields for this new process item.");
     if (op === "insert") {
@@ -1018,6 +1706,16 @@ export function checkProcessChange(
       (values.has("kind") || values.has("role"))
     )
       throw Error("The kind and role of an existing block are fixed.");
+    const requirement = values.get("inputRequired");
+    if (requirement !== undefined) {
+      const editable =
+        events.has(ref) ||
+        (values.get("kind") === "event" && !values.has("role"));
+      if (!editable || !["yes", "no"].includes(requirement))
+        throw Error("Set the input rule on an ordinary event only.");
+      if (assumption && requirement === "no")
+        throw Error("Confirm the removal of an input requirement explicitly.");
+    }
     for (const [key, choices] of [
       ["kind", op === "edge" ? edgeKinds : blockKinds],
       ["role", roles],
@@ -1041,7 +1739,9 @@ export function checkProcessChange(
             : "Use whole minutes from 0 to 1,000,000.",
         );
     }
-    const group = values.get(op === "group" ? "parent" : "group");
+    const group = values.get(
+      op === "group" || op === "module" ? "parent" : "group",
+    );
     if (
       group &&
       group !== "none" &&
@@ -1054,12 +1754,80 @@ export function checkProcessChange(
     if (op === "edge") {
       for (const key of ["from", "to"]) {
         const id = values.get(key);
+        if (id?.includes(".")) {
+          const [ref, handle, ...more] = id.split(".");
+          const port = modules.get(ref)?.ports.find(([v]) => v === handle);
+          if (
+            more.length ||
+            !/^[gM]/.test(ref) ||
+            !port ||
+            port[2] !== (key === "from" ? "out" : "in") ||
+            (values.has("kind") && values.get("kind") !== port[3]) ||
+            (key === "from" &&
+              values.has("when") &&
+              values.get("when") !== (port[4] ?? "none"))
+          )
+            throw Error("Choose a matching module input or output.");
+          continue;
+        }
         if (id && (!slots.has(id) || !/^[bB]/.test(id)))
           throw Error("Choose a block in this process.");
       }
     } else {
+      checkDataFields(timing.get(ref), values);
+      const cargo = values.get("cargo");
+      if (cargo) {
+        if (!activities.has(ref) && values.get("kind") !== "activity")
+          throw Error("Choose an activity for the cargo list.");
+        if (cargo !== "none") {
+          checkCargo(JSON.parse(cargo), references);
+          manifests.add(ref);
+        } else manifests.delete(ref);
+      }
+      const activity = activities.has(ref) || values.get("kind") === "activity";
+      checkStockChange(actions, ref, activity, values);
+      checkRepetition(
+        activity,
+        timing.get(ref) ?? {},
+        manifests.has(ref),
+        actions.get(ref)?.action,
+        values,
+      );
+      if (values.has("holdUntil") || values.has("alternatives")) {
+        const asset = values.get("asset") ?? activities.get(ref);
+        const until = values.get("holdUntil");
+        const alternatives = values.get("alternatives");
+        if (
+          !activity ||
+          ((!asset || asset === "none") &&
+            ((until && until !== "none") ||
+              (alternatives && alternatives !== "none")))
+        )
+          throw Error("Choose an activity and a preferred resource.");
+        if (
+          until &&
+          until !== "none" &&
+          (until === ref ||
+            !/^[bB]/.test(until) ||
+            !slots.has(until) ||
+            existing.get(until))
+        )
+          throw Error("Choose a downstream editable step for release.");
+        if (alternatives && alternatives !== "none")
+          checkAlternatives(alternatives, locals, references, asset);
+      }
       for (const [key, categories] of Object.entries(processResources)) {
         const id = values.get(key);
+        const kind = values.get("kind") ?? timing.get(ref)?.kind;
+        if (
+          (key === "asset" ||
+            ((key === "from" || key === "to") &&
+              (kind === "transport" || kind === "message")) ||
+            (key === "to" && hasStockDestination(actions.get(ref)?.action))) &&
+          id &&
+          locals.has(id)
+        )
+          continue;
         if (
           id &&
           id !== "none" &&
@@ -1071,6 +1839,7 @@ export function checkProcessChange(
       }
     }
   }
+  checkCargoLinks(actions, manifests);
 }
 
 function target(item: unknown): item is Target {
@@ -1094,6 +1863,11 @@ function target(item: unknown): item is Target {
   if (
     /^(?:create:)?(?:control|breaks):/.test(item.id) &&
     item.kind !== "object"
+  )
+    return false;
+  if (
+    item.id.startsWith("workflow:") &&
+    (item.kind !== "number" || !workflowSettings.has(item.id))
   )
     return false;
   if (item.kind === "process") {
@@ -1454,6 +2228,7 @@ export function assistantReply(
         item.operations,
         processReferences(graph.current),
         references,
+        item.assumption,
       );
       continue;
     }
@@ -1491,6 +2266,8 @@ export function assistantReply(
       throw Error();
     const [a, b, c] = item.values;
     if (kind === "number") {
+      if (item.id.startsWith("workflow:") && !validWorkflowValue(item.id, a))
+        throw Error("Invalid workflow setting.");
       if (item.values.length !== 1 || Math.abs(a) > Number.MAX_SAFE_INTEGER)
         throw Error();
     } else if (

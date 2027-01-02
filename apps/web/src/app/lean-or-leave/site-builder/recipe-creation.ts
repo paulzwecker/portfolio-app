@@ -87,7 +87,7 @@ export function qualifyRecipe(
   );
 }
 
-type Creation = { name: string } & (
+type Creation = { name: string; filling?: Recipe["filling"] } & (
   | { operation: RecipeUse; scale?: boolean; shared?: boolean }
   | ({ outputId: string; inputs: Step["inputs"] } & (
       { minutes: number } | { phases: Step["phases"] }
@@ -121,6 +121,7 @@ export function createRecipe(
       ...step,
       machines: [machine.id],
     });
+    if (draft.filling) template.filling = { ...draft.filling };
     if (draft.scale === false) {
       const kg = step.inputs.reduce(
         (sum, i) =>
@@ -131,7 +132,9 @@ export function createRecipe(
         throw new Error(
           "This batch exceeds the mixer capacity. Reduce the quantities in kg before assigning.",
         );
+      // Fixed batches keep the measured shortfall as well as the original BOM.
       template.inputs = structuredClone(step.inputs);
+      template.phases = structuredClone(step.phases);
     }
     if (draft.shared && site.recipeVersion === 6) {
       const group = groupBases(basesFor(site, step.kind)).find((items) =>
@@ -164,6 +167,7 @@ export function createRecipe(
     name,
     operation: created.operation,
     scale: false,
+    filling: draft.filling,
   });
 }
 

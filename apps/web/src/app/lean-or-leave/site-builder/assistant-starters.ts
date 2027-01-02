@@ -1,3 +1,13 @@
+import { namedRecipes } from "./assistant-recipe-names";
+import {
+  durationExamples,
+  stockDurationExample,
+  largerTripExamples,
+  smallerOrders,
+  earlierStarts,
+  cargoExamples,
+  alternativeExamples,
+} from "./assistant-process-examples";
 import { guide } from "./assistant-guides";
 import { machinesWithBaseRecipes } from "./assistant-gaps";
 import { codedRoster, rosterPrefix } from "./coded-roster";
@@ -8,7 +18,9 @@ import { selectionLabel, type RackSelection } from "./rack-selection";
 import { isRoom } from "./storage-layout";
 import { sketchPrompt } from "./assistant-sketch-example";
 import { targetId, type ChatTarget } from "./assistant-types";
+import { isSale } from "./week-model";
 import { planningRoutes } from "./week-defaults";
+import { fillingMaterial, fillingIssue } from "./resin-filling";
 
 type Starter = {
   kind:
@@ -18,8 +30,20 @@ type Starter = {
   // Include only these matching targets on an unedited starter. Keep names
   // out of the user's message when plant context is off.
   contextIds?: string[];
+  // Local only. Identical relative prompts can refer to different activities.
+  stockSelection?: string;
   message: string;
 };
+
+export function staleStockStarter(
+  selection: string | undefined,
+  starters: Starter[],
+) {
+  return (
+    selection !== undefined &&
+    !starters.some((s) => s.stockSelection === selection)
+  );
+}
 
 export const sampleMaterialsRequest =
   "Use sample materials for the M1 mixing hall.";
@@ -298,8 +322,222 @@ export function conversationStarters(
       },
       guide("material"),
     ];
-  if (section === "Processes")
-    return [guide(site.products.length ? "process" : "operations")];
+  if (section === "Processes") {
+    const field = targets.find(
+      (t) =>
+        t.id.startsWith("workflow:") &&
+        t.label.startsWith(location + " · ") &&
+        t.unit === "min",
+    );
+    if (field && location) {
+      const current = Number(field.current);
+      const next = current > 10070 ? current - 10 : current + 10;
+      return [
+        guide("process"),
+        {
+          kind: "details",
+          title: "Adjust " + location,
+          detail:
+            field.label.split(" · ")[1] +
+            " · " +
+            current +
+            " → " +
+            next +
+            " min",
+          message: "Set " + field.label + " to " + next + " min.",
+          contextIds: [field.id],
+        },
+      ];
+    }
+    const suggestions: Starter[] = [
+      guide(site.products.length ? "process" : "operations"),
+    ];
+    const step = stockDurationExample(targets);
+    const block =
+      step &&
+      site.workflows?.find((w) => targetId("process", w.id) === step.id)?.graph
+        .blocks[Number(step.ref.slice(1)) - 1];
+    if (step && block) {
+      const { name, action, minutes } = step;
+      const delta = action === "preheat" ? 30 : 5;
+      const next =
+        minutes + delta > 1_000_000 ? minutes - delta : minutes + delta;
+      suggestions.push({
+        kind: "details",
+        title: {
+          store: "Adjust putaway time",
+          inspect: "Adjust inspection time",
+          issue: "Adjust issue time",
+          remove: "Adjust removal time",
+          supply: "Adjust supply time",
+          preheat: "Adjust preheating time",
+          weigh: "Adjust weighing time",
+          return: "Adjust return time",
+        }[action],
+        stockSelection: JSON.stringify([step.id, block.id, action, minutes]),
+        detail: name + " · " + minutes + " → " + next + " min",
+        message: preview
+          ? "Change the selected step “" +
+            name +
+            "” from " +
+            minutes +
+            " min to " +
+            next +
+            " min."
+          : "Change only the duration of the selected stock action. " +
+            (next > minutes ? "Increase" : "Decrease") +
+            " it by " +
+            delta +
+            " min. Keep its material flow, quantities and shared settings unchanged.",
+      });
+    }
+    if (preview) {
+      const examples = durationExamples(targets);
+      const late = examples.filter(
+        (v) => v.preparing && v.inspection && v.use === 2 && v.minutes === 45,
+      );
+      if (late.length === 1) {
+        const { name, moduleName } = late[0];
+        suggestions.push({
+          kind: "details",
+          title: "Delay the second inspection",
+          detail: "Use 2 · 45 → 600 min · Check when weighing can start",
+          message:
+            "Set “" +
+            name +
+            "” to 600 min for use 2 of “" +
+            moduleName +
+            "” only.",
+        });
+      }
+      const starts = earlierStarts(targets);
+      if (starts.length === 1) {
+        const { name } = starts[0];
+        suggestions.push({
+          kind: "details",
+          title: "Try an earlier start",
+          detail: name + " · 140 → 100 min",
+          message: "Move “" + name + "” from 140 min to 100 min.",
+        });
+      }
+      const orders = smallerOrders(targets);
+      if (orders.length === 1) {
+        const { name } = orders[0];
+        suggestions.push({
+          kind: "details",
+          title: "Try a smaller order",
+          detail: name + " · 1200 → 800 kg",
+          message:
+            "Try a minimum of 800 kg for “" + name + "” instead of 1200 kg.",
+        });
+      }
+      const cargo = cargoExamples(targets);
+      const entry = cargo.find((v) => v.focused) ?? cargo[0];
+      if (entry) {
+        const { short, name, use, moduleName } = entry;
+        suggestions.push({
+          kind: "details",
+          title: "Correct a short delivery",
+          detail:
+            moduleName +
+            " · Use " +
+            use +
+            " · " +
+            short.id +
+            " · " +
+            short.actual +
+            " → " +
+            short.expected +
+            " " +
+            short.unit,
+          message:
+            "Set the actual quantity of “" +
+            short.id +
+            "” to the expected amount for “" +
+            name +
+            "” in use " +
+            use +
+            " of “" +
+            moduleName +
+            "”.",
+        });
+      }
+      const alternatives = alternativeExamples(targets);
+      const option = alternatives.find((v) => v.focused) ?? alternatives[0];
+      if (option) {
+        suggestions.push({
+          kind: "details",
+          title: "Try the preferred resource only",
+          detail:
+            option.moduleName + " · Use " + option.use + " · " + option.name,
+          message:
+            "Use only the preferred resource for “" +
+            option.name +
+            "” in use " +
+            option.use +
+            " of “" +
+            option.moduleName +
+            "”.",
+        });
+      }
+      const trips = largerTripExamples(targets);
+      const trip = trips.find((v) => v.focused) ?? trips[0];
+      if (trip) {
+        const { name, use, moduleName } = trip;
+        suggestions.push({
+          kind: "details",
+          title: "Try larger trips",
+          detail: moduleName + " · Use " + use + " · 1 → 2 carriers per trip",
+          message:
+            "Try up to 2 carriers per trip for “" +
+            name +
+            "” in use " +
+            use +
+            " of “" +
+            moduleName +
+            "”.",
+        });
+      }
+      const durations = examples.filter((v) => !v.inspection);
+      const checks = examples.filter(
+        (v) => v.inspection && v.minutes <= 999970,
+      );
+      for (const choices of [checks, durations]) {
+        const sample = choices.find((v) => v.focused) ?? choices[0];
+        if (!sample) continue;
+        const { name, minutes, use, moduleName, inspection } = sample;
+        const next = inspection
+          ? minutes + 30
+          : minutes > 1
+            ? minutes - 1
+            : minutes + 1;
+        suggestions.push({
+          kind: "details",
+          title: inspection ? "Try a longer lab check" : "Try a local duration",
+          detail:
+            moduleName +
+            " · Use " +
+            use +
+            " · " +
+            minutes +
+            " → " +
+            next +
+            " min",
+          message:
+            "Set “" +
+            name +
+            "” to " +
+            next +
+            " min for use " +
+            use +
+            " of “" +
+            moduleName +
+            "” only.",
+        });
+      }
+    }
+    return suggestions;
+  }
   if (section === "People") {
     const [page, shift, dayTime] = location.split(" · ");
     switch (page) {
@@ -346,9 +584,28 @@ export function conversationStarters(
         return [guide("crew")];
     }
   }
-  if (section === "Plan")
-    return [guide(planningRoutes(site).routes.length ? "orders" : "route")];
-  if (section === "Simulate") return [guide("simulation")];
+  if (section === "Plan" || section === "Simulate") {
+    const { routes } = planningRoutes(site);
+    const supply = routes.some((route) => !isSale(route))
+      ? [
+          guide("filmSupply"),
+          guide("filmRun"),
+          guide("filmRolls"),
+          guide("filmCampaign"),
+          guide("filmReuse"),
+          guide("dynamicMaterials"),
+        ]
+      : [];
+    if (section === "Plan")
+      return [guide(routes.length ? "orders" : "route"), ...supply];
+    return [
+      ...(site.assets.some((a) => a.recipes?.some((r) => r.filling))
+        ? [guide("resinQuality")]
+        : []),
+      ...supply,
+      guide("simulation"),
+    ];
+  }
   if (section === "Intake") return [guide("data")];
   if (
     section === "Equipment" &&
@@ -525,6 +782,56 @@ export function conversationStarters(
     },
   );
   if (section === "Equipment") {
+    if (preview && (machine.kind === "film" || machine.kind === "tape")) {
+      const row = namedRecipes(site, machine).find(
+        ({ recipe: r }) => r.web && !r.startupScrapM && !r.changeoverScrapM,
+      );
+      if (row && !/[„“”";]/.test(row.name + machine.name))
+        starters.push({
+          kind: "recipe",
+          title: "Try startup and changeover scrap",
+          detail:
+            row.name + " · Example loss of 20 m at startup and 10 m at the end",
+          message:
+            "Set for recipe “" +
+            row.name +
+            "” on “" +
+            machine.name +
+            "” startup scrap to 20 m and changeover scrap to 10 m.",
+        });
+    }
+    // The local example changes a named recipe only. Package capacities
+    // always come from the selected output material, even in the preview.
+    if (preview && machine.kind === "mixer") {
+      const recipe = machine.recipes?.find(
+        (r) =>
+          !r.filling &&
+          !r.packaging &&
+          !/[“”]/.test(r.name) &&
+          fillingMaterial(site, machine, r)?.id === "h1",
+      );
+      if (recipe && !/[“”]/.test(machine.name)) {
+        const material = fillingMaterial(site, machine, recipe);
+        const filling = {
+          container: "Drum",
+          minutesPerContainer: 4,
+          minutesPerSlot: 3,
+        };
+        if (!fillingIssue({ ...recipe, filling }, material))
+          starters.push({
+            kind: "recipe",
+            title: "Time the filling",
+            detail:
+              recipe.name + " · Drum · 4 min per container + 3 min per slot",
+            message:
+              "Set filling for recipe “" +
+              recipe.name +
+              "” on “" +
+              machine.name +
+              "” to “Drum” with 4 min per container and 3 min per slot.",
+          });
+      }
+    }
     const priority =
       location === "Changeover matrix"
         ? "matrix"

@@ -8,9 +8,12 @@ import json
 import math
 import re
 import sys
+from collections import Counter
 from collections.abc import Callable
 from datetime import date
 from typing import Any
+
+from portfolio_api.lean_cargo import CARRIER_LIMITS, MAX_CONTAINERS_PER_SLOT, validated_cargo
 
 type Fields = dict[str, Any]
 type Project = Callable[[Any], Any]
@@ -281,7 +284,12 @@ _inputs = _list(_object("materialId name amount unit basis"))
 
 
 def _phase(source: Any) -> Fields:
-    phase = _object("name minutes people", attendance=_attendance)(source)
+    phase = _object(
+        "name minutes people",
+        attendance=_attendance,
+        charge=_text,
+        check=_object("shortfall topUpMinutes", materialId=_text),
+    )(source)
     if "people" in phase:
         count = phase["people"]
         if (
@@ -294,6 +302,185 @@ def _phase(source: Any) -> Fields:
 
 
 _phases = _list(_phase)
+
+
+def _containers_per_slot(pack: Fields, material: Fields) -> int:
+    # Match fillingPack and material-policy.ts. An alternative never inherits
+    # the default pack's occupancy, even for an older plant without a carrier.
+    if "containersPerSlot" in pack:
+        return int(pack["containersPerSlot"])
+    if pack is material and "carrier" not in pack and pack["unit"].lower() == "kg":
+        name, kg = pack["container"].lower(), pack["quantity"]
+        if name == "drum" and (kg == 200 or (material.get("id") == "h4" and kg == 80)):
+            return 2
+        if name == "pail" and kg == 10:
+            return 25
+    return 1
+
+
+def _recipe_scrap(recipe: Fields, kind: Any) -> None:
+    mass = {"startupScrapKg", "changeoverScrapKg"}
+    length = {"startupScrapM", "changeoverScrapM"}
+    keys = recipe.keys() & (mass | length)
+    if not keys:
+        return
+    for key in keys:
+        value = recipe[key]
+        if (
+            type(value) not in (int, float)
+            or not 0 <= value <= 1_000_000
+            or round(value, 2) != value
+        ):
+            raise ValueError("Invalid scrap quantity")
+    if kind in ("film", "tape") and recipe.get("web") and keys <= length:
+        return
+    rows = recipe.get("inputs", [])
+    unit = "kg" if kind == "mixer" else "m"
+    amounts = [row.get("amount") for row in rows if _text(row.get("unit")).strip().lower() == unit]
+    if (
+        not (
+            (kind == "mixer" and keys <= mass and len(amounts) == len(rows))
+            or (kind == "slitter" and keys <= length and len(amounts) == 1)
+        )
+        or not amounts
+        or any(type(n) not in (int, float) or not 0 < n <= sys.float_info.max for n in amounts)
+        or sum(amounts) - sum(recipe[k] for k in keys) <= 1e-8
+    ):
+        raise ValueError("Check recipe scrap and usable quantity")
+
+
+def _filling(
+    recipe: Fields, asset: Fields, products: dict[str, Fields], materials: dict[str, Fields]
+) -> None:
+    config = recipe["filling"]
+    if (
+        asset.get("kind") != "mixer"
+        or "packaging" in recipe
+        or type(config.get("minutesPerContainer")) is not int
+        or not 1 <= config["minutesPerContainer"] <= 10080
+        or type(config.get("minutesPerSlot")) is not int
+        or not 0 <= config["minutesPerSlot"] <= 10080
+    ):
+        raise ValueError("Invalid filling times")
+    if not recipe.get("inputs") or any(
+        _text(row.get("unit")).strip().lower() != "kg"
+        or type(row.get("amount")) not in (int, float)
+        or not 0 < row["amount"] <= sys.float_info.max
+        for row in recipe["inputs"]
+    ):
+        raise ValueError("Invalid filling quantities")
+    product = products.get(recipe.get("productId", ""), {})
+    step: Fields = next(
+        (s for s in product.get("steps", []) if s.get("id") == recipe.get("stepId")),
+        {},
+    )
+    output = step.get("outputMaterialId")
+    if step and not output:
+        # Older recipes link the output through the mixer's pickup flow.
+        ids = {
+            f["materialId"]
+            for f in product.get("flows", [])
+            if f.get("kind") == "material"
+            and f.get("from", {}).get("assetId") == asset.get("id")
+            and f.get("materialId")
+        }
+        if len(ids) == 1:
+            output = ids.pop()
+    material = materials.get(output or "", {})
+    if step.get("kind") != "mixer" or _text(material.get("unit")).strip().lower() != "kg":
+        raise ValueError("Invalid filling material")
+    pack = material
+    if "container" in config:
+        matches = [
+            p
+            for p in (material, *material.get("packVariants", []))
+            if _text(p.get("container")).strip() == config["container"]
+        ]
+        if len(matches) != 1:
+            raise ValueError("Select a unique output pack")
+        pack = matches[0]
+    if (
+        not _text(pack.get("container")).strip()
+        or type(pack.get("quantity")) not in (int, float)
+        or not 0 < pack["quantity"] <= sys.float_info.max
+    ):
+        raise ValueError("Invalid filling pack")
+    # Mirror batchContainers for decimal pack sizes at the 200-load boundary.
+    kg = 0.0
+    for row in recipe["inputs"]:
+        kg += row["amount"]
+    kg -= recipe.get("startupScrapKg", 0) + recipe.get("changeoverScrapKg", 0)
+    count = kg / pack["quantity"]
+    if not math.isfinite(count) or (
+        math.ceil(count - sys.float_info.epsilon * count)
+        > 200 * _containers_per_slot(pack, material)
+    ):
+        raise ValueError("A batch requires at most 200 load units")
+
+    mixing = False
+    filled = False
+    cleaning = False
+    for phase in recipe.get("phases", []):
+        name = _text(phase.get("name")).strip().lower()
+        if name in ("cleaning", "reinigen", "reinigung"):
+            cleaning = True
+        elif filled or cleaning:
+            raise ValueError("Fill after mixing and before cleaning")
+        elif name in ("fill", "fill containers", "abfüllen"):
+            if (
+                "charge" in phase
+                or "check" in phase
+                or phase.get("attendance") == "automatic"
+                or phase.get("people") == 0
+            ):
+                raise ValueError("Invalid filling phase")
+            filled = True
+        else:
+            mixing = True
+    if not mixing:
+        raise ValueError("Missing mixing phase")
+
+
+def _mixing_steps(recipe: Fields, kind: Any, materials: dict[str, Fields]) -> None:
+    charged: set[str] = set()
+    checked: set[str] = set()
+    for phase in recipe.get("phases", []):
+        if "charge" not in phase and "check" not in phase:
+            continue
+        check = phase.get("check", {})
+        ref = phase.get("charge", check.get("materialId"))
+        inputs = [row for row in recipe.get("inputs", []) if row.get("materialId") == ref]
+        if (
+            kind != "mixer"
+            or ("charge" in phase and "check" in phase)
+            or phase.get("attendance") not in ("manual", "continuous")
+            or _text(phase.get("name")).strip().lower() in ("cleaning", "reinigen", "reinigung")
+            or type(phase.get("minutes")) not in (int, float)
+            or not 0 < phase["minutes"] < math.inf
+            or not ref
+            or not ref.strip()
+            or ref not in materials
+            or len(inputs) != 1
+            or not _text(inputs[0].get("unit")).strip()
+            or type(inputs[0].get("amount")) not in (int, float)
+            or not 0 < inputs[0]["amount"] < math.inf
+        ):
+            raise ValueError("Invalid mixing phase")
+        if "charge" in phase:
+            if ref in charged:
+                raise ValueError("Duplicate mixer charge")
+            charged.add(ref)
+            continue
+        if (
+            ref not in charged
+            or ref in checked
+            or type(check.get("shortfall")) not in (int, float)
+            or not 0 <= check["shortfall"] < inputs[0]["amount"]
+            or type(check.get("topUpMinutes")) is not int
+            or not 1 <= check["topUpMinutes"] <= 10080
+        ):
+            raise ValueError("Invalid mixer quantity check")
+        checked.add(ref)
 
 
 def resource_records(site: Fields, *, private: bool = False) -> Fields:
@@ -592,10 +779,12 @@ _assets = _list(
         ),
         recipes=_list(
             _object(
-                "bottomPaperId speedMPerMinute productId stepId name",
+                "bottomPaperId speedMPerMinute productId stepId name "
+                "startupScrapM changeoverScrapM startupScrapKg changeoverScrapKg",
                 alsoFor=_list(_object("productId stepId")),
                 web=_object("lengthM widthM minM maxM rolls"),
                 packaging=_object("kind kgPerDrum drumsPerPallet kgPerBox"),
+                filling=_object("minutesPerContainer minutesPerSlot", container=_text),
                 inputs=_inputs,
                 phases=_phases,
             )
@@ -634,12 +823,37 @@ def _inspection(source: Any) -> Fields:
 _material_fields = _object(
     "id name container quantity unit storage thaw warm outtime minRest resinSystem "
     "spoolLengthM materialType containersPerSlot deliveryLeadDays minTemperatureC maxTemperatureC "
-    "minRestUnit massKg twoSigmaPct",
+    "minRestUnit massKg twoSigmaPct supplierLeadHours purchaseReviewHours",
     hazards=_strings,
     carrier=_carrier,
     packVariants=_list(_pack),
     inspection=_inspection,
 )
+
+
+def validate_purchase_timing(site: Fields) -> None:
+    # Private drafts and public copies use the same material type fallback as the editor.
+    rows = site.get("materials")
+    if not isinstance(rows, list):
+        return
+    outputs = {
+        step["outputMaterialId"]
+        for product in site.get("products", [])
+        if isinstance(product, dict) and isinstance(product.get("steps"), list)
+        for step in product["steps"]
+        if isinstance(step, dict) and isinstance(step.get("outputMaterialId"), str)
+    }
+    for material in rows:
+        if not isinstance(material, dict):
+            continue
+        keys = material.keys() & {"supplierLeadHours", "purchaseReviewHours"}
+        if not keys:
+            continue
+        if any(type(material[k]) is not int or not 0 <= material[k] <= 8760 for k in keys):
+            raise ValueError("Invalid purchasing times")
+        output = isinstance(material.get("id"), str) and material["id"] in outputs
+        if material.get("materialType", "wip" if output else "raw") not in ("raw", "consumable"):
+            raise ValueError("Only purchased materials support purchasing times")
 
 
 def _material(source: Any) -> Fields:
@@ -664,6 +878,10 @@ def _material(source: Any) -> Fields:
             raise ValueError("Invalid additional pack")
         _check_load({**variant, "unit": material.get("unit")})
     _check_load(material)
+    if "minRest" in material and (
+        type(material["minRest"]) not in (int, float) or not 0 <= material["minRest"] <= 1_000_000
+    ):
+        raise ValueError("Invalid minimum remainder")
     if "minRestUnit" in material:
         unit = _text(material["unit"]).strip().lower() if "unit" in material else ""
         remainder = _text(material["minRestUnit"]).strip().lower()
@@ -689,12 +907,12 @@ def _check_load(material: Fields) -> None:
         ):
             raise ValueError("Invalid pack size")
     count = material.get("containersPerSlot", 1)
-    if type(count) is not int or not 1 <= count <= 1_000_000:
+    if type(count) is not int or not 1 <= count <= MAX_CONTAINERS_PER_SLOT:
         raise ValueError("Invalid container count")
     if "carrier" not in material:
         return
     carrier = material["carrier"]
-    limit = {"ibc": 1, "euro-pallet": 4, "custom": 1_000_000}.get(carrier.get("kind"), 0)
+    limit = CARRIER_LIMITS.get(carrier.get("kind"), 0)
     if count > limit:
         raise ValueError("Invalid carrier type or container count")
     for key in ("widthMm", "depthMm", "heightMm", "grossKg"):
@@ -790,6 +1008,216 @@ def _predicate(value: Any) -> Fields:
     return rule
 
 
+def _alternatives(value: Any) -> list[str]:
+    ids = _list(_text)(value)
+    if (
+        len(ids) > 128
+        or len(set(ids)) != len(ids)
+        or any(not item.strip() or len(item) > 160 for item in ids)
+    ):
+        raise ValueError("Invalid resource alternatives")
+    return ids
+
+
+def _cargo(value: Any) -> list[Fields]:
+    rows = _list(_object("id lot carrierId materialId container unit expected actual damaged"))(
+        value
+    )
+    return validated_cargo(rows)
+
+
+_PREPARATION_INPUTS = {"preheat": ("supply",), "weigh": ("supply", "preheat"), "return": ("weigh",)}
+
+
+def _preparation(
+    block: Fields,
+    steps: dict[str, Fields],
+    incoming: dict[str, list[Fields]],
+    locations: set[str],
+    kinds: dict[str, str],
+    materials: dict[str, Fields],
+) -> None:
+    action = block["cargoAction"]
+    if (
+        block.get("kind") != "activity"
+        or type(block.get("minutes")) is not int
+        or not 1 <= block["minutes"] <= 1_000_000
+        or block.keys()
+        & {
+            "cargoSource",
+            "from",
+            "amount",
+            "cargo",
+            "demandQuantity",
+            "carriersPerTrip",
+            "repeatCount",
+            "outcomes",
+            "flowRole",
+            "read",
+            "measurement",
+            "condition",
+            "compare",
+            "predicate",
+        }
+        or block.get("states")
+        or block.get("times")
+        or (action == "preheat" and "assetId" not in block)
+        or ("assetId" in block and block["assetId"] not in locations)
+        or ("to" in block) != (action == "return")
+        or (
+            action == "return"
+            and (
+                block["to"] not in locations
+                or (
+                    block["to"] in kinds
+                    and kinds[block["to"]] not in ("room", "rack", "buffer", "cold", "freezer")
+                )
+                or block["to"] == block.get("assetId")
+                or block["to"] in block.get("alternatives", [])
+            )
+        )
+    ):
+        raise ValueError("Invalid material preparation activity")
+    # These three links have distinct, acyclic predecessor types. An
+    # information edge cannot authorize taking or returning physical material.
+    source = block
+    while source.get("cargoAction") in _PREPARATION_INPUTS:
+        edges = incoming.get(source.get("id", ""), [])
+        if len(edges) != 1 or edges[0].get("minutes") or edges[0].get("retryLimit"):
+            raise ValueError("Expected one direct material input")
+        upstream = steps.get(edges[0].get("from", ""), {})
+        if upstream.get("cargoAction") not in _PREPARATION_INPUTS[source["cargoAction"]]:
+            raise ValueError("Invalid material preparation input")
+        if upstream.get("cargoAction") == "supply":
+            destination = upstream.get("to")
+            if destination and (
+                destination == source.get("assetId")
+                or destination in source.get("alternatives", [])
+            ):
+                raise ValueError("Use a separate preparation resource at the delivery point")
+            if source.get("cargoAction") == "weigh":
+                warm = materials.get(upstream.get("materialId", ""), {}).get("warm", 0)
+                if type(warm) not in (int, float) or warm > 0:
+                    raise ValueError("Preheat the material before weighing")
+        source = upstream
+    if "materialId" in block and block["materialId"] != source.get("materialId"):
+        raise ValueError("Mismatched preparation material")
+
+
+def _stock_action(
+    block: Fields,
+    manifests: dict[str, set[str]],
+    locations: set[str],
+    parents: dict[str, list[str]],
+) -> None:
+    action = block.get("cargoAction")
+    if action == "supply":
+        # A call-off can precede arrival. Match the material within this
+        # graph, not a particular upstream visit or an external stock ledger.
+        # _repeat_settings validates the timed activity and trip size.
+        if (
+            "demandQuantity" not in block
+            or "carriersPerTrip" not in block
+            or any(k in block for k in ("cargoSource", "from", "amount", "outcomes"))
+            or (
+                "to" in block
+                and (
+                    block["to"] not in locations
+                    or block["to"] == block.get("assetId")
+                    or block["to"] in block.get("alternatives", [])
+                )
+            )
+            or not any(block.get("materialId") in ids for ids in manifests.values())
+        ):
+            raise ValueError("Invalid production demand")
+        return
+    if "demandQuantity" in block:
+        raise ValueError("Unexpected production demand")
+    if "cargoSource" not in block and "cargoAction" not in block:
+        return
+    seen: set[str] = set()
+    pending = list(parents.get(block.get("id", ""), []))
+    while pending:
+        source = pending.pop()
+        if source not in seen:
+            seen.add(source)
+            pending.extend(parents.get(source, []))
+    materials = manifests.get(block.get("cargoSource", ""))
+    if (
+        action not in ("store", "inspect", "issue", "remove")
+        or not materials
+        or block.get("cargoSource") not in seen
+        or type(block.get("minutes")) is not int
+        or not 1 <= block["minutes"] <= 1_000_000
+        or block.get("kind") != "activity"
+        or "cargo" in block
+        or "from" in block
+        or ("to" in block and action != "store")
+        or (
+            "materialId" in block
+            and (action not in ("issue", "remove") or block["materialId"] not in materials)
+        )
+        or (
+            action == "store"
+            and (
+                block.get("to") not in locations
+                or block.get("to") == block.get("assetId")
+                or block.get("to") in block.get("alternatives", [])
+            )
+        )
+    ):
+        raise ValueError("Invalid cargo stock action")
+    if action == "inspect":
+        options = block.get("outcomes", [])
+        if len(options) != 2 or {o.get("id") for o in options} != {"released", "rejected"}:
+            raise ValueError("Invalid cargo inspection")
+    elif "outcomes" in block:
+        raise ValueError("Unexpected cargo test")
+
+
+def _repeat_settings(fields: Fields, *, binding: bool = False) -> None:
+    # Binding-only sentinels (1 cycle, 0 carriers) can turn off a shared
+    # repetition. Executable blocks carry only positive, effective settings.
+    for field, minimum in (("repeatCount", 2), ("carriersPerTrip", 1)):
+        if field not in fields:
+            continue
+        value = fields[field]
+        if (
+            type(value) is not int
+            or not minimum - int(binding) <= value <= 64
+            or ("repeatCount" in fields and "carriersPerTrip" in fields)
+        ):
+            raise ValueError("Invalid process repetition")
+        if binding:
+            continue
+        if (
+            fields.get("kind") != "activity"
+            or type(fields.get("minutes")) is not int
+            or not 1 <= fields["minutes"] <= 1_000_000
+            or any(
+                fields.get(k)
+                for k in (
+                    "states",
+                    "times",
+                    "read",
+                    "holdUntil",
+                    "flowRole",
+                    "cargo",
+                    "outcomes",
+                    "measurement",
+                    "condition",
+                    "compare",
+                )
+            )
+            or (field == "repeatCount" and "cargoAction" in fields)
+            or (
+                field == "carriersPerTrip"
+                and fields.get("cargoAction") not in ("store", "issue", "remove", "supply")
+            )
+        ):
+            raise ValueError("Invalid repeated activity")
+
+
 def _graph(group: Project) -> Project:
     return _object(
         "",
@@ -797,9 +1225,16 @@ def _graph(group: Project) -> Project:
         blocks=_list(
             _object(
                 "id name groupId kind minutes people assetId skillId from to materialId "
-                "signal condition value priority inputRequired maxMinutes",
+                "signal condition value priority inputRequired maxMinutes "
+                "repeatCount carriersPerTrip",
                 owner=_owner,
                 hold=_hold,
+                holdUntil=_text,
+                alternatives=_alternatives,
+                cargo=_cargo,
+                cargoAction=_text,
+                cargoSource=_text,
+                demandQuantity=_amount,
                 flowRole=_material_role,
                 amount=_amount,
                 outcomes=_list(_object("id name probability")),
@@ -817,11 +1252,76 @@ def _graph(group: Project) -> Project:
     )
 
 
+def _binding(source: Any) -> Fields:
+    fields = _object(
+        "minutes repeatCount carriersPerTrip",
+        key=_text,
+        materialId=_text,
+        to=_text,
+        assetId=_text,
+        alternatives=_alternatives,
+        cargo=_cargo,
+        demandQuantity=_amount,
+        **{"from": _text},
+    )(source)
+    _repeat_settings(fields, binding=True)
+    duration = fields.get("minutes", 0)
+    if type(duration) is not int or not 0 <= duration <= 1_000_000:
+        raise ValueError("Invalid linked duration")
+    return fields
+
+
+def _interface(source: Any) -> Fields:
+    # A port label is public. Do not copy arbitrary step metadata or visit history.
+    definition = _object(
+        "",
+        id=_text,
+        name=_text,
+        visit=_text,
+        graph=_graph(_object("id name parentId", position=_position)),
+        parameters=_list(_object("", key=_text, field=_text)),
+        ports=_list(_object("", key=_text, direction=_text, kind=_text, name=_text, when=_text)),
+    )(source)
+    if "visit" in definition and definition["visit"] not in ("truck", "van", "visitor"):
+        raise ValueError("Invalid visit type")
+    keys = {b["id"]: b for b in definition.get("graph", {}).get("blocks", []) if "id" in b}
+    for parameter in definition.get("parameters", []):
+        if parameter.get("key") not in keys or parameter.get("field") not in (
+            "from",
+            "to",
+            "materialId",
+            "assetId",
+            "minutes",
+            "alternatives",
+            "cargo",
+            "repeatCount",
+            "carriersPerTrip",
+            "demandQuantity",
+        ):
+            raise ValueError("Invalid module parameter")
+        if (
+            parameter["field"] == "demandQuantity"
+            and keys[parameter["key"]].get("cargoAction") != "supply"
+        ):
+            raise ValueError("Invalid demand parameter")
+    for port in definition.get("ports", []):
+        if (
+            port.get("direction") not in ("in", "out")
+            or port.get("key") not in keys
+            or port.get("kind") not in ("material", "control", "information")
+            or not port.get("name", "").strip()
+            or len(port["name"]) > 160
+            or ("when" in port and port["direction"] != "out")
+        ):
+            raise ValueError("Invalid module port")
+    return definition
+
+
 _shared = _object(
     "",
     componentId=_text,
     members=_list(_object("", key=_text, id=_text)),
-    bindings=_list(_object("", key=_text, materialId=_text, to=_text)),
+    bindings=_list(_binding),
 )
 _workflows = _list(
     _object(
@@ -830,19 +1330,32 @@ _workflows = _list(
     )
 )
 # A definition can contain subgroups, but only workflow instances carry links.
-_components = _list(
-    _object(
-        "",
-        id=_text,
-        name=_text,
-        graph=_graph(_object("id name parentId", position=_position)),
-    )
-)
+_components = _list(_interface)
+
+
+def _creel(value: Any) -> Fields:
+    record = _object("enabled slots operators minutes lead delay delayedStation")(value)
+    if "delay" in record or "delayedStation" in record:
+        station = record.get("delayedStation", 0)
+        delay = record.get("delay", 0)
+        slots = record.get("slots")
+        if (
+            type(slots) is not int
+            or not 1 <= slots <= 100
+            or type(station) is not int
+            or not 0 <= station <= slots
+            or type(delay) is not int
+            or not 0 <= delay <= 10080
+        ):
+            raise ValueError("Invalid creeler delay")
+    return record
+
+
 _support = _object(
     "enabled",
     intake=_object("enabled batchesPerLot labSlots samplers transport notice scheduling feedback"),
     oven=_object("enabled slots operators load unload lead"),
-    creel=_object("enabled slots operators minutes lead"),
+    creel=_creel,
     supply=_object("vehicles travel returnMinutes"),
     rework=_object("enabled daily source frozen order processing firstShift inbound outbound"),
 )
@@ -855,12 +1368,12 @@ _options = _object(
     "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
     "combineRolls prioritizeOuttime protectColdPickup maxQueueHours "
     "reschedulePickup dispatchLeadMinutes followMachine stagingBufferMinutes isolateExpiredRolls "
-    "defectMinutes pickupEarlyHours pickupHour receiptDelayHours "
+    "defectMinutes pickupEarlyHours pickupHour receiptDelayHours dynamicMaterials "
     "outageAsset outageStart outageMinutes",
     travelTimes=_list(_object("from to minutes")),
     breakMode=_break_mode,
 )
-_bookings = _list(_object("batch at derived duration", step=_text, assetId=_text))
+_bookings = _list(_object("batch at derived duration filmWindow", step=_text, assetId=_text))
 _operation = re.compile(r"mix|[OU][1-9][0-9]{0,2}|T[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}-S)?")
 _production_stages = {
     "receiving",
@@ -873,6 +1386,67 @@ _production_stages = {
     "slit",
     "shipping",
 }
+
+
+def _resin_review(value: Any) -> Fields:
+    # Only scenario inputs are shareable. A hold can be added, never waived.
+    review = _object("hold delayMinutes mixerScrapMinutes coldScrapMinutes")(value)
+    if (
+        type(review.get("hold")) is not bool
+        or type(review.get("delayMinutes")) is not int
+        or not 0 <= review["delayMinutes"] <= _week_minutes
+        or any(
+            type(review[key]) is not int or not 1 <= review[key] <= _week_minutes
+            for key in ("mixerScrapMinutes", "coldScrapMinutes")
+            if key in review
+        )
+    ):
+        raise ValueError("Invalid resin review")
+    return review
+
+
+def _trial_limits(label: str, **limits: int) -> Project:
+    project = _object(" ".join(limits))
+
+    def select(value: Any) -> Fields:
+        trial = project(value)
+        if any(
+            type(trial.get(key)) is not int or not 0 <= trial[key] <= limit
+            for key, limit in limits.items()
+        ):
+            raise ValueError(f"Invalid {label}")
+        return trial
+
+    return select
+
+
+def _film_campaign(value: Any) -> Fields:
+    # Preserve the policy, never its simulated sequence or material ancestry.
+    campaign = _object("mode setSize minLeadMinutes crossBatch rollChangeMinutes")(value)
+    if (
+        campaign.get("mode") not in ("alternate", "fixed", "adaptive")
+        or type(campaign.get("crossBatch")) is not bool
+        or type(campaign.get("setSize")) is not int
+        or not 1 <= campaign["setSize"] <= 160
+        or any(
+            type(campaign.get(key)) is not int or not 0 <= campaign[key] <= _week_minutes
+            for key in ("minLeadMinutes", "rollChangeMinutes")
+        )
+    ):
+        raise ValueError("Invalid film campaign")
+    return campaign
+
+
+def _film_reuse(value: Any) -> Fields:
+    reuse = _object("mode changeMinutes beforeMix")(value)
+    if (
+        reuse.get("mode") not in ("prefer", "economic")
+        or type(reuse.get("beforeMix", False)) is not bool
+        or type(reuse.get("changeMinutes")) is not int
+        or not 0 <= reuse["changeMinutes"] <= _week_minutes
+    ):
+        raise ValueError("Invalid film reuse")
+    return reuse
 
 
 def _week_release(graph: Fields, release: str, group: str | None) -> bool:
@@ -950,7 +1524,7 @@ def _validate_bookings(site: Fields, order: Fields) -> None:
     seen: set[tuple[int, str]] = set()
     for row in starts:
         # Stripping these fields would turn a calculated slot into a manual pin.
-        if "derived" in row or "duration" in row:
+        if "derived" in row or "duration" in row or "filmWindow" in row:
             raise ValueError("Cannot publish a calculated operation booking")
         batch, step, asset, at = (
             row.get("batch"),
@@ -1031,6 +1605,7 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
         "plantFleet",
         "plantStations",
         "dynamicLogistics",
+        "dynamicMaterials",
         "rollBuffers",
         "combineRolls",
         "prioritizeOuttime",
@@ -1240,19 +1815,142 @@ def public_twin(document: Fields) -> Fields:
     # Message blocks may be copied from product flows. Keep machine references
     # and replace free-form recipients with the same role codes as their flows.
     asset_ids = set(kinds)
+    delivery_ids = {
+        a["id"]
+        for a in site.get("assets", [])
+        if "id" in a
+        and (a.get("kind") == "inbound" or a.get("storage", {}).get("mode") == "inbound")
+    }
+    validate_purchase_timing(site)
     material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
+    # Private shipment references never leave the draft. Project only the
+    # configured scenario, consistently across templates, uses and bindings.
+    labels: dict[str, dict[str, str]] = {"id": {}, "carrierId": {}, "lot": {}}
+    materials = {m["id"]: m for m in site.get("materials", []) if "id" in m}
+    by_product = {p["id"]: p for p in site.get("products", []) if "id" in p}
+
+    for asset in site.get("assets", []):
+        for recipe in asset.get("recipes", []):
+            _mixing_steps(recipe, asset.get("kind"), materials)
+            _recipe_scrap(recipe, asset.get("kind"))
+            if "filling" in recipe:
+                _filling(recipe, asset, by_product, materials)
+    for product in site.get("products", []):
+        for step in product.get("steps", []):
+            _mixing_steps(step, step.get("kind"), materials)
+
+    def public_cargo(rows: list[Fields]) -> None:
+        for row in rows:
+            material = materials.get(row["materialId"])
+            if (
+                not material
+                or material.get("unit") != row["unit"]
+                or not any(
+                    p.get("container") == row["container"] and p.get("quantity") == row["expected"]
+                    for p in (material, *material.get("packVariants", []))
+                )
+            ):
+                raise ValueError("Invalid cargo pack")
+            for key, prefix in (("id", "Unit"), ("carrierId", "Carrier"), ("lot", "Lot")):
+                codes = labels[key]
+                reference = row[key].strip() if key == "carrierId" else row[key]
+                row[key] = codes.setdefault(reference, f"{prefix}-{len(codes) + 1}")
+
+    demand_parameters = {
+        (component["id"], parameter["key"])
+        for component in site.get("processComponents", [])
+        if "id" in component
+        for parameter in component.get("parameters", [])
+        if parameter["field"] == "demandQuantity"
+    }
     for model in [*site.get("workflows", []), *site.get("processComponents", [])]:
         graph = model.get("graph", {})
+        steps = {step["id"]: step for step in graph.get("blocks", []) if "id" in step}
         locations = asset_ids | {r["id"] for r in graph.get("resources", []) if "id" in r}
         # A binding must reference a public ID. Reject a stale override instead
         # of leaking a recipient or silently switching to the definition's default.
         for group in graph.get("groups", []):
-            for binding in group.get("shared", {}).get("bindings", []):
-                if "to" in binding and binding["to"] not in locations:
+            shared = group.get("shared", {})
+            members = {
+                m["key"]: m["id"] for m in shared.get("members", []) if "key" in m and "id" in m
+            }
+            for binding in shared.get("bindings", []):
+                key = binding.get("key")
+                member = steps.get(members.get(key, ""), {})
+                if "demandQuantity" in binding and (
+                    (shared.get("componentId"), key) not in demand_parameters
+                    or member.get("cargoAction") != "supply"
+                ):
+                    raise ValueError("Invalid linked production demand")
+                if member.get("cargoAction") == "supply" and any(
+                    member.get(field) != value for field, value in binding.items() if field != "key"
+                ):
+                    raise ValueError("Invalid linked supply settings")
+                if any(
+                    binding[k] not in locations for k in ("to", "from", "assetId") if k in binding
+                ):
                     raise ValueError("Invalid linked destination")
+                if any(
+                    alt not in locations or alt == binding.get("assetId")
+                    for alt in binding.get("alternatives", [])
+                ):
+                    raise ValueError("Invalid linked alternative")
+                public_cargo(binding.get("cargo", []))
                 if "materialId" in binding and binding["materialId"] not in material_ids:
                     raise ValueError("Invalid linked material")
+        manifests = {
+            step["id"]: {unit["materialId"] for unit in step["cargo"]}
+            for step in graph.get("blocks", [])
+            if "id" in step and "cargo" in step
+        }
+        stock_parents: dict[str, list[str]] = {}
+        material_inputs: dict[str, list[Fields]] = {}
+        material_outputs: Counter[str] = Counter()
+        preparation_sources: set[str] = set()
+        for edge in graph.get("edges", []):
+            if edge.get("kind") == "material" and "to" in edge:
+                material_inputs.setdefault(edge["to"], []).append(edge)
+                source = edge.get("from", "")
+                material_outputs[source] += 1
+                # The weighed portion may continue to production while its
+                # remainder returns to storage. Never claim that remainder twice.
+                if steps.get(edge["to"], {}).get("cargoAction") in _PREPARATION_INPUTS:
+                    if source in preparation_sources:
+                        raise ValueError("Duplicate preparation source")
+                    preparation_sources.add(source)
+            if manifests and not edge.get("retryLimit") and "from" in edge and "to" in edge:
+                stock_parents.setdefault(edge["to"], []).append(edge["from"])
+        if any(
+            material_outputs[source] != 1 and steps.get(source, {}).get("cargoAction") != "weigh"
+            for source in preparation_sources
+        ):
+            raise ValueError("Use one material path before weighing")
         for block in graph.get("blocks", []):
+            _repeat_settings(block)
+            if block.get("cargoAction") == "supply" and "to" in block:
+                target = block["to"]
+                if target in kinds and target not in delivery_ids:
+                    raise ValueError("Invalid production delivery point")
+            if block.get("cargoAction") in _PREPARATION_INPUTS:
+                _preparation(block, steps, material_inputs, locations, kinds, materials)
+            else:
+                _stock_action(block, manifests, locations, stock_parents)
+            public_cargo(block.get("cargo", []))
+            preferred = block.get("assetId")
+            if ("holdUntil" in block or block.get("alternatives")) and (
+                block.get("kind") != "activity"
+                or block.get("read")
+                or preferred not in locations
+                or any(
+                    alt not in locations or alt == preferred
+                    for alt in block.get("alternatives", [])
+                )
+                or (
+                    "holdUntil" in block
+                    and (block["holdUntil"] == block.get("id") or block["holdUntil"] not in steps)
+                )
+            ):
+                raise ValueError("Invalid process reservation")
             if block.get("kind") == "message":
                 for field in ("from", "to"):
                     if field in block and block[field] not in locations:
@@ -1352,6 +2050,22 @@ def public_twin(document: Fields) -> Fields:
         process=process,
         additionalProcesses=_list(process),
         bookings=_bookings,
+        resinReview=_resin_review,
+        resinSupply=_trial_limits(
+            "resin supply", advanceMinutes=_week_minutes, delayMinutes=_week_minutes
+        ),
+        filmTrial=_trial_limits(
+            "film trial", stagingMinutes=_week_minutes, changeMinutes=_week_minutes
+        ),
+        filmCampaign=_film_campaign,
+        filmReuse=_film_reuse,
+        filmRolls=_trial_limits(
+            "film rolls",
+            dailyM=1_000_000,
+            packMinutes=_week_minutes,
+            labelMinutes=_week_minutes,
+            directMinutes=_week_minutes,
+        ),
     )
 
     def order(value: Any) -> Fields:
@@ -1367,6 +2081,18 @@ def public_twin(document: Fields) -> Fields:
                 raise ValueError("Invalid order due date")
         if "bookings" in item:
             _validate_bookings(site, item)
+        if "resinReview" in item and item.get("process", {}).get("stage") == "delivery":
+            raise ValueError("Resin review requires a production order")
+        if "filmReuse" in item and "filmCampaign" not in item:
+            raise ValueError("Film reuse requires a film campaign")
+        if "filmCampaign" in item and "filmRolls" not in item:
+            raise ValueError("A film campaign requires individual film rolls")
+        if "resinSupply" in item or "filmTrial" in item or "filmRolls" in item:
+            if item.get("process", {}).get("stage") == "delivery":
+                raise ValueError("This trial requires a film route")
+            film = _route_assets(site, _text(item.get("routeId"))).get("film")
+            if not isinstance(film, str) or kinds.get(film) != "film":
+                raise ValueError("This trial requires a film route")
         if "additionalProcesses" in item:
             if "process" not in item:
                 raise ValueError("Missing first process")

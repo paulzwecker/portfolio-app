@@ -2,16 +2,18 @@ import { rosterAt, nextDutyChange } from "./shift-model";
 import { routeForOrder } from "./commitment";
 import { isMachine, type Asset, type Site } from "./model";
 import { plannedPurchases } from "./procurement-plan";
-import { scheduleRules, type RuleTarget } from "./planning-rules";
+import {
+  bookingDuration,
+  scheduleRules,
+  type RuleTarget,
+} from "./planning-rules";
 import { shiftMinutes } from "./shift-policy";
 import { canStaff } from "./staffing";
 import { bookingSteps } from "./week-bookings";
 import { SAT22, SUN22 } from "./week-calendar";
-import { slitterDelay } from "./flow-settings";
 import { planningRoutes } from "./week-defaults";
 import {
   WEEK,
-  isSale,
   type WeekEvent,
   type WeekOptions,
   type WeekPlan,
@@ -42,6 +44,7 @@ export type ScheduledOperation = {
   editable: boolean;
   overlap: boolean;
   complete: boolean;
+  skipped?: true;
   setup: number;
   work: number;
   stops: number;
@@ -97,11 +100,24 @@ function machineWork(run: WeekResult, machines: Set<string>) {
 
 function completions(run: WeekResult) {
   const done = new Set<string>();
+  const skipped = new Set<string>();
   for (const lot of run.lots) {
-    if (lot.batchEnd !== undefined) done.add(lot.id);
+    if (lot.mixCheck?.skipped) skipped.add(lot.id);
+    if ((lot.filling ? lot.mixerFree : lot.batchEnd) !== undefined)
+      done.add(lot.id);
     for (const item of lot.items) done.add(item.workId ?? item.id);
+    // Winding releases each roll independently. The machine may still be
+    // cleaning or winding further rolls from the same film pair.
+    for (const run of lot.filmRuns ?? []) {
+      if (run.roll && run.finished === undefined) done.delete(run.id);
+      // Rejected alternatives also describe a possible full replacement.
+      // Only a committed replacement removes the coating operation.
+      if (run.reuse?.replacesFilm && run.demandKg === 0) skipped.add(run.id);
+    }
+    for (const run of lot.tapeRuns ?? [])
+      if (run.finished === undefined) done.delete(run.id);
   }
-  return done;
+  return { done, skipped };
 }
 
 function times(planned: Interval[], actual: WeekEvent[]) {
@@ -195,8 +211,13 @@ export function plannedOperations(
   const observed = run
     ? machineWork(run, machines)
     : new Map<string, WeekEvent[]>();
-  const done = run && completions(run);
-  const referenceDone = control && completions(control);
+  const status = run && completions(run);
+  const referenceDone = control && completions(control).done;
+  const changes = new Map(
+    control?.lots.flatMap(
+      (l) => l.tapeRuns?.map((t) => [t.id, t.changeMinutes] as const) ?? [],
+    ),
+  );
   const rows: ScheduledOperation[] = [];
   const deliveries = new Map<
     string,
@@ -241,23 +262,26 @@ export function plannedOperations(
           const actual = observed.get(id) ?? [];
           baseline?.delete(id);
           observed.delete(id);
-          const estimated = !referenceDone?.has(itemId ?? lotId);
-          const nominal = Math.max(
-            1,
-            Math.ceil(
-              (recipe.phases.reduce((n, p) => n + p.minutes, 0) *
-                (options?.fasterAsset === assetId ? 90 : 100)) /
-                100,
-            ),
+          const key = itemId ?? lotId;
+          // A released operation needs no actual machine time. Keep its
+          // original nominal load even if the reference run skipped it too.
+          const skipped = !!status?.skipped.has(key);
+          const estimated = !referenceDone?.has(key);
+          const nominal = bookingDuration(
+            order,
+            step,
+            recipe,
+            assetId,
+            options,
           );
-          const cuts =
-            !isSale(route) && route.slitter.id === assetId
-              ? slitterDelay(options)
-              : 0;
+          // The calendar records inter-roll changes as setup. Subtract their
+          // elapsed minutes separately, never the setup at the start of a pair.
           const remaining = estimated
             ? Math.max(
                 0,
-                nominal + cuts - duration(ref.filter((e) => e.kind === "work")),
+                nominal -
+                  duration(ref.filter((e) => e.kind === "work")) -
+                  (changes.get(itemId ?? "") ?? 0),
               )
             : 0;
           const operationId = JSON.stringify([
@@ -294,7 +318,8 @@ export function plannedOperations(
             booked: at !== undefined,
             estimated: estimated || estimate !== undefined,
             editable: true,
-            complete: !!done?.has(itemId ?? lotId),
+            complete: skipped || !!status?.done.has(key),
+            ...(skipped && { skipped: true }),
             ...times(planned, actual),
           });
         }

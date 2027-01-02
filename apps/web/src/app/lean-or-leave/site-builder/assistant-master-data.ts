@@ -12,6 +12,8 @@ export const objectLinks = new Set([
   "machine",
   "recipeOutput",
   "ingredient",
+  "phaseCharge",
+  "phaseCheck",
   "bottomPaper",
   "recipeSource",
   "lab",
@@ -140,6 +142,20 @@ export function masterDataReview(
       const fields = new Map(
         change.fields.map(({ key, value }) => [key, value.trim()]),
       );
+      if (
+        old &&
+        [...fields.keys()].every(
+          (key) => key === "supplierLeadHours" || key === "purchaseReviewHours",
+        )
+      ) {
+        const times = (m: Material) =>
+          "Supplier lead time " +
+          (m.supplierLeadHours ?? 0) +
+          " h · Purchase review window " +
+          (m.purchaseReviewHours ?? 0) +
+          " h";
+        details = { before: times(old), after: times(material) };
+      }
       if (old && fields.has("pack"))
         details = packReview(old, material, fields);
       if (old?.inspection && fields.has("testRemove"))

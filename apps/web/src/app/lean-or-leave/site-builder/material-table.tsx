@@ -159,6 +159,24 @@ const columns: TableColumn<Row>[] = [
     read: (r) => r.delivery?.toString() ?? null,
   },
   {
+    id: "supplierLeadHours",
+    group: "handling",
+    label: "Supplier lead time",
+    unit: "h",
+    kind: "number",
+    read: (r) =>
+      r.delivery === undefined ? null : String(r.m.supplierLeadHours ?? 0),
+  },
+  {
+    id: "purchaseReviewHours",
+    group: "handling",
+    label: "Purchase review window",
+    unit: "h",
+    kind: "number",
+    read: (r) =>
+      r.delivery === undefined ? null : String(r.m.purchaseReviewHours ?? 0),
+  },
+  {
     id: "thaw",
     group: "handling",
     label: "Thaw",
@@ -223,7 +241,12 @@ export const defaultMaterialColumns = [
 function value(row: Row, column: TableColumn<Row>) {
   const raw = column.read(row);
   if (raw === null) {
-    if (column.id === "delivery") return "In-house";
+    if (
+      ["delivery", "supplierLeadHours", "purchaseReviewHours"].includes(
+        column.id,
+      )
+    )
+      return "In-house";
     if (column.id === "outtime") return "Open";
     return "—";
   }

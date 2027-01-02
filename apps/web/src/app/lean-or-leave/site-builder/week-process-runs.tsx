@@ -10,6 +10,10 @@ import type {
 } from "./week-model";
 import { reachedHold } from "./process-ports";
 import { inspectProcess } from "./week-process";
+import { DemandLog } from "./demand-log";
+import { CycleLog } from "./cycle-log";
+import { CargoLog } from "./cargo-log";
+import { ReservationLog } from "./reservation-log";
 import { stageName } from "./week-process-editor";
 
 type Props = {
@@ -22,6 +26,7 @@ type Props = {
 };
 
 function status(lot: WeekLot, run: WeekProcessRun) {
+  if (run.stage === "delivery" && run.released) return "Delivery completed";
   if (run.released !== undefined) return run.released ? "Released" : "Held";
   return lot.status === "open" ? "In progress" : "Interrupted";
 }
@@ -54,6 +59,13 @@ export function WeekProcessRuns({
     ) ??
     runs.find((r) => r.released === false) ??
     runs[0];
+  // The receiving run may already be finished when the last ingredient
+  // becomes available and preparation collects the staged carriers.
+  const stockMinute =
+    process?.result.stock?.reduce(
+      (last, event) => Math.max(last, event.at),
+      process.result.duration,
+    ) ?? process?.result.duration;
   const current =
     bindings.find((b) => b.stage === process?.stage) ?? bindings[0];
   const pending = bindings.filter(
@@ -100,19 +112,27 @@ export function WeekProcessRuns({
         {group && " · " + group.name}
         {hold
           ? " · Held by " + hold.name
-          : release && " · Release via " + release.name}
+          : release &&
+            (current.stage === "delivery"
+              ? " · Completion via "
+              : " · Release via ") + release.name}
       </p>
       {process?.sharedWith ? (
         <button
           className="wtrace-related"
           onClick={() => select(process.sharedWith!)}
         >
-          Checked once · View {process.sharedWith} →
+          {process.releasedAt !== undefined
+            ? "Handover " + clock(process.releasedAt) + " · Shared receipt"
+            : "Checked once"}{" "}
+          · View {process.sharedWith} →
         </button>
       ) : process ? (
         <>
           <p>
             <b>{status(lot, process)}</b>
+            {process.releasedAt !== undefined &&
+              " · Handover " + clock(process.releasedAt)}
             {process.itemId && " · " + process.itemId}
             {" · " +
               startLabel(process) +
@@ -129,6 +149,54 @@ export function WeekProcessRuns({
                 .map(([owner, n]) => owner + " · " + n + " person-min")
                 .join(" / ")}
             </p>
+          )}
+          {model && (
+            <>
+              <ReservationLog
+                site={site}
+                graph={model.graph}
+                result={process.result}
+                minute={process.result.duration}
+                format={
+                  process.preparedInAdvance
+                    ? undefined
+                    : (at) => clock(process.started + at)
+                }
+              />
+              <CargoLog
+                site={site}
+                graph={model.graph}
+                result={process.result}
+                minute={stockMinute ?? process.result.duration}
+                format={
+                  process.preparedInAdvance
+                    ? undefined
+                    : (at) => clock(process.started + at)
+                }
+              />
+              <DemandLog
+                site={site}
+                graph={model.graph}
+                result={process.result}
+                minute={stockMinute ?? process.result.duration}
+                format={
+                  process.preparedInAdvance
+                    ? undefined
+                    : (at) => clock(process.started + at)
+                }
+              />
+              <CycleLog
+                site={site}
+                graph={model.graph}
+                result={process.result}
+                minute={process.result.duration}
+                format={
+                  process.preparedInAdvance
+                    ? undefined
+                    : (at) => clock(process.started + at)
+                }
+              />
+            </>
           )}
           {process.result.events.map((event, i) => {
             if (!event.outcome) return null;

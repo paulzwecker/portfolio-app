@@ -1,4 +1,6 @@
 import { processTargets, stageProcesses } from "./assistant-process";
+import { changeWorkflowSettings, workflowTargets } from "./assistant-workflows";
+import type { PlantWorkflow } from "./support-workflows";
 import { requiredKg } from "./machines";
 import {
   targetId,
@@ -28,6 +30,8 @@ import { saveMaterial } from "./materials";
 import {
   recipeUses,
   shiftName,
+  type Asset,
+  type Material,
   type Recipe,
   type Shift,
   type Site,
@@ -44,6 +48,7 @@ export type ModelTarget = ChatTarget & {
     | "resinCleaningCrew"
     | "department"
     | "leadDays"
+    | "workflow"
     | "equipment"
     | "location"
     | "process"
@@ -57,6 +62,7 @@ export type ModelTarget = ChatTarget & {
     | "operator"
     | "material";
   create?: boolean;
+  workflow?: PlantWorkflow;
   personId?: string;
   resourceId?: string;
   removalRevision?: number;
@@ -66,6 +72,9 @@ export type ModelTarget = ChatTarget & {
   // Local links for assembling a request, never serialized as fields.
   links?: string[];
   recipes?: Recipe[];
+  equipmentKind?: Asset["kind"];
+  recipeLabels?: string[];
+  recipeOutputs?: (Material | undefined)[];
   fingerprint: string;
   assetId?: string;
   productId?: string;
@@ -200,7 +209,9 @@ export function assistantTargets(
             asset.name +
             " · " +
             group.name +
-            " · Mixing cycle excluding cleaning",
+            (recipe.filling
+              ? " · Mixing cycle excluding filling and cleaning"
+              : " · Mixing cycle excluding cleaning"),
           kind: "triangular",
           configured: !!recipe.uncertainty?.cycle,
           current: cycles(cycle.minutes, recipe.uncertainty?.cycle),
@@ -211,7 +222,12 @@ export function assistantTargets(
             " fixed minutes for other phases. Clearing the distribution keeps the nominal cycle." +
             usedBy(group.uses.map((u) => u.product.name)),
         },
-        [recipeUses(recipe), recipe.phases, recipe.uncertainty?.cycle],
+        [
+          recipeUses(recipe),
+          recipe.phases,
+          recipe.uncertainty?.cycle,
+          recipe.filling,
+        ],
       );
     }
   }
@@ -282,7 +298,7 @@ export function assistantTargets(
         current:
           (material.deliveryLeadDays === undefined ? "Default · " : "") + days,
         impact:
-          "Scheduled lead time (0–365 days). Existing orders and unexpected delays stay unchanged." +
+          "Scheduled arrival before use (0–365 days). Supplier lead time and review window are separate material settings." +
           usedBy(
             site.products.filter((p) => products.has(p.id)).map((p) => p.name),
           ),
@@ -290,7 +306,11 @@ export function assistantTargets(
       [material.materialType, [...products]],
     );
   }
-  return rows.concat(objectTargets(site), processTargets(site, processIds));
+  return rows.concat(
+    workflowTargets(site),
+    objectTargets(site),
+    processTargets(site, processIds),
+  );
 }
 
 function editCycle(recipe: Recipe, change: NumericChange) {
@@ -395,6 +415,7 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
       }
   }
   const selectedCrews = new Map<string, number>();
+  const workflowChanges = new Map<string, number>();
   let next = site;
   for (const change of changes) {
     if (!("values" in change)) continue;
@@ -413,7 +434,9 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
     )
       throw Error("Check the proposed values.");
     const [value] = change.values;
-    if (target.field === "department") {
+    if (target.field === "workflow") {
+      workflowChanges.set(target.id, value);
+    } else if (target.field === "department") {
       if (!Number.isInteger(value) || value < 0 || value > 99)
         throw Error("Choose a whole number of positions from 0 to 99.");
       const staff = departmentStaff(next);
@@ -479,6 +502,8 @@ export function stageAssistant(site: Site, changes: ChatChange[]) {
       }
     }
   }
+  if (workflowChanges.size)
+    next = changeWorkflowSettings(next, workflowChanges);
   const batch = stageProcesses(
     site,
     objects.length ? applyObjects(next, objects) : next,

@@ -247,7 +247,12 @@ export function OrderSizing({
   const sizes = !sale && lengthLimits(route);
   const selected = routeForOrder(route, order);
   const planned = selected && plannedQuantity(selected, order);
-  const target = order.target ?? nominalQuantity(route) * order.batches;
+  // An untargeted roll trial uses its own nominal yield, as on week lock.
+  const target =
+    order.target ??
+    (order.filmRolls && planned !== undefined
+      ? planned
+      : nominalQuantity(route) * order.batches);
   const tolerance = order.tolerance ?? TOLERANCE;
   const patch = (p: Partial<WeekOrder>) => update({ target, tolerance, ...p });
   const fits =
@@ -273,12 +278,27 @@ export function OrderSizing({
           save={(tolerance) => patch({ tolerance })}
         />
         {sizes && (
-          <>
+          <div
+            style={{ display: "contents" }}
+            data-process-fields={JSON.stringify([
+              order.id,
+              order.routeId,
+              order.filmRolls,
+              order.filmReuse,
+              order.filmCampaign,
+              order.filmM,
+              order.tapeM,
+            ])}
+          >
             <Field
               label="Top and bottom film"
               value={order.filmM ?? sizes.filmM}
-              min={sizes.minFilm}
-              max={sizes.maxFilm}
+              min={
+                order.filmRolls ? Math.max(1000, sizes.minFilm) : sizes.minFilm
+              }
+              max={
+                order.filmRolls ? Math.min(2500, sizes.maxFilm) : sizes.maxFilm
+              }
               unit="m"
               save={(filmM) => patch({ filmM })}
             />
@@ -290,12 +310,16 @@ export function OrderSizing({
               unit="m"
               save={(tapeM) => patch({ tapeM })}
             />
-          </>
+          </div>
         )}
       </div>
       <p aria-live="polite" data-alert={!fits}>
         {planned === undefined ? (
-          "Check lengths. The batch must yield both films and the pair must cover at least one master roll."
+          order.filmCampaign?.crossBatch ? (
+            "Check lengths and batch count. The order needs a top and a bottom film for at least one tape roll."
+          ) : (
+            "Check lengths. The batch must yield both films and the pair must cover at least one master roll."
+          )
         ) : (
           <>
             Planned {qty(planned)} {unit} · target range{" "}

@@ -3,11 +3,16 @@ import { sourceId } from "./storage-uses";
 import { pullWhenReady } from "./week-pull";
 import { travelTime } from "./week-travel";
 import { SAT22, SUN22, minutes, type WeekCalendar } from "./week-calendar";
-import { HANDLING_MINUTES, type PickupWindow } from "./week-logistics";
+import {
+  HANDLING_MINUTES,
+  type Load,
+  type PickupWindow,
+} from "./week-logistics";
 import { defaultPickupEarlyHours, defaultPickupHour } from "./flow-settings";
 import type { Asset, Material, Recipe } from "./model";
 import {
   WEEK,
+  type FilmRun,
   type WeekItem,
   type WeekLot,
   type WeekOptions,
@@ -69,28 +74,52 @@ export function thawRequest(
   material: Material,
   slots: number,
   options: WeekOptions,
+  thawCapacity?: number,
 ) {
   const dynamic = options.dynamicLogistics;
   const fleet = concurrentVehicles(options);
-  const waves = Math.ceil(slots / (options.vehicleSlots * fleet));
   const approach = minutes(options.returnMinutes);
-  const journey = (travel: number) =>
-    waves *
-      (minutes(travel) + (dynamic ? 2 * HANDLING_MINUTES + approach : 0)) +
-    (dynamic ? 0 : (waves - 1) * approach);
-  const stage = latestTransfer(
-    target,
-    dynamic ? journey(feed) : minutes(feed),
-    options,
-  );
-  return Math.max(
-    0,
-    latestTransfer(
-      stage - minutes((material.thaw + material.warm) * 60),
-      journey(withdrawal),
+  const journey = (travel: number, count: number) => {
+    const waves = Math.ceil(count / (options.vehicleSlots * fleet));
+    return (
+      waves *
+        (minutes(travel) + (dynamic ? 2 * HANDLING_MINUTES + approach : 0)) +
+      (dynamic ? 0 : (waves - 1) * approach)
+    );
+  };
+  // Size the first request for successive groups sharing the same thaw
+  // space. This is a conservative allowance, not an actual slot booking.
+  const capacity = Math.max(1, thawCapacity ?? slots);
+  const conditioning =
+    thawCapacity === undefined
+      ? minutes((material.thaw + material.warm) * 60)
+      : minutes(material.thaw * 60) + minutes(material.warm * 60);
+  let at = target;
+  for (let n = slots; n > 0 && at > 0;) {
+    const count = n % capacity || capacity;
+    // A static truck must return before serving the next group. On the
+    // first leg its return overlaps conditioning, except across a shutdown.
+    const returns = !dynamic && thawCapacity !== undefined;
+    const stage = latestTransfer(
+      returns && n < slots ? latestTransfer(at, approach, options) : at,
+      dynamic || thawCapacity !== undefined
+        ? journey(feed, count)
+        : minutes(feed),
       options,
-    ),
-  );
+    );
+    at = latestTransfer(
+      returns
+        ? Math.min(
+            stage - conditioning,
+            latestTransfer(stage, approach, options),
+          )
+        : stage - conditioning,
+      journey(withdrawal, count),
+      options,
+    );
+    n -= count;
+  }
+  return Math.max(0, at);
 }
 
 export type DispatchTravel = number | [cold: number, direct: number];
@@ -172,6 +201,92 @@ export function stagingTime(
   return earliest;
 }
 type Call = () => void;
+export type FilmTransfer = {
+  roll: NonNullable<FilmRun["roll"]>;
+  directMinutes: number;
+};
+
+// Earliest arrival with a vehicle already at the line. An empty approach
+// or a busy driver can still delay a trip when it is actually dispatched.
+function earliestDropOff(
+  calendar: WeekCalendar,
+  start: number,
+  travel: number,
+) {
+  let at = start + minutes(travel);
+  if (!calendar.options.dynamicLogistics) return at;
+  at += 2 * HANDLING_MINUTES;
+  if (!calendar.options.logistics24) {
+    let stop = calendar.weekend(start) ? start : calendar.nextStop(start);
+    while (at > stop) {
+      const resume = calendar.weekendEnd(stop);
+      at += resume - stop;
+      stop = calendar.nextStop(resume);
+    }
+  }
+  return at;
+}
+
+function retrievalLegs(
+  options: WeekOptions,
+  freezer: Asset,
+  thaw: Asset,
+  to: Asset,
+  material: Material,
+  travel: number,
+) {
+  const withdrawal = travelTime(options, freezer, thaw, travel);
+  const feed = travelTime(options, thaw, to, travel);
+  const warm = minutes((material.thaw + material.warm) * 60);
+  const requestAt = (at: number) =>
+    thawRequest(at, withdrawal, feed, material, 1, options);
+  return { withdrawal, feed, warm, requestAt };
+}
+
+// Earliest arrival assumes free slots and a staffed vehicle at each origin.
+// The lower bound on exposure excludes time still in cold storage, including
+// loading at the freezer. A future vehicle queue or closure may add exposure.
+export function retrievalEstimate(
+  calendar: WeekCalendar,
+  freezer: Asset,
+  thaw: Asset,
+  to: Asset,
+  material: Material,
+  travel: number,
+  frozen: number,
+) {
+  const { options } = calendar;
+  const { withdrawal, feed, warm } = retrievalLegs(
+    options,
+    freezer,
+    thaw,
+    to,
+    material,
+    travel,
+  );
+  let start = Math.max(calendar.now, frozen + minutes(options.coldMinutes));
+  if (options.dynamicLogistics && !options.logistics24) {
+    if (calendar.weekend(start)) start = calendar.weekendEnd(start);
+    const work = minutes(withdrawal) + 2 * HANDLING_MINUTES;
+    const stop = calendar.nextStop(start);
+    if (
+      options.protectColdPickup &&
+      work <= WEEK - (SUN22 - SAT22) &&
+      start + work > stop
+    )
+      start = calendar.weekendEnd(stop);
+  }
+  const atThaw = earliestDropOff(calendar, start, withdrawal);
+  return {
+    arrival: earliestDropOff(calendar, atThaw + warm, feed),
+    exposure:
+      minutes(withdrawal) +
+      warm +
+      minutes(feed) +
+      (options.dynamicLogistics ? 3 * HANDLING_MINUTES : 0),
+  };
+}
+
 export function rollFlow(
   calendar: WeekCalendar,
   storage: ReturnType<typeof weekStorage>,
@@ -188,12 +303,14 @@ export function rollFlow(
     row: WeekItem | undefined,
     travel: number,
     done: Call,
-    depart: Call = () => {},
+    pickup: Call | { depart: Call; film: Load["film"] } = () => {},
     units = 1,
     rolls = row ? [row] : undefined,
     window?: PickupWindow,
   ) {
     travel = travelTime(options, from, to, travel);
+    const depart = typeof pickup === "function" ? pickup : pickup.depart;
+    const film = typeof pickup === "function" ? undefined : pickup.film;
     const label = (row?.id ?? lot.id) + " → " + to.name;
     const loads = options.dynamicLogistics
       ? Math.ceil(units / options.vehicleSlots)
@@ -219,6 +336,7 @@ export function rollFlow(
             from: sourceId(from.id),
             to: sourceId(to.id),
             units: load,
+            film,
             window,
             rolls: rolls?.slice(
               i * options.vehicleSlots,
@@ -270,20 +388,19 @@ export function rollFlow(
     storage.release(lot, freezer, row);
     expire(row);
   }
-  // Working backwards affects only the request time. The actual departure
-  // still needs a free thawing slot, a vehicle and a driver.
-  function supply(
-    from: Asset,
-    to: Asset,
-    recipe: Recipe,
+  function destination(
     row: WeekItem,
-    material: Material,
-    travel: number,
-    target: number | undefined,
     done: Call,
     inbound?: Asset,
+    guard?: Pick<NonNullable<FilmRun["roll"]>, "heldAt">,
   ) {
-    const active = () => row.removedAt === undefined;
+    const active = () =>
+      lot.status === "open" &&
+      row.removedAt === undefined &&
+      row.consumed === undefined;
+    const held = () => guard?.heldAt !== undefined;
+    const pickup = (depart: Call, onHold: Call) =>
+      guard ? { depart, film: { roll: guard, onHold } } : depart;
     const stage = (start: Call) => {
       if (!active()) return;
       if (inbound) storage.occupy(lot, inbound, start, row);
@@ -294,17 +411,202 @@ export function rollFlow(
       row.available = calendar.now;
       done();
     };
+    return { active, held, pickup, stage, arrive, guard };
+  }
+
+  // Working backwards affects only the request time. The actual departure
+  // still needs a free thawing slot, a vehicle and a driver.
+  function withdrawRoll(
+    to: Asset,
+    recipe: Recipe,
+    row: WeekItem,
+    material: Material,
+    travel: number,
+    target: number | undefined,
+    depart: Call,
+    {
+      active,
+      held,
+      pickup,
+      stage,
+      arrive,
+      guard,
+    }: ReturnType<typeof destination>,
+  ) {
+    const frozen = row.frozen;
+    if (frozen === undefined || row.exit !== undefined || !active() || held())
+      return;
+    const { withdrawal, feed, warm, requestAt } = retrievalLegs(
+      options,
+      freezer,
+      thaw,
+      to,
+      material,
+      travel,
+    );
+    const request = target === undefined ? calendar.now : requestAt(target);
+    const ready = Math.max(
+      calendar.now,
+      frozen + minutes(options.coldMinutes),
+      request,
+    );
+    after(ready - calendar.now, () => {
+      if (!active() || held()) return;
+      pullWhenReady(
+        calendar,
+        {
+          lot,
+          machine: to,
+          recipe,
+          target,
+          requestAt,
+          itemId: row.id,
+          film: guard && {
+            roll: guard,
+            earliestArrival: () =>
+              retrievalEstimate(
+                calendar,
+                freezer,
+                thaw,
+                to,
+                material,
+                travel,
+                frozen,
+              ).arrival,
+          },
+        },
+        () => {
+          if (!active() || held()) return;
+          storage.occupy(
+            lot,
+            thaw,
+            (release) => {
+              if (!active() || held()) return release();
+              move(
+                freezer,
+                thaw,
+                row,
+                withdrawal,
+                () => {
+                  if (!active()) return;
+                  // A hold after freezer departure keeps the film at
+                  // the thawing position until its outtime expires.
+                  after(warm, () =>
+                    stage(() => {
+                      if (held()) return;
+                      move(
+                        thaw,
+                        to,
+                        row,
+                        feed,
+                        arrive,
+                        pickup(release, () => {}),
+                      );
+                    }),
+                  );
+                },
+                pickup(() => {
+                  if (!active() || held()) return;
+                  take(row);
+                  depart();
+                }, release),
+              );
+            },
+            row,
+          );
+        },
+      );
+    });
+  }
+
+  // A remnant is already in its own freezer reservation. Cancellation before
+  // loaded departure returns just the thaw reservation, never the cold slot.
+  // A retry gets a fresh guard so an old vehicle cannot take the roll twice.
+  const pending = new Set<WeekItem>();
+  function retrieve(
+    to: Asset,
+    recipe: Recipe,
+    row: WeekItem,
+    material: Material,
+    travel: number,
+    target: number | undefined,
+    depart: Call,
+    done: Call,
+    inbound?: Asset,
+  ) {
+    const guard: { heldAt?: number } = {};
+    const leg = destination(row, done, inbound, guard);
+    if (
+      row.frozen === undefined ||
+      row.exit !== undefined ||
+      !leg.active() ||
+      pending.has(row)
+    )
+      return () => false;
+    pending.add(row);
+    withdrawRoll(
+      to,
+      recipe,
+      row,
+      material,
+      travel,
+      target,
+      () => {
+        pending.delete(row);
+        depart();
+      },
+      leg,
+    );
+    return () => {
+      if (leg.held() || !leg.active() || row.exit !== undefined) return false;
+      guard.heldAt = calendar.now;
+      pending.delete(row);
+      if (!storage.withdraw(lot, thaw, row)) storage.release(lot, thaw, row);
+      return true;
+    };
+  }
+
+  function supply(
+    from: Asset,
+    to: Asset,
+    recipe: Recipe,
+    row: WeekItem,
+    material: Material,
+    travel: number,
+    target: number | undefined,
+    done: Call,
+    inbound?: Asset,
+    routing?: FilmTransfer,
+  ) {
+    const leg = destination(row, done, inbound, routing?.roll);
+    const { active, held, pickup, stage, arrive } = leg;
+    if (!active()) return;
     const direct = travelTime(options, from, to, travel);
     const arrival = calendar.now + direct;
-    const warm = minutes((material.thaw + material.warm) * 60);
-    const withdrawal = travelTime(options, freezer, thaw, travel);
-    const feed = travelTime(options, thaw, to, travel);
-    const requestAt = (at: number) =>
-      thawRequest(at, withdrawal, feed, material, 1, options);
-    // Do not turn a short queue on a direct route into a full thaw cycle.
-    // A booked cold detour or a full slitter infeed still takes precedence.
-    let useCold = target !== undefined && target > arrival;
-    if (!useCold && options.rollBuffers && options.followMachine) {
+    const { requestAt } = retrievalLegs(
+      options,
+      freezer,
+      thaw,
+      to,
+      material,
+      travel,
+    );
+    let useCold =
+      options.rollBuffers && target !== undefined && target > arrival;
+    if (routing) {
+      // Route each packed film at dispatch, independently of its lab result.
+      // The order's window also applies to an explicit tape booking.
+      const earliest = earliestDropOff(calendar, calendar.now, direct);
+      const demand = calendar.machineReadyAt(
+        to,
+        Math.max(target ?? 0, earliest),
+        recipe,
+      );
+      useCold = held() || demand > earliest + routing.directMinutes;
+      routing.roll.destination = useCold ? "freezer" : "tape";
+      if (Number.isFinite(demand)) routing.roll.demandAt = demand;
+    } else if (!useCold && options.rollBuffers && options.followMachine) {
+      // Avoid a full thaw cycle for a short queue on a classic route.
       const forecast = calendar.machineReadyAt(
         to,
         Math.max(target ?? 0, arrival),
@@ -320,47 +622,28 @@ export function rollFlow(
         requestAt(forecast - (options.stagingBufferMinutes ?? 0)) >
           calendar.now + putAway + options.coldMinutes;
     }
-    if (!options.rollBuffers || !useCold) {
-      stage(() => move(from, to, row, direct, arrive));
-      return;
-    }
-    freeze(from, row, travel, () => {
-      const request = target === undefined ? calendar.now : requestAt(target);
-      after(Math.max(options.coldMinutes, request - calendar.now), () => {
-        if (!active()) return;
-        pullWhenReady(
-          calendar,
-          { lot, machine: to, recipe, target, requestAt, itemId: row.id },
-          () => {
-            storage.occupy(
-              lot,
-              thaw,
-              () =>
-                move(
-                  freezer,
-                  thaw,
-                  row,
-                  withdrawal,
-                  () => {
-                    if (!active()) return;
-                    after(warm, () =>
-                      stage(() =>
-                        move(thaw, to, row, feed, arrive, () =>
-                          storage.release(lot, thaw, row),
-                        ),
-                      ),
-                    );
-                  },
-                  () => {
-                    if (active()) take(row);
-                  },
-                ),
-              row,
-            );
-          },
+    if (!useCold) {
+      const quarantine = () => {
+        if (!routing || !active() || lot.status !== "open") return;
+        routing.roll.destination = "freezer";
+        freeze(from, row, travel, () => {});
+      };
+      stage(() => {
+        if (held()) return quarantine();
+        move(
+          from,
+          to,
+          row,
+          direct,
+          arrive,
+          pickup(() => {}, quarantine),
         );
       });
-    });
+      return;
+    }
+    freeze(from, row, travel, () =>
+      withdrawRoll(to, recipe, row, material, travel, target, () => {}, leg),
+    );
   }
-  return { move, freeze, take, supply };
+  return { move, freeze, take, supply, retrieve };
 }

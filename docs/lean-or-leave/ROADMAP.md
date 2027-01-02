@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**30. Dezember 2026 · [V21.9 im Entwicklungszweig](MEILENSTEINE.md#v219--abdeckung-des-assistenten).** Auf der Frühschichtkorrektur aus [#198](https://github.com/paulzwecker/portfolio-app/pull/198) bauen gemeinsame Tests für Web und API auf. Sie prüfen die Werkzeuge unabhängig von der Antwortqualität des verbundenen Modells. Die letzte Veröffentlichung bleibt unverändert.
+**2. Januar 2027 · [V22.23 im Entwicklungszweig](MEILENSTEINE.md#v2223--filmversorgung-und-ausschuss).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -33,13 +33,61 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 ### V22 · Menschen und Prozesse
 
-**V22.0 · Gemeinsame Konzeptarbeit.** Zuerst für einen angelieferten IBC klären, wann eine Probe gezogen wird, wo gesperrtes Material wartet und wer die Freigabe erfährt. Danach Bereitstellung am Mischer, Verbrauch und Rückweg der Restmenge nachvollziehen. Gegenprobe mit fehlender Lagerqualifikation. Die Fachkraft soll am wartenden Schritt den Grund und die zuständige Rolle erkennen. Die Abfolge ist ein Vorschlag zur Besprechung.
+**V22.0 · [Modulare Prozessmodelle](V22-PROZESSMODELLE.md).** Ein Ereignis kann auf einen Materialeingang und alle verbundenen Bestätigungen warten. Die Fachkraft legt die Regel in der Bibliothek oder mit dem Assistenten an und prüft sie vor der Übernahme. Zwei Verwendungen derselben Gruppe müssen eine geänderte Dauer übernehmen und dürfen unterschiedliche Prüfergebnisse haben.
 
-Eine Schicht vom Wareneingang über Bereitstellung, Mischen und Abfüllen bis zur Übergabe an die Film Line nachbauen. Je Tätigkeit Verantwortliche, Qualifikation, tatsächliche Personalbindung, Maschinenlauf und Meldungen festlegen. Der Assistent übersetzt eine Wertstromkarte in verknüpfte Schritte und fragt nach fehlenden Übergaben. Die Fachkraft kann denselben Ablauf selbst zeichnen. Bei einem fehlenden Lagerteam wartet die Bereitstellung trotz freier Produktionskräfte. Der Editor zeigt, welche Regel im Einzelversuch und welche im Werkskalender wirkt.
+**V22.1 · [Vom Werkstor zur Entladerampe](V22-PROZESSMODELLE.md#v221--vom-werkstor-zur-entladerampe).** Die Fachkraft legt je Modul die lokal veränderbaren Parameter und benannten Ein- und Ausgänge fest. Drei Lkw teilen eine Anmeldung und zwei Rampen. Der Einzelversuch zeigt Plan, Prognose und Ist-Zeit. Editor und Assistent können gezielt eine Verwendung ändern.
+
+**V22.2 · [Bis zum Ende der Entladung](V22-PROZESSMODELLE.md#v222--bis-zum-ende-der-entladung).** Im Prozessversuch und in der Werkswoche die erste verfügbare, ausdrücklich zugelassene Ressource wählen. Die Rampe bleibt bei Rückfrage oder Warten auf den Stapler belegt. Entladeende, endgültige Ablehnung und Abbruch geben sie frei. Die Fachkraft kann die Alternativen pro Verwendung im Editor und über den Assistenten ändern.
+
+**V22.3 · [Lose und Gebinde](V22-PROZESSMODELLE.md#v223--lose-und-gebinde).** Eine Ladeliste je Verwendung enthält Materialbezüge, Lose, Gebinde und Ladungsträger. Die Zeitachse zeigt die tatsächlich geprüften Mengen und Abweichungen. Zwei IBC, ein beschädigtes und ein zu leichtes Fass sind der erste Testfall. Abweisung und Abbruch erzeugen keine fiktiven Zugänge.
+
+**V22.4 · [Einlagerung und Qualitätsprüfung](V22-PROZESSMODELLE.md#v224--einlagerung-und-qualitätsprüfung).** Neun Gebinde belegen während der Prüfung fünf Plätze. Nach den Ergebnissen bleiben 3.490 kg eingelagert. 3.100 kg sind entnehmbar. Der Vergleich mit einem einzigen Platz zeigt, dass die zweite Lieferung erst nach der physischen Entnahme oder Auslagerung einlagern kann. Editor und Assistent verwenden dieselben Aktionen.
+
+**V22.5 · [Einzelne Fahrten und wiederholte Tätigkeiten](V22-PROZESSMODELLE.md#v225--einzelne-fahrten-und-wiederholte-tätigkeiten).** Bei einer freien Position passen drei Paletten nacheinander durch das Lager. Die Prüfung läuft parallel. Personal und Stapler werden je Fahrt neu angefordert. Die Wiedergabe unterscheidet Arbeitszeit, Warten und abgebrochene Durchläufe.
+
+**V22.6 · [Vom Wareneingang zum Produktionsbedarf](V22-PROZESSMODELLE.md#v226--vom-wareneingang-zum-produktionsbedarf).** Zwei Lkw teilen sich Rampe, Stapler, Prüfung und zwei Plätze. Die dritte Palette erreicht den Mischer 28 Minuten nach dem geplanten Start. Die Gegenprobe mit geringerem Bedarf startet pünktlich. Die Werkswoche kann die Versorgung eines einzelnen Batches mit den Rezeptmengen abgleichen und Doppelbuchungen vermeiden.
+
+**V22.7 · [Abdeckung von Editor und Assistenz](V22-PROZESSMODELLE.md#v227--abdeckung-von-editor-und-assistenz).** Dauerhafte Vergleiche für 42 Einzelbausteine und 32 Einstellungen der fünf Werksabläufe. Ungültige Referenzen, doppelte Eingänge und Änderungen an bereits vorgeschlagenen Zielen als Konflikte erkennen. Die Vergleiche mit jedem neuen Baustein erweitern.
+
+**V22.8 · [Konkurrierende Mischaufträge](V22-PROZESSMODELLE.md#v228--konkurrierende-mischaufträge).** Zwei Aufträge nutzen eine gemeinsame Lieferung und reservieren einzelne Träger. Der Platz wird erst bei tatsächlicher Übernahme frei. Eine vorgezogene Übernahme durch A verkürzt die Wartezeit von B um 17 Minuten.
+
+**V22.9 · [Materialvorbereitung](V22-PROZESSMODELLE.md#v229--materialvorbereitung).** Die erste Zutat heizt acht Stunden, während das Labor die zweite prüft. Bei später Freigabe wartet die Waage. Von 600 kg werden 405 kg eingewogen. 45 kg im geöffneten Fass und 150 kg im vollen Fass sind erst mit der Rückkehr ins Lager wieder verfügbar. Die Gegenprobe mit zwei Aufträgen weist nach, dass beide zusammen 810 kg aus 900 kg freigegebener Ware entnehmen und 90 kg übrig bleiben.
+
+**V22.10 · [Mischen in Phasen](V22-PROZESSMODELLE.md#v2210--mischen-in-phasen).** M1 startet mit A. Eine einzige qualifizierte Person kann während der automatischen Mischphase M2 bedienen. Verspätetes B blockiert M1 ab der zweiten Zugabe. Die Mengenkontrolle löst bei einer Fehlmenge eine Nachdosierung aus der Einwaage und eine erneute Prüfung aus.
+
+**V22.11 · [Harzabfüllung und Mischerfreigabe](V22-PROZESSMODELLE.md#v2211--harzabfüllung-und-mischerfreigabe).** Das Harz im Materialstamm liefert zulässige Gebinde, Inhalt und Belegung pro Stellplatz. Das Mischerrezept bestimmt die Abfüllzeit je Gebinde und die Vorbereitung je Ladungsträger. Die Werkswoche trennt Mischende, Füllende, letzte Abholung und Anlagenfreigabe nach Reinigung.
+
+**V22.12 · [Palettenabholung und Harzfreigabe](V22-PROZESSMODELLE.md#v2212--palettenabholung-und-harzfreigabe).** Die erste fertige Palette kann sofort abfahren. Bei einer Sperre vor der letzten Abholung bleiben Restmenge am Mischer und bereits abgeholter Bestand getrennt nachvollziehbar. Beide lassen sich unabhängig gesperrt halten oder im Versuch nach einer Klärungszeit verwerfen.
+
+**V22.13 · [Vom Werkstor bis zur Harzfreigabe](V22-PROZESSMODELLE.md#v2213--vom-werkstor-bis-zur-harzfreigabe).** Derselbe Auftrag durchläuft Modellierung, Speicherung und Ausführung auf beiden Bedienwegen. Der Vergleich umfasst die sechs Prozessbeispiele, zehn Modulparameter, acht Bestandsaktionen und die gemeinsame Werksprobe mit zwei Lieferungen. Verzögerte Entscheidungen zeigen die Wartezeit auch bei einer Sperre und am Ende der Woche.
+
+**V22.14 · [Harz für die Filmanlage](V22-PROZESSMODELLE.md#v2214--harz-für-die-filmanlage).** Die Wochenplanung trennt Filmtermin, Abruf und Ankunft der letzten Harzpalette. Die Gegenprobe mit zwei Auftauplätzen erfasst eine verspätete Abholung, die Restzeit je Palette und eine Qualitätssperre. Der Editor und die Assistenz greifen auf dieselben Auftragswerte zu.
+
+**V22.15 · [Harzverbrauch beim Beschichten](V22-PROZESSMODELLE.md#v2215--harzverbrauch-beim-beschichten).** Bereitstellung, Rüsten, Beschichten und Reinigen lassen sich je Filmlauf prüfen. Bei einem Stopp ruht die Entnahme. Die verbleibende Zeit bis zum Ablauf der Charge sinkt weiter. Das Beispiel prüft Verbrauch, Fasswechsel, Restmenge und Fertigstellung über Editor und Assistenz.
+
+**V22.16 · [Filmrollen einzeln übergeben](V22-PROZESSMODELLE.md#v2216--filmrollen-einzeln-übergeben).** Aus Tray-Kisten entstehen nacheinander einzelne Ober- und Unterfilme. Während die nächste Rolle läuft, können Probenverarbeitung und Transport der ersten Rolle parallel stattfinden. Der erwartete Bedarf der Tapeline entscheidet über die Kühlung. Nur eingetroffene, freigegebene Paare gelangen in die Produktion.
+
+**V22.17 · [Filmkampagnen und Tapeline](V22-PROZESSMODELLE.md#v2217--filmkampagnen-und-tapeline).** Bei geringem Vorsprung kann die Filmanlage früher auf Unterfilm wechseln. Die Tapeline nimmt freigegebene, passende Filme desselben Harzsystems auch aus verschiedenen Chargen an. Verbrauch und Wickelende folgen der tatsächlichen Laufzeit. Verwertbare Restrollen benötigen Transport und Stellplätze.
+
+**V22.18 · [Restrollen im Folgeauftrag](V22-PROZESSMODELLE.md#v2218--restrollen-im-folgeauftrag).** Ein Auftrag kann bei der Filmfreigabe geeignete Restrollen aus dem Freezer anfordern. Die kürzere nutzbare Restfrist hat Vorrang. Die Zeitregel berücksichtigt Auftauen, Fahrt und zusätzliche Wechsel. Bei zwei Taperollen à 500 m kann ein Rest von 700 m die erste versorgen. Die Mindestrestmenge im Materialeditor entscheidet auch über die verbleibenden 200 m.
+
+**V22.19 · [Bestandsprüfung vor dem Mischen](V22-PROZESSMODELLE.md#v2219--bestandsprüfung-vor-dem-mischen).** Die Simulation prüft bei der Auftragsfreigabe alle Filmseiten der Charge gemeinsam. Bei zwei verfügbaren Restrollen von 700 m entfallen für 600 m Tape eine Harzcharge von 250 kg und 2.000 m Beschichtungspapier. Bei einer Grenze von 701 m für den Unterfilm bleibt die Charge bestehen. Der Sollplan und bestehende Bestellungen bleiben sichtbar.
+
+**V22.20 · [Dynamische Materialbedarfsplanung](V22-PROZESSMODELLE.md#v2220--dynamische-materialbedarfsplanung).** C01 übernimmt die in B01 frei gewordenen 125 kg Basisharz. D01 behält seinen eigenen Zugang. Die Bestellanforderungen für Basisharz, Ober- und Unterfilmpapier sinken zusammen um drei Gebinde. Bestätigte Zugänge bleiben erhalten.
+
+**V22.21 · [Bestellanforderung und Lieferantenbindung](V22-PROZESSMODELLE.md#v2221--bestellanforderung-und-lieferantenbindung).** Bei gleicher geplanter Ankunft entfällt die Anforderung für C01 bis eine Minute vor der Bindung. Ab der Bindung bleiben 125 kg Basisharz aus B01 frei. Die Beispielzeiten bleiben mit dem Einkauf abzugleichen.
+
+**V22.22 · [Warum wartet der Mischer?](V22-PROZESSMODELLE.md#v2222--warum-wartet-der-mischer)** Dieselbe Charge wartet jeweils 260 Minuten auf Material. Bei gleichem Ergebnis lassen sich Einkauf, Entladung und Labor als unterschiedliche Ursachen erkennen. Nach der einzelnen Korrektur dauert die Wartezeit wieder 140 Minuten. Die vorhandenen Bausteine reichen für diesen Vergleich aus.
+
+**V22.23 · [Filmversorgung und Ausschuss](V22-PROZESSMODELLE.md#v2223--filmversorgung-und-ausschuss)** T2 kann 45 Minuten Verzögerung am Creeler abfangen. Bei 46 Minuten verschiebt sich der Start um eine Minute. Zwei überlappende Engpässe von 85 und 115 Minuten verzögern den Start um 115 Minuten. Ein kompletter Satz muss auch für die beiden Ausschussenden reichen.
+
+**Nächste Gegenprobe.** Für dieselbe Gutmenge einen durchgängigen Lauf mit einer kurzen Unterbrechung und einem vollständigen Wiederanfahren vergleichen. Mit Schichtprotokollen klären, nach welchen Stopps erneut Anfahrverluste entstehen. Aktuell gilt die Rezeptmenge je Lauf. Ein Stillstand allein löst keinen weiteren Ausschuss aus.
+
+**Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 
 ### V23 · Planung, Abteilungen und Kapazitäten
 
-Einen Kundenauftrag mit Mengen und Terminen über Einkauf, Planung, Lager, Produktion, Labor und Versand verfolgen. Am selben Los Kampagnen von Mischer, Film Line, Tape Line und Slitter getrennt planen. Personal, Anlagen, Material, Transporte und Kühlplätze auf Doppelbelegung prüfen. Eine verspätete Lieferung wirkt erst ab der bekannten Meldung auf die Umplanung. Ursprungsplan, Freigabe und tatsächlicher Start bleiben vergleichbar. Der Assistent erklärt Konflikte und schlägt eine Alternative vor, die auch von Hand planbar ist.
+Einen Kundenauftrag mit Mengen und Terminen über Einkauf, Planung, Lager, Produktion, Labor und Versand verfolgen. Am selben Los Kampagnen von Mischer, Film Line, Tape Line und Slitter getrennt planen. Personal, Anlagen, Material, Transporte und Kühlplätze auf Doppelbelegung prüfen. Eine verspätete Lieferung wirkt erst ab der bekannten Meldung auf die Umplanung. Ursprungsplan, laufende Prognose und tatsächliche Zeiten bleiben vergleichbar. Die Prognose reagiert auf Geschwindigkeit, Wechsel und Pausen. Umplanung berücksichtigt gebundene Vorbereitung, Materialfreigabe, Temperatur und Reinigung. Der Assistent erklärt Konflikte und schlägt eine Alternative vor, die auch von Hand planbar ist.
 
 ### V24 · Simulation und Entscheidungen
 

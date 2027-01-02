@@ -199,6 +199,212 @@ def booked_site(*, sale: bool = False) -> dict[str, Any]:
     }
 
 
+def test_publish_film_trials_with_one_thaw_slot_and_no_private_results() -> None:
+    doc = booked_site()
+    doc["study"]["options"]["thawSlots"] = 1
+    order = doc["study"]["plan"]["orders"][0]
+    trial = {"advanceMinutes": 10080, "delayMinutes": 0}
+    film = {"stagingMinutes": 0, "changeMinutes": 10080}
+    order["resinSupply"] = {**trial, "readyAt": 77, "operator": "private"}
+    order["filmTrial"] = {**film, "usedKg": 33, "operator": "private"}
+    rolls = {"dailyM": 24000, "packMinutes": 0, "labelMinutes": 3, "directMinutes": 10080}
+    order["filmRolls"] = {**rolls, "release": 700, "results": ["private"]}
+    campaign = {
+        "mode": "adaptive",
+        "setSize": 3,
+        "minLeadMinutes": 60,
+        "crossBatch": True,
+        "rollChangeMinutes": 5,
+    }
+    order["filmCampaign"] = {**campaign, "parents": ["private"], "draws": ["private"]}
+    reuse = {"mode": "economic", "changeMinutes": 8, "beforeMix": True}
+    order["filmReuse"] = {
+        **reuse,
+        "sourceLot": "private",
+        "returns": ["private"],
+        "reserved": ["private"],
+    }
+    order["mixCheck"] = {"skipped": True, "reason": "private", "released": ["private"]}
+    material = {"id": "upper", "unit": "m", "minRest": 120.5, "minRestUnit": "m"}
+    doc["site"]["materials"] = [{**material, "reserved": ["private"]}]
+    snapshot = public_twin(doc)
+    assert snapshot["study"]["plan"]["orders"][0]["resinSupply"] == trial
+    assert snapshot["study"]["plan"]["orders"][0]["filmTrial"] == film
+    assert snapshot["study"]["plan"]["orders"][0]["filmRolls"] == rolls
+    assert snapshot["study"]["plan"]["orders"][0]["filmCampaign"] == campaign
+    assert snapshot["study"]["plan"]["orders"][0]["filmReuse"] == reuse
+    assert snapshot["site"]["materials"] == [material]
+    assert "private" not in str(snapshot)
+    assert snapshot["study"]["options"]["thawSlots"] == 1
+    assert public_twin(snapshot) == snapshot
+    assert "private" in str(doc)
+
+
+@pytest.mark.parametrize(
+    "trial",
+    [
+        {"advanceMinutes": 0},
+        {"delayMinutes": 0},
+        {"advanceMinutes": -1, "delayMinutes": 0},
+        {"advanceMinutes": 0, "delayMinutes": 10081},
+        {"advanceMinutes": 0.5, "delayMinutes": 0},
+        {"advanceMinutes": 0, "delayMinutes": True},
+    ],
+)
+def test_publish_rejects_invalid_resin_supply(trial: dict[str, Any]) -> None:
+    doc = booked_site()
+    doc["study"]["plan"]["orders"][0]["resinSupply"] = trial
+    with pytest.raises(ValueError, match="Invalid resin supply"):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize(
+    "trial",
+    [
+        {"stagingMinutes": 0},
+        {"changeMinutes": 0},
+        {"stagingMinutes": -1, "changeMinutes": 0},
+        {"stagingMinutes": 0, "changeMinutes": 10081},
+        {"stagingMinutes": 0.5, "changeMinutes": 0},
+        {"stagingMinutes": 0, "changeMinutes": False},
+    ],
+)
+def test_publish_rejects_invalid_film_trial(trial: dict[str, Any]) -> None:
+    doc = booked_site()
+    doc["study"]["plan"]["orders"][0]["filmTrial"] = trial
+    with pytest.raises(ValueError, match="Invalid film trial"):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize(
+    ("field", "limit"),
+    [
+        ("dailyM", 1_000_000),
+        ("packMinutes", 10080),
+        ("labelMinutes", 10080),
+        ("directMinutes", 10080),
+    ],
+)
+def test_individual_film_rolls_require_all_bounded_whole_inputs(field: str, limit: int) -> None:
+    doc = booked_site()
+    order = doc["study"]["plan"]["orders"][0]
+    policy = {"dailyM": 0, "packMinutes": 5, "labelMinutes": 1, "directMinutes": 60}
+    for value in (0, limit):
+        order["filmRolls"] = {**policy, field: value}
+        assert public_twin(doc)["study"]["plan"]["orders"][0]["filmRolls"] == order["filmRolls"]
+    for bad in (-1, 0.1, True, "2", limit + 1):
+        order["filmRolls"] = {**policy, field: bad}
+        with pytest.raises(ValueError, match="Invalid film rolls"):
+            public_twin(doc)
+    del order["filmRolls"][field]
+    with pytest.raises(ValueError, match="Invalid film rolls"):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize(
+    ("field", "valid", "invalid"),
+    [
+        ("mode", ("alternate", "fixed", "adaptive"), ("", "bypass", 1, False)),
+        ("setSize", (1, 160), (0, 161, 1.5, True, "2")),
+        ("minLeadMinutes", (0, 10080), (-1, 10081, 1.5, True, "2")),
+        ("crossBatch", (True, False), ("yes", "false", 1, 0)),
+        ("rollChangeMinutes", (0, 10080), (-1, 10081, 1.5, True, "2")),
+    ],
+)
+def test_film_campaign_requires_valid_settings_and_individual_films(
+    field: str, valid: tuple[Any, ...], invalid: tuple[Any, ...]
+) -> None:
+    doc = booked_site()
+    order = doc["study"]["plan"]["orders"][0]
+    campaign = {
+        "mode": "fixed",
+        "setSize": 3,
+        "minLeadMinutes": 0,
+        "crossBatch": False,
+        "rollChangeMinutes": 5,
+    }
+    order["filmCampaign"] = campaign
+    with pytest.raises(ValueError, match="requires individual film rolls"):
+        public_twin(doc)
+    order["filmRolls"] = {"dailyM": 0, "packMinutes": 5, "labelMinutes": 1, "directMinutes": 60}
+    for value in valid:
+        order["filmCampaign"] = {**campaign, field: value}
+        assert (
+            public_twin(doc)["study"]["plan"]["orders"][0]["filmCampaign"] == order["filmCampaign"]
+        )
+    for bad in invalid:
+        order["filmCampaign"] = {**campaign, field: bad}
+        with pytest.raises(ValueError, match="Invalid film campaign"):
+            public_twin(doc)
+    del order["filmCampaign"][field]
+    with pytest.raises(ValueError, match="Invalid film campaign"):
+        public_twin(doc)
+
+
+def test_publish_film_reuse_requires_a_campaign_and_bounded_whole_change_minutes() -> None:
+    doc = booked_site()
+    order = doc["study"]["plan"]["orders"][0]
+    order["filmRolls"] = {"dailyM": 0, "packMinutes": 5, "labelMinutes": 1, "directMinutes": 60}
+    order["filmReuse"] = {"mode": "prefer", "changeMinutes": 0}
+    with pytest.raises(ValueError, match="requires a film campaign"):
+        public_twin(doc)
+    order["filmCampaign"] = {
+        "mode": "alternate",
+        "setSize": 1,
+        "minLeadMinutes": 0,
+        "crossBatch": False,
+        "rollChangeMinutes": 0,
+    }
+    for mode, minutes in (("prefer", 0), ("economic", 10080)):
+        order["filmReuse"] = {"mode": mode, "changeMinutes": minutes}
+        assert public_twin(doc)["study"]["plan"]["orders"][0]["filmReuse"] == order["filmReuse"]
+    for before_mix in (True, False):
+        order["filmReuse"] = {"mode": "prefer", "changeMinutes": 0, "beforeMix": before_mix}
+        assert public_twin(doc)["study"]["plan"]["orders"][0]["filmReuse"] == order["filmReuse"]
+    for bad in (
+        {"mode": "prefer"},
+        {"changeMinutes": 0},
+        {"mode": "other", "changeMinutes": 0},
+        {"mode": True, "changeMinutes": 0},
+        *({"mode": "economic", "changeMinutes": v} for v in (-1, 10081, 1.5, True, "2")),
+        *({"mode": "prefer", "changeMinutes": 0, "beforeMix": v} for v in (0, 1, "true", "false")),
+    ):
+        order["filmReuse"] = bad
+        with pytest.raises(ValueError, match="Invalid film reuse"):
+            public_twin(doc)
+
+
+@pytest.mark.parametrize("threshold", [-1, 1000001, False, "100"])
+def test_publish_rejects_invalid_remainder_threshold(threshold: Any) -> None:
+    doc = booked_site()
+    doc["site"]["materials"] = [{"id": "upper", "unit": "m", "minRest": threshold}]
+    with pytest.raises(ValueError, match="Invalid minimum remainder"):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize(
+    ("field", "trial"),
+    [
+        ("resinSupply", {"advanceMinutes": 0, "delayMinutes": 10080}),
+        ("filmTrial", {"stagingMinutes": 15, "changeMinutes": 2}),
+        ("filmRolls", {"dailyM": 12000, "packMinutes": 3, "labelMinutes": 1, "directMinutes": 60}),
+    ],
+)
+def test_trial_requires_a_film_route_when_publishing(field: str, trial: dict[str, int]) -> None:
+    sale = booked_site(sale=True)
+    sale["study"]["plan"]["orders"][0][field] = trial
+    with pytest.raises(ValueError, match="requires a film route"):
+        public_twin(sale)
+    delivery = {"stage": "delivery", "modelId": "receipt", "releaseId": "approved"}
+    with pytest.raises(ValueError, match="requires a film route"):
+        project_orders({"process": delivery, field: trial})
+    stale = booked_site()
+    stale["site"]["products"][0]["flows"][1]["to"]["assetId"] = "M2"
+    stale["study"]["plan"]["orders"][0][field] = trial
+    with pytest.raises(ValueError, match="requires a film route"):
+        public_twin(stale)
+
+
 def test_project_planned_starts_and_freezer_opening_without_private_fields() -> None:
     doc = booked_site()
     bookings = doc["study"]["plan"]["orders"][0]["bookings"]
@@ -235,6 +441,7 @@ def test_project_planned_starts_and_freezer_opening_without_private_fields() -> 
         {"at": "private"},
         {"derived": True, "duration": 120},
         {"derived": False},
+        {"step": "O1", "assetId": "F2", "filmWindow": 0},
         {"assetId": "gone"},
         {"step": "O1", "assetId": "F1"},
         {"step": "O161", "assetId": "F2"},
@@ -340,6 +547,7 @@ def test_public_flow_settings_and_long_order_do_not_disclose_driver_or_notes() -
     options = doc["study"]["options"]
     options.update(
         dynamicLogistics=True,
+        dynamicMaterials=True,
         combineRolls=True,
         prioritizeOuttime=False,
         maxQueueHours=24,
@@ -372,6 +580,9 @@ def test_public_flow_settings_and_long_order_do_not_disclose_driver_or_notes() -
     "change",
     [
         {"dynamicLogistics": 1},
+        {"dynamicMaterials": 1},
+        {"dynamicMaterials": "false"},
+        {"dynamicMaterials": None},
         {"combineRolls": 0},
         {"prioritizeOuttime": "private"},
         {"maxQueueHours": 0},

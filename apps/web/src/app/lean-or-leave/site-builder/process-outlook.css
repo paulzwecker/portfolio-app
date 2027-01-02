@@ -1,0 +1,123 @@
+.po-panel {
+  container: outlook / inline-size;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 14px;
+}
+.po-top,
+.po-slider {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.po-top h3 {
+  flex: 1 1 170px;
+  font-size: 16px;
+  font-weight: 680;
+}
+.po-top span,
+.po-scroll small {
+  color: var(--muted);
+}
+.po-top b {
+  color: var(--ink);
+  padding-left: 4px;
+}
+.po-top strong {
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--positive-signal);
+  background: var(--canvas);
+}
+.po-panel [data-delay="true"] {
+  color: var(--signal);
+  font-weight: 650;
+}
+.po-slider {
+  margin-top: 6px;
+  font-weight: 600;
+}
+.po-slider span {
+  min-width: 90px;
+}
+.po-slider input {
+  flex: 1 1 130px;
+  height: 36px;
+  min-width: 0;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+.po-panel > details > summary {
+  margin-top: 8px;
+  padding-block: 4px;
+  cursor: pointer;
+  font-weight: 620;
+  color: var(--action);
+}
+.po-scroll {
+  overflow: auto;
+  max-height: 360px;
+  margin-top: 10px;
+}
+.po-scroll table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+}
+.po-scroll thead {
+  position: sticky;
+  top: 0;
+  background: var(--canvas);
+}
+.po-scroll th,
+.po-scroll td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.po-scroll th:first-child {
+  width: 36%;
+}
+.po-scroll small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+@container outlook (max-width: 620px) {
+  .po-scroll table,
+  .po-scroll tbody {
+    display: block;
+  }
+  .po-top h3 {
+    flex-basis: 100%;
+  }
+  .po-scroll thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .po-scroll tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    padding-block: 6px;
+  }
+  .po-scroll th:first-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    border: 0;
+  }
+  .po-scroll td {
+    border: 0;
+    padding-block: 4px;
+  }
+  .po-scroll td::before {
+    display: block;
+    content: attr(data-field);
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+}

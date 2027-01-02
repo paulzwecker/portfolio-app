@@ -64,6 +64,8 @@ describe("Material policies", () => {
       materialType: "consumable" as const,
       containersPerSlot: 4,
       deliveryLeadDays: 3,
+      supplierLeadHours: 16,
+      purchaseReviewHours: 4,
       inspection: {
         ...base.inspection!,
         trigger: "receipt" as const,
@@ -81,6 +83,11 @@ describe("Material policies", () => {
       { containersPerSlot: 1.5 },
       { deliveryLeadDays: -1 },
       { deliveryLeadDays: 366 },
+      { supplierLeadHours: -1 },
+      { supplierLeadHours: 1.5 },
+      { purchaseReviewHours: 8761 },
+      { materialType: "wip" as const },
+      { materialType: "finished" as const },
     ]) {
       expect(validMaterials(saveMaterial(site, { ...edited, ...patch }))).toBe(
         false,

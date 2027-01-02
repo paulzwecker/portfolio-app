@@ -1,4 +1,20 @@
+import type { SequenceJob } from "./film-sequence";
+import {
+  advanceFilm,
+  coatingIndex,
+  filmProgram,
+  type Coating,
+  type FilmStep,
+} from "./week-coating";
+import {
+  advanceTape,
+  tapePhaseEnd,
+  tapeProgram,
+  type TapeWinding,
+  type TapeStep,
+} from "./tape-progress";
 import { minimumRemainder } from "./material-policy";
+import { mixDescription, mixingProgram } from "./mixing-sequence";
 import { fitsMixerSlot } from "./nominal-mixer";
 import { MaintenanceRuntime } from "./maintenance-runtime";
 import {
@@ -57,6 +73,13 @@ export const minutes = (n: number) => Math.max(0, Math.ceil(n));
 const shifts: Shift[] = ["Früh", "Spät", "Nacht"];
 type Call = () => void;
 type Task = {
+  sequenceJob?: SequenceJob;
+  coating?: Coating;
+  tapeRun?: TapeWinding;
+  stageInputs?: (enqueue: Call) => void;
+  finishing?: "fill" | "clean";
+  working?: Call;
+  chargeWait?: (materialId: string) => string | undefined;
   runMinutes?: number;
   delay?: string;
   delayedAt?: number;
@@ -73,24 +96,57 @@ type Task = {
   itemId?: string;
   label: string;
 };
-const runnable = ({ lot, itemId }: Pick<Task, "lot" | "itemId">) =>
-  lot.status === "open" && !stopped(lot, itemId);
+const runnable = ({
+  lot,
+  itemId,
+  finishing,
+  coating,
+  tapeRun,
+}: Pick<Task, "lot" | "itemId" | "finishing" | "coating" | "tapeRun">) =>
+  // Losing a wound roll stops its downstream tasks. The line still owes
+  // the remainder of this cycle, including routine cleaning.
+  finishing === "clean" ||
+  coating?.run.roll?.wound !== undefined ||
+  (tapeRun !== undefined && tapeRun.run.wound.length === tapeRun.run.rolls) ||
+  (lot.status === "open" && !stopped(lot, itemId));
+type PauseReason = "staff" | "closed" | "outage" | "wait";
+type Work = {
+  film?: FilmStep;
+  tape?: TapeStep;
+  left: number;
+  stopIndex?: number;
+  phase?: string;
+  attendance?: PhaseAttendance;
+  people?: number;
+  mix?: WeekEvent["mix"];
+  pendingCharge?: string;
+  correction?: Work[];
+};
 type Active = Task &
   Assignment & {
-    work: {
-      left: number;
-      stopIndex?: number;
-      phase?: string;
-      attendance?: PhaseAttendance;
-      people?: number;
-    }[];
+    work: Work[];
+    materialWait?: { label: string; previous: string };
     setup: number;
     resinCleaning?: ReturnType<typeof changeTime>["resinCleaning"];
     transition: string;
     started: boolean;
     processing: boolean;
   };
+function pauseLabel(job: Active, reason: PauseReason, shift: Shift) {
+  if (reason === "wait") return job.materialWait!.label;
+  if (reason === "outage") return "Technical stop";
+  if (reason === "closed") return "Weekend shutdown";
+  const phase = job.work[0];
+  const detail =
+    phase.mix && !job.setup
+      ? phase.phase + " · " + (job.reason ?? "Waiting for qualified crew")
+      : (job.reason ?? "Missing qualification");
+  return detail + " · " + shiftName[shift];
+}
+
 type Sampling = Assignment & {
+  handling?: string;
+  rollHandling?: true;
   lot: WeekLot;
   asset: Asset;
   people: number;
@@ -98,6 +154,14 @@ type Sampling = Assignment & {
   done: Call;
   itemId?: string;
 };
+// Existing lot and order tests can also release other rolls. Only cancel
+// tasks dedicated to the isolated roll, even when a shared test carries its ID.
+function samplingActive(job: Sampling) {
+  return (
+    job.lot.status === "open" &&
+    (!(job.rollHandling || job.handling) || !stopped(job.lot, job.itemId))
+  );
+}
 type Deferred = { at: number; call: Call; last: boolean };
 type Service = NonNullable<WeekEvent["service"]>;
 
@@ -143,17 +207,49 @@ function staffedSegments(
   task: Task,
   options: WeekOptions,
   policy?: ShiftPolicy,
+  filmBase = task.lot.usedKg,
 ) {
   const work = workSegments(task, options);
   const phases = task.recipe.phases;
-  if (!policy && !phases.some((p) => p.people !== undefined || p.attendance))
-    return work;
+  if (task.machine.kind === "mixer") {
+    const program = mixingProgram(task.recipe, work[0].left);
+    if (program) {
+      const scheduled: Work[] = [];
+      for (const { phase, minutes, mix } of program) {
+        const { attendance, people } = phaseStaffing(
+          phase,
+          task.machine,
+          policy,
+        );
+        const part: Work = {
+          left: minutes,
+          phase: phase.name,
+          attendance,
+          people,
+          mix,
+        };
+        if (mix?.kind === "charge" && task.chargeWait)
+          part.pendingCharge = mix.materialId;
+        // The schedule sees the original check only. Additional work enters
+        // the machine queue when that check reports the shortfall.
+        if (mix?.kind === "topUp" || mix?.kind === "recheck")
+          (scheduled[scheduled.length - 1].correction ??= []).push(part);
+        else scheduled.push(part);
+      }
+      return scheduled;
+    }
+  }
+  const singleCrew =
+    !policy && !phases.some((p) => p.people !== undefined || p.attendance);
+  if (!task.coating && !task.tapeRun && singleCrew) return work;
   const total = phases.reduce((v, p) => v + p.minutes, 0);
   if (!total) return work;
   const duration = work.reduce((v, p) => v + (p.stopIndex ? 0 : p.left), 0);
   let elapsed = 0;
   let index = 0;
   let nominal = phases[0].minutes;
+  const production = task.coating || task.tapeRun ? coatingIndex(phases) : -1;
+  let minEnd = 0;
   const segments: Active["work"] = [];
   for (const part of work) {
     if (part.stopIndex) {
@@ -163,14 +259,21 @@ function staffedSegments(
     let left = part.left;
     while (left > 0) {
       const phase = phases[index];
-      const end =
+      let end =
         index === phases.length - 1
           ? duration
-          : Math.round((duration * nominal) / total);
+          : task.tapeRun
+            ? tapePhaseEnd(duration, total, nominal, index < production)
+            : Math.round((duration * nominal) / total);
+      // Even at a very high web speed, retain one productive minute.
+      // Each physical master roll will also need its own winding edge.
+      if (index < production) end = Math.min(end, duration - 1);
+      if (index === production) minEnd = elapsed + 1;
+      end = Math.max(minEnd, end);
       const n = Math.min(left, end - elapsed);
       const { attendance, people } = phaseStaffing(phase, task.machine, policy);
-      if (n > 0)
-        segments.push({
+      if (n > 0) {
+        const segment = {
           left: n,
           phase: phase.name,
           attendance,
@@ -178,14 +281,31 @@ function staffedSegments(
             attendance === "automatic" || phase.people !== undefined
               ? people
               : undefined,
-        });
+        };
+        if (task.tapeRun && index === production)
+          segments.push(
+            ...tapeProgram(
+              segment,
+              task.tapeRun,
+              task.machine.crew,
+              policy?.interruptSetup === false,
+            ),
+          );
+        else segments.push(segment);
+      }
       left -= n;
       elapsed += n;
       if (elapsed >= end && index < phases.length - 1)
         nominal += phases[++index].minutes;
     }
   }
-  return segments;
+  if (!task.coating) return segments;
+  const parts = filmProgram(segments, filmBase, task.coating);
+  if (singleCrew && !task.coating.changeMinutes && !task.coating.run.roll) {
+    work[0].film = { kind: "continuous", parts };
+    return work;
+  }
+  return parts;
 }
 
 export type QueuedService = {
@@ -332,7 +452,17 @@ export class WeekCalendar {
       if (previous?.people === people) previous.left += minutes;
       else queue.push({ left: minutes, people });
     };
+    // Advance a separate barrel balance per batch. Only the unfinished
+    // portion of an active run still lies ahead of the actual ledger.
+    const projected = new Map<WeekLot, number>();
     if (active && runnable(active)) {
+      if (active.coating) {
+        const { run } = active.coating;
+        projected.set(
+          active.lot,
+          active.lot.usedKg + (run.demandKg - run.usedKg),
+        );
+      }
       const cleaning = Math.min(
         active.setup,
         active.resinCleaning?.minutes ?? 0,
@@ -342,13 +472,17 @@ export class WeekCalendar {
       for (const part of active.work) append(part.left, part.people);
     }
     for (const task of this.queued.get(id) ?? []) {
-      if (runnable(task))
-        for (const part of staffedSegments(
-          task,
-          this.options,
-          this.shifts?.policy,
-        ))
-          append(part.left, part.people);
+      if (!runnable(task)) continue;
+      const base = projected.get(task.lot) ?? task.lot.usedKg;
+      for (const part of staffedSegments(
+        task,
+        this.options,
+        this.shifts?.policy,
+        base,
+      ))
+        append(part.left, part.people);
+      if (task.coating)
+        projected.set(task.lot, base + task.coating.run.demandKg);
     }
     const first = recipe?.phases.find((p) => p.minutes > 0);
     const startCrew = first
@@ -454,7 +588,7 @@ export class WeekCalendar {
     key: string;
     sampling: Map<Sampling, string[]>;
     assigned: ReturnType<typeof staffing>["assigned"];
-    paused: Map<string, "staff" | "closed" | "outage">;
+    paused: Map<string, PauseReason>;
   };
   constructor(
     private site: Site,
@@ -544,14 +678,22 @@ export class WeekCalendar {
       extra.processStage,
       extra.processOwner,
       extra.service,
+      extra.waitingForCharge,
     ]);
     const prev = this.lastEvent.get(key);
-    if (prev && prev.end === start && extra.crew && !extra.transportPhase) {
+    if (
+      prev &&
+      !prev.mix &&
+      prev.end === start &&
+      extra.crew &&
+      !extra.transportPhase
+    ) {
       prev.end = event.end;
-      return;
+      return prev;
     }
     this.lastEvent.set(key, event);
     this.result.events.push(event);
+    return event;
   }
   weekend(t: number) {
     const local = ((t % WEEK) + WEEK) % WEEK;
@@ -670,13 +812,9 @@ export class WeekCalendar {
         cursor = next;
       }
     };
-    const tryStart = () => {
-      if (!open && this.weekend(this.now)) return false;
-      const resource = slots.find(
-        (k) => (this.available.get(k) ?? 0) <= this.now,
-      );
-      if (!resource) return false;
-      stop();
+    const startService = (resource: string) => {
+      const units = move?.takeReady?.(this.options.vehicleSlots) ?? move?.units;
+      const palletIds = move?.pallets?.map((unit) => unit.id);
       let time = this.now;
       const extra = { resource, itemId };
       const start = time;
@@ -694,7 +832,8 @@ export class WeekCalendar {
                   ...extra,
                   from: back ? move.to : move.from,
                   to: back ? move.from : move.to,
-                  units: back ? 0 : move.units,
+                  units: back ? 0 : units,
+                  ...(!back && palletIds && { itemIds: palletIds }),
                 }
               : extra,
           );
@@ -726,14 +865,36 @@ export class WeekCalendar {
       const arrival = time;
       if (move) step(minutes(this.options.returnMinutes), true);
       this.available.set(resource, time);
-      if (move)
+      if (move?.takeReady) move.depart();
+      else if (move)
         this.at(start, () => {
           if (lot.status === "open") move.depart();
         });
       this.at(arrival, () => {
-        if (lot.status === "open") done();
+        if (lot.status === "open" || move?.takeReady) done();
       });
       if (time !== arrival) this.at(time, () => {});
+    };
+    const tryStart = () => {
+      if (!open && this.weekend(this.now)) return false;
+      const resource = slots.find(
+        (k) => (this.available.get(k) ?? 0) <= this.now,
+      );
+      if (!resource) return false;
+      stop();
+      if (move?.takeReady) {
+        // Reserve only the truck until this minute's lab decisions settle.
+        // Never log a loaded trip for a lot rejected at dispatch.
+        this.available.set(resource, Infinity);
+        this.at(
+          this.now,
+          () => {
+            this.available.delete(resource);
+            if (lot.status === "open") startService(resource);
+          },
+          true,
+        );
+      } else startService(resource);
       return true;
     };
     this.services.push({
@@ -777,6 +938,10 @@ export class WeekCalendar {
       });
       return;
     }
+    if (task.stageInputs)
+      return task.stageInputs(() =>
+        this.enqueue({ ...task, stageInputs: undefined }),
+      );
     const q = this.queued.get(task.machine.id) ?? [];
     q.push({ ...task, at: this.now });
     this.queued.set(task.machine.id, q);
@@ -822,6 +987,45 @@ export class WeekCalendar {
     t.delayedAt = this.now;
     t.delay = reason;
   }
+  // A continuation runs on the still-held vessel. It needs a qualified
+  // crew but never issues ingredients, advances the campaign or repeats setup.
+  finishMixer(
+    lot: WeekLot,
+    machine: Asset,
+    recipe: Recipe,
+    finishing: "fill" | "clean",
+    phases: Recipe["phases"],
+    label: string,
+    done: Call,
+    working?: Call,
+  ) {
+    const id = machine.id;
+    if (!this.held.has(id) || this.active.has(id) || !phases.length)
+      throw Error("A mixer continuation needs its own held vessel.");
+    this.lastStaff = undefined;
+    this.active.set(id, {
+      at: this.now,
+      lot,
+      machine,
+      recipe,
+      finishing,
+      label,
+      done,
+      working,
+      resin: "",
+      priority: 0,
+      started: true,
+      processing: true,
+      begin: () => {},
+      setup: 0,
+      transition: "",
+      work: phases.map((p) => ({
+        phase: p.name,
+        left: Math.ceil(p.minutes),
+        ...phaseStaffing(p, machine, this.shifts?.policy),
+      })),
+    });
+  }
   releaseMixer(id: string, lot: WeekLot) {
     if (this.held.delete(id)) this.maintenance.released(id, lot);
   }
@@ -862,7 +1066,16 @@ export class WeekCalendar {
           );
         continue;
       }
-      const task = this.choose(id, q);
+      const preferred = this.choose(id, q);
+      const selection = preferred.sequenceJob?.sequence.select(
+        preferred,
+        q,
+        this.now,
+        (job, at) => this.machineReadyAt(job.tape, at, job.tapeRecipe),
+        this.previous.get(id),
+        this.rolls,
+      );
+      const task = selection?.chosen ?? preferred;
       const ready = this.kanban.ready(
         task.machine,
         task.recipe,
@@ -875,6 +1088,8 @@ export class WeekCalendar {
           t === task && !ready ? this.kanban.reason(id) : undefined,
         );
       if (!ready) continue;
+      if (selection && task.sequenceJob?.run.roll)
+        task.sequenceJob.run.roll.campaign = selection.decision;
       q.splice(q.indexOf(task), 1);
       const { machine, lot } = task;
       this.log(
@@ -889,7 +1104,9 @@ export class WeekCalendar {
       // Draw once on dispatch. A handover resumes the remaining work with
       // the same speed and planned defect cuts.
       const operation = physicalDrawId(this.site, task.itemId ?? lot.id);
-      const recipe = runningRecipe(this.site, id, task.recipe, operation);
+      const recipe = task.coating?.fixedRate
+        ? task.recipe
+        : runningRecipe(this.site, id, task.recipe, operation);
       const running = recipe === task.recipe ? task : { ...task, recipe };
       const stops =
         machine.kind === "slitter"
@@ -944,7 +1161,7 @@ export class WeekCalendar {
     };
   }
   private shiftAssignments(calendar: ShiftCalendar, shift: Shift) {
-    const paused = new Map<string, "staff" | "closed" | "outage">();
+    const paused = new Map<string, PauseReason>();
     const assigned = new Map<string, Site["people"]>();
     const sampling = new Map<Sampling, string[]>();
     const workers = this.support
@@ -980,6 +1197,10 @@ export class WeekCalendar {
     const station = (id: string, t: Active) => {
       if (this.technicalStop(id)) {
         paused.set(id, "outage");
+        return;
+      }
+      if (t.materialWait) {
+        paused.set(id, "wait");
         return;
       }
       if (weekend && t.machine.kind !== "mixer") {
@@ -1066,10 +1287,14 @@ export class WeekCalendar {
         continue;
       if (extend(job.asset, job.people)) selected.push(job);
     }
-    const paused = new Map<string, "staff" | "closed" | "outage">();
+    const paused = new Map<string, PauseReason>();
     for (const [id, t] of this.active) {
       if (this.technicalStop(id)) {
         paused.set(id, "outage");
+        continue;
+      }
+      if (t.materialWait) {
+        paused.set(id, "wait");
         continue;
       }
       if (
@@ -1100,7 +1325,36 @@ export class WeekCalendar {
       );
     return (this.lastStaff = { key, paused, assigned, sampling });
   }
+  // Pull the current readiness only at the charge boundary, before assigning
+  // a worker. The machine stays in active while timers and other jobs advance.
+  private checkCharges() {
+    for (const t of this.active.values()) {
+      const part = t.work[0];
+      if (!part.pendingCharge || t.setup) continue;
+      const reason = t.chargeWait!(part.pendingCharge);
+      if (reason !== undefined) {
+        const label = part.phase + " · " + reason;
+        if (t.materialWait?.label === label) continue;
+        t.materialWait = {
+          label,
+          previous: t.materialWait?.previous ?? t.lot.reason,
+        };
+        t.lot.reason = label;
+        t.crew = undefined;
+        t.waiting = undefined;
+        t.held = false;
+        t.workedAt = undefined;
+      } else {
+        if (t.materialWait && t.lot.reason === t.materialWait.label)
+          t.lot.reason = t.materialWait.previous;
+        t.materialWait = undefined;
+        part.pendingCharge = undefined;
+      }
+      this.lastStaff = undefined;
+    }
+  }
   private advance() {
+    this.checkCharges();
     const shift = shiftAt(this.now);
     // Match all sampling and plant jobs together, including two jobs for
     // the same station. Represent the latter by extra staffing slots.
@@ -1117,8 +1371,17 @@ export class WeekCalendar {
       if (paused.has(id)) continue;
       if (!t.started) {
         t.started = true;
+        if (t.coating) t.coating.run.started = this.now;
         const prior = this.previous.get(id);
         const change = changeTime(t, prior, this.now, this.rolls, this.site);
+        if (t.sequenceJob?.run.roll?.campaign) {
+          t.sequenceJob.sequence.started(t.sequenceJob.run.stage);
+          t.sequenceJob.run.roll.campaign.paperChanges = change.paperChanges;
+          t.sequenceJob.run.roll.campaign.paperSwitch =
+            !!prior?.paper &&
+            !!change.next.paper &&
+            prior.paper.id !== change.next.paper.id;
+        }
         if (this.result.remainders)
           this.result.paperChanges =
             (this.result.paperChanges ?? 0) + change.paperChanges;
@@ -1176,15 +1439,29 @@ export class WeekCalendar {
       this.log(
         job.lot,
         job.asset.id,
-        crew ? "sample" : closed ? "closed" : "staff",
         crew
-          ? "Prepare sample"
+          ? job.handling
+            ? "handling"
+            : "sample"
           : closed
-            ? "Sample · Weekend shutdown"
-            : "Sample · " + (job.reason ?? "Missing qualification"),
+            ? "closed"
+            : "staff",
+        crew
+          ? (job.handling ?? "Prepare sample")
+          : closed
+            ? (job.handling ?? "Sample") + " · Weekend shutdown"
+            : (job.handling ?? "Sample") +
+              " · " +
+              (job.reason ?? "Missing qualification"),
         this.now,
         until,
-        { crew: crew ?? [], itemId: job.itemId },
+        {
+          crew: crew ?? [],
+          itemId: job.itemId,
+          ...(job.rollHandling || job.handling
+            ? { rollHandling: true as const }
+            : {}),
+        },
       );
       if (crew) job.left -= until - this.now;
     }
@@ -1195,23 +1472,30 @@ export class WeekCalendar {
           t.lot,
           id,
           reason === "outage" ? "closed" : reason,
-          reason === "staff"
-            ? (t.reason ?? "Missing qualification") + " · " + shiftName[shift]
-            : reason === "outage"
-              ? "Technical stop"
-              : "Weekend shutdown",
+          pauseLabel(t, reason, shift),
           this.now,
           until,
-          { crew: [], itemId: t.itemId },
+          {
+            crew: [],
+            itemId: t.itemId,
+            ...(reason === "wait" && {
+              waitingForCharge: t.work[0].pendingCharge,
+            }),
+          },
         );
         continue;
       }
       const change = t.setup > 0;
+      const rollChange = !change && t.work[0].tape?.kind === "change";
       const stopIndex = change ? undefined : t.work[0].stopIndex;
-      this.log(
+      if (until > this.now && t.working) {
+        t.working();
+        delete t.working;
+      }
+      const interval = this.log(
         t.lot,
         id,
-        change ? "setup" : "work",
+        change || rollChange ? "setup" : "work",
         change
           ? this.changeSegment(t).cleaning
             ? "Deep cleaning · " + t.transition
@@ -1233,6 +1517,7 @@ export class WeekCalendar {
         },
       );
       if (change) {
+        if (t.coating) t.coating.run.setupMinutes += until - this.now;
         t.setup -= until - this.now;
         if (!t.setup) t.held = false;
         if (
@@ -1248,12 +1533,56 @@ export class WeekCalendar {
         }
         this.result.setup += until - this.now;
       } else {
-        if (stopIndex === undefined && until > this.now)
+        const part = t.work[0];
+        if (part.film && t.coating)
+          advanceFilm(t.lot, t.coating, part.film, part.left, this.now, until);
+        if (part.tape && t.tapeRun) {
+          const tape = t.tapeRun;
+          const roll = advanceTape(
+            tape.run,
+            part.tape,
+            part.left,
+            this.now,
+            until,
+            tape.returns,
+          );
+          if (roll !== undefined) this.at(until, () => tape.wound(roll, until));
+          if (
+            part.tape.kind === "wind" &&
+            part.tape.scrap === "changeover" &&
+            part.left === until - this.now &&
+            tape.tailComplete
+          )
+            this.at(until, () => tape.tailComplete!(until));
+          if (rollChange) this.result.setup += until - this.now;
+        }
+        if (
+          stopIndex === undefined &&
+          !rollChange &&
+          part.film?.kind !== "change" &&
+          until > this.now
+        )
           this.maintenance.worked(id, t.lot, this.now, until);
         t.work[0].left -= until - this.now;
         if (!t.work[0].left) {
           const previous = t.work.shift()!;
+          if (previous.mix && interval) {
+            interval.mix = previous.mix;
+            interval.label =
+              t.label +
+              " · " +
+              previous.mix.phase +
+              " · " +
+              mixDescription(t.recipe, previous.mix);
+          }
+          if (previous.correction) t.work.unshift(...previous.correction);
           t.held = false;
+          // Release the prior crew before dispatching other processes. The
+          // upcoming addition might still await its own weighing.
+          if (t.work[0]?.pendingCharge) {
+            t.crew = undefined;
+            t.workedAt = undefined;
+          }
           // A planned headcount change allows new workers even without relief.
           if (previous.people !== t.work[0]?.people) {
             this.lastStaff = undefined;
@@ -1275,14 +1604,15 @@ export class WeekCalendar {
           if (runnable(t)) t.done();
           // A filled mixer stays locked until the last pickup. The
           // maintenance technician can start only once it is empty.
-          if (!this.held.has(id)) this.maintenance.released(id, t.lot);
+          if (!t.finishing && !this.held.has(id))
+            this.maintenance.released(id, t.lot);
         }
       }
       const finished = this.samples.filter((j) => !j.left);
       if (finished.length) {
         this.samples = this.samples.filter((j) => j.left > 0);
         this.lastStaff = undefined;
-        for (const j of finished) if (j.lot.status === "open") j.done();
+        for (const j of finished) if (samplingActive(j)) j.done();
       }
       if (this.shifts && this.now < this.end && this.ticked !== this.now) {
         this.ticked = this.now;
@@ -1318,15 +1648,15 @@ export class WeekCalendar {
         if (index < 0) break;
         this.timers.splice(index, 1)[0].call();
       }
-      if (this.samples.some((j) => j.lot.status !== "open")) {
-        this.samples = this.samples.filter((j) => j.lot.status === "open");
+      if (this.samples.some((j) => !samplingActive(j))) {
+        this.samples = this.samples.filter(samplingActive);
         this.lastStaff = undefined;
       }
       for (const [id, t] of this.active)
         if (!runnable(t)) {
           this.kanban.unreserve(id);
           this.active.delete(id);
-          this.maintenance.released(id, t.lot);
+          if (!this.held.has(id)) this.maintenance.released(id, t.lot);
         }
       for (const [id, q] of this.queued) {
         if (q.length)

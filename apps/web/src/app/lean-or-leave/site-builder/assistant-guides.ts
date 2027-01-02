@@ -171,6 +171,56 @@ const guides = {
     reply:
       "In Plan, open Orders. Check the route, quantity and due date before adding demand. Schedule the order and inspect Capacity for overlapping equipment or crew reservations.",
   },
+  filmRolls: {
+    title: "Track individual film rolls",
+    detail: "Sample, handoff and release",
+    message:
+      "Can a film roll move to the freezer or tape line while the lab is still testing it?",
+    reply:
+      "In Orders, open Film production trial for a film order using resin in tray crates. Enable Track individual film rolls. Use Top and bottom film to set a permitted roll length from 1,000 to 2,500 m. Enter whole numbers without grouping. Film metres per day at 0 keeps the recipe. A rate such as 12000 or 24000 also adjusts resin demand to three tray crates per day for this order. Set Wrap roll and Label roll in minutes. Rolls needed within the Direct transfer window go to tape. Others go to the freezer. Under Simulate → Replay → Lot tracking → Film production, compare the roll’s destination, arrival and lab release. Transport can overlap testing. The tape line needs both delivery and release before it can use the roll.",
+  },
+  filmCampaign: {
+    title: "Plan film campaigns",
+    detail: "Paper changes and tape supply",
+    message: "How do I reduce paper changes without starving the tape line?",
+    reply:
+      "In Orders, open Film production trial. Enable Track individual film rolls and then Plan film campaigns. For Film sequence, choose Alternate to make a top film followed by a bottom film. Choose Fixed sets to group the top films first, then the bottom films. Enter Films per set for each side. Adaptive sets can shorten the group when the tape line needs film soon. Set Minimum tape lead in minutes. Allow different resin batches only for compatible films with the same resin system. Tape roll change sets the minutes between rolls. Compare the paper changes and the wait for film under Simulate → Replay → Lot tracking.",
+  },
+  filmReuse: {
+    title: "Use returned film",
+    detail: "Remainder limits and change time",
+    message: "When does reusing a returned film roll save production time?",
+    reply:
+      "In Materials → Handling & delivery, check Minimum remainder and Remainder unit for each film. In Orders → Film production trial, enable Track individual film rolls, Plan film campaigns and Use returned film. Check before mixing can skip a resin batch if released rolls in the freezer cover all planned films for that batch. With partial coverage, preparation can start later because it waits for this check. Manual mixer bookings stay in place. Leave the option off to check after mixing. Set Remnant change in minutes per roll mounted. Under Film reuse policy, Prefer remnants uses compatible rolls with the least outtime left first. Allow different resin batches permits partial reuse in whole tape rolls. Otherwise both films must come from the same batch and cover the full run. Save time compares the coating and any mixing time saved with extra waits for transport and thawing plus the time to change rolls.",
+  },
+  dynamicMaterials: {
+    title: "Reallocate released materials",
+    detail: "Reservations after film reuse",
+    message: "How can later batches use materials freed by reusing film rolls?",
+    reply:
+      "In Plan → Schedule → Flow settings, enable Reallocate released materials under Warehouse transport. This applies to the whole plan. Set up Use returned film on the relevant orders. Skipping a film run frees its paper. Check before mixing can also free mixer inputs when returned rolls cover the entire batch. Later batches can use released stock. In Materials → Handling & delivery, supplier lead time places the commitment before receipt. The purchase review window starts the request earlier. Only uncommitted purchases can shrink by whole containers. Confirmed orders stay fixed, even if delayed. In Simulate → Results, open Material reallocation to compare changes with the original reservations.",
+  },
+  filmRun: {
+    title: "Check a film run",
+    detail: "Resin use and interruptions",
+    message: "How do I trace resin use during a film line stop?",
+    reply:
+      "In Orders, open Film production trial for a film order. Set Extra staging time for the other recipe inputs and Container change for each switch within the batch. In Flow settings, choose the film line under Technical stop and enter the start and duration. Under Simulate → Replay → Lot tracking, select a Film run and open Inputs and resin draws. Compare the draws before and after the interruption. Coating pauses while outtime continues. Reset film trial restores the order defaults. Select No outage to remove the separate machine stop.",
+  },
+  filmSupply: {
+    title: "Trace resin to the film line",
+    detail: "Withdrawal, thawing and outtime",
+    message: "How do I test a late resin pickup for a film order?",
+    reply:
+      "Open Simulate → Replay → Lot tracking and select a film order. Expand Film supply trial. Timed filling already tracks pallets. For other recipes, enable Use pallet supply. Set Pickup delay to add a wait after the actual request. Earlier withdrawal brings the planned request forward when every film run is booked. Compare the planned and actual request with each pallet’s freezer exit and remaining outtime. A quality hold prevents withdrawal. The last pallet must reach the line before film production can start.",
+  },
+  resinQuality: {
+    title: "Trace a resin hold",
+    detail: "Pallets, transit and quarantine",
+    message: "How do I test a quality hold during resin filling?",
+    reply:
+      "Enable timed filling for the mixer recipe. Open Simulate → Replay → Lot tracking and select a lot with its mixer and pack shown. In Resin quality trial, choose Simulate a quality hold. Extra feedback time delays the decision after inspection. Compare Mixer, At pickup, In transit and In freezer. Departed pallets finish their trip. Local stock and transported stock stay quarantined until you choose a clearance scenario. Reset quality trial restores the inspection result.",
+  },
   simulation: {
     title: "Prepare a comparison",
     detail: "Experiment and baseline",

@@ -1,15 +1,28 @@
+import { hasStockDestination } from "./cargo-options";
+import { RepeatFields } from "./repeat-fields";
+import { CargoStockFields } from "./cargo-stock-fields";
+import { Choice } from "./process-choice";
+import { CargoEditor } from "./cargo-editor";
+import { acceptsCargo } from "./process-cargo";
 import {
   ActivityResults,
   DecisionFields,
   CompareFields,
 } from "./process-result-fields";
+import { ReservationFields, reservationOptions } from "./reservation-fields";
+import { usesResource } from "./process-library";
 import { dataKeys, dataNames, readMaterial } from "./process-data";
 import { readDescriptions, readName } from "./process-data-palette";
 import { DistributionEditor } from "./distribution-editor";
 import { processKey, outcomeKey } from "./distribution-keys";
 import { outcomeDistribution } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
-import { isHoldSignal, resolveMaterial, signalChange } from "./process-ports";
+import {
+  isHoldSignal,
+  labelFor,
+  resolveMaterial,
+  signalChange,
+} from "./process-ports";
 import { ArrowRight, MapPin, Plus, Trash2, X } from "lucide-react";
 import { flowOwners, isMachine, uid, type Site } from "./model";
 import { defaultOwner, trialDepartment, trialTime } from "./department-staff";
@@ -29,6 +42,7 @@ export const conditions: Record<ProcessCondition, string> = {
   signal: "Signal received",
   suspect: "Quality concern",
   inventory: "Inventory rule",
+  cargo: "All cargo units matched",
 };
 
 export function Field({
@@ -109,36 +123,7 @@ function NumberField({
   );
 }
 
-export function Choice({
-  label,
-  value,
-  save,
-  options,
-  empty,
-}: {
-  label: string;
-  value?: string;
-  save: (v: string) => void;
-  options: { id: string; name: string }[];
-  empty?: string;
-}) {
-  return (
-    <label>
-      {label}
-      <select value={value ?? ""} onChange={(e) => save(e.target.value)}>
-        {empty !== undefined && <option value="">{empty}</option>}
-        {value && !options.some((o) => o.id === value) && (
-          <option value={value}>Missing · {value}</option>
-        )}
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
+export { Choice };
 
 type Rule = Pick<ProcessState, "condition" | "value" | "otherwise">;
 function Condition({
@@ -159,7 +144,7 @@ function Condition({
         value={rule.condition}
         empty={optional ? "Always" : undefined}
         options={Object.entries(conditions)
-          .filter(([id]) => id !== "inventory")
+          .filter(([id]) => id !== "inventory" && (!optional || id !== "cargo"))
           .map(([id, name]) => ({ id, name }))}
         save={(type) => {
           const condition = (type as ProcessCondition) || undefined;
@@ -175,6 +160,12 @@ function Condition({
           });
         }}
       />
+      {rule.condition === "cargo" && (
+        <p>
+          Connect one cargo manifest as an information input. Yes requires every
+          unit to arrive undamaged with the expected quantity.
+        </p>
+      )}
       {rule.condition === "product" && (
         <Choice
           label="Product"
@@ -214,6 +205,41 @@ type Properties = {
   onLocate?: (id: string) => void;
   saveGraph?: (m: ProcessGraph) => void;
 };
+
+export function RequiredInputs({
+  model,
+  block,
+}: Pick<Properties, "model" | "block">) {
+  const inputs = model.edges.filter((edge) => edge.to === block.id);
+  const sources = new Map(model.blocks.map((b) => [b.id, b]));
+  const materials = inputs.filter((e) => e.kind === "material").length;
+  return (
+    <section className="ve-coverage" aria-label="Required inputs">
+      <strong>Required inputs</strong>
+      {materials !== 1 && <p>Connect exactly one material input.</p>}
+      {inputs.map((edge, i) => {
+        const source = sources.get(edge.from);
+        const type =
+          edge.kind === "material"
+            ? "Material"
+            : edge.kind === "information"
+              ? "Information"
+              : "Workflow";
+        const branch =
+          edge.when && source && labelFor(model, source, edge.when);
+        return (
+          <p key={i}>
+            {[type, source?.name ?? "Missing step", branch, edge.name]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        );
+      })}
+      <p>If any input is skipped, this event is skipped too.</p>
+    </section>
+  );
+}
+
 export function BlockFields({
   site,
   model,
@@ -301,9 +327,20 @@ export function BlockFields({
   );
   const machines = assets.filter(isMachine);
   const resources = [...(model.resources ?? []), ...assets];
+  const eligible = reservationOptions(site, model);
+  const reservable =
+    kind === "activity" && eligible.some((r) => r.id === b.assetId);
+  const repeating = !!(b.repeatCount || b.carriersPerTrip);
+  const reserved = !!(b.holdUntil || b.alternatives?.length);
   const control = ["decision", "split", "join"].includes(kind);
   const times = b.times ?? [],
     states = b.states ?? [];
+  const canVaryCrew =
+    kind === "activity" &&
+    !states.length &&
+    !b.cargo &&
+    !b.cargoAction &&
+    !repeating;
   const upstream: { materialId?: string; from?: string } = b.inputRequired
     ? resolveMaterial(model, { ...b, materialId: undefined, from: undefined })
     : {};
@@ -314,6 +351,16 @@ export function BlockFields({
       b,
       assets.find((a) => a.id === b.assetId),
     );
+  const variesByResource = b.alternatives?.some(
+    (id) =>
+      defaultOwner(
+        b,
+        assets.find((a) => a.id === id),
+      ) !== automatic,
+  );
+  const alternativeMachine = machines.some((m) =>
+    b.alternatives?.includes(m.id),
+  );
   const owner = b.owner ?? automatic;
   const staff = owner !== "Production" && trialDepartment(site, owner);
   return (
@@ -367,20 +414,51 @@ export function BlockFields({
           rule={<Condition site={site} rule={b} change={change} />}
         />
       )}
-      {kind === "activity" && b.flowRole !== "inventory" && (
-        <>
-          <ActivityResults model={model} block={b} change={change} />
-          {!b.measurement && !b.outcomes && (
-            <Choice
-              label="Output material"
-              value={b.materialId}
-              options={site.materials ?? []}
-              empty="No specific material"
-              save={(v) => change({ materialId: v || undefined })}
-            />
-          )}
-        </>
+      {kind === "activity" &&
+        b.flowRole !== "inventory" &&
+        !b.cargo &&
+        !b.cargoAction && (
+          <>
+            {!b.repeatCount && (
+              <ActivityResults model={model} block={b} change={change} />
+            )}
+            {!b.measurement && !b.outcomes && (
+              <Choice
+                label="Output material"
+                value={b.materialId}
+                options={site.materials ?? []}
+                empty="No specific material"
+                save={(v) => change({ materialId: v || undefined })}
+              />
+            )}
+          </>
+        )}
+      {!b.repeatCount && (
+        <CargoStockFields site={site} model={model} block={b} change={change} />
       )}
+      {!b.repeatCount && !b.cargoAction && (b.cargo || acceptsCargo(b)) && (
+        <CargoEditor
+          key={b.id}
+          site={site}
+          value={b.cargo}
+          required={model.blocks.some((s) => s.cargoSource === b.id)}
+          onChange={(cargo) => change({ cargo })}
+        />
+      )}
+      {kind === "activity" &&
+        b.materialId &&
+        !b.repeatCount &&
+        !b.cargoAction &&
+        !b.flowRole &&
+        !states.length &&
+        !times.length &&
+        !b.measurement &&
+        !b.outcomes && (
+          <p>
+            Clear Output material to enter a cargo manifest for individual
+            containers.
+          </p>
+        )}
       {kind === "split" && (
         <p>
           All outputs open at the same time. Each subsequent step reserves its
@@ -457,6 +535,15 @@ export function BlockFields({
           Require material and all incoming signals
         </label>
       )}
+      {kind === "event" && b.inputRequired && (
+        <RequiredInputs model={model} block={b} />
+      )}
+      {kind === "join" && (
+        <p>
+          Join waits for all active paths. Use a Material gate if a skipped
+          input must prevent the next step.
+        </p>
+      )}
       {(kind === "message" || kind === "event" || kind === "wait") && (
         <>
           <Field
@@ -505,6 +592,7 @@ export function BlockFields({
                       ? "Minimum duration (min)"
                       : "Duration (min)"
                   }
+                  min={b.cargo || b.cargoAction || repeating ? 1 : 0}
                   value={b.minutes ?? 0}
                   save={(minutes) =>
                     change({
@@ -524,6 +612,7 @@ export function BlockFields({
               />
             </div>
           )}
+          <RepeatFields block={b} change={change} />
           {kind === "activity" && !states.length && !times.length && (
             <>
               <label>
@@ -566,7 +655,13 @@ export function BlockFields({
                 <>
                   <DistributionEditor
                     label={b.name + " · Duration"}
-                    rate="Per block visit"
+                    rate={
+                      b.repeatCount
+                        ? "Per cycle"
+                        : b.carriersPerTrip
+                          ? "Per trip"
+                          : "Per block visit"
+                    }
                     domain="time"
                     nominal={b.minutes}
                     unit="min"
@@ -591,13 +686,40 @@ export function BlockFields({
           )}
           <Choice
             label="Reserve resource"
-            options={resources}
+            options={(reserved ? eligible : resources).filter(
+              (r) =>
+                !b.alternatives?.includes(r.id) &&
+                (!hasStockDestination(b.cargoAction) || b.to !== r.id),
+            )}
             empty="No reservation"
             value={b.assetId}
-            save={(assetId) => change({ assetId: assetId || undefined })}
+            save={(assetId) =>
+              change(
+                assetId
+                  ? { assetId }
+                  : {
+                      assetId: undefined,
+                      holdUntil: undefined,
+                      alternatives: undefined,
+                    },
+              )
+            }
           />
+          {(reservable || reserved) && (
+            <ReservationFields
+              site={site}
+              model={model}
+              block={b}
+              change={change}
+            />
+          )}
           {saveGraph && (
-            <LocalResources model={model} block={b} onChange={saveGraph} />
+            <LocalResources
+              model={model}
+              block={b}
+              reservable={reservable}
+              onChange={saveGraph}
+            />
           )}
           {onLocate && assets.some((a) => a.id === b.assetId) && (
             <button
@@ -615,36 +737,45 @@ export function BlockFields({
           <Choice
             label="Owner"
             options={flowOwners.map((id) => ({ id, name: id }))}
-            empty={"Automatic · " + automatic}
+            empty={
+              "Automatic · " + (variesByResource ? "By resource" : automatic)
+            }
             value={b.owner}
             save={(v) => change({ owner: flowOwners.find((id) => id === v) })}
           />
-          {staff && (
-            <p>
-              {owner} staffing ·{" "}
-              {staff.rotating
-                ? "First Monday · " +
-                  (["Früh", "Spät", "Nacht"] as const)
-                    .map((s) => staff.counts[s] + " at " + trialTime(s))
-                    .join(" · ")
-                : `Early ${staff.counts.Früh} · Late ${staff.counts.Spät} · Night ${staff.counts.Nacht}`}
-              . Edit in People →{" "}
-              {(owner === "Warehouse" || owner === "Lab") && site.teams?.[owner]
-                ? owner
-                : "Shift settings"}
-              .
-            </p>
+          {!b.owner && variesByResource ? (
+            <p>The team depends on the selected resource.</p>
+          ) : (
+            staff && (
+              <p>
+                {owner} staffing ·{" "}
+                {staff.rotating
+                  ? "First Monday · " +
+                    (["Früh", "Spät", "Nacht"] as const)
+                      .map((s) => staff.counts[s] + " at " + trialTime(s))
+                      .join(" · ")
+                  : `Early ${staff.counts.Früh} · Late ${staff.counts.Spät} · Night ${staff.counts.Nacht}`}
+                . Edit in People →{" "}
+                {(owner === "Warehouse" || owner === "Lab") &&
+                site.teams?.[owner]
+                  ? owner
+                  : "Shift settings"}
+                .
+              </p>
+            )
           )}
-          {(!staff || b.skillId) && (
+          {((!staff && (b.owner || !variesByResource)) || b.skillId) && (
             <Choice
               label="Qualification"
               options={machines}
               empty={
                 staff
                   ? "No machine qualification"
-                  : machine
-                    ? "Same as machine · " + machine.name
-                    : "Any production operator"
+                  : alternativeMachine || (machine && b.alternatives?.length)
+                    ? "Match the selected machine"
+                    : machine
+                      ? "Same as machine · " + machine.name
+                      : "Any production operator"
               }
               value={b.skillId}
               save={(skillId) => change({ skillId: skillId || undefined })}
@@ -658,7 +789,7 @@ export function BlockFields({
         value={b.priority ?? 0}
         save={(priority) => change({ priority })}
       />
-      {kind === "activity" && !states.length && (
+      {canVaryCrew && (
         <details className="ve-box" open={times.length > 0}>
           <summary>
             Times by crew size {times.length ? "· " + times.length : ""}
@@ -731,6 +862,22 @@ export function BlockFields({
 
 export function StateMachine({ site, block, change }: Properties) {
   const states = block.states ?? [];
+  if (block.repeatCount)
+    return <p>Clear Cycles per activity under Block before adding states.</p>;
+  if (block.cargoAction)
+    return (
+      <p>
+        This activity tracks cargo stock. Clear Stock action under Block before
+        adding states.
+      </p>
+    );
+  if (block.cargo)
+    return (
+      <p>
+        This activity checks the cargo manifest in order. Remove the manifest
+        under Block before adding states.
+      </p>
+    );
   if (block.times?.length)
     return (
       <p>
@@ -888,18 +1035,20 @@ export function StateMachine({ site, block, change }: Properties) {
 function LocalResources({
   model,
   block,
+  reservable,
   onChange,
 }: {
   model: ProcessGraph;
   block: ProcessBlock;
+  reservable: boolean;
   onChange: (m: ProcessGraph) => void;
 }) {
   const resources = model.resources ?? [];
   const used = (item: ProcessResource) =>
-    model.blocks.filter((b) => [b.assetId, b.from, b.to].includes(item.id));
+    model.blocks.filter((b) => usesResource(b, item.id));
   const related = resources.filter((item) => used(item).includes(block));
   const unused = resources.filter((item) => !used(item).length);
-  const add = (field: "assetId" | "from" | "to") => {
+  const add = (field: "assetId" | "from" | "to" | "alternatives") => {
     const id = uid();
     onChange({
       ...model,
@@ -908,7 +1057,13 @@ function LocalResources({
         { id, name: "Resource " + (resources.length + 1), capacity: 1 },
       ],
       blocks: model.blocks.map((b) =>
-        b === block ? { ...b, [field]: id } : b,
+        b === block
+          ? {
+              ...b,
+              [field]:
+                field === "alternatives" ? [...(b.alternatives ?? []), id] : id,
+            }
+          : b,
       ),
     });
   };
@@ -961,6 +1116,32 @@ function LocalResources({
             <Plus />
             Add resource
           </button>
+          {reservable && (
+            <button
+              type="button"
+              className="ve-link"
+              disabled={
+                resources.length >= 128 ||
+                (block.alternatives?.length ?? 0) >= 128
+              }
+              onClick={() => add("alternatives")}
+            >
+              <Plus /> New alternative resource
+            </button>
+          )}
+          {hasStockDestination(block.cargoAction) && (
+            <button
+              type="button"
+              className="ve-link"
+              disabled={resources.length >= 128}
+              onClick={() => add("to")}
+            >
+              <Plus />{" "}
+              {block.cargoAction === "supply"
+                ? "New delivery point"
+                : "New storage destination"}
+            </button>
+          )}
           {block.kind === "transport" &&
             (["from", "to"] as const).map((f) => (
               <button

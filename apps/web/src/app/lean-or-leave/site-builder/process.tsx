@@ -1,5 +1,13 @@
 "use client";
 import { StorageHelp } from "./storage-help";
+import { MaterialAction, procedureMinutes } from "./mixing-editor";
+import {
+  isFillingPhase,
+  fillingIssue,
+  fillingMaterial,
+  type FillingPlan,
+} from "./resin-filling";
+import { mixingIssue } from "./mixing-program";
 import { useProcessLocation } from "./assistant-preview";
 import { useProposalEditor } from "./assistant-edit";
 import { processId } from "./assistant-process";
@@ -27,6 +35,7 @@ import {
 } from "lucide-react";
 import {
   isProductionPhase,
+  recipeUses,
   isMachine,
   setProducts,
   type Material,
@@ -138,7 +147,9 @@ function Field({
       }}
       onBlur={(e) => {
         const next = e.target.value.trim() || value;
-        e.target.value = next;
+        // The parent can decline an edit that would invalidate a linked recipe.
+        // On success the changed value remounts this uncontrolled input.
+        e.target.value = value;
         if (next !== value) save(next);
       }}
     />
@@ -181,11 +192,8 @@ function Quantity({
       onBlur={(e) => {
         const n = Number(e.currentTarget.value.replace(",", "."));
         e.target.setCustomValidity("");
-        if (Number.isFinite(n) && n > 0) {
-          if (n !== value) save(n);
-        } else {
-          e.target.value = String(value);
-        }
+        e.target.value = String(value);
+        if (Number.isFinite(n) && n > 0 && n !== value) save(n);
       }}
     />
   );
@@ -199,8 +207,8 @@ function toggle(ids: string[], id: string) {
 }
 const minuteLabel = (n: number) =>
   n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
-function duration(step: Step) {
-  const minutes = step.phases.reduce((sum, p) => sum + p.minutes, 0);
+function duration(step: Step, filling?: FillingPlan) {
+  const minutes = procedureMinutes(step, filling);
   return minutes === 0
     ? "open"
     : minutes % 60 === 0
@@ -387,16 +395,24 @@ export function Materials({
 
 export function Phases({
   timed,
+  filling,
   add,
   step,
   update,
 }: {
   timed?: boolean;
+  filling?: FillingPlan;
   add?: ReactNode;
   step: Step;
   update: (s: Step) => void;
 }) {
   const { phases } = step;
+  const [assigning, assign] = useState(false);
+  const timedFill = (p: Step["phases"][number]) =>
+    filling !== undefined && isFillingPhase(p);
+  const links = phases.filter((p) => p.charge).length;
+  const mixer =
+    step.kind === "mixer" && step.inputs.some((item) => item.materialId);
   function move(i: number, j: number) {
     const order = phases.slice();
     order.splice(j, 0, ...order.splice(i, 1));
@@ -407,8 +423,40 @@ export function Phases({
       <p className="sbp-note">
         {add && !phases.length
           ? "Choose a phase and set its duration to start the procedure."
-          : "Sequence per lot · Total time " + duration(step)}
+          : "Sequence per lot · Total time " + duration(step, filling)}
       </p>
+      {filling !== undefined && (
+        <p>
+          Includes {minuteLabel(filling.minutes)} min from Filling. Waiting for
+          pickup can extend the cycle.{" "}
+          {filling.cleanMinutes
+            ? "Cleaning starts after the last pickup."
+            : "The last pickup frees the mixer."}
+        </p>
+      )}
+      {mixer && (
+        <div className="sbr-assign-wrap">
+          {phases.length > 0 && (
+            <button
+              type="button"
+              className="sbr-assign"
+              aria-pressed={assigning}
+              onClick={() => assign(!assigning)}
+            >
+              {assigning ? "Hide unused links" : "Link ingredients"}
+            </button>
+          )}
+          <StorageHelp
+            label={links + " of " + step.inputs.length + " inputs linked"}
+          >
+            Link a separate phase for each ingredient or choose a charge in the
+            phase templates. Unlinked inputs must be ready at the start. A
+            charge needs an operator. Automatic mixing frees the operator while
+            the mixer stays occupied. To remove a checked input, remove its
+            check and charge first.
+          </StorageHelp>
+        </div>
+      )}
       {phases.length > 0 && (
         <div className="sbp-row sbp-phase sbp-label">
           <span>Phase</span>
@@ -419,7 +467,17 @@ export function Phases({
       )}
       {phases.map((p, i) => (
         <div key={i} className="sbp-row sbp-phase">
-          {timed && isProductionPhase(p) ? (
+          {timedFill(p) ? (
+            <>
+              <span>{p.name}</span>
+              <span
+                title="Calculated in Filling"
+                aria-label="Calculated filling minutes"
+              >
+                {minuteLabel(filling!.minutes)}
+              </span>
+            </>
+          ) : timed && isProductionPhase(p) ? (
             <>
               <span>Production</span>
               <span>
@@ -476,7 +534,7 @@ export function Phases({
                 });
               }}
             >
-              <option value="">
+              <option value="" disabled={!!(p.charge || p.check)}>
                 {step.kind === "mixer" && isProductionPhase(p)
                   ? "Mixer policy"
                   : /^(cleaning|reinigen|reinigung)$/i.test(p.name.trim())
@@ -485,7 +543,12 @@ export function Phases({
               </option>
               <option value="manual">Manual</option>
               <option value="continuous">Continuous</option>
-              <option value="automatic">Automatic</option>
+              <option
+                value="automatic"
+                disabled={!!(p.charge || p.check) || timedFill(p)}
+              >
+                Automatic
+              </option>
             </select>
           </label>
           <label className="sbp-staff">
@@ -510,7 +573,13 @@ export function Phases({
             >
               <option value="">Crew</option>
               {Array.from({ length: 31 }, (_, n) => (
-                <option key={n} value={n}>
+                <option
+                  key={n}
+                  value={n}
+                  disabled={
+                    n === 0 && (!!(p.charge || p.check) || timedFill(p))
+                  }
+                >
                   {n}
                 </option>
               ))}
@@ -532,13 +601,22 @@ export function Phases({
           </IconButton>
           <IconButton
             title={p.name + " · Remove"}
-            disabled={timed && isProductionPhase(p)}
+            disabled={timedFill(p) || (timed && isProductionPhase(p))}
             onClick={() =>
               update({ ...step, phases: phases.filter((_, idx) => idx !== i) })
             }
           >
             <X />
           </IconButton>
+          {mixer && !timedFill(p) && (assigning || p.charge || p.check) && (
+            <MaterialAction
+              step={step}
+              index={i}
+              save={(next) =>
+                update({ ...step, phases: change(phases, i, next) })
+              }
+            />
+          )}
         </div>
       ))}
       {phases.length > 0 && (
@@ -796,6 +874,7 @@ export function Process({
       !initialAsset &&
       !initialProduct &&
       !initialSample &&
+      !workflow?.workflow &&
       !workflow?.modelId &&
       !workflow?.blockId,
   );
@@ -829,7 +908,9 @@ export function Process({
   const route = routes.find((r) => r.id === model?.routeId);
   const operations = product ? operationIds(product, route) : undefined;
   const [panel, setPanel] = useState<"new" | "variants" | "vsm">();
-  const [plantFlow, viewFlow] = useState<PlantWorkflow>();
+  const [plantFlow, viewFlow] = useState<PlantWorkflow | undefined>(
+    workflow?.workflow,
+  );
   function openWorkflow(flow?: PlantWorkflow) {
     closeOperation();
     setStationKey(undefined);
@@ -899,6 +980,21 @@ export function Process({
   }
   function save(next: Product) {
     const changed = editProduct(site, next, routes);
+    for (const machine of changed.assets) {
+      for (const recipe of machine.recipes ?? []) {
+        if (
+          !recipe.filling ||
+          !recipeUses(recipe).some((u) => u.productId === next.id)
+        )
+          continue;
+        const issue = fillingIssue(
+          recipe,
+          fillingMaterial(changed, machine, recipe),
+        );
+        if (issue)
+          return setNotice(machine.name + " · " + recipe.name + " · " + issue);
+      }
+    }
     if (changed.workflows?.some((w) => !isProcessGraph(w.graph))) {
       setNotice("This change exceeds the process limits.");
       return;
@@ -966,6 +1062,9 @@ export function Process({
     setOverview(false);
   }
   function update(s: Step) {
+    const issue = mixingIssue(s, s.kind === "mixer");
+    if (issue) return setNotice(issue);
+    setNotice("");
     if (product)
       save({
         ...product,

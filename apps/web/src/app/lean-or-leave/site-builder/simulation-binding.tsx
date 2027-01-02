@@ -133,7 +133,15 @@ export function SimulationBinding({
     chosen.groupId === groupId &&
     orders.find((o) => o.id === chosen.orderId);
   return (
-    <section className="wplan" aria-label="Link receiving to an order">
+    <section
+      className="wplan"
+      aria-label="Link receiving to an order"
+      data-process-fields={JSON.stringify([
+        targetId,
+        groupId,
+        order && order.id,
+      ])}
+    >
       <h3>Link a receiving check</h3>
       <p>
         {model.name} · This changes the selected order in Plan. The check runs

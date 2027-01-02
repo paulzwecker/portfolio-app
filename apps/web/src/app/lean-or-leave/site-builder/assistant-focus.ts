@@ -1,4 +1,6 @@
+import { scrapSummary } from "./recipe-scrap";
 import { explicitIntent } from "./assistant-explicit";
+import { phaseAction, phaseTime, fillingAction } from "./assistant-mixing";
 import { targetId } from "./assistant-types";
 import type { ModelTarget } from "./assistant-model";
 export { explicitRequest } from "./assistant-explicit";
@@ -21,19 +23,21 @@ function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
   const named = (row: { name: string }) =>
     !!row.name.trim() && query.includes(words(row.name));
   const recipes = t.recipes
-    .map((recipe) => {
-      const phases = recipe.phases.map((p) => ({
+    .map((recipe, i) => {
+      const phases = recipe.phases.map((p, index) => ({
         rank: named(p) ? 0 : bom ? 3 : 2,
         text: [
           "Phase",
           p.name,
-          p.minutes + " min",
+          phaseTime(recipe, p),
           p.attendance,
           p.people !== undefined ? p.people + " people" : "",
+          phaseAction(recipe, p),
+          "(position " + (index + 1) + ")",
         ]
           .filter(Boolean)
           .join(" "),
-        materialId: undefined,
+        materialId: p.charge ?? p.check?.materialId,
       }));
       const inputs = recipe.inputs.map((i) => ({
         rank: named(i) ? 0 : bom ? 2 : 3,
@@ -43,12 +47,41 @@ function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
         materialId: i.materialId,
       }));
       const details = [...phases, ...inputs].sort((a, b) => a.rank - b.rank);
+      const output = t.recipeOutputs?.[i];
+      if (
+        output &&
+        /abfüll|gebinde|füllzeit|fill|per slot|per container/.test(query)
+      ) {
+        details.unshift({
+          rank: 0,
+          text:
+            "Output " +
+            output.name +
+            " · " +
+            (fillingAction(recipe, output) ?? "Fixed procedure"),
+          materialId: output.id,
+        });
+      } else if (recipe.filling) {
+        details.push({
+          rank: 3,
+          text: fillingAction(recipe)!,
+          materialId: undefined,
+        });
+      }
       const web = recipe.web;
+      const name = t.recipeLabels?.[i] ?? recipe.name;
+      const scrap = t.equipmentKind && scrapSummary(recipe, t.equipmentKind);
+      if (scrap && /scrap|ausschuss/.test(query))
+        details.unshift({
+          rank: 0,
+          text: scrap,
+          materialId: undefined,
+        });
       return {
-        rank: named(recipe) ? 0 : details[0]?.rank === 0 ? 1 : 2,
+        rank: named({ name }) ? 0 : details[0]?.rank === 0 ? 1 : 2,
         text:
           "Recipe " +
-          recipe.name +
+          name +
           (web
             ? " · " +
               web.lengthM +
@@ -170,18 +203,39 @@ export function focusedTargets(
     );
   const text = fold(clarification ? priorMessage + " " + message : message);
   const query = words(text);
+  // Only share the relevant standard workflow. Its limits are plant-wide,
+  // independent of a product's own graph or the active simulation scenario.
+  const workflows = [
+    ["intake", /incoming|receiving|wareneingang|materialempfang|probenahme/],
+    ["oven", /oven|preheat|ofen|vorwärm|temperier/],
+    ["creel", /creel|spulengatter/],
+    ["supply", /supply|staging vehicles|bereitstellung|versorgung/],
+    ["rework", /rework|nacharbeit|umspul/],
+  ] as const;
+  const matching = workflows
+    .filter(([, pattern]) => pattern.test(text))
+    .map(([key]) => key);
+  const all = /plant workflows?|standard workflows?|werksabläufe/.test(text);
+  for (const t of rows)
+    if (
+      t.field === "workflow" &&
+      (all ||
+        (matching.length && (!t.workflow || matching.includes(t.workflow))) ||
+        query.includes(words(t.label)))
+    )
+      add(t);
   const terms = new Set<Field>();
   const include = (...names: Field[]) => names.forEach((k) => terms.add(k));
   const capacity =
     /capacity|batch size|kapazit|chargengr/.test(text) ||
     (/\d\s*kg\b/.test(text) && /\bm\d+\b|mixer|mischer/.test(text));
   const bom =
-    /bom\b|stückliste|ingredient|zutat|bottom paper|unterpapier|roll width|run length|bahnbreite|laufmeter|rohstoff/.test(
+    /bom\b|stückliste|ingredient|zutat|bottom paper|unterpapier|roll width|run length|bahnbreite|laufmeter|rohstoff|zugabe|nachdosier|quantity check|shortfall|top[- ]?up|\bcharg(?:e|ing)\b/.test(
       text,
     );
   const recipe =
     bom ||
-    /recipe|rezept|cycle|zyklus|phase|procedure|arbeitsschritt|web speed|bahngeschwindigkeit/.test(
+    /recipe|rezept|cycle|zyklus|phase|procedure|arbeitsschritt|web speed|bahngeschwindigkeit|abfüll|füllzeit|filling|per container|ausschuss|scrap/.test(
       text,
     );
   const map =
@@ -281,7 +335,12 @@ export function focusedTargets(
     ) {
       // A named recipe may be the only reference to equipment on another page.
       for (const row of equipment)
-        if (row.recipes?.some((r) => query.includes(words(r.name)))) add(row);
+        if (
+          row.recipes?.some((r, i) =>
+            query.includes(words(row.recipeLabels?.[i] ?? r.name)),
+          )
+        )
+          add(row);
     }
     for (const t of result.values())
       if (t.field === "equipment" && !t.create)

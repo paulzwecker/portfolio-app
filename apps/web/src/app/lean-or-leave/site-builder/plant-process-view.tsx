@@ -299,7 +299,7 @@ export function PlantProcessView({
           Simulate week
         </button>
       </div>
-      <div className="po-scroll">
+      <div className="po-viewport">
         {snapshot && (
           <p className="pb-notice" role="status">
             This overview uses the editable plant. Simulation has a separate

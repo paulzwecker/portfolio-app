@@ -162,6 +162,29 @@ export function checkWorkflow(site: Site, model: Workflow): WorkflowFinding[] {
         after: downstream(block),
       };
     });
+  // A deleted group can leave the plant-wide service attached to this
+  // canvas even after the last visible receipt was removed. Preserve its
+  // confirmed purchases and report the broken link for explicit repair.
+  for (const policy of site.inventory ?? []) {
+    if (
+      policy.modelId !== model.id ||
+      receipts.some((r) => r.policy === policy)
+    )
+      continue;
+    const issue = linkIssue(site, policy);
+    if (issue)
+      findings.push({
+        key: key("binding", policy.materialId),
+        kind: "model",
+        priority: "high",
+        component: "Receiving link",
+        purpose:
+          "Keep the saved inventory and its confirmed purchases linked to a valid receipt.",
+        rationale: short(issue, 240),
+        question:
+          "Which receiving group and release should supply the existing inventory?",
+      });
+  }
   const machine = (id?: string) => {
     const a = assets.get(id ?? "");
     return a && isMachine(a);

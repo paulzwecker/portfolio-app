@@ -16,6 +16,7 @@ import { ShiftReview, type ShiftSelection } from "./week-review-panel";
 import type { Period } from "./planning-session";
 import { LotBalance, useOuttimeView } from "./outtime-review";
 import { TapeResults } from "./tape-results";
+import { ProcurementResults } from "./procurement";
 import { ResultLinks } from "./result-links";
 import type { ColdView } from "./planning-results";
 import { qty } from "./packaging";
@@ -59,6 +60,7 @@ export type PlanningView =
   | "results"
   | "weekly";
 type Props = WeekStudy & {
+  editModel?: (modelId: string, blockId: string) => void;
   fleetLink?: number;
   mode: PlanningView;
   restoredLot?: string;
@@ -570,6 +572,11 @@ export function ProductionPlanning(props: Props) {
                       </div>
                       <LotBalance lots={run.lots} />
                     </div>
+                    <ProcurementResults
+                      site={site}
+                      run={run}
+                      editModel={props.editModel}
+                    />
                     <PlannerLog site={site} run={run} inspect={inspectLot} />
                     <OperatingLog site={site} run={run} inspect={inspectLot} />
                     <ShiftSummary
@@ -652,16 +659,23 @@ export function ProductionPlanning(props: Props) {
               }
               if (mode === "dispatch")
                 return (
-                  <DispatchReview
-                    {...{ site, report, week: planningWeek }}
-                    initialFocus={trace}
-                    initialMap={map}
-                    onFocus={(point, map) => {
-                      setTrace(point);
-                      openMap(!!map);
-                    }}
-                    schedule={(point) => open(point, "schedule")}
-                  />
+                  <>
+                    <ProcurementResults
+                      site={site}
+                      run={report.run}
+                      editModel={props.editModel}
+                    />
+                    <DispatchReview
+                      {...{ site, report, week: planningWeek }}
+                      initialFocus={trace}
+                      initialMap={map}
+                      onFocus={(point, map) => {
+                        setTrace(point);
+                        openMap(!!map);
+                      }}
+                      schedule={(point) => open(point, "schedule")}
+                    />
+                  </>
                 );
               if (mode === "capacity")
                 return (

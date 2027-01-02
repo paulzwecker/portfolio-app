@@ -449,6 +449,100 @@ function Results({
           </p>
         </details>
       )}
+      {(a.purchases || b.purchases) && (
+        <details>
+          <summary>Purchase timeline</summary>
+          <div className="ww-grid">
+            <table aria-label="Purchase timeline">
+              {headers}
+              <tbody>
+                {row(
+                  "Requests raised",
+                  a.purchases?.requests,
+                  b.purchases?.requests,
+                )}
+                {row(
+                  "Approvals",
+                  a.purchases?.approvals,
+                  b.purchases?.approvals,
+                )}
+                {row(
+                  "Supplier commitments",
+                  a.purchases?.commitments,
+                  b.purchases?.commitments,
+                )}
+                {row(
+                  "Cancellations",
+                  a.purchases?.cancellations,
+                  b.purchases?.cancellations,
+                )}
+                {row(
+                  "Goods receipts",
+                  a.purchases?.receipts,
+                  b.purchases?.receipts,
+                )}
+                {row(
+                  "Lots with released surplus",
+                  a.purchases?.surplus,
+                  b.purchases?.surplus,
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Counts cover purchases with configured timing. A dash means no such
+            purchase was planned. Surplus counts released lots with unreserved
+            material at the end of the run.
+          </p>
+        </details>
+      )}
+      {(a.materialChanges || b.materialChanges) && (
+        <details>
+          <summary>Material reallocation</summary>
+          <div className="ww-grid">
+            <table aria-label="Material reallocation">
+              {headers}
+              <tbody>
+                {row(
+                  "Reservations released",
+                  a.materialChanges?.releases,
+                  b.materialChanges?.releases,
+                )}
+                {row(
+                  "Reassignments",
+                  a.materialChanges?.transfers,
+                  b.materialChanges?.transfers,
+                )}
+                {row(
+                  "Purchases reduced",
+                  a.materialChanges?.reduced,
+                  b.materialChanges?.reduced,
+                )}
+                {row(
+                  "Purchases cancelled",
+                  a.materialChanges?.cancelled,
+                  b.materialChanges?.cancelled,
+                )}
+                {row(
+                  "Containers avoided",
+                  a.materialChanges?.containers,
+                  b.materialChanges?.containers,
+                )}
+                {row(
+                  "Inbound slots avoided",
+                  a.materialChanges?.slots,
+                  b.materialChanges?.slots,
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A dash means reallocation was off. Only whole containers removed
+            from open purchases count towards savings. Committed receipts stay
+            in place.
+          </p>
+        </details>
+      )}
       <details>
         <summary>Paper changes and material remnants</summary>
         <p>
@@ -476,6 +570,27 @@ function Results({
             {headers}
             <tbody>
               {row("Paper change", a.paperChanges, b.paperChanges)}
+              {a.mixSavings?.checks || b.mixSavings?.checks ? (
+                <>
+                  {row(
+                    "Mixes avoided at release",
+                    a.mixSavings.batches,
+                    b.mixSavings.batches,
+                  )}
+                  {row(
+                    "Resin avoided at release",
+                    a.mixSavings.resinKg,
+                    b.mixSavings.resinKg,
+                    "kg",
+                  )}
+                  {row(
+                    "Paper avoided at release",
+                    a.mixSavings.paperM,
+                    b.mixSavings.paperM,
+                    "m",
+                  )}
+                </>
+              ) : null}
               {[...remainders.values()].map(({ key, name, unit }) =>
                 row(
                   name,

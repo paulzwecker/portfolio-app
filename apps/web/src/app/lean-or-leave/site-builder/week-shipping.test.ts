@@ -173,6 +173,35 @@ describe("Cold dispatch windows", () => {
     },
   );
 
+  it("uses only the eligible slots of a dedicated pickup even when a second pack fits more positions", () => {
+    const site = legacyCampus();
+    const options = baselineV7Study().options;
+    const result = simulateWeek(site, { orders: [], campaign: 1 }, options);
+    const pickup = site.assets.find((a) => a.kind === "outbound")!;
+    pickup.place!.machineId = "M1";
+    pickup.place!.occupied = 0;
+    const narrow = { ...pickup, capacity: 1 };
+    const cal = new WeekCalendar(site, options, result, 1, 100);
+    const store = cal.storage;
+    store.registerHandoff(narrow);
+    store.registerHandoff({ ...pickup, capacity: 4 });
+    const starts: number[] = [];
+    for (const id of ["one", "two"])
+      store.occupy(
+        lot(id),
+        narrow,
+        (release) => {
+          starts.push(cal.now);
+          cal.at(cal.now + 10, release);
+        },
+        undefined,
+        1,
+      );
+    cal.run();
+    expect(starts).toEqual([0, 10]);
+    expect(result.peak[pickup.id]).toBe(1);
+  });
+
   it.each(["inbound", "outbound"] as const)(
     "keeps a shared %s queue in arrival order even with bypass enabled",
     (kind) => {

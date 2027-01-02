@@ -290,8 +290,16 @@ export function WeekReview(
 
 function Milestones({ lot, baseline }: { lot: WeekLot; baseline: WeekLot }) {
   const steps = [
-    ["start", lot.routeId ? "Mixer start" : "Delivery"],
+    [
+      "start",
+      lot.mixCheck?.skipped || baseline.mixCheck?.skipped
+        ? "Lot start"
+        : lot.routeId
+          ? "Mixer start"
+          : "Delivery",
+    ],
     ["batchEnd", "Mix complete"],
+    ["mixerFree", "Mixer free"],
     ["labEnd", "Resin release"],
     ["filmStart", "Film start"],
     ["end", "Lot end"],
@@ -524,7 +532,11 @@ export function ShiftReview({
                       {e.kind !== "loss" && " – " + clock(to).slice(-5)}
                     </b>
                     <small>
-                      {e.kind === "loss" ? "Expired" : duration(to - from)}
+                      {e.kind === "loss"
+                        ? e.scrapKg === undefined
+                          ? "Expired"
+                          : "Scrapped"
+                        : duration(to - from)}
                       {from > e.start ? " · Carried in" : ""}
                       {to < e.end ? " · Continues" : ""}
                     </small>
@@ -539,7 +551,7 @@ export function ShiftReview({
                           (names.get(e.from) ?? e.from) +
                           " → " +
                           (names.get(e.to) ?? e.to)}
-                      {e.itemId ? " · " + cargoLabel(e) : ""}
+                      {cargoLabel(e) ? " · " + cargoLabel(e) : ""}
                       {peopleOnDuty
                         ? " · " + peopleOnDuty
                         : !delay(e)
@@ -609,7 +621,10 @@ export function TimingTrace({
   const order = plan.orders.find((o) => o.id === lot.orderId);
   if (!order) return null;
   const { output, rows } = timingSteps(lot, run, chosen);
-  const bindings = orderProcesses(order);
+  const orders = new Map(plan.orders.map((o) => [o.id, o]));
+  const sourceOrders = new Map(
+    run.lots.map((l) => [l.id, orders.get(l.orderId)]),
+  );
   const names = new Map(site.assets.map((a) => [a.id, a.name]));
   const reason =
     lot.status === "complete" && lot.end !== undefined
@@ -721,7 +736,13 @@ export function TimingTrace({
               .map((e, j) => {
                 const prior = precedingUse(e, run.events, site);
                 const role = eventRole(site, e);
-                const model = bindings.find((b) => b.stage === e.processStage);
+                const source = sourceOrders.get(e.lotId);
+                const model =
+                  source && e.processStage
+                    ? orderProcesses(source).find(
+                        (b) => b.stage === e.processStage,
+                      )
+                    : undefined;
                 const block =
                   e.blockId &&
                   site.workflows

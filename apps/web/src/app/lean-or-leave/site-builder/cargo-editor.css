@@ -1,0 +1,93 @@
+.cargo-editor {
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  margin-block: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cargo-editor > summary {
+  font-weight: 600;
+  color: var(--action);
+  padding: 10px;
+  cursor: pointer;
+}
+.cargo-body,
+.cargo-form,
+.cargo-form label,
+.cargo-body ol,
+.cargo-body li {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  margin: 0;
+}
+.cargo-body {
+  padding: 0 10px 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cargo-body ol {
+  list-style: none;
+  padding: 0;
+}
+.cargo-body li {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cargo-body li strong {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.cargo-body p,
+.cargo-body .cargo-form label {
+  margin: 0;
+}
+.cargo-body [role="alert"],
+.cargo-body [data-issue="true"] {
+  color: var(--signal);
+  font-weight: 600;
+}
+.cargo-ids {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 6px;
+}
+.cargo-form input,
+.cargo-form select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.cargo-form label.cargo-damage {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 34px;
+}
+.cargo-damage input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
+}
+.cargo-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.cargo-actions button {
+  min-width: 34px;
+  border-radius: 6px;
+}
+.cargo-actions .ve-danger {
+  margin-left: auto;
+}
+.cargo-actions button:disabled {
+  opacity: 0.4;
+}

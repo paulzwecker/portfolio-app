@@ -114,7 +114,18 @@ export function packContext(item: Material) {
   if (!variants?.length) return;
   const parts: string[] = [];
   for (const [i, pack] of variants.entries()) {
-    const label = "P" + (i + 2) + " " + pack.quantity + " " + item.unit;
+    const label =
+      "P" +
+      (i + 2) +
+      " " +
+      pack.quantity +
+      " " +
+      item.unit +
+      " per " +
+      pack.container +
+      " · " +
+      (pack.containersPerSlot ?? 1) +
+      " per slot";
     if (parts.join(", ").length + label.length > 160) break;
     parts.push(label);
   }

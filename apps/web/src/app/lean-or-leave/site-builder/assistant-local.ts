@@ -1,4 +1,5 @@
 import { explicitIntent, explicitRequest } from "./assistant-explicit";
+import { previewWorkflow } from "./assistant-workflows";
 import { previewRotation } from "./assistant-rotation";
 import { previewPack } from "./assistant-pack-examples";
 import { previewResources } from "./assistant-resource-examples";
@@ -10,13 +11,18 @@ import {
   assistantRequest,
 } from "@/app/api/lean-or-leave/assistant-contract";
 import { requestsInspections } from "./lab-example";
-import { localProcess } from "./assistant-process-examples";
-import type {
-  ChatChange,
-  ChatTarget,
-  ObjectChange,
-  GraphOperation,
-} from "./assistant-types";
+import {
+  localProcess,
+  previewLargerTrip,
+  previewSmallerOrder,
+  previewEarlierStart,
+  previewModuleDuration,
+  previewStockDuration,
+  revisedProcessDuration,
+  previewCargoCorrection,
+  previewPreferredOnly,
+} from "./assistant-process-examples";
+import type { ChatChange, ChatTarget, ObjectChange } from "./assistant-types";
 
 // Only for the disconnected reference plant. These editable examples generate
 // the same proposals as an owner chat without pretending to contact a model.
@@ -174,6 +180,7 @@ export function previewReply(input: unknown) {
     const explicit = !focus && explicitRequest(message, targets);
     if (explicit) return explicit;
     const result =
+      previewWorkflow(message, targets, focus) ??
       previewControl(message, targets, focus) ??
       (!focus ? previewPack(message, targets) : undefined) ??
       (!focus ? previewRotation(message, targets) : undefined) ??
@@ -308,20 +315,21 @@ export function previewReply(input: unknown) {
     if (target.kind === "process") {
       if (!amount || !/^min(utes)?$/.test(unit))
         return done(
-          "Use minutes to adjust the first proposed step, for example “15 min”.",
+          "For a duration, enter whole minutes such as “15 min”. Edit other settings in the proposal.",
         );
-      const operations: GraphOperation[] = JSON.parse(target.pending);
-      const first = operations
-        .find((o) => o.ref === "B1")
-        ?.fields.find((f) => f.key === "minutes");
-      if (!first || !Number.isInteger(Number(amount)))
-        throw Error("Enter whole minutes for the first step.");
-      first.value = amount;
+      if (!Number.isInteger(Number(amount)))
+        throw Error("Enter whole minutes for the proposed duration.");
+      const operations = revisedProcessDuration(target, amount);
+      if (!operations)
+        return done(
+          "Select the specific setting in the proposal to adjust it.",
+        );
       changes.push({
         id: focus,
         operations,
         assumption: operations.length > 1,
-        reason: "Adjusted the first step. Other proposed fields are unchanged.",
+        reason:
+          "Adjusted the proposed duration. Other proposed fields are unchanged.",
       });
     } else if (target.kind === "object") {
       const fields: Record<string, string> = JSON.parse(target.pending);
@@ -330,6 +338,17 @@ export function previewReply(input: unknown) {
       );
       if (focus.startsWith("create:operator:") && fields.shift && shift) {
         fields.shift = shifts[(shift[1] ?? shift[2]).toLowerCase()];
+      } else if (fields.minutesPerContainer) {
+        const time = text.match(
+          /^(\d+)\s*min\s+(?:per|pro)\s+(container|gebinde|slot|stellplatz)$/i,
+        );
+        if (!time)
+          return done("Try “5 min per container” or “2 min per slot”.");
+        fields[
+          /^(slot|stellplatz)$/i.test(time[2])
+            ? "minutesPerSlot"
+            : "minutesPerContainer"
+        ] = time[1];
       } else if (fields.gate) {
         const width = text.match(
           /^(?:width|breite)?\s*(\d+(?:[.,]\d+)?)\s*m?$/i,
@@ -643,6 +662,27 @@ export function previewReply(input: unknown) {
       "Use the backlog question to confirm how the plant works. Edit the item to capture the answer or change its priority. Open Examples to try a process change. Free-form discussion needs the connected assistant.",
     );
   }
+  const orderChange =
+    previewSmallerOrder(text, targets) ??
+    previewEarlierStart(text, targets) ??
+    previewStockDuration(text, targets);
+  if (orderChange) {
+    changes.push(orderChange);
+    return done(
+      "Use Test draft to compare the delivered amounts and see when production can start.",
+    );
+  }
+  const localChange =
+    previewLargerTrip(text, targets) ??
+    previewModuleDuration(text, targets) ??
+    previewPreferredOnly(text, targets) ??
+    previewCargoCorrection(text, targets);
+  if (localChange) {
+    changes.push(localChange);
+    return done(
+      "Compare both runs with Test draft. The shared definition and other uses keep their settings.",
+    );
+  }
   const receiptTime = text.match(
     /^add goods receipt to M2 with (\d+) minutes? for receiving$/i,
   );
@@ -734,6 +774,21 @@ export function previewReply(input: unknown) {
     );
     return done(
       "Drag the outline to a free spot on the map. Edit the capacity directly or use Discuss to try “30 slots”.",
+    );
+  }
+  const fill = text.match(
+    /^Set filling for recipe “([^“”]+)” on “([^“”]+)” to “([^“”]+)” with (\d+) min per container and (\d+) min per slot$/i,
+  );
+  if (fill) {
+    const [, recipe, name, fillPack, minutesPerContainer, minutesPerSlot] =
+      fill;
+    add(
+      machine(targets, name).id,
+      { recipe, fillPack, minutesPerContainer, minutesPerSlot },
+      "Use the output pack from Materials. The partial container needs the full handling time.",
+    );
+    return done(
+      "Check the example times and pack before accepting. Final pickup frees the mixer for cleaning. In Discuss, try “5 min per container” or “2 min per slot”.",
     );
   }
   const cycle = text.match(

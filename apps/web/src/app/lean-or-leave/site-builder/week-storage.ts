@@ -1,7 +1,7 @@
 import { isRoom } from "./storage-layout";
 import type { Asset } from "./model";
 import type { WeekCalendar } from "./week-calendar";
-import type { WeekItem, WeekLot } from "./week-model";
+import type { Unit, WeekItem, WeekLot } from "./week-model";
 
 type Hold = {
   lot: WeekLot;
@@ -9,6 +9,7 @@ type Hold = {
   since: number;
   units: number;
   item?: WeekItem;
+  pallet?: Unit;
 };
 type Allocate = (release: () => void) => void;
 type Pending = { need: Hold; allocate: Allocate };
@@ -17,13 +18,17 @@ export function sharedHandoff(a: Asset) {
   return (a.kind === "inbound" || a.kind === "outbound") && !a.place?.machineId;
 }
 
-// Resin moves as a lot, rolls independently. All reservations, including
+// All reservations, including pallet staging, independent rolls,
 // inbound loads and opening stock, compete for the same physical capacity.
 export function weekStorage(calendar: WeekCalendar) {
   const { result, options, end } = calendar;
   const pending: Pending[] = [];
   const held: Hold[] = [];
   const used = new Map<string, number>();
+  // The process owns the physical carriers. Its cancellation and pickup
+  // callbacks, not a simultaneous route release, return these reservations.
+  const deliveries = new Set<Hold>();
+  const waitingDeliveries = new Set<string>();
   function registerHandoff(asset: Asset) {
     // All compatible consumers use one address, even when a material
     // restriction narrows one route to a subset of the available slots.
@@ -42,13 +47,40 @@ export function weekStorage(calendar: WeekCalendar) {
     // slot counts. Never overwrite another route's limit on the shared ID.
     const limit =
       sharedHandoff(asset) ||
+      asset.kind === "outbound" ||
       asset.storage?.floorSlots !== undefined ||
       (isRoom(asset) && asset.capacity === 0)
         ? Math.min(shared, asset.capacity)
         : shared;
     return Math.max(0, limit - occupied(asset));
   };
-  function wait({ lot, since, asset, item }: Hold) {
+  // A forklift may only depart with a committed destination. Never enqueue
+  // a callback here: the next attempt must check staffing and the lift again.
+  function tryDelivery(lot: WeekLot, asset: Asset, eligible: number) {
+    if (
+      occupied(asset) >= eligible ||
+      free(asset) < 1 ||
+      pending.some(
+        ({ need }) => need.asset.id === asset.id && need.lot.status === "open",
+      )
+    ) {
+      waitingDeliveries.add(asset.id);
+      return;
+    }
+    const hold = { lot, asset, since: calendar.now, units: 1 };
+    deliveries.add(hold);
+    used.set(asset.id, (used.get(asset.id) ?? 0) + 1);
+    result.peak[asset.id] = Math.max(
+      result.peak[asset.id] ?? 0,
+      occupied(asset),
+    );
+    return () => {
+      if (!deliveries.delete(hold)) return;
+      finish(hold);
+      if (calendar.now < end) assign();
+    };
+  }
+  function wait({ lot, since, asset, item, pallet }: Hold) {
     calendar.log(
       lot,
       asset.id,
@@ -56,7 +88,7 @@ export function weekStorage(calendar: WeekCalendar) {
       "No space available · " + asset.name,
       since,
       lot.end ?? calendar.now,
-      item ? { itemId: item.id } : {},
+      item ? { itemId: item.id } : pallet ? { itemIds: [pallet.id] } : {},
     );
   }
   function assign() {
@@ -97,9 +129,10 @@ export function weekStorage(calendar: WeekCalendar) {
     allocate: Allocate,
     item?: WeekItem,
     units = item ? 1 : lot.units.length,
+    pallet?: Unit,
   ) {
     pending.push({
-      need: { lot, asset, since: calendar.now, units, item },
+      need: { lot, asset, since: calendar.now, units, item, pallet },
       allocate,
     });
     assign();
@@ -184,8 +217,17 @@ export function weekStorage(calendar: WeekCalendar) {
     if (calendar.now < end) assign();
     return at;
   }
-  function finish({ asset, lot, item, since, units }: Hold) {
+  function finish({ asset, lot, item, pallet, since, units }: Hold) {
     used.set(asset.id, used.get(asset.id)! - units);
+    // A standard route can release a point after process dispatch for this
+    // minute. Revisit the calendar before it advances to the next deadline.
+    if (
+      waitingDeliveries.delete(asset.id) &&
+      calendar.now >= 0 &&
+      calendar.now < end
+    )
+      calendar.at(calendar.now, () => {});
+
     const stock =
       item?.kind === "slit"
         ? "finished"
@@ -211,7 +253,11 @@ export function weekStorage(calendar: WeekCalendar) {
       item ? label + " · " + item.id : "Reserved · " + units + " slots",
       since,
       calendar.now,
-      item ? { units, itemId: item.id, stock } : { units },
+      item
+        ? { units, itemId: item.id, stock }
+        : pallet
+          ? { units, itemIds: [pallet.id] }
+          : { units },
     );
   }
   function release(lot: WeekLot, asset: Asset, item?: WeekItem) {
@@ -235,7 +281,11 @@ export function weekStorage(calendar: WeekCalendar) {
     if (calendar.now < end) assign();
     return true;
   }
-  function cancel(lot: WeekLot, itemId?: string) {
+  function cancel(
+    lot: WeekLot,
+    itemId?: string,
+    quarantine?: { freezer: Asset; outbound: Asset },
+  ) {
     let at: Asset | undefined;
     for (let i = pending.length - 1; i >= 0; i--) {
       if (pending[i].need.lot !== lot) continue;
@@ -244,18 +294,54 @@ export function weekStorage(calendar: WeekCalendar) {
       if (
         !itemId ||
         need.item?.id === itemId ||
-        (!need.item && lot.units.some((u) => u.id === itemId))
+        need.pallet?.id === itemId ||
+        (!need.item && !need.pallet && lot.units.some((u) => u.id === itemId))
       )
         at = need.asset;
     }
     for (let i = held.length - 1; i >= 0; i--) {
-      if (held[i].lot === lot) finish(held.splice(i, 1)[0]);
+      const h = held[i];
+      if (h.lot !== lot) continue;
+      // Even if a lot expires en route, its truck must still unload. The
+      // arrival callback returns this slot when the physical trip ends.
+      if (h.pallet?.exit !== undefined && h.pallet.arrived === undefined)
+        continue;
+      if (quarantine && !h.item) {
+        // A hold cannot recall a vehicle or make filled containers vanish.
+        // Return only the uncommitted part of the cold reservation.
+        if (h.asset.id === quarantine.freezer.id) {
+          resize(h, lot.units.filter((u) => u.pickup !== undefined).length);
+          continue;
+        }
+        if (h.asset.id === quarantine.outbound.id) continue;
+      }
+      finish(held.splice(i, 1)[0]);
     }
     if (calendar.now < end) assign();
     return at;
   }
+  // The freezer was booked for the whole lot before filling. Only pallets
+  // actually loaded onto a departing vehicle relinquish their cold slots.
+  function withdrawResin(lot: WeekLot, asset: Asset, units: number) {
+    const hold = held.find(
+      (h) => h.lot === lot && h.asset.id === asset.id && !h.item,
+    );
+    if (!hold || hold.units < units)
+      throw new Error("Missing resin freezer reservation");
+    resize(hold, hold.units - units);
+    if (calendar.now < end) assign();
+  }
+  function clearResin(lot: WeekLot, asset: Asset) {
+    for (const h of held.filter(
+      (h) => h.lot === lot && h.asset.id === asset.id && !h.item,
+    ))
+      resize(h, 0);
+    if (calendar.now < end) assign();
+  }
   function close() {
     for (const h of held) finish(h);
+    for (const h of deliveries) finish(h);
+    deliveries.clear();
     for (const { need } of pending) {
       need.lot.reason = "No space available · " + need.asset.name;
       wait(need);
@@ -263,12 +349,15 @@ export function weekStorage(calendar: WeekCalendar) {
   }
   return {
     registerHandoff,
+    tryDelivery,
     free,
     occupy,
     shipment,
     release,
     withdraw,
     cancel,
+    withdrawResin,
+    clearResin,
     isolate,
     close,
   };

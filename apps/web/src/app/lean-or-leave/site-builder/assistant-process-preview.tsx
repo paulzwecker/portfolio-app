@@ -1,3 +1,18 @@
+import { hasStockDestination, returnDestinations } from "./cargo-options";
+import { CargoStockFields, DemandInput } from "./cargo-stock-fields";
+import {
+  cargoDestinations,
+  deliveryPoints,
+  isCargoAction,
+  isPreparation,
+} from "./cargo-stock";
+import { cargoValue } from "./assistant-cargo";
+import { acceptsCargo, type CargoUnit } from "./process-cargo";
+import { CargoEditor } from "./cargo-editor";
+import { DemandLog } from "./demand-log";
+import { CycleLog } from "./cycle-log";
+import { RepeatFields, ModuleRepeatField } from "./repeat-fields";
+import { CargoLog } from "./cargo-log";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -9,12 +24,27 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { moduleMember, moduleParameters } from "./assistant-modules";
+import { AlternativeResources } from "./alternative-resources";
+import { reservationOptions, ReservationFields } from "./reservation-fields";
+import { ReservationLog } from "./reservation-log";
+import { fieldLabel } from "./module-interface";
+import { usesOf } from "./shared-process";
+import { visitLabels } from "./process-visits";
 import { useProposalEditor } from "./assistant-edit";
-import { flowOwners } from "./model";
+import { flowOwners, type Site } from "./model";
 import { workflowProduct } from "./werk-process";
 import { weekRoutes } from "./week-routes";
 import { defaultOwner } from "./department-staff";
 import { effectiveBlock } from "./process-v7-validation";
+import {
+  dataKeys,
+  dataNames,
+  comparisonSymbols,
+  readMaterial,
+  type DataKey,
+} from "./process-data";
+import { readName } from "./process-data-palette";
 import { outputs, reachedHold } from "./process-ports";
 import {
   simulateProcess,
@@ -25,7 +55,7 @@ import {
 } from "./process-v7";
 import { hierarchy, inlineGraph, projectGraph } from "./v7-editor-layout";
 import { V7Canvas, kinds } from "./v7-editor-canvas";
-import { conditions } from "./v7-editor-fields";
+import { conditions, RequiredInputs } from "./v7-editor-fields";
 import "./assistant-process-preview.css";
 
 type Form = NonNullable<ReturnType<typeof useProposalEditor>>;
@@ -61,7 +91,7 @@ function itemsFor({ graph, operations, blocks, groups, edges }: Draft) {
             " → " +
             blockById.get(edge.to)?.name,
         });
-    } else if (op === "group") {
+    } else if (op === "group" || op === "module") {
       const group = groupById.get(groups.get(ref)!);
       if (group)
         items.push({
@@ -69,7 +99,8 @@ function itemsFor({ graph, operations, blocks, groups, edges }: Draft) {
           tone,
           group,
           tile: "g:" + group.id,
-          title: tag + "group · " + group.name,
+          title:
+            tag + (op === "module" ? "module" : "group") + " · " + group.name,
         });
     } else {
       const block = blockById.get(blocks.get(ref)!);
@@ -140,6 +171,60 @@ function DraftDiagram({
   );
 }
 
+// "none" inherits the module list, "empty" excludes every fallback.
+function reservationList(value: string, defaults: string[] = []) {
+  if (value === "none") return defaults;
+  return !value || value === "empty"
+    ? []
+    : value.split(",").map((token) => token.trim());
+}
+
+function CargoChanges({
+  site,
+  before = [],
+  after = [],
+}: {
+  site: Site;
+  before?: CargoUnit[];
+  after?: CargoUnit[];
+}) {
+  const prior = new Map(before.map((unit, i) => [unit.id, { unit, i }]));
+  const next = new Map(after.map((unit, i) => [unit.id, { unit, i }]));
+  const describe = (row: { unit: CargoUnit; i: number } | undefined) => {
+    if (!row) return "Absent";
+    const { unit: u, i } = row;
+    return [
+      i + 1,
+      site.materials?.find((m) => m.id === u.materialId)?.name ??
+        "Missing material",
+      u.lot,
+      u.carrierId,
+      u.container,
+      (u.actual ?? u.expected) + " / " + u.expected + " " + u.unit,
+      u.damaged ? "Damaged" : "Intact",
+    ].join(" · ");
+  };
+  const changed = [...new Set([...prior.keys(), ...next.keys()])].filter(
+    (id) =>
+      describe(prior.get(id)) !== describe(next.get(id)) ||
+      prior.get(id)?.unit.materialId !== next.get(id)?.unit.materialId,
+  );
+  if (!changed.length) return null;
+  return (
+    <div aria-label="Cargo changes" role="group">
+      {changed.map((id) => (
+        <p key={id}>
+          <strong>{id}</strong>
+          <br />
+          Current · {describe(prior.get(id))}
+          <br />
+          Proposed · {describe(next.get(id))}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 type Option = { id: string; label: string };
 function Fields({
   draft,
@@ -156,6 +241,12 @@ function Fields({
     form.values[ref + "." + key] ?? String(fallback ?? "");
   const edit = (key: string, v: string, extra: Record<string, string> = {}) =>
     form.edit({ [ref + "." + key]: v, ...extra });
+  // Keep a pending reset visible even when the editor retains the last
+  // valid preview until the user finishes another field.
+  function count(key: string, fallback?: number) {
+    const input = value(key, fallback);
+    return input && input !== "none" ? Number(input) : undefined;
+  }
   const currentName =
     ref.toLowerCase() === ref
       ? b
@@ -235,6 +326,13 @@ function Fields({
   );
   const materials = options.filter((o) => o.field === "material");
   const machines = places.filter((o) => o.field === "equipment");
+  const processResources = (model.graph.resources ?? []).map((r, i) => ({
+    id: "a" + (i + 1),
+    label: r.name,
+    resource: r.id,
+  }));
+  const resourceRef = (id?: string) =>
+    processResources.find((o) => o.resource === id)?.id ?? assetRef(id);
   const assetRef = (id?: string) =>
     id
       ? (places.find((o) => o.asset?.id === id)?.id ??
@@ -272,6 +370,12 @@ function Fields({
   const from =
     edge && source(value("from", reference(draft.blocks, edge.from)));
   function chooseSource(id: string) {
+    const named = draft.ports.get(id);
+    if (named)
+      return edit("from", id, {
+        [ref + ".when"]: named.when ?? "none",
+        [ref + ".kind"]: named.kind,
+      });
     const next = source(id);
     const ports = next?.kind === "decision" ? outputs(graph, next) : [];
     const available = ports.filter(
@@ -286,13 +390,425 @@ function Fields({
       ports[0];
     edit("from", id, { [ref + ".when"]: selected?.id ?? "none" });
   }
-  const blocks = edge
-    ? graph.blocks.map((o) => ({
-        id: reference(draft.blocks, o.id)!,
-        label: o.name,
-      }))
-    : [];
+  const endpoints = (direction: "in" | "out") => {
+    const open = graph.blocks.flatMap((o) => {
+      const id = reference(draft.blocks, o.id);
+      if (!id || id.includes(".")) return [];
+      const shared = tree.path(o.groupId).find((g) => g.shared)?.shared;
+      if (
+        shared &&
+        site.processComponents?.find((def) => def.id === shared.componentId)
+          ?.ports
+      )
+        return [];
+      return [{ id, label: o.name }];
+    });
+    for (const [id, p] of draft.ports)
+      if (p.direction === direction)
+        open.push({
+          id,
+          label: id.split(".")[0] + " · " + p.name + " (" + p.kind + ")",
+        });
+    return open;
+  };
+  const endpoint = (direction: "in" | "out", id: string) =>
+    [...draft.ports].find(
+      ([ref, p]) =>
+        p.direction === direction &&
+        draft.blocks.get(ref) === id &&
+        p.kind === (edge?.kind ?? "control") &&
+        (direction === "in" || p.when === edge?.when),
+    )?.[0] ?? reference(draft.blocks, id);
+  // Linked steps are visible in the diagram. Only the local interface can
+  // be changed here; never offer the ordinary name or group-field editor.
+  if (group?.shared) {
+    const definition = site.processComponents?.find(
+      (d) => d.id === group.shared!.componentId,
+    );
+    if (!definition)
+      return <p role="alert">This module is no longer available.</p>;
+    const visit = visitLabels(site, graph).get(group.id);
+    const original = model.graph.groups.find((g) => g.id === group.id);
+    const others = usesOf(site, definition.id).filter(
+      ({ workflow, group: g }) => workflow.id !== model.id || g.id !== group.id,
+    );
+    const uses = graph.groups.filter(
+      (g) => g.shared?.componentId === definition.id,
+    );
+    const local = definition.graph.resources ?? [];
+    const fieldRef = (id?: string) => {
+      if (!id) return;
+      const i = local.findIndex((r) => r.id === id);
+      return i < 0
+        ? (processResources.find((o) => o.resource === id)?.id ??
+            places.find((p) => p.asset?.id === id)?.id)
+        : "r" + (i + 1);
+    };
+    return (
+      <fieldset
+        disabled={form.disabled}
+        onFocus={form.select}
+        aria-label="Edit proposed process"
+      >
+        <strong>
+          {visit && visit + " · "}
+          {group.name} · This use only
+        </strong>
+        <p>
+          {model.name} · Use {uses.indexOf(group) + 1} of {uses.length} ·{" "}
+          {original
+            ? "Update parameters"
+            : value("start") === "independent"
+              ? "New independent start"
+              : "New linked use"}
+        </p>
+        <p>
+          Shared steps stay unchanged.{" "}
+          {others.length > 0 &&
+            others.length +
+              " other linked " +
+              (others.length === 1 ? "use" : "uses") +
+              " in the saved plant."}
+        </p>
+        {moduleParameters(definition).map(({ key, field }, i) => {
+          const step = definition.graph.blocks.find((b) => b.id === key)!;
+          const memberId = moduleMember(group, key);
+          const before = model.graph.blocks.find((b) => b.id === memberId);
+          const binding = group.shared!.bindings?.find((b) => b.key === key)?.[
+            field
+          ];
+          const k = "p" + (i + 1);
+          const label = step.name + " · " + fieldLabel(field, step);
+          if (field === "demandQuantity") {
+            const materialId = graph.blocks.find(
+              (b) => b.id === memberId,
+            )?.materialId;
+            const unit = site.materials?.find((m) => m.id === materialId)?.unit;
+            return (
+              <div key={k}>
+                <DemandInput
+                  label={
+                    "Proposed " +
+                    label.toLowerCase() +
+                    (unit ? " (" + unit + ")" : "")
+                  }
+                  unit={unit}
+                  inherit={step.demandQuantity}
+                  value={count(
+                    k,
+                    typeof binding === "number" ? binding : undefined,
+                  )}
+                  save={(next) =>
+                    edit(k, next === undefined ? "none" : String(next))
+                  }
+                />
+                <p>
+                  {before &&
+                    "Current · " +
+                      before.demandQuantity +
+                      " " +
+                      (site.materials?.find((m) => m.id === before.materialId)
+                        ?.unit ?? "") +
+                      " · "}
+                  {binding === undefined
+                    ? "Uses shared default"
+                    : "Local override"}
+                </p>
+              </div>
+            );
+          }
+          if (field === "repeatCount" || field === "carriersPerTrip")
+            return (
+              <div key={k}>
+                <ModuleRepeatField
+                  block={step}
+                  field={field}
+                  label={"Proposed " + label.toLowerCase()}
+                  value={count(
+                    k,
+                    typeof binding === "number" ? binding : undefined,
+                  )}
+                  save={(next) =>
+                    edit(k, next === undefined ? "none" : String(next))
+                  }
+                />
+                <p>
+                  {before &&
+                    "Current · " +
+                      (before[field] ??
+                        (field === "repeatCount" ? "Once" : "Whole manifest")) +
+                      " · "}
+                  {binding === undefined
+                    ? "Uses shared default"
+                    : "Local override"}
+                </p>
+              </div>
+            );
+          if (field === "cargo") {
+            const proposed = graph.blocks.find((b) => b.id === memberId)?.cargo;
+            return (
+              <div key={k}>
+                <strong>{label}</strong>
+                <CargoChanges
+                  site={site}
+                  before={before?.cargo}
+                  after={proposed}
+                />
+                <CargoEditor
+                  key={memberId}
+                  site={site}
+                  value={proposed}
+                  required={!!step.cargo}
+                  onChange={(list) => edit(k, cargoValue(list))}
+                />
+                <button
+                  type="button"
+                  className="ve-link"
+                  onClick={() => edit(k, "none")}
+                >
+                  Use shared cargo
+                </button>
+                <p>
+                  {binding === undefined
+                    ? "Uses shared default"
+                    : "Local override"}
+                </p>
+              </div>
+            );
+          }
+          const sourceId =
+            step.cargoSource && moduleMember(group, step.cargoSource);
+          const projected = graph.blocks.find((b) => b.id === memberId);
+          const units = sourceId
+            ? graph.blocks.find((b) => b.id === sourceId)?.cargo
+            : undefined;
+          const choices: Option[] = [];
+          if (field === "materialId") {
+            choices.push(
+              ...materials.filter(
+                (m) =>
+                  !units || units.some((u) => u.materialId === m.materialId),
+              ),
+            );
+          } else if (field === "to" && hasStockDestination(step.cargoAction)) {
+            for (const r of step.cargoAction === "supply"
+              ? deliveryPoints(site, graph, projected ?? step)
+              : step.cargoAction === "return"
+                ? returnDestinations(site, graph, projected ?? step)
+                : cargoDestinations(site, graph, units ?? [])) {
+              if (
+                r.id === projected?.assetId ||
+                projected?.alternatives?.includes(r.id)
+              )
+                continue;
+              const id = fieldRef(r.id);
+              if (!id) continue;
+              choices.push({
+                id,
+                label:
+                  r.name +
+                  " · " +
+                  r.capacity +
+                  (r.capacity === 1 ? " slot" : " slots"),
+              });
+            }
+          } else {
+            const exclude =
+              field === "assetId" && hasStockDestination(step.cargoAction)
+                ? projected?.to
+                : undefined;
+            for (const [j, r] of local.entries())
+              if (r.id !== exclude)
+                choices.push({ id: "r" + (j + 1), label: r.name });
+            choices.push(...places.filter((p) => p.asset?.id !== exclude));
+          }
+          const display = (v?: string | number | string[]): string => {
+            if (Array.isArray(v))
+              return (
+                v.map((id) => display(id)).join(" → ") || "No alternatives"
+              );
+            if (v === undefined)
+              return field === "alternatives" ? "No alternatives" : "Not set";
+            if (typeof v === "number") return v + " min";
+            return (
+              graph.resources?.find((r) => r.id === v)?.name ??
+              (field === "materialId" ? site.materials : site.assets)?.find(
+                (a) => a.id === v,
+              )?.name ??
+              "Not available"
+            );
+          };
+          const proposed = field === "minutes" ? step.minutes : undefined;
+          const reset = value(k) === "none";
+          const defaultLabel = "Default · " + display(step[field]);
+          return (
+            <div key={k}>
+              {field === "alternatives" ? (
+                <>
+                  <AlternativeResources
+                    label={"Proposed " + label.toLowerCase()}
+                    options={reservationOptions(site, definition.graph).map(
+                      (r) => ({ name: r.name, id: fieldRef(r.id)! }),
+                    )}
+                    preferred={fieldRef(
+                      graph.blocks.find((b) => b.id === memberId)?.assetId,
+                    )}
+                    value={reservationList(
+                      value(
+                        k,
+                        (
+                          group.shared!.bindings?.find((b) => b.key === key)
+                            ?.alternatives ??
+                          step.alternatives ??
+                          []
+                        )
+                          .map(fieldRef)
+                          .join(","),
+                      ),
+                      step.alternatives?.map((id) => fieldRef(id)!),
+                    )}
+                    save={(list) => edit(k, list.join(",") || "empty")}
+                  />
+                  {step.holdUntil && (
+                    <p>
+                      Held through{" "}
+                      {
+                        definition.graph.blocks.find(
+                          (b) => b.id === step.holdUntil,
+                        )?.name
+                      }
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="ve-link"
+                    onClick={() => edit(k, "none")}
+                  >
+                    {defaultLabel}
+                  </button>
+                </>
+              ) : field === "minutes" ? (
+                <>
+                  <label>
+                    {label}
+                    <input
+                      aria-label={"Proposed " + label.toLowerCase()}
+                      inputMode="numeric"
+                      value={
+                        reset
+                          ? String(proposed ?? 0)
+                          : value(
+                              k,
+                              typeof binding === "number"
+                                ? binding
+                                : (proposed ?? 0),
+                            )
+                      }
+                      onChange={(e) => edit(k, e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="ve-link"
+                    onClick={() => edit(k, "none")}
+                  >
+                    {defaultLabel}
+                  </button>
+                </>
+              ) : (
+                select(
+                  k,
+                  label,
+                  choices,
+                  typeof binding === "string"
+                    ? field === "materialId"
+                      ? materials.find((o) => o.materialId === binding)?.id
+                      : fieldRef(binding)
+                    : undefined,
+                  defaultLabel,
+                )
+              )}
+              <p>
+                {before && "Current · " + display(before[field]) + " · "}
+                {binding === undefined
+                  ? "Uses shared default"
+                  : "Local override"}
+              </p>
+            </div>
+          );
+        })}
+        {!!definition.ports?.length && (
+          <p>
+            {definition.ports
+              .map(
+                (p) =>
+                  (p.direction === "in" ? "Input · " : "Output · ") +
+                  p.name +
+                  " (" +
+                  p.kind +
+                  ")",
+              )
+              .join(" / ")}
+          </p>
+        )}
+      </fieldset>
+    );
+  }
 
+  // Keep the new action editable while the user is still choosing the
+  // required storage destination or oven for a pending proposal.
+  const pending = value("cargoAction", b?.cargoAction);
+  const stockBlock =
+    b &&
+    isCargoAction(pending) &&
+    (((pending === "store" || pending === "return") &&
+      value("to") === "none") ||
+      (pending === "preheat" && b.cargoAction !== pending))
+      ? {
+          ...b,
+          cargoAction: pending,
+          cargoSource:
+            pending === "store"
+              ? (draft.blocks.get(value("cargoSource")) ?? b.cargoSource)
+              : undefined,
+          to: undefined,
+        }
+      : b;
+  function editStock(patch: Partial<ProcessBlock>) {
+    const next = { ...stockBlock, ...patch };
+    const rate = next.outcomes?.find((o) => o.id === "released")?.probability;
+    form.edit({
+      [ref + ".cargoAction"]: next.cargoAction ?? "none",
+      [ref + ".cargoSource"]: reference(draft.blocks, next.cargoSource),
+      [ref + ".demandQuantity"]:
+        next.cargoAction === "supply" && next.demandQuantity !== undefined
+          ? String(next.demandQuantity)
+          : undefined,
+      ...(next.cargoAction === "supply" && {
+        [ref + ".carriersPerTrip"]: String(next.carriersPerTrip ?? 1),
+      }),
+      [ref + ".to"]: hasStockDestination(next.cargoAction)
+        ? (resourceRef(next.to) ?? "none")
+        : undefined,
+      [ref + ".releasePercent"]:
+        next.cargoAction === "inspect" ? String(rate) : undefined,
+      [ref + ".material"]:
+        next.cargoAction === "issue" ||
+        next.cargoAction === "remove" ||
+        next.cargoAction === "supply" ||
+        isPreparation(next.cargoAction)
+          ? (materials.find((o) => o.materialId === next.materialId)?.id ??
+            "none")
+          : undefined,
+      ...(patch.minutes && { [ref + ".minutes"]: String(patch.minutes) }),
+      ...(next.cargoAction &&
+        stockBlock?.repeatCount && { [ref + ".repeatCount"]: "none" }),
+      ...((!next.cargoAction ||
+        next.cargoAction === "inspect" ||
+        isPreparation(next.cargoAction)) &&
+        stockBlock?.carriersPerTrip && { [ref + ".carriersPerTrip"]: "none" }),
+    });
+  }
   return (
     <fieldset
       disabled={form.disabled}
@@ -330,16 +846,16 @@ function Fields({
           {select(
             "from",
             "Source block",
-            blocks,
-            reference(draft.blocks, edge.from),
+            endpoints("out"),
+            endpoint("out", edge.from),
             undefined,
             chooseSource,
           )}
           {select(
             "to",
             "Target block",
-            blocks,
-            reference(draft.blocks, edge.to),
+            endpoints("in"),
+            endpoint("in", edge.to),
           )}
           {from?.kind === "decision" &&
             select(
@@ -356,6 +872,57 @@ function Fields({
       {b && (
         <>
           {text("name", "Block name", b.name)}
+          {b.read && (
+            <>
+              {select(
+                "read",
+                "Data source",
+                dataKeys.map((id) => ({ id, label: dataNames[id] })),
+                b.read,
+                undefined,
+                (next) =>
+                  form.edit({
+                    [ref + ".read"]: next,
+                    ...(b.read &&
+                      value("name", b.name) === readName(b.read) && {
+                        [ref + ".name"]: readName(next as DataKey),
+                      }),
+                    ...(!readMaterial(next as DataKey) && {
+                      [ref + ".material"]: undefined,
+                    }),
+                    ...(next !== "crew" && { [ref + ".owner"]: undefined }),
+                  }),
+              )}
+              {readMaterial(b.read) &&
+                select(
+                  "material",
+                  "Material",
+                  materials,
+                  linkedMaterial,
+                  "From process",
+                )}
+              {b.read === "crew" &&
+                select("owner", "Department", owners, b.owner, "Automatic")}
+            </>
+          )}
+          {b.predicate && (
+            <>
+              {select(
+                "operator",
+                "Comparison",
+                Object.entries(comparisonSymbols).map(([id, label]) => ({
+                  id,
+                  label,
+                })),
+                b.predicate.operator,
+              )}
+              {b.predicate.value === undefined ? (
+                <p>Compare the two connected data reads.</p>
+              ) : (
+                text("limit", "Limit", b.predicate.value)
+              )}
+            </>
+          )}
           {b.states?.length ? (
             <p>Timing follows the sequence of states.</p>
           ) : b.times?.length ? (
@@ -371,7 +938,7 @@ function Fields({
               place.
             </p>
           )}
-          {b.outcomes?.length && (
+          {!b.cargoAction && b.outcomes?.length && (
             <p>
               {b.outcomes
                 .map((o) => o.name + " " + o.probability + "%")
@@ -431,6 +998,24 @@ function Fields({
                 : null}
             </>
           )}
+          {b.kind === "event" && !b.flowRole && (
+            <>
+              {select(
+                "inputRequired",
+                "Input rule",
+                [
+                  { id: "yes", label: "One material and all signals" },
+                  { id: "no", label: "Active paths only" },
+                ],
+                b.inputRequired ? "yes" : "no",
+              )}
+              {b.inputRequired ? (
+                <RequiredInputs model={graph} block={b} />
+              ) : (
+                <p>Skipped paths do not prevent this event from firing.</p>
+              )}
+            </>
+          )}
           {["wait", "message", "event"].includes(b.kind) &&
             text("signal", "Signal", b.signal, false, true)}
           {(b.kind === "transport" || b.kind === "message") && (
@@ -438,22 +1023,68 @@ function Fields({
               {select(
                 "from",
                 b.kind === "transport" ? "Pickup" : "Sender",
-                places,
-                assetRef(b.from),
+                [...processResources, ...places],
+                resourceRef(b.from),
                 b.kind === "message" ? "No sender" : undefined,
               )}
               {select(
                 "to",
                 b.kind === "transport" ? "Destination" : "Recipient",
-                places,
-                assetRef(b.to),
+                [...processResources, ...places],
+                resourceRef(b.to),
                 b.kind === "message" ? "No recipient" : undefined,
               )}
             </>
           )}
           {b.flowRole === "inventory" &&
             select("to", "Storage location", places, assetRef(b.to))}
+          {b.kind === "activity" && stockBlock && (
+            <RepeatFields
+              block={{
+                ...stockBlock,
+                repeatCount: count("repeatCount", stockBlock.repeatCount),
+                carriersPerTrip: count(
+                  "carriersPerTrip",
+                  stockBlock.carriersPerTrip,
+                ),
+              }}
+              change={(patch) => {
+                for (const key of ["repeatCount", "carriersPerTrip"] as const)
+                  if (key in patch)
+                    edit(
+                      key,
+                      patch[key] === undefined ? "none" : String(patch[key]),
+                    );
+              }}
+            />
+          )}
+          {b.kind === "activity" && stockBlock && (
+            <CargoStockFields
+              site={site}
+              model={{ ...graph, resources: model.graph.resources }}
+              block={stockBlock}
+              change={editStock}
+            />
+          )}
+          {!stockBlock?.cargoAction && acceptsCargo(b) && (
+            <>
+              <CargoChanges
+                site={site}
+                before={model.graph.blocks.find((o) => o.id === b.id)?.cargo}
+                after={b.cargo}
+              />
+              <CargoEditor
+                key={b.id}
+                site={site}
+                value={b.cargo}
+                required={graph.blocks.some((s) => s.cargoSource === b.id)}
+                onChange={(list) => edit("cargo", cargoValue(list))}
+              />
+            </>
+          )}
           {((b.kind === "activity" &&
+            !stockBlock?.cargoAction &&
+            !b.cargo &&
             !b.read &&
             !b.outcomes &&
             !b.measurement) ||
@@ -471,10 +1102,40 @@ function Fields({
             select(
               "asset",
               "Reserve resource",
-              places,
-              assetRef(b.assetId),
+              [...processResources, ...places],
+              resourceRef(b.assetId),
               "No reservation",
+              (next) =>
+                edit(
+                  "asset",
+                  next,
+                  next === "none" && b.kind === "activity"
+                    ? {
+                        [ref + ".holdUntil"]: "none",
+                        [ref + ".alternatives"]: "none",
+                      }
+                    : {},
+                ),
             )}
+          {b.kind === "activity" && !b.read && (
+            <ReservationFields
+              site={site}
+              model={{ ...graph, resources: model.graph.resources }}
+              block={b}
+              change={(patch) => {
+                if ("holdUntil" in patch)
+                  edit(
+                    "holdUntil",
+                    reference(draft.blocks, patch.holdUntil) ?? "none",
+                  );
+                if ("alternatives" in patch)
+                  edit(
+                    "alternatives",
+                    patch.alternatives?.map(resourceRef).join(",") || "none",
+                  );
+              }}
+            />
+          )}
           {select(
             "group",
             "Group",
@@ -515,12 +1176,21 @@ function DraftTest({
     [model, site],
   );
   const [seed, draw] = useState(1);
+  const [minute, setMinute] = useState<number>();
   const [forcedOutcomes, force] = useState<Record<string, string>>({});
-  const tests = items.flatMap((i) => (i.block?.outcomes ? [i.block] : []));
+  const labels = visitLabels(site, graph);
+  const members = new Set(
+    items.flatMap((i) => i.group?.shared?.members.map((m) => m.id) ?? []),
+  );
   const affected = new Set(
     items.flatMap((i) =>
       i.block ? [i.block.id] : i.edge ? [i.edge.from, i.edge.to] : [],
     ),
+  );
+  for (const id of members) affected.add(id);
+  const tests = graph.blocks.filter(
+    (b) =>
+      b.outcomes && (members.has(b.id) || items.some((i) => i.block === b)),
   );
   // Include downstream recipes so the effect of a hold is visible at each machine.
   const downstream = new Set(affected);
@@ -528,23 +1198,32 @@ function DraftTest({
     for (const e of graph.edges) if (e.from === id) downstream.add(e.to);
   for (const b of graph.blocks)
     if (b.states?.length && downstream.has(b.id)) affected.add(b.id);
-  function run(g: ProcessGraph, title: string) {
-    const result = simulateProcess(site, g, {
-      seed,
-      productId,
-      forcedOutcomes,
-    });
-    const names = new Map(g.blocks.map((b) => [b.id, b.name]));
-    const hold = reachedHold(g, result);
-    const status = hold
-      ? "Lot on hold · " + hold.name
-      : result.complete
-        ? "Complete"
-        : "Incomplete";
-    return { result, status, names, title };
-  }
-  const original = run(model.graph, "Original");
-  const proposed = run(graph, "Draft");
+  // Moving the replay slider only reads observed transitions from the same
+  // two runs. Resample only when the scenario or the random seed changes.
+  const [original, proposed] = useMemo(() => {
+    function run(g: ProcessGraph, title: string) {
+      const result = simulateProcess(site, g, {
+        seed,
+        productId,
+        forcedOutcomes,
+      });
+      const names = new Map(g.blocks.map((b) => [b.id, b.name]));
+      const hold = reachedHold(g, result);
+      const status = hold
+        ? "Lot on hold · " + hold.name
+        : result.complete
+          ? "Complete"
+          : "Incomplete";
+      return { graph: g, result, status, names, title };
+    }
+    return [run(model.graph, "Original"), run(graph, "Draft")];
+  }, [site, model.graph, graph, seed, productId, forcedOutcomes]);
+  const end = Math.max(original.result.duration, proposed.result.duration);
+  const at = Math.min(minute ?? end, end);
+  const stock = original.result.stock?.length || proposed.result.stock?.length;
+  const cycles =
+    original.result.cycles?.length || proposed.result.cycles?.length;
+  const compare = stock ? "Compare stock" : "Compare cycles";
   return (
     <dialog
       className="ve-dialog tp-trial"
@@ -567,6 +1246,7 @@ function DraftTest({
       </p>
       {tests.map((t) => (
         <label key={t.id}>
+          {labels.get(t.id) && labels.get(t.id) + " · "}
           {t.name} · First result
           <select
             value={forcedOutcomes[t.id] ?? ""}
@@ -586,13 +1266,57 @@ function DraftTest({
           </select>
         </label>
       ))}
+      {end > 0 && (stock || cycles) ? (
+        <label>
+          {compare} · Minute {at} of {end}
+          <input
+            type="range"
+            aria-label={compare + " at minute"}
+            min={0}
+            max={end}
+            value={at}
+            onChange={(e) =>
+              setMinute(
+                e.target.valueAsNumber === end
+                  ? undefined
+                  : e.target.valueAsNumber,
+              )
+            }
+          />
+        </label>
+      ) : null}
       <div className="tp-compare">
-        {[original, proposed].map(({ title, status, result }) => (
-          <section key={title}>
+        {[original, proposed].map(({ title, status, result, graph }) => (
+          <section key={title} aria-label={title}>
             <strong>{title}</strong>
             <span>{status}</span>
             <b>{result.duration} min</b>
             <span>{result.personMinutes} person-min</span>
+            <DemandLog
+              trial
+              site={site}
+              graph={graph}
+              result={result}
+              minute={Math.min(at, result.duration)}
+            />
+            <CycleLog
+              site={site}
+              graph={graph}
+              result={result}
+              minute={Math.min(at, result.duration)}
+            />
+            <CargoLog
+              site={site}
+              graph={graph}
+              result={result}
+              minute={Math.min(at, result.duration)}
+            />
+            <ReservationLog
+              site={site}
+              graph={graph}
+              result={result}
+              minute={Math.min(at, result.duration)}
+            />
           </section>
         ))}
       </div>

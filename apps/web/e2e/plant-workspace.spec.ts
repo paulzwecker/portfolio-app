@@ -37,6 +37,27 @@ test("Library follows the current group, including shared drafts", async ({
   await expect(button(page, "Activity")).toHaveCount(0);
 });
 
+test("a Material gate is an editable event that identifies a missing material input", async ({
+  page,
+}) => {
+  await page.getByLabel("Search components").fill("Material gate");
+  await page.getByRole("button", { name: /^Add Material gate ·/ }).click();
+  const required = page.getByRole("checkbox", {
+    name: "Require material and all incoming signals",
+  });
+  const inputs = page.getByRole("region", { name: "Required inputs" });
+  await expect(required).toBeChecked();
+  await expect(inputs).toContainText("Connect exactly one material input.");
+  await required.uncheck();
+  await expect(inputs).toHaveCount(0);
+  await required.check();
+  await expect(inputs).toContainText("If any input is skipped");
+  await button(page, "Close selection").click();
+  await expect(button(page, "Material gate")).toContainText(
+    "Connect a material input",
+  );
+});
+
 test("Expand all preserves group frames and Resources locates individual uses", async ({
   page,
   isMobile,

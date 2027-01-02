@@ -1,0 +1,49 @@
+.cycle-log {
+  min-width: 0;
+  container: cycle-log / inline-size;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cycle-log > summary {
+  cursor: pointer;
+  padding-block: 6px;
+  color: var(--action);
+  font-weight: 620;
+}
+.cycle-log ol {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+  max-height: 23rem;
+  overflow: auto;
+}
+.cycle-log li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 12px;
+  align-items: center;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.cycle-log li span {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.cycle-log li[data-state="Active"] div:last-child strong {
+  color: var(--positive-signal);
+}
+.cycle-log li[data-state="Cancelled"] div:last-child strong {
+  color: var(--signal);
+}
+@container cycle-log (max-width: 520px) {
+  .cycle-log li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 5px;
+  }
+  .cycle-log li div:first-child {
+    grid-column: 1 / -1;
+  }
+}

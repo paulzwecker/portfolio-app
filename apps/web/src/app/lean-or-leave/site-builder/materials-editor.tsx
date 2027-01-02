@@ -10,6 +10,8 @@ import {
   materialTypes,
   purchased,
   standardLeadDays,
+  maxPurchaseHours,
+  validPurchaseHours,
   testTriggers,
   type MaterialType,
 } from "./material-policy";
@@ -19,6 +21,8 @@ import {
   mixerOutputs,
 } from "./materials-resin";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fillingMaterialIssue } from "./resin-filling";
+import { cargoMaterialIssue } from "./process-cargo";
 import { materialUnitIssue } from "./places";
 import {
   materialPacks,
@@ -75,6 +79,7 @@ const normalize = (s: string) => s.trim().toLowerCase();
 export function MaterialDialog({
   site,
   initial,
+  initialContainer,
   save,
   saveLabel = "Save",
   fixedUnit = false,
@@ -87,6 +92,7 @@ export function MaterialDialog({
 }: {
   site: Site;
   initial: Material;
+  initialContainer?: string;
   save: (value: Material, sharedSite?: Site) => void;
   saveLabel?: string;
   fixedUnit?: boolean;
@@ -133,7 +139,12 @@ export function MaterialDialog({
   const unitIssue = paperIssue ?? materialUnitIssue(site, { ...initial, unit });
   const [draftPacks, setPacks] = useState(() => materialPacks(initial));
   const packs = draftPacks.map((p) => packInUnit(p, unit));
-  const [selectedPack, selectPack] = useState(0);
+  const [selectedPack, selectPack] = useState(() =>
+    Math.max(
+      0,
+      draftPacks.findIndex((p) => p.container.trim() === initialContainer),
+    ),
+  );
   const pack = packs[selectedPack];
   const patchPack = (next: Partial<PackDraft>) =>
     setPacks(
@@ -198,6 +209,15 @@ export function MaterialDialog({
       (!Number.isInteger(lead) || lead < 0 || lead > 365)
     )
       return fail("Enter a delivery lead time from 0 to 365 days.");
+    const hours = (key: string) =>
+      purchased(type) && text(key) ? number(key) : undefined;
+    const supplierLeadHours = hours("supplierLeadHours");
+    const purchaseReviewHours = hours("purchaseReviewHours");
+    if (
+      !validPurchaseHours(supplierLeadHours) ||
+      !validPurchaseHours(purchaseReviewHours)
+    )
+      return fail("Use whole hours from 0 to 8,760 for purchasing times.");
     const thaw = number("thaw");
     const warm = number("warm");
     const outtime = text("outtime") ? number("outtime") : undefined;
@@ -246,7 +266,10 @@ export function MaterialDialog({
     const finalPack = change
       ? { ...material, packVariants: change.packVariants }
       : material;
-    const issue = materialPackIssue({ ...finalPack, minRestUnit });
+    const issue =
+      materialPackIssue({ ...finalPack, minRestUnit }) ??
+      cargoMaterialIssue(site, finalPack) ??
+      fillingMaterialIssue(site, finalPack);
     if (issue) {
       const badPack = values.findIndex((p) => packIssue(p, unit));
       if (badPack >= 0) selectPack(badPack);
@@ -258,6 +281,8 @@ export function MaterialDialog({
         name,
         materialType: type,
         deliveryLeadDays: lead,
+        supplierLeadHours,
+        purchaseReviewHours,
         thaw,
         warm,
         outtime,
@@ -446,6 +471,7 @@ export function MaterialDialog({
                       Minimum remainder
                       <input
                         name="minRest"
+                        data-field-unit={chosenUnit}
                         inputMode="decimal"
                         onChange={(e) => {
                           if (e.target.value.trim() && !restUnit)
@@ -541,8 +567,44 @@ export function MaterialDialog({
                     />
                   </label>
                   <StorageHelp label="Delivery timing">
-                    Plan delivery this many days before use, only for demand
-                    that stock cannot cover.
+                    Plan arrival this many days before use for demand that stock
+                    cannot cover.
+                  </StorageHelp>
+                  <div className="sbm-slot">
+                    <label>
+                      Supplier lead time (h)
+                      <input
+                        name="supplierLeadHours"
+                        data-field-unit="h"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={maxPurchaseHours}
+                        step={1}
+                        defaultValue={initial.supplierLeadHours ?? ""}
+                        placeholder="0"
+                      />
+                    </label>
+                    <label>
+                      Purchase review window (h)
+                      <input
+                        name="purchaseReviewHours"
+                        data-field-unit="h"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={maxPurchaseHours}
+                        step={1}
+                        defaultValue={initial.purchaseReviewHours ?? ""}
+                        placeholder="0"
+                      />
+                    </label>
+                  </div>
+                  <StorageHelp label="Purchasing times">
+                    Supplier lead time sets how early the quantity becomes
+                    binding before delivery. The request starts one review
+                    window earlier. Late approval can delay delivery. Blank
+                    means zero hours.
                   </StorageHelp>
                 </div>
               )}

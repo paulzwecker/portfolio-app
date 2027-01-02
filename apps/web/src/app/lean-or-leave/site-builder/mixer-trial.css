@@ -1,0 +1,96 @@
+.mixer-trial > label,
+.mix-switches label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-block: 8px;
+}
+.mixer-trial select {
+  max-width: 100%;
+}
+.mixer-trial .mix-switches input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--action);
+}
+.mix-switches {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+.mix-lanes > div {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  align-items: center;
+  margin-block: 6px;
+}
+.mix-lanes > div > div {
+  position: relative;
+  height: 12px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.mix-lanes i {
+  position: absolute;
+  inset-block: 0;
+  box-shadow: inset -1px 0 0 var(--line);
+}
+.mix-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.mix-key span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+.mix-lanes [data-mode="operator"],
+.mix-key span:first-child::before {
+  background: var(--action);
+}
+.mix-lanes [data-mode="auto"],
+.mix-key span:nth-child(2)::before {
+  background: var(--positive-signal);
+}
+.mix-lanes [data-mode="wait"],
+.mix-key span:last-child::before {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--muted),
+    var(--muted) 2px,
+    transparent 2px,
+    transparent 4px
+  );
+}
+.mixer-trial .mix-rows {
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.mix-rows li {
+  display: grid;
+  grid-template-columns: minmax(108px, auto) 1fr auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.mix-rows small {
+  color: var(--muted);
+}
+@container demand-log (max-width: 470px) {
+  .mix-rows li {
+    grid-template-columns: 1fr auto;
+  }
+  .mix-rows li span {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+}

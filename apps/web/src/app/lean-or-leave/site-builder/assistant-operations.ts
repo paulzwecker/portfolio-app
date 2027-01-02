@@ -1,5 +1,15 @@
+import { namedRecipes } from "./assistant-recipe-names";
 import { matrixFields } from "@/app/api/lean-or-leave/operation-contract";
 import { projectBom } from "./bom";
+import {
+  manualMinutes,
+  scrapFields,
+  scrapIssue,
+  scrapSummary,
+} from "./recipe-scrap";
+import { mixingIssue } from "./mixing-program";
+import { phaseAction, fillingAction, phaseTime } from "./assistant-mixing";
+import { fillingIssue, fillingMaterial, isFillingPhase } from "./resin-filling";
 import {
   matrixAxes,
   readCell,
@@ -145,19 +155,35 @@ function editRun(recipe: Recipe, f: Fields) {
     web[k] = numeric(value);
   }
   const result = web ? projectBom(recipe, web) : { ...recipe };
+  for (const field of scrapFields) {
+    const raw = f.get(field);
+    if (raw === undefined) continue;
+    result[field] = numeric(raw);
+  }
   const speed = f.get("webSpeed");
   if (speed === "none") {
-    delete result.speedMPerMinute;
     if (result.uncertainty?.speed)
       throw Error("Clear the speed distribution before switching to minutes.");
+    return manualMinutes(result);
   } else if (speed) result.speedMPerMinute = numeric(speed);
   return result;
 }
 
-function editProcedure(r: Recipe, f: Fields) {
+function editProcedure(
+  r: Recipe,
+  f: Fields,
+  ingredient: (field: string) => string,
+) {
   const phase = f.get("phase");
   if (!phase) return;
   const old = phase === "new" ? undefined : unique(r.phases, phase);
+  if (
+    r.filling &&
+    old &&
+    isFillingPhase(old) &&
+    (f.has("phaseMinutes") || f.has("phaseName") || f.has("removePhase"))
+  )
+    throw Error("Manage the timed Fill phase in Filling.");
   if (f.has("removePhase")) r.phases = r.phases.filter((p) => p !== old);
   else {
     const next = {
@@ -174,6 +200,28 @@ function editProcedure(r: Recipe, f: Fields) {
     else if (f.has("phasePeople")) next.people = numeric(f.get("phasePeople")!);
     else if (old?.attendance === "automatic" && next.attendance !== "automatic")
       delete next.people;
+    if (f.has("phaseCharge")) {
+      if (f.get("phaseCharge") === "none") {
+        if (!next.charge) throw Error("Choose a charging phase to clear.");
+        delete next.charge;
+      } else {
+        next.charge = ingredient("phaseCharge");
+        next.attendance ??= "manual";
+      }
+    }
+    if (f.has("phaseCheck")) {
+      if (f.get("phaseCheck") === "none") {
+        if (!next.check) throw Error("Choose a quantity check to clear.");
+        delete next.check;
+      } else {
+        next.check = {
+          materialId: ingredient("phaseCheck"),
+          shortfall: numeric(f.get("shortfall")!),
+          topUpMinutes: numeric(f.get("topUpMinutes")!),
+        };
+        next.attendance ??= "manual";
+      }
+    }
     if (r.speedMPerMinute && isProductionPhase(next) && f.has("phaseMinutes"))
       throw Error("Choose web speed or manual production minutes.");
     if (
@@ -181,9 +229,19 @@ function editProcedure(r: Recipe, f: Fields) {
       r.phases.some((p) => p !== old && key(p.name) === key(next.name))
     )
       throw Error("Use a unique phase name.");
-    r.phases = old
-      ? r.phases.map((p) => (p === old ? next : p))
-      : [...r.phases, next];
+    const position = f.has("phasePosition")
+      ? numeric(f.get("phasePosition")!) - 1
+      : old
+        ? r.phases.indexOf(old)
+        : r.phases.length;
+    r.phases = r.phases.filter((p) => p !== old);
+    if (
+      !Number.isInteger(position) ||
+      position < 0 ||
+      position > r.phases.length
+    )
+      throw Error("Choose a valid position in the recipe sequence.");
+    r.phases.splice(position, 0, next);
   }
   if (!r.phases.length) throw Error("Keep at least one timed phase.");
   if (
@@ -214,7 +272,7 @@ export function editOperation(
     const from = site.assets.find((a) => a.id === resolve(source));
     if (!from || from === machine)
       throw Error("Choose a separate source machine.");
-    const recipe = unique(from.recipes ?? [], label);
+    const recipe = unique(namedRecipes(site, from), label).recipe;
     const transfer = qualifyRecipe(site, machine, from, recipe);
     if (local.some((r) => key(r.name) === key(transfer.recipe.name)))
       throw Error("Choose a unique destination recipe name first.");
@@ -260,7 +318,7 @@ export function editOperation(
       operationId(change),
     ).site;
   }
-  const old = unique(local, label);
+  const old = unique(namedRecipes(site, machine), label).recipe;
   if (f.has("removeRecipe")) {
     const operations = recipeUses(old).map((use) => {
       const product = site.products.find((p) => p.id === use.productId)!;
@@ -269,6 +327,18 @@ export function editOperation(
     return qualifyGroup(site, machine, operations, false);
   }
   const recipe = editRun(old, f);
+  if (f.has("removeFilling")) {
+    if (!recipe.filling) throw Error("Choose a recipe with timed filling.");
+    delete recipe.filling;
+  } else if (f.has("minutesPerContainer")) {
+    if (machine.kind !== "mixer") throw Error("Select a mixer for filling.");
+    delete recipe.packaging;
+    recipe.filling = {
+      ...(f.has("fillPack") && { container: f.get("fillPack")!.trim() }),
+      minutesPerContainer: numeric(f.get("minutesPerContainer")!),
+      minutesPerSlot: numeric(f.get("minutesPerSlot")!),
+    };
+  }
   if (name) recipe.name = name;
   if (f.has("bottomPaper"))
     recipe.bottomPaperId =
@@ -299,7 +369,23 @@ export function editOperation(
         : [...recipe.inputs, line];
     }
   }
-  editProcedure(recipe, f);
+  // The BOM sets dose units. Container units can change independently.
+  editProcedure(recipe, f, (field) => {
+    const id = resolve(f.get(field)!);
+    if (!site.materials?.some((m) => m.id === id))
+      throw Error("Choose a material from this plant.");
+    return id;
+  });
+  const issue =
+    scrapIssue(recipe, machine.kind) ??
+    mixingIssue(recipe, machine.kind === "mixer");
+  if (issue) throw Error(issue);
+  if (recipe.filling) {
+    const material = fillingMaterial(site, machine, recipe);
+    if (!material) throw Error("Select one mixer output material in kg.");
+    const problem = fillingIssue(recipe, material);
+    if (problem) throw Error(problem);
+  }
   const recipes = local.map((r) => (r === old ? timedRecipe(recipe) : r));
   const updated = { ...machine, recipes };
   if (
@@ -312,21 +398,22 @@ export function editOperation(
   return replaceAsset(site, machine, updated);
 }
 
-export function recipeContext(asset: Asset) {
-  const recipes = asset.recipes ?? [];
+export function recipeContext(recipes: string[]) {
   if (!recipes.length) return;
   let summary = "Recipes";
-  for (const r of recipes) {
-    if (summary.length + r.name.length > 280) return summary + " …";
-    summary += " · " + r.name;
+  for (const name of recipes) {
+    if (summary.length + name.length > 280) return summary + " …";
+    summary += " · " + name;
   }
   return summary;
 }
-function describe(site: Site, r?: Recipe) {
+function describe(site: Site, asset: Asset, r?: Recipe) {
   if (!r) return "No local recipe";
   const web = r.web;
   return [
     r.name,
+    scrapSummary(r, asset.kind),
+    r.filling && fillingAction(r, fillingMaterial(site, asset, r)),
     ...r.inputs.map(
       (i) =>
         i.name +
@@ -339,9 +426,10 @@ function describe(site: Site, r?: Recipe) {
     ...r.phases.map((p) =>
       [
         p.name,
-        p.minutes + " min",
+        phaseTime(r, p),
         p.attendance,
         p.people !== undefined ? p.people + " people" : "",
+        phaseAction(r, p),
       ]
         .filter(Boolean)
         .join(" "),
@@ -378,7 +466,9 @@ export function operationReview(
   if (f.has("recipe")) {
     const label = f.get("recipe")!;
     const adding = label === "new" || f.has("recipeSource");
-    const before = adding ? undefined : unique(old.recipes ?? [], label);
+    const before = adding
+      ? undefined
+      : unique(namedRecipes(site, old), label).recipe;
     const after = adding
       ? asset.recipes?.at(-1)
       : asset.recipes?.find(
@@ -390,9 +480,12 @@ export function operationReview(
       ?.steps.find((s) => s.id === after?.stepId)?.outputMaterialId;
     const product = next.materials?.find((m) => m.id === output);
     return {
-      before: describe(site, before),
+      before:
+        (before && label !== before.name ? label + " · " : "") +
+        describe(site, old, before),
       after: after
-        ? describe(next, after) + (product ? " · Output " + product.name : "")
+        ? describe(next, asset, after) +
+          (product ? " · Output " + product.name : "")
         : "Remove local recipe and revoke its production and supply approvals. Keep the library entry.",
     };
   }

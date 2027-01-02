@@ -3,6 +3,9 @@ import { RecipeInputs, RecipeMaterial } from "./recipe-material";
 import { StorageHelp } from "./storage-help";
 import { basisSize, projectBom } from "./bom";
 import { Field } from "./fields";
+import { scrapBasis, scrapMinutes } from "./recipe-scrap";
+import { productionRecipe, grossWebMetres, scrapMetres } from "./web-scrap";
+import { rescaleChecks } from "./mixing-program";
 import type {
   Asset,
   BomBasis,
@@ -45,20 +48,22 @@ function BatchSize({ asset, recipe, onChange, step }: Props & { step: Step }) {
           min={0.01}
           max={asset.capacity}
           unit="kg"
-          save={(kg) =>
+          save={(kg) => {
+            const inputs = recipe.inputs.map((i) => ({
+              ...i,
+              amount: (i.amount * kg) / size,
+            }));
             onChange({
               ...recipe,
-              inputs: recipe.inputs.map((i) => ({
-                ...i,
-                amount: (i.amount * kg) / size,
-              })),
-            })
-          }
+              inputs,
+              phases: rescaleChecks(recipe.inputs, inputs, recipe.phases),
+            });
+          }}
         />
         <div>
           <StorageHelp label="Technical capacity">
             The mixer sets the upper limit. Changing the batch size scales all
-            ingredients proportionally.
+            ingredients proportionally, including any simulated shortfall.
           </StorageHelp>
           <strong>{qty(asset.capacity)} kg</strong>
         </div>
@@ -135,6 +140,46 @@ function RollSettings({
   );
 }
 
+function RunScrap({ asset, recipe, onChange }: Props) {
+  const basis = scrapBasis(recipe, asset.kind);
+  if (!basis) return null;
+  const { fields, net, gross, unit, scope } = basis;
+  const extra = scrapMinutes(recipe);
+  return (
+    <section className="sbi-card sbb-scrap" aria-label="Production scrap">
+      <StorageHelp
+        label={"Scrap per " + (recipe.web ? "reference run" : scope)}
+      >
+        Startup scrap occurs before the first usable output. Changeover scrap is
+        the discarded tail after the last usable output, even without a product
+        change.{" "}
+        {recipe.web
+          ? "Both apply once across all rolls. The extra length takes time and material. A fixed film pair may yield fewer complete tape rolls."
+          : "Both reduce the usable quantity of this " + scope + "."}{" "}
+        If several recipes share a name on this machine, use the “Recipe for”
+        label in chat.
+      </StorageHelp>
+      <div className="sbi-pair">
+        {fields.map((key, i) => (
+          <Field
+            key={key}
+            label={i ? "Changeover scrap" : "Startup scrap"}
+            value={recipe[key] ?? 0}
+            unit={unit}
+            min={0}
+            max={1_000_000}
+            save={(v) => onChange({ ...recipe, [key]: v })}
+          />
+        ))}
+      </div>
+      <span className="sbb-note" aria-live="polite">
+        {qty(gross)} {unit} gross · {qty(net)} {unit} usable
+        {!!extra && " · +" + qty(extra) + " min production"}
+      </span>
+    </section>
+  );
+}
+
 export function BomEditor(props: Props) {
   const { site, asset, recipe, onChange, editMaterial } = props;
   const [length, preview] = useState<number>();
@@ -152,7 +197,9 @@ export function BomEditor(props: Props) {
         : web.lengthM,
     rolls: 1,
   };
-  const projected = trial ? projectBom(recipe, trial) : recipe;
+  const projected = trial
+    ? productionRecipe(projectBom(recipe, trial))
+    : recipe;
   const rows = web
     ? recipe.inputs.map((i) => ({
         ...i,
@@ -194,7 +241,8 @@ export function BomEditor(props: Props) {
               {qty(trial.lengthM * trial.widthM)} m²
               {recipe.speedMPerMinute && (
                 <span>
-                  {qty(trial.lengthM / recipe.speedMPerMinute)} min run time
+                  {qty(grossWebMetres(projected) / recipe.speedMPerMinute)} min
+                  run time
                 </span>
               )}
             </strong>
@@ -213,6 +261,7 @@ export function BomEditor(props: Props) {
           />
         </div>
       )}
+      <RunScrap {...props} />
       <div className="sbp-process sbr-fields">
         <RecipeInputs
           add={false}
@@ -225,6 +274,8 @@ export function BomEditor(props: Props) {
               <p>
                 Consumption per unit · Requirement for a roll of{" "}
                 {qty(trial!.lengthM)} m
+                {!!scrapMetres(recipe) &&
+                  " · Includes both losses for a single-roll run"}
               </p>
             ) : (
               false

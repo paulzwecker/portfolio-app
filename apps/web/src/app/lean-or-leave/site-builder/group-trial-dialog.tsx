@@ -1,3 +1,7 @@
+import { DemandLog } from "./demand-log";
+import { CycleLog } from "./cycle-log";
+import { CargoLog } from "./cargo-log";
+import { ReservationLog } from "./reservation-log";
 import { reachedHold } from "./process-ports";
 import {
   trialFields,
@@ -233,6 +237,31 @@ export function GroupTrialDialog({
             <p>No outgoing connections leave this group.</p>
           )}
         </div>
+        <ReservationLog
+          site={site}
+          graph={model}
+          result={result}
+          minute={result.duration}
+        />
+        <CargoLog
+          site={site}
+          graph={model}
+          result={result}
+          minute={result.duration}
+        />
+        <DemandLog
+          trial
+          site={site}
+          graph={model}
+          result={result}
+          minute={result.duration}
+        />
+        <CycleLog
+          site={site}
+          graph={model}
+          result={result}
+          minute={result.duration}
+        />
         <details className="ve-box" open={events.length <= 5}>
           <summary>Completed steps · {events.length}</summary>
           <section>

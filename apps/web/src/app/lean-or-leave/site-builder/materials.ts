@@ -1,6 +1,11 @@
+import { fillingMaterialIssue } from "./resin-filling";
+import { cargoMaterialIssue } from "./process-cargo";
 import {
   materialPackIssue,
   materialTypes,
+  materialType,
+  purchased,
+  validPurchaseHours,
   withGrossWeight,
 } from "./material-policy";
 import {
@@ -101,7 +106,10 @@ export function materialLinks(site: Site, id: string): MaterialLink[] {
     ...(site.processComponents ?? []),
   ])
     for (const block of workflow.graph.blocks)
-      if (block.materialId === id)
+      if (
+        block.materialId === id ||
+        block.cargo?.some((u) => u.materialId === id)
+      )
         uses.push({
           label: workflow.name + " · Process block · " + block.name,
         });
@@ -153,6 +161,8 @@ export function saveMaterial(site: Site, m: Material): Site {
   const catalog = site.materials ?? [];
   const previous = catalog.find((old) => old.id === m.id);
   if (!previous) return { ...site, materials: [...catalog, m] };
+  const issue = cargoMaterialIssue(site, m) ?? fillingMaterialIssue(site, m);
+  if (issue) throw new Error(issue);
   if (
     site.recipeVersion === 6 &&
     !m.resinSystem &&
@@ -234,6 +244,11 @@ export function validMaterials(site: Site): boolean {
         (!Number.isInteger(m.deliveryLeadDays) ||
           m.deliveryLeadDays < 0 ||
           m.deliveryLeadDays > 365)) ||
+      !validPurchaseHours(m.supplierLeadHours) ||
+      !validPurchaseHours(m.purchaseReviewHours) ||
+      ((m.supplierLeadHours !== undefined ||
+        m.purchaseReviewHours !== undefined) &&
+        !purchased(materialType(site, m))) ||
       !label(m.unit) ||
       materialPackIssue(m) ||
       typeof m.storage !== "string" ||

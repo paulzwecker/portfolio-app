@@ -120,9 +120,29 @@
       "phaseName": "Charge",
       "phaseMinutes": "15",
       "phaseMode": "manual",
-      "phasePeople": "2"
+      "phasePeople": "2",
+      "phasePosition": "1",
+      "phaseCharge": "material:base"
+    },
+    {
+      "recipe": "Blend",
+      "phase": "new",
+      "phaseName": "Confirm weight",
+      "phaseMinutes": "3",
+      "phaseMode": "manual",
+      "phaseCheck": "material:base",
+      "shortfall": "0,25",
+      "topUpMinutes": "5"
     },
     { "recipe": "Blend", "phase": "Charge", "removePhase": "yes" },
+    {
+      "recipe": "Blend",
+      "fillPack": "Drum",
+      "minutesPerContainer": "4",
+      "minutesPerSlot": "2"
+    },
+    { "recipe": "Blend", "removeFilling": "yes" },
+    { "recipe": "Blend", "startupScrapKg": "1.25", "changeoverScrapKg": "2" },
     {
       "changeFrom": "H1",
       "changeTo": "H2",
@@ -136,6 +156,8 @@
     {
       "recipe": "Film",
       "webSpeed": "12",
+      "startupScrapM": "25.5",
+      "changeoverScrapM": "10",
       "bottomPaper": "material:paper",
       "ingredient": "material:base",
       "amount": "25",
@@ -222,6 +244,7 @@
     }
   ],
   "material:base": [
+    { "supplierLeadHours": "16", "purchaseReviewHours": "4" },
     {
       "pack": "new",
       "container": "Drum",

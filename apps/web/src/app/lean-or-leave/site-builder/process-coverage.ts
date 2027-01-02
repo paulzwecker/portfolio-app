@@ -1,10 +1,27 @@
-import { linkIssue } from "./inventory-runtime";
+import { inventorySources, linkIssue } from "./inventory-runtime";
+import { plannedPurchases } from "./material-needs";
+import { compileProcesses } from "./week-process";
 import { materialChains } from "./material-flow";
 import type { Site } from "./model";
 import type { ProcessGraph, ProcessBlock } from "./process-v7";
 import { purchasePath } from "./purchase-workflow";
 import { hierarchy } from "./v7-editor-layout";
 import { orderProcesses, type WeekPlan } from "./week-model";
+
+// Inventory and order-level receiving can each be valid in isolation, but
+// the same ingredient must never be credited by both. Reuse the calendar
+// checks, including group boundaries and the actual selected release.
+export function weeklyLinkIssues(site: Site, plan: WeekPlan) {
+  const { models, issues } = compileProcesses(site, plan);
+  if (
+    !issues.length &&
+    site.inventory?.length &&
+    [...models.values()].some((stages) => stages.has("receiving"))
+  ) {
+    inventorySources(site, models, issues, plannedPurchases(site, [plan]));
+  }
+  return issues;
+}
 
 // Describe the executable boundary of this particular use. A second copy of
 // the same library definition has its own bindings and is not implicitly live.
@@ -22,6 +39,31 @@ export function processCoverage(
       .path(block.groupId)
       .map((g) => g.id),
   );
+  const uses = plan.orders.filter((o) =>
+    orderProcesses(o).some(
+      (p) => p.modelId === modelId && (!p.groupId || groups.has(p.groupId)),
+    ),
+  );
+  if (uses.length) {
+    // Keep siblings in the same delivery together when validating their
+    // releases, even when the selected block belongs to only one group.
+    const deliveries = new Set(
+      uses.flatMap((o) =>
+        orderProcesses(o).flatMap((p) => (p.deliveryId ? [p.deliveryId] : [])),
+      ),
+    );
+    const orders = deliveries.size
+      ? plan.orders.filter(
+          (o) =>
+            uses.includes(o) ||
+            orderProcesses(o).some(
+              (p) => p.deliveryId && deliveries.has(p.deliveryId),
+            ),
+        )
+      : uses;
+    const hint = weeklyLinkIssues(site, { ...plan, orders })[0];
+    if (hint) return { label: "Check weekly link", hint };
+  }
   const links = site.inventory?.filter((p) => p.modelId === modelId) ?? [];
   if (links.length) {
     const chains = materialChains(model);
@@ -68,11 +110,6 @@ export function processCoverage(
       };
     }
   }
-  const uses = plan.orders.filter((o) =>
-    orderProcesses(o).some(
-      (p) => p.modelId === modelId && (!p.groupId || groups.has(p.groupId)),
-    ),
-  );
   if (uses.length)
     return {
       label: "Linked to week",

@@ -1,3 +1,6 @@
+import { mixSavings } from "./before-mix";
+import { purchaseSummary } from "./purchase-summary";
+import { materialChangeSummary } from "./material-change-summary";
 import { tapeOutput } from "./week-isolation";
 import { poolRule } from "./pool-inspections";
 import { repeatedPlan } from "./repeated-plan";
@@ -126,6 +129,10 @@ export function summarizeHorizon(
         kanbanIssues: kanban.locations.filter((l) => l.issue).length,
       }),
     },
+    mixSavings: mixSavings(run.lots),
+    purchases: purchaseSummary(run.purchases),
+    materialChanges:
+      run.materialPlan && materialChangeSummary(run.materialPlan.changes),
     paperChanges: run.paperChanges,
     remainders: (run.remainders ?? []).map((r) => ({
       ...r,
@@ -171,6 +178,12 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       priority === order.priority &&
       alt.bookings === order.bookings &&
       alt.process === order.process &&
+      alt.resinReview === order.resinReview &&
+      alt.resinSupply === order.resinSupply &&
+      alt.filmTrial === order.filmTrial &&
+      alt.filmRolls === order.filmRolls &&
+      alt.filmCampaign === order.filmCampaign &&
+      alt.filmReuse === order.filmReuse &&
       alt.additionalProcesses === order.additionalProcesses
     )
       return order;
@@ -179,6 +192,12 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       priority,
       bookings: alt.bookings,
       process: alt.process,
+      resinReview: alt.resinReview,
+      resinSupply: alt.resinSupply,
+      filmTrial: alt.filmTrial,
+      filmRolls: alt.filmRolls,
+      filmCampaign: alt.filmCampaign,
+      filmReuse: alt.filmReuse,
       additionalProcesses: alt.additionalProcesses,
     };
     if (!resize) return projected;

@@ -1,3 +1,9 @@
+import { mixSavings } from "./before-mix";
+import { FilmRunPanel } from "./film-run-panel";
+import { pruneBookings } from "./week-bookings";
+import { routeForOrder } from "./commitment";
+import { ResinReviewPanel } from "./resin-review-panel";
+import { ResinSupplyPanel } from "./resin-supply-panel";
 import {
   effectiveDrivers,
   fleetSettings,
@@ -42,7 +48,8 @@ import { LotBalance, useOuttimeView } from "./outtime-review";
 import { TapeResults } from "./tape-results";
 import { tapeOutput } from "./week-isolation";
 import { ResultLinks } from "./result-links";
-import { Procurement } from "./procurement";
+import { ProcurementResults, Procurement } from "./procurement";
+import { hasPurchaseTiming } from "./purchase-timing";
 import {
   ArrowLeft,
   ArrowRight,
@@ -92,10 +99,11 @@ import {
   type OpenedStudy,
 } from "./study-transfer";
 import { isMachine, type Site } from "./model";
-import { WEEK } from "./week-model";
+import { WEEK, isSale } from "./week-model";
 import type {
   WeekEvent,
   WeekOptions,
+  WeekOrder,
   WeekResult,
   WeekPlan,
 } from "./week-model";
@@ -387,7 +395,13 @@ export function WeekDashboard({
             : "weekly";
   const weekly = section === "weekly" || section === "orders";
   const inventoryRun = useMemo(() => {
-    if (section !== "orders" || !current.inventory?.length) return;
+    if (
+      section !== "orders" ||
+      (!current.inventory?.length &&
+        !options.dynamicMaterials &&
+        !current.materials?.some(hasPurchaseTiming))
+    )
+      return;
     const series = planningSeries({
       site: current,
       plan,
@@ -1037,6 +1051,7 @@ export function WeekDashboard({
                       setTrace,
                     }}
                     change={set}
+                    editModel={source === "site" ? onEditModel : undefined}
                     restoredLot={restoredLot}
                     onResultLot={rememberResults}
                     copy={trySchedule}
@@ -1054,6 +1069,7 @@ export function WeekDashboard({
                   {section === "orders" && (
                     <Procurement
                       simulate={inventoryRun}
+                      editModel={source === "site" ? onEditModel : undefined}
                       key={activeLink?.key}
                       site={current}
                       study={{ plan, options, period }}
@@ -1229,9 +1245,12 @@ export function WeekDashboard({
                     {options.dynamicLogistics
                       ? "Drivers and vehicles stay booked through unloading. Vehicles travel empty from the last drop-off to the next pickup as needed."
                       : "Vehicles return after each trip. Roll transfers have fixed times."}{" "}
-                    Samples have fixed transport times. Each lot reserves its
-                    entire loading area before transport. Leftover resin leaves
-                    the thawing area after the final withdrawal.
+                    Samples have fixed transport times. The freezer must
+                    accommodate the full resin lot. With pallet supply, each
+                    pallet leaves the freezer only once it has a thawing slot.
+                    Pickup for the film line frees that slot. With whole-lot
+                    supply, all thawing slots stay reserved until the last resin
+                    draw.
                   </p>
                   <p>
                     Standard checks always release the lot. A process added in
@@ -1333,6 +1352,7 @@ function OrderEditor({
   linkedOrder,
   inspectOrder,
   set,
+  edit,
   horizon,
 }: RunProps) {
   const [compare, show] = useState(false);
@@ -1363,6 +1383,7 @@ function OrderEditor({
         </div>
       )}
       {run && !run.issues.length && <WeekSummary plan={plan} custom={run} />}
+      {run && <ProcurementResults site={site} run={run} editModel={edit} />}
       {!!run?.issues.length && (
         <div className="ww-alert" role="alert">
           {run.issues.slice(0, 4).join(" ")}
@@ -1402,6 +1423,7 @@ function WeekSummary({
   custom: WeekResult;
   base?: WeekResult;
 }) {
+  const savings = mixSavings(custom.lots);
   const later = custom.totalOrders - custom.dueOrders;
   const deliveriesOnly = plan.orders.every(
     (o) => o.process?.stage === "delivery",
@@ -1413,7 +1435,7 @@ function WeekSummary({
       {deliveriesOnly ? (
         <>
           <div>
-            <span>Deliveries released</span>
+            <span>Deliveries completed</span>
             <strong>
               {released.length} / {custom.lots.length}
             </strong>
@@ -1441,6 +1463,17 @@ function WeekSummary({
                     : "")
             }
           />
+          {savings.checks > 0 && (
+            <div>
+              <span>Mixes avoided at release</span>
+              <strong>
+                {savings.batches} / {savings.checks}
+              </strong>
+              <small>
+                {qty(savings.resinKg)} kg resin · {qty(savings.paperM)} m paper
+              </small>
+            </div>
+          )}
           {custom.plannedSaleKg > 0 && (
             <div>
               <span>Direct resin sales</span>
@@ -1535,6 +1568,45 @@ function ScheduledWeek({
   const [setting, focusSetting] = useState<string>();
   const inSeries = useComparisonView(source, horizon).reference?.monteCarlo;
   const tracked = custom.lots.find((l) => l.id === id);
+  const resinOrder =
+    tracked && plan.orders.find((o) => o.id === tracked.orderId);
+  const resinRoute = tracked && routes.find((r) => r.id === tracked.routeId);
+  function updateTrial(
+    patch: Pick<
+      WeekOrder,
+      | "resinReview"
+      | "resinSupply"
+      | "filmTrial"
+      | "filmRolls"
+      | "filmCampaign"
+      | "filmReuse"
+    >,
+  ) {
+    if (plan.frozen || !resinOrder) return;
+    let edited = { ...resinOrder, ...patch };
+    if (!edited.resinReview) delete edited.resinReview;
+    if (!edited.resinSupply) delete edited.resinSupply;
+    if (!edited.filmTrial) delete edited.filmTrial;
+    if (!edited.filmRolls) delete edited.filmRolls;
+    if (!edited.filmRolls || !edited.filmCampaign) delete edited.filmCampaign;
+    if (!edited.filmCampaign || !edited.filmReuse) delete edited.filmReuse;
+    if (
+      edited.bookings?.length &&
+      (edited.filmRolls !== resinOrder.filmRolls ||
+        !!edited.filmCampaign?.crossBatch !==
+          !!resinOrder.filmCampaign?.crossBatch) &&
+      resinRoute &&
+      routeForOrder(resinRoute, edited)
+    )
+      edited = pruneBookings(edited, resinRoute);
+    set(
+      {
+        ...plan,
+        orders: plan.orders.map((o) => (o === resinOrder ? edited : o)),
+      },
+      options,
+    );
+  }
   const focus =
     pickedEvent && custom.events.includes(pickedEvent)
       ? pickedEvent
@@ -1581,6 +1653,11 @@ function ScheduledWeek({
   }
   function test(event: WeekEvent) {
     const machine = site.assets.find((a) => a.id === event.assetId);
+    const lab =
+      machine?.kind === "lab" ||
+      event.service === "lab" ||
+      event.resinWait ||
+      event.label.includes("Lab");
     let next = { ...options },
       why = "Change one setting at a time and check the effect.";
     if (event.kind === "staff") {
@@ -1594,8 +1671,7 @@ function ScheduledWeek({
     } else if (event.kind === "closed") {
       if (event.service === "logistics" || event.label.includes("Logistics"))
         next.logistics24 = true;
-      else if (machine?.kind === "lab" || event.label.includes("Lab"))
-        next.lab24 = true;
+      else if (lab) next.lab24 = true;
       else next.production24 = true;
       why = "Staff the affected shift at the weekend.";
     } else if (event.label === "Driver busy") {
@@ -1619,11 +1695,11 @@ function ScheduledWeek({
     } else if (
       machine?.kind === "freezer" &&
       !event.label.includes("Vehicle") &&
-      !event.label.includes("Lab")
+      !lab
     ) {
       next.freezerSlots = (options.freezerSlots ?? machine.capacity) + 1;
       why = "Test one extra freezer slot.";
-    } else if (machine?.kind === "lab" || event.label.includes("Lab")) {
+    } else if (lab) {
       next = stationSettings(options, Math.min(200, options.labSlots + 1));
       why = "Add a test station up to the lab’s capacity.";
     } else if (event.kind === "blocked" || event.label.includes("Vehicle")) {
@@ -1703,11 +1779,14 @@ function ScheduledWeek({
             </p>
           )}
           {(tab === 6 || (tab === 2 && horizon.weeks === 1)) && (
-            <WeekSummary
-              plan={plan}
-              custom={custom}
-              base={selected === fixed[0] ? undefined : fixed[0].run}
-            />
+            <>
+              <WeekSummary
+                plan={plan}
+                custom={custom}
+                base={selected === fixed[0] ? undefined : fixed[0].run}
+              />
+              <ProcurementResults site={site} run={custom} editModel={edit} />
+            </>
           )}
           {tab === 6 && (
             <PlannerLog
@@ -1854,6 +1933,7 @@ function ScheduledWeek({
                 inspect={inspect}
               />
               {custom.support && <SupportResults summary={custom.support} />}
+              <ProcurementResults site={site} run={custom} editModel={edit} />
               {custom.remainders && (
                 <details className="ww-balance">
                   <summary>
@@ -1972,11 +2052,40 @@ function ScheduledWeek({
               jump={jump}
               experiment={test}
             >
+              {tracked.filling && resinOrder && (
+                <ResinReviewPanel
+                  key={"review-" + resinOrder.id}
+                  order={resinOrder}
+                  frozen={plan.frozen}
+                  save={(resinReview) => updateTrial({ resinReview })}
+                />
+              )}
+              {resinOrder && resinRoute && !isSale(resinRoute) && (
+                <ResinSupplyPanel
+                  key={"supply-" + resinOrder.id}
+                  order={resinOrder}
+                  route={resinRoute}
+                  frozen={plan.frozen}
+                  save={(resinSupply) => updateTrial({ resinSupply })}
+                />
+              )}
+              {resinOrder && resinRoute && !isSale(resinRoute) && (
+                <FilmRunPanel
+                  key={"production-" + resinOrder.id}
+                  route={resinRoute}
+                  order={resinOrder}
+                  frozen={plan.frozen}
+                  save={(filmTrial) => updateTrial({ filmTrial })}
+                  saveRolls={(filmRolls) => updateTrial({ filmRolls })}
+                  saveCampaign={(filmCampaign) => updateTrial({ filmCampaign })}
+                  saveReuse={(filmReuse) => updateTrial({ filmReuse })}
+                />
+              )}
               <LotStream
                 key={"flow-" + id}
                 site={site}
                 lot={tracked}
-                due={plan.orders.find((o) => o.id === tracked.orderId)?.due}
+                due={resinOrder?.due}
                 events={custom.events.filter((e) => e.lotId === tracked.id)}
                 initialFocus={
                   focus?.lotId === tracked.id

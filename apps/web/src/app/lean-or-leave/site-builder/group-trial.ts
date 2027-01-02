@@ -1,6 +1,11 @@
 import { leadsToPurchase } from "./purchase-workflow";
-import { fragment } from "./process-library";
-import { holdsLot, labelFor, resolveMaterial } from "./process-ports";
+import { fragment, splitReservation, usesResource } from "./process-library";
+import {
+  holdsLot,
+  labelFor,
+  materialGatePaths,
+  resolveMaterial,
+} from "./process-ports";
 import type { ProcessBlock, ProcessGraph, ProcessGroup } from "./process-v7";
 
 type Boundary = { id: string; name: string };
@@ -35,9 +40,7 @@ export function groupTrial(source: ProcessGraph, group: ProcessGroup | string) {
   }
   graph.resources = structuredClone(
     source.resources?.filter((r) =>
-      graph.blocks.some(
-        (b) => b.assetId === r.id || b.from === r.id || b.to === r.id,
-      ),
+      graph.blocks.some((b) => usesResource(b, r.id)),
     ),
   );
 
@@ -94,5 +97,24 @@ export function groupTrial(source: ProcessGraph, group: ProcessGroup | string) {
       graph.edges.push({ from: from.id, to: port.id, kind, name, when });
     }
   }
-  return { graph, inputs, outputs };
+  return {
+    graph,
+    inputs,
+    outputs,
+    reservationIssue: splitReservation(source, inside),
+  };
+}
+
+// Isolated tests assume boundary inputs are supplied. A scheduled assignment
+// must not treat a synthetic event as a real material delivery or approval.
+export function gateBoundaryIssue(part: ReturnType<typeof groupTrial>) {
+  if (part.reservationIssue) return part.reservationIssue;
+  if (!part.inputs.length) return;
+  const paths = materialGatePaths(part.graph);
+  const external = part.inputs.find((i) => paths.has(i.id));
+  if (external)
+    return (
+      external.name +
+      " · A material gate depends on an input outside this group. Assign the enclosing process or include the source step."
+    );
 }

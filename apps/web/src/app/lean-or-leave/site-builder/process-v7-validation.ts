@@ -1,3 +1,11 @@
+import { maxCycles, repetitionIssue } from "./process-repeat";
+import {
+  cargoActionIssue,
+  isCargoAction,
+  isPreparation,
+  validDemand,
+} from "./cargo-stock";
+import { acceptsCargo, cargoIssue, isCargo } from "./process-cargo";
 import { dataKeys, readMaterial, dataIssue } from "./process-data";
 import { leadsToPurchase, purchasePath } from "./purchase-workflow";
 import { stockLocation, storageIssue } from "./inventory-policy";
@@ -9,6 +17,7 @@ import {
 import { deliveryLeadDays } from "./material-policy";
 import { flowOwners, isMachine, type Site } from "./model";
 import { defaultOwner, validDepartmentStaff } from "./department-staff";
+import { reservationIssues } from "./process-reservations";
 import { retryPaths } from "./process-results";
 import { validDistribution, validEvidence } from "./distribution";
 import { canDistributeDuration } from "./process-duration";
@@ -39,6 +48,7 @@ const conditions: ProcessCondition[] = [
   "signal",
   "suspect",
   "inventory",
+  "cargo",
 ];
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && !!value && !Array.isArray(value);
@@ -79,6 +89,15 @@ function identified(
     return valid(x);
   });
 }
+function validAlternatives(v: unknown) {
+  return (
+    v === undefined ||
+    (Array.isArray(v) &&
+      v.length <= 128 &&
+      new Set(v).size === v.length &&
+      v.every((x) => text(x) && !!x.trim()))
+  );
+}
 function validInstance(value: unknown) {
   if (value === undefined) return true;
   const id = (v: unknown) => text(v) && !!v.trim();
@@ -92,8 +111,31 @@ function validInstance(value: unknown) {
         512,
         (b) =>
           id(b.key) &&
-          (b.to === undefined || id(b.to)) &&
-          (b.materialId === undefined || id(b.materialId)),
+          validAlternatives(b.alternatives) &&
+          (b.repeatCount === undefined || int(b.repeatCount, maxCycles, 1)) &&
+          (b.carriersPerTrip === undefined ||
+            int(b.carriersPerTrip, maxCycles)) &&
+          (b.demandQuantity === undefined || validDemand(b.demandQuantity)) &&
+          (b.cargo === undefined || isCargo(b.cargo)) &&
+          Object.keys(b).every((key) =>
+            [
+              "key",
+              "from",
+              "to",
+              "assetId",
+              "materialId",
+              "minutes",
+              "alternatives",
+              "cargo",
+              "repeatCount",
+              "carriersPerTrip",
+              "demandQuantity",
+            ].includes(key),
+          ) &&
+          [b.from, b.to, b.assetId, b.materialId].every(
+            (v) => v === undefined || id(v),
+          ) &&
+          (b.minutes === undefined || int(b.minutes)),
       ))
   );
 }
@@ -142,6 +184,29 @@ function block(x: Record<string, unknown>) {
     [x.groupId, x.assetId, x.skillId, x.from, x.to, x.materialId].every(
       optional,
     ) &&
+    (x.holdUntil === undefined ||
+      (text(x.holdUntil) && !!x.holdUntil.trim())) &&
+    validAlternatives(x.alternatives) &&
+    (x.repeatCount === undefined ||
+      (x.kind === "activity" &&
+        x.carriersPerTrip === undefined &&
+        int(x.repeatCount, maxCycles, 2))) &&
+    (x.carriersPerTrip === undefined ||
+      (x.kind === "activity" && int(x.carriersPerTrip, maxCycles, 1))) &&
+    (x.demandQuantity === undefined ||
+      (x.cargoAction === "supply" && validDemand(x.demandQuantity))) &&
+    (x.cargo === undefined || isCargo(x.cargo)) &&
+    (x.cargoAction === undefined ||
+      (isCargoAction(x.cargoAction) &&
+        x.kind === "activity" &&
+        x.cargo === undefined)) &&
+    (x.cargoSource === undefined ||
+      (x.cargoAction !== undefined &&
+        x.cargoAction !== "supply" &&
+        !isPreparation(x.cargoAction) &&
+        text(x.cargoSource) &&
+        !!x.cargoSource.trim())) &&
+    (x.condition !== "cargo" || x.kind === "decision") &&
     position(x.position) &&
     validOwner(x.owner) &&
     (x.hold === undefined || x.hold === true) &&
@@ -180,6 +245,7 @@ function block(x: Record<string, unknown>) {
         32,
         (s) =>
           rules(s) &&
+          s.condition !== "cargo" &&
           int(s.minutes) &&
           optional(s.next) &&
           optional(s.otherwise),
@@ -247,6 +313,8 @@ export function isProcessGraph(value: unknown): value is ProcessGraph {
 
 function validCondition(rule: ProcessBlock | ProcessState, site: Site) {
   switch (rule.condition) {
+    case "cargo":
+      return "kind" in rule && rule.kind === "decision";
     case "inventory":
       return (
         "flowRole" in rule &&
@@ -313,7 +381,7 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
   if (!graph.blocks.length) return ["Add a process block first."];
   if (!validDepartmentStaff(site.departmentStaff))
     return ["Check department staffing in People."];
-  const issues: string[] = [];
+  const issues = reservationIssues(site, graph);
   const chains = graph.blocks.some((b) => b.flowRole === "inventory")
     ? materialChains(graph)
     : undefined;
@@ -369,6 +437,44 @@ export function validateProcess(site: Site, graph: ProcessGraph): string[] {
 
   for (const original of graph.blocks) {
     const b = effectiveBlock(graph, original);
+    if (b.repeatCount || b.carriersPerTrip) {
+      const problem = repetitionIssue(b);
+      if (problem) issues.push(b.name + " · " + problem);
+      if ([...retries.values()].some((r) => r.members.includes(b.id)))
+        issues.push(b.name + " · Keep repeated work outside retry paths.");
+    }
+    if (b.cargoAction) {
+      const problem = cargoActionIssue(site, graph, b);
+      if (problem) issues.push(b.name + " · " + problem);
+      if ([...retries.values()].some((r) => r.members.includes(b.id)))
+        issues.push(b.name + " · Keep stock actions outside repeated checks.");
+    }
+    if (b.cargo) {
+      if (!acceptsCargo(b) || !b.minutes)
+        issues.push(
+          b.name +
+            " · Check cargo on a timed activity without a single material, state machine, timing matrix or other test.",
+        );
+      const issue = cargoIssue(site, b.cargo);
+      if (issue) issues.push(b.name + " · " + issue);
+      if ([...retries.values()].some((r) => r.members.includes(b.id)))
+        issues.push(
+          b.name +
+            " · Keep unloading outside repeated checks. A unit can only be unloaded once.",
+        );
+    }
+    if (b.condition === "cargo") {
+      const inputs = graph.edges.filter((e) => e.to === b.id);
+      if (
+        inputs.length !== 1 ||
+        inputs[0].kind === "material" ||
+        !blocks.get(inputs[0].from)?.cargo
+      )
+        issues.push(
+          b.name +
+            " · Connect one cargo activity directly to this decision as information.",
+        );
+    }
     if (!b.name.trim()) issues.push("A block needs a name.");
     if (b.read || b.predicate) {
       if (

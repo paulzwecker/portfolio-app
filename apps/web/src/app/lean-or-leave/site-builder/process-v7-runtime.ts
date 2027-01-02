@@ -5,9 +5,14 @@ import {
   type Reading,
 } from "./process-data";
 import { materialTrial } from "./material-trial";
+import { cargoTransfer } from "./process-cargo";
+import { isPreparation } from "./cargo-stock";
+import { holdsLot } from "./process-ports";
+import { cargoStockRuntime } from "./cargo-stock-runtime";
 import type { Site } from "./model";
 import type {
   ProcessBlock,
+  ProcessCycle,
   ProcessEdge,
   ProcessEvent,
   ProcessGraph,
@@ -26,7 +31,21 @@ import {
 import { effectiveBlock, validateProcess } from "./process-v7-validation";
 import { processResources } from "./process-v7-resources";
 
+type DurationDraw = (
+  block: ProcessBlock,
+  attempt: number,
+) => number | undefined;
+
+type WaitCause = { resumed?: number; blockedBy?: string[] };
+
 type Task = {
+  repeat?: {
+    request: ProcessBlock;
+    index: number;
+    ready: number;
+    current?: ProcessCycle;
+    releases: Map<number, WaitCause>;
+  };
   block: ProcessBlock;
   step: ProcessStep;
   index: number;
@@ -45,39 +64,58 @@ type Task = {
   gates?: Set<string>;
   delivered?: boolean;
   reading?: Reading;
+  cargo?: { minutes: number; checked: number; exceptions: number };
 };
+
+export function visitName(block: ProcessBlock, visit: number) {
+  if (block.carriersPerTrip) return block.name + " · Trip " + visit;
+  if (block.repeatCount) return block.name + " · Cycle " + visit;
+  return visit > 1 ? block.name + " · Retry " + (visit - 1) : block.name;
+}
 
 function ordered(a: Task, b: Task) {
   return (
     (b.block.priority ?? 0) - (a.block.priority ?? 0) ||
-    (a.step.ready ?? 0) - (b.step.ready ?? 0) ||
+    (a.repeat?.ready ?? a.step.ready ?? 0) -
+      (b.repeat?.ready ?? b.step.ready ?? 0) ||
     a.index - b.index
   );
 }
 
 function timingChain(tasks: Map<string, Task>, duration: number) {
   const ids = new Set<string>();
-  const visited = new Set<Task>();
-  const pending = [...tasks.values()].filter(
-    (t) => t.step.state === "done" && t.step.end === duration,
-  );
+  const visited = new Set<Task | WaitCause>();
+  const pending = [...tasks.values()]
+    .filter((t) => t.step.state === "done" && t.step.end === duration)
+    .map((task) => ({ task, at: duration }));
   while (pending.length) {
-    const t = pending.pop()!;
-    if (visited.has(t)) continue;
-    visited.add(t);
-    if (!t.handover) ids.add(t.block.id);
-    // Only the predecessor which actually released work at this instant
-    // matters. All equal-time causes remain visible.
-    const causes = (t.step.blockedBy ?? [])
-      .map((id) => tasks.get(id))
-      .filter(
-        (source): source is Task => !!source && source.step.end === t.resumed,
-      );
-    pending.push(
-      ...(causes.length
-        ? causes
-        : t.inputs.filter((source) => source.step.end === t.step.ready)),
-    );
+    const { task: t, at } = pending.pop()!;
+    // Two jobs may alternate on one resource. Follow the wait that led to
+    // this release, never a later wait recorded in the aggregate step.
+    const release = t.repeat?.releases.get(at);
+    if (visited.has(release ?? t)) continue;
+    visited.add(release ?? t);
+    ids.add(t.block.id);
+    const { resumed, blockedBy } = release ?? {
+      resumed: t.resumed,
+      blockedBy: t.step.blockedBy,
+    };
+    let blocked = false;
+    if (resumed !== undefined)
+      for (const id of blockedBy ?? []) {
+        const task = tasks.get(id);
+        if (
+          !task ||
+          (task.step.end !== resumed && !task.repeat?.releases.has(resumed))
+        )
+          continue;
+        blocked = true;
+        pending.push({ task, at: resumed });
+      }
+    if (!blocked)
+      for (const task of t.inputs)
+        if (task.step.end !== undefined && task.step.end === t.step.ready)
+          pending.push({ task, at: task.step.end });
   }
   return [...ids].reverse();
 }
@@ -88,8 +126,15 @@ export function simulateProcess(
   site: Site,
   graph: ProcessGraph,
   options: ProcessOptions = {},
+  drawMinutes?: DurationDraw,
 ): ProcessResult {
-  const run = createScheduledProcess(site, graph, options);
+  const run = createScheduledProcess(
+    site,
+    graph,
+    options,
+    undefined,
+    drawMinutes,
+  );
   let next = 0;
   while (Number.isFinite(next)) next = run.advance(next);
   run.stop();
@@ -103,8 +148,13 @@ export function createScheduledProcess(
   site: Site,
   graph: ProcessGraph,
   options: ProcessOptions,
-  pool?: ReturnType<typeof processResources>,
-  drawMinutes?: (block: ProcessBlock, attempt: number) => number | undefined,
+  pool?: ReturnType<typeof processResources> & {
+    cancelWait?(block: ProcessBlock): void;
+    requested?(blockId: string): boolean;
+    deferPickup?(blockId: string): boolean;
+    stagingChanged?(): void;
+  },
+  drawMinutes?: DurationDraw,
 ) {
   const issues = validateProcess(site, graph);
   const steps: ProcessStep[] = [];
@@ -139,9 +189,11 @@ export function createScheduledProcess(
     return {
       result,
       finished: true,
+      requeuedAt: undefined,
       advance: () => Infinity,
       delay: () => Infinity,
       continues: () => false,
+      take: () => false,
       snapshot() {},
       stop() {},
     };
@@ -173,6 +225,10 @@ export function createScheduledProcess(
     return scope?.declared.has(signal) ? scope.sent : signals;
   }
   const resources = pool ?? processResources(site, graph, options);
+  const cargo = graph.blocks.some((b) => b.cargo)
+    ? cargoStockRuntime(result, resources, graph)
+    : undefined;
+  if (cargo && pool) pool.registerCargo(graph.blocks);
   const inputs = new Set(
     product?.steps.flatMap((s) => s.inputs.map((i) => i.materialId)),
   );
@@ -182,6 +238,16 @@ export function createScheduledProcess(
   const tasks = new Map<string, Task>();
   const retries = retryPaths(graph, issues);
   const returns = new Set([...retries.values()].map((r) => r.back));
+  function sample(block: ProcessBlock, attempt: number, index: number) {
+    // Exclude synthetic handover tasks, whose names are local to the run.
+    const minutes =
+      index < graph.blocks.length ? drawMinutes?.(block, attempt) : undefined;
+    if (minutes !== undefined) return { ...block, minutes };
+    const visit = sampledDuration(block, seed, attempt);
+    if (block.maxMinutes !== undefined)
+      options.observeDraw?.(block, attempt, "minutes", visit.minutes ?? 0);
+    return visit;
+  }
   function task(block: ProcessBlock, index: number, attempt = 0): Task {
     const step: ProcessStep = {
       blockId: block.id,
@@ -190,18 +256,17 @@ export function createScheduledProcess(
       reason: "",
       wait: 0,
     };
-    // A shared station tracks concurrent reservations by object identity,
-    // even for two lots running the same fixed-duration block.
-    // Exclude synthetic handover tasks, whose names are local to the run.
-    const minutes =
-      index < graph.blocks.length ? drawMinutes?.(block, attempt) : undefined;
+    // A repeated activity draws a fresh duration only once each visit
+    // actually starts. Waiting for capacity must not consume extra draws.
     const visit =
-      minutes === undefined
-        ? sampledDuration(block, seed, attempt)
-        : { ...block, minutes };
-    if (minutes === undefined && block.maxMinutes !== undefined)
-      options.observeDraw?.(block, attempt, "minutes", visit.minutes ?? 0);
-    const owner = resources.ownerOf(visit);
+      block.repeatCount || block.carriersPerTrip
+        ? block
+        : sample(block, attempt, index);
+    // If the operator did not specify a department, derive it from the
+    // asset actually selected, which can vary across simultaneous visits.
+    const owner = visit.alternatives?.length
+      ? visit.owner
+      : resources.ownerOf(visit);
     const t: Task = {
       block: pool || visit.owner !== owner ? { ...visit, owner } : visit,
       step,
@@ -235,14 +300,34 @@ export function createScheduledProcess(
   let transitions = 0;
   let finished = false;
 
+  // Ownership is confined to this run. Even two uses of the same model
+  // on the same calendar must release only their own capacity units.
+  const holds = new Map<string, ProcessBlock[]>();
+  function releaseHolds(id: string) {
+    const held = holds.get(id);
+    if (!held) return;
+    holds.delete(id);
+    return held.map((block) => {
+      resources.releaseAsset(block);
+      return { blockId: block.id, resourceId: block.assetId! };
+    });
+  }
+
   function record(
     t: Task,
     state: ProcessStatus,
     reason: string,
     outcome?: ProcessEvent["outcome"],
   ) {
+    const releases =
+      !t.handover &&
+      (state === "done" || state === "skipped" || state === "blocked")
+        ? releaseHolds(t.block.id)
+        : undefined;
     t.step.state = state;
     events.push({
+      ...(t.step.resourceId && { resourceId: t.step.resourceId }),
+      ...(releases && { releases }),
       blockId: t.handover?.to ?? t.block.id,
       state,
       at: now,
@@ -296,8 +381,42 @@ export function createScheduledProcess(
       propagate(t);
       return;
     }
+    // A scheduled call-off cannot join the queue on behalf of an order
+    // that has yet to be released. Its age starts at the later event.
+    if (
+      t.block.cargoAction === "supply" &&
+      pool?.requested &&
+      !pool.requested(t.block.id)
+    ) {
+      t.step.reason = "Waiting for the production order to be released.";
+      record(t, "waiting", t.step.reason);
+      queue.add(t);
+      return;
+    }
     t.step.ready = now;
     record(t, "ready", "Prerequisites met");
+    if (
+      (t.block.carriersPerTrip || t.block.cargoAction === "return") &&
+      cargo!.emptyPutaway(t.block)
+    ) {
+      t.step.start = t.step.end = now;
+      record(
+        t,
+        "done",
+        t.block.cargoAction === "return"
+          ? "No remainder to return"
+          : "No carriers to put away",
+      );
+      propagate(t);
+      return;
+    }
+    if (t.block.repeatCount || t.block.carriersPerTrip)
+      t.repeat = {
+        request: t.block,
+        index: 1,
+        ready: now,
+        releases: new Map(),
+      };
     queue.add(t);
   }
 
@@ -321,6 +440,9 @@ export function createScheduledProcess(
   // people as the blocks, without moving another load or cloning its transport.
   function deliver(source: Task, edge: ProcessEdge, chosen: boolean) {
     const target = tasks.get(edge.to)!;
+    // A completed hold is a disposition, never permission to dispense.
+    if (isPreparation(target.block.cargoAction) && holdsLot(source.block))
+      chosen = false;
     if (chosen && edge.minutes && !source.handover) {
       let id: string;
       do {
@@ -340,6 +462,11 @@ export function createScheduledProcess(
       );
       transfer.inputs.push(source);
       transfer.handover = edge;
+      (result.handovers ??= []).push({
+        step: transfer.step,
+        label: transfer.block.name,
+        owner: transfer.block.owner,
+      });
       activate(transfer);
       return;
     }
@@ -353,7 +480,9 @@ export function createScheduledProcess(
     // release message alone must not start picking after a failed test.
     if (
       !chosen &&
-      (source.block.flowRole === "ready" ||
+      (isPreparation(target.block.cargoAction) ||
+        (isPreparation(source.block.cargoAction) && edge.kind === "material") ||
+        source.block.flowRole === "ready" ||
         target.block.flowRole === "released" ||
         (target.block.kind === "event" && target.block.inputRequired))
     )
@@ -411,9 +540,10 @@ export function createScheduledProcess(
 
   function account(t: Task) {
     const { block, step, paused = 0, accounted = 0 } = t;
-    if (step.start === undefined || !step.crew.length) return;
+    const start = t.repeat ? t.repeat.current?.start : step.start;
+    if (start === undefined || !step.crew.length) return;
     const total =
-      step.crew.length * Math.max(0, (step.end ?? now) - step.start - paused);
+      step.crew.length * Math.max(0, (step.end ?? now) - start - paused);
     const minutes = total - accounted;
     t.accounted = total;
     result.personMinutes += minutes;
@@ -424,11 +554,38 @@ export function createScheduledProcess(
     }
   }
 
+  // One sampled duration covers the entire manifest. Round cumulative work
+  // so even 10 checks in 3 minutes consume exactly 3 minutes. Each pause
+  // shifts the next deadline, and all later checks inherit that shift.
+  function checkCargo(t: Task) {
+    const units = t.block.cargo!;
+    const work = t.cargo!;
+    const offset = (count: number) =>
+      Math.ceil((count * work.minutes) / units.length);
+    while (t.due !== undefined && t.due <= now) {
+      const row = cargoTransfer(t.block.id, units[work.checked], t.due);
+      (result.cargo ??= []).push(row);
+      cargo!.receive(row);
+      if (row.status !== "matched") work.exceptions++;
+      work.checked++;
+      if (work.checked === units.length) {
+        t.due = undefined;
+        return;
+      }
+      t.due += offset(work.checked + 1) - offset(work.checked);
+    }
+  }
+
+  let requeuedAt: number | undefined;
   function finish(t: Task) {
     const { block, step } = t;
     running.delete(t);
     dispatch = true;
-    const move = resources.release(block, step.crew);
+    const move = resources.release(
+      block,
+      step.crew,
+      block.holdUntil && byId.get(block.holdUntil)?.name,
+    );
     step.end = now;
     account(t);
     let summary = move || stock.get(block.id)?.reason || "Complete";
@@ -437,7 +594,10 @@ export function createScheduledProcess(
       step.reason = message;
       record(t, "blocked", message);
     }
-    if (block.read) {
+    if (t.cargo) {
+      summary =
+        t.cargo.checked + " checked · " + t.cargo.exceptions + " flagged";
+    } else if (block.read) {
       const current =
         typeof options.facts === "function"
           ? options.facts(block)
@@ -473,6 +633,7 @@ export function createScheduledProcess(
     } else if (block.outcomes) {
       const chosen = drawResult(block, block.outcomes, options, t.attempt);
       if (!chosen) {
+        cargo?.finish(block, now, undefined, true);
         issues.push(
           block.name + " · Select an available result for the scenario.",
         );
@@ -485,7 +646,13 @@ export function createScheduledProcess(
       summary = (m.name + " · " + m.value + " " + m.unit).trim();
     } else if (block.kind === "decision") {
       const input = t.inputs[0]?.handover ? t.inputs[0].inputs[0] : t.inputs[0];
-      if (!block.condition && !block.compare) {
+      if (block.condition === "cargo") {
+        const work = input?.cargo;
+        if (!work || work.checked !== input.block.cargo?.length)
+          return fail("The cargo check is incomplete.");
+        step.outcome = work.exceptions ? "no" : "yes";
+        summary = work.exceptions ? "Cargo requires review" : "Cargo matched";
+      } else if (!block.condition && !block.compare) {
         step.outcome = input.step.outcome;
         summary = input.block.outcomes!.find(
           (o) => o.id === step.outcome,
@@ -503,6 +670,40 @@ export function createScheduledProcess(
         signals.set(signal, block.id);
         scopes.get(block.id)?.sent.set(signal, block.id);
         summary = "Signal · " + signal;
+      }
+    }
+    if (block.cargoAction) cargo!.finish(block, now, step.outcome);
+    const repeat = t.repeat;
+    if (repeat) {
+      repeat.current!.end = now;
+      if (
+        block.carriersPerTrip
+          ? cargo!.more(block)
+          : repeat.index < block.repeatCount!
+      ) {
+        // The next visit competes from this instant. Reconsider all eligible
+        // resources and leave the aggregate step open until the last visit.
+        record(
+          t,
+          "ready",
+          (block.carriersPerTrip ? "Trip " : "Cycle ") +
+            repeat.index +
+            " complete",
+        );
+        repeat.releases.set(now, {
+          resumed: t.resumed,
+          blockedBy: step.blockedBy,
+        });
+        repeat.index++;
+        requeuedAt = repeat.ready = now;
+        repeat.current = undefined;
+        t.block = repeat.request;
+        t.paused = t.accounted = undefined;
+        step.resourceId = undefined;
+        step.crew = [];
+        step.end = undefined;
+        queue.add(t);
+        return;
       }
     }
     if (summary !== "Complete")
@@ -546,6 +747,12 @@ export function createScheduledProcess(
     else finish(t);
   }
 
+  let releasedPoint = false;
+  function take(id: string, at: number): boolean {
+    if (!cargo?.take(id, at)) return false;
+    pool?.stagingChanged?.();
+    return true;
+  }
   function start(t: Task) {
     const { block, step } = t;
     const signal = block.kind === "wait" && block.signal?.trim();
@@ -553,29 +760,74 @@ export function createScheduledProcess(
       wait(t, "Waiting for " + signal);
       return;
     }
-    const slot = resources.reserve(block);
+    if (block.cargoAction === "supply") {
+      if (block.to) cargo!.earmark(block, now);
+    }
+    const slot = resources.reserve(
+      block,
+      block.cargoAction ? () => cargo!.begin(block, now) : undefined,
+    );
     if ("wait" in slot) {
       wait(t, slot.wait, slot.blockers);
       return;
     }
+    if (!pool?.deferPickup?.(block.id) && take(block.id, now))
+      releasedPoint = true;
     stopWaiting(t, signal || undefined);
     if (step.wait === 0) {
       step.reason = "";
       step.blockedBy = undefined;
     }
-    step.start = now;
+    step.start ??= now;
     step.crew = slot.crew;
     queue.delete(t);
     running.add(t);
+    if (slot.selected) t.block = slot.selected;
+    if (t.block.assetId) step.resourceId = t.block.assetId;
+    if (t.block.holdUntil) {
+      const owned = holds.get(t.block.holdUntil) ?? [];
+      owned.push(t.block);
+      holds.set(t.block.holdUntil, owned);
+    }
+    const repeat = t.repeat;
+    let minutes = slot.minutes;
+    if (repeat) {
+      minutes = sample(block, repeat.index - 1, t.index).minutes ?? minutes;
+      repeat.current = {
+        blockId: block.id,
+        index: repeat.index,
+        ready: repeat.ready,
+        start: now,
+        crew: [...slot.crew],
+        ...(step.resourceId && { resourceId: step.resourceId }),
+        ...(block.carriersPerTrip && cargo!.tripLoad(block)),
+      };
+      (result.cycles ??= []).push(repeat.current);
+    }
     const first = block.states?.[0];
     if (first) enterState(t, first);
     else {
-      record(
-        t,
-        "active",
-        t.attempt ? block.name + " · Retry " + t.attempt : block.name,
-      );
-      t.due = Math.max(now, stock.get(block.id)?.arrival ?? 0) + slot.minutes;
+      record(t, "active", visitName(block, repeat?.index ?? t.attempt + 1));
+      if (block.cargo) {
+        t.cargo = { minutes: slot.minutes, checked: 0, exceptions: 0 };
+        t.due = now + Math.ceil(slot.minutes / block.cargo.length);
+      } else {
+        const receipt = stock.get(block.id);
+        // Calendar-backed runs already receive the shipment via inventory.
+        const purchase = !pool && receipt?.purchase;
+        let arrival = Math.max(now, receipt?.arrival ?? 0);
+        if (purchase) {
+          const commitment = Math.max(now, purchase.commitAt);
+          arrival = Math.max(arrival, commitment + purchase.transitMinutes);
+          step.reason =
+            "Supplier commitment at " +
+            commitment +
+            " min · Last arrival at " +
+            arrival +
+            " min";
+        }
+        t.due = arrival + minutes;
+      }
     }
   }
 
@@ -586,7 +838,35 @@ export function createScheduledProcess(
     return next;
   }
 
-  function dispatchNow() {
+  // Parallel withdrawals can both finish a trip and queue for the same
+  // remaining pallet. Once it is claimed, settle only requests that have
+  // already moved stock. This needs neither a free worker nor another draw.
+  function settleWithdrawals(claim: ProcessBlock) {
+    let settled = false;
+    for (const t of [...queue]) {
+      const { block, repeat, step } = t;
+      if (
+        !repeat ||
+        repeat.index === 1 ||
+        (claim.cargoAction === "supply"
+          ? block.cargoAction !== "issue"
+          : block.cargoSource !== claim.cargoSource ||
+            block.cargoAction !== claim.cargoAction) ||
+        cargo!.more(block)
+      )
+        continue;
+      queue.delete(t);
+      pool?.cancelWait?.(block);
+      stopWaiting(t);
+      step.end = now;
+      record(t, "done", "Complete");
+      propagate(t);
+      settled = true;
+    }
+    return settled;
+  }
+
+  function dispatchNow(completionsOnly: boolean) {
     // Limit instantaneous work, not the number of unrelated plant events.
     let iterations = 0;
     while ((queue.size || running.size) && !issues.length) {
@@ -598,6 +878,10 @@ export function createScheduledProcess(
       // state guards, routing newly ready work or allocating any new capacity.
       const due = [...running].filter((t) => t.due === now);
       for (const t of due) {
+        if (t.cargo) {
+          checkCargo(t);
+          if (t.due !== undefined) continue;
+        }
         t.due = undefined;
         if (!t.state) finish(t);
       }
@@ -620,7 +904,17 @@ export function createScheduledProcess(
       // also preserves priorities across simultaneous paths of different depth.
       // State transitions inside running activities hold all reservations.
       // Retry after a completion, a message, a pickup or a calendar wakeup.
-      const ready = dispatch ? [...queue].sort(ordered) : [];
+      const ready: Task[] = [];
+      if (dispatch) {
+        for (const t of queue) {
+          if (t.step.ready === undefined) {
+            if (!pool?.requested?.(t.block.id)) continue;
+            activate(t);
+          }
+          ready.push(t);
+        }
+        ready.sort(ordered);
+      }
       // A zero-duration notification is visible to an independent decision
       // at this time. A nonzero transmission still has to finish first.
       const signalsNow = ready.filter(
@@ -643,18 +937,39 @@ export function createScheduledProcess(
         for (const t of gates) start(t);
         continue;
       }
-      let pickup = false;
+      // A shared calendar can settle the work and routing due in every
+      // process before a new request chooses between possible resources.
+      if (completionsOnly) return nextDeadline();
+      let redispatch = false;
       for (const t of ready) {
         start(t);
-        if (t.step.start === now && t.block.kind === "transport") pickup = true;
+        // A pickup frees a place at departure, not when the vehicle arrives.
+        if (t.step.start === now && t.block.kind === "transport")
+          redispatch = true;
+        if (
+          (t.block.cargoAction === "issue" ||
+            t.block.cargoAction === "supply" ||
+            t.block.cargoAction === "remove") &&
+          running.has(t) &&
+          settleWithdrawals(t.block)
+        ) {
+          redispatch = true;
+          break;
+        }
         if (
           t.due === now &&
           (t.block.kind === "message" || t.block.kind === "event")
         )
           break;
       }
-      // A pickup frees a place at departure, not when the vehicle arrives.
-      if (pickup && queue.size) continue;
+      if (releasedPoint) {
+        releasedPoint = false;
+        redispatch = true;
+      }
+      if (redispatch && queue.size) {
+        dispatch = true;
+        continue;
+      }
       dispatch = false;
       if (!running.size && !queue.size) break;
       const next = nextDeadline();
@@ -672,13 +987,14 @@ export function createScheduledProcess(
         "Process time must be finite and cannot move backwards.",
       );
   }
-  function advance(minute: number): number {
+  function advance(minute: number, completionsOnly = false): number {
     if (finished) return Infinity;
     checkTime(minute);
+    if (completionsOnly && due !== minute) return due;
     do {
       now = Math.min(due, minute);
       if (pool) dispatch = true;
-      due = dispatchNow();
+      due = dispatchNow(completionsOnly);
       result.duration = now;
       if (issues.length || (!queue.size && !running.size)) {
         stop();
@@ -693,6 +1009,8 @@ export function createScheduledProcess(
   function continues(block: ProcessBlock, minute: number) {
     for (const t of running) {
       if (t.block !== block) continue;
+      if (t.cargo)
+        return minute < t.step.start! + t.cargo.minutes + (t.paused ?? 0);
       return t.due !== minute || !!(t.state?.next || t.state?.otherwise);
     }
     return false;
@@ -707,6 +1025,7 @@ export function createScheduledProcess(
     for (const t of running) {
       if (t.block !== block) continue;
       t.paused = (t.paused ?? 0) + minutes;
+      if (t.repeat?.current) t.repeat.current.paused = t.paused;
       // A state awaiting a signal already accrues waiting time in stopWaiting.
       if (t.due !== undefined) {
         t.step.wait += minutes;
@@ -738,11 +1057,21 @@ export function createScheduledProcess(
     checkTime(atMinute);
     now = atMinute;
     finished = true;
-    for (const t of running) pool?.abort?.(t.block, t.step.crew);
+    for (const t of running) {
+      if (t.cargo) checkCargo(t);
+      if (t.repeat?.current) t.repeat.current.cancelledAt = now;
+      if (t.block.cargoAction) cargo!.finish(t.block, now, undefined, true);
+      resources.abort(t.block, t.step.crew);
+    }
+    cargo?.cancelRequests(now);
     for (const t of tasks.values()) {
       const step = t.step;
       stopWaiting(t);
       if (step.end === undefined) account(t);
+      // A discarded branch may be awaiting a second input when the run
+      // is cancelled. It has not yet emitted its terminal skip event.
+      if (step.state === "skipped" && holds.has(t.block.id))
+        record(t, "skipped", "Path skipped");
       if (
         step.state === "done" ||
         step.state === "skipped" ||
@@ -759,7 +1088,17 @@ export function createScheduledProcess(
     result.complete =
       !issues.length &&
       steps.every((s) => s.state === "done" || s.state === "skipped");
-    if (result.complete) result.criticalPath = timingChain(tasks, now);
+    if (result.complete) {
+      const path = timingChain(tasks, now);
+      // The canvas highlights actual blocks. The material trace can also
+      // distinguish limiting handovers from shorter parallel branches.
+      result.criticalPath = path.filter((id) => !tasks.get(id)?.handover);
+      if (result.handovers) {
+        const critical = new Set(path);
+        for (const link of result.handovers)
+          if (critical.has(link.step.blockId)) link.critical = true;
+      }
+    }
     if (handovers)
       for (const step of steps)
         if (step.blockedBy)
@@ -769,8 +1108,12 @@ export function createScheduledProcess(
   }
   return {
     result,
+    take,
     get finished() {
       return finished;
+    },
+    get requeuedAt() {
+      return requeuedAt;
     },
     advance,
     delay,

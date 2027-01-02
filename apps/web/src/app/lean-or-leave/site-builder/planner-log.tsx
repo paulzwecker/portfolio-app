@@ -80,6 +80,9 @@ export function PlannerLog({ site, run, inspect }: Props) {
   const changes = log.slots.filter(
     (slot) => slot.revision !== undefined && slot.revision !== slot.at,
   ).length;
+  const released = log.slots.filter(
+    (slot) => slot.releasedAt !== undefined,
+  ).length;
   const revisedOnly = revisions && changes > 0;
   const decisions = expanded
     ? log.decisions.filter(
@@ -116,6 +119,7 @@ export function PlannerLog({ site, run, inspect }: Props) {
               ? "Awaiting sign-off"
               : "Signed " + stamp(log.signedAt)}{" "}
             · {changes} of {log.slots.length} mixer slots revised
+            {released > 0 && " · " + released + " freed by returned film"}
           </p>
         </div>
         <button
@@ -206,7 +210,10 @@ export function PlannerLog({ site, run, inspect }: Props) {
             rows={slots}
           >
             {(slot) => {
-              const start = lots.get(slot.lotId)?.start;
+              const start =
+                slot.releasedAt === undefined
+                  ? lots.get(slot.lotId)?.start
+                  : undefined;
               return (
                 <article key={slot.lotId}>
                   <div>
@@ -232,10 +239,15 @@ export function PlannerLog({ site, run, inspect }: Props) {
                   </div>
                   <div>
                     <b>
-                      {start === undefined
-                        ? "No start"
-                        : "Started " + stamp(start)}
+                      {slot.releasedAt !== undefined
+                        ? "Slot released " + stamp(slot.releasedAt)
+                        : start === undefined
+                          ? "No start"
+                          : "Started " + stamp(start)}
                     </b>
+                    {slot.releasedAt !== undefined && (
+                      <span>Returned film</span>
+                    )}
                     {slot.readyAt !== undefined && (
                       <span>Ready {stamp(slot.readyAt)}</span>
                     )}

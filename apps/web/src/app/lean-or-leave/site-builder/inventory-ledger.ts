@@ -10,6 +10,11 @@ import {
 } from "./inventory-policy";
 import { availableSlots, isRoom, racksIn } from "./storage-layout";
 import { isStore, isPlace } from "./places";
+import {
+  hasPurchaseTiming,
+  purchaseTiming,
+  type PurchaseTiming,
+} from "./purchase-timing";
 import type { WeekOptions } from "./week-model";
 
 const DAY = 1440;
@@ -30,6 +35,7 @@ export type InventoryLot = {
   // Free after planned reservations, not the physical quantity on the shelf.
   remaining: number;
   plannedAt: number;
+  purchase?: PurchaseTiming;
   arrival: number;
   uses: InventoryReservation[];
 };
@@ -124,7 +130,7 @@ export function receiptDelayMinutes(
 
 // Do not let a rounding remainder reserve another delivery. Compare against
 // the quantity being used, so even a tiny genuine order still buys a pack.
-function remainder(value: number, used: number, scale = value) {
+export function remainder(value: number, used: number, scale = value) {
   const difference = value - used;
   return difference > 16 * Number.EPSILON * scale ? difference : 0;
 }
@@ -132,6 +138,10 @@ function remainder(value: number, used: number, scale = value) {
 // A material gate must agree with the ledger when the BOM sums decimals.
 export function sameQuantity(left: number, right: number) {
   return remainder(Math.max(left, right), Math.min(left, right)) === 0;
+}
+
+export function requiredContainers(deficit: number) {
+  return Math.ceil(deficit - Math.min(1e-9, 16 * Number.EPSILON * deficit));
 }
 
 const unreserved = (lots: InventoryLot[]) =>
@@ -198,6 +208,10 @@ function allocate(
       quantity,
       remaining: quantity,
       plannedAt,
+      ...(source === "purchase" &&
+        hasPurchaseTiming(material) && {
+          purchase: purchaseTiming(material, plannedAt),
+        }),
       arrival:
         plannedAt +
         (execution && eventKey
@@ -285,9 +299,7 @@ function allocate(
       }
       const stock = unreserved(pool);
       const deficit = remainder(quantity, stock) / material.quantity;
-      const containers = Math.ceil(
-        deficit - Math.min(1e-9, 16 * Number.EPSILON * deficit),
-      );
+      const containers = requiredContainers(deficit);
       const slots = Math.ceil(containers / containersPerSlot(material));
       // Split short shelf lives between receipt/inspection and picking.
       // Scheduling one minute before expiry would stall every normal pick.
@@ -370,5 +382,27 @@ function allocate(
     available,
     byInput,
     storageIssues: [...conflicts.values()],
+  };
+}
+
+// End a reservation before picking, retaining all original purchases.
+// Shared by the linked warehouse and the simplified delivery calendar.
+export function releaseOnly(
+  ledger: ReturnType<typeof simulateInventory>,
+  picked?: (operation: string) => boolean,
+) {
+  const byLot = new Map(ledger.lots.map((lot) => [lot.id, lot]));
+  return (operations: Set<string>) => {
+    for (const op of operations) {
+      if (picked?.(op)) continue;
+      for (const share of ledger.reservations.get(op) ?? []) {
+        const lot = byLot.get(share.lotId)!;
+        lot.remaining += share.amount;
+        lot.uses = lot.uses.filter((u) => u !== share);
+      }
+      ledger.reservations.delete(op);
+      ledger.available.delete(op);
+      ledger.byInput.delete(op);
+    }
   };
 }

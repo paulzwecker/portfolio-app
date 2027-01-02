@@ -26,12 +26,18 @@ import {
   type RecipeDraft,
 } from "./recipe-drafts";
 import { RecipeSheetPanel } from "./recipe-sheet-panel";
+import { mixerProjection } from "./process-helpers";
+import { FillingEditor } from "./filling-editor";
+import { fillingIssue, fillingMaterial, fillingPlan } from "./resin-filling";
 import { RecipeEditor } from "./recipe-editor";
 import { saveBase } from "./recipe-library";
+import { mixingIssue } from "./mixing-program";
+import { procedureMinutes } from "./mixing-editor";
 import { RecipeTabs, ProcedureEditor, type RecipeTab } from "./recipe-tabs";
 import { recipeUseKey } from "./recipe-groups";
 import { RecipeInputs, RecipeMaterial } from "./recipe-material";
 import { scaledRecipe } from "./recipe-scaling";
+import { scrapIssue } from "./recipe-scrap";
 
 type Machine = Asset & { kind: MachineKind };
 type Context = { site: Site; machine: Machine };
@@ -59,13 +65,18 @@ export function NewRecipe({
   finish: (result: { site: Site; operation: RecipeUse }) => void;
 }) {
   const saved = drafts.get(draftId);
-  const { name, output, inputs, phases, materials, base, siblings } =
+  const { name, output, inputs, phases, materials, base, siblings, filling } =
     saved ?? emptyRecipe;
   const [sheet, showSheet] = useState(false);
   const [discard, ask] = useState(false);
   const [tab, select] = useState<RecipeTab>("bom");
   const [error, warn] = useState("");
   function update(patch: Partial<RecipeDraft>) {
+    const issue = mixingIssue(
+      { inputs: patch.inputs ?? inputs, phases: patch.phases ?? phases },
+      kind === "mixer",
+    );
+    if (issue) return warn(issue);
     drafts.update(draftId, patch);
     warn("");
   }
@@ -87,12 +98,28 @@ export function NewRecipe({
     rework: [],
     phases,
   };
+  const recipe = {
+    name,
+    inputs,
+    phases,
+    filling,
+    productId: "draft",
+    stepId: step.id,
+  };
+  const material = draft.materials.find((m) => m.id === output);
+  const kg = mixerProjection(step, [])?.baseline;
+  const plan = material && kg ? fillingPlan(recipe, material, kg) : undefined;
   function submit() {
     try {
       const used = materials.filter(
         (m) => m.id === output || inputs.some((i) => i.materialId === m.id),
       );
-      const data = { name, outputId: output, inputs, phases };
+      const invalid = fillingIssue(recipe, material, kg);
+      if (invalid) {
+        select("filling");
+        return warn(invalid);
+      }
+      const data = { name, outputId: output, inputs, phases, filling };
       const next = used.reduce(saveMaterial, site);
       if (!machine) return finish(saveBase(next, kind, data, base, siblings));
       const result = createRecipe(next, machine, data);
@@ -136,7 +163,7 @@ export function NewRecipe({
         )}
         <small>
           {inputs.length} inputs · {phases.length} steps ·{" "}
-          {qty(phases.reduce((v, p) => v + p.minutes, 0))} min
+          {qty(procedureMinutes(step, plan))} min
         </small>
       </div>
       <div className="sbl-fields">
@@ -205,8 +232,21 @@ export function NewRecipe({
         procedure={
           <ProcedureEditor
             step={step}
+            filling={plan}
             update={(s) => update({ phases: s.phases })}
           />
+        }
+        filling={
+          machine &&
+          kind === "mixer" && (
+            <FillingEditor
+              recipe={recipe}
+              kg={kg}
+              material={material}
+              plan={plan}
+              save={(next) => update({ filling: next.filling })}
+            />
+          )
         }
       />
       {error && <span role="alert">{error}</span>}
@@ -267,6 +307,9 @@ function Qualify({ site, machine, finish, cancel }: Setup) {
     );
   const { source, recipe, uses } = selected;
   const copy = scaledRecipe(source, machine, recipe, uses);
+  const invalidPack =
+    scrapIssue(copy, machine.kind) ??
+    (copy.filling && fillingIssue(copy, fillingMaterial(site, machine, copy)));
   const kg =
     copy.inputs.every((i) => i.unit.trim().toLowerCase() === "kg") &&
     copy.inputs.length > 0;
@@ -317,6 +360,7 @@ function Qualify({ site, machine, finish, cancel }: Setup) {
         Only operations without a local recipe are added. Edit the new copy here
         and approve any new delivery routes in Processes.
       </p>
+      {invalidPack && <span role="alert">{invalidPack}</span>}
       <div className="sbr-actions">
         <button type="button" onClick={cancel}>
           Cancel
@@ -324,6 +368,7 @@ function Qualify({ site, machine, finish, cancel }: Setup) {
         <button
           type="button"
           className="sbma-primary"
+          disabled={!!invalidPack}
           onClick={() => finish(qualifyRecipe(site, machine, source, recipe))}
         >
           Qualify on {machine.name}

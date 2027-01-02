@@ -432,6 +432,255 @@ def test_shift_policy_and_attendance_are_projected_without_private_data() -> Non
             public_twin({"site": {**site, "shiftPolicy": {**policy, **invalid}}})
 
 
+def test_mixer_charges_are_linked_ordered_and_safe_to_publish() -> None:
+    material = {"id": "base", "name": "Base", "unit": "kg"}
+    line = {"name": "Base", "materialId": "base", "amount": 25, "unit": "kg"}
+    phase = {"name": "Pour", "minutes": 3, "attendance": "manual"}
+    charge = {**phase, "charge": "base"}
+    settings = {"materialId": "base", "shortfall": 0.25, "topUpMinutes": 5}
+    check = {**phase, "name": "Confirm", "check": settings}
+
+    def publish(
+        phases: list[dict[str, Any]],
+        *,
+        kind: str = "mixer",
+        duplicate: bool = False,
+    ) -> dict[str, Any]:
+        recipe = {"phases": phases, "inputs": [line, line] if duplicate else [line]}
+        asset = {"id": "M1", "kind": kind, "recipes": [recipe]}
+        template = {"steps": [{"kind": kind, **recipe}]}
+        return public_twin(
+            {"site": {**SITE, "assets": [asset], "products": [template], "materials": [material]}}
+        )
+
+    exported = publish(
+        [{**charge, "private": "hide"}, {**check, "check": {**settings, "notes": "hide"}}]
+    )
+    assert exported["site"]["assets"][0]["recipes"][0]["phases"] == [charge, check]
+    assert exported["site"]["products"][0]["steps"][0]["phases"] == [charge, check]
+    assert public_twin(exported) == exported
+    assert "hide" not in str(exported)
+    publish([charge, {**check, "check": {**settings, "shortfall": 0}}])
+    for invalid in (
+        {"materialId": "missing"},
+        {"shortfall": 25},
+        {"shortfall": -0.1},
+        {"shortfall": False},
+        {"topUpMinutes": 0},
+        {"topUpMinutes": 1.5},
+        {"topUpMinutes": 10081},
+    ):
+        with pytest.raises(ValueError):
+            publish([charge, {**check, "check": {**settings, **invalid}}])
+    for invalid_phases in (
+        [check, charge],
+        [charge, charge],
+        [charge, check, check],
+        [{**charge, "attendance": "automatic"}],
+        [{**charge, "name": "Cleaning"}],
+        [{**charge, "charge": "unknown"}],
+        [{**charge, "check": settings}],
+    ):
+        with pytest.raises(ValueError):
+            publish(invalid_phases)
+    with pytest.raises(ValueError):
+        publish([charge], kind="film")
+    with pytest.raises(ValueError):
+        publish([charge], duplicate=True)
+
+
+def test_public_web_recipes_preserve_both_scrap_lengths_and_exclude_notes() -> None:
+    web = {"rolls": 2, "lengthM": 500, "minM": 400, "maxM": 1000, "widthM": 1}
+    recipe = {"web": web, "startupScrapM": 12.5, "changeoverScrapM": 0}
+
+    def publish(kind: str, values: dict[str, Any]) -> dict[str, Any]:
+        asset = {"kind": kind, "id": "T1", "recipes": [values]}
+        result = public_twin({"site": {**SITE, "assets": [asset]}})
+        return dict(result["site"]["assets"][0]["recipes"][0])
+
+    for kind in ("film", "tape"):
+        assert publish(kind, {**recipe, "private": "omit"}) == recipe
+    for value in (True, "20", -1, 0.001, 1_000_001):
+        with pytest.raises(ValueError):
+            publish("film", {**recipe, "startupScrapM": value})
+    for kind, unit, field in (
+        ("mixer", "kg", "startupScrapKg"),
+        ("slitter", "m", "changeoverScrapM"),
+    ):
+        values = {"inputs": [{"unit": unit, "amount": 100}], field: 5}
+        assert publish(kind, values) == values
+        with pytest.raises(ValueError):
+            publish(kind, {**values, field: 100})
+    with pytest.raises(ValueError):
+        publish("mixer", recipe)
+    with pytest.raises(ValueError):
+        publish("film", {"changeoverScrapM": 3})
+
+
+def test_timed_filling_uses_an_allowed_output_pack_and_projects_only_its_times() -> None:
+    defaults: dict[str, Any] = {"minutesPerContainer": 6, "minutesPerSlot": 0}
+    settings = {**defaults, "container": "Drum"}
+    variant = {"container": "Drum", "quantity": 80, "containersPerSlot": 2}
+    product = {"id": "p", "steps": [{"kind": "mixer", "id": "mix", "outputMaterialId": "h"}]}
+    resin = {
+        "id": "h",
+        "unit": "kg",
+        "container": "Crate",
+        "quantity": 250,
+        "packVariants": [variant],
+    }
+    recipe = {
+        "productId": "p",
+        "stepId": "mix",
+        "phases": [
+            {"name": "Mix", "minutes": 40},
+            {"name": "Fill containers", "minutes": 25},
+            {"name": "Cleaning", "minutes": 5},
+        ],
+        "inputs": [{"name": "Base", "amount": 485, "unit": "kg"}],
+    }
+
+    def publish(config: dict[str, Any], *, kind: str = "mixer", **overrides: Any) -> dict[str, Any]:
+        r = {**recipe, "filling": config, **overrides}
+        mixer = {"kind": kind, "id": "M1", "recipes": [r]}
+        site = {**SITE, "materials": [resin], "products": [product], "assets": [mixer]}
+        return public_twin({"site": site})
+
+    for config in [settings, defaults]:
+        exported = publish({**config, "private": "hide", "quantity": 999})
+        assert exported["site"]["assets"][0]["recipes"][0]["filling"] == config
+        assert public_twin(exported) == exported
+    # 228 / 0.57 rounds slightly above 400. Only a genuine extra partial
+    # drum needs a 201st slot. Count the complete BOM, not just its first row.
+    variant["quantity"] = 0.57
+    inputs = [{"amount": 200, "unit": "kg"}, {"amount": 28, "unit": "kg"}]
+    publish(settings, inputs=inputs)
+    with pytest.raises(ValueError, match="200 load units"):
+        publish(settings, inputs=[*inputs, {"amount": 0.001, "unit": "kg"}])
+    variant["quantity"] = 80
+    for invalid in (
+        {"container": "Cup"},
+        {"container": " Drum"},
+        {"minutesPerSlot": 0.5},
+        {"minutesPerSlot": -1},
+        {"minutesPerContainer": 0},
+        {"minutesPerContainer": True},
+        {"minutesPerContainer": 10081},
+    ):
+        with pytest.raises(ValueError):
+            publish({**settings, **invalid})
+    overrides: tuple[dict[str, Any], ...] = (
+        {"kind": "film"},
+        {"stepId": "missing"},
+        {"inputs": []},
+        {"inputs": [{"name": "Base", "amount": 485, "unit": "l"}]},
+        {"packaging": {"kind": "moulds", "kgPerBox": 260}},
+        {"phases": [{"name": "Fill", "minutes": 5}, {"name": "Mix", "minutes": 10}]},
+    )
+    for override in overrides:
+        with pytest.raises(ValueError):
+            publish(settings, **override)
+    with pytest.raises(ValueError):
+        publish(settings, phases=[{"name": "Cleaning", "minutes": 3}])
+    variant["container"] = "Crate"
+    with pytest.raises(ValueError):
+        publish({**settings, "container": "Crate"})
+
+
+@pytest.mark.parametrize(
+    ("material_id", "pack", "kg", "per_slot"),
+    [("h", "Drum", 200, 2), ("h4", "Drum", 80, 2), ("h", "Pail", 10, 25), ("h", "Drum", 80, 1)],
+)
+def test_legacy_occupancy_in_the_default_filling_pack(
+    material_id: str, pack: str, kg: int, per_slot: int
+) -> None:
+    resin = {"id": material_id, "unit": "kg", "container": pack, "quantity": kg}
+    step = {"kind": "mixer", "id": "mix", "outputMaterialId": material_id}
+    line = {"name": "Base", "amount": 200 * per_slot * kg, "unit": "kg"}
+    recipe = {
+        "productId": "p",
+        "stepId": "mix",
+        "inputs": [line],
+        "phases": [{"name": "Mix", "minutes": 10}],
+        "filling": {"minutesPerContainer": 1, "minutesPerSlot": 0},
+    }
+    site = {
+        **SITE,
+        "materials": [resin],
+        "products": [{"id": "p", "steps": [step]}],
+        "assets": [{"kind": "mixer", "id": "M1", "recipes": [recipe]}],
+    }
+    public = public_twin({"site": site})
+    assert public_twin(public) == public
+    with pytest.raises(ValueError, match="200 load units"):
+        public_twin({"site": {**site, "materials": [{**resin, "quantity": kg / 2}]}})
+
+
+def test_public_resin_review_keeps_only_scenario_inputs_on_each_production_order() -> None:
+    scenarios = [
+        {"hold": False, "delayMinutes": 0},
+        {"hold": True, "delayMinutes": 10080, "mixerScrapMinutes": 1},
+        {"hold": False, "delayMinutes": 20, "coldScrapMinutes": 10080},
+        {"hold": True, "delayMinutes": 5, "mixerScrapMinutes": 40, "coldScrapMinutes": 60},
+    ]
+    orders: list[dict[str, Any]] = [
+        {"id": str(i), "resinReview": config} for i, config in enumerate(scenarios)
+    ]
+    draft = [
+        {
+            **row,
+            "resinReview": {
+                **row["resinReview"],
+                "release": True,
+                "bypass": True,
+                "heldAt": 30,
+                "operator": "Private",
+                "notes": {"reason": "Private"},
+            },
+        }
+        for row in orders
+    ]
+    study = {"plan": {"orders": draft}, "options": {"resinReview": scenarios[0]}}
+    doc = LeanDocument.model_validate({"site": SITE, "study": study}).model_dump(exclude_unset=True)
+    assert doc["study"] == study
+    public = public_twin(doc)
+    assert public["study"] == {"plan": {"orders": orders}, "options": {}}
+    assert public_twin(public) == public
+
+
+def test_public_resin_review_rejects_bad_times_and_never_waives_a_hold() -> None:
+    config = {"hold": False, "delayMinutes": 0}
+    graph = {"blocks": [{"id": "ok", "kind": "activity"}, {"id": "stop", "hold": True}]}
+    site = {**SITE, "workflows": [{"id": "w", "graph": graph}]}
+
+    def publish(review: object, **fields: Any) -> None:
+        order = {"resinReview": review, **fields}
+        public_twin({"site": site, "study": {"plan": {"orders": [order]}, "options": {}}})
+
+    malformed: tuple[object, ...] = (
+        None,
+        [],
+        "hold",
+        {},
+        {"hold": True},
+        {"delayMinutes": 0},
+        {**config, "hold": 1},
+    )
+    for invalid in malformed:
+        with pytest.raises(ValueError):
+            publish(invalid)
+    for key in ("delayMinutes", "mixerScrapMinutes", "coldScrapMinutes"):
+        for value in (None, False, 0.5, "1", 10081, -1 if key == "delayMinutes" else 0):
+            with pytest.raises(ValueError):
+                publish({**config, key: value})
+    process = {"modelId": "w", "stage": "resin", "releaseId": "ok"}
+    publish(config, process=process)
+    with pytest.raises(ValueError, match="production order"):
+        publish(config, process={**process, "stage": "delivery"})
+    with pytest.raises(ValueError, match="weekly process"):
+        publish(config, process={**process, "releaseId": "stop"})
+
+
 def test_project_mixer_cleaning_crew_without_review_evidence() -> None:
     def publish(kind: str, crew: object) -> dict[str, Any]:
         asset = {
@@ -824,6 +1073,8 @@ def test_twin_planning_fields_round_trip_without_private_extensions() -> None:
         "materialType": "raw",
         "containersPerSlot": 2,
         "deliveryLeadDays": 10,
+        "supplierLeadHours": 16,
+        "purchaseReviewHours": 4,
         "inspection": {"trigger": "receipt", "frequency": "order"},
     }
     person = {**PERSON, "assignment": "mixer"}
@@ -835,6 +1086,19 @@ def test_twin_planning_fields_round_trip_without_private_extensions() -> None:
         "workflows": [{"id": "test", "productId": "product", "private": "draft"}],
     }
     published = public_twin(LeanDocument(site=site).model_dump(exclude_unset=True))["site"]
+    for patch in (
+        {"supplierLeadHours": 8761},
+        {"supplierLeadHours": False},
+        {"purchaseReviewHours": -1},
+        {"purchaseReviewHours": "2"},
+        {"purchaseReviewHours": 1.5},
+        {"materialType": "finished"},
+    ):
+        invalid_site = {**site, "materials": [{**material, **patch}]}
+        with pytest.raises(ValueError, match="purchasing times"):
+            public_twin({"site": invalid_site})
+        with pytest.raises(ValueError, match="purchasing times"):
+            LeanDocument(site=invalid_site)
     assert published["materials"] == [material]
     assert published["people"] == [person]
     assert published["workflows"] == [{"id": "test", "productId": "product"}]
@@ -1567,3 +1831,543 @@ def test_saved_plant_lookup_projects_only_requested_revision(
     assert saved.status_code == 200
     assert owner.post(LOOKUP, json=request).status_code == 409
     assert owner.post(LOOKUP, json={**request, "revision": 2}).status_code == 200
+
+
+def test_public_module_interface_and_visit_are_typed_and_operational_only() -> None:
+    param = {"key": "check", "field": "minutes"}
+    port = {"key": "check", "direction": "in", "kind": "control", "name": "Arrival"}
+    definition = {
+        "id": "yard",
+        "name": "Access",
+        "visit": "truck",
+        "parameters": [{**param, "note": "Private"}],
+        "ports": [{**port, "source": "Private"}],
+        "graph": {"blocks": [{"id": "check", "kind": "activity"}]},
+    }
+    binding = {"key": "check", "assetId": "bay", "minutes": 0}
+    graph = {
+        "groups": [{"shared": {"componentId": "yard", "bindings": [binding]}}],
+        "resources": [{"id": "bay", "name": "A", "capacity": 1}],
+    }
+    site = {**SITE, "processComponents": [definition], "workflows": [{"graph": graph}]}
+    projected = public_twin({"site": site})
+    assert "Private" not in str(projected["site"]["processComponents"])
+    public = projected["site"]["processComponents"][0]
+    assert public["parameters"] == [param] and public["ports"] == [port]
+    assert public["visit"] == "truck"
+    shared = projected["site"]["workflows"][0]["graph"]["groups"][0]["shared"]
+    assert shared["bindings"] == [binding]
+    assert public_twin(projected) == projected
+    for invalid in (
+        {"visit": "Private"},
+        {"parameters": [{**param, "field": "Private"}]},
+        {"ports": [{**port, "key": "missing"}]},
+        {"ports": [{**port, "kind": "Private"}]},
+    ):
+        with pytest.raises(ValueError):
+            public_twin({"site": {**site, "processComponents": [{**definition, **invalid}]}})
+    for bad in ({"assetId": "absent"}, {"from": "absent"}, {"minutes": True}):
+        with pytest.raises(ValueError):
+            public_twin(
+                {
+                    "site": {
+                        **site,
+                        "workflows": [
+                            {
+                                "graph": {
+                                    "groups": [{"shared": {"bindings": [{"key": "check", **bad}]}}]
+                                }
+                            }
+                        ],
+                    }
+                }
+            )
+
+
+def test_public_reservations_preserve_scope_without_private_history() -> None:
+    step: dict[str, Any] = {
+        "id": "dock",
+        "kind": "activity",
+        "assetId": "A",
+        "holdUntil": "unload",
+        "alternatives": ["B"],
+    }
+    binding = {"key": "dock", "alternatives": []}
+    graph: dict[str, Any] = {
+        "resources": [{"id": "A", "capacity": 1}, {"id": "B", "capacity": 1}],
+        "blocks": [
+            {**step, "resourceId": "private", "releases": [{"comment": "private"}]},
+            {"id": "unload", "kind": "activity"},
+        ],
+        "edges": [{"from": "dock", "to": "unload"}],
+    }
+    template = {
+        "id": "receive",
+        "graph": graph,
+        "parameters": [{"key": "dock", "field": "alternatives"}],
+    }
+    shared = {"componentId": "receive", "bindings": [binding]}
+    model = {"graph": {**graph, "groups": [{"id": "use", "shared": shared}]}}
+    draft = {"site": {**SITE, "processComponents": [template], "workflows": [model]}}
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    for key in ("workflows", "processComponents"):
+        assert stable["site"][key][0]["graph"]["blocks"][0] == step
+    assert stable["site"]["workflows"][0]["graph"]["groups"][0]["shared"]["bindings"] == [binding]
+    invalid: dict[str, Any]
+    for invalid in (
+        {"holdUntil": "private"},
+        {"holdUntil": "dock"},
+        {"alternatives": ["A"]},
+        {"alternatives": ["private"]},
+        {"alternatives": ["B", "B"]},
+        {"alternatives": [{}]},
+        {"alternatives": "B"},
+    ):
+        graph["blocks"][0] = {**step, **invalid}
+        with pytest.raises(ValueError):
+            public_twin(draft)
+    graph["blocks"][0] = step
+    shared["bindings"] = [{**binding, "alternatives": ["Private destination"]}]
+    with pytest.raises(ValueError):
+        public_twin(draft)
+
+
+def test_public_cargo_preserves_grouping_and_hides_private_shipping_references() -> None:
+    material = {
+        "id": "m",
+        "name": "Liquid",
+        "unit": "kg",
+        "quantity": 200,
+        "container": "Drum",
+        "containersPerSlot": 2,
+    }
+    unit: dict[str, Any] = {
+        "id": "private id",
+        "materialId": "m",
+        "carrierId": "private pallet",
+        "lot": "private lot",
+        "container": "Drum",
+        "unit": "kg",
+        "expected": 200,
+        "actual": 190,
+        "note": "private",
+    }
+    cargo = [unit, {**unit, "id": "private second", "damaged": True}]
+    step = {"id": "unload", "kind": "activity", "minutes": 10, "cargo": cargo}
+    template = {
+        "id": "t",
+        "graph": {"blocks": [step]},
+        "parameters": [{"key": "unload", "field": "cargo"}],
+    }
+    shared = {"componentId": "t", "bindings": [{"key": "unload", "cargo": cargo}]}
+    model = {
+        "graph": {"blocks": [step], "groups": [{"id": "use", "shared": shared}]},
+        "results": {"cargo": "private"},
+    }
+    draft = {
+        "site": {
+            **SITE,
+            "materials": [material],
+            "workflows": [model],
+            "processComponents": [template],
+        }
+    }
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    public = stable["site"]["workflows"][0]["graph"]
+    first, second = public["blocks"][0]["cargo"]
+    assert first["id"] != second["id"] and first["lot"] == second["lot"]
+    assert first["carrierId"] == second["carrierId"] and first["actual"] == 190
+    assert second["damaged"] is True
+    assert public["groups"][0]["shared"]["bindings"][0]["cargo"] == [first, second]
+    assert stable["site"]["processComponents"][0]["graph"]["blocks"][0]["cargo"] == [first, second]
+    assert "private" not in str(public)
+    assert unit["id"] == "private id"
+    for key, value in (
+        ("materialId", "unknown"),
+        ("id", "private second"),
+        ("expected", 100),
+        ("actual", -1),
+        ("damaged", "yes"),
+        ("lot", {}),
+        ("unit", "m"),
+    ):
+        old = unit.get(key)
+        unit[key] = value
+        with pytest.raises(ValueError):
+            public_twin(draft)
+        if old is None:
+            del unit[key]
+        else:
+            unit[key] = old
+
+
+def test_public_stock_actions_preserve_local_references_and_omit_trial_events() -> None:
+    material = {"id": "m", "name": "Liquid", "unit": "kg", "quantity": 200, "container": "Drum"}
+    manifest = {
+        "id": "arrival",
+        "kind": "activity",
+        "minutes": 3,
+        "cargo": [
+            {
+                "id": "private unit",
+                "lot": "private lot",
+                "carrierId": "private carrier",
+                "materialId": "m",
+                "expected": 200,
+                "container": "Drum",
+                "unit": "kg",
+            }
+        ],
+    }
+    store: dict[str, Any] = {
+        "id": "storage",
+        "kind": "activity",
+        "minutes": 2,
+        "cargoSource": "arrival",
+        "cargoAction": "store",
+        "carriersPerTrip": 1,
+        "to": "warehouse",
+    }
+    lab = {
+        "id": "lab",
+        "kind": "activity",
+        "minutes": 15,
+        "cargoSource": "arrival",
+        "cargoAction": "inspect",
+        "outcomes": [
+            {"id": "released", "name": "Pass", "probability": 90},
+            {"id": "rejected", "name": "Fail", "probability": 10},
+        ],
+    }
+    issue = {
+        "id": "exit",
+        "kind": "activity",
+        "minutes": 2,
+        "cargoAction": "issue",
+        "cargoSource": "arrival",
+        "materialId": "m",
+    }
+    graph: dict[str, Any] = {
+        "blocks": [manifest, store, lab, issue],
+        "resources": [{"id": "warehouse", "name": "Rack", "capacity": 1}],
+        "edges": [
+            {"from": "arrival", "to": "storage"},
+            {"from": "arrival", "to": "lab"},
+            {"from": "storage", "to": "exit"},
+        ],
+        "stock": [{"unitId": "private", "state": "stored"}],
+    }
+    draft = {
+        "site": {
+            **SITE,
+            "materials": [material],
+            "workflows": [{"graph": graph}],
+            "processComponents": [
+                {"id": "module", "graph": graph, "parameters": [{"key": "storage", "field": "to"}]}
+            ],
+        }
+    }
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    for collection in ("workflows", "processComponents"):
+        public = stable["site"][collection][0]["graph"]
+        assert public["blocks"][1:] == [store, lab, issue]
+        assert "stock" not in public and "private" not in str(public)
+    for value in (0, False, 65):
+        graph["blocks"][1] = {**store, "carriersPerTrip": value}
+        with pytest.raises(ValueError, match="repetition"):
+            public_twin(draft)
+    graph["blocks"][1] = {**store, "repeatCount": 3}
+    with pytest.raises(ValueError, match="repetition"):
+        public_twin(draft)
+    for patch in (
+        {"minutes": 0},
+        {"cargoSource": "private reference"},
+        {"cargoSource": "lab"},
+        {"cargoAction": "private command"},
+        {"to": "private store"},
+        {"kind": "event"},
+        {"assetId": "warehouse"},
+    ):
+        graph["blocks"][1] = {**store, **patch}
+        with pytest.raises(ValueError, match="Invalid cargo stock|Invalid repeated activity"):
+            public_twin(draft)
+    graph["blocks"][1] = store
+    edge = graph["edges"].pop(0)
+    with pytest.raises(ValueError, match="Invalid cargo stock"):
+        public_twin(draft)
+    graph["edges"].insert(0, edge)
+    graph["blocks"][2] = {**lab, "outcomes": [{"id": "approved"}, {"id": "rejected"}]}
+    with pytest.raises(ValueError, match="Invalid cargo inspection"):
+        public_twin(draft)
+
+
+def test_public_repeated_activities_keep_settings_and_strip_cycle_history() -> None:
+    work: dict[str, Any] = {
+        "id": "cycle",
+        "kind": "activity",
+        "minutes": 4,
+        "repeatCount": 3,
+        "cycles": [{"crew": ["Private cycle crew"]}],
+    }
+    binding: dict[str, Any] = {"key": "cycle", "repeatCount": 1}
+    template: dict[str, Any] = {
+        "id": "mod",
+        "name": "Pallets",
+        "graph": {"blocks": [work]},
+        "parameters": [{"key": "cycle", "field": "repeatCount"}],
+    }
+    projected = {"id": "occurrence", "kind": "activity", "minutes": 4}
+    shared = {
+        "componentId": "mod",
+        "members": [{"key": "cycle", "id": "occurrence"}],
+        "bindings": [binding],
+    }
+    graph = {
+        "groups": [{"id": "use", "shared": shared}],
+        "blocks": [projected],
+        "cycles": [{"resourceId": "Private cycle crew"}],
+    }
+    draft = {"site": {**SITE, "processComponents": [template], "workflows": [{"graph": graph}]}}
+    result = public_twin(draft)
+    assert public_twin(result) == result
+    assert "Private cycle crew" not in str(result)
+    assert result["site"]["processComponents"][0]["graph"]["blocks"][0]["repeatCount"] == 3
+    assert result["site"]["workflows"][0]["graph"]["groups"][0]["shared"]["bindings"] == [binding]
+    for patch in (
+        {"repeatCount": 1},
+        {"repeatCount": 65},
+        {"repeatCount": True},
+        {"repeatCount": 2.5},
+        {"kind": "message"},
+        {"minutes": 0},
+        {"carriersPerTrip": 1},
+        {"holdUntil": "occurrence"},
+    ):
+        template["graph"]["blocks"][0] = {**work, **patch}
+        with pytest.raises(ValueError, match="repeat|repetition"):
+            public_twin(draft)
+    template["graph"]["blocks"][0] = work
+    for invalid in (0, -1, 65, False, "1"):
+        binding["repeatCount"] = invalid
+        with pytest.raises(ValueError, match="repetition"):
+            public_twin(draft)
+
+
+def test_public_supply_uses_local_manifests_and_keeps_only_configured_demand() -> None:
+    material = {"id": "m", "name": "Resin", "unit": "kg", "quantity": 200, "container": "Drum"}
+    manifest = {
+        "id": "arrival",
+        "kind": "activity",
+        "minutes": 3,
+        "cargo": [
+            {
+                "id": "PRIVATE unit",
+                "lot": "PRIVATE lot",
+                "carrierId": "PRIVATE carrier",
+                "materialId": "m",
+                "expected": 200,
+                "container": "Drum",
+                "unit": "kg",
+            }
+        ],
+    }
+    call: dict[str, Any] = {
+        "id": "call",
+        "kind": "activity",
+        "minutes": 5,
+        "owner": "Warehouse",
+        "cargoAction": "supply",
+        "materialId": "m",
+        "demandQuantity": 1200,
+        "carriersPerTrip": 1,
+    }
+    template: dict[str, Any] = {
+        "id": "module",
+        "graph": {"blocks": [manifest, call]},
+        "parameters": [
+            {"key": "call", "field": "demandQuantity"},
+            {"key": "call", "field": "carriersPerTrip"},
+        ],
+    }
+    binding = {"key": "call", "demandQuantity": 800.25, "carriersPerTrip": 2}
+    projected = {**call, "id": "order", "demandQuantity": 800.25, "carriersPerTrip": 2}
+    shared: dict[str, Any] = {
+        "componentId": "module",
+        "members": [{"key": "call", "id": "order"}, {"key": "arrival", "id": "arrival"}],
+        "bindings": [{**binding, "issued": "PRIVATE history"}],
+    }
+    # The call can start before both arrivals on a separate schedule branch.
+    graph: dict[str, Any] = {
+        "groups": [{"id": "use", "shared": shared}],
+        "blocks": [
+            {**projected, "cycles": ["PRIVATE trip"]},
+            manifest,
+            {**manifest, "id": "second"},
+        ],
+        "stock": ["PRIVATE stock"],
+        "demand": ["PRIVATE history"],
+    }
+    draft = {
+        "site": {
+            **SITE,
+            "materials": [material, {**material, "id": "other"}],
+            "processComponents": [template],
+            "workflows": [{"graph": graph}],
+        }
+    }
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    assert "PRIVATE" not in str(stable)
+    component = stable["site"]["processComponents"][0]
+    assert component["parameters"] == template["parameters"]
+    assert component["graph"]["blocks"][1] == call
+    public = stable["site"]["workflows"][0]["graph"]
+    assert public["blocks"][0] == projected
+    assert public["groups"][0]["shared"]["bindings"] == [binding]
+    graph["resources"] = [{"id": "staging", "name": "Staging", "capacity": 2}]
+    request = graph["blocks"][0]
+    request.update(to="staging", reservedFor="PRIVATE order")
+    staged = public_twin(draft)
+    assert public_twin(staged) == staged
+    assert "PRIVATE" not in str(staged)
+    assert staged["site"]["workflows"][0]["graph"]["blocks"][0]["to"] == "staging"
+    request["assetId"] = "staging"
+    with pytest.raises(ValueError, match="Invalid production demand"):
+        public_twin(draft)
+    del request["assetId"], request["to"]
+
+    for patch in (
+        {"key": "arrival"},
+        {"key": "missing"},
+        {"materialId": "other"},
+        {"carriersPerTrip": 0},
+        {"demandQuantity": 0},
+        {"demandQuantity": 801},
+    ):
+        shared["bindings"] = [{**binding, **patch}]
+        with pytest.raises(ValueError):
+            public_twin(draft)
+    shared["bindings"] = [binding]
+    for key in ("arrival", "missing"):
+        template["parameters"][0]["key"] = key
+        with pytest.raises(ValueError, match="parameter"):
+            public_twin(draft)
+    template["parameters"][0]["key"] = "call"
+    template["parameters"].pop(0)
+    with pytest.raises(ValueError, match="Invalid linked production demand"):
+        public_twin(draft)
+    shared["bindings"] = []
+    # Matching cargo in the workflow cannot satisfy a standalone definition.
+    template["graph"]["blocks"] = [call]
+    with pytest.raises(ValueError, match="Invalid production demand"):
+        public_twin(draft)
+    for field in ("materialId", "demandQuantity", "carriersPerTrip"):
+        template["graph"]["blocks"] = [manifest, {k: v for k, v in call.items() if k != field}]
+        with pytest.raises(ValueError, match="Invalid production demand"):
+            public_twin(draft)
+    invalid_steps: list[dict[str, Any]] = [
+        {"materialId": "other"},
+        {"cargoSource": "arrival"},
+        {"cargoAction": "issue"},
+        {"minutes": 0},
+        {"kind": "transport"},
+        {"to": "warehouse"},
+        {"repeatCount": 2},
+        {"holdUntil": "arrival"},
+        *({"carriersPerTrip": v} for v in (0, 65, False, 2.5)),
+        *(
+            {"demandQuantity": v}
+            for v in (0, -1, True, 1_000_000_001, "3", float("nan"), float("inf"))
+        ),
+    ]
+    for patch in invalid_steps:
+        template["graph"]["blocks"] = [manifest, {**call, **patch}]
+        with pytest.raises(ValueError):
+            public_twin(draft)
+
+
+def test_public_preparation_requires_one_physical_source_and_omits_execution_history() -> None:
+    material = {"id": "m", "name": "Resin", "unit": "kg", "quantity": 300, "container": "Drum"}
+    activity = {"kind": "activity", "minutes": 5}
+    unit = {
+        "id": "PRIVATE unit",
+        "carrierId": "PRIVATE carrier",
+        "lot": "PRIVATE lot",
+        "materialId": "m",
+        "expected": 300,
+        "container": "Drum",
+        "unit": "kg",
+    }
+    heat = {**activity, "id": "heat", "cargoAction": "preheat", "assetId": "oven", "minutes": 480}
+    weigh = {**activity, "id": "scale", "cargoAction": "weigh", "materialId": "m"}
+    put_back = {**activity, "id": "back", "cargoAction": "return", "to": "store"}
+    graph: dict[str, Any] = {
+        "blocks": [
+            {**activity, "id": "arrival", "cargo": [unit]},
+            {
+                **activity,
+                "id": "need",
+                "cargoAction": "supply",
+                "materialId": "m",
+                "demandQuantity": 405,
+                "carriersPerTrip": 1,
+            },
+            heat,
+            {**weigh, "consumed": "PRIVATE weight"},
+            {**put_back, "leftover": "PRIVATE remainder"},
+        ],
+        "edges": [
+            {"from": "need", "to": "heat", "kind": "material"},
+            {"from": "heat", "to": "scale", "kind": "material"},
+            {"from": "scale", "to": "back", "kind": "material"},
+        ],
+        "resources": [{"id": name, "name": name, "capacity": 1} for name in ("oven", "store")],
+    }
+    draft = {"site": {**SITE, "materials": [material], "workflows": [{"graph": graph}]}}
+    stable = public_twin(draft)
+    assert public_twin(stable) == stable
+    assert "PRIVATE" not in str(stable)
+    assert stable["site"]["workflows"][0]["graph"]["blocks"][2:] == [heat, weigh, put_back]
+    invalid_steps: list[tuple[int, dict[str, Any]]] = [
+        (1, {"to": "oven"}),
+        (2, {"assetId": "private name"}),
+        (2, {"cargoSource": "arrival"}),
+        (3, {"demandQuantity": 405}),
+        (3, {"materialId": "another"}),
+        (3, {"minutes": 0}),
+        (4, {"to": "missing"}),
+        (4, {"assetId": "store"}),
+    ]
+    for index, invalid in invalid_steps:
+        original = graph["blocks"][index]
+        graph["blocks"][index] = {**original, **invalid}
+        with pytest.raises(ValueError):
+            public_twin(draft)
+        graph["blocks"][index] = original
+    graph["blocks"].append({**put_back, "id": "duplicate"})
+    graph["edges"].append({"from": "scale", "to": "duplicate", "kind": "material"})
+    with pytest.raises(ValueError, match="Duplicate preparation"):
+        public_twin(draft)
+    graph["blocks"].pop()
+    graph["edges"].pop()
+    graph["blocks"].append({**activity, "id": "mix"})
+    graph["edges"].append({"from": "scale", "to": "mix", "kind": "material"})
+    public_twin(draft)
+    for source in ("need", "heat"):
+        graph["edges"][-1]["from"] = source
+        with pytest.raises(ValueError, match="one material path"):
+            public_twin(draft)
+    graph["edges"][-1]["from"] = "scale"
+    graph["edges"][1]["kind"] = "information"
+    with pytest.raises(ValueError, match="material input"):
+        public_twin(draft)
+    # The same direct path remains legal for a material without warm time.
+    graph["blocks"].remove(heat)
+    graph["edges"][:2] = [{"from": "need", "to": "scale", "kind": "material"}]
+    public_twin(draft)
+    material["warm"] = 8
+    with pytest.raises(ValueError, match="Preheat"):
+        public_twin(draft)

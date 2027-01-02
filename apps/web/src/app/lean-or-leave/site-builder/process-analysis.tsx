@@ -1,3 +1,6 @@
+import { ProcessOutlook } from "./process-outlook-panel";
+import { VisitReplay } from "./visit-replay";
+import { visitLabels } from "./process-visits";
 import { trialAt, trialTime } from "./department-staff";
 import { rosterAt } from "./shift-model";
 import {
@@ -136,6 +139,7 @@ export function ProcessAnalysis({
       b.condition === "signal" ||
       (b.signal && (!("kind" in b) || b.kind === "wait")),
   );
+  const labels = visitLabels(site, item.graph);
   const tests = item.graph.blocks.filter((b) => b.outcomes?.length);
   const sampling =
     tests.length > 0 ||
@@ -153,7 +157,7 @@ export function ProcessAnalysis({
     <div className="ps-page" key={item.id}>
       <div className="ps-shell ps-analysis">
         {backButton}
-        <header className="ps-head">
+        <header className="ps-head" data-process-fields={item.id}>
           <h2>Bottleneck analysis</h2>
           <select
             aria-label="Process model"
@@ -235,6 +239,7 @@ export function ProcessAnalysis({
         <section
           className="ps-panel ps-settings"
           aria-label="Process run settings"
+          data-process-fields={item.id}
         >
           <div className="ps-staff">
             <div>
@@ -337,6 +342,7 @@ export function ProcessAnalysis({
                     </button>
                     {tests.map((b) => (
                       <label key={b.id}>
+                        {labels.has(b.id) && labels.get(b.id) + " · "}
                         {b.name} · First result
                         <select
                           value={settings.forcedOutcomes?.[b.id] ?? ""}
@@ -478,6 +484,24 @@ export function ProcessAnalysis({
             </details>
           )}
         </section>
+        <ProcessOutlook
+          key={item.id}
+          site={site}
+          graph={item.graph}
+          options={settings}
+          actual={result}
+        >
+          {labels.size
+            ? (minute) => (
+                <VisitReplay
+                  site={site}
+                  graph={item.graph}
+                  result={result}
+                  minute={minute}
+                />
+              )
+            : undefined}
+        </ProcessOutlook>
         <ProcessReport
           maxTeam={maxTeam}
           site={site}

@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { describe, expect, it } from "vitest";
 import {
   applyAssistant,
@@ -291,6 +292,7 @@ describe("Controlled Factory Twin assistant changes", () => {
 
   it("replays ordinary engine 10 files and rejects disguised engine 11 settings", () => {
     const study = fixture();
+    useLegacyResinPacks(study.site);
     const old = (site: Site) =>
       JSON.stringify({
         ...JSON.parse(serializeStudy({ ...study, site })),

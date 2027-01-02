@@ -103,13 +103,16 @@ function weeklyLinks(study: WeekStudy, plans: WeekPlan[]) {
 export function labWork(site: Site, graph: ProcessGraph) {
   const tasks = graph.blocks.filter((original) => {
     const b = effectiveBlock(graph, original);
-    const owner =
-      b.owner ??
-      defaultOwner(
-        b,
-        site.assets.find((a) => a.id === b.assetId),
-      );
-    if (owner !== "Lab") return false;
+    const needsLab = b.owner
+      ? b.owner === "Lab"
+      : [b.assetId, ...(b.alternatives ?? [])].some(
+          (id) =>
+            defaultOwner(
+              b,
+              site.assets.find((a) => a.id === id),
+            ) === "Lab",
+        );
+    if (!needsLab) return false;
     if (b.times?.length)
       return b.times.some((row) => row.people && row.minutes);
     return (

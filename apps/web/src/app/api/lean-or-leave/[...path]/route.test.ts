@@ -942,6 +942,8 @@ describe("Factory Twin assistant", () => {
       storage: "Cold",
       containersPerSlot: "3",
       deliveryLeadDays: "2",
+      supplierLeadHours: "16",
+      purchaseReviewHours: "4",
       minRest: "0",
       thaw: "1",
       warm: "2",
@@ -977,8 +979,21 @@ describe("Factory Twin assistant", () => {
       ]),
     ).toBe(200);
     for (const bad of [
+      action(ids[0], { supplierLeadHours: "8761" }),
+      action(ids[0], { purchaseReviewHours: "1.5" }),
+      action(ids[0], { materialType: "finished", supplierLeadHours: "2" }),
       action(ids[0], { carrierType: "none", widthMm: "1200" }),
       action(ids[0], { carrierType: "unknown" }),
+      ...["0", "-1", "1.5", "1e2", "1000001"].map((containersPerSlot) =>
+        action(ids[0], { containersPerSlot }),
+      ),
+      action(ids[0], { carrierType: "ibc", containersPerSlot: "2" }),
+      action(ids[0], {
+        pack: "new",
+        quantity: "80",
+        carrierType: "euro-pallet",
+        containersPerSlot: "5",
+      }),
       action(ids[0], { grossKg: "0" }),
       action(ids[0], { minTemperatureC: "10", maxTemperatureC: "8" }),
       action(ids[0], { hazards: "Toxic,toxic" }),

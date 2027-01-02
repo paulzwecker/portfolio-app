@@ -21,7 +21,7 @@ import {
 } from "./production-plan";
 import { awaitingCollection, filmMargins } from "./buffer-history";
 import { StockChart, PairMargins } from "./stock-chart";
-import { FreezerLoad, type OpenTrace } from "./freezer-load";
+import { FreezerLoad, heldLoadLabel, type OpenTrace } from "./freezer-load";
 import type { Site } from "./model";
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
@@ -182,6 +182,7 @@ export function CapacityTable({
                 1 + Math.floor((r.operations[0]?.plannedStart ?? 0) / WEEK),
               );
             const est = r.operations.filter((op) => op.estimated).length;
+            const skipped = r.operations.filter((op) => op.skipped).length;
             const overlaps = r.operations.filter((op) => op.overlap).length;
             return (
               <button
@@ -200,6 +201,7 @@ export function CapacityTable({
                     {r.operations.length}{" "}
                     {r.operations.length === 1 ? "operation" : "operations"}
                     {est ? " · " + est + " estimated" : ""}
+                    {skipped ? " · " + skipped + " skipped" : ""}
                     {overlaps ? " · " + overlaps + " overlap" : ""}
                   </small>
                 </span>
@@ -244,7 +246,8 @@ export function CapacityTable({
             use planned starts, supplier promises, recipes and the changeover
             matrix. Simulated delays and inspection outcomes do not change
             targets. Changeover and run time show simulated machine minutes in
-            this period, excluding breaks.
+            this period, excluding breaks. Steps skipped because returned film
+            was available retain their targets and use no machine time.
           </p>
         </details>
       </section>
@@ -588,7 +591,7 @@ export function ColdChain({
             const frozen = l.items.filter((item) => present?.has(item.id));
             const dest = isSale(route)
               ? route.shipping
-              : filter === "delayed"
+              : filter === "delayed" || (l.mixCheck?.skipped && !frozen.length)
                 ? route.tape
                 : !frozen.length
                   ? route.upper.film
@@ -603,6 +606,8 @@ export function ColdChain({
                         : undefined;
             const expanded = view.lotId === l.id;
             const done = l.end !== undefined && l.end <= at;
+            const heldAt = l.filling?.heldAt;
+            const held = heldAt !== undefined && heldAt <= at;
             const reasons = constraints.get(l.id);
             const stamp = (n?: number) =>
               n === undefined ? "Pending" : clock(n);
@@ -624,10 +629,12 @@ export function ColdChain({
                 >
                   <b>
                     {l.id}
-                    {dest && " → " + dest.name}
+                    {held ? " · Quality hold" : dest && " → " + dest.name}
                   </b>
                   <span>
-                    {frozen.length || filter === "delayed" ? (
+                    {l.mixCheck?.skipped ? (
+                      "Returned film"
+                    ) : frozen.length || filter === "delayed" ? (
                       l.product
                     ) : (
                       <>
@@ -685,20 +692,38 @@ export function ColdChain({
                 {reasons && (
                   <p className="pp-note">{Array.from(reasons).join(" · ")}</p>
                 )}
-                <p>
-                  {l.product} · {l.packs} · Lab release {stamp(l.labEnd)} ·{" "}
-                  {isSale(route)
-                    ? l.status === "complete"
-                      ? "Handover " + stamp(l.end)
-                      : l.status === "open"
-                        ? "Handover pending"
-                        : "No handover"
-                    : "Film start " + stamp(l.filmStart)}
-                </p>
+                {l.mixCheck?.skipped ? (
+                  <p>
+                    {l.product} · Mix skipped at {stamp(l.mixCheck.at)} ·{" "}
+                    {qty(l.mixCheck.resinKg)} kg of fresh resin saved
+                  </p>
+                ) : (
+                  <p>
+                    {l.product} · {l.packs} ·{" "}
+                    {held
+                      ? "Quality hold " + stamp(heldAt)
+                      : "Lab release " + stamp(l.labEnd)}{" "}
+                    ·{" "}
+                    {held
+                      ? "No onward release"
+                      : isSale(route)
+                        ? l.status === "complete"
+                          ? "Handover " + stamp(l.end)
+                          : l.status === "open"
+                            ? "Handover pending"
+                            : "No handover"
+                        : "Film start " + stamp(l.filmStart)}
+                  </p>
+                )}
                 {l.units.map((u) => (
                   <p key={u.id}>
-                    {u.id} · {qty(u.kg)} kg · Frozen {stamp(u.frozen)} · Left{" "}
-                    {stamp(u.exit)} · Arrived {stamp(u.arrived)}
+                    {u.id} · {qty(u.kg)} kg ·{" "}
+                    {heldLoadLabel(l, u, at) ?? (
+                      <>
+                        Frozen {stamp(u.frozen)} · Left {stamp(u.exit)} ·
+                        Arrived {stamp(u.arrived)}
+                      </>
+                    )}
                   </p>
                 ))}
                 {leads && <PairMargins rows={leads} />}

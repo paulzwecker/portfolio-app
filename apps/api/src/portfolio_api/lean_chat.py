@@ -11,6 +11,7 @@ from pydantic import Field, TypeAdapter, field_validator, model_validator
 
 from portfolio_api.agent_router import Call, Task, TwinContext, complete
 from portfolio_api.lean_assist import TwinPayload, TwinRequest, paid_review
+from portfolio_api.lean_cargo import CARRIER_LIMITS, MAX_CONTAINERS_PER_SLOT, validated_cargo
 from portfolio_api.lean_lookup import TwinLookupFilter
 from portfolio_api.lean_operations import MATRIX_FIELDS, RECIPE_FIELDS, check_operation
 from portfolio_api.settings import Settings
@@ -123,6 +124,8 @@ _FIELDS = {
         "unit",
         "storage",
         "deliveryLeadDays",
+        "supplierLeadHours",
+        "purchaseReviewHours",
         "minRest",
         "thaw",
         "warm",
@@ -179,6 +182,8 @@ _KINDS = {
 _LINKS = {
     "recipeOutput": "material",
     "ingredient": "material",
+    "phaseCharge": "material",
+    "phaseCheck": "material",
     "bottomPaper": "material",
     "recipeSource": "equipment",
     "material": "material",
@@ -223,10 +228,16 @@ class TwinObjectField(TwinPayload):
     value: str = Field(min_length=1, max_length=360)
 
 
+class TwinProcessField(TwinObjectField):
+    # Ordered alternatives can exceed one object's 360-character value limit.
+    # The complete set of operations still shares the process size budget.
+    value: str = Field(min_length=1, max_length=32_000)
+
+
 class TwinProcessOperation(TwinPayload):
-    op: Literal["group", "block", "edge", "insert"]
+    op: Literal["group", "block", "edge", "insert", "module"]
     ref: str = Field(min_length=2, max_length=5)
-    fields: list[TwinObjectField] = Field(min_length=1, max_length=20)
+    fields: list[TwinProcessField] = Field(min_length=1, max_length=20)
 
 
 class TwinProcessChange(TwinPayload):
@@ -249,6 +260,15 @@ _BLOCK_FIELDS = {
     "people",
     "owner",
     "asset",
+    "holdUntil",
+    "alternatives",
+    "cargo",
+    "cargoAction",
+    "demandQuantity",
+    "cargoSource",
+    "releasePercent",
+    "repeatCount",
+    "carriersPerTrip",
     "skill",
     "material",
     "from",
@@ -257,8 +277,13 @@ _BLOCK_FIELDS = {
     "condition",
     "value",
     "role",
+    "inputRequired",
+    "read",
+    "operator",
+    "limit",
 }
 _OPERATIONS = {
+    "module": ("Mg", {"module", "parent", "start"}, {"module"}),
     "group": ("gG", {"name", "parent"}, {"name"}),
     "block": ("bB", _BLOCK_FIELDS, {"kind", "name"}),
     "insert": ("B", _BLOCK_FIELDS | {"edge"}, {"kind", "name", "edge"}),
@@ -302,6 +327,18 @@ _ROLES = {
     "laboratory",
     "sample",
 }
+_QUANTITIES = ("inventory", "demand", "reserved", "lotQuantity")
+_READS = (
+    *_QUANTITIES,
+    "deliveryNumber",
+    "supplierQualified",
+    "orderRelease",
+    "orderDue",
+    "elapsed",
+    "crew",
+    "inspectionDue",
+)
+_OPERATORS = ("lt", "lte", "eq", "gte", "gt")
 _RESOURCES = {
     "material": {"material"},
     "skill": {"equipment"},
@@ -312,20 +349,410 @@ _RESOURCES = {
 
 
 _DETAIL_KEYS = {
-    "blocks": (_BLOCK_FIELDS - {"name", "kind", "group"}) | {"ports", "locked", "phases"},
+    "blocks": (_BLOCK_FIELDS - {"name", "kind", "group"})
+    | {"ports", "locked", "phases", "singleRun", "maxMinutes"},
     "edges": {"name", "owner", "minutes", "people", "locked"},
 }
 
 
-def _process_refs(current: str) -> dict[str, bool]:
-    """Collect handles and lock flags without sending or accepting a plant document."""
+class _Module(TwinPayload):
+    """Only port and parameter descriptors can appear in the model's catalogue."""
+
+    ref: str = Field(pattern=r"^m[1-9][0-9]{0,3}$")
+    name: str = Field(min_length=1, max_length=240)
+    parameters: list[
+        tuple[
+            str,
+            str,
+            Literal[
+                "minutes",
+                "repeatCount",
+                "carriersPerTrip",
+                "demandQuantity",
+                "materialId",
+                "assetId",
+                "from",
+                "to",
+                "alternatives",
+                "cargo",
+            ],
+            str | None,
+        ]
+    ]
+    ports: list[
+        tuple[
+            str,
+            str,
+            Literal["in", "out"],
+            Literal["control", "material", "information"],
+            str | None,
+        ]
+    ]
+    resources: list[tuple[str, str]]
+    uses: dict[str, list[str]]
+
+
+_MODULES = TypeAdapter(list[_Module])
+
+
+def _modules(entries: object, locks: dict[str, bool]) -> dict[str, _Module]:
+    if not isinstance(entries, list) or len(entries) > 128:
+        raise ValueError("Invalid process modules")
+    index: dict[str, _Module] = {}
+    for module in _MODULES.validate_json(json.dumps(entries)):
+        if module.ref in index or not module.name.strip():
+            raise ValueError("Invalid module name or reference")
+        index[module.ref] = module
+        for prefix, rows in (
+            ("p", module.parameters),
+            ("v", module.ports),
+            ("r", module.resources),
+        ):
+            for i, row in enumerate(rows, 1):
+                if row[0] != f"{prefix}{i}" or len(row[1] or "") > 240:
+                    raise ValueError("Invalid module interface")
+        for _, _, field, initial in module.parameters:
+            if field == "cargo" and initial is not None:
+                _check_cargo(json.loads(initial))
+            if field == "demandQuantity":
+                _demand_value(initial or "")
+            if field in _REPEAT_MIN and initial is not None:
+                _repeat_value(field, initial)
+        for ref, members in module.uses.items():
+            if (
+                ref in index
+                or not ref.startswith("g")
+                or not locks.get(ref)
+                or len(members) != len(module.parameters)
+                or any(not key.startswith("b") or not locks.get(key) for key in members)
+            ):
+                raise ValueError("Invalid module use")
+            index[ref] = module
+    return index
+
+
+def _check_cargo(units: object, references: dict[str, str] | None = None) -> None:
+    fields = {
+        "id",
+        "lot",
+        "carrierId",
+        "container",
+        "unit",
+        "materialId",
+        "expected",
+        "actual",
+        "damaged",
+    }
+    if not isinstance(units, list) or any(
+        not isinstance(unit, dict) or not unit.keys() <= fields for unit in units
+    ):
+        raise ValueError("Invalid cargo properties")
+    # A chat reference includes the material prefix and escaped separators.
+    # Check the resolved nominal pack against the plant when staging the draft.
+    for unit in validated_cargo(units, material_limit=200):
+        material = unit["materialId"]
+        if (
+            material.startswith("create:")
+            or _category(material) != "material"
+            or (references is not None and references.get(material) != "material")
+        ):
+            raise ValueError("Choose a confirmed material for each cargo unit")
+
+
+def _check_alternatives(
+    value: str,
+    local: set[str],
+    references: dict[str, str] | None,
+    preferred: str | None = None,
+) -> None:
+    options = [item.strip() for item in value.split(",")]
+    if len(options) > 128 or len(set(options)) != len(options) or preferred in options:
+        raise ValueError("Invalid resource order")
+    for option in options:
+        if len(option) > 360:
+            raise ValueError("Invalid resource reference")
+        if option in local:
+            continue
+        if (
+            option.startswith("create:")
+            or _category(option) not in _RESOURCES["asset"]
+            or (references is not None and references.get(option) not in _RESOURCES["asset"])
+        ):
+            raise ValueError("Unknown alternative resource")
+
+
+def _check_module(
+    ref: str,
+    fields: dict[str, str],
+    modules: dict[str, _Module],
+    references: dict[str, str] | None,
+    assumption: bool,
+    local: set[str],
+) -> None:
+    creating = ref.startswith("M")
+    name = fields.get("module", "") if creating else ref
+    module = modules.get(name)
+    if not module or (creating and name != module.ref):
+        raise ValueError("Unknown process module")
+    allowed = {p[0]: p[2] for p in module.parameters}
+    for key, value in fields.items():
+        if creating and key in {"module", "parent"}:
+            continue
+        if creating and key == "start" and value == "independent" and not assumption:
+            continue
+        field = allowed.get(key)
+        if not field or (field not in {"cargo", "alternatives"} and len(value) > 360):
+            raise ValueError("Invalid module parameter")
+        if value == "none":
+            continue
+        if field == "minutes":
+            if not re.fullmatch(r"[0-9]{1,7}", value) or int(value) > 1_000_000:
+                raise ValueError("Invalid module duration")
+        elif field == "demandQuantity":
+            _demand_value(value)
+        elif field in _REPEAT_MIN:
+            _repeat_value(field, value, linked=True)
+        elif field == "cargo":
+            _check_cargo(json.loads(value), references)
+        elif field == "alternatives":
+            if value != "empty":
+                _check_alternatives(value, {r[0] for r in module.resources}, references)
+        elif field == "to" and value in local:
+            continue
+        elif field == "materialId" or not any(r[0] == value for r in module.resources):
+            kinds = {"material"} if field == "materialId" else {"equipment", "location"}
+            if (
+                value.startswith("create:")
+                or _category(value) not in kinds
+                or (references is not None and references.get(value) not in kinds)
+            ):
+                raise ValueError("Invalid module resource")
+    if creating:
+        modules[ref] = module
+
+
+def _check_port(
+    identifier: str, source: bool, fields: dict[str, str], modules: dict[str, _Module]
+) -> None:
+    ref, _, handle = identifier.partition(".")
+    module = modules.get(ref)
+    if not module or not ref.startswith(("g", "M")):
+        raise ValueError("Unknown module use")
+    port = next((p for p in module.ports if p[0] == handle), None)
+    if (
+        not port
+        or port[2] != ("out" if source else "in")
+        or ("kind" in fields and fields["kind"] != port[3])
+        or (source and "when" in fields and fields["when"] != (port[4] or "none"))
+    ):
+        raise ValueError("Incompatible module port")
+
+
+_MANIFEST_ACTIONS = ("store", "inspect", "issue", "remove")
+_PREPARATION = ("preheat", "weigh", "return")
+_ACTIONS = (*_MANIFEST_ACTIONS, "supply", *_PREPARATION)
+type _CargoLinks = dict[str, tuple[str, str]]
+
+
+def _check_cargo_links(actions: _CargoLinks, manifests: set[str]) -> None:
+    for ref, (action, source) in actions.items():
+        if ref in manifests or (action in _MANIFEST_ACTIONS and source not in manifests):
+            raise ValueError("Choose an upstream cargo manifest in this process")
+
+
+def _check_stock_change(
+    actions: _CargoLinks, ref: str, activity: bool, fields: dict[str, str]
+) -> None:
+    prior, previous_source = actions.get(ref, ("", ""))
+    action = fields.get("cargoAction", prior)
+    source = fields.get("cargoSource", previous_source if action in _MANIFEST_ACTIONS else "")
+    rate = fields.get("releasePercent")
+    if not action and not source and not rate:
+        return
+    if action == "none" and "cargoSource" not in fields and not rate and activity:
+        actions.pop(ref, None)
+        return
+    if (
+        not activity
+        or action not in _ACTIONS
+        or (
+            not source
+            if action in _MANIFEST_ACTIONS
+            else bool(fields.keys() & {"cargoSource", "from"})
+        )
+        or "role" in fields
+        or (
+            action in ("store", "return")
+            and (fields.get("to") == "none" or (prior != action and "to" not in fields))
+        )
+        or (action == "inspect" and prior != "inspect" and not rate)
+        or (
+            rate
+            and (
+                action != "inspect"
+                or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", rate)
+                or float(rate) > 100
+            )
+        )
+    ):
+        raise ValueError("Invalid cargo action or inspection probability")
+    actions[ref] = (action, source)
+
+
+_REPEAT_MIN = {"repeatCount": 2, "carriersPerTrip": 1}
+
+
+def _demand_value(value: str) -> float:
+    if (
+        not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value)
+        or not 0 < float(value) <= 1e9
+    ):
+        raise ValueError("Invalid production demand quantity")
+    return float(value)
+
+
+def _repeat_value(field: str, value: str, *, linked: bool = False) -> int:
+    minimum = _REPEAT_MIN[field] - int(linked)
+    if not re.fullmatch(r"0|[1-9][0-9]?", value) or not minimum <= int(value) <= 64:
+        raise ValueError("Invalid cycle count or trip size")
+    return int(value)
+
+
+def _check_repetition(
+    activity: bool,
+    timing: dict[str, object],
+    cargo: bool,
+    action: str,
+    changes: dict[str, str],
+) -> None:
+    if action in _PREPARATION:
+        # The source material and quantity come from one upstream supply.
+        # The editor validates the final wiring after applying all operations.
+        duration = int(changes["minutes"]) if "minutes" in changes else timing.get("minutes")
+        asset = changes.get("asset", timing.get("asset"))
+        destination = changes.get("to", timing.get("to"))
+        if (
+            not activity
+            or type(duration) is not int
+            or not 1 <= duration <= 1_000_000
+            or cargo
+            or timing.get("role")
+            or timing.get("phases")
+            or timing.get("singleRun")
+            or "condition" in changes
+            or timing.get("condition")
+            or (action == "preheat" and (not asset or asset == "none"))
+            or (action != "return" and ("to" in changes or (not changes and "to" in timing)))
+            or (
+                action == "return"
+                and (not destination or destination == "none" or asset == destination)
+            )
+        ):
+            raise ValueError("Invalid material preparation activity")
+    if action == "supply":
+        amount = (
+            _demand_value(changes["demandQuantity"])
+            if "demandQuantity" in changes
+            else timing.get("demandQuantity")
+        )
+        material = changes.get("material", timing.get("material"))
+        trip_size = changes.get("carriersPerTrip", timing.get("carriersPerTrip"))
+        if (
+            not isinstance(amount, (int, float))
+            or isinstance(amount, bool)
+            or not 0 < amount <= 1e9
+            or not isinstance(material, str)
+            or material.startswith("create:")
+            or _category(material) != "material"
+            or trip_size is None
+            or trip_size == "none"
+        ):
+            raise ValueError("Supply requires a material, demand and trip size")
+    elif "demandQuantity" in changes or (not changes and "demandQuantity" in timing):
+        raise ValueError("Demand requires a supply action")
+    for field, minimum in _REPEAT_MIN.items():
+        if field in changes:
+            if not activity:
+                raise ValueError("Only activities can repeat")
+            if changes[field] == "none":
+                continue
+            count: object = _repeat_value(field, changes[field])
+        elif field in timing:
+            count = timing[field]
+        else:
+            continue
+        duration = int(changes["minutes"]) if "minutes" in changes else timing.get("minutes")
+        hold = changes.get("holdUntil", timing.get("holdUntil"))
+        if (
+            not activity
+            or type(duration) is not int
+            or not 1 <= duration <= 1_000_000
+            or type(count) is not int
+            or not minimum <= count <= 64
+            or cargo
+            or timing.get("phases")
+            or timing.get("singleRun")
+            or timing.get("role")
+            or timing.get("condition")
+            or "role" in changes
+            or "condition" in changes
+            or (hold and hold != "none")
+            or (
+                bool(action)
+                if field == "repeatCount"
+                else action not in ("store", "issue", "remove", "supply")
+            )
+        ):
+            raise ValueError("Choose timed work or a stock movement that releases its resource")
+
+
+def _process_refs(
+    current: str,
+) -> tuple[
+    dict[str, bool],
+    set[str],
+    dict[str, _Module],
+    set[str],
+    dict[str, str | None],
+    set[str],
+    _CargoLinks,
+    dict[str, dict[str, object]],
+]:
+    """Collect locks and editable event handles from the scoped graph only."""
     try:
         data = json.loads(current)
     except RecursionError:
         raise ValueError("Invalid process context") from None
-    if not isinstance(data, dict) or data.keys() - {"groups", "blocks", "edges", "focus"}:
+    if not isinstance(data, dict) or data.keys() - {
+        "groups",
+        "blocks",
+        "edges",
+        "focus",
+        "modules",
+        "resources",
+    }:
         raise ValueError("Invalid process context")
+    resources = data.get("resources", [])
+    if not isinstance(resources, list) or len(resources) > 128:
+        raise ValueError("Invalid resource catalogue")
+    local: set[str] = set()
+    for i, entry in enumerate(resources, 1):
+        if (
+            not isinstance(entry, list)
+            or len(entry) != 2
+            or entry[0] != f"a{i}"
+            or not isinstance(entry[1], str)
+            or len(entry[1]) > 240
+        ):
+            raise ValueError("Invalid process resource")
+        local.add(entry[0])
+    activities: dict[str, str | None] = {}
+    manifests: set[str] = set()
+    actions: _CargoLinks = {}
+    timing: dict[str, dict[str, object]] = {}
+    releases: set[str] = set()
     refs: dict[str, bool] = {}
+    ordinary_events: set[str] = set()
     for key, prefix, size in (("groups", "g", 4), ("blocks", "b", 5), ("edges", "e", 6)):
         rows = data.get(key)
         if not isinstance(rows, list):
@@ -345,6 +772,98 @@ def _process_refs(current: str) -> dict[str, bool]:
             locked = row[-1] if key == "groups" else row[-1].get("locked", False)
             if not isinstance(locked, bool):
                 raise ValueError("Invalid process lock")
+            if key == "blocks":
+                details = row[-1]
+                if "maxMinutes" in details and (
+                    type(details["maxMinutes"]) is not int
+                    or not 0 <= details["maxMinutes"] <= 1_000_000
+                ):
+                    raise ValueError("Invalid duration limit")
+                if "singleRun" in details and not isinstance(details["singleRun"], bool):
+                    raise ValueError("Invalid repetition restriction")
+                if "inputRequired" in details and not isinstance(details["inputRequired"], bool):
+                    raise ValueError("Invalid input requirement")
+                if row[2] == "activity":
+                    asset = details.get("asset")
+                    activities[row[0]] = asset if isinstance(asset, str) else None
+                if ("holdUntil" in details or details.get("alternatives")) and not activities.get(
+                    row[0]
+                ):
+                    raise ValueError("A reservation requires an activity and resource")
+                if "cargo" in details:
+                    if row[2] != "activity":
+                        raise ValueError("Cargo requires an activity")
+                    _check_cargo(details["cargo"])
+                    manifests.add(row[0])
+                if details.keys() & {"cargoAction", "cargoSource", "releasePercent"}:
+                    action = details.get("cargoAction")
+                    source = details.get("cargoSource", "")
+                    rate = details.get("releasePercent")
+                    if (
+                        row[2] != "activity"
+                        or action not in _ACTIONS
+                        or not isinstance(source, str)
+                        or (
+                            action not in _MANIFEST_ACTIONS
+                            and details.keys() & {"cargoSource", "from"}
+                        )
+                        or (
+                            action == "inspect"
+                            and (type(rate) not in (int, float) or not 0 <= rate <= 100)
+                        )
+                        or (action != "inspect" and "releasePercent" in details)
+                    ):
+                        raise ValueError("Invalid stock activity")
+                    actions[row[0]] = (action, source)
+                if (
+                    ("read" in details and (row[2] != "activity" or details["read"] not in _READS))
+                    or (
+                        "operator" in details
+                        and (row[2] != "decision" or details["operator"] not in _OPERATORS)
+                    )
+                    or (
+                        "limit" in details
+                        and (
+                            "operator" not in details
+                            or type(details["limit"]) not in (int, float)
+                            or not math.isfinite(float(str(details["limit"])))
+                        )
+                    )
+                ):
+                    raise ValueError("Invalid process data fields")
+                timing[row[0]] = {**details, "kind": row[2]}
+                _check_repetition(
+                    row[2] == "activity",
+                    details,
+                    row[0] in manifests,
+                    actions.get(row[0], ("", ""))[0],
+                    {},
+                )
+                if "holdUntil" in details:
+                    until = details["holdUntil"]
+                    if not isinstance(until, str) or not until.startswith("b") or until == row[0]:
+                        raise ValueError("Invalid release step")
+                    releases.add(until)
+                if "alternatives" in details:
+                    options = details["alternatives"]
+                    if (
+                        not isinstance(options, list)
+                        or len(options) > 128
+                        or any(
+                            not isinstance(option, str)
+                            or not option.strip()
+                            or "," in option
+                            or len(option) > 360
+                            for option in options
+                        )
+                        or len(set(options)) != len(options)
+                        or activities.get(row[0]) in options
+                    ):
+                        raise ValueError("Invalid resource alternatives")
+                    if options and not locked:
+                        _check_alternatives(",".join(options), local, None)
+                if not locked and row[2] == "event" and "role" not in details:
+                    ordinary_events.add(row[0])
             refs[row[0]] = locked
     if "focus" in data and (
         not isinstance(data["focus"], str)
@@ -352,32 +871,94 @@ def _process_refs(current: str) -> dict[str, bool]:
         or data["focus"] not in refs
     ):
         raise ValueError("Unknown process focus")
-    return refs
+    if releases - refs.keys():
+        raise ValueError("Unknown release step")
+    _check_cargo_links(actions, manifests)
+    return (
+        refs,
+        ordinary_events,
+        _modules(data.get("modules", []), refs),
+        local,
+        activities,
+        manifests,
+        actions,
+        timing,
+    )
+
+
+def _check_data_fields(prior: dict[str, object] | None, fields: dict[str, str]) -> None:
+    read = fields.get("read") or (prior or {}).get("read")
+    operator = fields.get("operator") or (prior or {}).get("operator")
+    limit = fields.get("limit")
+    if not read and not operator and not limit:
+        return
+    allowed = {"name", "group", "edge", "kind"}
+    if read:
+        if read not in _READS or (
+            not prior.get("read") if prior else fields.get("kind") != "activity"
+        ):
+            raise ValueError("Choose a data read")
+        allowed.add("read")
+        if read in _QUANTITIES:
+            allowed.add("material")
+        if read == "crew":
+            allowed.add("owner")
+    else:
+        if (
+            operator not in _OPERATORS
+            or (not prior.get("operator") if prior else fields.get("kind") != "decision")
+            or (
+                limit
+                and limit != "none"
+                and (
+                    not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", limit)
+                    or not math.isfinite(float(limit))
+                )
+            )
+        ):
+            raise ValueError("Choose a comparison and a finite limit or two data reads")
+        allowed.update(("operator", "limit"))
+    if fields.keys() - allowed:
+        raise ValueError("Use a separate activity for work or resources")
 
 
 def _check_operations(
-    operations: list[TwinProcessOperation], current: str, references: dict[str, str] | None = None
+    operations: list[TwinProcessOperation],
+    current: str,
+    references: dict[str, str] | None = None,
+    *,
+    assumption: bool = False,
 ) -> None:
     if not 1 <= len(operations) <= 60:
         raise ValueError("Invalid operation count")
-    existing = _process_refs(current)
+    existing, ordinary_events, modules, local, activities, manifests, actions, timing = (
+        _process_refs(current)
+    )
     proposed = {op.ref for op in operations}
     if len(proposed) != len(operations):
         raise ValueError("Duplicate process change")
     slots = set(existing) | proposed
     used = set(proposed)
-    for op in operations:
+    for op in sorted(operations, key=lambda o: o.op != "module"):
         prefix, allowed, required = _OPERATIONS[op.op]
         fields = {field.key: field.value.strip() for field in op.fields}
         if (
             not re.fullmatch(f"[{prefix}][1-9][0-9]{{0,3}}", op.ref)
-            or (op.ref[0].islower() and existing.get(op.ref, True))
+            or (op.op != "module" and op.ref[0].islower() and existing.get(op.ref, True))
             or len(fields) != len(op.fields)
-            or not fields.keys() <= allowed
+            or any(
+                len(f.value) > 360
+                and f.key not in {"cargo", "alternatives"}
+                and not (op.op == "module" and re.fullmatch(r"p[1-9][0-9]{0,3}", f.key))
+                for f in op.fields
+            )
+            or (op.op != "module" and not fields.keys() <= allowed)
             or not all(fields.values())
             or (op.ref[0].isupper() and not fields.keys() >= required)
         ):
             raise ValueError("Invalid process operation")
+        if op.op == "module":
+            _check_module(op.ref, fields, modules, references, assumption, local)
         if op.op == "insert":
             edge = fields["edge"]
             if not edge.startswith("e") or existing.get(edge, True) or edge in used:
@@ -385,6 +966,14 @@ def _check_operations(
             used.add(edge)
         if op.op == "block" and op.ref.startswith("b") and fields.keys() & {"kind", "role"}:
             raise ValueError("Existing block types are fixed")
+        if "inputRequired" in fields:
+            ordinary = op.ref in ordinary_events or (
+                fields.get("kind") == "event" and "role" not in fields
+            )
+            if not ordinary or fields["inputRequired"] not in {"yes", "no"}:
+                raise ValueError("Choose yes or no on an ordinary event")
+            if assumption and fields["inputRequired"] == "no":
+                raise ValueError("Never infer removal of an input requirement")
         if (
             (
                 "kind" in fields
@@ -401,6 +990,7 @@ def _check_operations(
                     "crew",
                     "signal",
                     "suspect",
+                    "cargo",
                     "inventory",
                     "none",
                 }
@@ -413,29 +1003,113 @@ def _check_operations(
                 or int(fields[key]) > (30 if key == "people" else 1_000_000)
             ):
                 raise ValueError("Invalid duration or crew")
-        group = fields.get("parent" if op.op == "group" else "group", "none")
+        group = fields.get("parent" if op.op in {"group", "module"} else "group", "none")
         if group != "none" and (
             group not in slots or group[0] not in "gG" or group == op.ref or existing.get(group)
         ):
             raise ValueError("Invalid process group")
         if op.op == "edge":
             for key in ("from", "to"):
-                if key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
+                if key in fields and "." in fields[key]:
+                    _check_port(fields[key], key == "from", fields, modules)
+                elif key in fields and (fields[key] not in slots or fields[key][0] not in "bB"):
                     raise ValueError("Invalid block reference")
         else:
+            _check_data_fields(timing.get(op.ref), fields)
+            if "cargo" in fields:
+                if op.ref not in activities and fields.get("kind") != "activity":
+                    raise ValueError("Cargo requires an activity")
+                if fields["cargo"] != "none":
+                    _check_cargo(json.loads(fields["cargo"]), references)
+                    manifests.add(op.ref)
+                else:
+                    manifests.discard(op.ref)
+            activity = op.ref in activities or fields.get("kind") == "activity"
+            _check_stock_change(actions, op.ref, activity, fields)
+            _check_repetition(
+                activity,
+                timing.get(op.ref, {}),
+                op.ref in manifests,
+                actions.get(op.ref, ("", ""))[0],
+                fields,
+            )
+            if "holdUntil" in fields or "alternatives" in fields:
+                asset = fields.get("asset", activities.get(op.ref))
+                release = fields.get("holdUntil", "none")
+                alternatives = fields.get("alternatives", "none")
+                if op.ref not in activities and fields.get("kind") != "activity":
+                    raise ValueError("Choose an activity for a reservation")
+                if (not asset or asset == "none") and (release != "none" or alternatives != "none"):
+                    raise ValueError("Choose a preferred resource")
+                if release != "none" and (
+                    release == op.ref
+                    or release[0] not in "bB"
+                    or release not in slots
+                    or existing.get(release)
+                ):
+                    raise ValueError("Choose a release step in the same process")
+                if alternatives != "none":
+                    _check_alternatives(alternatives, local, references, asset)
             for key, categories in _RESOURCES.items():
                 ref = fields.get(key, "none")
+                kind = fields.get("kind") or timing.get(op.ref, {}).get("kind")
+                if (
+                    key == "asset"
+                    or (key in ("from", "to") and kind in ("transport", "message"))
+                    or (
+                        key == "to"
+                        and actions.get(op.ref, ("", ""))[0] in ("store", "supply", "return")
+                    )
+                ) and ref in local:
+                    continue
                 if ref != "none" and (
                     ref.startswith("create:")
                     or (references is not None and references.get(ref) not in categories)
                     or _category(ref) not in categories
                 ):
                     raise ValueError("Invalid process resource")
+    _check_cargo_links(actions, manifests)
 
 
 class TwinChatTurn(TwinPayload):
     role: Literal["user", "assistant"]
     text: str = Field(max_length=6000, repr=False)
+
+
+# Shared settings in the five standard plant workflows. The browser maps
+# choice indices back to typed booleans or enum values before local review.
+_WORKFLOW_LIMITS = {
+    "workflow:enabled": (0, 1),
+    **{f"workflow:{group}:enabled": (0, 1) for group in ("intake", "oven", "creel", "rework")},
+    **{
+        f"workflow:{group}:{field}": (1, 100)
+        for group, fields in {
+            "intake": ("batchesPerLot", "labSlots", "samplers"),
+            "oven": ("slots", "operators"),
+            "creel": ("slots", "operators"),
+            "supply": ("vehicles",),
+        }.items()
+        for field in fields
+    },
+    **{
+        f"workflow:{group}:{field}": (0, 10080)
+        for group, fields in {
+            "intake": ("transport", "notice", "scheduling", "feedback"),
+            "oven": ("load", "unload", "lead"),
+            "creel": ("lead", "delay"),
+            "supply": ("travel", "returnMinutes"),
+            "rework": ("order", "inbound", "outbound"),
+        }.items()
+        for field in fields
+    },
+    "workflow:creel:minutes": (1, 10080),
+    "workflow:creel:delayedStation": (0, 100),
+    "workflow:rework:processing": (1, 480),
+    "workflow:rework:daily": (0, 24),
+    "workflow:rework:frozen": (0, 100),
+    "workflow:rework:firstShift": (0, 2),
+    "workflow:rework:source": (0, 2),
+}
 
 
 class TwinChatTarget(TwinPayload):
@@ -454,6 +1128,10 @@ class TwinChatTarget(TwinPayload):
             and self.kind != "object"
         ):
             raise ValueError("Invalid editor control")
+        if self.id.startswith("workflow:") and (
+            self.kind != "number" or self.id not in _WORKFLOW_LIMITS
+        ):
+            raise ValueError("Invalid plant workflow setting")
         if self.kind == "process":
             if not self.id.startswith("process:") or not self.id[8:].strip() or ":" in self.id[8:]:
                 raise ValueError("Invalid process target")
@@ -679,6 +1357,7 @@ class TwinObjectChange(TwinPayload):
             fields.keys()
             & {
                 "removeRecipe",
+                "removeFilling",
                 "removeInput",
                 "removePhase",
                 "gateRemove",
@@ -686,6 +1365,8 @@ class TwinObjectChange(TwinPayload):
                 "testRemove",
                 "removeComponent",
             }
+            or fields.get("phaseCharge") == "none"
+            or fields.get("phaseCheck") == "none"
             or fields.get("changeMinutes") == "none"
             or fields.get("usage") == "inherit"
             or fields.get("replenishment") == "no"
@@ -873,6 +1554,14 @@ def _check_breaks(fields: dict[str, str]) -> None:
 
 
 def _check_material(fields: dict[str, str], creating: bool) -> None:
+    for key in ("supplierLeadHours", "purchaseReviewHours"):
+        hours = fields.get(key)
+        if hours is not None and (
+            fields.get("materialType") in {"wip", "finished"}
+            or not re.fullmatch(r"[0-9]+", hours)
+            or int(hours) > 8760
+        ):
+            raise ValueError("Invalid purchasing times")
     if "resinSystem" in fields and (creating or len(fields["resinSystem"]) > 70):
         raise ValueError("Check existing resin system")
     pack = fields.get("pack")
@@ -910,6 +1599,11 @@ def _check_material(fields: dict[str, str], creating: bool) -> None:
         ):
             raise ValueError("Invalid inspection amount or staffing")
     carrier = fields.get("carrierType")
+    if "containersPerSlot" in fields:
+        count = fields["containersPerSlot"]
+        limit = CARRIER_LIMITS.get(carrier or "", MAX_CONTAINERS_PER_SLOT)
+        if not re.fullmatch(r"[0-9]+", count) or not 1 <= int(count) <= limit:
+            raise ValueError("Invalid container count for this carrier")
     dimensions = {"widthMm", "depthMm", "heightMm", "grossKg"}
     if "tareKg" in fields and (
         "grossKg" in fields
@@ -934,7 +1628,7 @@ def _check_material(fields: dict[str, str], creating: bool) -> None:
             raise ValueError("Invalid test triggers")
     if "agePercent" in fields and not 0 < _decimal(fields["agePercent"]) <= 100:
         raise ValueError("Invalid shelf life threshold")
-    if (carrier and carrier not in {"ibc", "euro-pallet", "custom", "none"}) or (
+    if (carrier and carrier != "none" and carrier not in CARRIER_LIMITS) or (
         carrier == "none" and dimensions.intersection(fields)
     ):
         raise ValueError("Invalid carrier")
@@ -1115,7 +1809,9 @@ class TwinChatResponse(TwinPayload):
                     or len(_PENDING.dump_json(change.operations).decode()) > 32_000
                 ):
                     raise ValueError("Unexpected or oversized process change")
-                _check_operations(change.operations, graphs[change.id], references)
+                _check_operations(
+                    change.operations, graphs[change.id], references, assumption=change.assumption
+                )
                 continue
             if isinstance(change, TwinObjectChange):
                 if kind != "object":
@@ -1132,6 +1828,10 @@ class TwinChatResponse(TwinPayload):
             if kind == "number":
                 if len(values) != 1 or abs(values[0]) > 9_007_199_254_740_991:
                     raise ValueError("Expected a single number")
+                if change.id in _WORKFLOW_LIMITS:
+                    lower, upper = _WORKFLOW_LIMITS[change.id]
+                    if not values[0].is_integer() or not lower <= values[0] <= upper:
+                        raise ValueError("Invalid plant workflow value")
             elif values:
                 # An empty list explicitly removes the distribution. A range is a time in
                 # the target's unit. The live editor additionally checks the domain limits.
@@ -1496,8 +2196,83 @@ recipe and recipeSource (equipment target) to qualify and scale for the destinat
 For an existing recipe use recipeName to rename, ingredient and amount for a BOM
 line (total per run, optional basis m, m2 or roll for web recipes), bottomPaper
 (material target or none), runLength, rollWidth, minLength, maxLength in m, rolls,
-webSpeed (m/min or none). Use phase=<exact name or new>, phaseName, phaseMinutes,
-phaseMode automatic/manual/continuous, phasePeople for procedure changes.
+webSpeed (m/min or none). For an existing film or tape recipe with a reference
+run, use startupScrapM and/or changeoverScrapM (0 to 1000000 m, max 2 decimals)
+for discarded web before the first and after the last usable metre respectively.
+Both apply once per run. Keep net roll lengths and net BOM rates unchanged.
+For a slitter use the same metre fields deducted per incoming master roll.
+For a mixer use startupScrapKg and/or changeoverScrapKg (kg, same limits),
+deducted from the fixed batch before filling. Keep positive usable output.
+Use phase=<exact name or new>, phaseName, phaseMinutes,
+phaseMode automatic/manual/continuous, phasePeople and optional phasePosition
+(1-based final sequence) for procedure changes. For a manual or continuous
+mixer phase use phaseCharge=<one material target> for its full BOM quantity.
+A later phase can use phaseCheck=<that material target>, shortfall (scenario
+underdose in the BOM unit, 0 to pass, always less than the quantity), topUpMinutes
+(1–10080 integer). A shortfall uses the reserved remainder and repeats the
+check once. Never add the top-up to the BOM. Only on explicit request clear
+the link with phaseCharge=none or phaseCheck=none.
+For timed filling on an existing mixer send only recipe, minutesPerContainer
+(integer 1–10080, also for the last partial pack), minutesPerSlot (integer
+0–10080 per load unit) and optionally fillPack (exact unique container name of
+the output material, omitted to follow its default). Keep the existing named
+pack when changing only times. Never invent or copy capacities onto a recipe.
+These times replace any fixed Fill containers duration. Each complete load can
+leave while filling continues. The last partial load also needs a slot. Routine
+cleaning starts after the last pickup. Disable only on explicit request with recipe and
+removeFilling=yes.
+For a timed batch's quality trial, ask the user to open Resin quality trial on
+the order in Plan or Simulate. It can delay feedback or simulate a hold. A failed
+inspection always blocks release. On hold, pickups stop. Mixer and pickup stock
+can be kept or scrapped separately from transport and freezer stock. These are
+order inputs, never recipe fields or experiment levers.
+For a film order, use Film supply trial for Earlier withdrawal and Pickup delay.
+In Film production trial, Extra staging time applies once per run after inputs
+are available. Container change applies at each new resin container after the
+first in the batch. For any of these four settings ask the user to select the
+order field and propose one explicit value in whole minutes (0 to 10080).
+For tray crates, enable Track individual film rolls only by explicit request.
+In the same order panel, Film metres per day is a whole number (0 for recipe,
+up to 1000000). A positive rate sets speed and resin demand for three tray
+crates per day. Top and bottom film sets the approved length (1000 to 2500 m).
+Wrap roll, Label roll and Direct transfer window are whole minutes (0 to 10080).
+Propose only a single selected control. Rolls needed within the window go to
+the tape line, others to the freezer. Transport may overlap testing. Tape use requires both arrival
+and release. Inspect individual rolls under Replay → Lot tracking → Film production.
+In Film production trial, Plan film campaigns requires Track individual film
+rolls. Film sequence accepts Alternate, Fixed sets or Adaptive sets. Alternate
+switches sides after each roll. Enter Films per set (1 to 160) for fixed or
+adaptive groups. Adaptive sets may shorten the group when supply runs low.
+Minimum tape lead and Tape roll change use whole minutes (0 to 10080).
+Allow different resin batches applies only to compatible films with the same
+resin system. Never bypass approvals or assign a particular batch yourself.
+Use returned film requires Plan film campaigns. For Film reuse policy choose
+Prefer remnants to use compatible released rolls with the least outtime left
+first, or Save time when saved coating and mixing time exceeds extra transport
+and thawing delays plus changes. Allow different resin batches permits partial
+reuse in whole tape rolls. Otherwise require both films from the same batch for
+the full run.
+Remnant change adds whole minutes (0 to 10080) for each remnant mounted.
+With Use returned film enabled, Check before mixing looks for released rolls
+already available in the freezer. Skipping a mix requires full coverage of the
+films for that batch. Keep manual mixer bookings. If coverage is incomplete,
+waiting for this check can delay preparation. With the option off, check for
+reuse after mixing.
+Propose one selected control at a time. Never assign a specific returned roll.
+For the threshold, check Minimum remainder and Remainder unit on each film
+material under Handling & delivery.
+In Plan → Schedule → Flow settings, Reallocate released materials enables
+dynamic material planning for the whole plan. With it on, later batches can
+use inputs freed by film reuse. With it off, planned reservations stay fixed.
+Under Material reallocation, the simulation may reduce open purchases by whole
+containers only before supplier commitment. Confirmed orders stay fixed
+even if delayed. Propose this checkbox only when explicitly selected.
+In Materials → Handling & delivery, deliveryLeadDays schedules arrival before
+use. supplierLeadHours sets how many hours before planned arrival the order
+becomes binding. purchaseReviewHours starts the request this many hours earlier.
+A linked purchasing process controls approval. Late approval can delay delivery.
+Edit the material only, never place an order or promise earlier delivery.
+Keep these trials separate from machine recipes and changeover matrix cells.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
 Never assume removals. For matrix cells use changeFrom and changeTo (exact axis
@@ -1550,9 +2325,11 @@ assume a reset or deactivation. Saved stock must be cleared before a reset.
 building, hall references a location ID of kind hall. Omit coordinates for automatic
 placement. Note when defaults will apply without inventing their values or coordinates.
 - material requires name, container, quantity and unit on creation. Optional materialType
-(raw, wip, finished, consumable), storage, containersPerSlot, deliveryLeadDays (purchased
-only), minRest (minimum remainder in the material unit or metres for spools), thaw,
-warm and outtime (hours). For a new carrier specify carrierType (ibc, euro-pallet,
+(raw, wip, finished, consumable), storage, containersPerSlot (whole number 1–1000000),
+deliveryLeadDays (purchased only), supplierLeadHours and purchaseReviewHours
+(whole hours 0–8760 each, purchased only), minRest (minimum remainder in the material
+unit or metres for spools), thaw, warm and outtime (hours).
+For a new carrier specify carrierType (ibc, euro-pallet,
 custom), loaded widthMm, depthMm, heightMm and tareKg for the empty carrier.
 Gross is calculated from tare and net mass. Specify massKg per container for non-kg
 units. twoSigmaPct sets relative normal spread at two sigma or none for fixed.
@@ -1659,6 +2436,32 @@ or bypass shared definitions. Use one operation per ref with op, ref and fields 
 {key,value} string pairs). New local refs G1, B1, E1 etc. exist only in this proposal.
 They are case sensitive. Connect new steps to the intended path. Ask which one if unclear.
 - group: name (required on creation), optional parent group ref.
+- Reuse the matching linked process module before drawing duplicate steps. Optional
+modules list ref, name, parameters [p ref, step name, field, default], resources
+[r ref, local resource name], ports [v ref, name, direction, kind, when] and uses
+(g ref to locked b refs in parameter order). Match the selected use via focus. Ask
+which module/use or port if ambiguous. To insert a linked use, op module with M1 ref
+and module=m1, optional parent and p1, p2 etc. To edit an existing use, op module
+with its g ref and only local p fields. Example for a duration parameter:
+{"op":"module","ref":"g1","fields":[{"key":"p1","value":"8"}]}. Only use listed
+parameters. Values are whole minutes, exact confirmed target IDs, listed local r
+resources for locations or assets, or none to restore the shared default.
+An exposed repeatCount or carriersPerTrip takes a whole number. Only on a
+module parameter, repeatCount=1 runs once and carriersPerTrip=0 moves the
+whole manifest in one trip, except that a supply requires a positive trip size.
+Use none instead to follow the shared setting. demandQuantity can override a
+shared supply target for one use, in the chosen material unit.
+An exposed storage destination (to on a store activity) may also use a listed
+process resource (a ref). Do not use the handling equipment as its destination.
+An alternatives parameter takes an ordered comma-separated list like r2,r3.
+Use empty for no alternatives on just that use, none to inherit the shared list.
+Never change a locked release point. Ask the user to edit the shared definition.
+When a block lists maxMinutes, minutes is the minimum time. Never promise a fixed
+duration for that block or exceed its upper limit.
+Use M1.v1 or g1.v1 as an edge endpoint, matching its kind and direction. Include
+start=independent on a new module only if the user explicitly requested a separate
+start, with assumption=false. Otherwise connect the module to the existing process.
+This never changes the definition or another use. Never edit its locked blocks.
 - block: name and kind required for new blocks. Kinds activity, transport, wait, message,
 event, decision, split, join. Optional group, minutes (whole), people (0 to 30), owner
 (Planning, Purchasing, Warehouse, Lab, Quality, Production, Maintenance), asset, skill,
@@ -1669,6 +2472,89 @@ replace the time of a phased block. Keep approvals and physical work separate. B
 decision conditions can test warm, suspect, crew (value is a count), signal (value is a
 signal name), or product (value requires the exact product ID). Use inventory only on
 inventory decision roles. Never guess a product ID or a condition threshold.
+- For transport or message endpoints from/to, you can also use local process resource
+handles (a1, a2 etc.) from the selected graph. Never substitute a name for a handle.
+- For instantaneous data reads use kind=activity and read=inventory, demand, reserved,
+lotQuantity, deliveryNumber, supplierQualified, orderRelease, orderDue, elapsed, crew
+or inspectionDue. Quantity reads may specify material. For crew use owner to choose
+the department. Compare with kind=decision and operator=lt, lte, eq, gte or gt.
+Connect one read as information plus a numeric limit, or two compatible reads in
+operand order without a limit. Connect both yes and no paths. Never mix these fields
+with work, resources, a role or a condition. Only change read on existing reads and
+operator or limit on existing comparisons. Never guess a limit.
+- For an unloading activity or an exposed cargo parameter, the value is a JSON
+string encoding the full ordered cargo array of 1 to 64 units. Preserve every
+unchanged unit. Each unit has id (unique here), lot, carrierId, materialId (a
+confirmed material: reference), container, unit and positive numeric expected
+from that material pack. Optional actual is the observed nonnegative quantity
+(default expected). Add damaged=true only for damage. Use the same carrierId
+for drums on one pallet. Never invent IDs, quantities or damage. Ask if unclear.
+A correction changes this use only. Use none to remove the activity list or
+reset a module parameter to its default only on request. A decision directly
+after one cargo activity can use condition=cargo. The yes path means every
+unit matched, no means damage or a quantity discrepancy. This is not a quality
+release or inventory booking.
+- To handle actual cargo, use timed ordinary activities without a library role.
+For store, inspect, issue and remove, set cargoSource to the upstream
+manifest's scoped b or B ref. A locked manifest
+may be referenced but never edited directly. Use a split and a join for parallel
+storage and inspection after unloading. cargoAction=store requires to, a confirmed
+storage location or a local process resource (a ref). Each carrier with positive
+quantity occupies one slot even while testing or blocked. Keep asset separate
+for handling equipment. cargoAction=inspect needs an explicit releasePercent
+(0 to 100) on creation. Ask for the probability if missing. The two results are
+released and rejected. A passing result cannot clear cargo discrepancies.
+cargoAction=issue waits for stored, released carriers. cargoAction=remove is
+explicit physical removal of blocked carriers on request only. Both may restrict
+material using a confirmed material ID. Do not equate physical stock with
+available stock. Never invent release, add an inventory credit or silently
+remove a hold. Use cargoAction=none only when asked to detach an action.
+- For a scheduled production request, cargoAction=supply draws from matching
+released carriers in storage across visits of this process run only. Supply
+uses material (a confirmed material ID), demandQuantity (a positive number up
+to 1000000000 in that material's unit), positive minutes per trip and a
+required carriersPerTrip (1 to 64). An optional to is a confirmed delivery point
+or a local process resource (a ref). Never set cargoSource, from or a
+releasePercent on supply. Whole carriers can exceed the requested minimum.
+If only some arrive, keep the production step waiting for the rest. Connect
+the supply to its scheduled trigger and then to production. Do not silently
+change the schedule, quantity or unit. To detach supply, send cargoAction=none
+and carriersPerTrip=none together. This clears the demand quantity as well.
+- For preparation, connect supply by one direct material edge to optional
+cargoAction=preheat and then cargoAction=weigh. Preheat is required when the
+material has a positive warm time. It needs an oven asset and an explicit
+duration in minutes. Keep the delivery point separate from the preparation
+resource. Never branch the physical material before weighing. Preserve recipe
+dependencies. Weigh takes the exact demandQuantity from the linked supply.
+A separate cargoAction=return
+receives the remainder from weigh by a direct material edge and requires to
+(a compatible store or local resource). Keep the production path separate
+from the return. Use positive minutes on each activity. Never set cargoSource,
+from, demandQuantity, carriersPerTrip or repeatCount on these steps. Never assume
+a missing heating time or create new inventory by duplicating the manifest.
+- Repeated work requires positive minutes per cycle. Use repeatCount (total
+cycles, 2 to 64) only for a plain activity. For store, issue or remove use
+carriersPerTrip instead (1 to 64, maximum whole carriers per trip, including
+a final partial trip). Keep all units on a carrier together. Crew and equipment
+are released and claimed anew each cycle. Never combine either setting with
+the other, a manifest on that step, inspection, a test, singleRun, phases, role or holdUntil.
+Ask when the count or capacity is unknown. To clear a setting on a direct
+block use none. Never duplicate a manifest or repeat a lab test.
+- Activity reservations: asset is preferred. For ordinary block asset,
+alternatives and storage destinations, graph resources [a ref, name] also identify available local
+resources. Choose approved alternatives in preference order (comma-separated
+confirmed IDs or listed graph handles, e.g. a2,a3). Exclude the preferred asset.
+If all are busy the activity waits. Use holdUntil with an editable downstream b
+or B ref to keep the chosen resource through that step, including waits. People
+are released after each task. Do not book the resource again before release.
+Only on request, use none for alternatives to clear them or holdUntil to release
+at the end of the acquiring step. Never guess which equipment or docks are suitable.
+- Use split for parallel work. A join waits for active paths and ignores skipped paths.
+For an ordinary event without a library role, inputRequired=yes requires exactly one
+material input and all connected information and control inputs. If a required path
+is skipped, the event cannot fire. The context shows inputRequired as a boolean.
+Use inputRequired=no only on explicit request with assumption=false. Never infer
+permission or release from physical arrival. Ask which inputs are required if unclear.
 - A new block may use a matching library role. For activities use demand, inventory,
 receipt, sample, laboratory, putaway, reserve, pick or issue. Other roles are messages
 purchase, quarantine, release, wait await, events order, arrived, released, ready and
@@ -1685,7 +2571,10 @@ warehouse check on e2 could use {"op":"insert","ref":"B1","fields":[{"key":"edge
 "value":"e2"},{"key":"kind","value":"activity"},{"key":"name","value":"Check lot"},
 {"key":"owner","value":"Warehouse"},{"key":"minutes","value":"5"}]}.
 
-For kind number send values [new value]. For kind triangular send [minimum, most likely,
+For kind number send values [new value]. Targets starting with workflow: affect all
+products. Confirm plant-wide scope when ambiguous. Respect the limits and numeric choice
+codes listed in impact. Never switch on a disabled workflow implicitly.
+For kind triangular send [minimum, most likely,
 maximum] in ascending order, e.g. [420,480,540] for 7 to 9 hours, usually 8, in minutes.
 Send [] only when specifically asked to remove an existing distribution. Never infer a
 mode from an interval alone. For each proposal give a concise reason citing the relevant

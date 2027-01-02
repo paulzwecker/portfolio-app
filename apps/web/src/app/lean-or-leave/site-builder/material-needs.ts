@@ -1,3 +1,5 @@
+import { compileProcesses } from "./week-process";
+import { orderProcesses } from "./week-model";
 import { bookingSteps } from "./week-bookings";
 import { runOrderId } from "./event-draws";
 import {
@@ -44,8 +46,26 @@ function purchases(site: Site, plans: WeekPlan[], execution?: WeekOptions) {
         issues.add(order.id + " · Check route and lengths");
         continue;
       }
+      // Only a validated physical call-off can replace the corresponding
+      // recipe purchase. Other ingredients and downstream uses stay netted.
+      const receiving = orderProcesses(order).find(
+        (b) => b.stage === "receiving",
+      );
+      const supplied =
+        receiving &&
+        site.workflows
+          ?.find((m) => m.id === receiving.modelId)
+          ?.graph.blocks.some((b) => b.cargoAction === "supply")
+          ? compileProcesses(site, { ...plan, orders: [order] }, [route])
+              .models.get(order)
+              ?.get("receiving")?.physicalDemand
+          : undefined;
+
       const bookings = new Map(
-        order.bookings?.map((b) => [b.batch + ":" + b.step, b.at]),
+        order.bookings?.map((b) => [
+          b.batch + ":" + b.step,
+          b.filmWindow ?? b.at,
+        ]),
       );
       for (let batch = 1; batch <= order.batches; batch++) {
         const lot =
@@ -75,6 +95,7 @@ function purchases(site: Site, plans: WeekPlan[], execution?: WeekOptions) {
                 inventoryIssues.add(problem);
               continue;
             }
+            if (step === "mix" && supplied?.has(material.id)) continue;
             if (deliveryLeadDays(site, material) === undefined) continue;
             const id = key(need, material.id);
             const demand = needs.get(id) ?? {

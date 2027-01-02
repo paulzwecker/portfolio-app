@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { describe, it, expect } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { exampleSchedule } from "./example-schedule";
@@ -20,6 +21,7 @@ const savedAt = "2026-12-26T09:00:00.000Z";
 describe("archived experiments", () => {
   it("preserves old plan inputs and never invents historical output for engine 4", () => {
     const study = campaign();
+    useLegacyResinPacks(study.site);
     const previous = {
       ...JSON.parse(serializeStudy(study)),
       engine: 4,

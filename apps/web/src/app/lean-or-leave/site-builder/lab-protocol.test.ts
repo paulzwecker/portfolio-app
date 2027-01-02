@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { WeekCalendar } from "./week-calendar";
@@ -227,6 +228,7 @@ describe("Lab protocols", () => {
 
   it("preserves material defaults, station-only sites and explicit staff settings on save", () => {
     const original = baselineV7Study();
+    useLegacyResinPacks(original.site);
     const study = withLabWork(original, exampleLabWork);
     const locate = (s: WeekStudy) =>
       s.site.products

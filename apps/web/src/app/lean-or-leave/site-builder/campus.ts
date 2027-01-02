@@ -65,6 +65,12 @@ export function campusSite(): Site {
   for (const asset of site.assets)
     if (asset.kind === "mixer")
       for (const recipe of asset.recipes ?? []) delete recipe.packaging;
+  // The new plant template accepts physical film rolls up to 2,500 m.
+  // Keep the limits of saved or imported recipes.
+  for (const asset of site.assets)
+    if (asset.kind === "film")
+      for (const recipe of asset.recipes ?? [])
+        if (recipe.web) recipe.web.maxM = 2500;
   // Example loads for the demonstration only. Never infer dimensions or
   // temperature limits from the name of an imported material.
   for (const material of site.materials ?? []) {
@@ -73,7 +79,26 @@ export function campusSite(): Site {
       material.minTemperatureC = 15;
       material.maxTemperatureC = 25;
     }
+    if (/^h[123]$/.test(material.id)) {
+      material.packVariants = [
+        {
+          container: "Drum",
+          quantity: 80,
+          containersPerSlot: 2,
+          carrier: {
+            kind: "euro-pallet",
+            widthMm: 1200,
+            depthMm: 800,
+            heightMm: 1100,
+            grossKg: 210,
+          },
+        },
+      ];
+    }
     if (material.id === "h4") {
+      material.packVariants = [
+        { container: "Crate of moulds", quantity: 250, containersPerSlot: 1 },
+      ];
       material.carrier = {
         kind: "euro-pallet",
         widthMm: 1200,

@@ -1,3 +1,4 @@
+import { useLegacyResinPacks } from "./legacy-schedule.fixture";
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { comparisonChanges } from "./comparison-inputs";
@@ -129,6 +130,7 @@ describe("Plant capacity and deliberate scenario values", () => {
         "production",
       ).checks.filter((c) => c.label === "Scenario capacity"),
     ).toHaveLength(2);
+    useLegacyResinPacks(site);
     const data = JSON.parse(serializeStudy({ site, plan, options: manual }));
     data.engine = 12;
     expect(parseStudy(JSON.stringify(data)).options).toEqual(manual);

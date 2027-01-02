@@ -40,6 +40,7 @@ from portfolio_api.lean_public_twin import (
     public_twin,
     resource_records,
     validate_absence,
+    validate_purchase_timing,
     validate_shift_models,
 )
 from portfolio_api.lean_schema import projects, versions
@@ -130,6 +131,7 @@ class _Plant(_Model):
             if self.site[key] != records:
                 raise ValueError("Unexpected team or resource fields")
         validate_shift_models(self.site)
+        validate_purchase_timing(self.site)
         # Reject JSON values that PostgreSQL JSONB cannot store.
         serialized = json.dumps(self.model_dump(), allow_nan=False, ensure_ascii=False).encode()
         if b"\\u0000" in serialized:

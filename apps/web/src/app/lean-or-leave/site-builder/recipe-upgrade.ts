@@ -82,6 +82,7 @@ function sharedRecipes(asset: Asset, products: Product[]) {
       recipe.inputs,
       recipe.phases,
       recipe.packaging,
+      recipe.filling,
       recipe.web,
       recipe.speedMPerMinute,
     ]);

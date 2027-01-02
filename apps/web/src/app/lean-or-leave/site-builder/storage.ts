@@ -1,3 +1,5 @@
+import { mixingIssue } from "./mixing-program";
+import { cargoIssue } from "./process-cargo";
 import { validRotations } from "./shift-model";
 import { validResources, validSkills } from "./resources";
 import { scheduled, serviceDate } from "./maintenance-policy";
@@ -8,6 +10,7 @@ import { validInventory } from "./inventory-policy";
 import { validDepartmentStaff } from "./department-staff";
 import { validUncertainty } from "./distribution-catalog";
 import { validAttendance, validPlanner } from "./model";
+import { validInterface } from "./module-interface";
 import { validLinks, limit as componentLimit } from "./shared-process";
 import { isProcessGraph } from "./process-v7";
 import { validShiftPolicy } from "./shift-policy";
@@ -200,7 +203,8 @@ function checkProduct(
             Number.isFinite(p.minutes) &&
             p.minutes > 0 &&
             validAttendance(p.attendance, p.people),
-        ),
+        ) &&
+        !mixingIssue(s, s.kind === "mixer"),
       "Phases",
     );
     check(
@@ -299,7 +303,11 @@ export function validateProject(site: Site) {
         entry.id.length <= 160 &&
           entry.name.length <= 240 &&
           isProcessGraph(entry.graph) &&
+          entry.graph.blocks.every(
+            (b) => !b.cargo || !cargoIssue(site, b.cargo),
+          ) &&
           entry.graph.blocks.length > 0 &&
+          validInterface(entry) &&
           entry.graph.groups.every((g) => !g.shared),
         "Shared process definition",
       );
@@ -315,14 +323,25 @@ export function validateProject(site: Site) {
         (entry.routeId === undefined || label(entry.routeId)) &&
           (entry.productId === undefined || label(entry.productId)) &&
           isProcessGraph(entry.graph) &&
+          entry.graph.blocks.every(
+            (b) => !b.cargo || !cargoIssue(site, b.cargo),
+          ) &&
           validLinks(entry.graph, site.processComponents ?? []) &&
           entry.graph.groups.every(
             (g) =>
               !g.shared?.bindings?.some(
                 (binding) =>
-                  (binding.to &&
-                    !assets.has(binding.to) &&
-                    !entry.graph.resources?.some((r) => r.id === binding.to)) ||
+                  [
+                    binding.to,
+                    binding.from,
+                    binding.assetId,
+                    ...(binding.alternatives ?? []),
+                  ].some(
+                    (id) =>
+                      id &&
+                      !assets.has(id) &&
+                      !entry.graph.resources?.some((r) => r.id === id),
+                  ) ||
                   (binding.materialId &&
                     !site.materials?.some((m) => m.id === binding.materialId)),
               ),

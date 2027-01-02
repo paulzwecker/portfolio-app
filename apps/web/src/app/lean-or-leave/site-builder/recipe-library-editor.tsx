@@ -18,6 +18,7 @@ import {
   type Site,
 } from "./model";
 import { qty } from "./packaging";
+import { procedureMinutes, procedureRows } from "./mixing-editor";
 import { mixerProjection } from "./process-helpers";
 import { createRecipe } from "./recipe-creation";
 import { type RecipeDrafts } from "./recipe-drafts";
@@ -133,16 +134,20 @@ function Assignment({
         <div>
           <h4>Procedure</h4>
           {step.phases.length === 0 && <small>No steps yet</small>}
-          {step.phases.map((p, n) => (
+          {procedureRows(step).map((p, n) => (
             <div key={n}>
               <span>
                 {n + 1}. {p.name}
               </span>
               <b>
                 {qty(p.minutes)} min
-                {p.people !== undefined
-                  ? " · " + p.people + (p.people === 1 ? " person" : " people")
-                  : ""}
+                {p.attendance === "automatic" || p.people === 0
+                  ? " · Automatic"
+                  : p.people !== undefined
+                    ? " · " +
+                      p.people +
+                      (p.people === 1 ? " person" : " people")
+                    : ""}
               </b>
             </div>
           ))}
@@ -471,8 +476,7 @@ export function RecipeLibrary({
                       </span>
                       <span>
                         {step.inputs.length} inputs ·{" "}
-                        {qty(step.phases.reduce((v, p) => v + p.minutes, 0))}{" "}
-                        min
+                        {qty(procedureMinutes(step))} min
                       </span>
                       <span>
                         {pinned ? (

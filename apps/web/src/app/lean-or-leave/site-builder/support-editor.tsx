@@ -1,3 +1,12 @@
+import { FieldPreview } from "./assistant-preview";
+import {
+  workflowSettings,
+  workflowBounds,
+  workflowSettingId,
+  workflowFields,
+  rollSources,
+  workflowSwitch,
+} from "./workflow-fields";
 import { testsAt } from "./inspection-triggers";
 import { resourceSources } from "./resource-sources";
 import { effectiveDrivers } from "./resource-capacity";
@@ -107,22 +116,25 @@ export function PlantWorkflowCanvas({
   function number<K extends PlantWorkflow>(
     kind: K,
     key: keyof SupportSettings[K] & string,
-    label: string,
-    min = 0,
-    max = 10080,
-    unit = "min",
   ) {
+    const id = workflowSettingId(kind, key);
+    const { label, unit } = workflowSettings.get(id)!;
+    const { min, max } = workflowBounds(s, id);
     return (
-      <Field
-        key={kind + key}
-        label={label}
-        value={Number(s[kind][key])}
-        integer
-        min={min}
-        max={max}
-        unit={unit}
-        save={(v) => change(kind, { [key]: v } as Partial<SupportSettings[K]>)}
-      />
+      <>
+        <Field
+          label={label}
+          value={Number(s[kind][key])}
+          integer
+          min={min}
+          max={max}
+          unit={unit}
+          save={(v) =>
+            change(kind, { [key]: v } as Partial<SupportSettings[K]>)
+          }
+        />
+        <FieldPreview id={id} />
+      </>
     );
   }
   const inputIds = mixerInputIds(site);
@@ -245,20 +257,22 @@ export function PlantWorkflowCanvas({
                   Select a step to edit its rules.
                 </p>
                 <Switch
-                  label="Enable the five standard workflows"
+                  label={workflowSwitch.label}
                   value={s.enabled}
                   set={(enabled) => set({ ...s, enabled })}
                 />
+                <FieldPreview id={workflowSettingId()} />
                 {"enabled" in section && (
-                  <Switch
-                    label={
-                      tab === "intake"
-                        ? "Standard receiving active"
-                        : title + " active"
-                    }
-                    value={section.enabled}
-                    set={(enabled) => change(tab, { enabled })}
-                  />
+                  <>
+                    <Switch
+                      label={
+                        workflowSettings.get(workflowSettingId(tab))!.label
+                      }
+                      value={section.enabled}
+                      set={(enabled) => change(tab, { enabled })}
+                    />
+                    <FieldPreview id={workflowSettingId(tab)} />
+                  </>
                 )}
               </>
             )}
@@ -310,45 +324,13 @@ export function PlantWorkflowCanvas({
                   Incoming inspection has its own testing stations and staff.
                 </p>
                 <div className="sbu-fields">
-                  {show("receipt") &&
-                    number(
-                      "intake",
-                      "batchesPerLot",
-                      "Batches per delivery lot",
-                      1,
-                      100,
-                      "",
-                    )}
-                  {show("sample") &&
-                    number(
-                      "intake",
-                      "samplers",
-                      "People collecting incoming samples",
-                      1,
-                      100,
-                      "",
-                    )}
-                  {show("test") &&
-                    number(
-                      "intake",
-                      "labSlots",
-                      "Incoming inspection stations",
-                      1,
-                      100,
-                      "",
-                    )}
-                  {show("transport") &&
-                    number("intake", "transport", "Incoming sample transport")}
-                  {show("notice") &&
-                    number(
-                      "intake",
-                      "notice",
-                      "Notify the incoming inspection lab",
-                    )}
-                  {show("schedule") &&
-                    number("intake", "scheduling", "Schedule incoming sample")}
-                  {show("feedback") &&
-                    number("intake", "feedback", "Feedback to warehouse")}
+                  {show("receipt") && number("intake", "batchesPerLot")}
+                  {show("sample") && number("intake", "samplers")}
+                  {show("test") && number("intake", "labSlots")}
+                  {show("transport") && number("intake", "transport")}
+                  {show("notice") && number("intake", "notice")}
+                  {show("schedule") && number("intake", "scheduling")}
+                  {show("feedback") && number("intake", "feedback")}
                 </div>
                 {show("test", "sample") && (
                   <>
@@ -382,15 +364,11 @@ export function PlantWorkflowCanvas({
                   one oven slot per batch. The oven crew only loads and unloads.
                 </p>
                 <div className="sbu-fields">
-                  {show("request") &&
-                    number("oven", "lead", "Lead time before mixing order")}
-                  {show("heat") &&
-                    number("oven", "slots", "Oven slots", 1, 100, "")}
-                  {show("heat") &&
-                    number("oven", "operators", "Oven crew size", 1, 100, "")}
-                  {show("load") && number("oven", "load", "Loading per slot")}
-                  {show("unload") &&
-                    number("oven", "unload", "Unloading per slot")}
+                  {show("request") && number("oven", "lead")}
+                  {show("heat") && number("oven", "slots")}
+                  {show("heat") && number("oven", "operators")}
+                  {show("load") && number("oven", "load")}
+                  {show("unload") && number("oven", "unload")}
                 </div>
                 {show("heat") && (
                   <>
@@ -419,21 +397,26 @@ export function PlantWorkflowCanvas({
             {tab === "creel" && (
               <>
                 <p>
-                  A dedicated crew loads creels while production runs. For each
-                  fibre and tape line, one load covers the run length in the
-                  material master. Changing fibre requires a freshly loaded
-                  creel.
+                  An external crew prepares fibres while film production runs.
+                  Each tape line draws on its own spool balance, including
+                  start-up and end losses. Changing fibre requires a new load.
                 </p>
                 <div className="sbu-fields">
-                  {show("request") &&
-                    number("creel", "lead", "Lead time before tape order")}
-                  {show("prepare") &&
-                    number("creel", "slots", "Loading stations", 1, 100, "")}
-                  {show("prepare") &&
-                    number("creel", "operators", "Creel crew size", 1, 100, "")}
-                  {show("load") &&
-                    number("creel", "minutes", "Loading per creel", 1)}
+                  {show("request") && number("creel", "lead")}
+                  {show("prepare") && number("creel", "slots")}
+                  {show("prepare") && number("creel", "operators")}
+                  {show("load") && number("creel", "minutes")}
+                  {show("delay") && number("creel", "delay")}
+                  {show("delay", "prepare") &&
+                    number("creel", "delayedStation")}
                 </div>
+                {show("delay", "prepare") && (
+                  <p>
+                    A delay holds the selected station after each load. The
+                    operator can move to another station. Choose 0 for all
+                    stations or 1 to {s.creel.slots} for one station.
+                  </p>
+                )}
                 {show("load", "request") && (
                   <>
                     <h4>Run lengths from the material master</h4>
@@ -482,8 +465,7 @@ export function PlantWorkflowCanvas({
                 </div>
                 <p>One delivery per mixing order or prepared creel.</p>
                 <div className="sbu-fields">
-                  {show("deliver") &&
-                    number("supply", "travel", "Delivery to machine")}
+                  {show("deliver") && number("supply", "travel")}
                 </div>
                 {show("fleet", "return") && (
                   <fieldset className="sbu-fields" disabled={!!shared}>
@@ -492,17 +474,8 @@ export function PlantWorkflowCanvas({
                         ? "Inactive in the shared fleet. Turn off Shared vehicles and drivers in Plan to use dedicated staging."
                         : "Dedicated vehicles stay busy until they return to the warehouse."}
                     </legend>
-                    {show("fleet") &&
-                      number(
-                        "supply",
-                        "vehicles",
-                        "Staging vehicles",
-                        1,
-                        100,
-                        "",
-                      )}
-                    {show("return") &&
-                      number("supply", "returnMinutes", "Return to warehouse")}
+                    {show("fleet") && number("supply", "vehicles")}
+                    {show("return") && number("supply", "returnMinutes")}
                   </fieldset>
                 )}
               </>
@@ -520,18 +493,10 @@ export function PlantWorkflowCanvas({
                   </p>
                 )}
                 <div className="sbu-fields">
-                  {show("order") &&
-                    number(
-                      "rework",
-                      "daily",
-                      "Rolls to rework per day",
-                      0,
-                      24,
-                      "",
-                    )}
+                  {show("order") && number("rework", "daily")}
                   {show("order") && (
                     <label className="sbi-field">
-                      Roll type
+                      {workflowFields.rework.source.label}
                       <select
                         value={s.rework.source}
                         onChange={(e) =>
@@ -541,17 +506,20 @@ export function PlantWorkflowCanvas({
                           })
                         }
                       >
-                        <option value="both">
-                          Master rolls and slit tapes
-                        </option>
-                        <option value="tape">Master rolls</option>
-                        <option value="slitter">Slit Tapes</option>
+                        {rollSources.map((value, i) => (
+                          <option key={value} value={value}>
+                            {workflowFields.rework.source.choices![i]}
+                          </option>
+                        ))}
                       </select>
                     </label>
                   )}
+                  {show("order") && (
+                    <FieldPreview id={workflowSettingId("rework", "source")} />
+                  )}
                   {show("order", "rewind") && (
                     <label className="sbi-field">
-                      Preferred shift
+                      {workflowFields.rework.firstShift.label}
                       <select
                         value={s.rework.firstShift}
                         onChange={(e) =>
@@ -560,29 +528,26 @@ export function PlantWorkflowCanvas({
                           })
                         }
                       >
-                        {["Early", "Late", "Night"].map((label, i) => (
-                          <option key={label} value={i}>
-                            {label}
-                          </option>
-                        ))}
+                        {workflowFields.rework.firstShift.choices!.map(
+                          (label, i) => (
+                            <option key={label} value={i}>
+                              {label}
+                            </option>
+                          ),
+                        )}
                       </select>
                     </label>
                   )}
-                  {show("thaw") &&
-                    number("rework", "frozen", "Frozen share", 0, 100, "%")}
-                  {show("order") && number("rework", "order", "Create order")}
-                  {show("inbound") &&
-                    number("rework", "inbound", "Transport to rewinder")}
-                  {show("rewind") &&
-                    number(
-                      "rework",
-                      "processing",
-                      "Rewind and remove defects",
-                      1,
-                      480,
-                    )}
-                  {show("outbound") &&
-                    number("rework", "outbound", "Return to storage")}
+                  {show("order", "rewind") && (
+                    <FieldPreview
+                      id={workflowSettingId("rework", "firstShift")}
+                    />
+                  )}
+                  {show("thaw") && number("rework", "frozen")}
+                  {show("order") && number("rework", "order")}
+                  {show("inbound") && number("rework", "inbound")}
+                  {show("rewind") && number("rework", "processing")}
+                  {show("outbound") && number("rework", "outbound")}
                 </div>
                 {show("rewind", "lab", "order") && (
                   <>

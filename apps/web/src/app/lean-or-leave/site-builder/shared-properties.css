@@ -120,3 +120,98 @@
     display: none;
   }
 }
+.sc-editor > .sc-interface {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 16px;
+  flex: none;
+  font-size: 13px;
+}
+.sc-interface summary {
+  font-weight: 600;
+  color: var(--action);
+  cursor: pointer;
+}
+.sc-interface summary span {
+  color: var(--muted);
+  font-weight: 500;
+  display: inline-block;
+  margin-left: 8px;
+}
+.sc-interface-body {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  overflow: auto;
+  max-height: 36dvh;
+  overflow-wrap: anywhere;
+}
+.sc-interface-body p {
+  margin: 0;
+  color: var(--muted);
+}
+.sc-interface-body p[role="alert"] {
+  color: var(--signal);
+}
+.sc-interface-body strong {
+  margin-top: 6px;
+}
+.sc-interface-body label {
+  flex-direction: column;
+  align-items: flex-start;
+  font-weight: 500;
+}
+.sc-interface-body > label {
+  max-width: 24rem;
+}
+.sc-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sc-interface .sc-toggles label,
+.sc-interface .sc-enable {
+  flex-direction: row;
+  align-items: center;
+  min-height: 34px;
+  margin-right: 10px;
+}
+.sc-interface input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
+}
+.sc-port {
+  padding: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background: var(--canvas);
+  border-radius: 8px;
+}
+.sc-port label {
+  flex: 1 1 140px;
+}
+.sc-port button {
+  margin-left: auto;
+}
+.sc-params .sc-jump {
+  justify-content: flex-start;
+  text-align: left;
+}
+.sc-jump small {
+  display: block;
+  line-height: 1.4;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.sc-reservation {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.sc-reservation > small {
+  color: var(--muted);
+  font-size: 12px;
+}

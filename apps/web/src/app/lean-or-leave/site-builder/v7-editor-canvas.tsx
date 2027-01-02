@@ -58,6 +58,18 @@ export const kinds: Record<ProcessKind, [string, LucideIcon, string]> = {
   event: ["Event", Flag, "Set a time or signal"],
 };
 
+export function cycleDuration(item: ProcessBlock) {
+  if (!item.repeatCount && !item.carriersPerTrip) return;
+  const duration = item.durationDistribution
+    ? "Variable"
+    : String(item.minutes) +
+      (item.maxMinutes !== undefined ? "–" + item.maxMinutes : "") +
+      " min";
+  return item.repeatCount
+    ? item.repeatCount + " × " + duration
+    : duration + "/trip · up to " + item.carriersPerTrip;
+}
+
 function subtitle(item: ProcessBlock) {
   if (item.read)
     return item.read === "crew"
@@ -85,12 +97,13 @@ function subtitle(item: ProcessBlock) {
   if (item.states?.length) return item.states.length + " States";
   if (item.times?.length)
     return item.times.map((t) => t.minutes).join(" / ") + " min";
+  if (item.kind === "event" && item.inputRequired)
+    return "All inputs required" + (item.signal ? " · " + item.signal : "");
   if (item.signal) return item.signal;
   if (item.kind === "split") return "All outputs";
   if (item.kind === "join") return "All active inputs";
   return (
-    (item.minutes ?? 0) +
-    " min" +
+    (cycleDuration(item) ?? (item.minutes ?? 0) + " min") +
     (item.people
       ? " · " + item.people + (item.people === 1 ? " person" : " people")
       : "")
@@ -732,7 +745,8 @@ export function V7Canvas({
               const draggable = !!move && !linking;
               let detail = isBlock
                 ? (labels?.get(item.id) ?? subtitle(item))
-                : members.length + (members.length === 1 ? " step" : " steps");
+                : (labels?.get(item.id) ??
+                  members.length + (members.length === 1 ? " step" : " steps"));
               if (missing) detail = missing;
               if (!isBlock && matches)
                 detail =

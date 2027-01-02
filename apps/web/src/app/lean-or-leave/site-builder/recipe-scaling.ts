@@ -1,3 +1,6 @@
+import { grossWebMetres, scrapKg } from "./web-scrap";
+import { isFillingPhase } from "./resin-filling";
+import { rescaleChecks } from "./mixing-program";
 import {
   isProductionPhase,
   isRoutineCleaning,
@@ -18,7 +21,7 @@ export function storedRecipe(asset: Asset, productId: string, stepId: string) {
 // Roll recipes use the web length once, including when both films feed a tape.
 // All handling and cleaning phases remain independent of nominal web speed.
 export function webLength(recipe: Recipe) {
-  if (recipe.web) return recipe.web.lengthM * recipe.web.rolls;
+  if (recipe.web) return grossWebMetres(recipe);
   return recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
 }
 
@@ -34,14 +37,19 @@ export function timedRecipe(recipe: Recipe): Recipe {
   };
 }
 
-// Match the equipment definition of a batch cycle: dispense, produce and
-// fill. The recipe's separate routine cleaning stays on the calendar.
+// Keep legacy fixed filling inside the cycle. Timed filling and routine
+// cleaning run separately and never absorb a production-time change.
 // Only a single, identifiable production phase may absorb a change in time.
 export function mixerCycle(recipe: Recipe) {
   const phase = recipe.phases.filter(isProductionPhase);
   if (phase.length !== 1) return;
   const fixed = recipe.phases.reduce(
-    (sum, p) => sum + (p === phase[0] || isRoutineCleaning(p) ? 0 : p.minutes),
+    (sum, p) =>
+      p === phase[0] ||
+      isRoutineCleaning(p) ||
+      (recipe.filling && isFillingPhase(p))
+        ? sum
+        : sum + p.minutes,
     0,
   );
   return { minutes: fixed + phase[0].minutes, fixed };
@@ -88,6 +96,7 @@ export function scaledRecipe(
         ...i,
         amount: (i.amount / kg) * target.capacity,
       }));
+      copy.phases = rescaleChecks(recipe.inputs, copy.inputs, copy.phases);
     }
     return copy;
   }
@@ -136,6 +145,9 @@ export function scaledQualifications(before: Site, after: Site): Site {
           const source = before.assets.find((a) => a.id === from);
           const recipe = source && storedRecipe(source, product.id, step.id);
           if (!source || !recipe) continue;
+          const target = after.assets.find((a) => a.id === id);
+          if (target?.kind === "mixer" && scrapKg(recipe) >= target.capacity)
+            continue;
           const rows =
             pending.get(id) ??
             new Map<Recipe, { source: Asset; uses: RecipeUse[] }>();

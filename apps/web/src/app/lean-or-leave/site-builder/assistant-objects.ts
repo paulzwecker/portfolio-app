@@ -1,4 +1,6 @@
+import { namedRecipes } from "./assistant-recipe-names";
 import { recipeContext } from "./assistant-operations";
+import { fillingMaterial } from "./resin-filling";
 import { shiftLabel, rotationTargets } from "./assistant-rotation";
 import { inspectionEvents } from "./inspection-triggers";
 import { packContext } from "./assistant-packs";
@@ -131,6 +133,7 @@ export function objectTargets(site: Site): ModelTarget[] {
     }
   }
 
+  const displayRecipes = new Map<string, string[]>();
   function add(
     field: Editor,
     id: string,
@@ -153,13 +156,24 @@ export function objectTargets(site: Site): ModelTarget[] {
         : full;
     // A clipped current value could hide an assignment or reference change.
     if (key.length > 180 || label.length > 240 || current.length > 1200) return;
+    const equipment = field === "equipment" && assets.get(id);
     targets.push({
       id: key,
       ...reference(field, id),
       ...((field === "equipment" || field === "location") && {
         removalRevision: removalRevision(site),
       }),
-      ...(field === "equipment" && { recipes: assets.get(id)?.recipes }),
+      ...(equipment && {
+        recipes: equipment.recipes,
+        equipmentKind: equipment.kind,
+        recipeLabels: displayRecipes.get(id),
+      }),
+      ...(equipment &&
+        equipment.kind === "mixer" && {
+          recipeOutputs: equipment.recipes?.map((recipe) =>
+            fillingMaterial(site, equipment, recipe),
+          ),
+        }),
       ...(shift && { shift }),
       ...(links && { links }),
       field,
@@ -183,6 +197,11 @@ export function objectTargets(site: Site): ModelTarget[] {
       ? assets.get(a.storage.parentId)
       : undefined;
     const machine = isMachine(a);
+    if (machine && a.recipes?.length)
+      displayRecipes.set(
+        a.id,
+        namedRecipes(site, a).map((r) => r.name),
+      );
     const layout = a.kind === "rack" ? layoutFor(a) : undefined;
     const products = machine
       ? site.products.filter((product) =>
@@ -203,7 +222,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
         machine && maintenanceSummary(a.parts),
-        machine && recipeContext(a),
+        machine && recipeContext(displayRecipes.get(a.id) ?? []),
         (isRoom(a) || a.kind === "rack") &&
           "Height " + heightOf(site, a) + " m",
         (isRoom(a) || a.kind === "rack") &&
@@ -337,7 +356,11 @@ export function objectTargets(site: Site): ModelTarget[] {
         m.maxTemperatureC !== undefined && "Max " + m.maxTemperatureC + " °C",
         m.hazards.length > 0 && "Properties " + m.hazards.join(", "),
 
-        lead !== undefined && "Lead time " + lead + " days",
+        lead !== undefined && "Lead time " + lead + " days before use",
+        lead !== undefined &&
+          "Supplier lead time " + (m.supplierLeadHours ?? 0) + " h",
+        lead !== undefined &&
+          "Purchase review window " + (m.purchaseReviewHours ?? 0) + " h",
         "Thaw " + m.thaw + " h",
         "Preheat " + m.warm + " h",
         m.outtime !== undefined && "Outtime " + m.outtime + " h",
@@ -354,6 +377,8 @@ export function objectTargets(site: Site): ModelTarget[] {
         : "No linked uses.",
       [
         m.materialType,
+        m.supplierLeadHours,
+        m.purchaseReviewHours,
         uses.length,
         m.inspection,
         m.packVariants,
