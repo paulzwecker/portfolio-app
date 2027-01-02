@@ -158,7 +158,11 @@ test("open a test week as a tab-only preview without reading or writing projects
   await pick.setInputFiles(
     file(JSON.stringify({ ...JSON.parse(input), engine: 0 })),
   );
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: "Choose a supported Factory Twin production week file.",
+    }),
+  ).toBeVisible();
   await expect(button("Import as new plant")).toBeDisabled();
   await pick.setInputFiles(file(input));
   await expect(page.getByText(/Test week included/)).toBeVisible();
