@@ -44,6 +44,7 @@ export type ScheduledOperation = {
   editable: boolean;
   overlap: boolean;
   complete: boolean;
+  skipped?: true;
   setup: number;
   work: number;
   stops: number;
@@ -99,18 +100,24 @@ function machineWork(run: WeekResult, machines: Set<string>) {
 
 function completions(run: WeekResult) {
   const done = new Set<string>();
+  const skipped = new Set<string>();
   for (const lot of run.lots) {
+    if (lot.mixCheck?.skipped) skipped.add(lot.id);
     if ((lot.filling ? lot.mixerFree : lot.batchEnd) !== undefined)
       done.add(lot.id);
     for (const item of lot.items) done.add(item.workId ?? item.id);
     // Winding releases each roll independently. The machine may still be
     // cleaning or winding further rolls from the same film pair.
-    for (const run of lot.filmRuns ?? [])
+    for (const run of lot.filmRuns ?? []) {
       if (run.roll && run.finished === undefined) done.delete(run.id);
+      // Rejected alternatives also describe a possible full replacement.
+      // Only a committed replacement removes the coating operation.
+      if (run.reuse?.replacesFilm && run.demandKg === 0) skipped.add(run.id);
+    }
     for (const run of lot.tapeRuns ?? [])
       if (run.finished === undefined) done.delete(run.id);
   }
-  return done;
+  return { done, skipped };
 }
 
 function times(planned: Interval[], actual: WeekEvent[]) {
@@ -204,8 +211,8 @@ export function plannedOperations(
   const observed = run
     ? machineWork(run, machines)
     : new Map<string, WeekEvent[]>();
-  const done = run && completions(run);
-  const referenceDone = control && completions(control);
+  const status = run && completions(run);
+  const referenceDone = control && completions(control).done;
   const changes = new Map(
     control?.lots.flatMap(
       (l) => l.tapeRuns?.map((t) => [t.id, t.changeMinutes] as const) ?? [],
@@ -255,7 +262,11 @@ export function plannedOperations(
           const actual = observed.get(id) ?? [];
           baseline?.delete(id);
           observed.delete(id);
-          const estimated = !referenceDone?.has(itemId ?? lotId);
+          const key = itemId ?? lotId;
+          // A released operation needs no actual machine time. Keep its
+          // original nominal load even if the reference run skipped it too.
+          const skipped = !!status?.skipped.has(key);
+          const estimated = !referenceDone?.has(key);
           const nominal = bookingDuration(
             order,
             step,
@@ -307,7 +318,8 @@ export function plannedOperations(
             booked: at !== undefined,
             estimated: estimated || estimate !== undefined,
             editable: true,
-            complete: !!done?.has(itemId ?? lotId),
+            complete: skipped || !!status?.done.has(key),
+            ...(skipped && { skipped: true }),
             ...times(planned, actual),
           });
         }

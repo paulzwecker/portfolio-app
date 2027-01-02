@@ -290,7 +290,14 @@ export function WeekReview(
 
 function Milestones({ lot, baseline }: { lot: WeekLot; baseline: WeekLot }) {
   const steps = [
-    ["start", lot.routeId ? "Mixer start" : "Delivery"],
+    [
+      "start",
+      lot.mixCheck?.skipped || baseline.mixCheck?.skipped
+        ? "Lot start"
+        : lot.routeId
+          ? "Mixer start"
+          : "Delivery",
+    ],
     ["batchEnd", "Mix complete"],
     ["mixerFree", "Mixer free"],
     ["labEnd", "Resin release"],

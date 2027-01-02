@@ -2230,10 +2230,16 @@ Allow different resin batches applies only to compatible films with the same
 resin system. Never bypass approvals or assign a particular batch yourself.
 Use returned film requires Plan film campaigns. For Film reuse policy choose
 Prefer remnants to use compatible released rolls with the least outtime left
-first, or Save time when coating time saved exceeds extra transport and thawing
-delays plus changes. Allow different resin batches permits partial reuse in
-whole tape rolls. Otherwise require both films from the same batch for the full run.
+first, or Save time when saved coating and mixing time exceeds extra transport
+and thawing delays plus changes. Allow different resin batches permits partial
+reuse in whole tape rolls. Otherwise require both films from the same batch for
+the full run.
 Remnant change adds whole minutes (0 to 10080) for each remnant mounted.
+With Use returned film enabled, Check before mixing looks for released rolls
+already available in the freezer. Skipping a mix requires full coverage of the
+films for that batch. Keep manual mixer bookings. If coverage is incomplete,
+waiting for this check can delay preparation. With the option off, check for
+reuse after mixing.
 Propose one selected control at a time. Never assign a specific returned roll.
 For the threshold, check Minimum remainder and Remainder unit on each film
 material under Handling & delivery.

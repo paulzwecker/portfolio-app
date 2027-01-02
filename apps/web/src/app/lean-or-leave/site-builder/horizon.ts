@@ -1,3 +1,4 @@
+import { mixSavings } from "./before-mix";
 import { tapeOutput } from "./week-isolation";
 import { poolRule } from "./pool-inspections";
 import { repeatedPlan } from "./repeated-plan";
@@ -126,6 +127,7 @@ export function summarizeHorizon(
         kanbanIssues: kanban.locations.filter((l) => l.issue).length,
       }),
     },
+    mixSavings: mixSavings(run.lots),
     paperChanges: run.paperChanges,
     remainders: (run.remainders ?? []).map((r) => ({
       ...r,

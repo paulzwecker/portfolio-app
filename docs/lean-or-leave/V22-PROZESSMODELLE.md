@@ -466,9 +466,34 @@ Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-reuse.te
 
 **Zeitvergleich.** Bei 600 m und sofortigem Bedarf lässt „Save time“ die Reste im Freezer. Bei einer Tapebuchung in Minute 6.500 ist genug Vorlauf zum Auftauen und beide Filme werden ersetzt. Steigt die zusätzliche Wechselzeit je Rolle auf 300 Minuten, bleibt der Bestand wieder liegen. Die Prognose kann sich durch eine belegte Anlage, Fahrzeuge oder Personal verschieben.
 
-**Modellgrenze.** Die Wahl erfolgt nach Bereitstellung und Freigabe des Harzes für die Filmproduktion. Bereits hergestelltes Harz bleibt in der Mengenbilanz. Eine entfallene Beschichtung spart den zugehörigen Verbrauch und die Probe. Der ursprüngliche Mischauftrag und die Beschaffungsplanung bleiben bestehen. Die Simulation erlaubt je Seite eines Laufs eine Restrolle und bei Bedarf einen frischen Film. Ein Wechsel erfolgt nur zwischen vollständigen Taperollen. Ob das Werk einen Filmwechsel während einer laufenden Taperolle erlaubt, ist noch offen.
+**Ohne Vorabprüfung.** Die Wahl erfolgt nach Bereitstellung und Freigabe des Harzes für die Filmproduktion. Bereits hergestelltes Harz bleibt in der Mengenbilanz. Eine entfallene Beschichtung spart den zugehörigen Verbrauch und die Probe. Der ursprüngliche Mischauftrag und die Beschaffungsplanung bleiben bestehen. Die Simulation erlaubt je Seite eines Laufs eine Restrolle und bei Bedarf einen frischen Film. Ein Wechsel erfolgt nur zwischen vollständigen Taperollen. Ob das Werk einen Filmwechsel während einer laufenden Taperolle erlaubt, ist noch offen.
 
 [Browserprobe](../../apps/web/e2e/plant-film-reuse.spec.ts) · [Kühlkette](../../apps/web/src/app/lean-or-leave/site-builder/week-retrieval.test.ts) · [Herkunft im Replay](../../apps/web/src/app/lean-or-leave/site-builder/film-reuse-panel.test.ts)
+
+## V22.19 · Bestandsprüfung vor dem Mischen
+
+In „Simulate → Orders“ den Folgeauftrag B01 öffnen. In „Film production trial“ die Einzelrollen, die Filmkampagne und „Use returned film“ einschalten. **Check before mixing** aktivieren. Mit Assistenz genügt im offenen Formular „Aktiviere Restrollen vor dem Mischen prüfen“. Den Vorschlag prüfen und mit „Accept“ bestätigen. Mit dem Schalter lässt sich derselbe Versuch wieder auf die Prüfung nach der Harzfreigabe zurückstellen.
+
+Die Entscheidung fällt bei Auftragsfreigabe, frühestens nach der Freigabe durch die Planung. Dafür wartet auch die Vorbereitung auf diesen Zeitpunkt. Bei fehlender Deckung kann der spätere Ofenstart den Mischauftrag verschieben. Ein manuell gebuchter Mischtermin bleibt bestehen. Bereits freigegebene Arbeit wird bei einer späteren Rückgabe weiter ausgeführt.
+
+### Gegenprobe im Beispielwerk
+
+A01 gibt nach 900 m Tape je 700 m Ober- und Unterfilm zurück. B01 braucht je 600 m. Das Rezept für den frischen Film sieht je 1.000 m vor. Die Mindestrestmenge kommt aus dem Materialeditor.
+
+| Bestand bei der Prüfung                                    | Mischauftrag B01                           | Beschichtung B01                                                               |
+| ---------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| Beide Rollen freigegeben und kalt, „Prefer remnants“       | Entfällt, 250 kg weniger Harz herzustellen | Beide Filme entfallen, 2.000 m weniger Papier                                  |
+| Oberfilm mindestens 700 m, Unterfilm mindestens 701 m      | 250 kg herstellen                          | Unterfilm neu beschichten, 31,25 kg Harz entnehmen                             |
+| Beide Rollen noch unterwegs, Rückgabe vor der Filmfreigabe | 250 kg herstellen                          | Bei der Filmfreigabe erneut prüfen, beide Beschichtungen können noch entfallen |
+| Zwei Paare erforderlich, nur ein Paar eingelagert          | 250 kg herstellen                          | Bei der Vorabprüfung bleibt das vorhandene Paar für andere Aufträge verfügbar  |
+
+„Save time“ vergleicht die eingesparte Misch- und Beschichtungszeit mit zusätzlichem Warten und dem Wechselaufwand. Es handelt sich um eine Prognose. Auch bei kompletter Deckung bleiben Auftauen, Fahrt, Rollenwechsel, Fasern, Tapeline, Slitter und deren Prüfungen im Kalender. Bei einer Rückgabe von je 100 m entscheidet erneut der Materialstamm.
+
+Unter **Replay → Lot tracking** zeigt „Mixing avoided“ die Entscheidung mit Zeitpunkt, Harz, Papier und Anzahl der reservierten Rollen. „Released requirements“ listet die freigegebenen Bedarfsmengen. „Mixing retained“ erklärt, warum die Charge bleibt. Im Vergleich zeigt „Paper changes and material remnants“ die bei der Vorabprüfung vermiedenen Mengen über den gesamten Zeitraum. Bereits bestellte Lieferungen bleiben bestehen. Die frei gewordene Menge wird noch keinem neuen Auftrag automatisch zugeteilt.
+
+**Bedienung der Werksübersicht.** Sonne oder Mond in der Kopfleiste wechseln die Darstellung für die App. Ohne eigene Auswahl gilt die Systemeinstellung. „Model → Processes → Plant overview“ passt sich der Höhe des Assistenten an. Auf breiten Bildschirmen scrollen Ablauf und Details getrennt, auf schmalen gemeinsam.
+
+[Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-before-mix.test.ts) · [Planer und Maschinenbelegung](../../apps/web/src/app/lean-or-leave/site-builder/planner-reuse.test.ts) · [Bedienvergleich](../../apps/web/e2e/plant-before-mix.spec.ts) · [Darstellung](../../apps/web/e2e/plant-overview-theme.spec.ts)
 
 ## Was gehört wohin?
 

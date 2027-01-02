@@ -1,5 +1,11 @@
 import { plantDefaults } from "./resource-sources";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -460,7 +466,9 @@ function SavedPlants({
   );
 }
 
-export function PlantHome(props: StartMode & { publishing?: boolean }) {
+export function PlantHome(
+  props: StartMode & { publishing?: boolean; themeToggle: ReactNode },
+) {
   const { preview, publishing = true } = props;
   const [mode, show] = useState<Start>();
   return (
@@ -488,6 +496,7 @@ export function PlantHome(props: StartMode & { publishing?: boolean }) {
             </>
           )}
         </span>
+        {props.themeToggle}
       </header>
       <main>
         <h1>My plants</h1>

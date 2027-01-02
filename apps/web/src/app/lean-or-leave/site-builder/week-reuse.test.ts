@@ -2,44 +2,15 @@ import { WeekCalendar } from "./week-calendar";
 import { FilmStock, type FrozenFilm } from "./film-reuse";
 import { routeForOrder } from "./commitment";
 import { describe, expect, it } from "vitest";
-import { baselineV7Study } from "./baseline-v7";
+import { filmReuseStudy } from "./week-reuse.fixture";
 import { simulateWeek, simulatePeriod } from "./week-engine";
 import { weekRoutes } from "./week-routes";
-import type { WeekRoute, WeekOrder } from "./week-model";
+import type { WeekRoute } from "./week-model";
 
 function example() {
-  const { site, plan, options } = baselineV7Study();
-  const [first] = plan.orders;
-  Object.assign(first, {
-    batches: 1,
-    filmM: 1600,
-    tapeM: 900,
-    target: 900,
-    due: 8800,
-    filmRolls: {
-      dailyM: 24000,
-      packMinutes: 5,
-      labelMinutes: 2,
-      directMinutes: 360,
-    },
-    filmCampaign: {
-      mode: "alternate",
-      setSize: 4,
-      minLeadMinutes: 45,
-      crossBatch: true,
-      rollChangeMinutes: 5,
-    },
-  });
-  const next: WeekOrder = {
-    ...structuredClone(first),
-    id: "B01",
-    release: 2600,
-    filmM: 1000,
-    tapeM: 600,
-    target: 600,
-    filmReuse: { mode: "prefer", changeMinutes: 7 },
-  };
-  plan.orders = [first, next];
+  const { site, plan, options } = filmReuseStudy();
+  const [first, next] = plan.orders;
+  next.filmReuse = { mode: "prefer", changeMinutes: 7 };
   const base = weekRoutes(site).routes.find((r) => r.id === first.routeId)!;
   const top = site.materials!.find((m) => m.id === base.upperMaterial.id)!;
   const bottom = site.materials!.find((m) => m.id === base.lowerMaterial.id)!;

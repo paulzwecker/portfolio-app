@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { projectStore } from "./plant-projects";
 import { openModel } from "./plant-navigation";
-import { baselineV7Study } from "../src/app/lean-or-leave/site-builder/baseline-v7";
+import { filmReuseStudy } from "../src/app/lean-or-leave/site-builder/week-reuse.fixture";
 
 import { normalizeDocument } from "../src/app/lean-or-leave/site-builder/project-model";
 import { simulateWeek } from "../src/app/lean-or-leave/site-builder/week-engine";
@@ -12,39 +12,7 @@ test("reuse returned film with the same material minimum via manual and assisted
 }) => {
   test.setTimeout(180000);
   const projects = await projectStore(page);
-  const source = baselineV7Study();
-  const [order] = source.plan.orders;
-  Object.assign(order, {
-    batches: 1,
-    filmM: 1600,
-    tapeM: 900,
-    target: 900,
-    due: 8800,
-    filmRolls: {
-      dailyM: 24000,
-      packMinutes: 5,
-      labelMinutes: 2,
-      directMinutes: 360,
-    },
-    filmCampaign: {
-      mode: "alternate",
-      setSize: 4,
-      minLeadMinutes: 45,
-      crossBatch: true,
-      rollChangeMinutes: 5,
-    },
-  });
-  source.plan.orders = [
-    order,
-    {
-      ...structuredClone(order),
-      id: "B01",
-      release: 2600,
-      filmM: 1000,
-      tapeM: 600,
-      target: 600,
-    },
-  ];
+  const source = filmReuseStudy();
   source.site.materials!.find((m) => m.id === "h1-a-lower")!.minRest = 701;
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });

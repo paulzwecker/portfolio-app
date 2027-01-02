@@ -1,3 +1,4 @@
+import { mixSavings } from "./before-mix";
 import { FilmRunPanel } from "./film-run-panel";
 import { pruneBookings } from "./week-bookings";
 import { routeForOrder } from "./commitment";
@@ -1411,6 +1412,7 @@ function WeekSummary({
   custom: WeekResult;
   base?: WeekResult;
 }) {
+  const savings = mixSavings(custom.lots);
   const later = custom.totalOrders - custom.dueOrders;
   const deliveriesOnly = plan.orders.every(
     (o) => o.process?.stage === "delivery",
@@ -1450,6 +1452,17 @@ function WeekSummary({
                     : "")
             }
           />
+          {savings.checks > 0 && (
+            <div>
+              <span>Mixes avoided at release</span>
+              <strong>
+                {savings.batches} / {savings.checks}
+              </strong>
+              <small>
+                {qty(savings.resinKg)} kg resin · {qty(savings.paperM)} m paper
+              </small>
+            </div>
+          )}
           {custom.plannedSaleKg > 0 && (
             <div>
               <span>Direct resin sales</span>

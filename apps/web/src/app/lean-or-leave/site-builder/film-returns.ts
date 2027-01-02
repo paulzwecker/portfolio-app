@@ -116,7 +116,7 @@ export function returnFilm(
 export function retrieveFilm(
   calendar: WeekCalendar,
   pool: FilmStock,
-  { stock, use }: FilmChoice,
+  choice: FilmChoice,
   route: WeekRoute,
   lot: WeekLot,
   run: FilmRun,
@@ -124,6 +124,7 @@ export function retrieveFilm(
   expire: (row: WeekItem) => void,
   ready: () => void,
 ) {
+  const { stock, use } = choice;
   const { row: rest, job, part, batch } = stock;
   const material =
     part.side === "upper" ? route.upperMaterial : route.lowerMaterial;
@@ -191,11 +192,7 @@ export function retrieveFilm(
     feed,
     cancel: () => {
       if (part.status !== "reserved" || !cancel()) return;
-      part.status = "frozen";
-      delete part.target;
-      pool.put(stock);
-      use.reason = "Reservation cancelled before collection";
-      delete use.reserved;
+      pool.cancel(choice);
     },
   };
 }

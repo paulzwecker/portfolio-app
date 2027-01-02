@@ -44,7 +44,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 22;
+export const STUDY_ENGINE = 23;
 // Schema 7 has one continuous series of engines. Experiments embed two
 // studies and must remain importable when a new engine joins the series.
 export function supportedEngine(value: unknown): value is number {
@@ -758,6 +758,13 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
     throw new Error("Film campaigns require a newer production week file.");
   if (engine < 22 && data.plan.orders.some((o) => o.filmReuse))
     throw new Error("Film reuse requires a newer production week file.");
+  if (
+    engine < 23 &&
+    data.plan.orders.some((o) => o.filmReuse?.beforeMix !== undefined)
+  )
+    throw new Error(
+      "Checking film before mixing requires a newer production week file.",
+    );
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);
   const conflict = planningIssue(site, data.plan, data.options, routes);

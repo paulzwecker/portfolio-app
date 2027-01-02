@@ -217,8 +217,14 @@ def test_publish_film_trials_with_one_thaw_slot_and_no_private_results() -> None
         "rollChangeMinutes": 5,
     }
     order["filmCampaign"] = {**campaign, "parents": ["private"], "draws": ["private"]}
-    reuse = {"mode": "economic", "changeMinutes": 8}
-    order["filmReuse"] = {**reuse, "sourceLot": "private", "returns": ["private"]}
+    reuse = {"mode": "economic", "changeMinutes": 8, "beforeMix": True}
+    order["filmReuse"] = {
+        **reuse,
+        "sourceLot": "private",
+        "returns": ["private"],
+        "reserved": ["private"],
+    }
+    order["mixCheck"] = {"skipped": True, "reason": "private", "released": ["private"]}
     material = {"id": "upper", "unit": "m", "minRest": 120.5, "minRestUnit": "m"}
     doc["site"]["materials"] = [{**material, "reserved": ["private"]}]
     snapshot = public_twin(doc)
@@ -352,12 +358,16 @@ def test_publish_film_reuse_requires_a_campaign_and_bounded_whole_change_minutes
     for mode, minutes in (("prefer", 0), ("economic", 10080)):
         order["filmReuse"] = {"mode": mode, "changeMinutes": minutes}
         assert public_twin(doc)["study"]["plan"]["orders"][0]["filmReuse"] == order["filmReuse"]
+    for before_mix in (True, False):
+        order["filmReuse"] = {"mode": "prefer", "changeMinutes": 0, "beforeMix": before_mix}
+        assert public_twin(doc)["study"]["plan"]["orders"][0]["filmReuse"] == order["filmReuse"]
     for bad in (
         {"mode": "prefer"},
         {"changeMinutes": 0},
         {"mode": "other", "changeMinutes": 0},
         {"mode": True, "changeMinutes": 0},
         *({"mode": "economic", "changeMinutes": v} for v in (-1, 10081, 1.5, True, "2")),
+        *({"mode": "prefer", "changeMinutes": 0, "beforeMix": v} for v in (0, 1, "true", "false")),
     ):
         order["filmReuse"] = bad
         with pytest.raises(ValueError, match="Invalid film reuse"):

@@ -256,25 +256,41 @@ export function WeekTrace({
                   <strong>{qty(lot.area)} m²</strong>
                   <small>of {qty(lot.plannedArea)} m²</small>
                 </div>
-                <div>
-                  <small>Resin used</small>
-                  <strong>{qty(lot.usedKg)} kg</strong>
-                  <small>of {qty(lot.kg)} kg planned</small>
-                </div>
+                {lot.mixCheck?.skipped ? (
+                  <div>
+                    <small>Mixing avoided</small>
+                    <strong>{qty(lot.mixCheck.resinKg)} kg</strong>
+                    <small>{lot.mixCheck.replaced} returned films</small>
+                  </div>
+                ) : (
+                  <div>
+                    <small>Resin used</small>
+                    <strong>{qty(lot.usedKg)} kg</strong>
+                    <small>of {qty(lot.kg)} kg planned</small>
+                  </div>
+                )}
               </>
             )}
-            {!delivery && (
+            {lot.mixCheck?.skipped ? (
               <div>
-                <small>Remaining in lot</small>
-                <strong>
-                  {lot.batchEnd === undefined ? "–" : qty(remaining) + " kg"}
-                </strong>
-                <small>
-                  {decision?.held
-                    ? qty(decision.scrapped) + " kg scrapped"
-                    : lot.packs}
-                </small>
+                <small>Paper avoided</small>
+                <strong>{qty(lot.mixCheck.paperM)} m</strong>
+                <small>Planned coating inputs</small>
               </div>
+            ) : (
+              !delivery && (
+                <div>
+                  <small>Remaining in lot</small>
+                  <strong>
+                    {lot.batchEnd === undefined ? "–" : qty(remaining) + " kg"}
+                  </strong>
+                  <small>
+                    {decision?.held
+                      ? qty(decision.scrapped) + " kg scrapped"
+                      : lot.packs}
+                  </small>
+                </div>
+              )
             )}
           </div>
           {lot.reason && <p>{lot.reason}</p>}
@@ -301,6 +317,34 @@ export function WeekTrace({
         />
       </div>
       {children}
+      {lot.mixCheck && (
+        <section className="wtrace-box" aria-label="Before mixing">
+          <p>
+            <b>{lot.mixCheck.skipped ? "Mixing avoided" : "Mixing retained"}</b>{" "}
+            · {clock(lot.mixCheck.at)} · {lot.mixCheck.reason}
+          </p>
+          {lot.mixCheck.skipped && (
+            <>
+              <p>
+                {qty(lot.mixCheck.resinKg)} kg resin ·{" "}
+                {qty(lot.mixCheck.paperM)} m paper · {lot.mixCheck.replaced}{" "}
+                films reserved
+              </p>
+              <details>
+                <summary>
+                  Released requirements <ChevronDown size={16} />
+                </summary>
+                <p>Existing purchase orders and deliveries stay in the plan.</p>
+                {lot.mixCheck.released.map((row, i) => (
+                  <p key={i}>
+                    {row.name} · {qty(row.amount)} {row.unit}
+                  </p>
+                ))}
+              </details>
+            </>
+          )}
+        </section>
+      )}
       {a && events.some((e) => e.mix || e.waitingForCharge) && (
         <details className="wtrace-box" key={"charges-" + lot.id} open>
           <summary>
@@ -861,67 +905,76 @@ function History({
           any shipping approval.
         </p>
       ) : (
-        <p>No film made yet. Load units are listed below.</p>
-      )}
-      <details className="wtrace-stock" open={!item}>
-        <summary>
-          Load units · {rows.length}
-          <ChevronDown size={16} />
-        </summary>
         <p>
-          {rows.length > lot.units.length
-            ? "Outtime starts when mixing ends for each source lot and pauses in the freezer."
-            : "Outtime starts when mixing ends (" +
-              stamp(lot.batchEnd) +
-              ") and pauses in the freezer."}{" "}
-          {item && "Highlighted rows belong to the selected output."}
+          {lot.mixCheck?.skipped
+            ? "Awaiting returned film."
+            : "No film made yet. Load units are listed below."}
         </p>
-        <div className="wtrace-units">
-          {rows.map(({ unit: u, source }) => {
-            const material = routes.get(source.routeId)?.upper.material;
-            const remaining =
-              material && u.exit !== undefined && source.batchEnd !== undefined
-                ? resinMinutesLeft(source, u, material, u.exit)
-                : undefined;
-            return (
-              <div key={u.id} data-parent={parents.has(u.id)}>
-                <span>
-                  <b>{u.id}</b>
-                  {qty(u.kg)} kg · {u.slots} {u.slots === 1 ? "slot" : "slots"}
-                </span>
-                <span>
-                  <small>{direct ? "Handed over" : "Withdrawn"}</small>
-                  {qty(u.usedKg)} kg
-                </span>
-                <span>
-                  <small>Pickup</small>
-                  {stamp(u.pickup)}
-                </span>
-                <span>
-                  <small>Into freezer</small>
-                  {stamp(u.frozen)}
-                </span>
-                <span>
-                  <small>Out of freezer</small>
-                  {stamp(u.exit)}
-                </span>
-                <span>
-                  <small>{direct ? "Shipping" : "Thawing area"}</small>
-                  {stamp(u.arrived)}
-                </span>
-                <span>
-                  <small>Remaining at retrieval</small>
-                  {remaining === undefined
-                    ? "–"
-                    : Number.isFinite(remaining)
-                      ? duration(remaining)
-                      : "No limit"}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </details>
+      )}
+      {rows.length > 0 && (
+        <details className="wtrace-stock" open={!item}>
+          <summary>
+            Load units · {rows.length}
+            <ChevronDown size={16} />
+          </summary>
+          <p>
+            {rows.length > lot.units.length
+              ? "Outtime starts when mixing ends for each source lot and pauses in the freezer."
+              : "Outtime starts when mixing ends (" +
+                stamp(lot.batchEnd) +
+                ") and pauses in the freezer."}{" "}
+            {item && "Highlighted rows belong to the selected output."}
+          </p>
+          <div className="wtrace-units">
+            {rows.map(({ unit: u, source }) => {
+              const material = routes.get(source.routeId)?.upper.material;
+              const remaining =
+                material &&
+                u.exit !== undefined &&
+                source.batchEnd !== undefined
+                  ? resinMinutesLeft(source, u, material, u.exit)
+                  : undefined;
+              return (
+                <div key={u.id} data-parent={parents.has(u.id)}>
+                  <span>
+                    <b>{u.id}</b>
+                    {qty(u.kg)} kg · {u.slots}{" "}
+                    {u.slots === 1 ? "slot" : "slots"}
+                  </span>
+                  <span>
+                    <small>{direct ? "Handed over" : "Withdrawn"}</small>
+                    {qty(u.usedKg)} kg
+                  </span>
+                  <span>
+                    <small>Pickup</small>
+                    {stamp(u.pickup)}
+                  </span>
+                  <span>
+                    <small>Into freezer</small>
+                    {stamp(u.frozen)}
+                  </span>
+                  <span>
+                    <small>Out of freezer</small>
+                    {stamp(u.exit)}
+                  </span>
+                  <span>
+                    <small>{direct ? "Shipping" : "Thawing area"}</small>
+                    {stamp(u.arrived)}
+                  </span>
+                  <span>
+                    <small>Remaining at retrieval</small>
+                    {remaining === undefined
+                      ? "–"
+                      : Number.isFinite(remaining)
+                        ? duration(remaining)
+                        : "No limit"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

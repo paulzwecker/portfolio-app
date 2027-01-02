@@ -2077,6 +2077,8 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "Allow different resin batches",
             "Tape roll change",
             "Use returned film",
+            "Check before mixing",
+            "manual mixer bookings",
             "Film reuse policy",
             "Prefer remnants",
             "Save time",
@@ -2098,6 +2100,7 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "labelMinutes",
             "directMinutes",
             "filmReuse",
+            "beforeMix",
             "filmCampaign",
             "setSize",
             "crossBatch",
@@ -2144,18 +2147,21 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
         ("Minimum tape lead", 60),
         ("Tape roll change", 5),
         ("Remnant change", 8),
+        ("Check before mixing", "yes"),
+        ("Check before mixing", "no"),
     ],
 )
-def test_film_trial_sends_only_one_numeric_control_for_review(
-    client: TestClient, field: str, value: int
+def test_film_trial_sends_only_one_control_for_review(
+    client: TestClient, field: str, value: int | str
 ) -> None:
+    kind = "Number" if isinstance(value, int) else "Checkbox"
     control = {
         "id": "control:C1",
         "kind": "object",
         "label": "Selected field",
-        "current": "0",
+        "current": "0" if kind == "Number" else ("yes" if value == "no" else "no"),
         "unit": "",
-        "impact": "Number · Explicitly selected in this editor. Use the requested value only.",
+        "impact": f"{kind} · Explicitly selected in this editor. Use the requested value only.",
     }
     request = {
         "context": "Selected form field",
@@ -2164,7 +2170,7 @@ def test_film_trial_sends_only_one_numeric_control_for_review(
         "targets": [control],
     }
     change = object_change(control["id"], value=str(value))
-    reply = {"reply": "Review this timing.", "questions": [], "changes": [change]}
+    reply = {"reply": "Review this setting.", "questions": [], "changes": [change]}
     with patch("portfolio_api.agent_router.build_opener") as opener:
         send = opener.return_value.open
         read = send.return_value.__enter__.return_value.read

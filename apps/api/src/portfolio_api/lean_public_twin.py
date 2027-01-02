@@ -1360,9 +1360,10 @@ def _film_campaign(value: Any) -> Fields:
 
 
 def _film_reuse(value: Any) -> Fields:
-    reuse = _object("mode changeMinutes")(value)
+    reuse = _object("mode changeMinutes beforeMix")(value)
     if (
         reuse.get("mode") not in ("prefer", "economic")
+        or type(reuse.get("beforeMix", False)) is not bool
         or type(reuse.get("changeMinutes")) is not int
         or not 0 <= reuse["changeMinutes"] <= _week_minutes
     ):

@@ -14,6 +14,7 @@ import { PageSection } from "@/components/app/page-section";
 import { ResponsiveDataTable } from "@/components/app/responsive-data-table";
 import { SourceReference } from "@/components/app/source-reference";
 import { StatusIndicator } from "@/components/app/status-indicator";
+import { ThemeSelector } from "@/components/app/theme-selector";
 import { TableSearch } from "@/components/app/table-search";
 
 const stateRows = [
@@ -34,7 +35,7 @@ export default function DesignSystemPage() {
   );
 
   return (
-    <>
+    <main className="mx-auto max-w-screen-2xl space-y-8 px-4 py-8 sm:px-10">
       <PageHeader
         eyebrow="Internal reference"
         title="Design system"
@@ -75,6 +76,7 @@ export default function DesignSystemPage() {
           description="Actions, labels, focus and disabled states stay visible without relying on hover."
         >
           <div className="flex flex-wrap gap-2 rounded-lg border bg-card p-4">
+            <ThemeSelector />
             <Button type="button" onClick={() => setDrawerOpen(true)}>
               Primary action
             </Button>
@@ -310,6 +312,6 @@ export default function DesignSystemPage() {
           </div>
         </dl>
       </DetailDrawer>
-    </>
+    </main>
   );
 }

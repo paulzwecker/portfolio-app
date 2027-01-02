@@ -48,6 +48,19 @@ export class FilmStock {
   put(stock: FrozenFilm) {
     this.cold.add(stock);
   }
+  reserve(stock: FrozenFilm, slot: string) {
+    this.cold.delete(stock);
+    stock.part.status = "reserved";
+    stock.part.target = slot;
+  }
+  cancel({ stock, use }: FilmChoice) {
+    if (stock.part.status !== "reserved") return;
+    stock.part.status = "frozen";
+    delete stock.part.target;
+    this.put(stock);
+    use.reason = "Reservation cancelled before collection";
+    delete use.reserved;
+  }
   plan(
     calendar: WeekCalendar,
     order: WeekOrder,
@@ -55,6 +68,10 @@ export class FilmStock {
     slot: string,
     target?: number,
     only?: Side,
+    // At release every side must replace a whole coating operation.
+    // Tentative selections stay private until the entire batch fits.
+    trial?: Set<FrozenFilm>,
+    cutAt?: number,
   ) {
     const choices: Partial<Record<Side, FilmChoice>> = {};
     const policy = order.filmReuse;
@@ -65,6 +82,7 @@ export class FilmStock {
     const candidates = [...this.cold]
       .filter(
         (s) =>
+          !trial?.has(s) &&
           s.part.status === "frozen" &&
           s.row.release !== undefined &&
           s.row.release <= calendar.now &&
@@ -100,6 +118,7 @@ export class FilmStock {
         rolls,
         Math.floor(((metres + 1e-8) * rolls) / required),
       );
+      if (trial && count !== rolls) continue;
       const { arrival, exposure } = retrievalEstimate(
         calendar,
         r.upper.freezer,
@@ -145,13 +164,25 @@ export class FilmStock {
         Math.ceil((cycle(r.tapeRecipe) * count) / rolls) +
         (count - 1) * order.filmCampaign.rollChangeMinutes;
       const option = { stock, use, arrival, slack: budget(stock) - need };
+      // With no cold buffer a known late cut also consumes outtime.
+      const throughCut =
+        cutAt === undefined
+          ? 0
+          : exposure +
+            Math.max(0, cutAt - Math.max(arrival, ready)) +
+            cycle(r.slitRecipe);
       if (!count) use.reason = "Too short for one complete tape roll";
-      else if (budget(stock) <= need)
+      else if (budget(stock) <= Math.max(need, throughCut))
         use.reason = "Insufficient remaining outtime";
       else if (!allow && !full) use.reason = "Single resin batch required";
-      else if (!allow && option.slack <= changeMinutes)
+      // Split jobs decide each side on a different lot. Allow enough
+      // time for both mounts even when the partner is still undecided.
+      else if (
+        (!allow || trial || (only && policy.beforeMix)) &&
+        option.slack <= changeMinutes
+      )
         use.reason = "Insufficient outtime for both changes";
-      else if (mode === "economic" && saving <= changeMinutes + wait)
+      else if (!trial && mode === "economic" && saving <= changeMinutes + wait)
         use.reason = "Thaw, transport or change takes the time saved";
       else options[side].push(option);
       choices[side] ??= option;
@@ -159,12 +190,12 @@ export class FilmStock {
     const { upper, lower } = options;
     const claim = (option: FilmChoice) => {
       const { stock, use } = option;
-      this.cold.delete(stock);
-      stock.part.status = "reserved";
-      stock.part.target = slot;
+      if (trial) trial.add(stock);
+      else this.reserve(stock, slot);
       use.reserved = calendar.now;
-      use.reason =
-        mode === "economic"
+      use.reason = trial
+        ? "Reserved before mixing"
+        : mode === "economic"
           ? "Saves film time after retrieval and change"
           : use.replacesFilm
             ? "Replaces a new film"

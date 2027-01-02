@@ -45,7 +45,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 22 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 23 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -182,6 +182,8 @@ describe("versioned week studies", () => {
     rollChangeMinutes: 5,
   } as const;
 
+  const reuse = { mode: "prefer", changeMinutes: 7 } as const;
+
   it.each([
     {
       engine: 20,
@@ -198,6 +200,16 @@ describe("versioned week studies", () => {
       change: { filmReuse: { mode: "economic", changeMinutes: WEEK } },
       error: /Film reuse requires a newer/,
     },
+    {
+      engine: 22,
+      change: { filmReuse: { ...reuse, beforeMix: true } },
+      error: /Checking film before mixing requires a newer/,
+    },
+    {
+      engine: 22,
+      change: { filmReuse: { ...reuse, beforeMix: false } },
+      error: /Checking film before mixing requires a newer/,
+    },
   ] as const)(
     "round-trips $change separately from a pinned engine $engine baseline",
     ({ engine, change, error }) => {
@@ -209,7 +221,8 @@ describe("versioned week studies", () => {
         labelMinutes: 1,
         directMinutes: 60,
       };
-      if (engine === 21) baseline.plan.orders[0].filmCampaign = campaign;
+      if (engine >= 21) baseline.plan.orders[0].filmCampaign = campaign;
+      if (engine >= 22) baseline.plan.orders[0].filmReuse = reuse;
       const legacy = (study: typeof baseline) =>
         parseStudy(
           JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine }),
@@ -277,6 +290,11 @@ describe("versioned week studies", () => {
       { ...order.filmReuse, mode: "other" },
       { ...order.filmReuse, mode: false },
       { ...order.filmReuse, sourceLot: "A" },
+      { ...order.filmReuse, beforeMix: true, mixSkipped: true },
+      ...[null, 0, 1, "false", "true", [], {}].map((beforeMix) => ({
+        ...order.filmReuse,
+        beforeMix,
+      })),
       ...[-1, WEEK + 1, 0.1, true, "2", NaN, undefined].map(
         (changeMinutes) => ({ mode: "economic", changeMinutes }),
       ),

@@ -19,6 +19,7 @@ import { HorizonSession } from "./horizon-comparison";
 import type { Variable } from "./distribution-catalog";
 import { recipeUseKey } from "./recipe-groups";
 import {
+  type ReactNode,
   Activity,
   useCallback,
   useEffect,
@@ -29,6 +30,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  Moon,
+  Sun,
   ChartGantt,
   Play,
   Factory,
@@ -176,16 +179,32 @@ function initial(): ProjectDocument & { error: boolean } {
   }
 }
 
+function usePlantTheme() {
+  const { toggleTheme } = useThemeSync();
+  return (
+    <button
+      type="button"
+      className="sb-icon sb-theme"
+      aria-label="Toggle light and dark mode"
+      title="Toggle light and dark mode"
+      onClick={toggleTheme}
+    >
+      <Moon aria-hidden="true" size={18} />
+      <Sun aria-hidden="true" size={18} />
+    </button>
+  );
+}
+
 type WorkspaceProps = { privateHome?: boolean; publishing?: boolean };
 export function Builder(props: WorkspaceProps) {
-  useThemeSync();
+  const themeToggle = usePlantTheme();
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
   if (!ready) return <div className="sb-loading">Loading projects…</div>;
-  return <Workspace {...props} />;
+  return <Workspace {...props} themeToggle={themeToggle} />;
 }
 
 type TwinSession = { initial: Twin; draft: ProjectDocument; key: number };
@@ -198,7 +217,7 @@ export function FactoryTwin({
   connected: boolean;
   preview?: boolean;
 }) {
-  useThemeSync();
+  const themeToggle = usePlantTheme();
   const [session, start] = useState<TwinSession>();
   const [failure, warn] = useState("");
   useEffect(() => {
@@ -240,6 +259,7 @@ export function FactoryTwin({
     );
   return (
     <Editor
+      themeToggle={themeToggle}
       key={session.key}
       visitor
       assistantPreview={preview && !connected && !owner}
@@ -261,12 +281,13 @@ export function FactoryTwin({
 // This disconnected workspace never mounts the archive, its storage or the
 // owner chat. A plant file is the only way in or out of this tab.
 export function PlantPreview() {
-  useThemeSync();
+  const themeToggle = usePlantTheme();
   const [doc, start] = useState<ProjectDocument>();
   const [key, reset] = useState(0);
-  if (!doc) return <PlantHome preview={start} />;
+  if (!doc) return <PlantHome themeToggle={themeToggle} preview={start} />;
   return (
     <Editor
+      themeToggle={themeToggle}
       key={key}
       visitor
       assistantPreview
@@ -279,7 +300,11 @@ export function PlantPreview() {
   );
 }
 
-function Workspace({ privateHome, publishing }: WorkspaceProps) {
+function Workspace({
+  privateHome,
+  publishing,
+  themeToggle,
+}: WorkspaceProps & { themeToggle: ReactNode }) {
   const router = useRouter();
   const projectParam = privateHome ? "project" : "projekt";
   const [id] = useState(() =>
@@ -341,9 +366,16 @@ function Workspace({ privateHome, publishing }: WorkspaceProps) {
       </div>
     );
   if (privateHome && !loaded.project)
-    return <PlantHome publishing={publishing} onCreated={activate} />;
+    return (
+      <PlantHome
+        themeToggle={themeToggle}
+        publishing={publishing}
+        onCreated={activate}
+      />
+    );
   return (
     <Editor
+      themeToggle={themeToggle}
       key={loaded.key}
       project={loaded.project}
       activate={activate}
@@ -378,6 +410,7 @@ type EditorProps =
     };
 
 function Editor({
+  themeToggle,
   privateHome,
   previewPlant,
   assistantPreview,
@@ -388,7 +421,7 @@ function Editor({
   onReset,
   project,
   activate,
-}: EditorProps) {
+}: EditorProps & { themeToggle: ReactNode }) {
   const [first] = useState(() => {
     const draft = twin?.draft ?? project?.document;
     return draft ? { ...draft, error: false } : initial();
@@ -1320,6 +1353,7 @@ function Editor({
               {warning ? "Unsaved" : cloud.status}
             </span>
           )}
+          {themeToggle}
           <div className="sb-history" ref={setHistoryHost} />
           {modelHistory && (
             <>

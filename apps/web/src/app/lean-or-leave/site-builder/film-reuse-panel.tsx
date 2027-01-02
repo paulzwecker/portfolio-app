@@ -101,10 +101,29 @@ export function FilmReuseFields({
             value={current.changeMinutes}
             save={(changeMinutes) => save({ ...current, changeMinutes })}
           />
+          <label className="film-roll-toggle">
+            <input
+              type="checkbox"
+              checked={current.beforeMix ?? false}
+              onChange={(e) =>
+                save({ ...current, beforeMix: e.target.checked })
+              }
+            />
+            Check before mixing
+          </label>
+          {current.beforeMix && (
+            <p>
+              At order release, skip the mix only if frozen, released rolls
+              cover every film. Otherwise preparation starts then and may delay
+              mixing. Manual mixer bookings stay in place.
+            </p>
+          )}
           <p id={hint}>
             {current.mode === "prefer"
               ? "Use compatible frozen film with the least remaining outtime first."
-              : "Use returned film only when skipping a full coating run saves time after retrieval and mounting."}{" "}
+              : current.beforeMix
+                ? "Compare mixing and coating time saved with extra waits and mounting time."
+                : "Use returned film only when skipping a full coating run saves time after retrieval and mounting."}{" "}
             Allow extra minutes per remnant mounted. The original film release
             still applies.
           </p>

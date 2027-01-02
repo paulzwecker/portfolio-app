@@ -1,19 +1,13 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { baselineV7Study } from "./baseline-v7";
+import { filmReuseStudy } from "./week-reuse.fixture";
 import { FilmReuseFields, FilmReuseTrace } from "./film-reuse-panel";
 import { FilmRunTrace } from "./film-run-panel";
 import { weekRoutes } from "./week-routes";
 import { simulateWeek } from "./week-engine";
 import { timingSteps, traceSources } from "./week-review";
-import type {
-  FilmUse,
-  WeekLot,
-  WeekOrder,
-  WeekResult,
-  WeekRoute,
-} from "./week-model";
+import type { FilmUse, WeekLot, WeekResult, WeekRoute } from "./week-model";
 
 const text = (element: ReactElement) =>
   renderToStaticMarkup(element)
@@ -21,39 +15,10 @@ const text = (element: ReactElement) =>
     .replace(/\s+/g, " ")
     .trim();
 function example() {
-  const { site, plan, options } = baselineV7Study();
-  const [a] = plan.orders;
-  const route = weekRoutes(site).routes.find((r) => r.id === a.routeId)!;
-  const first: WeekOrder = {
-    ...a,
-    batches: 1,
-    filmM: 1600,
-    tapeM: 900,
-    target: 900,
-    filmRolls: {
-      dailyM: 24000,
-      packMinutes: 5,
-      labelMinutes: 2,
-      directMinutes: 360,
-    },
-    filmCampaign: {
-      mode: "alternate",
-      setSize: 4,
-      minLeadMinutes: 45,
-      crossBatch: true,
-      rollChangeMinutes: 5,
-    },
-  };
-  const second: WeekOrder = {
-    ...first,
-    id: "B01",
-    release: 2600,
-    filmM: 1000,
-    tapeM: 600,
-    target: 600,
-    filmReuse: { mode: "prefer", changeMinutes: 7 },
-  };
-  plan.orders = [first, second];
+  const { site, plan, options } = filmReuseStudy();
+  const [first, second] = plan.orders;
+  const route = weekRoutes(site).routes.find((r) => r.id === first.routeId)!;
+  second.filmReuse = { mode: "prefer", changeMinutes: 7 };
   return { route, first, second, run: () => simulateWeek(site, plan, options) };
 }
 
@@ -84,7 +49,11 @@ describe("Returned film controls and trace", () => {
       });
     const markup = renderToStaticMarkup(editor());
     expect(markup).toMatch(/<fieldset[^>]*disabled/);
-    expect(markup.match(/<input /g)).toHaveLength(2);
+    expect(markup.match(/<input /g)).toHaveLength(3);
+    expect(markup.match(/type="checkbox"/g)).toHaveLength(2);
+    expect(text(editor())).toContain("Check before mixing");
+    second.filmReuse!.beforeMix = true;
+    expect(text(editor())).toContain("Manual mixer bookings stay in place");
     expect(markup).toContain('aria-label="Film reuse policy"');
     expect(markup).toContain('aria-label="Remnant change"');
     expect(text(editor())).toContain(
@@ -98,6 +67,7 @@ describe("Returned film controls and trace", () => {
     delete second.filmReuse;
     expect(text(editor())).toContain("Use returned film");
     expect(text(editor())).not.toContain("Remnant change");
+    expect(text(editor())).not.toContain("Check before mixing");
     delete second.filmCampaign;
     expect(text(editor())).toBe("");
   });

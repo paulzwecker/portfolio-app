@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**2. Januar 2027 · [V22.18 im Entwicklungszweig](MEILENSTEINE.md#v2218--restrollen-im-folgeauftrag).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.19 im Entwicklungszweig](MEILENSTEINE.md#v2219--bestandsprüfung-vor-dem-mischen).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -71,7 +71,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.18 · [Restrollen im Folgeauftrag](V22-PROZESSMODELLE.md#v2218--restrollen-im-folgeauftrag).** Ein Auftrag kann bei der Filmfreigabe geeignete Restrollen aus dem Freezer anfordern. Die kürzere nutzbare Restfrist hat Vorrang. Die Zeitregel berücksichtigt Auftauen, Fahrt und zusätzliche Wechsel. Bei zwei Taperollen à 500 m kann ein Rest von 700 m die erste versorgen. Die Mindestrestmenge im Materialeditor entscheidet auch über die verbleibenden 200 m.
 
-**Als Nächstes · V22.19.** Den verfügbaren Bestand bereits vor dem Mischauftrag prüfen. Die Gegenprobe soll zeigen, wann sich eine ganze Harzcharge mit ihrem Papierbedarf vermeiden lässt und wie sich der Plan bei einem noch ausstehenden Rücklauf verhält. Bereits freigegebene Arbeit und tatsächlich belegte Plätze bleiben nachvollziehbar.
+**V22.19 · [Bestandsprüfung vor dem Mischen](V22-PROZESSMODELLE.md#v2219--bestandsprüfung-vor-dem-mischen).** Die Simulation prüft bei der Auftragsfreigabe alle Filmseiten der Charge gemeinsam. Bei zwei verfügbaren Restrollen von 700 m entfallen für 600 m Tape eine Harzcharge von 250 kg und 2.000 m Beschichtungspapier. Bei einer Grenze von 701 m für den Unterfilm bleibt die Charge bestehen. Der Sollplan und bestehende Bestellungen bleiben sichtbar.
+
+**Als Nächstes · V22.20.** Frei gewordene Rohstoffe und Papier einem weiteren Auftrag zuordnen. In der Gegenprobe konkurrieren zwei Aufträge um dieselbe verfügbare Menge. Ein bereits bestellter Zugang bleibt nachvollziehbar. Eine noch offene Bestellanforderung darf nur sinken, wenn die Planung von der neuen Deckung weiß.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

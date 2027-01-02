@@ -59,9 +59,13 @@ describe("Experiment stopping criteria in private snapshots", () => {
       /newer production week/,
     );
   });
-  it.each([20, 21])(
+  it.each([
+    [20, /Film campaigns require a newer/],
+    [21, /Film reuse requires a newer/],
+    [22, /Checking film before mixing requires a newer/],
+  ] as const)(
     "keeps the film policy on its variant and rejects an experiment backdated to engine %i",
-    (engine) => {
+    (engine, error) => {
       const variant = structuredClone(baseline);
       variant.plan.orders[0].filmRolls = {
         dailyM: 12000,
@@ -76,10 +80,11 @@ describe("Experiment stopping criteria in private snapshots", () => {
         crossBatch: true,
         rollChangeMinutes: 5,
       };
-      if (engine === 21)
+      if (engine >= 21)
         variant.plan.orders[0].filmReuse = {
           mode: "economic",
           changeMinutes: 6,
+          ...(engine === 22 ? { beforeMix: true } : {}),
         };
       const pair = { baseline, variant };
       const data = saveExperiment({
@@ -95,11 +100,15 @@ describe("Experiment stopping criteria in private snapshots", () => {
         archive.baseline.engine =
         archive.variant.engine =
           engine;
-      expect(() => openExperiment(JSON.stringify(archive))).toThrow(
-        engine === 20
-          ? /Film campaigns require a newer/
-          : /Film reuse requires a newer/,
-      );
+      expect(() => openExperiment(JSON.stringify(archive))).toThrow(error);
+      if (engine === 22) {
+        delete archive.variant.plan.orders[0].filmReuse.beforeMix;
+        const legacy = openExperiment(JSON.stringify(archive)).input;
+        expect(legacy.variant.plan.orders[0].filmReuse).toEqual({
+          mode: "economic",
+          changeMinutes: 6,
+        });
+      }
     },
   );
   it("reopens the automatic input and outcome tolerances without a trial quota", () => {

@@ -168,14 +168,19 @@ export type FilmDraw = {
 export type FilmReuse = {
   mode: "prefer" | "economic";
   changeMinutes: number;
+  beforeMix?: boolean;
 };
 export function validFilmReuse(value: unknown): value is FilmReuse {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const r = value as Partial<FilmReuse>;
   return (
-    Object.keys(r).length === 2 &&
+    Object.keys(r).every(
+      (k) => k === "mode" || k === "changeMinutes" || k === "beforeMix",
+    ) &&
     Object.hasOwn(r, "mode") &&
     Object.hasOwn(r, "changeMinutes") &&
+    (r.beforeMix === undefined ||
+      (Object.hasOwn(r, "beforeMix") && typeof r.beforeMix === "boolean")) &&
     (r.mode === "prefer" || r.mode === "economic") &&
     typeof r.changeMinutes === "number" &&
     Number.isInteger(r.changeMinutes) &&
@@ -556,7 +561,24 @@ export type WeekProcessRun = {
   released?: boolean;
   sharedWith?: string;
 };
+export type MixCheck = {
+  at: number;
+  skipped: boolean;
+  reason: string;
+  resinKg: number;
+  films: number;
+  replaced: number;
+  paperM: number;
+  // Gross inputs removed at release, before any picking or heating.
+  released: {
+    materialId: string;
+    name: string;
+    unit: string;
+    amount: number;
+  }[];
+};
 export type WeekLot = {
+  mixCheck?: MixCheck;
   filmRuns?: FilmRun[];
   tapeRuns?: TapeRun[];
   supply?: {

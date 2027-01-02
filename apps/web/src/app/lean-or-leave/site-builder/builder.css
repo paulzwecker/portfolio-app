@@ -206,6 +206,10 @@
   border-radius: 7px;
   flex-shrink: 0;
 }
+:root[data-theme="dark"] .sb-theme .lucide-moon,
+:root:not([data-theme="dark"]) .sb-theme .lucide-sun {
+  display: none;
+}
 .sb-icon:hover,
 .sb-icon[aria-pressed="true"] {
   color: var(--action);
@@ -1359,12 +1363,19 @@
     margin: 0;
   }
 }
-@media (max-width: 419px) {
+@media (max-width: 480px) {
+  .sb-guest {
+    max-width: 76px;
+    text-align: center;
+  }
   .sb-header .sb-logo {
     display: none;
   }
 }
-@media (max-width: 355px) {
+@media (max-width: 370px) {
+  .sb-name:has(+ .sb-guest) {
+    display: none;
+  }
   .sb-header .sb-actions .sb-icon {
     width: 34px;
   }

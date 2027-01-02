@@ -476,6 +476,27 @@ function Results({
             {headers}
             <tbody>
               {row("Paper change", a.paperChanges, b.paperChanges)}
+              {a.mixSavings?.checks || b.mixSavings?.checks ? (
+                <>
+                  {row(
+                    "Mixes avoided at release",
+                    a.mixSavings.batches,
+                    b.mixSavings.batches,
+                  )}
+                  {row(
+                    "Resin avoided at release",
+                    a.mixSavings.resinKg,
+                    b.mixSavings.resinKg,
+                    "kg",
+                  )}
+                  {row(
+                    "Paper avoided at release",
+                    a.mixSavings.paperM,
+                    b.mixSavings.paperM,
+                    "m",
+                  )}
+                </>
+              ) : null}
               {[...remainders.values()].map(({ key, name, unit }) =>
                 row(
                   name,

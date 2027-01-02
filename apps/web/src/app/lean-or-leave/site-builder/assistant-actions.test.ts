@@ -25,6 +25,22 @@ describe("Direct editor commands", () => {
     expect(editorRequest("How big is that crew?")).toBeUndefined();
     expect(editorRequest("Click Add person\nClick Save")).toBeUndefined();
   });
+  it.each([
+    ["Aktiviere Restrollen vor dem Mischen prüfen", "yes"],
+    ["Deaktiviere vor dem Mischen prüfen", "no"],
+    ["Check before mixing", "yes"],
+    ["Uncheck before mixing", "no"],
+  ])(
+    "matches the pre-mix check only as an explicit checkbox edit for %s",
+    (text, value) => {
+      const command = editorRequest(text);
+      expect(command).toMatchObject({ kind: "set", checkboxOnly: true, value });
+      const checkbox = { label: "Check before mixing" };
+      const reuse = { label: "Use returned film" };
+      expect(matchByLabel([checkbox, reuse], command!.label)).toBe(checkbox);
+      expect(matchByLabel([reuse], command!.label)).toBeUndefined();
+    },
+  );
   it("strips only a matching unit from the selected numeric field", () => {
     expect(stripFieldUnit("700 m", "m")).toBe("700");
     expect(stripFieldUnit("0,5kg", "kg")).toBe("0,5");

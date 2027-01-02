@@ -534,6 +534,7 @@ export function startInventory(
       planner.afterSignoff(orderPurchase);
     else orderPurchase();
   }
+  const byLot = new Map(purchases.lots.map((lot) => [lot.id, lot]));
   for (const lot of purchases.lots) {
     const source = profiles.get(lot.materialId);
     if (source) delivery(lot, source);
@@ -696,6 +697,23 @@ export function startInventory(
   return {
     gate,
     close,
+    // Called at release before any pick for these operations. Supplier
+    // commitments and physical receipt quantities remain in the ledger.
+    releaseUnissued(operations: Set<string>) {
+      for (const op of operations) {
+        if (allocation.get(op)?.some(({ use }) => use.issuedAt !== undefined))
+          continue;
+        for (const share of purchases.reservations.get(op) ?? []) {
+          const lot = byLot.get(share.lotId)!;
+          lot.remaining += share.amount;
+          lot.uses = lot.uses.filter((u) => u !== share);
+        }
+        allocation.delete(op);
+        purchases.reservations.delete(op);
+        purchases.available.delete(op);
+        purchases.byInput.delete(op);
+      }
+    },
     uses: (operation: string) => allocation.has(operation),
     read(operation: string, materialId: string) {
       if (!profiles.has(materialId)) return {};

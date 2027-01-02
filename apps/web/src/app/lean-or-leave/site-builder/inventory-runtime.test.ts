@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { filmReuseStudy } from "./week-reuse.fixture";
 import { baselineV7Study } from "./baseline-v7";
 import { createAsset } from "./example";
 import { materialTrial } from "./material-trial";
@@ -578,4 +579,26 @@ describe("Weekly links in the process editor", () => {
     });
     expect(run().issues).toContain(result.hint);
   });
+});
+
+it("releases the skipped batch's material without reversing any physical receipts", () => {
+  const { policy, plan, run } = fixture();
+  policy.opening = 500;
+  plan.orders = filmReuseStudy().plan.orders;
+  const follow = plan.orders[1];
+  follow.release = 4500;
+  follow.filmReuse = { mode: "prefer", changeMinutes: 7, beforeMix: true };
+  const result = run();
+  expect(result.issues).toEqual([]);
+  expect(result.lots[1].mixCheck!.skipped).toBe(true);
+  expect(result.lots[1].stockUses).toBeUndefined();
+  const stock = result.inventory![0];
+  expect(stock).toMatchObject({
+    source: "stock",
+    quantity: 500,
+    issued: 125,
+    remaining: 375,
+  });
+  follow.filmReuse.beforeMix = false;
+  expect(run().inventory![0]).toMatchObject({ issued: 250, remaining: 250 });
 });
