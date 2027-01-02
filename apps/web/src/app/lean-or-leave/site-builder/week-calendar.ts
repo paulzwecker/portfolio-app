@@ -90,8 +90,13 @@ const runnable = ({
   lot,
   itemId,
   finishing,
-}: Pick<Task, "lot" | "itemId" | "finishing">) =>
-  finishing === "clean" || (lot.status === "open" && !stopped(lot, itemId));
+  coating,
+}: Pick<Task, "lot" | "itemId" | "finishing" | "coating">) =>
+  // Losing a wound roll stops its downstream tasks. The line still owes
+  // the remainder of this cycle, including routine cleaning.
+  finishing === "clean" ||
+  coating?.run.roll?.wound !== undefined ||
+  (lot.status === "open" && !stopped(lot, itemId));
 type PauseReason = "staff" | "closed" | "outage" | "wait";
 type Work = {
   film?: FilmStep;
@@ -127,6 +132,8 @@ function pauseLabel(job: Active, reason: PauseReason, shift: Shift) {
 }
 
 type Sampling = Assignment & {
+  handling?: string;
+  rollHandling?: true;
   lot: WeekLot;
   asset: Asset;
   people: number;
@@ -134,6 +141,14 @@ type Sampling = Assignment & {
   done: Call;
   itemId?: string;
 };
+// Existing lot and order tests can also release other rolls. Only cancel
+// tasks dedicated to the isolated roll, even when a shared test carries its ID.
+function samplingActive(job: Sampling) {
+  return (
+    job.lot.status === "open" &&
+    (!(job.rollHandling || job.handling) || !stopped(job.lot, job.itemId))
+  );
+}
 type Deferred = { at: number; call: Call; last: boolean };
 type Service = NonNullable<WeekEvent["service"]>;
 
@@ -260,7 +275,7 @@ function staffedSegments(
   }
   if (!task.coating) return segments;
   const parts = filmProgram(segments, filmBase, task.coating);
-  if (singleCrew && !task.coating.changeMinutes) {
+  if (singleCrew && !task.coating.changeMinutes && !task.coating.run.roll) {
     work[0].film = { kind: "continuous", parts };
     return work;
   }
@@ -1052,7 +1067,9 @@ export class WeekCalendar {
       // Draw once on dispatch. A handover resumes the remaining work with
       // the same speed and planned defect cuts.
       const operation = physicalDrawId(this.site, task.itemId ?? lot.id);
-      const recipe = runningRecipe(this.site, id, task.recipe, operation);
+      const recipe = task.coating?.fixedRate
+        ? task.recipe
+        : runningRecipe(this.site, id, task.recipe, operation);
       const running = recipe === task.recipe ? task : { ...task, recipe };
       const stops =
         machine.kind === "slitter"
@@ -1377,15 +1394,29 @@ export class WeekCalendar {
       this.log(
         job.lot,
         job.asset.id,
-        crew ? "sample" : closed ? "closed" : "staff",
         crew
-          ? "Prepare sample"
+          ? job.handling
+            ? "handling"
+            : "sample"
           : closed
-            ? "Sample · Weekend shutdown"
-            : "Sample · " + (job.reason ?? "Missing qualification"),
+            ? "closed"
+            : "staff",
+        crew
+          ? (job.handling ?? "Prepare sample")
+          : closed
+            ? (job.handling ?? "Sample") + " · Weekend shutdown"
+            : (job.handling ?? "Sample") +
+              " · " +
+              (job.reason ?? "Missing qualification"),
         this.now,
         until,
-        { crew: crew ?? [], itemId: job.itemId },
+        {
+          crew: crew ?? [],
+          itemId: job.itemId,
+          ...(job.rollHandling || job.handling
+            ? { rollHandling: true as const }
+            : {}),
+        },
       );
       if (crew) job.left -= until - this.now;
     }
@@ -1514,7 +1545,7 @@ export class WeekCalendar {
       if (finished.length) {
         this.samples = this.samples.filter((j) => j.left > 0);
         this.lastStaff = undefined;
-        for (const j of finished) if (j.lot.status === "open") j.done();
+        for (const j of finished) if (samplingActive(j)) j.done();
       }
       if (this.shifts && this.now < this.end && this.ticked !== this.now) {
         this.ticked = this.now;
@@ -1550,8 +1581,8 @@ export class WeekCalendar {
         if (index < 0) break;
         this.timers.splice(index, 1)[0].call();
       }
-      if (this.samples.some((j) => j.lot.status !== "open")) {
-        this.samples = this.samples.filter((j) => j.lot.status === "open");
+      if (this.samples.some((j) => !samplingActive(j))) {
+        this.samples = this.samples.filter(samplingActive);
         this.lastStaff = undefined;
       }
       for (const [id, t] of this.active)

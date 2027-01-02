@@ -470,6 +470,29 @@ describe("Current editor and local setup gaps", () => {
       ).toEqual([]);
     }
   });
+  it.each(["Plan", "Simulate"])(
+    "explains individual film movement and QC in %s without editing the order",
+    (section) => {
+      const site = werkSite();
+      const current = targets(site);
+      const starter = conversationStarters(
+        site,
+        current,
+        undefined,
+        true,
+        section,
+      ).find((s) => s.title === "Track individual film rolls")!;
+      const answer = previewReply({
+        message: starter.message,
+        targets: current,
+        context: section,
+        history: [],
+      });
+      expect(answer.changes).toEqual([]);
+      expect(answer.reply).toContain("tray crates");
+      expect(answer.reply).toContain("both delivery and release");
+    },
+  );
   it("explains pallet custody offline when the plant has timed resin filling", () => {
     const site = werkSite();
     const mixer = site.assets.find((a) => a.id === "M1")!;

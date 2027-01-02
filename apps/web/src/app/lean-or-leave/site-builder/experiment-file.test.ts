@@ -36,6 +36,29 @@ describe("Experiment stopping criteria in private snapshots", () => {
       /newer production week/,
     );
   });
+  it("keeps the individual roll variant separate and refuses an older engine stamp", () => {
+    const variant = structuredClone(baseline);
+    variant.plan.orders[0].filmRolls = {
+      dailyM: 24000,
+      packMinutes: 5,
+      labelMinutes: 2,
+      directMinutes: 90,
+    };
+    const pair = { baseline, variant };
+    const data = saveExperiment({
+      input: pair,
+      period,
+      form: createExperiment(pair, period.weeks),
+    });
+    const copy = openExperiment(data).input;
+    expect(copy.baseline.plan.orders).toEqual(baseline.plan.orders);
+    expect(copy.variant.plan.orders).toEqual(variant.plan.orders);
+    const archive = JSON.parse(data);
+    archive.engine = archive.baseline.engine = archive.variant.engine = 19;
+    expect(() => openExperiment(JSON.stringify(archive))).toThrow(
+      /newer production week/,
+    );
+  });
   it("reopens the automatic input and outcome tolerances without a trial quota", () => {
     const form = simulationForm();
     form.monitor.inputPrecision = "4.5";

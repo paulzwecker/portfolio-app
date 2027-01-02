@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**2. Januar 2027 · [V22.15 im Entwicklungszweig](MEILENSTEINE.md#v2215--harzverbrauch-beim-beschichten).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.16 im Entwicklungszweig](MEILENSTEINE.md#v2216--filmrollen-einzeln-übergeben).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -65,7 +65,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.15 · [Harzverbrauch beim Beschichten](V22-PROZESSMODELLE.md#v2215--harzverbrauch-beim-beschichten).** Bereitstellung, Rüsten, Beschichten und Reinigen lassen sich je Filmlauf prüfen. Bei einem Stopp ruht die Entnahme. Die verbleibende Zeit bis zum Ablauf der Charge sinkt weiter. Das Beispiel prüft Verbrauch, Fasswechsel, Restmenge und Fertigstellung über Editor und Assistenz.
 
-**Als Nächstes · V22.16.** Einen Mehrrollenlauf bis zur Übergabe der ersten Rolle verfolgen. Wickelende, Verpackung, Kennzeichnung und Probenfreigabe je Rolle getrennt modellieren. Prüfen, wann die erste Rolle abgeholt werden kann, während die zweite noch läuft, und was eine Sperre der ersten Rolle bewirkt.
+**V22.16 · [Filmrollen einzeln übergeben](V22-PROZESSMODELLE.md#v2216--filmrollen-einzeln-übergeben).** Aus Tray-Kisten entstehen nacheinander einzelne Ober- und Unterfilme. Während die nächste Rolle läuft, können Probenverarbeitung und Transport der ersten Rolle parallel stattfinden. Der erwartete Bedarf der Tapeline entscheidet über die Kühlung. Nur eingetroffene, freigegebene Paare gelangen in die Produktion.
+
+**Als Nächstes · V22.17.** Die erste Taperolle aus einem freigegebenen Filmpaar herstellen. Prüfen, wie sich ein später Unterfilm und ein noch nicht gerüstetes Creel auf Start und Wartezeit auswirken. Bei einem Stopp müssen Restmeter auf beiden Filmen erhalten bleiben. Beim Wechsel die Restmeter und die benötigte Mannschaft nachweisen.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { baselineV7Study } from "./baseline-v7";
 import { comparisonOrders } from "./horizon";
 import {
   compatible,
@@ -42,7 +43,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 19 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 20 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -132,6 +133,112 @@ describe("versioned week studies", () => {
     expect(
       comparisonOrders({ baseline: reopened, variant: baseline }).orders,
     ).toEqual(baseline.plan.orders);
+  });
+
+  it("keeps individual roll settings per film order in a saved study and a pinned comparison", () => {
+    const baseline = baselineV7Study();
+    baseline.plan.orders = baseline.plan.orders.slice(0, 2);
+    baseline.plan.orders[0].filmTrial = { stagingMinutes: 5, changeMinutes: 2 };
+    const as19 = (study: typeof baseline) =>
+      parseStudy(
+        JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine: 19 }),
+      );
+    expect(as19(baseline).plan).toEqual(baseline.plan);
+    const variant = structuredClone(baseline);
+    variant.plan.orders[0].filmRolls = {
+      dailyM: 12000,
+      packMinutes: 2,
+      labelMinutes: 1,
+      directMinutes: 60,
+    };
+    expect(() => as19(variant)).toThrow(/newer production week/);
+    const reopened = parseStudy(serializeStudy(variant));
+    expect(compatible(reopened.site, reopened)).toBe(true);
+    expect(comparisonOrders({ baseline, variant: reopened }).orders).toEqual(
+      variant.plan.orders,
+    );
+    expect(
+      comparisonOrders({ baseline: reopened, variant: baseline }).orders,
+    ).toEqual(baseline.plan.orders);
+    const draft = normalizeDocument({
+      site: reopened.site,
+      study: {
+        plan: reopened.plan,
+        options: reopened.options,
+        pinned: baseline,
+      },
+    });
+    expect(draft.study?.plan).toEqual(variant.plan);
+    expect(draft.study?.pinned?.plan).toEqual(baseline.plan);
+  });
+
+  it("keeps a stale roll draft editable but blocks replay against a drum recipe or an invalid roll length", () => {
+    const standard = baselineV7Study();
+    standard.plan.orders = standard.plan.orders.slice(0, 1);
+    standard.plan.orders[0].filmM = 999;
+    const override = baselineV7Study();
+    override.plan.orders = override.plan.orders.slice(0, 1);
+    override.options.packaging = "drums";
+    for (const [study, issue] of [
+      [chainStudy(), /tray crate/],
+      [override, /packaging override/],
+      [standard, /film and tape lengths/],
+    ] as const) {
+      const { site, plan, options } = study;
+      plan.orders[0].filmRolls = {
+        dailyM: 12000,
+        packMinutes: 2,
+        labelMinutes: 1,
+        directMinutes: 60,
+      };
+      const draft = normalizeDocument({ site, study: { plan, options } });
+      expect(draft.study?.plan.orders).toEqual(plan.orders);
+      expect(compatible(site, study)).toBe(false);
+      expect(() => parseStudy(serializeStudy(study))).toThrow(issue);
+    }
+  });
+
+  it("requires a film route, an explicit daily rate and all three whole times", () => {
+    const { plan } = fixture();
+    const [order] = plan.orders;
+    const valid = (filmRolls: unknown, change = {}) =>
+      validPlan({ ...plan, orders: [{ ...order, filmRolls, ...change }] });
+    const trial = {
+      dailyM: 0,
+      packMinutes: 0,
+      labelMinutes: 0,
+      directMinutes: 0,
+    };
+    expect(valid(trial)).toBe(true);
+    for (const key of Object.keys(trial)) {
+      const limit = key === "dailyM" ? 1_000_000 : WEEK;
+      expect(valid({ ...trial, [key]: limit })).toBe(true);
+      for (const value of [-1, limit + 1, 0.1, true, "3", undefined]) {
+        expect(valid({ ...trial, [key]: value })).toBe(false);
+      }
+      expect(
+        valid(
+          Object.fromEntries(Object.entries(trial).filter(([k]) => k !== key)),
+        ),
+      ).toBe(false);
+    }
+    for (const bad of [
+      null,
+      [],
+      {},
+      { ...trial, release: 10 },
+      { ...trial, lotId: "A" },
+    ])
+      expect(valid(bad)).toBe(false);
+    expect(valid(trial, { routeId: JSON.stringify(["sale", "resin"]) })).toBe(
+      false,
+    );
+    expect(
+      valid(trial, {
+        routeId: "",
+        process: { stage: "delivery", modelId: "in", releaseId: "approved" },
+      }),
+    ).toBe(false);
   });
 
   it("accepts only whole-minute coating trials on film orders", () => {

@@ -65,6 +65,12 @@ export function campusSite(): Site {
   for (const asset of site.assets)
     if (asset.kind === "mixer")
       for (const recipe of asset.recipes ?? []) delete recipe.packaging;
+  // The new plant template accepts physical film rolls up to 2,500 m.
+  // Keep the limits of saved or imported recipes.
+  for (const asset of site.assets)
+    if (asset.kind === "film")
+      for (const recipe of asset.recipes ?? [])
+        if (recipe.web) recipe.web.maxM = 2500;
   // Example loads for the demonstration only. Never infer dimensions or
   // temperature limits from the name of an imported material.
   for (const material of site.materials ?? []) {

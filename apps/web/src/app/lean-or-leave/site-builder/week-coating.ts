@@ -7,6 +7,7 @@ import {
 import type { FilmRun, WeekLot } from "./week-model";
 
 export type Coating = {
+  fixedRate?: boolean;
   run: FilmRun;
   containerKg: number;
   changeMinutes: number;

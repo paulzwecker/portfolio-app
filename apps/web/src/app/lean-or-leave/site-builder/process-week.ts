@@ -119,7 +119,10 @@ export function trialTimings(site: Site, model: Workflow, plan: WeekPlan) {
   sample("masterQc", route.tapeStep);
   sample("slitQc", route.slitStep);
   const customLengths = orders.some(
-    (o) => o.filmM !== undefined || o.tapeM !== undefined,
+    (o) =>
+      o.filmM !== undefined ||
+      o.tapeM !== undefined ||
+      o.filmRolls !== undefined,
   );
   const blocked =
     customLengths && Object.keys(trial.work).some((k) => k !== "mix");

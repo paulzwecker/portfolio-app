@@ -2,10 +2,12 @@ import { useState } from "react";
 import { ChevronDown, MapPin, PaintRoller } from "lucide-react";
 import { clock, duration } from "./batch-engine";
 import { Field } from "./fields";
+import { RollFields, RollJourney } from "./film-roll-panel";
 import { qty } from "./packaging";
 import { stoppedAt } from "./week-isolation";
 import {
   WEEK,
+  type FilmRollPolicy,
   type FilmTrial,
   type WeekEvent,
   type WeekLot,
@@ -16,12 +18,16 @@ import "./film-run.css";
 
 export function FilmRunPanel({
   order,
+  route,
   frozen,
   save,
+  saveRolls,
 }: {
   order: WeekOrder;
+  route: WeekRoute;
   frozen?: boolean;
   save: (trial?: FilmTrial) => void;
+  saveRolls: (rolls?: FilmRollPolicy) => void;
 }) {
   const trial = order.filmTrial ?? { stagingMinutes: 0, changeMinutes: 0 };
   function change(patch: Partial<FilmTrial>) {
@@ -34,7 +40,7 @@ export function FilmRunPanel({
       <summary>
         <PaintRoller size={16} />
         Film production trial · {order.id}
-        {order.filmTrial && <small>Custom settings</small>}
+        {(order.filmTrial || order.filmRolls) && <small>Custom settings</small>}
         <ChevronDown size={16} />
       </summary>
       <p>
@@ -68,6 +74,12 @@ export function FilmRunPanel({
           </button>
         )}
       </fieldset>
+      <RollFields
+        route={route}
+        order={order}
+        frozen={frozen}
+        save={saveRolls}
+      />
     </details>
   );
 }
@@ -95,6 +107,7 @@ export function FilmRunTrace({
       (r.started ?? Infinity) < (first.started ?? Infinity) ? r : first,
     );
   const { film, material } = route.upper;
+  const container = run.roll ? "tray crate" : "container";
   const output = lot.items.find((item) => item.id === run.id);
   const stop = stoppedAt(lot, run.id) ?? lot.end;
   const at = run.finished ?? stop ?? WEEK;
@@ -107,6 +120,7 @@ export function FilmRunTrace({
       e.start < at &&
       (e.kind === "closed" || e.kind === "staff") &&
       !e.service &&
+      !e.rollHandling &&
       !e.processStage,
   );
   const downtime = interruptions.reduce(
@@ -126,7 +140,7 @@ export function FilmRunTrace({
     ["Setup", started ? duration(run.setupMinutes) : "–"],
     ["Coating", started ? duration(run.coatingMinutes) : "–"],
     [
-      "Container changes",
+      run.roll ? "Crate changes" : "Container changes",
       started ? run.changes + " · " + duration(run.changeMinutes) : "–",
     ],
     ["Cleaning", started ? duration(run.cleanMinutes) : "–"],
@@ -171,13 +185,17 @@ export function FilmRunTrace({
         {output && (
           <>
             {" "}
-            · {qty(output.area)} m² produced ·{" "}
-            {output.release === undefined
-              ? "No release recorded"
-              : "Released " + clock(output.release)}
+            · {qty(output.area)} m² produced
+            {!run.roll &&
+              (output.release === undefined
+                ? " · No release recorded"
+                : " · Released " + clock(output.release))}
           </>
         )}
       </p>
+      {run.roll && (
+        <RollJourney roll={run.roll} runs={runs} output={output} stop={stop} />
+      )}
       <dl className="film-run-metrics">
         {metrics.map(([label, value]) => (
           <div key={label}>
@@ -240,8 +258,9 @@ export function FilmRunTrace({
         {run.draws.length ? (
           <>
             <p>
-              Select a draw to locate the line at that time. Container numbers
-              refer to each load unit.
+              Select a draw to locate the line at that time.{" "}
+              {run.roll ? "Crate" : "Container"} numbers refer to each load
+              unit.
             </p>
             <ol aria-label="Resin draws">
               {run.draws.map((draw, index) => (
@@ -254,8 +273,12 @@ export function FilmRunTrace({
                       <b>
                         {draw.unitId} ·{" "}
                         {draw.first === draw.last
-                          ? "Container " + draw.first
-                          : "Containers " + draw.first + "–" + draw.last}
+                          ? (run.roll ? "Tray crate " : "Container ") +
+                            draw.first
+                          : (run.roll ? "Tray crates " : "Containers ") +
+                            draw.first +
+                            "–" +
+                            draw.last}
                       </b>
                       <small>
                         {clock(draw.start)} – {clock(draw.end)}
@@ -266,8 +289,8 @@ export function FilmRunTrace({
                       <small>
                         {qty(draw.leftKg)} kg left in{" "}
                         {draw.first === draw.last
-                          ? "container"
-                          : "last container"}
+                          ? container
+                          : "last " + container}
                       </small>
                     </span>
                     <MapPin size={14} />

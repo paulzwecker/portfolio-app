@@ -1,3 +1,5 @@
+import { filmRollIssue } from "./film-rolls";
+import { routeForOrder } from "./commitment";
 import { scheduled } from "./maintenance-policy";
 import { resolveResources, resourceSources } from "./resource-sources";
 import { codedRoster } from "./coded-roster";
@@ -17,6 +19,7 @@ import { parseProject } from "./storage";
 import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
+  validFilmRolls,
   validFilmTrial,
   validResinReview,
   validResinSupply,
@@ -39,7 +42,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 19;
+export const STUDY_ENGINE = 20;
 // Schema 7 has one continuous series of engines. Experiments embed two
 // studies and must remain importable when a new engine joins the series.
 export function supportedEngine(value: unknown): value is number {
@@ -270,6 +273,7 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
         order.resinReview === undefined &&
         order.resinSupply === undefined &&
         order.filmTrial === undefined &&
+        order.filmRolls === undefined &&
         !extra.length &&
         order.target === undefined &&
         order.tolerance === undefined &&
@@ -292,7 +296,9 @@ function validRoute(order: Record<string, unknown>, available?: Set<string>) {
   return (
     !!routeId.trim() &&
     (!available || available.has(routeId)) &&
-    ((order.resinSupply === undefined && order.filmTrial === undefined) ||
+    ((order.resinSupply === undefined &&
+      order.filmTrial === undefined &&
+      order.filmRolls === undefined) ||
       filmRouteKey(routeId))
   );
 }
@@ -384,6 +390,7 @@ export function validPlan(
           "resinReview",
           "resinSupply",
           "filmTrial",
+          "filmRolls",
           "bookings",
         ],
       ) ||
@@ -404,6 +411,7 @@ export function validPlan(
       (order.resinSupply !== undefined &&
         !validResinSupply(order.resinSupply)) ||
       (order.filmTrial !== undefined && !validFilmTrial(order.filmTrial)) ||
+      (order.filmRolls !== undefined && !validFilmRolls(order.filmRolls)) ||
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
@@ -487,11 +495,18 @@ export function planningIssue(
     )
       return "Opening stock exceeds freezer capacity at " + asset.name + ".";
   for (const order of plan.orders) {
+    if (!order.bookings?.length && !order.filmRolls) continue;
+    const route = routes.find((r) => r.id === order.routeId);
+    const rollIssue = filmRollIssue(site, route, order, options);
+    if (rollIssue) return rollIssue;
+    if (order.filmRolls && (!route || !routeForOrder(route, order)))
+      return (
+        "Check film and tape lengths, daily rate and resin for one pair on " +
+        order.id +
+        "."
+      );
     if (!order.bookings?.length) continue;
-    const [issue] = bookingIssues(
-      order,
-      routes.find((r) => r.id === order.routeId),
-    );
+    const [issue] = bookingIssues(order, route);
     if (issue) return issue;
   }
 }
@@ -710,6 +725,10 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   if (engine < 19 && data.plan.orders.some((o) => o.filmTrial))
     throw new Error(
       "Film production trials require a newer production week file.",
+    );
+  if (engine < 20 && data.plan.orders.some((o) => o.filmRolls))
+    throw new Error(
+      "Individual film rolls require a newer production week file.",
     );
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);

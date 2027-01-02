@@ -1,4 +1,6 @@
 import { FilmRunPanel } from "./film-run-panel";
+import { pruneBookings } from "./week-bookings";
+import { routeForOrder } from "./commitment";
 import { ResinReviewPanel } from "./resin-review-panel";
 import { ResinSupplyPanel } from "./resin-supply-panel";
 import {
@@ -1546,13 +1548,24 @@ function ScheduledWeek({
     tracked && plan.orders.find((o) => o.id === tracked.orderId);
   const resinRoute = tracked && routes.find((r) => r.id === tracked.routeId);
   function updateTrial(
-    patch: Pick<WeekOrder, "resinReview" | "resinSupply" | "filmTrial">,
+    patch: Pick<
+      WeekOrder,
+      "resinReview" | "resinSupply" | "filmTrial" | "filmRolls"
+    >,
   ) {
     if (plan.frozen || !resinOrder) return;
-    const edited = { ...resinOrder, ...patch };
+    let edited = { ...resinOrder, ...patch };
     if (!edited.resinReview) delete edited.resinReview;
     if (!edited.resinSupply) delete edited.resinSupply;
     if (!edited.filmTrial) delete edited.filmTrial;
+    if (!edited.filmRolls) delete edited.filmRolls;
+    if (
+      edited.bookings?.length &&
+      edited.filmRolls !== resinOrder.filmRolls &&
+      resinRoute &&
+      routeForOrder(resinRoute, edited)
+    )
+      edited = pruneBookings(edited, resinRoute);
     set(
       {
         ...plan,
@@ -2022,9 +2035,11 @@ function ScheduledWeek({
               {resinOrder && resinRoute && !isSale(resinRoute) && (
                 <FilmRunPanel
                   key={"production-" + resinOrder.id}
+                  route={resinRoute}
                   order={resinOrder}
                   frozen={plan.frozen}
                   save={(filmTrial) => updateTrial({ filmTrial })}
+                  saveRolls={(filmRolls) => updateTrial({ filmRolls })}
                 />
               )}
               <LotStream

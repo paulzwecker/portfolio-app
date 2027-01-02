@@ -1,7 +1,7 @@
 import { effectiveDrivers } from "./resource-capacity";
 import { defaultMaxQueueHours } from "./flow-settings";
 import type { QueuedService, WeekCalendar } from "./week-calendar";
-import type { WeekEvent, WeekItem, WeekLot } from "./week-model";
+import type { FilmRun, WeekEvent, WeekItem, WeekLot } from "./week-model";
 
 export const HANDLING_MINUTES = 2;
 
@@ -24,6 +24,9 @@ export type Load = {
   pallets?: readonly { id: string }[];
   depart: Call;
   rolls?: WeekItem[];
+  // An individual film may request a truck before lab feedback. Only a
+  // known hold before departure can cancel or redirect this particular leg.
+  film?: { roll: NonNullable<FilmRun["roll"]>; onHold: Call };
   // true: warm resin to storage or film, false: cold resin leaving storage.
   resin?: boolean;
 };
@@ -179,6 +182,12 @@ export class WeekLogistics {
         stop();
         return true;
       }
+      if (load.film?.roll.heldAt !== undefined) {
+        stop();
+        // A redirect can request another vehicle. Remove this service first.
+        cal.at(cal.now, load.film.onHold);
+        return true;
+      }
       if (!cal.options.logistics24 && cal.weekend(cal.now))
         return wait("Logistics during weekend shutdown");
       // A new vehicle starts at its first pickup. Prefer a truck already
@@ -299,7 +308,12 @@ export class WeekLogistics {
         }
         // A lab result or expiry at the end of loading takes effect before
         // departure, including after a weekend at the pickup point.
-        if (kind === "loaded" && !elapsed && load.takeReady && !decided) {
+        if (
+          kind === "loaded" &&
+          !elapsed &&
+          (load.takeReady || load.film) &&
+          !decided
+        ) {
           cal.at(now, () => advance(0, true), true);
           return;
         }
@@ -314,6 +328,11 @@ export class WeekLogistics {
         )
           return release(from);
         if (kind === "loaded" && elapsed === 0) {
+          if (load.film?.roll.heldAt !== undefined) {
+            release(from);
+            load.film.onHold();
+            return;
+          }
           if (load.rolls?.some((r) => r.removedAt !== undefined)) {
             const remaining = load.rolls.filter(
               (r) => r.removedAt === undefined,

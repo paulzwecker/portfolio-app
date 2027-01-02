@@ -207,9 +207,12 @@ def test_publish_film_trials_with_one_thaw_slot_and_no_private_results() -> None
     film = {"stagingMinutes": 0, "changeMinutes": 10080}
     order["resinSupply"] = {**trial, "readyAt": 77, "operator": "private"}
     order["filmTrial"] = {**film, "usedKg": 33, "operator": "private"}
+    rolls = {"dailyM": 24000, "packMinutes": 0, "labelMinutes": 3, "directMinutes": 10080}
+    order["filmRolls"] = {**rolls, "release": 700, "results": ["private"]}
     snapshot = public_twin(doc)
     assert snapshot["study"]["plan"]["orders"][0]["resinSupply"] == trial
     assert snapshot["study"]["plan"]["orders"][0]["filmTrial"] == film
+    assert snapshot["study"]["plan"]["orders"][0]["filmRolls"] == rolls
     assert "private" not in str(snapshot)
     assert snapshot["study"]["options"]["thawSlots"] == 1
     assert public_twin(snapshot) == snapshot
@@ -253,10 +256,36 @@ def test_publish_rejects_invalid_film_trial(trial: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
+    ("field", "limit"),
+    [
+        ("dailyM", 1_000_000),
+        ("packMinutes", 10080),
+        ("labelMinutes", 10080),
+        ("directMinutes", 10080),
+    ],
+)
+def test_individual_film_rolls_require_all_bounded_whole_inputs(field: str, limit: int) -> None:
+    doc = booked_site()
+    order = doc["study"]["plan"]["orders"][0]
+    policy = {"dailyM": 0, "packMinutes": 5, "labelMinutes": 1, "directMinutes": 60}
+    for value in (0, limit):
+        order["filmRolls"] = {**policy, field: value}
+        assert public_twin(doc)["study"]["plan"]["orders"][0]["filmRolls"] == order["filmRolls"]
+    for bad in (-1, 0.1, True, "2", limit + 1):
+        order["filmRolls"] = {**policy, field: bad}
+        with pytest.raises(ValueError, match="Invalid film rolls"):
+            public_twin(doc)
+    del order["filmRolls"][field]
+    with pytest.raises(ValueError, match="Invalid film rolls"):
+        public_twin(doc)
+
+
+@pytest.mark.parametrize(
     ("field", "trial"),
     [
         ("resinSupply", {"advanceMinutes": 0, "delayMinutes": 10080}),
         ("filmTrial", {"stagingMinutes": 15, "changeMinutes": 2}),
+        ("filmRolls", {"dailyM": 12000, "packMinutes": 3, "labelMinutes": 1, "directMinutes": 60}),
     ],
 )
 def test_trial_requires_a_film_route_when_publishing(field: str, trial: dict[str, int]) -> None:

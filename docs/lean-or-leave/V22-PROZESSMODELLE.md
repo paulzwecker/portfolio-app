@@ -364,7 +364,46 @@ Welches Fass ist angebrochen, wenn die Linie stehen bleibt? In „Lot tracking�
 
 Während des Stopps bleiben 60 kg im Fass. Der Unterfilm verbraucht die verbleibenden 40 kg nach Abschluss des ersten Oberfilms. Erst vor der nächsten Entnahme wechselt die Linie in sieben Minuten zum zweiten Fass derselben Palette. Zwölf Läufe verbrauchen zusammen 480 kg. Die letzten 20 kg auf der vierten Palette bleiben übrig. Dauert der Stopp über die Frist der Charge hinaus, bleiben die ersten 20 kg verbucht und die Rolle fehlt im Ausstoß.
 
-**Grenzen der Probe.** Die beiden Zeitvorgaben sind Versuchsannahmen je Auftrag. Die zusätzliche Bereitstellung kann für mehrere Läufe parallel erfolgen. Eine eigene Mannschaft für diesen Weg ist noch nicht modelliert. Ein Rezept mit mehreren Rollen erzeugt weiterhin einen gemeinsamen Ausgang je Lauf. Die [Browserprobe](../../apps/web/e2e/plant-film-production.spec.ts) vergleicht Eingaben und Simulation nach erneutem Öffnen. [Verbrauchstests](../../apps/web/src/app/lean-or-leave/site-builder/week-coating.test.ts) und [Gebindeprüfungen](../../apps/web/src/app/lean-or-leave/site-builder/week-coating-invariants.test.ts) decken auch vorzeitigen Ablauf, Teilgebinde und unterbrochene Wechsel ab.
+**Grenzen der Probe.** Die beiden Zeitvorgaben sind Versuchsannahmen je Auftrag. Die zusätzliche Bereitstellung kann für mehrere Läufe parallel erfolgen. Eine eigene Mannschaft für diesen Weg ist noch nicht modelliert. Ohne Einzelrollenverfolgung erzeugt ein Rezept mit mehreren Rollen einen gemeinsamen Ausgang je Lauf. Die [Browserprobe](../../apps/web/e2e/plant-film-production.spec.ts) vergleicht Eingaben und Simulation nach erneutem Öffnen. [Verbrauchstests](../../apps/web/src/app/lean-or-leave/site-builder/week-coating.test.ts) und [Gebindeprüfungen](../../apps/web/src/app/lean-or-leave/site-builder/week-coating-invariants.test.ts) decken auch vorzeitigen Ablauf, Teilgebinde und unterbrochene Wechsel ab.
+
+## V22.16 · Filmrollen einzeln übergeben
+
+**Wann darf die erste Rolle weiter?** Nach Wickelende wird eine Probe je Film entnommen. Während die Probe zum Labor geht, kann eine verfügbare, qualifizierte Person den Film verpacken und kennzeichnen. Die Linie kann nach der Reinigung den nächsten Film beginnen. Die fertige Rolle darf vor der endgültigen Auswertung in den Freezer oder zur Tapeline fahren. Zum Einsatz braucht die Tapeline beide Rollen vor Ort und beide Freigaben.
+
+**Versuch einrichten.** Unter „Simulate → Orders“ einen Filmauftrag bearbeiten und in „Film production trial“ die Option „Track individual film rolls“ einschalten. Das Beispielwerk verwendet die Tray-Kiste „Crate of moulds“ mit 250 kg. Gebinde im Materialstamm und Auswahl im Mischerrezept prüfen. Ein Fass sperrt diese Option. Für den Direktverkauf bleiben Fässer verfügbar.
+
+1. Unter „Top and bottom film“ die Meter je Film vorgeben. Ober- und Unterfilm müssen jeweils zwischen 1.000 und 2.500 m liegen und die Rezeptgrenzen einhalten.
+2. Unter „Film metres per day“ 12.000 oder 24.000 eingeben. Die Tagesleistung einer Linie zählt Ober- und Unterfilm zusammen. Der Wert 0 übernimmt Geschwindigkeit und Harzbedarf aus dem Rezept. Ein positiver Wert ersetzt beides für diesen Auftrag.
+3. Zum Nachspielen „Wrap roll“ auf fünf und „Label roll“ auf zwei Minuten setzen. Für „Direct transfer window“ 60 Minuten wählen. Liegt der erwartete Bedarf mehr als eine Stunde nach der frühestmöglichen Ankunft, geht der Film zunächst in den Freezer. Die Rückfahrt berücksichtigt Auftauen, Bereitstellung und Transport.
+4. Unter „Replay → Lot tracking“ den Filmlauf auswählen und „Roll handover“ prüfen. Alternativ die Eingaben mit „Aktiviere Einzelrollen verfolgen“, „Setze Filmmeter pro Tag auf 24000“ und „Setze Filmlänge auf 1500 m“ einzeln vorschlagen lassen. Jede Änderung bestätigen. Zum Zurücksetzen die Einzelrollenoption abwählen.
+
+**Drei Kisten pro Tag als Richtwert.** Die Rechnung gilt für 24 Stunden einschließlich Rüsten und regulärer Reinigung. Der Verbrauch folgt den tatsächlich beschichteten Metern. Zusätzliche Wechsel, Stopps und Personalmangel können den Ausstoß senken. Die Richtwerte sind Versuchsannahmen und bleiben außerhalb der Stammdaten.
+
+| Beispiel mit 250 kg je Kiste      | Langsames Produkt | Schnelles Produkt |
+| --------------------------------- | ----------------: | ----------------: |
+| Filmmeter je Tag                  |            12.000 |            24.000 |
+| Harz je 1.000 m                   |           62,5 kg |          31,25 kg |
+| Zyklus je 1.000 m                 |           120 min |            60 min |
+| Rollen zu 1.000 m aus drei Kisten |                12 |                24 |
+| Vollständige Filmpaare daraus     |                 6 |                12 |
+
+Bei 2.500 m pro Rolle braucht ein langsames Filmpaar 312,5 kg Harz. Eine einzelne Charge von 250 kg reicht dafür nicht. Die 1.000-kg-Charge von M3 ergibt drei langsame oder sechs schnelle Paare. In beiden Fällen bleiben 62,5 kg übrig. Das Modell mischt keine Harzchargen für ein Paar.
+
+**Gegenprobe mit verlängerter Laborzeit.** Im [Simulationstest](../../apps/web/src/app/lean-or-leave/site-builder/week-film-rolls.test.ts) läuft A01 auf F2 mit einer Charge, ohne Mengenziel, 1.000 m und 12.000 m pro Tag. Für den Oberfilm dauert die Messung 150 Minuten, für den Unterfilm 120 Minuten. Die Zeiten sind für diesen Versuch gesetzt.
+
+| Dienstag            | Beobachtung                                          |
+| ------------------- | ---------------------------------------------------- |
+| 12:40 Uhr           | Oberfilm O1 fertig gewickelt. Die Linie reinigt.     |
+| 12:45 Uhr           | Probe entnommen. Die Linie beginnt den Unterfilm U1. |
+| 12:50 und 12:52 Uhr | O1 verpackt, dann gekennzeichnet und abgeholt.       |
+| 13:52 Uhr           | O1 an der Tapeline, Freigabe ausstehend.             |
+| 15:45 Uhr           | O1 nach 113 Minuten Wartezeit freigegeben.           |
+| 16:04 Uhr           | U1 an der Tapeline, eigene Freigabe ausstehend.      |
+| 17:45 Uhr           | U1 freigegeben. Die Tapeline startet.                |
+
+Bei einer Buchung der Tapeline für Donnerstag um 03:10 Uhr kommt O1 am Dienstag um 13:52 Uhr in den Freezer. Das Labor erteilt die Freigabe während der Kühlung. Am Mittwoch um 07:10 Uhr beginnt die Auslagerung. Nach Auftauen und Transport erreicht die Rolle den gebuchten Termin. Ein gesonderter Versuch sperrt O1 nach Ankunft. Dann erzeugt nur das zweite Paar Tape.
+
+Die [Browserprobe](../../apps/web/e2e/plant-film-rolls.spec.ts) vergleicht Editor und Assistenz mit vier Rollen zu 1.500 m. Die [Transporttests](../../apps/web/src/app/lean-or-leave/site-builder/week-roll-routing.test.ts) prüfen auch belegte Stellplätze, Verzögerungen und Sperren. Die Prognose verwendet den bekannten Plan und die aktuelle Warteschlange. Künftige Laborergebnisse und tatsächliche Wartezeiten auf Fahrzeuge bleiben offen.
 
 ## Was gehört wohin?
 

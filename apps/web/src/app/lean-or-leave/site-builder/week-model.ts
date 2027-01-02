@@ -164,7 +164,47 @@ export type FilmDraw = {
   start: number;
   end: number;
 };
+export type FilmRollPolicy = {
+  dailyM: number;
+  packMinutes: number;
+  labelMinutes: number;
+  directMinutes: number;
+};
+export function validFilmRolls(value: unknown): value is FilmRollPolicy {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = [
+    "dailyM",
+    "packMinutes",
+    "labelMinutes",
+    "directMinutes",
+  ] as const;
+  const policy = value as Partial<FilmRollPolicy>;
+  return (
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => {
+      const n = policy[key];
+      return (
+        Object.hasOwn(value, key) &&
+        typeof n === "number" &&
+        Number.isInteger(n) &&
+        n >= 0 &&
+        n <= (key === "dailyM" ? 1_000_000 : WEEK)
+      );
+    })
+  );
+}
 export type FilmRun = {
+  roll?: {
+    lengthM: number;
+    crateKg: number;
+    wound?: number;
+    wrapped?: number;
+    labelled?: number;
+    sampled?: number;
+    heldAt?: number;
+    destination?: "freezer" | "tape";
+    demandAt?: number;
+  };
   id: string;
   stage: "upper" | "lower";
   demandKg: number;
@@ -184,6 +224,7 @@ export type FilmRun = {
   draws: FilmDraw[];
 };
 export type WeekOrder = {
+  filmRolls?: FilmRollPolicy;
   filmTrial?: FilmTrial;
   resinSupply?: ResinSupply;
   resinReview?: ResinReview;
@@ -292,8 +333,10 @@ export type EventKind =
   | "thaw"
   | "wait"
   | "sample"
+  | "handling"
   | "loss";
 export type WeekEvent = {
+  rollHandling?: true;
   scrapKg?: number;
   waitingForCharge?: string;
   // Only the interval completing the phase gets a material record.

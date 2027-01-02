@@ -1323,13 +1323,14 @@ def _resin_review(value: Any) -> Fields:
     return review
 
 
-def _trial_minutes(label: str, *keys: str) -> Project:
-    project = _object(" ".join(keys))
+def _trial_limits(label: str, **limits: int) -> Project:
+    project = _object(" ".join(limits))
 
     def select(value: Any) -> Fields:
         trial = project(value)
         if any(
-            type(trial.get(key)) is not int or not 0 <= trial[key] <= _week_minutes for key in keys
+            type(trial.get(key)) is not int or not 0 <= trial[key] <= limit
+            for key, limit in limits.items()
         ):
             raise ValueError(f"Invalid {label}")
         return trial
@@ -1936,8 +1937,19 @@ def public_twin(document: Fields) -> Fields:
         additionalProcesses=_list(process),
         bookings=_bookings,
         resinReview=_resin_review,
-        resinSupply=_trial_minutes("resin supply", "advanceMinutes", "delayMinutes"),
-        filmTrial=_trial_minutes("film trial", "stagingMinutes", "changeMinutes"),
+        resinSupply=_trial_limits(
+            "resin supply", advanceMinutes=_week_minutes, delayMinutes=_week_minutes
+        ),
+        filmTrial=_trial_limits(
+            "film trial", stagingMinutes=_week_minutes, changeMinutes=_week_minutes
+        ),
+        filmRolls=_trial_limits(
+            "film rolls",
+            dailyM=1_000_000,
+            packMinutes=_week_minutes,
+            labelMinutes=_week_minutes,
+            directMinutes=_week_minutes,
+        ),
     )
 
     def order(value: Any) -> Fields:
@@ -1955,7 +1967,7 @@ def public_twin(document: Fields) -> Fields:
             _validate_bookings(site, item)
         if "resinReview" in item and item.get("process", {}).get("stage") == "delivery":
             raise ValueError("Resin review requires a production order")
-        if "resinSupply" in item or "filmTrial" in item:
+        if "resinSupply" in item or "filmTrial" in item or "filmRolls" in item:
             if item.get("process", {}).get("stage") == "delivery":
                 raise ValueError("This trial requires a film route")
             film = _route_assets(site, _text(item.get("routeId"))).get("film")

@@ -247,7 +247,11 @@ export function OrderSizing({
   const sizes = !sale && lengthLimits(route);
   const selected = routeForOrder(route, order);
   const planned = selected && plannedQuantity(selected, order);
-  const target = order.target ?? nominalQuantity(route) * order.batches;
+  // An untargeted roll trial uses its own nominal yield, as on week lock.
+  const target =
+    order.target ??
+    nominalQuantity(order.filmRolls && selected ? selected : route) *
+      order.batches;
   const tolerance = order.tolerance ?? TOLERANCE;
   const patch = (p: Partial<WeekOrder>) => update({ target, tolerance, ...p });
   const fits =
@@ -273,12 +277,25 @@ export function OrderSizing({
           save={(tolerance) => patch({ tolerance })}
         />
         {sizes && (
-          <>
+          <div
+            style={{ display: "contents" }}
+            data-process-fields={JSON.stringify([
+              order.id,
+              order.routeId,
+              order.filmRolls,
+              order.filmM,
+              order.tapeM,
+            ])}
+          >
             <Field
               label="Top and bottom film"
               value={order.filmM ?? sizes.filmM}
-              min={sizes.minFilm}
-              max={sizes.maxFilm}
+              min={
+                order.filmRolls ? Math.max(1000, sizes.minFilm) : sizes.minFilm
+              }
+              max={
+                order.filmRolls ? Math.min(2500, sizes.maxFilm) : sizes.maxFilm
+              }
               unit="m"
               save={(filmM) => patch({ filmM })}
             />
@@ -290,7 +307,7 @@ export function OrderSizing({
               unit="m"
               save={(tapeM) => patch({ tapeM })}
             />
-          </>
+          </div>
         )}
       </div>
       <p aria-live="polite" data-alert={!fits}>

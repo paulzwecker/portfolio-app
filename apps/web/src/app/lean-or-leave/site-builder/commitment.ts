@@ -1,10 +1,17 @@
+import { rollRate } from "./film-rolls";
 import { mass, type BatchRoute } from "./batch-routes";
 import { projectBom } from "./bom";
-import type { Material, Site, WebReference } from "./model";
+import {
+  isProductionPhase,
+  type Material,
+  type Site,
+  type WebReference,
+} from "./model";
 import { timedRecipe } from "./recipes";
 import { planningRoutes } from "./week-defaults";
 import {
   isSale,
+  validFilmRolls,
   MAX_BATCHES,
   WEEK,
   type Commitment,
@@ -47,12 +54,20 @@ function within(value: number, ref: WebReference) {
   return Number.isFinite(value) && value >= ref.minM && value <= ref.maxM;
 }
 
-function filmRun(stage: BatchRoute, lengthM: number) {
+function filmRun(stage: BatchRoute, lengthM: number, individual: boolean) {
   const web = stage.filmRecipe.web;
   if (!web || !within(lengthM, web)) return;
   const filmRecipe = timedRecipe(
     projectBom(stage.filmRecipe, { ...web, lengthM, rolls: 1 }),
   );
+  // Fixed-time references can describe a whole group. Only the winding
+  // phase scales with metres. Each individual roll still needs its setup.
+  if (individual && !filmRecipe.speedMPerMinute) {
+    const scale = lengthM / (web.lengthM * web.rolls);
+    filmRecipe.phases = filmRecipe.phases.map((p) =>
+      isProductionPhase(p) ? { ...p, minutes: p.minutes * scale } : p,
+    );
+  }
   const demand = mass(
     filmRecipe.inputs.filter((i) => i.materialId === stage.material.id),
     stage.kg,
@@ -62,12 +77,19 @@ function filmRun(stage: BatchRoute, lengthM: number) {
 }
 
 // Never mutate the shared master recipes. Each side consumes its own paper
-// and resin, then both travel together for one tape run.
+// and resin. Both must reach the line for one tape run.
 export function routeForOrder(
   route: ProductionRoute,
   order: WeekOrder,
 ): ProductionRoute | undefined {
-  if (order.filmM === undefined && order.tapeM === undefined) return route;
+  const policy = order.filmRolls;
+  if (
+    policy !== undefined &&
+    (!validFilmRolls(policy) || order.process?.stage === "delivery")
+  )
+    return;
+  if (!policy && order.filmM === undefined && order.tapeM === undefined)
+    return route;
   if (isSale(route)) return;
   const limits = lengthLimits(route);
   const web = route.tapeRecipe.web;
@@ -75,8 +97,14 @@ export function routeForOrder(
   const filmM = order.filmM ?? limits.filmM;
   const tapeM = order.tapeM ?? web.lengthM;
   if (!within(tapeM, web)) return;
-  const upper = filmRun(route.upper, filmM);
-  const lower = filmRun(route.lower, filmM);
+  // A multi-roll reference describes a BOM. Under individual tracking the
+  // line winds one physical roll per operation, with its own tape partner.
+  const roll = (side: BatchRoute) => {
+    const part = filmRun(side, filmM, !!policy);
+    return part && policy ? rollRate(part, policy) : part;
+  };
+  const upper = roll(route.upper);
+  const lower = roll(route.lower);
   if (!upper || !lower || upper.demand + lower.demand > upper.kg + 1e-8) return;
   const single = projectBom(route.tapeRecipe, {
     ...web,

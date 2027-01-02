@@ -171,6 +171,14 @@ const guides = {
     reply:
       "In Plan, open Orders. Check the route, quantity and due date before adding demand. Schedule the order and inspect Capacity for overlapping equipment or crew reservations.",
   },
+  filmRolls: {
+    title: "Track individual film rolls",
+    detail: "Sample, handoff and release",
+    message:
+      "Can a film roll move to the freezer or tape line while the lab is still testing it?",
+    reply:
+      "In Orders, open Film production trial for a film order using resin in tray crates. Enable Track individual film rolls. Use Top and bottom film to set a permitted roll length from 1,000 to 2,500 m. Enter whole numbers without grouping. Film metres per day at 0 keeps the recipe. A rate such as 12000 or 24000 also adjusts resin demand to three tray crates per day for this order. Set Wrap roll and Label roll in minutes. Rolls needed within the Direct transfer window go to tape. Others go to the freezer. Under Simulate → Replay → Lot tracking → Film production, compare the roll’s destination, arrival and lab release. Transport can overlap testing. The tape line needs both delivery and release before it can use the roll.",
+  },
   filmRun: {
     title: "Check a film run",
     detail: "Resin use and interruptions",

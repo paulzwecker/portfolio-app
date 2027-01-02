@@ -1,3 +1,4 @@
+import { handOverFilm, filmRollIssue } from "./film-rolls";
 import { filmInputs, stageFilmInputs } from "./week-film-inputs";
 import { supplyFilm } from "./week-film-supply";
 import { quarantineResin } from "./resin-quarantine";
@@ -341,6 +342,15 @@ export function simulatePeriod(
           order.id +
           ". Choose a film route or reset the trial in Orders.",
       );
+    if (order.filmRolls !== undefined) {
+      const issue = filmRollIssue(
+        site,
+        routes.find((r) => r.id === order.routeId),
+        order,
+        options,
+      );
+      if (issue) result.issues.push(issue);
+    }
     if (order.bookings !== undefined)
       result.issues.push(
         ...bookingIssues(
@@ -509,7 +519,9 @@ export function simulatePeriod(
       result.issues.push(
         "Order " +
           order.id +
-          " · Check lengths or resin quantity for one film pair.",
+          (order.filmRolls
+            ? " · Check the 1,000–2,500 m roll length, tape length, time for Production and resin for one pair."
+            : " · Check lengths or resin quantity for one film pair."),
       );
       continue;
     }
@@ -818,6 +830,7 @@ export function simulatePeriod(
       approved: Call,
       item?: WeekItem,
       ordinal = index,
+      onHold?: Call,
     ) {
       if (lot.status !== "open") return;
       const model = stages?.get(stage);
@@ -829,6 +842,7 @@ export function simulatePeriod(
         ordinal,
         (run) => {
           if (run.released) approved();
+          else if (onHold) onHold();
           else failAt(now(), holdReason(run), mixer, true);
         },
         item?.id,
@@ -905,6 +919,7 @@ export function simulatePeriod(
       done: Call,
       item?: WeekItem,
       ordinal = index,
+      independent?: { collected: Call; pack: Call; hold: Call },
     ) {
       const finish = () => {
         if (lot.status !== "open") return;
@@ -913,7 +928,21 @@ export function simulatePeriod(
         done();
       };
       const stage = inspectionStage(item);
-      if (stages?.has(stage)) return gate(stage, finish, item, ordinal);
+      if (stages?.has(stage)) {
+        // The linked process owns its sample steps and decision. Do not
+        // duplicate the lab order or manufacture a sampling timestamp.
+        independent?.pack();
+        return gate(stage, finish, item, ordinal, independent?.hold);
+      }
+      if (independent)
+        return inspect(
+          asset,
+          step,
+          finish,
+          item,
+          item!.id,
+          independent.collected,
+        );
       const sample = activeProductionSample(site, step);
       if (!sample && site.recipeVersion === 6) return finish();
       const material = sampleMaterial(site, step);
@@ -975,6 +1004,7 @@ export function simulatePeriod(
       done: Call,
       item?: WeekItem,
       sampleId = item?.id ?? lot.id,
+      collected?: Call,
     ) {
       const { sample, delay } = sampleAt(
         site,
@@ -997,6 +1027,7 @@ export function simulatePeriod(
           lot,
           asset,
           people: sample.people,
+          ...(collected ? { rollHandling: true as const } : {}),
           left: minutes(sample.sampling),
           itemId: item?.id,
           done: forward,
@@ -1005,6 +1036,7 @@ export function simulatePeriod(
       function forward() {
         if (sample) {
           const t = now() + (staffed ? 0 : minutes(sample.sampling));
+          if (collected) after(t - now(), collected);
           if (!staffed)
             log(lot, asset.id, "sample", "Prepare sample", now(), t, {
               itemId: item?.id,
@@ -1512,7 +1544,116 @@ export function simulatePeriod(
           changeMinutes: 0,
           changes: 0,
         };
+        const policy = order.filmRolls;
+        if (policy)
+          run.roll = {
+            lengthM: part.filmRecipe.web!.lengthM,
+            crateKg: containerKg,
+          };
         (lot.filmRuns ??= []).push(run);
+        function ready() {
+          pair.push(id);
+          // Both films may expire while waiting for the scheduled
+          // preparation window, before the tape job is enqueued.
+          if (
+            pair.length === 2 &&
+            !prepared &&
+            target !== undefined &&
+            plannedPrep > now()
+          ) {
+            const from = now();
+            calendar.at(Math.min(plannedPrep, end), () =>
+              log(
+                lot,
+                tape.id,
+                "wait",
+                "Planned start · " + tape.name + " · Creel preparation",
+                from,
+                Math.min(lot.end ?? end, plannedPrep),
+                { plannedAt: target, itemId: lot.id + "-T" + index },
+              ),
+            );
+          }
+          startTape();
+        }
+        // Winding frees the roll for sampling even while the machine is
+        // completing its recipe. Classic orders hand it off at cycle end.
+        function wound() {
+          if (lot.status !== "open" || stopped(lot, id)) return;
+          const parents = [...new Set(run.draws.map((d) => d.unitId))];
+          filmOutputs++;
+          const roll = item(
+            stage,
+            id,
+            film,
+            material,
+            parents,
+            part.filmRecipe.web
+              ? part.filmRecipe.web.lengthM *
+                  part.filmRecipe.web.rolls *
+                  part.filmRecipe.web.widthM
+              : length * rolls * width,
+          );
+
+          const ordinal =
+            (pairOffset + index - 1) * 2 + (stage === "upper" ? 0 : 1);
+          // Both films and this pair's fibre are required at the tape line.
+          // Bound the transfer by known dates only, never a future QC result.
+          const partnerAt = bookings.get(
+            (stage === "upper" ? "U" : "O") + index,
+          );
+          const demandAt =
+            policy && (partnerAt !== undefined || fibreAt !== undefined)
+              ? Math.max(target ?? 0, partnerAt ?? 0, fibreAt ?? 0)
+              : target;
+          const transfer = (arrived: Call) =>
+            flow.supply(
+              film,
+              tape,
+              r.tapeRecipe,
+              roll,
+              material,
+              timings?.transfer[stage] ?? r.filmMove,
+              demandAt,
+              arrived,
+              undefined,
+              policy && run.roll
+                ? { roll: run.roll, directMinutes: policy.directMinutes }
+                : undefined,
+            );
+          const record = run.roll;
+          if (!record || !policy)
+            return qc(
+              film,
+              part.filmStep,
+              () => transfer(ready),
+              roll,
+              ordinal,
+            );
+          record.wound = now();
+          const { check, pack } = handOverFilm(
+            calendar,
+            lot,
+            film,
+            roll,
+            record,
+            policy,
+            transfer,
+            ready,
+          );
+          qc(film, part.filmStep, check, roll, ordinal, {
+            pack,
+            collected: () => {
+              if (roll.removedAt !== undefined) return;
+              record.sampled = now();
+              pack();
+            },
+            hold: () => {
+              if (roll.removedAt !== undefined) return;
+              record.heldAt = now();
+            },
+          });
+        }
         enqueue({
           lot,
           priority,
@@ -1527,6 +1668,7 @@ export function simulatePeriod(
               next,
             ),
           coating: {
+            fixedRate: !!policy?.dailyM,
             run,
             horizon: end,
             containerKg,
@@ -1534,6 +1676,7 @@ export function simulatePeriod(
             finish: (at) => {
               if (options.isolateExpiredRolls) drawn.add(id);
               finishDraw(at);
+              if (policy) calendar.at(at, wound);
             },
           },
           bookedAt: bookings.get(id.slice(lot.id.length + 1)),
@@ -1549,63 +1692,7 @@ export function simulatePeriod(
           },
           done: () => {
             run.finished = now();
-            const parents = [...new Set(run.draws.map((d) => d.unitId))];
-            filmOutputs++;
-            const roll = item(
-              stage,
-              id,
-              film,
-              material,
-              parents,
-              part.filmRecipe.web
-                ? part.filmRecipe.web.lengthM *
-                    part.filmRecipe.web.rolls *
-                    part.filmRecipe.web.widthM
-                : length * rolls * width,
-            );
-            qc(
-              film,
-              part.filmStep,
-              () =>
-                flow.supply(
-                  film,
-                  tape,
-                  r.tapeRecipe,
-                  roll,
-                  material,
-                  timings?.transfer[stage] ?? r.filmMove,
-                  bookings.get("T" + index),
-                  () => {
-                    pair.push(id);
-                    // Both films may expire while waiting for the scheduled
-                    // preparation window, before the tape job is enqueued.
-                    if (
-                      pair.length === 2 &&
-                      !prepared &&
-                      target !== undefined &&
-                      plannedPrep > now()
-                    ) {
-                      const from = now();
-                      calendar.at(Math.min(plannedPrep, end), () =>
-                        log(
-                          lot,
-                          tape.id,
-                          "wait",
-                          "Planned start · " +
-                            tape.name +
-                            " · Creel preparation",
-                          from,
-                          Math.min(lot.end ?? end, plannedPrep),
-                          { plannedAt: target, itemId: lot.id + "-T" + index },
-                        ),
-                      );
-                    }
-                    startTape();
-                  },
-                ),
-              roll,
-              (pairOffset + index - 1) * 2 + (stage === "upper" ? 0 : 1),
-            );
+            if (!policy) wound();
           },
         });
       }
@@ -2163,6 +2250,11 @@ export function simulatePeriod(
         "In progress · Slitting orders released · " +
         lot.items.filter((i) => i.kind === "slit" && i.release !== undefined)
           .length;
+    const hold = lot.filmRuns?.find((f) => f.roll?.heldAt !== undefined);
+    if (hold && lot.status === "open") {
+      lot.status = "blocked";
+      lot.reason = "Film quality hold · " + hold.id;
+    }
     result.area += lot.area;
     result.saleKg += lot.saleKg ?? 0;
   }

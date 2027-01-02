@@ -2063,6 +2063,11 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "Resin quality trial",
             "Film supply trial",
             "Film production trial",
+            "Track individual film rolls",
+            "Film metres per day",
+            "Wrap roll",
+            "Label roll",
+            "Direct transfer window",
         ):
             assert field in prompt
         for unsupported in (
@@ -2072,6 +2077,11 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "release",
             "filmTrial",
             "stagingMinutes",
+            "filmRolls",
+            "dailyM",
+            "packMinutes",
+            "labelMinutes",
+            "directMinutes",
         ):
             change = object_change(machine, recipe="Blend", **{unsupported: "1"})
             read.return_value = completion({**reply, "changes": [change]})
@@ -2101,10 +2111,18 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
 
 
 @pytest.mark.parametrize(
-    ("field", "minutes"), [("Extra staging time", 15), ("Container change", 3)]
+    ("field", "value"),
+    [
+        ("Extra staging time", 15),
+        ("Container change", 3),
+        ("Film metres per day", 24000),
+        ("Wrap roll", 5),
+        ("Label roll", 2),
+        ("Direct transfer window", 90),
+    ],
 )
 def test_film_trial_sends_only_one_numeric_control_for_review(
-    client: TestClient, field: str, minutes: int
+    client: TestClient, field: str, value: int
 ) -> None:
     control = {
         "id": "control:C1",
@@ -2116,11 +2134,11 @@ def test_film_trial_sends_only_one_numeric_control_for_review(
     }
     request = {
         "context": "Selected form field",
-        "message": f"Set {field} to {minutes} min",
+        "message": f"Set {field} to {value}",
         "history": [TURN],
         "targets": [control],
     }
-    change = object_change(control["id"], value=str(minutes))
+    change = object_change(control["id"], value=str(value))
     reply = {"reply": "Review this timing.", "questions": [], "changes": [change]}
     with patch("portfolio_api.agent_router.build_opener") as opener:
         send = opener.return_value.open

@@ -25,6 +25,7 @@ import { CommitmentPanel, OrderSizing } from "./commitment-editor";
 import {
   inTolerance,
   nominalQuantity,
+  routeForOrder,
   setOrders,
   TOLERANCE,
 } from "./commitment";
@@ -386,9 +387,11 @@ function OrderDetails({
         {route && !isSale(route) && (
           <FilmRunPanel
             key={"production-" + order.routeId}
+            route={route}
             order={order}
             frozen={frozen}
             save={(filmTrial) => update({ filmTrial })}
+            saveRolls={(filmRolls) => update({ filmRolls })}
           />
         )}
         <OrderChecks
@@ -737,9 +740,9 @@ export function WeekPlanner({
                     {order.resinSupply && route && !isSale(route) && (
                       <small>Film supply trial</small>
                     )}
-                    {order.filmTrial && route && !isSale(route) && (
-                      <small>Film production trial</small>
-                    )}
+                    {(order.filmTrial || order.filmRolls) &&
+                      route &&
+                      !isSale(route) && <small>Film production trial</small>}
                     {order.process && route && (
                       <small>
                         {order.additionalProcesses?.length
@@ -813,13 +816,18 @@ export function WeekPlanner({
                       delete next.resinSupply;
                     if (next.routeId !== order.routeId || !next.filmTrial)
                       delete next.filmTrial;
+                    if (next.routeId !== order.routeId || !next.filmRolls)
+                      delete next.filmRolls;
                     if (
                       next.bookings?.length &&
                       (next.routeId !== order.routeId ||
                         next.batches !== order.batches ||
                         next.filmM !== order.filmM ||
                         next.tapeM !== order.tapeM ||
-                        next.target !== order.target)
+                        next.target !== order.target ||
+                        (next.filmRolls !== order.filmRolls &&
+                          route &&
+                          routeForOrder(route, next)))
                     )
                       next = pruneBookings(
                         next,

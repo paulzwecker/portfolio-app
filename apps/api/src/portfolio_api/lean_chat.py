@@ -2213,6 +2213,14 @@ In Film production trial, Extra staging time applies once per run after inputs
 are available. Container change applies at each new resin container after the
 first in the batch. For any of these four settings ask the user to select the
 order field and propose one explicit value in whole minutes (0 to 10080).
+For tray crates, enable Track individual film rolls only by explicit request.
+In the same order panel, Film metres per day is a whole number (0 for recipe,
+up to 1000000). A positive rate sets speed and resin demand for three tray
+crates per day. Top and bottom film sets the approved length (1000 to 2500 m).
+Wrap roll, Label roll and Direct transfer window are whole minutes (0 to 10080).
+Propose only a single selected control. Rolls needed within the window go to
+the tape line, others to the freezer. Transport may overlap testing. Tape use requires both arrival
+and release. Inspect individual rolls under Replay → Lot tracking → Film production.
 Keep these trials separate from machine recipes and changeover matrix cells.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
