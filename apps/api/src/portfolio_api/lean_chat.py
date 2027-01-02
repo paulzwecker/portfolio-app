@@ -2228,6 +2228,15 @@ adaptive groups. Adaptive sets may shorten the group when supply runs low.
 Minimum tape lead and Tape roll change use whole minutes (0 to 10080).
 Allow different resin batches applies only to compatible films with the same
 resin system. Never bypass approvals or assign a particular batch yourself.
+Use returned film requires Plan film campaigns. For Film reuse policy choose
+Prefer remnants to use compatible released rolls with the least outtime left
+first, or Save time when coating time saved exceeds extra transport and thawing
+delays plus changes. Allow different resin batches permits partial reuse in
+whole tape rolls. Otherwise require both films from the same batch for the full run.
+Remnant change adds whole minutes (0 to 10080) for each remnant mounted.
+Propose one selected control at a time. Never assign a specific returned roll.
+For the threshold, check Minimum remainder and Remainder unit on each film
+material under Handling & delivery.
 Keep these trials separate from machine recipes and changeover matrix cells.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.

@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**2. Januar 2027 · [V22.17 im Entwicklungszweig](MEILENSTEINE.md#v2217--filmkampagnen-und-tapeline).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.18 im Entwicklungszweig](MEILENSTEINE.md#v2218--restrollen-im-folgeauftrag).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -69,7 +69,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.17 · [Filmkampagnen und Tapeline](V22-PROZESSMODELLE.md#v2217--filmkampagnen-und-tapeline).** Bei geringem Vorsprung kann die Filmanlage früher auf Unterfilm wechseln. Die Tapeline nimmt freigegebene, passende Filme desselben Harzsystems auch aus verschiedenen Chargen an. Verbrauch und Wickelende folgen der tatsächlichen Laufzeit. Verwertbare Restrollen benötigen Transport und Stellplätze.
 
-**Als Nächstes · V22.18.** Rückgelagerte Filmreste für einen zweiten Auftrag reservieren. Qualität, Harzsystem, nutzbare Restmeter, Auftauzeit und Outtime prüfen. Bei gleicher Eignung den zuerst ablaufenden Bestand einsetzen. Die Gegenprobe soll zeigen, wann sich eine neue Filmrolle vermeiden lässt und wann ein zusätzlicher Wechsel die Tapeline warten lässt.
+**V22.18 · [Restrollen im Folgeauftrag](V22-PROZESSMODELLE.md#v2218--restrollen-im-folgeauftrag).** Ein Auftrag kann bei der Filmfreigabe geeignete Restrollen aus dem Freezer anfordern. Die kürzere nutzbare Restfrist hat Vorrang. Die Zeitregel berücksichtigt Auftauen, Fahrt und zusätzliche Wechsel. Bei zwei Taperollen à 500 m kann ein Rest von 700 m die erste versorgen. Die Mindestrestmenge im Materialeditor entscheidet auch über die verbleibenden 200 m.
+
+**Als Nächstes · V22.19.** Den verfügbaren Bestand bereits vor dem Mischauftrag prüfen. Die Gegenprobe soll zeigen, wann sich eine ganze Harzcharge mit ihrem Papierbedarf vermeiden lässt und wie sich der Plan bei einem noch ausstehenden Rücklauf verhält. Bereits freigegebene Arbeit und tatsächlich belegte Plätze bleiben nachvollziehbar.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

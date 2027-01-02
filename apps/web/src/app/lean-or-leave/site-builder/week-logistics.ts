@@ -26,7 +26,7 @@ export type Load = {
   rolls?: WeekItem[];
   // An individual film may request a truck before lab feedback. Only a
   // known hold before departure can cancel or redirect this particular leg.
-  film?: { roll: NonNullable<FilmRun["roll"]>; onHold: Call };
+  film?: { roll: Pick<NonNullable<FilmRun["roll"]>, "heldAt">; onHold: Call };
   // true: warm resin to storage or film, false: cold resin leaving storage.
   resin?: boolean;
 };

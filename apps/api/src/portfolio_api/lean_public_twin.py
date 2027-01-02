@@ -820,6 +820,10 @@ def _material(source: Any) -> Fields:
             raise ValueError("Invalid additional pack")
         _check_load({**variant, "unit": material.get("unit")})
     _check_load(material)
+    if "minRest" in material and (
+        type(material["minRest"]) not in (int, float) or not 0 <= material["minRest"] <= 1_000_000
+    ):
+        raise ValueError("Invalid minimum remainder")
     if "minRestUnit" in material:
         unit = _text(material["unit"]).strip().lower() if "unit" in material else ""
         remainder = _text(material["minRestUnit"]).strip().lower()
@@ -1353,6 +1357,17 @@ def _film_campaign(value: Any) -> Fields:
     ):
         raise ValueError("Invalid film campaign")
     return campaign
+
+
+def _film_reuse(value: Any) -> Fields:
+    reuse = _object("mode changeMinutes")(value)
+    if (
+        reuse.get("mode") not in ("prefer", "economic")
+        or type(reuse.get("changeMinutes")) is not int
+        or not 0 <= reuse["changeMinutes"] <= _week_minutes
+    ):
+        raise ValueError("Invalid film reuse")
+    return reuse
 
 
 def _week_release(graph: Fields, release: str, group: str | None) -> bool:
@@ -1961,6 +1976,7 @@ def public_twin(document: Fields) -> Fields:
             "film trial", stagingMinutes=_week_minutes, changeMinutes=_week_minutes
         ),
         filmCampaign=_film_campaign,
+        filmReuse=_film_reuse,
         filmRolls=_trial_limits(
             "film rolls",
             dailyM=1_000_000,
@@ -1985,6 +2001,8 @@ def public_twin(document: Fields) -> Fields:
             _validate_bookings(site, item)
         if "resinReview" in item and item.get("process", {}).get("stage") == "delivery":
             raise ValueError("Resin review requires a production order")
+        if "filmReuse" in item and "filmCampaign" not in item:
+            raise ValueError("Film reuse requires a film campaign")
         if "filmCampaign" in item and "filmRolls" not in item:
             raise ValueError("A film campaign requires individual film rolls")
         if "resinSupply" in item or "filmTrial" in item or "filmRolls" in item:

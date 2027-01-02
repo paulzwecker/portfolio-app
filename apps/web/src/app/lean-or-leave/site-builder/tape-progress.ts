@@ -1,15 +1,17 @@
 import { isProductionPhase, type PhaseAttendance, type Recipe } from "./model";
 import { coatingIndex } from "./week-coating";
-import type { TapeRun } from "./week-model";
+import type { FilmUse, TapeRun } from "./week-model";
 
 export type TapeWinding = {
   run: TapeRun;
+  returns?: (FilmUse | undefined)[];
   changeMinutes: number;
   wound: (index: number, at: number) => void;
 };
 
 export type TapeStep =
-  { kind: "wind"; roll: number; duration: number } | { kind: "change" };
+  | { kind: "wind"; roll: number; duration: number }
+  | { kind: "change"; remnant?: boolean };
 
 type Phase = {
   left: number;
@@ -70,7 +72,7 @@ export function nominalTapeExtra(
 // and fibre via the machine's changeover matrix at the start of the job.
 export function tapeProgram(
   phase: Phase,
-  { run, changeMinutes }: TapeWinding,
+  { run, changeMinutes, returns }: TapeWinding,
   crew: number,
   uninterrupted: boolean,
 ) {
@@ -85,6 +87,22 @@ export function tapeProgram(
         people: crew,
         attendance: uninterrupted ? "continuous" : "manual",
         tape: { kind: "change" },
+      });
+    }
+    // A replacement mounts before winding. For a partial roll charge the
+    // extra input change only when moving from the remnant to fresh film.
+    for (const [side, use] of (returns ?? []).entries()) {
+      if (
+        !use?.changeMinutes ||
+        roll !== (use.replacesFilm ? 1 : use.rolls + 1)
+      )
+        continue;
+      steps.push({
+        phase: "Remnant change · " + (side ? "Bottom" : "Top"),
+        left: use.changeMinutes,
+        people: crew,
+        attendance: uninterrupted ? "continuous" : "manual",
+        tape: { kind: "change", remnant: true },
       });
     }
     // Cumulative rounding avoids adding a minute at every cut. A physical
@@ -110,10 +128,15 @@ export function advanceTape(
   left: number,
   start: number,
   end: number,
+  returns?: TapeWinding["returns"],
 ) {
   const elapsed = end - start;
   if (elapsed <= 0) return;
   if (step.kind === "change") {
+    if (step.remnant) {
+      run.remnantMinutes = (run.remnantMinutes ?? 0) + elapsed;
+      return;
+    }
     run.changeMinutes += elapsed;
     if (elapsed === left) run.changes++;
     return;
@@ -124,6 +147,9 @@ export function advanceTape(
   const fraction = (roll - (left - elapsed) / duration) / run.rolls;
   run.upperUsedM = run.upperM * fraction;
   run.lowerUsedM = run.lowerM * fraction;
+  for (const [i, use] of (returns ?? []).entries())
+    if (use && roll <= use.rolls)
+      use.usedM = i ? run.lowerUsedM : run.upperUsedM;
   run.fibreUsedM = run.fibreM * fraction;
   if (run.fibreKg !== undefined) run.fibreUsedKg = run.fibreKg * fraction;
 

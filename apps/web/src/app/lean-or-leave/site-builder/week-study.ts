@@ -20,6 +20,7 @@ import {
   MAX_BATCHES,
   MAX_PROCESS_SEED,
   validFilmCampaign,
+  validFilmReuse,
   validFilmRolls,
   validFilmTrial,
   validResinReview,
@@ -43,7 +44,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 21;
+export const STUDY_ENGINE = 22;
 // Schema 7 has one continuous series of engines. Experiments embed two
 // studies and must remain importable when a new engine joins the series.
 export function supportedEngine(value: unknown): value is number {
@@ -393,6 +394,7 @@ export function validPlan(
           "filmTrial",
           "filmRolls",
           "filmCampaign",
+          "filmReuse",
           "bookings",
         ],
       ) ||
@@ -417,6 +419,9 @@ export function validPlan(
       (order.filmCampaign !== undefined &&
         (order.filmRolls === undefined ||
           !validFilmCampaign(order.filmCampaign))) ||
+      (order.filmReuse !== undefined &&
+        (order.filmCampaign === undefined ||
+          !validFilmReuse(order.filmReuse))) ||
       !validRoute(order, available) ||
       !integer(order.priority, 1, 3) ||
       !integer(order.batches, 1, 8) ||
@@ -509,6 +514,11 @@ export function planningIssue(
         order.id +
         "."
       );
+    if (
+      order.filmReuse !== undefined &&
+      (!order.filmCampaign || !validFilmReuse(order.filmReuse))
+    )
+      return "Check film reuse and enable film campaigns on " + order.id + ".";
     if (!order.bookings?.length && !order.filmRolls) continue;
     const route = routes.find((r) => r.id === order.routeId);
     const rollIssue = filmRollIssue(site, route, order, options);
@@ -746,6 +756,8 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
     );
   if (engine < 21 && data.plan.orders.some((o) => o.filmCampaign))
     throw new Error("Film campaigns require a newer production week file.");
+  if (engine < 22 && data.plan.orders.some((o) => o.filmReuse))
+    throw new Error("Film reuse requires a newer production week file.");
   const [issue] = processIssues(site, data.plan);
   if (issue) throw new Error("Check the weekly process. " + issue);
   const conflict = planningIssue(site, data.plan, data.options, routes);

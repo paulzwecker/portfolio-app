@@ -458,6 +458,7 @@ export function MaterialDialog({
                       Minimum remainder
                       <input
                         name="minRest"
+                        data-field-unit={chosenUnit}
                         inputMode="decimal"
                         onChange={(e) => {
                           if (e.target.value.trim() && !restUnit)

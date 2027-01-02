@@ -427,6 +427,7 @@ def test_material_and_storage_fields_conversions_removals_and_single_control(
         containersPerSlot="3",
         deliveryLeadDays="2",
         minRest="1",
+        minRestUnit="kg",
         thaw="1",
         warm="2",
         outtime="10",
@@ -2075,6 +2076,13 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "Minimum tape lead",
             "Allow different resin batches",
             "Tape roll change",
+            "Use returned film",
+            "Film reuse policy",
+            "Prefer remnants",
+            "Save time",
+            "Remnant change",
+            "Minimum remainder",
+            "Remainder unit",
         ):
             assert field in prompt
         for unsupported in (
@@ -2089,6 +2097,7 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "packMinutes",
             "labelMinutes",
             "directMinutes",
+            "filmReuse",
             "filmCampaign",
             "setSize",
             "crossBatch",
@@ -2134,6 +2143,7 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
         ("Films per set", 3),
         ("Minimum tape lead", 60),
         ("Tape roll change", 5),
+        ("Remnant change", 8),
     ],
 )
 def test_film_trial_sends_only_one_numeric_control_for_review(

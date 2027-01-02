@@ -1,6 +1,7 @@
 import { FilmPool, tapeBalance, type FilmPair } from "./film-pairing";
 import { FilmSequence, nominalHandover } from "./film-sequence";
-import { returnFilm } from "./film-returns";
+import { FilmStock, type FilmFeed } from "./film-reuse";
+import { retrieveFilm, returnFilm } from "./film-returns";
 import { handOverFilm, filmRollIssue } from "./film-rolls";
 import { filmInputs, stageFilmInputs } from "./week-film-inputs";
 import { supplyFilm } from "./week-film-supply";
@@ -70,6 +71,7 @@ import {
   validResinReview,
   validFilmTrial,
   validFilmCampaign,
+  validFilmReuse,
   type FilmRun,
   validResinSupply,
   isSale,
@@ -353,6 +355,13 @@ export function simulatePeriod(
         "Check film campaign settings and enable individual film rolls on " +
           order.id +
           ".",
+      );
+    if (
+      order.filmReuse !== undefined &&
+      (!order.filmCampaign || !validFilmReuse(order.filmReuse))
+    )
+      result.issues.push(
+        "Check film reuse and enable film campaigns on " + order.id + ".",
       );
     if (order.filmRolls !== undefined) {
       const issue = filmRollIssue(
@@ -670,6 +679,7 @@ export function simulatePeriod(
   >();
   const now = () => calendar.now;
   const filmPool = new FilmPool();
+  const filmStock = new FilmStock();
   const sequences = new Map<WeekOrder, FilmSequence>();
   function schedule({
     containerKg,
@@ -748,6 +758,7 @@ export function simulatePeriod(
     let draws = 0,
       filmOutputs = 0;
     let required = pairs * rolls;
+    const reservations = new Map<string, Call>();
     const drawn = new Set<string>();
     const issued = new Set<string>();
     // A legacy whole-lot reservation ends when the final run takes its
@@ -782,6 +793,7 @@ export function simulatePeriod(
     ) {
       if (lot.status !== "open") return;
       lot.status = held ? "blocked" : "expired";
+      for (const cancel of reservations.values()) cancel();
       lot.end = at;
       lot.reason = reason;
       if (lot.start === undefined)
@@ -1111,7 +1123,7 @@ export function simulatePeriod(
       material: Material,
       parents: string[],
       area: number,
-      physical?: FilmPair,
+      physical?: WeekItem[],
       consume = true,
     ) {
       const row: WeekItem = {
@@ -1121,14 +1133,7 @@ export function simulatePeriod(
         assetId: asset.id,
         at: now(),
         area,
-        expires: rollDeadline(
-          lot,
-          material,
-          parents,
-          now(),
-          physical?.map((i) => i.row),
-          consume,
-        ),
+        expires: rollDeadline(lot, material, parents, now(), physical, consume),
       };
       lot.items.push(row);
       expire(row);
@@ -1142,7 +1147,11 @@ export function simulatePeriod(
       const run = lot.tapeRuns?.find((t) => t.id === tapeId);
       const bundles = rolls - (run?.wound.length ?? 0);
       if (!bundles || stopped(lot, tapeId)) return;
-      for (const i of inputs) i.row.removedAt = now();
+      for (const i of inputs) {
+        i.row.removedAt = now();
+        if (i.returned && i.returned.row.consumed === undefined)
+          i.returned.row.removedAt = now();
+      }
       if (options.isolateExpiredRolls) {
         (lot.rollLosses ??= []).push({
           at: now(),
@@ -1184,7 +1193,9 @@ export function simulatePeriod(
           if (options.isolateExpiredRolls && !isSale(r)) {
             // Until matched, a bottom film in the shared pool doesn't own a
             // tape order. Its original top may already use a different roll.
-            if (campaign?.crossBatch && row.kind === "lower") {
+            const id = row.id.replace(/-R$/, "");
+            const paired = reservations.has(id);
+            if (campaign?.crossBatch && !paired && row.kind === "lower") {
               row.removedAt = now();
               storage.isolate(lot, r.dispatch, required, row);
               log(
@@ -1203,20 +1214,32 @@ export function simulatePeriod(
             }
             const { partner, bundles } = isolate(
               lot,
-              row,
+              id === row.id ? row : { ...row, id },
               now(),
               rolls,
               length * width,
-              campaign?.crossBatch,
+              campaign?.crossBatch && !paired,
             );
+            if (paired) {
+              for (const filmId of [id, partner])
+                if (filmId) {
+                  reservations.get(filmId)?.();
+                  const prefix = lot.items.find((i) => i.id === filmId + "-R");
+                  if (prefix) prefix.removedAt = now();
+                }
+            }
             required -= bundles;
             if (required > 0) {
-              // A missing film cancels its tape run. Close the matching
-              // resin draw if the other film has not yet been made.
-              if (partner && !lot.items.some((i) => i.id === partner)) {
+              // A prefix can expire before its own fresh film or its
+              // partner has wound. Settle each cancelled coating once.
+              for (const missing of [id, partner]) {
+                if (!missing || lot.items.some((i) => i.id === missing))
+                  continue;
+                const planned = lot.filmRuns?.find((f) => f.id === missing);
+                if (!planned || planned.demandKg === 0) continue;
                 filmOutputs++;
-                issueToLine(partner);
-                if (!drawn.has(partner)) finishDraw();
+                issueToLine(missing);
+                if (!drawn.has(missing)) finishDraw();
               }
               queues.get(r.slitter.id)?.delete(row);
               const at =
@@ -1532,21 +1555,30 @@ export function simulatePeriod(
       function wound(j: number, at: number) {
         if (lot.status !== "open" || stopped(lot, id)) return;
         const ordinal = (pairOffset + index - 1) * rolls + j - 1;
+        const sources = physical?.map(({ row, returned }) =>
+          returned && j <= returned.use.rolls ? returned.row : row,
+        );
         const mother = item(
           "tape",
           id + "." + j,
           tape,
           r.rollMaterial,
-          parents,
+          sources?.map((row) => row.id) ?? parents,
           length * width,
-          physical,
+          sources,
           !physical || j === rolls,
         );
         mother.workId = id;
         run?.wound.push(at);
-        if (physical && run && j === rolls) {
-          returnFilm(calendar, physical, run);
-          for (const input of physical) input.consumed();
+        if (physical && run) {
+          for (const input of physical) {
+            const use = input.returned?.use;
+            if (use && j === use.rolls)
+              returnFilm(calendar, filmStock, input, run, input.returned);
+            if (j === rolls && !use?.replacesFilm)
+              returnFilm(calendar, filmStock, input, run);
+          }
+          if (j === rolls) for (const input of physical) input.consumed();
         }
         qc(
           tape,
@@ -1572,6 +1604,7 @@ export function simulatePeriod(
               tapeRun: {
                 run,
                 changeMinutes: campaign.rollChangeMinutes,
+                returns: physical?.map((i) => i.returned?.use),
                 wound,
               },
             }
@@ -1700,6 +1733,18 @@ export function simulatePeriod(
         }
         after(request - now(), requestCreel);
       } else if (!donor) requestCreel();
+      const demandAt =
+        fibreAt === undefined ? target : Math.max(target ?? 0, fibreAt);
+      const choices = filmStock.plan(calendar, order, r, slot, demandAt, only);
+      const selected = Object.values(choices).filter(
+        (c) => c.use.reserved !== undefined,
+      );
+      const pinned = selected.length > 0;
+      // Do not thaw the faster film an entire conditioning cycle early.
+      const together = Math.max(
+        demandAt ?? 0,
+        ...selected.map((c) => c.arrival),
+      );
       for (const stage of ["upper", "lower"] as const) {
         if (only && only !== stage) continue;
         const part = r[stage];
@@ -1725,7 +1770,22 @@ export function simulatePeriod(
             crateKg: containerKg,
           };
         (lot.filmRuns ??= []).push(run);
+        const choice = choices[stage];
+        if (choice) run.reuse = choice.use;
+        let returned: FilmFeed | undefined;
+        let freshReady = false;
         function ready() {
+          freshReady = true;
+          offer();
+        }
+        function offer() {
+          if (lot.status !== "open" || stopped(lot, id)) return;
+          if (
+            returned &&
+            (returned.use.arrived === undefined ||
+              (!returned.use.replacesFilm && !freshReady))
+          )
+            return;
           if (campaign) {
             const row = lot.items.find((i) => i.id === id)!;
             filmPool.offer({
@@ -1734,7 +1794,9 @@ export function simulatePeriod(
               run,
               row,
               slot,
-              allowExchange: campaign.crossBatch,
+              returned,
+              allowExchange:
+                campaign.crossBatch && !pinned && !(only && order.filmReuse),
               consumed: () => settleFilms(r),
               lost: (expired, inputs) => losePair(r, expired, inputs),
               accept: (inputs) => {
@@ -1772,6 +1834,34 @@ export function simulatePeriod(
           }
           startTape();
         }
+        if (pinned) reservations.set(id, () => {});
+        if (choice && choice.use.reserved !== undefined) {
+          const { feed, cancel } = retrieveFilm(
+            calendar,
+            filmStock,
+            choice,
+            r,
+            lot,
+            run,
+            together,
+            expire,
+            offer,
+          );
+          returned = feed;
+          reservations.set(id, cancel);
+          if (choice.use.replacesFilm) {
+            // Close the reserved film operation without staging paper,
+            // consuming resin, or requesting another production sample.
+            run.demandKg = 0;
+            run.inputs = [];
+            run.roll!.lengthM = choice.use.metres;
+            filmOutputs++;
+            issueToLine(id);
+            drawn.add(id);
+            finishDraw();
+            continue;
+          }
+        }
         // Winding frees the roll for sampling even while the machine is
         // completing its recipe. Classic orders hand it off at cycle end.
         function wound() {
@@ -1798,9 +1888,15 @@ export function simulatePeriod(
           const partnerAt = only
             ? otherBooking(donor ? -1 : 1, (donor ? "O" : "U") + index)
             : bookings.get((stage === "upper" ? "U" : "O") + index);
-          const demandAt =
-            policy && (partnerAt !== undefined || fibreAt !== undefined)
-              ? Math.max(target ?? 0, partnerAt ?? 0, fibreAt ?? 0)
+          const handoverAt =
+            policy &&
+            (partnerAt !== undefined || fibreAt !== undefined || pinned)
+              ? Math.max(
+                  target ?? 0,
+                  partnerAt ?? 0,
+                  fibreAt ?? 0,
+                  pinned ? together : 0,
+                )
               : target;
           const transfer = (arrived: Call) =>
             flow.supply(
@@ -1810,7 +1906,7 @@ export function simulatePeriod(
               roll,
               material,
               timings?.transfer[stage] ?? r.filmMove,
-              demandAt,
+              handoverAt,
               arrived,
               undefined,
               policy && run.roll

@@ -1544,6 +1544,7 @@ export class WeekCalendar {
             part.left,
             this.now,
             until,
+            tape.returns,
           );
           if (roll !== undefined) this.at(until, () => tape.wound(roll, until));
           if (rollChange) this.result.setup += until - this.now;

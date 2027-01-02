@@ -59,36 +59,49 @@ describe("Experiment stopping criteria in private snapshots", () => {
       /newer production week/,
     );
   });
-  it("preserves film campaigns only in the selected variant and rejects a backdated experiment", () => {
-    const variant = structuredClone(baseline);
-    variant.plan.orders[0].filmRolls = {
-      dailyM: 12000,
-      packMinutes: 2,
-      labelMinutes: 1,
-      directMinutes: 60,
-    };
-    variant.plan.orders[0].filmCampaign = {
-      mode: "adaptive",
-      setSize: 3,
-      minLeadMinutes: 60,
-      crossBatch: true,
-      rollChangeMinutes: 5,
-    };
-    const pair = { baseline, variant };
-    const data = saveExperiment({
-      input: pair,
-      period,
-      form: createExperiment(pair, period.weeks),
-    });
-    const copy = openExperiment(data).input;
-    expect(copy.baseline.plan.orders).toEqual(baseline.plan.orders);
-    expect(copy.variant.plan.orders).toEqual(variant.plan.orders);
-    const archive = JSON.parse(data);
-    archive.engine = archive.baseline.engine = archive.variant.engine = 20;
-    expect(() => openExperiment(JSON.stringify(archive))).toThrow(
-      /Film campaigns require a newer/,
-    );
-  });
+  it.each([20, 21])(
+    "keeps the film policy on its variant and rejects an experiment backdated to engine %i",
+    (engine) => {
+      const variant = structuredClone(baseline);
+      variant.plan.orders[0].filmRolls = {
+        dailyM: 12000,
+        packMinutes: 2,
+        labelMinutes: 1,
+        directMinutes: 60,
+      };
+      variant.plan.orders[0].filmCampaign = {
+        mode: "adaptive",
+        setSize: 3,
+        minLeadMinutes: 60,
+        crossBatch: true,
+        rollChangeMinutes: 5,
+      };
+      if (engine === 21)
+        variant.plan.orders[0].filmReuse = {
+          mode: "economic",
+          changeMinutes: 6,
+        };
+      const pair = { baseline, variant };
+      const data = saveExperiment({
+        input: pair,
+        period,
+        form: createExperiment(pair, period.weeks),
+      });
+      const copy = openExperiment(data).input;
+      expect(copy.baseline.plan.orders).toEqual(baseline.plan.orders);
+      expect(copy.variant.plan.orders).toEqual(variant.plan.orders);
+      const archive = JSON.parse(data);
+      archive.engine =
+        archive.baseline.engine =
+        archive.variant.engine =
+          engine;
+      expect(() => openExperiment(JSON.stringify(archive))).toThrow(
+        engine === 20
+          ? /Film campaigns require a newer/
+          : /Film reuse requires a newer/,
+      );
+    },
+  );
   it("reopens the automatic input and outcome tolerances without a trial quota", () => {
     const form = simulationForm();
     form.monitor.inputPrecision = "4.5";

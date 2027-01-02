@@ -284,6 +284,7 @@ export function OrderSizing({
               order.id,
               order.routeId,
               order.filmRolls,
+              order.filmReuse,
               order.filmCampaign,
               order.filmM,
               order.tapeM,

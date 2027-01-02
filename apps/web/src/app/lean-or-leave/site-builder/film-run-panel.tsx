@@ -6,6 +6,7 @@ import {
   CampaignTrace,
   type PickFilm,
 } from "./film-campaign-panel";
+import { FilmReuseFields, FilmReuseTrace } from "./film-reuse-panel";
 import { TapeRunTrace } from "./tape-run-panel";
 import { RollFields, RollJourney } from "./film-roll-panel";
 import { qty } from "./packaging";
@@ -13,6 +14,8 @@ import { stoppedAt } from "./week-isolation";
 import {
   WEEK,
   type FilmCampaign,
+  type FilmReuse,
+  type FilmRun,
   type FilmRollPolicy,
   type FilmTrial,
   type WeekEvent,
@@ -29,6 +32,7 @@ export function FilmRunPanel({
   save,
   saveRolls,
   saveCampaign,
+  saveReuse,
 }: {
   order: WeekOrder;
   route: WeekRoute;
@@ -36,6 +40,7 @@ export function FilmRunPanel({
   save: (trial?: FilmTrial) => void;
   saveRolls: (rolls?: FilmRollPolicy) => void;
   saveCampaign: (campaign?: FilmCampaign) => void;
+  saveReuse: (policy?: FilmReuse) => void;
 }) {
   const trial = order.filmTrial ?? { stagingMinutes: 0, changeMinutes: 0 };
   function change(patch: Partial<FilmTrial>) {
@@ -89,11 +94,29 @@ export function FilmRunPanel({
         save={saveRolls}
       />
       <CampaignFields order={order} frozen={frozen} save={saveCampaign} />
+      <FilmReuseFields
+        order={order}
+        route={route}
+        frozen={frozen}
+        save={saveReuse}
+      />
     </details>
   );
 }
 
 const stamp = (at?: number) => (at === undefined ? "–" : clock(at));
+const needsCoating = (run: FilmRun) =>
+  !run.reuse?.replacesFilm || run.reuse.reserved === undefined;
+
+type TraceProps = {
+  lot: WeekLot;
+  lots: WeekLot[];
+  picked?: string;
+  pick: PickFilm;
+  route: WeekRoute;
+  events: WeekEvent[];
+  jump: (minute: number, station?: string) => void;
+};
 
 export function FilmRunTrace({
   lots,
@@ -103,15 +126,7 @@ export function FilmRunTrace({
   route,
   events,
   jump,
-}: {
-  lot: WeekLot;
-  lots: WeekLot[];
-  picked?: string;
-  pick: PickFilm;
-  route: WeekRoute;
-  events: WeekEvent[];
-  jump: (minute: number, station?: string) => void;
-}) {
+}: TraceProps) {
   const runs = lot.filmRuns;
   if (!runs?.length) return null;
   // A later booking for the first planned roll can put another roll first.
@@ -120,6 +135,56 @@ export function FilmRunTrace({
     runs.reduce((first, r) =>
       (r.started ?? Infinity) < (first.started ?? Infinity) ? r : first,
     );
+  return (
+    <section className="wtrace-box film-run" aria-label="Film production">
+      <div className="wtrace-head">
+        <h4>
+          <PaintRoller size={16} />
+          Film production · {route.upper.film.name}
+        </h4>
+        <select
+          aria-label="Film run"
+          value={run.id}
+          onChange={(e) => pick(lot.id, e.target.value)}
+        >
+          {runs.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.id} · {r.stage === "upper" ? "Top film" : "Bottom film"}
+              {r.reuse?.reserved !== undefined &&
+                (needsCoating(r) ? " · Returned + new" : " · Returned")}
+            </option>
+          ))}
+        </select>
+      </div>
+      {run.reuse && <FilmReuseTrace use={run.reuse} lots={lots} pick={pick} />}
+      {needsCoating(run) && (
+        <CoatingTrace
+          {...{ lot, lots, route, events, jump, pick, run }}
+          runs={runs.filter(needsCoating)}
+        />
+      )}
+      <TapeRunTrace
+        key={run.id}
+        lots={lots}
+        run={run}
+        pick={pick}
+        machineId={route.tape.id}
+        jump={jump}
+      />
+    </section>
+  );
+}
+
+function CoatingTrace({
+  lot,
+  lots,
+  route,
+  events,
+  jump,
+  pick,
+  run,
+  runs,
+}: TraceProps & { run: FilmRun; runs: FilmRun[] }) {
   const { film, material } = route.upper;
   const container = run.roll ? "tray crate" : "container";
   const output = lot.items.find((item) => item.id === run.id);
@@ -169,24 +234,7 @@ export function FilmRunTrace({
     ],
   ];
   return (
-    <section className="wtrace-box film-run" aria-label="Film production">
-      <div className="wtrace-head">
-        <h4>
-          <PaintRoller size={16} />
-          Film production · {film.name}
-        </h4>
-        <select
-          aria-label="Film run"
-          value={run.id}
-          onChange={(e) => pick(lot.id, e.target.value)}
-        >
-          {runs.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.id} · {r.stage === "upper" ? "Top film" : "Bottom film"}
-            </option>
-          ))}
-        </select>
-      </div>
+    <>
       <p>
         {run.finished !== undefined
           ? "Run complete"
@@ -320,14 +368,6 @@ export function FilmRunTrace({
           <p>No resin drawn for this run.</p>
         )}
       </details>
-      <TapeRunTrace
-        key={run.id}
-        lots={lots}
-        run={run}
-        pick={pick}
-        machineId={route.tape.id}
-        jump={jump}
-      />
-    </section>
+    </>
   );
 }

@@ -393,6 +393,7 @@ function OrderDetails({
             save={(filmTrial) => update({ filmTrial })}
             saveRolls={(filmRolls) => update({ filmRolls })}
             saveCampaign={(filmCampaign) => update({ filmCampaign })}
+            saveReuse={(filmReuse) => update({ filmReuse })}
           />
         )}
         <OrderChecks
@@ -821,6 +822,8 @@ export function WeekPlanner({
                       delete next.filmRolls;
                     if (!next.filmRolls || !next.filmCampaign)
                       delete next.filmCampaign;
+                    if (!next.filmCampaign || !next.filmReuse)
+                      delete next.filmReuse;
                     if (
                       next.bookings?.length &&
                       (next.routeId !== order.routeId ||

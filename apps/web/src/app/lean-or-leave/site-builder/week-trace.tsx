@@ -687,11 +687,16 @@ function Delays({
 }
 
 // Walk only actual parent IDs. A partially consumed pallet can be the source of several films.
-function ancestry(item: WeekItem | undefined, index: Map<string, WeekItem>) {
+function ancestry(
+  item: WeekItem | undefined,
+  { items: index, remnants }: ReturnType<typeof traceSources>,
+) {
   const found = new Set<string>();
   function visit(id: string) {
     if (found.has(id)) return;
     found.add(id);
+    const remnant = remnants.get(id);
+    if (remnant) visit(remnant.sourceItem);
     index.get(id)?.parents.forEach(visit);
   }
   if (item) visit(item.id);
@@ -713,13 +718,14 @@ function History({
 }) {
   const direct = lot.saleKg !== undefined;
   const [itemId, pick] = useState("");
-  const { items: index, donors } = traceSources(lot, lots);
+  const sourcesById = traceSources(lot, lots);
+  const { items: index, donors, remnants } = sourcesById;
   const item =
     index.get(itemId) ??
     index.get(lot.expiredItemId ?? "") ??
     lot.items.find((i) => i.kind === "slit" && i.release !== undefined) ??
     lot.items.at(-1);
-  const parents = ancestry(item, index);
+  const parents = ancestry(item, sourcesById);
   const sources = [...new Set([lot, ...donors.values()])];
   const rows = sources.flatMap((source) =>
     source.units
@@ -795,6 +801,11 @@ function History({
                       {itemName[i.kind]} · {name(i.assetId)}
                     </strong>
                     <span>{i.id}</span>
+                    {i.parents
+                      .filter((p) => remnants.has(p))
+                      .map((p) => (
+                        <small key={p}>Returned film · {p}</small>
+                      ))}
                     <small>
                       {clock(i.at)}
                       {i.release !== undefined
@@ -822,20 +833,23 @@ function History({
                   ? pendingItem(lot, item.id)
                   : !Number.isFinite(item.expires)
                     ? "No outtime limit"
-                    : item.release !== undefined
-                      ? "Outtime left at release " +
-                        duration(
-                          Math.max(
-                            0,
-                            item.expires -
-                              item.release -
-                              (item.exit !== undefined &&
-                              item.frozen !== undefined
-                                ? item.exit - item.frozen
-                                : 0),
-                          ),
-                        )
-                      : "Outtime ends " + clock(item.expires)}
+                    : item.parents.some((p) => remnants.has(p))
+                      ? "Outtime left at pickup " +
+                        duration(Math.max(0, item.expires - item.at))
+                      : item.release !== undefined
+                        ? "Outtime left at release " +
+                          duration(
+                            Math.max(
+                              0,
+                              item.expires -
+                                item.release -
+                                (item.exit !== undefined &&
+                                item.frozen !== undefined
+                                  ? item.exit - item.frozen
+                                  : 0),
+                            ),
+                          )
+                        : "Outtime ends " + clock(item.expires)}
           </p>
         </>
       ) : lot.filling?.heldAt !== undefined ? (

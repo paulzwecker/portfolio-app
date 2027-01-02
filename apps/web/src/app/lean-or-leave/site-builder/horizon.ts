@@ -176,6 +176,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       alt.filmTrial === order.filmTrial &&
       alt.filmRolls === order.filmRolls &&
       alt.filmCampaign === order.filmCampaign &&
+      alt.filmReuse === order.filmReuse &&
       alt.additionalProcesses === order.additionalProcesses
     )
       return order;
@@ -189,6 +190,7 @@ export function comparisonOrders({ baseline, variant }: HorizonInput) {
       filmTrial: alt.filmTrial,
       filmRolls: alt.filmRolls,
       filmCampaign: alt.filmCampaign,
+      filmReuse: alt.filmReuse,
       additionalProcesses: alt.additionalProcesses,
     };
     if (!resize) return projected;

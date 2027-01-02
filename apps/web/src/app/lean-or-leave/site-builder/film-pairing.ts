@@ -5,6 +5,7 @@ import type {
   WeekLot,
   WeekRoute,
 } from "./week-model";
+import type { FilmFeed } from "./film-reuse";
 import { fibreId } from "./changeovers";
 import { stopped } from "./week-isolation";
 
@@ -14,6 +15,7 @@ export type ReleasedFilm = {
   run: FilmRun;
   row: WeekItem;
   slot: string;
+  returned?: FilmFeed;
   allowExchange: boolean;
   consumed: () => void;
   lost: (input: WeekItem, pair: FilmPair) => void;
@@ -37,13 +39,16 @@ function compatible(a: ReleasedFilm, b: ReleasedFilm) {
     first.lower.filmRecipe.web?.lengthM === second.lower.filmRecipe.web?.lengthM
   );
 }
-function live({ lot, row, run }: ReleasedFilm) {
+const released = (row: WeekItem) =>
+  row.consumed === undefined &&
+  row.removedAt === undefined &&
+  row.release !== undefined &&
+  row.available !== undefined;
+function live({ lot, row, run, returned }: ReleasedFilm) {
   return (
     lot.status === "open" &&
-    row.consumed === undefined &&
-    row.removedAt === undefined &&
-    row.release !== undefined &&
-    row.available !== undefined &&
+    released(row) &&
+    (!returned || released(returned.row)) &&
     run.roll?.heldAt === undefined &&
     run.roll?.tapeId === undefined &&
     !stopped(lot, row.id)
@@ -77,6 +82,7 @@ export class FilmPool {
     for (const input of pair) {
       input.run.roll!.tapeId = pair[0].slot;
       this.claims.set(input.row, pair);
+      if (input.returned) this.claims.set(input.returned.row, pair);
     }
     pair[0].accept(pair);
   }
@@ -88,13 +94,16 @@ export function tapeBalance(pair: FilmPair, creelAt: number): TapeRun {
   const { rolls, lengthM } = recipe.web!;
   const amount = (id: string) =>
     recipe.inputs.find((i) => i.materialId === id)!.amount;
+  const stock = ({ run, returned }: ReleasedFilm) =>
+    run.roll!.lengthM +
+    (returned && !returned.use.replacesFilm ? returned.use.metres : 0);
   return {
     id: slot,
     parents: pair.map((i) => i.row.id),
     rolls,
     lengthM,
-    upperStockM: pair[0].run.roll!.lengthM,
-    lowerStockM: pair[1].run.roll!.lengthM,
+    upperStockM: stock(pair[0]),
+    lowerStockM: stock(pair[1]),
     upperM: amount(route.upperMaterial.id),
     lowerM: amount(route.lowerMaterial.id),
     fibreM: fibreId(recipe) ? rolls * lengthM : 0,
@@ -105,7 +114,12 @@ export function tapeBalance(pair: FilmPair, creelAt: number): TapeRun {
     lowerUsedM: 0,
     fibreUsedM: 0,
     readyAt: Math.max(
-      ...pair.flatMap((i) => [i.row.available!, i.row.release!]),
+      ...pair.flatMap(({ row, returned }) => [
+        row.available!,
+        row.release!,
+        returned?.row.available ?? 0,
+        returned?.row.release ?? 0,
+      ]),
     ),
     creelAt,
     changes: 0,

@@ -9,8 +9,18 @@ const returnStatus = {
   frozen: "In freezer",
   expired: "Outtime exceeded",
   scrap: "Scrapped",
+  reserved: "Reserved",
+  withdrawn: "Withdrawn",
+  used: "Used",
 };
 const stamp = (at?: number) => (at === undefined ? "–" : clock(at));
+
+function findFilm(lots: WeekLot[], matches: (film: FilmRun) => boolean) {
+  for (const lot of lots) {
+    const film = lot.filmRuns?.find(matches);
+    if (film) return { lotId: lot.id, film };
+  }
+}
 
 export function TapeRunTrace({
   lots,
@@ -61,7 +71,13 @@ export function TapeRunTrace({
       stock: tape.fibreM,
       used: tape.fibreUsedM,
     },
-  ];
+  ].map((input) => ({
+    ...input,
+    source: input.id ? findFilm(lots, (f) => f.id === input.id) : undefined,
+  }));
+  const usesRemnants = inputs.some(
+    ({ source }) => source?.film.reuse?.reserved !== undefined,
+  );
   return (
     <section
       className="film-roll-journey tape-run"
@@ -89,6 +105,12 @@ export function TapeRunTrace({
           <dt>Run complete</dt>
           <dd>{stamp(tape.finished)}</dd>
         </div>
+        {(usesRemnants || tape.remnantMinutes !== undefined) && (
+          <div>
+            <dt>Remnant change time</dt>
+            <dd>{duration(tape.remnantMinutes ?? 0)}</dd>
+          </div>
+        )}
         <div>
           <dt>Tape roll changes</dt>
           <dd>
@@ -109,10 +131,8 @@ export function TapeRunTrace({
           </tr>
         </thead>
         <tbody>
-          {inputs.map(({ label, id, stock, used }) => {
-            const source =
-              id &&
-              lots.find((lot) => lot.filmRuns?.some((film) => film.id === id));
+          {inputs.map(({ label, id, stock, used, source }) => {
+            const use = source?.film.reuse;
             return (
               <tr key={label}>
                 <th scope="row">
@@ -121,12 +141,17 @@ export function TapeRunTrace({
                     <button
                       className="tape-source"
                       type="button"
-                      onClick={() => pick(source.id, id)}
+                      onClick={() => pick(source.lotId, id)}
                     >
                       {id}
                     </button>
                   ) : (
                     id && <small>{id}</small>
+                  )}
+                  {use?.reserved !== undefined && (
+                    <small>
+                      From {use.sourceId} · {qty(use.usedM)} m
+                    </small>
                   )}
                 </th>
                 <td>{qty(used)} m</td>
@@ -147,18 +172,41 @@ export function TapeRunTrace({
       </small>
       {!!tape.returns?.length && (
         <ul className="tape-returns" aria-label="Remaining film">
-          {tape.returns.map((rest) => (
-            <li key={rest.id}>
-              <b>
-                {rest.side === "upper" ? "Top" : "Bottom"} · {qty(rest.metres)}{" "}
-                m
-              </b>
-              <small>
-                {rest.id} · {returnStatus[rest.status]}
-                {rest.frozen !== undefined && " · " + clock(rest.frozen)}
-              </small>
-            </li>
-          ))}
+          {tape.returns.map((rest) => {
+            const recipient =
+              rest.target &&
+              findFilm(
+                lots,
+                (f) =>
+                  f.reuse?.sourceId === rest.id &&
+                  f.reuse.reserved !== undefined,
+              );
+            return (
+              <li key={rest.id}>
+                <b>
+                  {rest.side === "upper" ? "Top" : "Bottom"} ·{" "}
+                  {qty(rest.metres)} m
+                </b>
+                <small>
+                  {rest.id} · {returnStatus[rest.status]}
+                  {rest.frozen !== undefined &&
+                    (rest.status === "frozen" ? " · " : " · Freezer in ") +
+                      clock(rest.frozen)}
+                </small>
+                {recipient ? (
+                  <button
+                    className="tape-source"
+                    type="button"
+                    onClick={() => pick(recipient.lotId, recipient.film.id)}
+                  >
+                    Follow to {rest.target}
+                  </button>
+                ) : (
+                  rest.target && <small>Assigned to {rest.target}</small>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {!!tape.wound.length && (
@@ -170,6 +218,9 @@ export function TapeRunTrace({
               <li key={id}>
                 <button type="button" onClick={() => jump(at, machineId)}>
                   <b>{id}</b> · {qty(tape.lengthM)} m
+                  {output && usesRemnants && (
+                    <small>{output.parents.join(" + ")}</small>
+                  )}
                   <small>
                     Wound {clock(at)} <MapPin size={12} />
                   </small>

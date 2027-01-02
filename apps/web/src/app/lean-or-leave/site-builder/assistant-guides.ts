@@ -186,6 +186,13 @@ const guides = {
     reply:
       "In Orders, open Film production trial. Enable Track individual film rolls and then Plan film campaigns. For Film sequence, choose Alternate to make a top film followed by a bottom film. Choose Fixed sets to group the top films first, then the bottom films. Enter Films per set for each side. Adaptive sets can shorten the group when the tape line needs film soon. Set Minimum tape lead in minutes. Allow different resin batches only for compatible films with the same resin system. Tape roll change sets the minutes between rolls. Compare the paper changes and the wait for film under Simulate → Replay → Lot tracking.",
   },
+  filmReuse: {
+    title: "Use returned film",
+    detail: "Remainder limits and change time",
+    message: "When does reusing a returned film roll save production time?",
+    reply:
+      "In Materials, open Handling & delivery for each film. Check Minimum remainder and Remainder unit. In Orders, open Film production trial and enable Track individual film rolls, Plan film campaigns and Use returned film. Set Remnant change in minutes for each returned roll mounted. Under Film reuse policy, Prefer remnants uses released, compatible returns with the least remaining outtime first. With Allow different resin batches, a remnant can cover part of the run in whole tape rolls. Otherwise both films must come from the same batch and cover the full run. Save time uses a return when the coating time saved exceeds the extra wait for transport and thawing plus the time to change rolls.",
+  },
   filmRun: {
     title: "Check a film run",
     detail: "Resin use and interruptions",

@@ -7,6 +7,7 @@ import {
   type WeekEvent,
   type WeekLot,
   type WeekItem,
+  type FilmUse,
   type WeekOrder,
   type WeekPlan,
   type WeekResult,
@@ -166,27 +167,58 @@ export function pendingItem(lot: WeekLot, id: string) {
 export function traceSources(lot: WeekLot, lots: WeekLot[]) {
   const items = new Map<string, WeekItem>(lot.items.map((i) => [i.id, i]));
   const donors = new Map<string, WeekLot>();
+  const remnants = new Map<string, { use: FilmUse; sourceItem: string }>();
   const missing = new Set(
     (lot.tapeRuns ?? [])
       .flatMap((t) => t.parents)
+      .concat(
+        lot.items.flatMap((row) => (row.kind === "tape" ? row.parents : [])),
+      )
       .filter((id) => !items.has(id)),
   );
-  if (missing.size) {
-    for (const source of lots) {
-      if (source === lot) continue;
-      for (const row of source.items) {
-        if (
-          (row.kind === "upper" || row.kind === "lower") &&
-          missing.delete(row.id)
-        ) {
-          items.set(row.id, row);
-          donors.set(row.id, source);
-        }
-      }
-      if (!missing.size) break;
+  if (
+    !missing.size &&
+    !lot.filmRuns?.some((f) => f.reuse?.reserved !== undefined)
+  )
+    return { items, donors, remnants };
+
+  // A returned length is a physical link between two films, even after the
+  // first order was shipped. Trace every reservation back to its source.
+  const sourceLots = new Map(lots.map((l) => [l.id, l]));
+  const include = (owner: WeekLot, row: WeekItem) => {
+    if (owner !== lot) {
+      items.set(row.id, row);
+      donors.set(row.id, owner);
+    }
+    const use = owner.filmRuns?.find(
+      (f) =>
+        f.reuse?.reserved !== undefined &&
+        row.parents.includes(f.reuse.sourceId),
+    )?.reuse;
+    if (!use || remnants.has(use.sourceId)) return;
+    const origin = sourceLots.get(use.sourceLot);
+    // A partially used remnant and a fresh roll can return separately
+    // from one film run. Follow the exact piece, not the shared run ID.
+    const source = origin?.items.find((i) => i.id + "-rest" === use.sourceId);
+    if (origin && source) {
+      remnants.set(use.sourceId, { use, sourceItem: source.id });
+      include(origin, source);
+    }
+  };
+  for (const row of lot.items)
+    if (row.kind === "upper" || row.kind === "lower") include(lot, row);
+  for (const source of lots) {
+    if (!missing.size) break;
+    if (source === lot) continue;
+    for (const row of source.items) {
+      if (
+        (row.kind === "upper" || row.kind === "lower") &&
+        missing.delete(row.id)
+      )
+        include(source, row);
     }
   }
-  return { items, donors };
+  return { items, donors, remnants };
 }
 
 // Trace a single real output backwards through its actual parents. Both
@@ -194,7 +226,7 @@ export function traceSources(lot: WeekLot, lots: WeekLot[]) {
 export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   const rows: TimingStep[] = [];
   const events = run.events.filter((e) => e.lotId === lot.id);
-  const { items: byId, donors } = traceSources(lot, run.lots);
+  const { items: byId, donors, remnants } = traceSources(lot, run.lots);
   const visits = lot.processRuns ?? (lot.process ? [lot.process] : []);
   const held = visits.find((v) => v.released === false);
   const output =
@@ -280,6 +312,7 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   // a roll. Keep them separate from a selected finished roll's genealogy.
   if (!outputId && lot.status !== "complete") {
     const made = new Set(lot.items.flatMap((i) => [i.id, i.workId]));
+    for (const id of remnants.keys()) made.add(id);
     const pending = new Map<string, WeekEvent[]>();
     for (const e of events) {
       if (e.kind === "loss" || !e.itemId || made.has(e.itemId)) continue;
@@ -297,9 +330,29 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
   }
   const seen = new Set<string>();
   const parents = (id: string) => {
-    const item = byId.get(id);
-    if (!item || seen.has(id)) return;
+    if (seen.has(id)) return;
     seen.add(id);
+    const remnant = remnants.get(id);
+    if (remnant) {
+      const { use, sourceItem } = remnant;
+      add(
+        "Returned film",
+        run.events.filter((e) => carries(e, id)),
+        use.expired ?? use.arrived ?? use.picked ?? use.reserved,
+        id,
+        use.expired !== undefined
+          ? "Outtime exceeded"
+          : use.arrived !== undefined
+            ? "At tape line"
+            : use.picked !== undefined
+              ? "Withdrawn"
+              : "Reserved",
+      );
+      parents(sourceItem);
+      return;
+    }
+    const item = byId.get(id);
+    if (!item) return;
     const owner = donors.get(id) ?? lot;
     const checks =
       owner === lot
@@ -335,7 +388,9 @@ export function timingSteps(lot: WeekLot, run: WeekResult, outputId?: string) {
       item.removedAt !== undefined
         ? "Excluded"
         : item.release !== undefined
-          ? "Released"
+          ? item.parents.some((p) => remnants.has(p))
+            ? "Original release"
+            : "Released"
           : pendingItem(owner, id),
     );
     for (const p of item.parents

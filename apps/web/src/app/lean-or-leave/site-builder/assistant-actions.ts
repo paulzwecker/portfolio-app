@@ -65,6 +65,14 @@ const aliases = new Map([
   ["mindestvorsprung zur tapeline", "Minimum tape lead"],
   ["unterschiedliche harzchargen erlauben", "Allow different resin batches"],
   ["taperollenwechsel", "Tape roll change"],
+  ["restfilm verwenden", "Use returned film"],
+  ["restrollen verwenden", "Use returned film"],
+  ["restfilmstrategie", "Film reuse policy"],
+  ["restrollen bevorzugen", "Prefer remnants"],
+  ["zeit sparen", "Save time"],
+  ["restrollenwechsel", "Remnant change"],
+  ["mindestrestmenge", "Minimum remainder"],
+  ["restmengeneinheit", "Remainder unit"],
   ["technischer stopp", "Technical stop"],
   ["anlagenstillstand", "Technical stop"],
   ["stoppdauer", "Stop duration"],
@@ -173,6 +181,18 @@ export function editorRequest(input: string): EditorRequest | undefined {
   );
   if (field)
     return { kind: "set", label: unquote(field[1]), value: unquote(field[2]) };
+}
+
+// Units are local to the selected control. Strip a matching unit only
+// after a number, leaving any mismatch to the ordinary input validator.
+export function stripFieldUnit(raw: string, unit?: string) {
+  const text = raw.trim();
+  if (!unit) return text;
+  const amount = text.match(/^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)/)?.[0];
+  return amount &&
+    text.slice(amount.length).trim().toLowerCase() === unit.toLowerCase()
+    ? amount
+    : text;
 }
 
 export function matchByLabel<T extends { label: string }>(

@@ -14,6 +14,7 @@ import {
   isSale,
   validFilmRolls,
   validFilmCampaign,
+  validFilmReuse,
   MAX_BATCHES,
   WEEK,
   type Commitment,
@@ -86,6 +87,11 @@ export function routeForOrder(
 ): ProductionRoute | undefined {
   const policy = order.filmRolls;
   const campaign = order.filmCampaign;
+  if (
+    order.filmReuse !== undefined &&
+    (!campaign || !validFilmReuse(order.filmReuse))
+  )
+    return;
   if (campaign !== undefined && (!policy || !validFilmCampaign(campaign)))
     return;
   if (

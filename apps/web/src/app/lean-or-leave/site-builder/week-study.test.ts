@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
+import { routeForOrder } from "./commitment";
 import { comparisonOrders } from "./horizon";
 import {
   compatible,
@@ -14,6 +15,7 @@ import { weekExample, weekRoutes } from "./week-routes";
 import {
   MAX_STUDY_BYTES,
   parseStudy,
+  planningIssue,
   serializeStudy,
   validPlan,
 } from "./week-study";
@@ -43,7 +45,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 21 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 22 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -172,60 +174,120 @@ describe("versioned week studies", () => {
     expect(draft.study?.pinned?.plan).toEqual(baseline.plan);
   });
 
-  it("round-trips an order campaign separately from its pinned roll-only baseline", () => {
-    const baseline = baselineV7Study();
-    baseline.plan.orders = baseline.plan.orders.slice(0, 2);
-    baseline.plan.orders[0].filmRolls = {
+  const campaign = {
+    mode: "adaptive",
+    setSize: 3,
+    minLeadMinutes: 60,
+    crossBatch: true,
+    rollChangeMinutes: 5,
+  } as const;
+
+  it.each([
+    {
+      engine: 20,
+      change: { filmCampaign: campaign },
+      error: /Film campaigns require a newer/,
+    },
+    {
+      engine: 21,
+      change: { filmReuse: { mode: "prefer", changeMinutes: 0 } },
+      error: /Film reuse requires a newer/,
+    },
+    {
+      engine: 21,
+      change: { filmReuse: { mode: "economic", changeMinutes: WEEK } },
+      error: /Film reuse requires a newer/,
+    },
+  ] as const)(
+    "round-trips $change separately from a pinned engine $engine baseline",
+    ({ engine, change, error }) => {
+      const baseline = baselineV7Study();
+      baseline.plan.orders = baseline.plan.orders.slice(0, 2);
+      baseline.plan.orders[0].filmRolls = {
+        dailyM: 12000,
+        packMinutes: 2,
+        labelMinutes: 1,
+        directMinutes: 60,
+      };
+      if (engine === 21) baseline.plan.orders[0].filmCampaign = campaign;
+      const legacy = (study: typeof baseline) =>
+        parseStudy(
+          JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine }),
+        );
+      expect(legacy(baseline).plan).toEqual(baseline.plan);
+      // Keep references for all other inputs so the live comparison must
+      // detect a change to this policy alone.
+      const variant = {
+        ...baseline,
+        plan: {
+          ...baseline.plan,
+          orders: baseline.plan.orders.map((o, i) =>
+            i ? o : { ...o, ...change },
+          ),
+        },
+      };
+      expect(() => legacy(variant)).toThrow(error);
+      const reopened = parseStudy(serializeStudy(variant));
+      expect(compatible(reopened.site, reopened)).toBe(true);
+      for (const edited of [variant, reopened]) {
+        expect(comparisonOrders({ baseline, variant: edited }).orders).toEqual(
+          variant.plan.orders,
+        );
+        expect(
+          comparisonOrders({ baseline: edited, variant: baseline }).orders,
+        ).toEqual(baseline.plan.orders);
+      }
+      const draft = normalizeDocument({
+        site: reopened.site,
+        study: {
+          plan: reopened.plan,
+          options: reopened.options,
+          pinned: baseline,
+        },
+      });
+      expect(draft.study?.plan).toEqual(variant.plan);
+      expect(draft.study?.pinned?.plan).toEqual(baseline.plan);
+    },
+  );
+
+  it("accepts only a complete film reuse policy on a film campaign", () => {
+    const { site, plan, options } = baselineV7Study();
+    const [order] = plan.orders;
+    plan.orders = [order];
+    const route = weekRoutes(site).routes.find((r) => r.id === order.routeId)!;
+    order.filmRolls = {
       dailyM: 12000,
       packMinutes: 2,
       labelMinutes: 1,
       directMinutes: 60,
     };
-    const as20 = (study: typeof baseline) =>
-      parseStudy(
-        JSON.stringify({ ...JSON.parse(serializeStudy(study)), engine: 20 }),
-      );
-    expect(as20(baseline).plan).toEqual(baseline.plan);
-    const variant = structuredClone(baseline);
-    variant.plan.orders[0].filmCampaign = {
-      mode: "adaptive",
-      setSize: 3,
-      minLeadMinutes: 60,
-      crossBatch: true,
-      rollChangeMinutes: 5,
-    };
-    expect(() => as20(variant)).toThrow(/Film campaigns require a newer/);
-    const reopened = parseStudy(serializeStudy(variant));
-    expect(compatible(reopened.site, reopened)).toBe(true);
-    expect(comparisonOrders({ baseline, variant: reopened }).orders).toEqual(
-      variant.plan.orders,
-    );
-    expect(
-      comparisonOrders({ baseline: reopened, variant: baseline }).orders,
-    ).toEqual(baseline.plan.orders);
-    // Changing only the policy on the same live order must also apply.
-    const edited = {
-      ...baseline,
-      plan: {
-        ...baseline.plan,
-        orders: baseline.plan.orders.map((o, i) =>
-          i ? o : { ...o, filmCampaign: variant.plan.orders[0].filmCampaign },
-        ),
-      },
-    };
-    expect(comparisonOrders({ baseline, variant: edited }).orders).toEqual(
-      variant.plan.orders,
-    );
-    const draft = normalizeDocument({
-      site: reopened.site,
-      study: {
-        plan: reopened.plan,
-        options: reopened.options,
-        pinned: baseline,
-      },
-    });
-    expect(draft.study?.plan).toEqual(variant.plan);
-    expect(draft.study?.pinned?.plan).toEqual(baseline.plan);
+    order.filmReuse = { mode: "prefer", changeMinutes: 0 };
+    expect(validPlan(plan)).toBe(false);
+    expect(routeForOrder(route, order)).toBeUndefined();
+    expect(planningIssue(site, plan, options)).toMatch(/enable film campaigns/);
+    order.filmCampaign = campaign;
+    expect(validPlan(plan)).toBe(true);
+    expect(routeForOrder(route, order)).toBeDefined();
+    for (const filmReuse of [
+      null,
+      [],
+      {},
+      { mode: "economic" },
+      { changeMinutes: 0 },
+      { ...order.filmReuse, mode: "other" },
+      { ...order.filmReuse, mode: false },
+      { ...order.filmReuse, sourceLot: "A" },
+      ...[-1, WEEK + 1, 0.1, true, "2", NaN, undefined].map(
+        (changeMinutes) => ({ mode: "economic", changeMinutes }),
+      ),
+    ]) {
+      const bad = { ...plan, orders: [{ ...order, filmReuse }] };
+      expect(validPlan(bad)).toBe(false);
+      expect(validPlan(bad, undefined, "draft")).toBe(false);
+    }
+    order.filmReuse.changeMinutes = WEEK + 1;
+    expect(planningIssue(site, plan, options)).toMatch(/film reuse/);
+    expect(routeForOrder(route, order)).toBeUndefined();
   });
 
   it("requires individual film tracking and a complete, bounded campaign on a film route", () => {

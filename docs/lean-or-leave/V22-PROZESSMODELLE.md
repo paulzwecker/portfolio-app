@@ -438,9 +438,37 @@ Für ein langsames Produkt mit 12.000 m pro Tag braucht ein 2.500-m-Film 156,25 
 
 Die erste Taperolle kann schon zur Prüfung, während die nächste läuft. Ein 31-minütiger Stopp unterbricht alle drei Materialentnahmen und verschiebt das erste Wickelende im Test um 31 Minuten. Die Restmeter bleiben bis zur Wiederaufnahme erhalten. Verfällt ein Film, stoppt der betroffene Tapelauf auch dann, wenn die andere Charge den Tapeauftrag führt. Die bereits gewickelten Rollen haben eigene Fristen.
 
-Bei 1.200 m Eingangsfilm und zwei Taperollen zu 500 m bleiben je Seite 200 m übrig. Ab der Mindestrestmenge aus dem Materialstamm wird ein Stellplatz reserviert und die Rückfahrt zum Freezer angefordert. Erst der physische Eingang stoppt die Outtime. Kleinere Reste zählen als Ausschuss. Die automatische Wiederverwendung dieser Rückläufer im Folgeauftrag steht noch aus.
+Bei 1.200 m Eingangsfilm und zwei Taperollen zu 500 m bleiben je Seite 200 m übrig. Ab der Mindestrestmenge aus dem Materialstamm wird ein Stellplatz reserviert und die Rückfahrt zum Freezer angefordert. Erst der physische Eingang stoppt die Outtime. Kleinere Reste zählen als Ausschuss.
 
 [Browserprobe](../../apps/web/e2e/plant-film-campaign.spec.ts) · [Chargenpaarung und Ablauf](../../apps/web/src/app/lean-or-leave/site-builder/week-pairing.test.ts) · [Rollenwechsel und Personal](../../apps/web/src/app/lean-or-leave/site-builder/tape-progress.test.ts) · [Planung und Materialbedarf](../../apps/web/src/app/lean-or-leave/site-builder/campaign-planning.test.ts)
+
+## V22.18 · Restrollen im Folgeauftrag
+
+### Bedienung
+
+1. In „Model → Materials“ den Ober- oder Unterfilm öffnen. Unter „Handling & delivery“ die Mindestrestmenge („Minimum remainder“) und gegebenenfalls die Einheit einstellen. Genau an der Grenze bleibt der Rest nutzbar. Die Regel gilt erneut, sobald eine angebrochene Rolle zurückkommt.
+2. Beim **Folgeauftrag** in „Simulate → Orders → Film production trial“ die Einzelrollen und Filmkampagnen aktivieren. „Use returned film“ einschalten. Das Beispielwerk zeigt die Grenze pro Seite und den Bedarf für eine Taperolle aus der Stückliste. Die Ausgangscharge braucht lediglich die Kampagne, damit sie ihre Reste zurückgibt.
+3. „Prefer remnants“ priorisiert den geeigneten Bestand mit der kürzesten verbleibenden Outtime. „Save time“ verlangt zusätzlich einen Zeitgewinn. „Remnant change“ gibt die Zusatzminuten je Restrolle vor. Für einen vollständigen Ersatz fallen sie zu Beginn an. Für eine Teilmenge fallen sie beim Übergang auf den frischen Film an. Der Wechsel der Taperolle hat eine eigene Dauer.
+4. Über „Replay → Lot tracking → Film run“ bei der Ausgangsrolle unter „Remaining film“ zur Verwendung springen. „Film reuse“ im Folgeauftrag zeigt die Entscheidung, Quelle, Reservierung, Abholung, Ankunft und verbrauchten Meter. Über „Source film“ zurück zur Herkunft wechseln. Die Materialherkunft jeder Taperolle zeigt die konkret eingesetzten Filmstücke.
+
+Mit Assistenz im Materialformular das Feld auswählen, „Form assistant“ öffnen und beispielsweise „Setze die Mindestrestmenge auf 700 m“ eingeben. Im offenen Folgeauftrag funktionieren „Aktiviere Restfilm verwenden“, „Wähle Zeit sparen bei Restfilmstrategie“, „Wähle Restrollen bevorzugen bei Restfilmstrategie“ und „Setze Restrollenwechsel auf 7 min“. Jeden Vorschlag vor der Übernahme prüfen. Ändert sich inzwischen die Einheit, ist ein neuer Vorschlag erforderlich.
+
+### Gegenprobe mit zwei Aufträgen
+
+Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-reuse.test.ts) verwendet 1.600 m Ober- und Unterfilm in A01. Nach 900 m Tape gehen je 700 m zurück. B01 ist für 1.000 m neue Filme ausgelegt. Die Versuchswerte sind 18 Stunden Auftauen, sieben Minuten je zusätzlichem Filmwechsel und fünf Minuten zwischen Taperollen. Die aktive Stückliste braucht im Beispiel je Seite einen Meter Film je Meter Tape.
+
+| Bedarf B01                               | Entscheidung                        | Harz für neue Filme in B01 | Ergebnis je Seite                                                    |
+| ---------------------------------------- | ----------------------------------- | -------------------------: | -------------------------------------------------------------------- |
+| 600 m, neue Filme                        | Ohne Wiederverwendung               |                    62,5 kg | 700 m bleiben im Freezer, 400 m kommen dazu                          |
+| 600 m, beide Reste                       | Vollständiger Ersatz                |                       0 kg | 100 m gehen zurück, sofern die Grenze höchstens 100 m beträgt        |
+| 600 m, Grenze oben 700 m und unten 701 m | Oberfilm aus Rest, Unterfilm frisch |                   31,25 kg | Die 100 m oben und 400 m unten liegen unter ihrer jeweiligen Grenze  |
+| Zweimal 500 m, beide Reste               | Wechsel nach der ersten Taperolle   |                    62,5 kg | Zwei getrennte Rollen mit 200 m und 500 m bei einer Grenze von 100 m |
+
+**Zeitvergleich.** Bei 600 m und sofortigem Bedarf lässt „Save time“ die Reste im Freezer. Bei einer Tapebuchung in Minute 6.500 ist genug Vorlauf zum Auftauen und beide Filme werden ersetzt. Steigt die zusätzliche Wechselzeit je Rolle auf 300 Minuten, bleibt der Bestand wieder liegen. Die Prognose kann sich durch eine belegte Anlage, Fahrzeuge oder Personal verschieben.
+
+**Modellgrenze.** Die Wahl erfolgt nach Bereitstellung und Freigabe des Harzes für die Filmproduktion. Bereits hergestelltes Harz bleibt in der Mengenbilanz. Eine entfallene Beschichtung spart den zugehörigen Verbrauch und die Probe. Der ursprüngliche Mischauftrag und die Beschaffungsplanung bleiben bestehen. Die Simulation erlaubt je Seite eines Laufs eine Restrolle und bei Bedarf einen frischen Film. Ein Wechsel erfolgt nur zwischen vollständigen Taperollen. Ob das Werk einen Filmwechsel während einer laufenden Taperolle erlaubt, ist noch offen.
+
+[Browserprobe](../../apps/web/e2e/plant-film-reuse.spec.ts) · [Kühlkette](../../apps/web/src/app/lean-or-leave/site-builder/week-retrieval.test.ts) · [Herkunft im Replay](../../apps/web/src/app/lean-or-leave/site-builder/film-reuse-panel.test.ts)
 
 ## Was gehört wohin?
 

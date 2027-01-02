@@ -494,33 +494,55 @@ describe("Current editor and local setup gaps", () => {
     },
   );
   it.each(["Plan", "Simulate"])(
-    "explains film campaigns without changing a route in %s",
+    "explains film campaigns and reuse without changing a route in %s",
     (section) => {
       const site = werkSite();
       const current = targets(site);
-      const prompt = conversationStarters(
+      const starters = conversationStarters(
         site,
         current,
         undefined,
         true,
         section,
-      ).find((s) => s.title === "Plan film campaigns")!;
-      const answer = previewReply({
-        message: prompt.message,
-        targets: current,
-        context: section,
-        history: [],
-      });
-      expect(answer.changes).toEqual([]);
-      for (const text of [
-        "Alternate",
-        "Fixed sets",
-        "Adaptive sets",
-        "Minimum tape lead",
-        "same resin system",
-        "Tape roll change",
-      ])
-        expect(answer.reply).toContain(text);
+      );
+      for (const [title, topics] of [
+        [
+          "Plan film campaigns",
+          [
+            "Alternate",
+            "Fixed sets",
+            "Adaptive sets",
+            "Minimum tape lead",
+            "same resin system",
+            "Tape roll change",
+          ],
+        ],
+        [
+          "Use returned film",
+          [
+            "Minimum remainder",
+            "Remainder unit",
+            "Plan film campaigns",
+            "Film reuse policy",
+            "Prefer remnants",
+            "whole tape rolls",
+            "same batch",
+            "Save time",
+            "transport and thawing",
+            "Remnant change",
+          ],
+        ],
+      ] as const) {
+        const prompt = starters.find((s) => s.title === title)!;
+        const answer = previewReply({
+          message: prompt.message,
+          targets: current,
+          context: section,
+          history: [],
+        });
+        expect(answer.changes).toEqual([]);
+        for (const text of topics) expect(answer.reply).toContain(text);
+      }
     },
   );
   it("explains pallet custody offline when the plant has timed resin filling", () => {

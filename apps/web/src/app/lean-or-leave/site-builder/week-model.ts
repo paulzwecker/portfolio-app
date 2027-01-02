@@ -165,6 +165,24 @@ export type FilmDraw = {
   start: number;
   end: number;
 };
+export type FilmReuse = {
+  mode: "prefer" | "economic";
+  changeMinutes: number;
+};
+export function validFilmReuse(value: unknown): value is FilmReuse {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const r = value as Partial<FilmReuse>;
+  return (
+    Object.keys(r).length === 2 &&
+    Object.hasOwn(r, "mode") &&
+    Object.hasOwn(r, "changeMinutes") &&
+    (r.mode === "prefer" || r.mode === "economic") &&
+    typeof r.changeMinutes === "number" &&
+    Number.isInteger(r.changeMinutes) &&
+    r.changeMinutes >= 0 &&
+    r.changeMinutes <= WEEK
+  );
+}
 export type FilmCampaign = {
   mode: "alternate" | "fixed" | "adaptive";
   setSize: number;
@@ -193,12 +211,38 @@ export function validFilmCampaign(value: unknown): value is FilmCampaign {
     within(c.rollChangeMinutes, 0, WEEK)
   );
 }
+export type FilmUse = {
+  sourceId: string;
+  sourceLot: string;
+  sourceFilm: string;
+  metres: number;
+  rolls: number;
+  usedM: number;
+  replacesFilm: boolean;
+  changeMinutes: number;
+  mode: FilmReuse["mode"];
+  reason: string;
+  reserved?: number;
+  picked?: number;
+  arrived?: number;
+  finished?: number;
+  expired?: number;
+};
 export type TapeRun = {
+  remnantMinutes?: number;
   returns?: {
     id: string;
     side: "upper" | "lower";
     metres: number;
-    status: "waiting" | "frozen" | "scrap" | "expired";
+    status:
+      | "waiting"
+      | "frozen"
+      | "scrap"
+      | "expired"
+      | "reserved"
+      | "withdrawn"
+      | "used";
+    target?: string;
     frozen?: number;
   }[];
   id: string;
@@ -263,6 +307,7 @@ export function validFilmRolls(value: unknown): value is FilmRollPolicy {
   );
 }
 export type FilmRun = {
+  reuse?: FilmUse;
   roll?: {
     lengthM: number;
     crateKg: number;
@@ -304,6 +349,7 @@ export type FilmRun = {
 export type WeekOrder = {
   filmRolls?: FilmRollPolicy;
   filmCampaign?: FilmCampaign;
+  filmReuse?: FilmReuse;
   filmTrial?: FilmTrial;
   resinSupply?: ResinSupply;
   resinReview?: ResinReview;

@@ -217,11 +217,17 @@ def test_publish_film_trials_with_one_thaw_slot_and_no_private_results() -> None
         "rollChangeMinutes": 5,
     }
     order["filmCampaign"] = {**campaign, "parents": ["private"], "draws": ["private"]}
+    reuse = {"mode": "economic", "changeMinutes": 8}
+    order["filmReuse"] = {**reuse, "sourceLot": "private", "returns": ["private"]}
+    material = {"id": "upper", "unit": "m", "minRest": 120.5, "minRestUnit": "m"}
+    doc["site"]["materials"] = [{**material, "reserved": ["private"]}]
     snapshot = public_twin(doc)
     assert snapshot["study"]["plan"]["orders"][0]["resinSupply"] == trial
     assert snapshot["study"]["plan"]["orders"][0]["filmTrial"] == film
     assert snapshot["study"]["plan"]["orders"][0]["filmRolls"] == rolls
     assert snapshot["study"]["plan"]["orders"][0]["filmCampaign"] == campaign
+    assert snapshot["study"]["plan"]["orders"][0]["filmReuse"] == reuse
+    assert snapshot["site"]["materials"] == [material]
     assert "private" not in str(snapshot)
     assert snapshot["study"]["options"]["thawSlots"] == 1
     assert public_twin(snapshot) == snapshot
@@ -326,6 +332,43 @@ def test_film_campaign_requires_valid_settings_and_individual_films(
             public_twin(doc)
     del order["filmCampaign"][field]
     with pytest.raises(ValueError, match="Invalid film campaign"):
+        public_twin(doc)
+
+
+def test_publish_film_reuse_requires_a_campaign_and_bounded_whole_change_minutes() -> None:
+    doc = booked_site()
+    order = doc["study"]["plan"]["orders"][0]
+    order["filmRolls"] = {"dailyM": 0, "packMinutes": 5, "labelMinutes": 1, "directMinutes": 60}
+    order["filmReuse"] = {"mode": "prefer", "changeMinutes": 0}
+    with pytest.raises(ValueError, match="requires a film campaign"):
+        public_twin(doc)
+    order["filmCampaign"] = {
+        "mode": "alternate",
+        "setSize": 1,
+        "minLeadMinutes": 0,
+        "crossBatch": False,
+        "rollChangeMinutes": 0,
+    }
+    for mode, minutes in (("prefer", 0), ("economic", 10080)):
+        order["filmReuse"] = {"mode": mode, "changeMinutes": minutes}
+        assert public_twin(doc)["study"]["plan"]["orders"][0]["filmReuse"] == order["filmReuse"]
+    for bad in (
+        {"mode": "prefer"},
+        {"changeMinutes": 0},
+        {"mode": "other", "changeMinutes": 0},
+        {"mode": True, "changeMinutes": 0},
+        *({"mode": "economic", "changeMinutes": v} for v in (-1, 10081, 1.5, True, "2")),
+    ):
+        order["filmReuse"] = bad
+        with pytest.raises(ValueError, match="Invalid film reuse"):
+            public_twin(doc)
+
+
+@pytest.mark.parametrize("threshold", [-1, 1000001, False, "100"])
+def test_publish_rejects_invalid_remainder_threshold(threshold: Any) -> None:
+    doc = booked_site()
+    doc["site"]["materials"] = [{"id": "upper", "unit": "m", "minRest": threshold}]
+    with pytest.raises(ValueError, match="Invalid minimum remainder"):
         public_twin(doc)
 
 

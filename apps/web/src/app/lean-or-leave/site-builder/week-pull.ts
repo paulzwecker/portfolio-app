@@ -12,7 +12,10 @@ type Pull = {
   itemId?: string;
   // An individually routed film always follows its consumer's queue. Include
   // shutdowns starting while the film would be thawing or in transit.
-  film?: { roll: NonNullable<FilmRun["roll"]>; earliestArrival: () => number };
+  film?: {
+    roll: Pick<NonNullable<FilmRun["roll"]>, "heldAt">;
+    earliestArrival: () => number;
+  };
 };
 
 // Called only once the original plan and the minimum cooling period

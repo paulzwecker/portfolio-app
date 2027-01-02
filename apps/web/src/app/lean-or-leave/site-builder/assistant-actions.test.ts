@@ -4,6 +4,7 @@ import {
   matchByLabel,
   matchOption,
   modelEditor,
+  stripFieldUnit,
 } from "./assistant-actions";
 
 describe("Direct editor commands", () => {
@@ -23,6 +24,15 @@ describe("Direct editor commands", () => {
     });
     expect(editorRequest("How big is that crew?")).toBeUndefined();
     expect(editorRequest("Click Add person\nClick Save")).toBeUndefined();
+  });
+  it("strips only a matching unit from the selected numeric field", () => {
+    expect(stripFieldUnit("700 m", "m")).toBe("700");
+    expect(stripFieldUnit("0,5kg", "kg")).toBe("0,5");
+    expect(stripFieldUnit("7 min", "min")).toBe("7");
+    expect(stripFieldUnit("700 mm", "m")).toBe("700 mm");
+    expect(stripFieldUnit("700 m", "kg")).toBe("700 m");
+    expect(stripFieldUnit("700", "0")).toBe("700");
+    expect(stripFieldUnit("clear m", "m")).toBe("clear m");
   });
   it("matches complete names, refuses ambiguity and never executes input selectors", () => {
     const rows = [{ label: "Shift models" }, { label: "F1" }, { label: "F10" }];
@@ -54,6 +64,12 @@ describe("Direct editor commands", () => {
       "Allow different resin batches",
     ],
     ["Setze Taperollenwechsel auf 5 min", "Tape roll change"],
+    ["Aktiviere Restfilm verwenden", "Use returned film"],
+    ["Deaktiviere Restrollen verwenden", "Use returned film"],
+    ["Setze Restrollenwechsel auf 5 min", "Remnant change"],
+    ["Set remnant change to 5 min", "Remnant change"],
+    ["Setze Mindestrestmenge auf 120", "Minimum remainder"],
+    ["Wähle m bei Restmengeneinheit", "Remainder unit"],
     ["Set container change to 7 min", "Container change"],
     ["Wähle F1 bei Technischer Stopp", "Technical stop"],
     ["Setze Stillstandsdauer auf 20 min", "Stop duration"],
@@ -71,32 +87,45 @@ describe("Direct editor commands", () => {
     );
   });
   it.each([
-    ["Abwechselnd", "Alternate"],
-    ["Feste Sätze", "Fixed sets"],
-    ["Adaptive Sätze", "Adaptive sets"],
+    {
+      de: "Filmreihenfolge",
+      en: "Film sequence",
+      choices: [
+        ["Abwechselnd", "Alternate"],
+        ["Feste Sätze", "Fixed sets"],
+        ["Adaptive Sätze", "Adaptive sets"],
+      ],
+    },
+    {
+      de: "Restfilmstrategie",
+      en: "Film reuse policy",
+      choices: [
+        ["Restrollen bevorzugen", "Prefer remnants"],
+        ["Zeit sparen", "Save time"],
+      ],
+    },
   ])(
-    "selects the labelled film sequence %s in German or English",
-    (label, english) => {
-      const options = ["Alternate", "Fixed sets", "Adaptive sets"].map(
-        (label) => ({ label }),
-      );
-      const field = { label: "Film sequence" };
-      for (const request of [
-        "Wähle " + label + " bei Filmreihenfolge",
-        "Select " + english + " for Film sequence",
-      ]) {
-        const command = editorRequest(request);
-        if (command?.kind !== "set") throw Error(request);
-        expect(command.selectOnly).toBe(true);
-        expect(matchByLabel([field], command.label)).toBe(field);
-        expect(matchOption(options, command.value)?.label).toBe(english);
-        expect(
-          matchOption(
-            options.filter((o) => o.label !== english),
-            command.value,
-          ),
-        ).toBeUndefined();
-      }
+    "selects $en by its visible German or English option",
+    ({ de, en, choices }) => {
+      const field = { label: en };
+      const options = choices.map(([, label]) => ({ label }));
+      for (const [label, english] of choices)
+        for (const request of [
+          "Wähle " + label + " bei " + de,
+          "Select " + english + " for " + en,
+        ]) {
+          const command = editorRequest(request);
+          if (command?.kind !== "set") throw Error(request);
+          expect(command.selectOnly).toBe(true);
+          expect(matchByLabel([field], command.label)).toBe(field);
+          expect(matchOption(options, command.value)?.label).toBe(english);
+          expect(
+            matchOption(
+              options.filter((o) => o.label !== english),
+              command.value,
+            ),
+          ).toBeUndefined();
+        }
     },
   );
   it("supports German requests and only unambiguous option labels", () => {

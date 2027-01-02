@@ -591,6 +591,7 @@ export function conversationStarters(
           guide("filmRun"),
           guide("filmRolls"),
           guide("filmCampaign"),
+          guide("filmReuse"),
         ]
       : [];
     if (section === "Plan")

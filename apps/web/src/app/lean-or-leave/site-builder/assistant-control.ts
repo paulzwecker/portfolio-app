@@ -8,6 +8,7 @@ import {
   matchByLabel,
   matchOption,
   modelEditor,
+  stripFieldUnit,
   visibleControl,
   type EditorRequest,
 } from "./assistant-actions";
@@ -92,11 +93,21 @@ function inspect(node: EventTarget | null) {
       : numeric
         ? "Number"
         : "Text";
+  // An amount may have a separate unit selector. Keep its unit local and
+  // invalidate the proposal if the user switches it before accepting.
+  const unit = numeric
+    ? (node.dataset.fieldUnit ??
+      node
+        .closest(".sbi-control")
+        ?.querySelector(":scope > span")
+        ?.textContent?.trim())
+    : undefined;
   const draft = node.closest("[data-process-fields]");
   const fingerprint = JSON.stringify([
     label,
     kind,
     before,
+    unit,
     draft?.getAttribute("data-process-fields"),
     // Selecting a different order can discard its nested, unsaved binding.
     draft
@@ -115,7 +126,7 @@ function inspect(node: EventTarget | null) {
           node.getAttribute("step"),
         ],
   ]);
-  return { node, label, before, kind, fingerprint };
+  return { node, label, before, kind, unit, fingerprint };
 }
 
 const changed =
@@ -125,17 +136,7 @@ function resolve(binding: Binding, raw: string) {
   const { node, target } = binding;
   const field = inspect(node);
   if (!field || field.fingerprint !== target.fingerprint) throw Error(changed);
-  const unit =
-    field.kind === "Number" &&
-    node
-      .closest(".sbi-control")
-      ?.querySelector(":scope > span")
-      ?.textContent?.trim();
-  const rawText = raw.trim();
-  const text =
-    unit && rawText.toLowerCase().endsWith(unit.toLowerCase())
-      ? rawText.slice(0, -unit.length).trim()
-      : rawText;
+  const text = stripFieldUnit(raw, field.unit);
   if (!text || text.length > 360 || /[\u0000-\u0008\u000b-\u001f]/.test(text))
     throw Error("Enter a value for the selected field.");
   let value = text === "clear" ? "" : text;
@@ -358,6 +359,7 @@ export function useEditorControl(
         "aria-expanded",
         "aria-label",
         "data-process-fields",
+        "data-field-unit",
       ],
     });
     const node = binding.node;

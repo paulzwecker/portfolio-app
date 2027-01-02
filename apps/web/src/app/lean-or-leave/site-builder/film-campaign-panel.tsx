@@ -49,6 +49,7 @@ export function CampaignFields({
         order.filmM,
         order.tapeM,
         order.filmRolls,
+        order.filmReuse,
         current,
       ])}
     >
