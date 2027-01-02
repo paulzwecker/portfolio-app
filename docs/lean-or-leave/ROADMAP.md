@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**2. Januar 2027 · [V22.19 im Entwicklungszweig](MEILENSTEINE.md#v2219--bestandsprüfung-vor-dem-mischen).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.20 im Entwicklungszweig](MEILENSTEINE.md#v2220--dynamische-materialbedarfsplanung).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -73,7 +73,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.19 · [Bestandsprüfung vor dem Mischen](V22-PROZESSMODELLE.md#v2219--bestandsprüfung-vor-dem-mischen).** Die Simulation prüft bei der Auftragsfreigabe alle Filmseiten der Charge gemeinsam. Bei zwei verfügbaren Restrollen von 700 m entfallen für 600 m Tape eine Harzcharge von 250 kg und 2.000 m Beschichtungspapier. Bei einer Grenze von 701 m für den Unterfilm bleibt die Charge bestehen. Der Sollplan und bestehende Bestellungen bleiben sichtbar.
 
-**Als Nächstes · V22.20.** Frei gewordene Rohstoffe und Papier einem weiteren Auftrag zuordnen. In der Gegenprobe konkurrieren zwei Aufträge um dieselbe verfügbare Menge. Ein bereits bestellter Zugang bleibt nachvollziehbar. Eine noch offene Bestellanforderung darf nur sinken, wenn die Planung von der neuen Deckung weiß.
+**V22.20 · [Dynamische Materialbedarfsplanung](V22-PROZESSMODELLE.md#v2220--dynamische-materialbedarfsplanung).** C01 übernimmt die in B01 frei gewordenen 125 kg Basisharz. D01 behält seinen eigenen Zugang. Die Bestellanforderungen für Basisharz, Ober- und Unterfilmpapier sinken zusammen um drei Gebinde. Bestätigte Zugänge bleiben erhalten.
+
+**Nächste Gegenprobe für den Einkauf.** Den verbindlichen Bestelltermin vom erwarteten Wareneingang trennen. Bei identischer Ankunftszeit dieselbe Restrolle einmal kurz vor und einmal nach der Lieferantenbindung freigeben. Nur im ersten Fall soll die Anforderung sinken. Im zweiten Fall muss der spätere Überschuss im Lager sichtbar bleiben. Die tatsächliche Bindungsfrist mit dem Einkauf abstimmen.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

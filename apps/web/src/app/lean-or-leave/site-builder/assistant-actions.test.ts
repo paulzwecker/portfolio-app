@@ -41,6 +41,23 @@ describe("Direct editor commands", () => {
       expect(matchByLabel([reuse], command!.label)).toBeUndefined();
     },
   );
+  it.each([
+    ["Aktiviere dynamische Materialbedarfsplanung", "yes"],
+    ["Deaktiviere die dynamische Materialbedarfsplanung", "no"],
+    ["Check Reallocate released materials", "yes"],
+    ["Uncheck dynamic material planning", "no"],
+    ["Check dynamic material requirements planning", "yes"],
+  ])("matches only the plant-wide allocation switch for %s", (text, value) => {
+    const command = editorRequest(text);
+    expect(command).toMatchObject({ kind: "set", checkboxOnly: true, value });
+    const checkbox = { label: "Reallocate released materials" };
+    const others = [
+      { label: "Use returned film" },
+      { label: "Check before mixing" },
+    ];
+    expect(matchByLabel([checkbox, ...others], command!.label)).toBe(checkbox);
+    expect(matchByLabel(others, command!.label)).toBeUndefined();
+  });
   it("strips only a matching unit from the selected numeric field", () => {
     expect(stripFieldUnit("700 m", "m")).toBe("700");
     expect(stripFieldUnit("0,5kg", "kg")).toBe("0,5");

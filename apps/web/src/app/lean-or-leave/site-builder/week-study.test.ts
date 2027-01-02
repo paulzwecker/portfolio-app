@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baselineV7Study } from "./baseline-v7";
 import { routeForOrder } from "./commitment";
+import { comparisonChanges, shiftPresets } from "./comparison-inputs";
 import { comparisonOrders } from "./horizon";
 import {
   compatible,
@@ -8,6 +9,7 @@ import {
   routesAvailable,
 } from "./project-model";
 import { standardWeek, weekPlan } from "./week-defaults";
+import { calculateStudy } from "./study-results";
 import { simulateWeek } from "./week-engine";
 import { WEEK } from "./week-model";
 import { chainStudy } from "./week-resin-chain.fixture";
@@ -16,6 +18,7 @@ import {
   MAX_STUDY_BYTES,
   parseStudy,
   planningIssue,
+  readStudy,
   serializeStudy,
   validPlan,
 } from "./week-study";
@@ -45,7 +48,7 @@ describe("versioned week studies", () => {
     const json = serializeStudy(study);
     expect(json).not.toContain("Private name");
     expect(json).not.toContain("personal identifier");
-    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 23 });
+    expect(JSON.parse(json)).toMatchObject({ schema: 7, engine: 24 });
     const loaded = parseStudy(json);
     expect(loaded.plan).toEqual(study.plan);
     expect(loaded.options).toEqual(study.options);
@@ -66,6 +69,70 @@ describe("versioned week studies", () => {
     expect(study).toEqual(original);
   });
 
+  it.each([true, false])(
+    "keeps dynamic material planning (%s) separate from an engine 23 baseline",
+    (dynamicMaterials) => {
+      const source = baselineV7Study();
+      source.plan.orders = source.plan.orders.slice(0, 1);
+      const legacy = { ...JSON.parse(serializeStudy(source)), engine: 23 };
+      const baseline = parseStudy(JSON.stringify(legacy));
+      expect(baseline.options.dynamicMaterials).toBeUndefined();
+      const options = { ...baseline.options, dynamicMaterials };
+      const variant = {
+        ...baseline,
+        options,
+        period: { weeks: 1, week: 1, demand: "carry" as const },
+      };
+      const reference = { mode: "plan" as const, baseline };
+      const { outcome } = calculateStudy({
+        study: variant,
+        comparison: reference,
+      });
+      const json = serializeStudy(
+        variant,
+        { ...outcome, savedAt: "2027-01-02T09:00:00.000Z" },
+        reference,
+      );
+      const { study, comparison } = readStudy(json);
+      expect(study.options.dynamicMaterials).toBe(dynamicMaterials);
+      expect(comparison!.baseline.options.dynamicMaterials).toBeUndefined();
+      const draft = normalizeDocument({
+        site: study.site,
+        study: {
+          plan: study.plan,
+          options: study.options,
+          pinned: comparison!.baseline,
+        },
+      });
+      expect(draft.study!.options.dynamicMaterials).toBe(dynamicMaterials);
+      expect(draft.study!.pinned!.options.dynamicMaterials).toBeUndefined();
+      for (const preset of shiftPresets(study.site, study.options))
+        expect(preset.options.dynamicMaterials).toBe(dynamicMaterials);
+      expect(
+        comparisonChanges({ baseline: comparison!.baseline, variant: study })
+          .rows,
+      ).toEqual(
+        dynamicMaterials
+          ? [
+              {
+                name: "Reallocate released materials",
+                before: "Off",
+                after: "On",
+              },
+            ]
+          : [],
+      );
+      const backdated = { ...JSON.parse(json), engine: 23 };
+      expect(() => readStudy(JSON.stringify(backdated))).toThrow(
+        /Dynamic material planning/,
+      );
+      delete backdated.options.dynamicMaterials;
+      backdated.comparison.baseline.options.dynamicMaterials = dynamicMaterials;
+      expect(() => readStudy(JSON.stringify(backdated))).toThrow(
+        /Dynamic material planning/,
+      );
+    },
+  );
   it("keeps pallet supply and a booked film start with one thaw slot in drafts, studies and comparisons", () => {
     const { site, plan, options } = chainStudy();
     const order = plan.orders[0];
@@ -599,6 +666,9 @@ describe("versioned week studies", () => {
       { coldMinutes: -1 },
       { freezerSlots: null },
       { dynamicLogistics: 1 },
+      { dynamicMaterials: 1 },
+      { dynamicMaterials: "false" },
+      { dynamicMaterials: null },
       { drivers: 201 },
       { receiptDelayHours: -1 },
       { receiptDelayHours: 8761 },
@@ -651,6 +721,7 @@ describe("versioned week studies", () => {
       options: {
         ...options,
         dynamicLogistics: true,
+        dynamicMaterials: true,
         drivers: 1,
         rollBuffers: true,
         slitterStops: 3,

@@ -489,11 +489,40 @@ A01 gibt nach 900 m Tape je 700 m Ober- und Unterfilm zurück. B01 braucht je 60
 
 „Save time“ vergleicht die eingesparte Misch- und Beschichtungszeit mit zusätzlichem Warten und dem Wechselaufwand. Es handelt sich um eine Prognose. Auch bei kompletter Deckung bleiben Auftauen, Fahrt, Rollenwechsel, Fasern, Tapeline, Slitter und deren Prüfungen im Kalender. Bei einer Rückgabe von je 100 m entscheidet erneut der Materialstamm.
 
-Unter **Replay → Lot tracking** zeigt „Mixing avoided“ die Entscheidung mit Zeitpunkt, Harz, Papier und Anzahl der reservierten Rollen. „Released requirements“ listet die freigegebenen Bedarfsmengen. „Mixing retained“ erklärt, warum die Charge bleibt. Im Vergleich zeigt „Paper changes and material remnants“ die bei der Vorabprüfung vermiedenen Mengen über den gesamten Zeitraum. Bereits bestellte Lieferungen bleiben bestehen. Die frei gewordene Menge wird noch keinem neuen Auftrag automatisch zugeteilt.
+Unter **Replay → Lot tracking** zeigt „Mixing avoided“ die Entscheidung mit Zeitpunkt, Harz, Papier und Anzahl der reservierten Rollen. „Released requirements“ listet die freigegebenen Bedarfsmengen. „Mixing retained“ erklärt, warum die Charge bleibt. Im Vergleich zeigt „Paper changes and material remnants“ die bei der Vorabprüfung vermiedenen Mengen über den gesamten Zeitraum. Bereits bestellte Lieferungen bleiben bestehen. Ohne dynamische Materialbedarfsplanung bleiben die Reservierungen der Folgeaufträge unverändert.
 
 **Bedienung der Werksübersicht.** Sonne oder Mond in der Kopfleiste wechseln die Darstellung für die App. Ohne eigene Auswahl gilt die Systemeinstellung. „Model → Processes → Plant overview“ passt sich der Höhe des Assistenten an. Auf breiten Bildschirmen scrollen Ablauf und Details getrennt, auf schmalen gemeinsam.
 
 [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-before-mix.test.ts) · [Planer und Maschinenbelegung](../../apps/web/src/app/lean-or-leave/site-builder/planner-reuse.test.ts) · [Bedienvergleich](../../apps/web/e2e/plant-before-mix.spec.ts) · [Darstellung](../../apps/web/e2e/plant-overview-theme.spec.ts)
+
+## V22.20 · Dynamische Materialbedarfsplanung
+
+Unter **Plan → Schedule → Flow settings → Warehouse transport** den Schalter **Reallocate released materials** einschalten. Alternativ bei geöffneten Einstellungen „Aktiviere dynamische Materialbedarfsplanung“ anfordern und den Vorschlag mit „Accept“ bestätigen. Der Schalter gilt für den gesamten Plan. Ohne Auswahl bleibt das bisherige Verhalten erhalten. Eine Kopie des Plans erlaubt den direkten Vergleich.
+
+Wenn Restrollen eine ganze Harzcharge ersetzen, gibt der Lauf deren noch ungenutzte Rohstoffe und die Einsatzmaterialien der entfallenen Beschichtungen frei. Bei späterer Entscheidung über einen Film bleibt die bereits hergestellte Harzcharge im Verbrauch. Eine teilweise ersetzte Seite, die weiterhin eine frische Beschichtung benötigt, behält die Reservierungen dieser Beschichtung.
+
+### Wie der Einkauf reagiert
+
+- Die Planung verteilt nur tatsächlich verfügbares Material derselben Materialnummer. Ein verknüpfter Wareneingang muss seine Freigabe erreicht haben. Bei Verfall bis zum Bedarfszeitpunkt scheidet der Bestand aus.
+- Der früheste noch offene Bedarf hat Vorrang. Bei gleichem Termin gilt die Reihenfolge im Plan. Bereits zur Vorbereitung oder Kommissionierung aufgerufene Vorgänge behalten ihre Zuteilung. Die Prüfung umfasst auch die nächste Woche eines mehrwöchigen Laufs.
+- Die Restmenge aller Nutzer derselben Anforderung bestimmt die nötigen ganzen Gebinde. Ein angebrochenes Gebinde spart nicht automatisch einen Stellplatz. Bleibt ein bestelltes Gebinde nötig, kann ein neu frei gewordener Anteil nach Wareneingang und Freigabe dem nächsten Auftrag dienen.
+- Bestätigte Bestellungen bleiben unverändert. Für automatisch erzeugte Anforderungen ist in diesem Modell der geplante Eingangszeitpunkt die Grenze. Dann kann die Bestellprüfung bereits laufen. Eine verspätete Lieferung verlängert diese Frist nicht. Die Simulation versendet keine Bestellung.
+
+### Vier Aufträge im Vergleich
+
+Die [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/week-dynamic.fixture.ts) ergänzt A01 und B01 aus V22.19 um C01 und D01. Für die drei betrachteten Materialien ist ein Tag Vorlauf hinterlegt. Bei der Entscheidung für B01 ist dessen Basisharz bereits eingetroffen.
+
+| Material        | Was der Lauf ändert                                                                 | Vermiedene Bestellung |
+| --------------- | ----------------------------------------------------------------------------------- | --------------------- |
+| Basisharz       | C01 erhält die 125 kg von B01. D01 behält seine eigenen 125 kg.                     | 1 × 125 kg            |
+| Oberfilmpapier  | Für D01 reichen die frei gewordenen 600 m aus zwei Beständen zur Deckung der Lücke. | 1 × 1.000 m           |
+| Unterfilmpapier | Zwei vorhandene Zugänge decken die noch offenen Anteile von C01 und D01.            | 1 × 1.000 m           |
+
+Alle vier Aufträge liefern zusammen 2.700 m². Die 250 kg vermiedene Mischmenge sind das gesamte Harzrezept. Die 125 kg weniger Einkauf betreffen eine einzelne Zutat. Die übrigen Zutaten bleiben je nach Gebinde und Bestellzeitpunkt im Bestand.
+
+Unter **Plan → Orders → Delivery plan** zeigt „Inventory lots“ den Sollplan. Ein Material wählen und in „Simulation results“ die ursprüngliche Zuordnung mit der neuen vergleichen. Bei „Base resin“ bleiben drei von vier Zugängen. Aus „Demand“ lässt sich der einzelne B01-Bedarf von 125 kg bis auf 0 kg verfolgen. **Simulate → Results → Material reallocation** führt Freigabe, Umbuchung und Mengenänderung mit Uhrzeit und Losnummer auf. Die ursprüngliche Studie und ihre Lieferzusagen bleiben erhalten.
+
+[Bedienvergleich](../../apps/web/e2e/plant-dynamic-materials.spec.ts) · [Werkswoche und Mehrwochenlauf](../../apps/web/src/app/lean-or-leave/site-builder/week-dynamic.test.ts) · [Bestandsprüfung](../../apps/web/src/app/lean-or-leave/site-builder/inventory-ledger.test.ts) · [Lager und Bestellfreigabe](../../apps/web/src/app/lean-or-leave/site-builder/inventory-runtime.test.ts)
 
 ## Was gehört wohin?
 

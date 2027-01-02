@@ -48,7 +48,7 @@ import { LotBalance, useOuttimeView } from "./outtime-review";
 import { TapeResults } from "./tape-results";
 import { tapeOutput } from "./week-isolation";
 import { ResultLinks } from "./result-links";
-import { Procurement } from "./procurement";
+import { MaterialReallocation, Procurement } from "./procurement";
 import {
   ArrowLeft,
   ArrowRight,
@@ -394,7 +394,11 @@ export function WeekDashboard({
             : "weekly";
   const weekly = section === "weekly" || section === "orders";
   const inventoryRun = useMemo(() => {
-    if (section !== "orders" || !current.inventory?.length) return;
+    if (
+      section !== "orders" ||
+      (!current.inventory?.length && !options.dynamicMaterials)
+    )
+      return;
     const series = planningSeries({
       site: current,
       plan,
@@ -1373,6 +1377,7 @@ function OrderEditor({
         </div>
       )}
       {run && !run.issues.length && <WeekSummary plan={plan} custom={run} />}
+      {run && <MaterialReallocation site={site} run={run} />}
       {!!run?.issues.length && (
         <div className="ww-alert" role="alert">
           {run.issues.slice(0, 4).join(" ")}
@@ -1768,11 +1773,14 @@ function ScheduledWeek({
             </p>
           )}
           {(tab === 6 || (tab === 2 && horizon.weeks === 1)) && (
-            <WeekSummary
-              plan={plan}
-              custom={custom}
-              base={selected === fixed[0] ? undefined : fixed[0].run}
-            />
+            <>
+              <WeekSummary
+                plan={plan}
+                custom={custom}
+                base={selected === fixed[0] ? undefined : fixed[0].run}
+              />
+              <MaterialReallocation site={site} run={custom} />
+            </>
           )}
           {tab === 6 && (
             <PlannerLog
@@ -1919,6 +1927,7 @@ function ScheduledWeek({
                 inspect={inspect}
               />
               {custom.support && <SupportResults summary={custom.support} />}
+              <MaterialReallocation site={site} run={custom} />
               {custom.remainders && (
                 <details className="ww-balance">
                   <summary>

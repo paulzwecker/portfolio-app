@@ -2078,6 +2078,10 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "Tape roll change",
             "Use returned film",
             "Check before mixing",
+            "Reallocate released materials",
+            "dynamic material planning",
+            "Material reallocation",
+            "Confirmed orders stay fixed",
             "manual mixer bookings",
             "Film reuse policy",
             "Prefer remnants",
@@ -2101,6 +2105,7 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
             "directMinutes",
             "filmReuse",
             "beforeMix",
+            "dynamicMaterials",
             "filmCampaign",
             "setSize",
             "crossBatch",
@@ -2149,9 +2154,11 @@ def test_mixer_checks_pack_and_quality_trial_round_trip_through_chat(client: Tes
         ("Remnant change", 8),
         ("Check before mixing", "yes"),
         ("Check before mixing", "no"),
+        ("Reallocate released materials", "yes"),
+        ("Reallocate released materials", "no"),
     ],
 )
-def test_film_trial_sends_only_one_control_for_review(
+def test_film_and_material_trials_send_only_one_control_for_review(
     client: TestClient, field: str, value: int | str
 ) -> None:
     kind = "Number" if isinstance(value, int) else "Checkbox"

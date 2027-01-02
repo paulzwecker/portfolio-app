@@ -449,6 +449,53 @@ function Results({
           </p>
         </details>
       )}
+      {(a.materialChanges || b.materialChanges) && (
+        <details>
+          <summary>Material reallocation</summary>
+          <div className="ww-grid">
+            <table aria-label="Material reallocation">
+              {headers}
+              <tbody>
+                {row(
+                  "Reservations released",
+                  a.materialChanges?.releases,
+                  b.materialChanges?.releases,
+                )}
+                {row(
+                  "Reassignments",
+                  a.materialChanges?.transfers,
+                  b.materialChanges?.transfers,
+                )}
+                {row(
+                  "Purchases reduced",
+                  a.materialChanges?.reduced,
+                  b.materialChanges?.reduced,
+                )}
+                {row(
+                  "Purchases cancelled",
+                  a.materialChanges?.cancelled,
+                  b.materialChanges?.cancelled,
+                )}
+                {row(
+                  "Containers avoided",
+                  a.materialChanges?.containers,
+                  b.materialChanges?.containers,
+                )}
+                {row(
+                  "Inbound slots avoided",
+                  a.materialChanges?.slots,
+                  b.materialChanges?.slots,
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A dash means reallocation was off. Only whole containers removed
+            from open purchases count towards savings. Committed receipts stay
+            in place.
+          </p>
+        </details>
+      )}
       <details>
         <summary>Paper changes and material remnants</summary>
         <p>

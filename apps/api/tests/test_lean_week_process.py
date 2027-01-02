@@ -547,6 +547,7 @@ def test_public_flow_settings_and_long_order_do_not_disclose_driver_or_notes() -
     options = doc["study"]["options"]
     options.update(
         dynamicLogistics=True,
+        dynamicMaterials=True,
         combineRolls=True,
         prioritizeOuttime=False,
         maxQueueHours=24,
@@ -579,6 +580,9 @@ def test_public_flow_settings_and_long_order_do_not_disclose_driver_or_notes() -
     "change",
     [
         {"dynamicLogistics": 1},
+        {"dynamicMaterials": 1},
+        {"dynamicMaterials": "false"},
+        {"dynamicMaterials": None},
         {"combineRolls": 0},
         {"prioritizeOuttime": "private"},
         {"maxQueueHours": 0},

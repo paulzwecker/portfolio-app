@@ -16,6 +16,7 @@ import { ShiftReview, type ShiftSelection } from "./week-review-panel";
 import type { Period } from "./planning-session";
 import { LotBalance, useOuttimeView } from "./outtime-review";
 import { TapeResults } from "./tape-results";
+import { MaterialReallocation } from "./procurement";
 import { ResultLinks } from "./result-links";
 import type { ColdView } from "./planning-results";
 import { qty } from "./packaging";
@@ -570,6 +571,7 @@ export function ProductionPlanning(props: Props) {
                       </div>
                       <LotBalance lots={run.lots} />
                     </div>
+                    <MaterialReallocation site={site} run={run} />
                     <PlannerLog site={site} run={run} inspect={inspectLot} />
                     <OperatingLog site={site} run={run} inspect={inspectLot} />
                     <ShiftSummary
@@ -652,16 +654,19 @@ export function ProductionPlanning(props: Props) {
               }
               if (mode === "dispatch")
                 return (
-                  <DispatchReview
-                    {...{ site, report, week: planningWeek }}
-                    initialFocus={trace}
-                    initialMap={map}
-                    onFocus={(point, map) => {
-                      setTrace(point);
-                      openMap(!!map);
-                    }}
-                    schedule={(point) => open(point, "schedule")}
-                  />
+                  <>
+                    <MaterialReallocation site={site} run={report.run} />
+                    <DispatchReview
+                      {...{ site, report, week: planningWeek }}
+                      initialFocus={trace}
+                      initialMap={map}
+                      onFocus={(point, map) => {
+                        setTrace(point);
+                        openMap(!!map);
+                      }}
+                      schedule={(point) => open(point, "schedule")}
+                    />
+                  </>
                 );
               if (mode === "capacity")
                 return (

@@ -334,7 +334,11 @@ export function WeekTrace({
                 <summary>
                   Released requirements <ChevronDown size={16} />
                 </summary>
-                <p>Existing purchase orders and deliveries stay in the plan.</p>
+                <p>
+                  {run.materialPlan
+                    ? "The simulation can reassign reservations and reduce open purchases. Confirmed orders stay in place. See Material reallocation in Results."
+                    : "Existing purchase orders and deliveries stay in the plan."}
+                </p>
                 {lot.mixCheck.released.map((row, i) => (
                   <p key={i}>
                     {row.name} · {qty(row.amount)} {row.unit}

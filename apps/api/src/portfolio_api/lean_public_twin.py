@@ -1290,7 +1290,7 @@ _options = _object(
     "packaging width dynamicLogistics drivers rollBuffers slitterStops pickupHours "
     "combineRolls prioritizeOuttime protectColdPickup maxQueueHours "
     "reschedulePickup dispatchLeadMinutes followMachine stagingBufferMinutes isolateExpiredRolls "
-    "defectMinutes pickupEarlyHours pickupHour receiptDelayHours "
+    "defectMinutes pickupEarlyHours pickupHour receiptDelayHours dynamicMaterials "
     "outageAsset outageStart outageMinutes",
     travelTimes=_list(_object("from to minutes")),
     breakMode=_break_mode,
@@ -1527,6 +1527,7 @@ def _validate_flow_settings(site: Fields, options: Fields) -> None:
         "plantFleet",
         "plantStations",
         "dynamicLogistics",
+        "dynamicMaterials",
         "rollBuffers",
         "combineRolls",
         "prioritizeOuttime",

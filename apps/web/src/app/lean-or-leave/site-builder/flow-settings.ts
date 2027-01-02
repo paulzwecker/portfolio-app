@@ -33,6 +33,7 @@ export const flowKeys = [
   "reschedulePickup",
   "dispatchLeadMinutes",
   "receiptDelayHours",
+  "dynamicMaterials",
   "drivers",
   "rollBuffers",
   "slitterStops",
@@ -110,6 +111,8 @@ export function validFlowSettings(o: Record<string, unknown>) {
     (o.rollBuffers === undefined || typeof o.rollBuffers === "boolean") &&
     (o.receiptDelayHours === undefined ||
       within(o.receiptDelayHours, 0, maxReceiptDelayHours)) &&
+    (o.dynamicMaterials === undefined ||
+      typeof o.dynamicMaterials === "boolean") &&
     (o.drivers === undefined || within(o.drivers, 1, 200)) &&
     (o.slitterStops === undefined || within(o.slitterStops, 0, 30)) &&
     (o.defectMinutes === undefined || within(o.defectMinutes, 1, 1440)) &&

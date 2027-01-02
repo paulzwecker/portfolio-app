@@ -193,6 +193,13 @@ const guides = {
     reply:
       "In Materials → Handling & delivery, check Minimum remainder and Remainder unit for each film. In Orders → Film production trial, enable Track individual film rolls, Plan film campaigns and Use returned film. Check before mixing can skip a resin batch if released rolls in the freezer cover all planned films for that batch. With partial coverage, preparation can start later because it waits for this check. Manual mixer bookings stay in place. Leave the option off to check after mixing. Set Remnant change in minutes per roll mounted. Under Film reuse policy, Prefer remnants uses compatible rolls with the least outtime left first. Allow different resin batches permits partial reuse in whole tape rolls. Otherwise both films must come from the same batch and cover the full run. Save time compares the coating and any mixing time saved with extra waits for transport and thawing plus the time to change rolls.",
   },
+  dynamicMaterials: {
+    title: "Reallocate released materials",
+    detail: "Reservations after film reuse",
+    message: "How can later batches use materials freed by reusing film rolls?",
+    reply:
+      "In Plan → Schedule → Flow settings, enable Reallocate released materials under Warehouse transport. This applies to the whole plan. Set up Use returned film on the relevant orders. Skipping a film run frees its paper. Check before mixing can also free mixer inputs when returned rolls cover the entire batch. Later batches can use released stock. The simulation can reduce open purchases by whole containers only before the planned receipt time. Confirmed orders stay fixed, even if delayed. In Simulate → Results, open Material reallocation to compare changes with the original reservations.",
+  },
   filmRun: {
     title: "Check a film run",
     detail: "Resin use and interruptions",

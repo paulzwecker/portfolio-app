@@ -34,6 +34,7 @@ type Stock = {
   row: InventoryRecord;
   source: Source;
   waiting: Set<Call>;
+  index: number;
 };
 type Allocation = { stock: Stock; use: StockUse };
 type Purchases = ReturnType<typeof plannedPurchases>;
@@ -325,6 +326,7 @@ export function startInventory(
   models: ProcessSchedule,
   orders: WeekOrder[] = [],
   planner?: import("./planner-runtime").PlannerRuntime,
+  dynamic?: ReturnType<typeof import("./dynamic-materials").dynamicMaterials>,
 ) {
   const orderBook = new Map(orders.map((o) => [o.id, o]));
   const { result } = calendar;
@@ -342,7 +344,22 @@ export function startInventory(
     ]),
   ));
   const records: InventoryRecord[] = (result.inventory = []);
+  const stocks = new Map<string, Stock>();
   const allocation = new Map<string, Allocation[]>();
+  // A pick freezes the actual allocations. Until then the ledger may change.
+  function assignedTo(operation: string): Allocation[] {
+    return (
+      allocation.get(operation) ??
+      purchases.reservations
+        .get(operation)
+        ?.flatMap(({ lotId, amount }) => {
+          const stock = stocks.get(lotId);
+          return stock ? [{ stock, use: { operation, lotId, amount } }] : [];
+        })
+        .sort((a, b) => a.stock.index - b.stock.index) ??
+      []
+    );
+  }
   const earlier: { at: number; start: Call }[] = [];
   const countReceipt = receiptCounter();
   // Only released, non-expired physical stock is visible to an executing
@@ -400,16 +417,21 @@ export function startInventory(
           : undefined,
     };
     records.push(row);
-    const stock: Stock = { row, source, waiting: new Set() };
-    for (const { operation, lotId, amount } of lot.uses) {
-      const list = allocation.get(operation) ?? [];
-      list.push({ stock, use: { operation, lotId, amount } });
-      allocation.set(operation, list);
-    }
+    const stock: Stock = {
+      row,
+      source,
+      waiting: new Set(),
+      index: stocks.size,
+    };
+    stocks.set(row.id, stock);
+    dynamic?.register(row);
     if (inStore) return;
     const schedule = (at: number, start: Call) => {
       if (at < 0) earlier.push({ at, start });
-      else calendar.at(at, start);
+      else
+        calendar.at(at, () => {
+          if (lot.quantity > 0) start();
+        });
     };
     const observed = (reason: string) =>
       planner?.incident(
@@ -467,8 +489,10 @@ export function startInventory(
         n,
         (run) => {
           row.status = run.released ? "released" : "held";
-          if (run.released) row.readyAt = calendar.now;
-          else
+          if (run.released) {
+            row.readyAt = calendar.now;
+            dynamic?.received(lot);
+          } else
             row.reason =
               run.result.issues[0] ?? "Quarantined · Release not reached";
           notify();
@@ -485,7 +509,8 @@ export function startInventory(
         calendar.at(
           row.arrival,
           () => {
-            if (row.status === "due") observed("Planned delivery outstanding");
+            if (lot.quantity > 0 && row.status === "due")
+              observed("Planned delivery outstanding");
           },
           true,
         );
@@ -549,8 +574,10 @@ export function startInventory(
     stop: (reason: string) => void,
   ) {
     if (stopped(lot, operation)) return;
-    const allocations = allocation.get(operation) ?? [];
+    const allocations = assignedTo(operation);
     if (!allocations.length) return next();
+    dynamic?.lock(operation);
+    allocation.set(operation, allocations);
     const supplies = [...new Set(allocations.map((a) => a.stock))];
     (lot.stockUses ??= []).push(...allocations.map((a) => a.use));
     const begin = Math.max(calendar.now, at);
@@ -685,6 +712,7 @@ export function startInventory(
   }
   function close() {
     for (const waiting of pendingWaits) waiting();
+    if (dynamic) result.inventory = records.filter((row) => row.quantity > 0);
     for (const row of records)
       if (
         row.status === "released" &&
@@ -714,13 +742,12 @@ export function startInventory(
         purchases.byInput.delete(op);
       }
     },
-    uses: (operation: string) => allocation.has(operation),
+    uses: (operation: string) => assignedTo(operation).length > 0,
     read(operation: string, materialId: string) {
       if (!profiles.has(materialId)) return {};
-      const current =
-        allocation
-          .get(operation)
-          ?.filter((a) => a.stock.row.materialId === materialId) ?? [];
+      const current = assignedTo(operation).filter(
+        (a) => a.stock.row.materialId === materialId,
+      );
       return {
         inventory: stockAt(materialId),
         reserved: current.reduce(

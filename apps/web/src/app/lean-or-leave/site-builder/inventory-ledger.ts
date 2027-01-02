@@ -124,7 +124,7 @@ export function receiptDelayMinutes(
 
 // Do not let a rounding remainder reserve another delivery. Compare against
 // the quantity being used, so even a tiny genuine order still buys a pack.
-function remainder(value: number, used: number, scale = value) {
+export function remainder(value: number, used: number, scale = value) {
   const difference = value - used;
   return difference > 16 * Number.EPSILON * scale ? difference : 0;
 }
@@ -132,6 +132,10 @@ function remainder(value: number, used: number, scale = value) {
 // A material gate must agree with the ledger when the BOM sums decimals.
 export function sameQuantity(left: number, right: number) {
   return remainder(Math.max(left, right), Math.min(left, right)) === 0;
+}
+
+export function requiredContainers(deficit: number) {
+  return Math.ceil(deficit - Math.min(1e-9, 16 * Number.EPSILON * deficit));
 }
 
 const unreserved = (lots: InventoryLot[]) =>
@@ -285,9 +289,7 @@ function allocate(
       }
       const stock = unreserved(pool);
       const deficit = remainder(quantity, stock) / material.quantity;
-      const containers = Math.ceil(
-        deficit - Math.min(1e-9, 16 * Number.EPSILON * deficit),
-      );
+      const containers = requiredContainers(deficit);
       const slots = Math.ceil(containers / containersPerSlot(material));
       // Split short shelf lives between receipt/inspection and picking.
       // Scheduling one minute before expiry would stall every normal pick.

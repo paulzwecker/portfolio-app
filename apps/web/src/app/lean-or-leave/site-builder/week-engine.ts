@@ -32,6 +32,7 @@ import { validPlanner } from "./model";
 import { hasPlannerSchedule, scheduleRules } from "./planning-rules";
 import { runOrderId, sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
+import { dynamicMaterials } from "./dynamic-materials";
 import { startInventory } from "./inventory-runtime";
 import { simulatedPurchases } from "./procurement-plan";
 import { recordRest } from "./material-balance";
@@ -482,6 +483,9 @@ export function simulatePeriod(
   const planner = site.planner
     ? new PlannerRuntime(calendar, site.planner, site)
     : undefined;
+  const materials = options.dynamicMaterials
+    ? dynamicMaterials(purchases, calendar)
+    : undefined;
   const inventory = site.inventory?.length
     ? startInventory(
         site,
@@ -490,6 +494,7 @@ export function simulatePeriod(
         scheduleModels.models,
         plan.orders,
         planner,
+        materials,
       )
     : undefined;
   if (site.inventory?.length && !inventory) {
@@ -878,6 +883,7 @@ export function simulatePeriod(
       }
     }
     function issue(operation: string, at: number, next: Call) {
+      materials?.lock(operation);
       if (!inventory) return next();
       inventory.gate(
         lot,
@@ -1732,6 +1738,7 @@ export function simulatePeriod(
       const { tape } = r;
       const { film } = r.upper;
       const fibre = fibreId(r.tapeRecipe);
+      materials?.lock(slot);
       const fibreAt = fibre ? byInput.get(slot)?.get(fibre) : undefined;
       const incoming =
         fibreAt !== undefined
@@ -1971,6 +1978,7 @@ export function simulatePeriod(
             });
           } else collect(together);
           if (choice.use.replacesFilm) {
+            if (!lot.mixCheck?.skipped) materials?.release(new Set([id]));
             // Close the reserved film operation without staging paper,
             // consuming resin, or requesting another production sample.
             run.demandKg = 0;
@@ -2369,7 +2377,8 @@ export function simulatePeriod(
       );
       if (cover) {
         planner?.skipMix(lot);
-        inventory?.releaseUnissued(cover.operations);
+        if (materials) materials.release(cover.operations);
+        else inventory?.releaseUnissued(cover.operations);
         lot.start = now();
         lot.kg = 0;
         lot.packs = "Returned film";
@@ -2383,47 +2392,71 @@ export function simulatePeriod(
     }
     const receiving = stages?.get("receiving");
     const received = receiving?.materials;
-    const raw = receipt("mix");
-    const earliest = Math.max(order.release, planner?.report.signedAt ?? 0);
-    const start = Math.max(earliest, raw?.at ?? 0);
-    if (raw && raw.at > earliest) {
-      lot.reason = "Inbound · " + raw.material;
-      log(lot, mixer.id, "wait", lot.reason, earliest, raw.at);
-    }
     const operation = lot.id + "-mix";
-    // A scheduled visit runs independently of the other recipe inputs.
-    // Wait for both before preparing the batch, whichever arrives last.
-    const physical = receiving?.physicalDemand;
-    let pending = physical ? 2 : 1;
-    const readyForPreparation = () => {
-      if (--pending === 0 && lot.status === "open") {
-        if (physical) calendar.processes!.takeDelivery(lot);
-        prepare(now());
+    const earliest = Math.max(order.release, planner?.report.signedAt ?? 0);
+    let revisedAt: number | undefined;
+    requestInputs(false);
+    function requestInputs(changed: boolean) {
+      if (changed) revisedAt = now();
+      const raw = receipt("mix");
+      // A standard recipe may be scheduled at the start of the week but
+      // still be waiting for its raw materials. Keep that wait revisable
+      // until call-off without shifting the rest of the plant to rolling prep.
+      if (
+        materials &&
+        !receiving &&
+        !inventory?.uses(operation) &&
+        raw &&
+        Math.min(earliest, raw.at) > now()
+      ) {
+        materials.waitForInput(
+          operation,
+          Math.min(earliest, raw.at),
+          requestInputs,
+        );
+        return;
       }
-    };
-    if (physical)
-      calendar.at(earliest, () => gate("receiving", readyForPreparation));
-    const remainingInputsReady = () => {
-      if (received && !physical) gate("receiving", readyForPreparation);
-      else readyForPreparation();
-    };
-    if (inventory?.uses(operation)) {
-      // The material call-off follows the scheduled production slot. A late
-      // receipt delays preparation, an early one remains in stock until then.
-      const derived = order.bookings?.some(
-        (b) => b.derived && b.step === "mix" && b.batch === index + 1,
-      );
-      const callOff = derived
-        ? earliest
-        : Math.max(order.release, bookings.get("mix") ?? 0) -
-          (supportPlan.enabled ? supportPlan.oven.lead : 0);
-      issue(operation, Math.max(callOff, raw?.at ?? 0), () => {
-        if (received) calendar.at(Math.max(now(), start), remainingInputsReady);
-        else prepare(Math.max(now(), order.release));
-      });
-    } else if (received) calendar.at(start, remainingInputsReady);
-    else if (raw && raw.at > now()) calendar.at(raw.at, () => prepare(start));
-    else prepare(start);
+      materials?.lock(operation);
+      const start = Math.max(earliest, raw?.at ?? 0);
+      if (raw && raw.at > earliest) {
+        lot.reason = "Inbound · " + raw.material;
+        log(lot, mixer.id, "wait", lot.reason, earliest, raw.at);
+      }
+      // A scheduled visit runs independently of the other recipe inputs.
+      // Wait for both before preparing the batch, whichever arrives last.
+      const physical = receiving?.physicalDemand;
+      let pending = physical ? 2 : 1;
+      const readyForPreparation = () => {
+        if (--pending === 0 && lot.status === "open") {
+          if (physical) calendar.processes!.takeDelivery(lot);
+          prepare(now());
+        }
+      };
+      if (physical)
+        calendar.at(earliest, () => gate("receiving", readyForPreparation));
+      const remainingInputsReady = () => {
+        if (received && !physical) gate("receiving", readyForPreparation);
+        else readyForPreparation();
+      };
+      if (inventory?.uses(operation)) {
+        // The material call-off follows the scheduled production slot. A late
+        // receipt delays preparation, an early one remains in stock until then.
+        const derived = order.bookings?.some(
+          (b) => b.derived && b.step === "mix" && b.batch === index + 1,
+        );
+        const callOff = derived
+          ? earliest
+          : Math.max(order.release, bookings.get("mix") ?? 0) -
+            (supportPlan.enabled ? supportPlan.oven.lead : 0);
+        issue(operation, Math.max(callOff, raw?.at ?? 0), () => {
+          if (received)
+            calendar.at(Math.max(now(), start), remainingInputsReady);
+          else prepare(Math.max(now(), order.release));
+        });
+      } else if (received) calendar.at(start, remainingInputsReady);
+      else if (raw && raw.at > now()) calendar.at(raw.at, () => prepare(start));
+      else prepare(start);
+    }
 
     function prepare(requested: number) {
       const support = calendar.support;
@@ -2456,7 +2489,7 @@ export function simulatePeriod(
           planner ||
           (lot.mixCheck && !fixedMixer(order, batchNumber))
           ? now()
-          : undefined,
+          : revisedAt,
       );
       if (preparedAt === undefined)
         return mixWhenReady(requested, checked, "Receiving");
@@ -2667,6 +2700,7 @@ export function simulatePeriod(
   calendar.run();
   planner?.finish();
   inventory?.close();
+  if (materials) result.materialPlan = materials.result();
   if (site.recipeVersion === 6) result.support = calendar.support.summary();
   storage.close();
   // Only approval resumes production. A rejection or the reporting cutoff

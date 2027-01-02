@@ -422,6 +422,7 @@ export type WeekOptions = {
   reschedulePickup?: boolean;
   dispatchLeadMinutes?: number;
   receiptDelayHours?: number;
+  dynamicMaterials?: boolean;
   drivers?: number;
   rollBuffers?: boolean;
   slitterStops?: number;
@@ -650,6 +651,7 @@ export type WeekLot = {
 export type WeekResult = {
   planning?: import("./planner-runtime").PlanningLog;
   inventory?: import("./inventory-policy").InventoryRecord[];
+  materialPlan?: import("./dynamic-materials").MaterialPlan;
   maintenance?: import("./maintenance-runtime").MaintenanceReport;
   kanban?: import("./kanban-runtime").KanbanReport;
   shifts?: import("./shift-calendar").ShiftReport;

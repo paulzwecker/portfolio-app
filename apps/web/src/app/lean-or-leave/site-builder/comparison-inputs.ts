@@ -62,6 +62,7 @@ const labels: Record<keyof WeekOptions, string> = {
   reschedulePickup: "Rebook missed pickups",
   dispatchLeadMinutes: "Dispatch buffer (min)",
   receiptDelayHours: "Inbound delay (h)",
+  dynamicMaterials: "Reallocate released materials",
   drivers: "Drivers",
   plantFleet: "Follow plant fleet",
   plantStations: "Follow lab equipment",
@@ -117,6 +118,7 @@ function optionValue(o: WeekOptions, key: keyof WeekOptions) {
     case "sampleStaff":
     case "rollBuffers":
     case "dynamicLogistics":
+    case "dynamicMaterials":
       return o[key] ?? false;
     case "defectMinutes":
       return o.slitterStops

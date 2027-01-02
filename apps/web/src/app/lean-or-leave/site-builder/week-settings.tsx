@@ -436,6 +436,18 @@ function VehicleSettings({
         Delays purchased materials after their planned receipt. Only shortages
         need a delivery. Opening stock is available immediately.
       </p>
+      <label className="wsetting-toggle" data-process-fields="dynamicMaterials">
+        Reallocate released materials
+        <input
+          type="checkbox"
+          checked={!!o.dynamicMaterials}
+          onChange={(e) => set({ dynamicMaterials: e.target.checked })}
+        />
+      </label>
+      <p>
+        Across the plan, later batches can use inputs freed by film reuse. Only
+        open purchases can shrink. Confirmed orders stay fixed.
+      </p>
       <label className="wsetting-toggle">
         Shared vehicles and drivers
         <input

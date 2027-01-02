@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dynamicMaterialsStudy } from "./week-dynamic.fixture";
 import { filmReuseStudy } from "./week-reuse.fixture";
 import { baselineV7Study } from "./baseline-v7";
 import { createAsset } from "./example";
@@ -601,4 +602,107 @@ it("releases the skipped batch's material without reversing any physical receipt
   });
   follow.filmReuse.beforeMix = false;
   expect(run().inventory![0]).toMatchObject({ issued: 250, remaining: 250 });
+});
+
+function reassignment(linked = fixture()) {
+  const { site, plan, options } = linked;
+  const study = dynamicMaterialsStudy();
+  plan.orders = study.plan.orders;
+  plan.orders[1].release = 4500;
+  plan.orders[2].release = 7000;
+  plan.orders[3].release = 8000;
+  site.materials = study.site.materials;
+  options.dynamicMaterials = true;
+  return linked;
+}
+
+it("picks the released receipt and cancels its duplicate before purchasing or inspection", () => {
+  const { run } = reassignment();
+  const result = run();
+  expect(result.issues).toEqual([]);
+  expect(result.lots[1].mixCheck?.skipped).toBe(true);
+  expect(result.lots[1].stockUses).toBeUndefined();
+  expect(result.lots[2].stockUses).toEqual([
+    expect.objectContaining({
+      operation: "C01-1-mix",
+      lotId: "IN-base-B01-1-mix",
+      amount: 125,
+      issuedAt: expect.any(Number),
+    }),
+  ]);
+  expect(
+    result.inventory!.map((r) => [
+      r.id,
+      r.deliveryNumber,
+      r.issued,
+      r.remaining,
+    ]),
+  ).toEqual([
+    ["IN-base-A01-1-mix", 1, 125, 0],
+    ["IN-base-B01-1-mix", 2, 125, 0],
+    ["IN-base-D01-1-mix", 3, 125, 0],
+  ]);
+});
+
+it("waits for the real inspection of an existing supplier order and keeps the confirmed quantity", () => {
+  const { policy, run } = reassignment();
+  policy.opening = 125;
+  policy.confirmed = [{ id: "CONFIRMED", arrival: 4490, quantity: 125 }];
+  const result = run();
+  expect(result.issues).toEqual([]);
+  const row = result.inventory!.find((r) => r.source === "confirmed")!;
+  expect(row.readyAt).toBeGreaterThan(4500);
+  expect(row).toMatchObject({ quantity: 125, issued: 125, remaining: 0 });
+  expect(
+    result.materialPlan!.changes.filter((c) => c.materialId === "base"),
+  ).toMatchObject([
+    { kind: "release", lotId: row.id, at: 4500 },
+    {
+      kind: "transfer",
+      lotId: row.id,
+      at: row.readyAt,
+      operation: "C01-1-mix",
+    },
+    { kind: "reduce", at: row.readyAt, after: 0, lotId: "IN-base-C01-1-mix" },
+  ]);
+  expect(result.lots[2].stockUses![0].lotId).toBe(row.id);
+});
+
+it("removes a cancelled purchase from approvals and planner alerts after sign-off", () => {
+  const { site, policy, run } = reassignment(approvalFlow());
+  site.planner = {
+    minutes: 30,
+    sequence: "due",
+    recovery: "review",
+    reviewMinutes: 10,
+  };
+  site.departmentStaff = departmentStaff(site);
+  policy.opening = 125;
+  const result = run();
+  expect(result.issues).toEqual([]);
+  expect(result.planning?.signedAt).toBeDefined();
+  expect(result.lots[1].mixCheck?.skipped).toBe(true);
+  expect(result.inventory!.filter((r) => r.approval).map((r) => r.id)).toEqual([
+    "IN-base-B01-1-mix",
+    "IN-base-D01-1-mix",
+  ]);
+  const approvals = result.events.filter((e) => e.blockId === "approval");
+  expect([...new Set(approvals.map((e) => e.lotId))]).toEqual([
+    "IN-base-B01-1-mix",
+    "IN-base-D01-1-mix",
+  ]);
+  expect(approvals.reduce((minutes, e) => minutes + e.end - e.start, 0)).toBe(
+    240,
+  );
+  expect(result.lots[2].stockUses![0]).toMatchObject({
+    lotId: "IN-base-B01-1-mix",
+    amount: 125,
+  });
+  expect(
+    result
+      .planning!.decisions.filter((d) =>
+        d.reason.includes("Planned delivery outstanding"),
+      )
+      .map((d) => d.lotId),
+  ).toEqual(["B01-1", "D01-1"]);
 });

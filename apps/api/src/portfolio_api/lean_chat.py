@@ -2243,6 +2243,13 @@ reuse after mixing.
 Propose one selected control at a time. Never assign a specific returned roll.
 For the threshold, check Minimum remainder and Remainder unit on each film
 material under Handling & delivery.
+In Plan → Schedule → Flow settings, Reallocate released materials enables
+dynamic material planning for the whole plan. With it on, later batches can
+use inputs freed by film reuse. With it off, planned reservations stay fixed.
+Under Material reallocation, the simulation may reduce open purchases by whole
+containers only before the planned receipt time. Confirmed orders stay fixed
+even if delayed. Propose this checkbox only when explicitly selected. Never
+edit a purchase or promise earlier delivery.
 Keep these trials separate from machine recipes and changeover matrix cells.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.

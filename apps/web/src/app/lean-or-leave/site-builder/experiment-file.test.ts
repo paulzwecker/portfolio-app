@@ -18,6 +18,30 @@ describe("Experiment stopping criteria in private snapshots", () => {
     continuous: true,
     warmupWeeks: 1,
   };
+  it("keeps dynamic material planning on the variant and reads unmodified engine 23 studies", () => {
+    const variant = {
+      ...baseline,
+      options: { ...baseline.options, dynamicMaterials: true },
+    };
+    const pair = { baseline, variant };
+    const data = saveExperiment({
+      input: pair,
+      period,
+      form: createExperiment(pair, period.weeks),
+    });
+    const copy = openExperiment(data).input;
+    expect(copy.baseline.options.dynamicMaterials).toBeUndefined();
+    expect(copy.variant.options.dynamicMaterials).toBe(true);
+    const archive = JSON.parse(data);
+    archive.engine = archive.baseline.engine = archive.variant.engine = 23;
+    expect(() => openExperiment(JSON.stringify(archive))).toThrow(
+      /Dynamic material planning/,
+    );
+    delete archive.variant.options.dynamicMaterials;
+    expect(
+      openExperiment(JSON.stringify(archive)).input.variant.options,
+    ).toEqual(baseline.options);
+  });
   it("retains coating settings in the selected variant only and rejects backdating", () => {
     const variant = structuredClone(baseline);
     variant.plan.orders[0].filmTrial = { stagingMinutes: 5, changeMinutes: 2 };

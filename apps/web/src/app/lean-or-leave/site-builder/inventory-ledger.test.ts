@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { dynamicMaterials } from "./dynamic-materials";
+import type { InventoryRecord } from "./inventory-policy";
 import { baselineV7Study } from "./baseline-v7";
 import { createAsset } from "./example";
 import { inventoryIssue, stockLocation } from "./inventory-policy";
@@ -399,5 +401,166 @@ describe("Material receipt ledger", () => {
       { operation: "W2-A01-1-mix", amount: amount / 2, need: WEEK },
     ]);
     expect(base.filter((l) => l.source === "purchase")).toHaveLength(1);
+  });
+});
+
+describe("Material planning at the time of a release", () => {
+  function runStudy(amount = 200) {
+    const { site, material, request, options } = setup();
+    material.deliveryLeadDays = 1;
+    const ledger = simulateInventory(
+      site,
+      [
+        request(1440, ["skipped", amount]),
+        request(3440, ["first", 300], ["second", 250]),
+      ],
+      options,
+    );
+    const clock = { now: 1500, at: () => {} };
+    const planner = dynamicMaterials(ledger, clock);
+    const [donor, purchase] = ledger.lots;
+    const release = () => planner.release(new Set(["skipped"]));
+    return { ledger, clock, planner, donor, purchase, release };
+  }
+  it("splits a shared purchase in entry order, merges identical picks and keeps the remaining pack", () => {
+    const { release, planner, ledger, donor, purchase } = runStudy(170);
+    release();
+    release();
+    expect(donor.uses).toMatchObject([{ operation: "first", amount: 200 }]);
+    expect(purchase.uses).toMatchObject([
+      { operation: "first", amount: 100 },
+      { operation: "second", amount: 250 },
+    ]);
+    expect(purchase).toMatchObject({ quantity: 400, remaining: 50 });
+    expect(ledger.reservations.get("first")).toHaveLength(2);
+    expect(ledger.available.get("first")?.at).toBe(2000);
+    expect(planner.result().changes).toMatchObject([
+      { kind: "release", amount: 170 },
+      { kind: "transfer", amount: 170, operation: "first" },
+      { kind: "reduce", before: 600, after: 400, containers: 1, slots: 1 },
+    ]);
+  });
+  it("preserves started picks and waits for known release, including a request already due", () => {
+    const { planner, clock, release, donor, purchase } = runStudy();
+    planner.lock("first");
+    const row: InventoryRecord = {
+      id: donor.id,
+      materialId: "base",
+      source: "purchase",
+      quantity: 200,
+      arrival: 1400,
+      status: "checking",
+      issued: 0,
+      remaining: 200,
+    };
+    planner.register(row);
+    release();
+    expect(donor.uses).toEqual([]);
+    clock.now = 2000;
+    row.status = "released";
+    planner.received(donor);
+    expect(planner.result().changes).toHaveLength(1);
+    expect(purchase.quantity).toBe(600);
+  });
+  it("does not reserve blocked or expiring stock for a later operation", () => {
+    for (const status of ["held", "checking", "released", "expired"] as const) {
+      const { planner, release, donor, purchase } = runStudy();
+      planner.register({
+        id: donor.id,
+        materialId: "base",
+        source: "purchase",
+        quantity: 200,
+        arrival: 1400,
+        status,
+        expires: status === "released" ? 3440 : undefined,
+        issued: 0,
+        remaining: 200,
+      });
+      release();
+      expect(planner.result().changes).toHaveLength(1);
+      expect(purchase.quantity).toBe(600);
+      expect(donor.remaining).toBe(200);
+    }
+  });
+  it("protects the first call-off from later transfers and releases", () => {
+    const { planner, ledger, release, donor, purchase } = runStudy();
+    planner.lock("first");
+    release();
+    expect(donor.uses).toMatchObject([{ operation: "second", amount: 200 }]);
+    expect(purchase.uses).toMatchObject([
+      { operation: "first", amount: 300 },
+      { operation: "second", amount: 50 },
+    ]);
+    planner.release(new Set(["first", "second"]));
+    expect(ledger.reservations.get("first")).toMatchObject([
+      { lotId: purchase.id, amount: 300 },
+    ]);
+    expect(ledger.reservations.has("second")).toBe(false);
+    expect(purchase).toMatchObject({ quantity: 400, remaining: 100 });
+  });
+  it("uses only observed arrivals and never cancels a commitment because of a future delay", () => {
+    const { site, options, request, material } = setup();
+    material.deliveryLeadDays = 1;
+    const ledger = simulateInventory(
+      site,
+      [request(1440, ["skipped", 200]), request(3440, ["later", 200])],
+      { ...options, receiptDelayHours: 30 },
+    );
+    const timers = new Map<number, () => void>();
+    const clock = {
+      now: 1500,
+      at: (at: number, fn: () => void) => timers.set(at, fn),
+    };
+    const planner = dynamicMaterials(ledger, clock);
+    planner.release(new Set(["skipped"]));
+    expect(planner.result().changes).toHaveLength(1);
+    expect(ledger.available.get("later")?.at).toBe(3800);
+    clock.now = 1800;
+    timers.get(clock.now)!();
+    expect(planner.result().changes).toMatchObject([
+      { kind: "release" },
+      { kind: "transfer", at: 1800 },
+      { kind: "reduce", after: 0 },
+    ]);
+    expect(ledger.byInput.get("later")?.get("base")).toBe(1800);
+    expect(ledger.available.get("later")?.at).toBe(1800);
+  });
+
+  it("passes on the spare part of a required container only on receipt", () => {
+    const { site, options, request, material } = setup();
+    material.quantity = 100;
+    material.deliveryLeadDays = 1;
+    const ledger = simulateInventory(
+      site,
+      [
+        request(1440, ["skipped", 50], ["A", 50]),
+        request(1500, ["B", 100]),
+        request(1560, ["C", 50]),
+      ],
+      options,
+    );
+    const timers = new Map<number, () => void>();
+    const clock = {
+      now: 10,
+      at: (at: number, fn: () => void) => timers.set(at, fn),
+    };
+    const planner = dynamicMaterials(ledger, clock);
+    planner.release(new Set(["skipped"]));
+    expect(planner.result().lots).toHaveLength(3);
+    expect(ledger.lots[1].remaining).toBe(50);
+    clock.now = 60;
+    timers.get(clock.now)!();
+    expect(planner.result().lots).toHaveLength(2);
+    expect(planner.result().changes).toMatchObject([
+      { kind: "release", at: 10, amount: 50 },
+      { kind: "transfer", at: 10, operation: "B", amount: 50 },
+      { kind: "transfer", at: 60, operation: "C", amount: 50 },
+      { kind: "reduce", at: 60, before: 100, after: 0 },
+    ]);
+    expect(ledger.lots[1].uses).toMatchObject([
+      { operation: "B", amount: 50 },
+      { operation: "C", amount: 50 },
+    ]);
+    expect(ledger.lots[1].remaining).toBe(0);
   });
 });

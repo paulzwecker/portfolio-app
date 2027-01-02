@@ -494,7 +494,7 @@ describe("Current editor and local setup gaps", () => {
     },
   );
   it.each(["Plan", "Simulate"])(
-    "explains film campaigns and reuse without changing a route in %s",
+    "explains film campaigns, reuse and material planning without changing a route in %s",
     (section) => {
       const site = werkSite();
       const current = targets(site);
@@ -506,6 +506,19 @@ describe("Current editor and local setup gaps", () => {
         section,
       );
       for (const [title, topics] of [
+        [
+          "Reallocate released materials",
+          [
+            "Plan → Schedule → Flow settings",
+            "whole plan",
+            "frees its paper",
+            "Check before mixing",
+            "whole containers",
+            "Confirmed orders stay fixed",
+            "Simulate → Results, open Material reallocation",
+            "original reservations",
+          ],
+        ],
         [
           "Plan film campaigns",
           [
