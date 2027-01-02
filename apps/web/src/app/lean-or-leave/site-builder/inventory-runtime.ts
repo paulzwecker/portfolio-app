@@ -327,6 +327,7 @@ export function startInventory(
   orders: WeekOrder[] = [],
   planner?: import("./planner-runtime").PlannerRuntime,
   dynamic?: ReturnType<typeof import("./dynamic-materials").dynamicMaterials>,
+  purchasing?: import("./purchase-timing").Purchasing,
 ) {
   const orderBook = new Map(orders.map((o) => [o.id, o]));
   const { result } = calendar;
@@ -398,6 +399,7 @@ export function startInventory(
   function delivery(lot: InventoryLot, source: Source) {
     const { policy, name, receiving } = source;
     const inStore = lot.source === "stock";
+    const timed = lot.purchase && purchasing;
     const approval = lot.source === "purchase" ? source.approval : undefined;
     const row: InventoryRecord = {
       id: lot.id,
@@ -405,14 +407,14 @@ export function startInventory(
       materialId: lot.materialId,
       quantity: lot.quantity,
       status: inStore ? "released" : "due",
-      arrival: planner && !inStore ? lot.plannedAt : lot.arrival,
+      arrival: (planner && !inStore) || timed ? lot.plannedAt : lot.arrival,
       ...(planner &&
         lot.source === "purchase" && { reason: "Awaiting production plan" }),
       remaining: lot.quantity,
       issued: 0,
       readyAt: inStore ? 0 : undefined,
       expires:
-        (!planner || inStore) && !approval && policy.shelfLifeHours
+        !timed && (!planner || inStore) && !approval && policy.shelfLifeHours
           ? lot.arrival + policy.shelfLifeHours * 60
           : undefined,
     };
@@ -425,10 +427,17 @@ export function startInventory(
     };
     stocks.set(row.id, stock);
     dynamic?.register(row);
+    timed?.register(lot, row);
     if (inStore) return;
     const schedule = (at: number, start: Call) => {
-      if (at < 0) earlier.push({ at, start });
-      else
+      if (at < 0) {
+        // A pre-week approval can schedule a new inbound event while the
+        // earlier queue is already running. Insert after same-time arrivals.
+        if (calendar.now < 0) {
+          const next = earlier.findIndex((e) => e.at > at);
+          earlier.splice(next < 0 ? earlier.length : next, 0, { at, start });
+        } else earlier.push({ at, start });
+      } else
         calendar.at(at, () => {
           if (lot.quantity > 0) start();
         });
@@ -452,9 +461,6 @@ export function startInventory(
       for (const wake of [...stock.waiting]) wake();
       stock.waiting.clear();
     };
-    // Delivery dates are absolute. If Purchasing is still busy at the
-    // promised (or delayed) arrival, the lot cannot enter the warehouse.
-    // These are independent events, including when both precede the week.
     const n = indices.get(lot.id)!;
 
     // A purchase approval concerns the entire requirement that triggered
@@ -467,10 +473,7 @@ export function startInventory(
       : undefined;
     const base = (requested?: number): ProcessFacts =>
       lotFacts(lot, stockAt(lot.materialId), requested);
-    let approved = !approval;
-    let arrived = false;
     const receive = () => {
-      if (!approved || !arrived) return;
       row.status = "checking";
       row.arrival = calendar.now;
       if (policy.shelfLifeHours)
@@ -515,36 +518,63 @@ export function startInventory(
           true,
         );
       }
-      if (approval)
-        schedule(
-          Math.max(planner ? calendar.now : -Infinity, lot.plannedAt),
-          () => {
-            const purchase = processJob(lot.id, name);
-            processes.start(
-              purchase,
-              approval,
-              n,
-              (run) => {
-                if (!run.released) {
-                  row.status = "held";
-                  row.reason = run.result.issues[0] ?? "Purchase not approved";
-                  notify();
-                  return;
-                }
-                approved = true;
-                receive();
-              },
-              lot.id,
-              () => ({
-                ...base(requirement?.quantity),
-                supplierQualified: Number(!!policy.suppliers?.[0]?.qualified),
-              }),
-            );
-            row.approval = purchase.process;
-          },
-        );
-      // New purchases wait for sign-off. Existing orders can arrive at any
-      // time, including before the planning shift. Preserve the same delay draw.
+
+      const earliest = planner ? calendar.now : -Infinity;
+      const requestAt = Math.max(
+        earliest,
+        lot.purchase?.requestAt ?? lot.plannedAt,
+      );
+      // Untimed purchases retain the original independent arrival and
+      // approval gates. Timed shipments cannot depart before approval.
+      let arrived = false;
+      let approved = !approval;
+      const cleared = () => {
+        if (timed) {
+          const at = timed.approve(lot, calendar.now);
+          if (at === calendar.now) receive();
+          else schedule(at, receive);
+        } else {
+          approved = true;
+          if (arrived) receive();
+        }
+      };
+      if (approval || timed) {
+        schedule(requestAt, () => {
+          if (!approval) {
+            timed!.request(lot);
+            return cleared();
+          }
+          const purchase = processJob(lot.id, name);
+          timed?.request(lot, () => {
+            // The process engine releases staff and any held resources
+            // on its next dispatch, retaining only work already performed.
+            purchase.status = "blocked";
+            purchase.reason = "Purchase no longer required";
+          });
+          processes.start(
+            purchase,
+            approval,
+            n,
+            (run) => {
+              if (!run.released) {
+                timed?.reject(lot);
+                row.status = "held";
+                row.reason = run.result.issues[0] ?? "Purchase not approved";
+                notify();
+                return;
+              }
+              cleared();
+            },
+            lot.id,
+            () => ({
+              ...base(requirement?.quantity),
+              supplierQualified: Number(!!policy.suppliers?.[0]?.qualified),
+            }),
+          );
+          row.approval = purchase.process;
+        });
+      }
+      if (timed) return;
       const inbound =
         planner && lot.source === "purchase"
           ? Math.max(calendar.now, lot.plannedAt) +
@@ -552,14 +582,13 @@ export function startInventory(
           : lot.arrival;
       schedule(inbound, () => {
         arrived = true;
-        receive();
+        if (approved) receive();
       });
     };
     if (planner && lot.source === "purchase")
       planner.afterSignoff(orderPurchase);
     else orderPurchase();
   }
-  const byLot = new Map(purchases.lots.map((lot) => [lot.id, lot]));
   for (const lot of purchases.lots) {
     const source = profiles.get(lot.materialId);
     if (source) delivery(lot, source);
@@ -725,23 +754,7 @@ export function startInventory(
   return {
     gate,
     close,
-    // Called at release before any pick for these operations. Supplier
-    // commitments and physical receipt quantities remain in the ledger.
-    releaseUnissued(operations: Set<string>) {
-      for (const op of operations) {
-        if (allocation.get(op)?.some(({ use }) => use.issuedAt !== undefined))
-          continue;
-        for (const share of purchases.reservations.get(op) ?? []) {
-          const lot = byLot.get(share.lotId)!;
-          lot.remaining += share.amount;
-          lot.uses = lot.uses.filter((u) => u !== share);
-        }
-        allocation.delete(op);
-        purchases.reservations.delete(op);
-        purchases.available.delete(op);
-        purchases.byInput.delete(op);
-      }
-    },
+    picked: (operation: string) => allocation.has(operation),
     uses: (operation: string) => assignedTo(operation).length > 0,
     read(operation: string, materialId: string) {
       if (!profiles.has(materialId)) return {};

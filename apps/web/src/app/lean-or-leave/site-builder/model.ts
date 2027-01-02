@@ -122,7 +122,10 @@ export type Material = MaterialPack & {
   packVariants?: MaterialPack[];
   minTemperatureC?: number;
   maxTemperatureC?: number;
+  // Receipt buffer before consumption, then two separate offsets upstream.
   deliveryLeadDays?: number;
+  supplierLeadHours?: number;
+  purchaseReviewHours?: number;
   minRest?: number;
   minRestUnit?: string;
   resinSystem?: string;

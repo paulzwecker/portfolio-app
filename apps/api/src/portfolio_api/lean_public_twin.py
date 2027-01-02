@@ -790,12 +790,37 @@ def _inspection(source: Any) -> Fields:
 _material_fields = _object(
     "id name container quantity unit storage thaw warm outtime minRest resinSystem "
     "spoolLengthM materialType containersPerSlot deliveryLeadDays minTemperatureC maxTemperatureC "
-    "minRestUnit massKg twoSigmaPct",
+    "minRestUnit massKg twoSigmaPct supplierLeadHours purchaseReviewHours",
     hazards=_strings,
     carrier=_carrier,
     packVariants=_list(_pack),
     inspection=_inspection,
 )
+
+
+def validate_purchase_timing(site: Fields) -> None:
+    # Private drafts and public copies use the same material type fallback as the editor.
+    rows = site.get("materials")
+    if not isinstance(rows, list):
+        return
+    outputs = {
+        step["outputMaterialId"]
+        for product in site.get("products", [])
+        if isinstance(product, dict) and isinstance(product.get("steps"), list)
+        for step in product["steps"]
+        if isinstance(step, dict) and isinstance(step.get("outputMaterialId"), str)
+    }
+    for material in rows:
+        if not isinstance(material, dict):
+            continue
+        keys = material.keys() & {"supplierLeadHours", "purchaseReviewHours"}
+        if not keys:
+            continue
+        if any(type(material[k]) is not int or not 0 <= material[k] <= 8760 for k in keys):
+            raise ValueError("Invalid purchasing times")
+        output = isinstance(material.get("id"), str) and material["id"] in outputs
+        if material.get("materialType", "wip" if output else "raw") not in ("raw", "consumable"):
+            raise ValueError("Only purchased materials support purchasing times")
 
 
 def _material(source: Any) -> Fields:
@@ -1743,6 +1768,7 @@ def public_twin(document: Fields) -> Fields:
         if "id" in a
         and (a.get("kind") == "inbound" or a.get("storage", {}).get("mode") == "inbound")
     }
+    validate_purchase_timing(site)
     material_ids = {m["id"] for m in site.get("materials", []) if "id" in m}
     # Private shipment references never leave the draft. Project only the
     # configured scenario, consistently across templates, uses and bindings.

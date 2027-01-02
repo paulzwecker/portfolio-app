@@ -336,7 +336,12 @@ def test_connected_proposals_in_any_order_and_one_focused_correction(client: Tes
             object_change(RAW, name="Base", container="Drum", quantity="90", unit="kg"),
             object_change(HALL, name="Hall 4", kind="hall"),
             object_change("operator:P001", assignment="none"),
-            object_change("material:base", deliveryLeadDays="3"),
+            object_change(
+                "material:base",
+                deliveryLeadDays="3",
+                supplierLeadHours="16",
+                purchaseReviewHours="4",
+            ),
             TIMES,
         ],
     }
@@ -739,6 +744,9 @@ def test_no_implicit_creation_wrong_references_or_private_fields(client: TestCli
         object_change("equipment:M2", assignment="none"),
         object_change(HALL, kind="freezer", name="F", hall=HALL),
         object_change("material:base", materialType="illegal"),
+        object_change("material:base", supplierLeadHours="8761"),
+        object_change("material:base", purchaseReviewHours="1.5"),
+        object_change("material:base", materialType="wip", purchaseReviewHours="2"),
         object_change(CAPACITY["id"], capacity="300"),
         {**CHANGE, "id": RAW},
         {**M4, "values": []},

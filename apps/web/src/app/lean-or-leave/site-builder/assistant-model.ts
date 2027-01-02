@@ -295,7 +295,7 @@ export function assistantTargets(
         current:
           (material.deliveryLeadDays === undefined ? "Default · " : "") + days,
         impact:
-          "Scheduled lead time (0–365 days). Existing orders and unexpected delays stay unchanged." +
+          "Scheduled arrival before use (0–365 days). Supplier lead time and review window are separate material settings." +
           usedBy(
             site.products.filter((p) => products.has(p.id)).map((p) => p.name),
           ),

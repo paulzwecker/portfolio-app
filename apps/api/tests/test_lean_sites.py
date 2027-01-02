@@ -1045,6 +1045,8 @@ def test_twin_planning_fields_round_trip_without_private_extensions() -> None:
         "materialType": "raw",
         "containersPerSlot": 2,
         "deliveryLeadDays": 10,
+        "supplierLeadHours": 16,
+        "purchaseReviewHours": 4,
         "inspection": {"trigger": "receipt", "frequency": "order"},
     }
     person = {**PERSON, "assignment": "mixer"}
@@ -1056,6 +1058,19 @@ def test_twin_planning_fields_round_trip_without_private_extensions() -> None:
         "workflows": [{"id": "test", "productId": "product", "private": "draft"}],
     }
     published = public_twin(LeanDocument(site=site).model_dump(exclude_unset=True))["site"]
+    for patch in (
+        {"supplierLeadHours": 8761},
+        {"supplierLeadHours": False},
+        {"purchaseReviewHours": -1},
+        {"purchaseReviewHours": "2"},
+        {"purchaseReviewHours": 1.5},
+        {"materialType": "finished"},
+    ):
+        invalid_site = {**site, "materials": [{**material, **patch}]}
+        with pytest.raises(ValueError, match="purchasing times"):
+            public_twin({"site": invalid_site})
+        with pytest.raises(ValueError, match="purchasing times"):
+            LeanDocument(site=invalid_site)
     assert published["materials"] == [material]
     assert published["people"] == [person]
     assert published["workflows"] == [{"id": "test", "productId": "product"}]

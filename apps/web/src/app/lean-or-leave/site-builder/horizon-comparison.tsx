@@ -449,6 +449,53 @@ function Results({
           </p>
         </details>
       )}
+      {(a.purchases || b.purchases) && (
+        <details>
+          <summary>Purchase timeline</summary>
+          <div className="ww-grid">
+            <table aria-label="Purchase timeline">
+              {headers}
+              <tbody>
+                {row(
+                  "Requests raised",
+                  a.purchases?.requests,
+                  b.purchases?.requests,
+                )}
+                {row(
+                  "Approvals",
+                  a.purchases?.approvals,
+                  b.purchases?.approvals,
+                )}
+                {row(
+                  "Supplier commitments",
+                  a.purchases?.commitments,
+                  b.purchases?.commitments,
+                )}
+                {row(
+                  "Cancellations",
+                  a.purchases?.cancellations,
+                  b.purchases?.cancellations,
+                )}
+                {row(
+                  "Goods receipts",
+                  a.purchases?.receipts,
+                  b.purchases?.receipts,
+                )}
+                {row(
+                  "Lots with released surplus",
+                  a.purchases?.surplus,
+                  b.purchases?.surplus,
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Counts cover purchases with configured timing. A dash means no such
+            purchase was planned. Surplus counts released lots with unreserved
+            material at the end of the run.
+          </p>
+        </details>
+      )}
       {(a.materialChanges || b.materialChanges) && (
         <details>
           <summary>Material reallocation</summary>

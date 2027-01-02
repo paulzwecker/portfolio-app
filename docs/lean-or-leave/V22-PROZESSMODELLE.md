@@ -506,7 +506,7 @@ Wenn Restrollen eine ganze Harzcharge ersetzen, gibt der Lauf deren noch ungenut
 - Die Planung verteilt nur tatsächlich verfügbares Material derselben Materialnummer. Ein verknüpfter Wareneingang muss seine Freigabe erreicht haben. Bei Verfall bis zum Bedarfszeitpunkt scheidet der Bestand aus.
 - Der früheste noch offene Bedarf hat Vorrang. Bei gleichem Termin gilt die Reihenfolge im Plan. Bereits zur Vorbereitung oder Kommissionierung aufgerufene Vorgänge behalten ihre Zuteilung. Die Prüfung umfasst auch die nächste Woche eines mehrwöchigen Laufs.
 - Die Restmenge aller Nutzer derselben Anforderung bestimmt die nötigen ganzen Gebinde. Ein angebrochenes Gebinde spart nicht automatisch einen Stellplatz. Bleibt ein bestelltes Gebinde nötig, kann ein neu frei gewordener Anteil nach Wareneingang und Freigabe dem nächsten Auftrag dienen.
-- Bestätigte Bestellungen bleiben unverändert. Für automatisch erzeugte Anforderungen ist in diesem Modell der geplante Eingangszeitpunkt die Grenze. Dann kann die Bestellprüfung bereits laufen. Eine verspätete Lieferung verlängert diese Frist nicht. Die Simulation versendet keine Bestellung.
+- Bestätigte Bestellungen bleiben unverändert. Ohne zusätzliche Einkaufszeiten ist für automatisch erzeugte Anforderungen der geplante Eingangszeitpunkt die Grenze. Dann kann die Bestellprüfung bereits laufen. Eine verspätete Lieferung verlängert diese Frist nicht. Die Simulation versendet keine Bestellung.
 
 ### Vier Aufträge im Vergleich
 
@@ -523,6 +523,40 @@ Alle vier Aufträge liefern zusammen 2.700 m². Die 250 kg vermiedene Mischmenge
 Unter **Plan → Orders → Delivery plan** zeigt „Inventory lots“ den Sollplan. Ein Material wählen und in „Simulation results“ die ursprüngliche Zuordnung mit der neuen vergleichen. Bei „Base resin“ bleiben drei von vier Zugängen. Aus „Demand“ lässt sich der einzelne B01-Bedarf von 125 kg bis auf 0 kg verfolgen. **Simulate → Results → Material reallocation** führt Freigabe, Umbuchung und Mengenänderung mit Uhrzeit und Losnummer auf. Die ursprüngliche Studie und ihre Lieferzusagen bleiben erhalten.
 
 [Bedienvergleich](../../apps/web/e2e/plant-dynamic-materials.spec.ts) · [Werkswoche und Mehrwochenlauf](../../apps/web/src/app/lean-or-leave/site-builder/week-dynamic.test.ts) · [Bestandsprüfung](../../apps/web/src/app/lean-or-leave/site-builder/inventory-ledger.test.ts) · [Lager und Bestellfreigabe](../../apps/web/src/app/lean-or-leave/site-builder/inventory-runtime.test.ts)
+
+## V22.21 · Bestellanforderung und Lieferantenbindung
+
+Der Einkauf prüft eine Anforderung. Die Freigabe erlaubt die Bestellung bis zur geprüften Menge. Erst mit der Bindung an den Lieferanten steht die Menge fest. Der Wareneingang und die Freigabe für den Verbrauch folgen separat. Die Simulation verschickt keine Bestellungen.
+
+### Zeiten am eingekauften Material einstellen
+
+Unter **Model → Materials → Base resin → Edit → Handling & delivery** bleiben die drei Vorläufe getrennt.
+
+| Feld                       | Beispiel | Wirkung                                                                                                                     |
+| -------------------------- | -------: | --------------------------------------------------------------------------------------------------------------------------- |
+| Delivery lead time (days)  |    1 Tag | Der Wareneingang soll einen Tag vor dem Bedarf liegen. Kurze Haltbarkeit kann diesen Puffer begrenzen.                      |
+| Supplier lead time (h)     |     16 h | So lange vor der geplanten Ankunft muss die Bestellung verbindlich sein.                                                    |
+| Purchase review window (h) |      4 h | So lange vor der geplanten Bindung startet die Prüfung im Einkauf. Die tatsächliche Bearbeitungszeit kommt aus dem Prozess. |
+
+Die Stundenfelder erlauben ganze Werte von 0 bis 8.760 für Roh- und Verbrauchsmaterial. Sind beide leer oder null, gilt die bisherige Logik. Alternativ in „Materials“ mit „Include plant context“ anfordern „Setze für Base resin die Lieferantenbindung auf 16 Stunden und das Prüffenster auf 4 Stunden“. Beide Werte im Vorschlag kontrollieren und mit „Accept“ übernehmen. Beim Assistenten im einzelnen Formular anschließend „Save“ wählen.
+
+Mit verknüpftem Einkauf entscheiden Prozess, Ressourcen und Freigabe über den tatsächlichen Zeitpunkt. Ohne eigenen Prüfschritt erfolgt die Freigabe bei Anforderung. Ein aktiver Planer muss zuvor den Plan freigeben. Eine verspätete Einkaufsfreigabe verschiebt die Bindung und die Ankunft um die Überschreitung des Prüffensters. Eine zusätzliche Lieferverzögerung zählt einmal. Ein abgelehnter Einkauf erzeugt keinen Wareneingang. Bestätigte Lieferungen behalten ihre Zusage. Im einzelnen Prozesstest entspricht Minute null dem Start der Anforderung.
+
+### Was eine Minute ausmacht
+
+In der [Werksprobe](../../apps/web/src/app/lean-or-leave/site-builder/purchase-timing.test.ts) mit A01, B01 und C01 ist „Reallocate released materials“ aktiv. C01 braucht am Donnerstag um 17:20 Uhr Basisharz. Der Zugang ist für Mittwoch um 17:20 Uhr geplant. Die Anforderung startet Dienstag um 21:20 Uhr. Bei rechtzeitiger Freigabe wird die Bestellung Mittwoch um 01:20 Uhr verbindlich.
+
+| B01 gibt 125 kg frei | Wirkung auf C01                                                   | Zugänge Basisharz | Freier Bestand nach Freigabe |
+| -------------------- | ----------------------------------------------------------------- | ----------------: | ---------------------------: |
+| Mi 01:19 Uhr         | C01 übernimmt die Menge von B01. Die offene Anforderung entfällt. |                 2 |                         0 kg |
+| Mi 01:20 Uhr         | Die gleichzeitige Bindung hat Vorrang.                            |                 3 |                       125 kg |
+| Mi 01:21 Uhr         | C01 behält seine Bestellung. Die Menge aus B01 bleibt frei.       |                 3 |                       125 kg |
+
+Alle drei Läufe liefern 2.100 m². Eine noch laufende Prüfung lässt auch nach dem Solltermin eine Kürzung zu. Bei Abbruch zählt die bereits geleistete Arbeit. Auch bei ausgeschalteter Umverteilung bleibt der freie Bestand sichtbar. Die Stundenwerte sind Annahmen für die Gegenprobe.
+
+Unter **Plan → Orders → Delivery plan** das Material wählen und in „Inventory lots“ die geplanten Termine mit „Simulation results“ vergleichen. **Simulate → Results → Purchase timeline** zeigt die Zeitpunkte je Los auch vor Wochenbeginn. Stornierte Anforderungen bleiben nachvollziehbar. Überschuss zählt erst nach Wareneingang und Freigabe. Der Mehrwochenvergleich zählt die betroffenen Lieferungen, damit unterschiedliche Einheiten getrennt bleiben.
+
+[Bedienvergleich](../../apps/web/e2e/plant-purchasing-time.spec.ts) · [Einzelprozess](../../apps/web/src/app/lean-or-leave/site-builder/purchase-trial.test.ts) · [Verknüpfter Einkauf und Wareneingang](../../apps/web/src/app/lean-or-leave/site-builder/inventory-runtime.test.ts)
 
 ## Was gehört wohin?
 

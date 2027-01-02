@@ -155,3 +155,49 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.sb-receipts .sb-purchase-timeline {
+  margin: 0 16px 12px;
+}
+.sb-purchase-timeline {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sb-purchase-timeline ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sb-purchase-timeline li {
+  border-top: 1px solid var(--line);
+  padding: 10px 16px;
+  line-height: 1.45;
+}
+.sb-purchase-timeline header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.sb-purchase-timeline header b {
+  margin-left: auto;
+  color: var(--action);
+}
+.sb-purchase-timeline dl {
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 10px;
+}
+.sb-purchase-timeline dd {
+  margin: 0;
+  font-weight: 600;
+}
+.sb-purchase-timeline :is(dt, small, header span) {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sb-purchase-timeline small {
+  display: block;
+  font-weight: 400;
+}

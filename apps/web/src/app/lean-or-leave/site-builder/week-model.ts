@@ -652,6 +652,8 @@ export type WeekResult = {
   planning?: import("./planner-runtime").PlanningLog;
   inventory?: import("./inventory-policy").InventoryRecord[];
   materialPlan?: import("./dynamic-materials").MaterialPlan;
+  purchases?: import("./purchase-timing").PurchaseTrace[];
+  purchaseLots?: import("./inventory-ledger").InventoryLot[];
   maintenance?: import("./maintenance-runtime").MaintenanceReport;
   kanban?: import("./kanban-runtime").KanbanReport;
   shifts?: import("./shift-calendar").ShiftReport;

@@ -18,6 +18,37 @@ describe("Experiment stopping criteria in private snapshots", () => {
     continuous: true,
     warmupWeeks: 1,
   };
+  it("preserves purchased material times in engine 25 variants and rejects backdating", () => {
+    const variant = structuredClone(baseline);
+    const times = { supplierLeadHours: 16, purchaseReviewHours: 4 };
+    Object.assign(
+      variant.site.materials!.find((m) => m.id === "base")!,
+      times,
+    );
+    const pair = { baseline, variant };
+    const data = saveExperiment({
+      input: pair,
+      period,
+      form: createExperiment(pair, period.weeks),
+    });
+    const copy = openExperiment(data).input;
+    expect(
+      copy.variant.site.materials!.find((m) => m.id === "base"),
+    ).toMatchObject(times);
+    expect(
+      copy.baseline.site.materials!.find((m) => m.id === "base")
+        ?.supplierLeadHours,
+    ).toBeUndefined();
+    const archive = JSON.parse(data);
+    archive.engine = archive.baseline.engine = archive.variant.engine = 24;
+    expect(() => openExperiment(JSON.stringify(archive))).toThrow(
+      /Purchasing times/,
+    );
+    archive.variant.site = archive.baseline.site;
+    expect(openExperiment(JSON.stringify(archive)).input.variant.site).toEqual(
+      copy.baseline.site,
+    );
+  });
   it("keeps dynamic material planning on the variant and reads unmodified engine 23 studies", () => {
     const variant = {
       ...baseline,

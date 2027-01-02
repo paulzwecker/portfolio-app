@@ -48,7 +48,8 @@ import { LotBalance, useOuttimeView } from "./outtime-review";
 import { TapeResults } from "./tape-results";
 import { tapeOutput } from "./week-isolation";
 import { ResultLinks } from "./result-links";
-import { MaterialReallocation, Procurement } from "./procurement";
+import { ProcurementResults, Procurement } from "./procurement";
+import { hasPurchaseTiming } from "./purchase-timing";
 import {
   ArrowLeft,
   ArrowRight,
@@ -396,7 +397,9 @@ export function WeekDashboard({
   const inventoryRun = useMemo(() => {
     if (
       section !== "orders" ||
-      (!current.inventory?.length && !options.dynamicMaterials)
+      (!current.inventory?.length &&
+        !options.dynamicMaterials &&
+        !current.materials?.some(hasPurchaseTiming))
     )
       return;
     const series = planningSeries({
@@ -1377,7 +1380,7 @@ function OrderEditor({
         </div>
       )}
       {run && !run.issues.length && <WeekSummary plan={plan} custom={run} />}
-      {run && <MaterialReallocation site={site} run={run} />}
+      {run && <ProcurementResults site={site} run={run} />}
       {!!run?.issues.length && (
         <div className="ww-alert" role="alert">
           {run.issues.slice(0, 4).join(" ")}
@@ -1779,7 +1782,7 @@ function ScheduledWeek({
                 custom={custom}
                 base={selected === fixed[0] ? undefined : fixed[0].run}
               />
-              <MaterialReallocation site={site} run={custom} />
+              <ProcurementResults site={site} run={custom} />
             </>
           )}
           {tab === 6 && (
@@ -1927,7 +1930,7 @@ function ScheduledWeek({
                 inspect={inspect}
               />
               {custom.support && <SupportResults summary={custom.support} />}
-              <MaterialReallocation site={site} run={custom} />
+              <ProcurementResults site={site} run={custom} />
               {custom.remainders && (
                 <details className="ww-balance">
                   <summary>

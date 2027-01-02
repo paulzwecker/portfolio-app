@@ -4,6 +4,7 @@ import {
   explicitRequest,
   explicitBatch,
 } from "./assistant-explicit";
+import { deliveryLeadDays } from "./material-policy";
 import { objectLinks } from "./assistant-master-data";
 import type { ModelTarget } from "./assistant-model";
 import { shareStorageFocus } from "./assistant-storage";
@@ -187,6 +188,51 @@ function resolveValid(
       return ask(
         "I could not identify a unique answer. Can you repeat the full request with an exact name and value?",
       );
+  }
+  // Change only timing in the master record. This request never places an order.
+  const timing = text.match(
+    /^(?:setze für|set for) (.+?) (?:die lieferantenbindung auf|(?:the )?supplier lead time to) (\d+)\s*(?:h|stunden?|hours?) (?:und das prüffenster auf|and (?:the )?purchase review window to) (\d+)\s*(?:h|stunden?|hours?)$/iu,
+  );
+  if (timing && !input.includes("?")) {
+    const matches = catalogue.filter(
+      (t) =>
+        t.field === "material" &&
+        !t.create &&
+        fold(name(t)) === fold(unquote(timing[1])),
+    );
+    const material = site.materials?.find(
+      (m) => m.id === matches[0]?.materialId,
+    );
+    if (
+      matches.length !== 1 ||
+      !material ||
+      deliveryLeadDays(site, material) === undefined
+    )
+      return ask(
+        "Which purchased material should change? Repeat the request using the full material name.",
+      );
+    return review(
+      assistantReply(
+        {
+          reply:
+            "Review both purchasing times. Existing commitments stay fixed.",
+          questions: [],
+          changes: [
+            {
+              id: matches[0].id,
+              fields: [
+                { key: "supplierLeadHours", value: timing[2] },
+                { key: "purchaseReviewHours", value: timing[3] },
+              ],
+              reason:
+                "Set the supplier lead time and the earlier review window for this material.",
+              assumption: false,
+            },
+          ],
+        },
+        matches,
+      ),
+    );
   }
   const action = text.match(
     /^(open|go to|navigate to|öffne|oeffne|geh(?:e)? zu|spring(?:e)? zu|remove|delete|lösche|entferne) (?:(?:the|die|den|das|dem|der) )?(.+)$/i,

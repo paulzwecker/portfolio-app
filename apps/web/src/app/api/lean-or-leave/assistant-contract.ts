@@ -186,6 +186,8 @@ export const fieldsByEditor = {
     "unit",
     "storage",
     "deliveryLeadDays",
+    "supplierLeadHours",
+    "purchaseReviewHours",
     "minRest",
     "thaw",
     "warm",
@@ -463,6 +465,16 @@ function checkMaterial(values: Map<string, string>, creating: boolean) {
       throw Error();
   }
   const carrier = values.get("carrierType");
+  for (const key of ["supplierLeadHours", "purchaseReviewHours"]) {
+    const hours = values.get(key);
+    if (
+      hours !== undefined &&
+      (!/^\d+$/.test(hours) ||
+        Number(hours) > 8760 ||
+        ["wip", "finished"].includes(values.get("materialType") ?? ""))
+    )
+      throw Error();
+  }
   const count = values.get("containersPerSlot");
   // The full editor also checks an existing carrier when the patch omits it.
   if (

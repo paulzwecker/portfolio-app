@@ -222,7 +222,7 @@ def lookup_twin(
         keys = (
             "name materialType unit container quantity packVariants carrier containersPerSlot "
             "massKg spoolLengthM twoSigmaPct hazards minTemperatureC maxTemperatureC "
-            "deliveryLeadDays resinSystem thaw warm outtime"
+            "deliveryLeadDays supplierLeadHours purchaseReviewHours resinSystem thaw warm outtime"
         )
     else:
         source = _site["assets"]
@@ -421,6 +421,8 @@ def _material(row: dict[str, Any]) -> list[str]:
         _number(row["minTemperatureC"], "°C min"),
         _number(row["maxTemperatureC"], "°C max"),
         _number(row["deliveryLeadDays"], "days lead time"),
+        _number(row["supplierLeadHours"], "h supplier lead time"),
+        _number(row["purchaseReviewHours"], "h purchase review window"),
         _number(row["thaw"], "h thaw"),
         _number(row["warm"], "h preheat"),
         _number(row["outtime"], "h outtime"),

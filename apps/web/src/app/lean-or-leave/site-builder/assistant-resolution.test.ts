@@ -48,6 +48,32 @@ describe("Assistant resolutions", () => {
       if (result?.kind === "open") expect(result.finding?.tab).toBe(tab);
     },
   );
+  it("reviews both purchasing times on one named material without changing the receipt buffer", () => {
+    const { site, ask, stage } = example();
+    const text =
+      "Setze für Base resin die Lieferantenbindung auf 16 Stunden und das Prüffenster auf 4 Stunden";
+    const proposals = stage(ask(text));
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]).toMatchObject({
+      source: { id: "material:base" },
+      review: { after: "Supplier lead time 16 h · Purchase review window 4 h" },
+    });
+    const base = site.materials!.find((m) => m.id === "base")!;
+    expect(base.supplierLeadHours).toBeUndefined();
+    const accepted = acceptChanges(site, proposals);
+    expect(accepted.materials!.find((m) => m.id === "base")).toEqual({
+      ...base,
+      supplierLeadHours: 16,
+      purchaseReviewHours: 4,
+    });
+    for (const invalid of [
+      text.replace("Base resin", "Base"),
+      text.replace("16", "8761"),
+    ])
+      expect(ask(invalid)?.kind).toBe("ask");
+    expect(ask(text + " und bestelle 100 kg")?.kind).not.toBe("review");
+    expect(ask(text + "?")?.kind).not.toBe("review");
+  });
   it("uses only the requested mixer after a question and revalidates the plant", () => {
     const { site, catalogue, stage, ask } = example();
     const question = ask("Set the mixer capacity to 350 kg");

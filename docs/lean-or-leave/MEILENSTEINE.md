@@ -13,6 +13,16 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.21 · Bestellanforderung und Lieferantenbindung
+
+**2. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die [Werksprobe](V22-PROZESSMODELLE.md#v2221--bestellanforderung-und-lieferantenbindung) trennt Freigabe, verbindliche Bestellung und Ankunft. Die Fachkraft kann erklären, weshalb derselbe Restfilm einmal eine Bestellung einspart und einmal 125 kg Überschuss hinterlässt.
+
+- **Manuell.** In „Materials“ das Basisharz öffnen. Unter „Handling & delivery“ die Lieferzeit auf 16 Stunden und das Prüffenster auf 4 Stunden setzen. Der eine Tag Puffer vor Verwendung bleibt erhalten. Nach Speichern und Wiederöffnen beide Varianten im Lieferplan verfolgen.
+- **Mit Assistenz.** Für denselben Werkstand den Werkskontext einschalten, beide Werte gemeinsam anfordern, prüfen und übernehmen. Der [Browservergleich](../../apps/web/e2e/plant-purchasing-time.spec.ts) prüft den unveränderten Stand vor Annahme und die Übereinstimmung nach Wiederöffnen. Zusätzlich wurden zwei ausgeschriebene Freitexte im Formular mit Antworten eines separaten Modells über die lokale Test-API geprüft. Beide Angaben waren ohne Nachkorrektur nutzbar. Die Proben verwenden Testprojekte ohne produktiven KI-Dienst.
+- **Bedienung.** Desktop und Smartphone zeigen beide Felder am Material. Das Prüffenster kann mit der Prozessdauer verwechselt werden. Der Hilfetext erklärt die Planung. Im Formular bleibt vor dem Speichern eine Korrektur möglich. Auf kleinen Bildschirmen stehen die Zeitpunkte in zwei Spalten. Die Losnummer verbindet den Überschuss mit dem ursprünglichen Auftrag.
+- **Plausibilität.** Bei 2.100 m² Ausbringung sinkt die Zahl der Basisharzzugänge nur bei rechtzeitiger Umbuchung von drei auf zwei. In einem weiteren Versuch dauert die Prüfung zwei Stunden bei einer Stunde Prüffenster. Der Eingang verschiebt sich um eine Stunde zuzüglich des Lieferverzugs. Die Laborfreigabe folgt separat.
+- **Reife und Entscheidung.** Bewertungen unverändert. Die Zeitwerte und die Bindungsregel müssen noch mit dem Einkauf im Werk abgeglichen werden. Als Nächstes dieselbe Verzögerung bei Einkauf, Entladung und Labor getrennt auslösen und ihre Ursache vom Mischer aus prüfen.
+
 ## V22.20 · Dynamische Materialbedarfsplanung
 
 **2. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die [Werksprobe](V22-PROZESSMODELLE.md#v2220--dynamische-materialbedarfsplanung) verfolgt die in B01 entfallenen Bedarfe bis zu den konkreten Lieferungen und Entnahmen der Folgeaufträge.

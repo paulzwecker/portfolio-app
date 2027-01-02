@@ -238,6 +238,14 @@ export function purchased(type: MaterialType) {
   return type === "raw" || type === "consumable";
 }
 
+export const maxPurchaseHours = 365 * 24;
+export function validPurchaseHours(value: number | undefined) {
+  return (
+    value === undefined ||
+    (Number.isInteger(value) && value >= 0 && value <= maxPurchaseHours)
+  );
+}
+
 export const standardLeadDays = 10;
 export function deliveryLeadDays(site: Site, m: Material) {
   if (purchased(materialType(site, m)))

@@ -262,6 +262,8 @@ export function editorValues(
         "thaw",
         "warm",
         "minRest",
+        "supplierLeadHours",
+        "purchaseReviewHours",
         "outtime",
         "minTemperatureC",
         "maxTemperatureC",

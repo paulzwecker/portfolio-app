@@ -44,7 +44,7 @@ export type WeekStudy = {
 export const MAX_STUDY_BYTES = 2_000_000;
 // Bump ENGINE whenever the same inputs can give different results. Schema
 // changes only when the file structure changes. Engine 4 spans several releases.
-export const STUDY_ENGINE = 24;
+export const STUDY_ENGINE = 25;
 // Schema 7 has one continuous series of engines. Experiments embed two
 // studies and must remain importable when a new engine joins the series.
 export function supportedEngine(value: unknown): value is number {
@@ -679,6 +679,15 @@ function readInputs(data: Record<string, unknown>, engine: number): WeekStudy {
   } catch {
     throw new Error("The plant model in this production week file is invalid.");
   }
+  if (
+    engine < 25 &&
+    site.materials?.some(
+      (m) =>
+        m.supplierLeadHours !== undefined ||
+        m.purchaseReviewHours !== undefined,
+    )
+  )
+    throw new Error("Purchasing times require a newer production week file.");
   if (engine < 15 && site.assets.some((a) => a.recipes?.some((r) => r.filling)))
     throw new Error(
       "Timed resin filling requires a newer production week file.",

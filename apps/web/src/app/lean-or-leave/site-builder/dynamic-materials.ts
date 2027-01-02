@@ -34,6 +34,7 @@ type Line = Ledger["lines"][number];
 export function dynamicMaterials(
   ledger: Ledger,
   clock: Pick<WeekCalendar, "now" | "at">,
+  purchasing?: import("./purchase-timing").Purchasing,
 ) {
   const { lots, reservations, available, byInput } = ledger;
   const byId = new Map(lots.map((lot) => [lot.id, lot]));
@@ -71,10 +72,12 @@ export function dynamicMaterials(
     if (times.size) byInput.set(operation, times);
   }
 
-  // At plannedAt the purchase workflow can already have started. Even a
-  // delayed truck or a pending inspection cannot reopen that commitment.
+  // A delayed truck or pending inspection never reopens a commitment.
+  // Legacy orders without a separate supplier window retain their cutoff.
   function open(lot: InventoryLot) {
-    return lot.source === "purchase" && lot.plannedAt > clock.now;
+    if (lot.source !== "purchase") return false;
+    if (lot.purchase && purchasing) return purchasing.open(lot);
+    return (lot.purchase?.commitAt ?? lot.plannedAt) > clock.now;
   }
 
   function resize(lot: InventoryLot) {
@@ -90,6 +93,7 @@ export function dynamicMaterials(
     const row = records.get(lot.id);
     if (row) row.remaining = row.quantity = after;
     lot.quantity = after;
+    if (!after && lot.purchase) purchasing?.cancel(lot);
     lot.remaining = remainder(after, total);
     changes.push({
       at: clock.now,
@@ -181,6 +185,14 @@ export function dynamicMaterials(
     for (const [previous, amount] of changed) settle(previous, amount);
   }
 
+  // Process completions run after normal timers at the same minute. If a
+  // review ends exactly now, give the supplier commitment precedence over
+  // a simultaneous release, regardless of which timer was registered first.
+  function afterApprovals(lot: InventoryLot, apply: () => void) {
+    if (purchasing?.linked(lot.materialId)) clock.at(clock.now, apply, true);
+    else apply();
+  }
+
   function release(operations: Set<string>) {
     const freed = new Map<InventoryLot, number>();
     for (const operation of operations) {
@@ -210,7 +222,8 @@ export function dynamicMaterials(
     }
     // Remove every cancelled operation first, so that another side of the
     // same skipped batch can never receive its partner's released inputs.
-    for (const [lot, amount] of freed) settle(lot, amount);
+    for (const [lot, amount] of freed)
+      afterApprovals(lot, () => settle(lot, amount));
   }
 
   return {
@@ -232,7 +245,7 @@ export function dynamicMaterials(
     lock: (operation: string) => locked.add(operation),
     register: (row: InventoryRecord) => records.set(row.id, row),
     received(lot: InventoryLot) {
-      if (pending.has(lot)) reassign(lot);
+      if (pending.has(lot)) afterApprovals(lot, () => reassign(lot));
     },
     release,
     result(): MaterialPlan {

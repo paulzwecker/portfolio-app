@@ -17,6 +17,7 @@ import {
   type InventoryPolicy,
 } from "./inventory-policy";
 import { deliveryLeadDays } from "./material-policy";
+import { hasPurchaseTiming } from "./purchase-timing";
 import { inspectProcess } from "./week-process";
 import {
   isProcessGraph,
@@ -454,6 +455,12 @@ function BindingEditor(
                 {mat.unit} on hand
               </span>
               <span>{deliveryLeadDays(site, mat)} d before use</span>
+              {hasPurchaseTiming(mat) && (
+                <span>
+                  Review window {mat.purchaseReviewHours ?? 0} h · Supplier lead
+                  time {mat.supplierLeadHours ?? 0} h
+                </span>
+              )}
             </div>
             <details
               open={
@@ -493,8 +500,10 @@ function BindingEditor(
                 />
               </label>
               <p>
-                Delivery lead time comes from Materials. A sampled delay in
-                Monte Carlo takes priority.
+                Set delivery and purchasing times in Materials → Handling &amp;
+                delivery. Add review steps before Purchase order to model
+                approval time. A sampled inbound delay overrides the delay
+                above.
               </p>
               <label>
                 Shelf life (h)

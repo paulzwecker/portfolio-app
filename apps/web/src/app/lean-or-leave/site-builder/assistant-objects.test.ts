@@ -427,6 +427,9 @@ describe("Factory Twin assistant master data", () => {
       }),
       edit("material:agent-h1", { quantity: "0" }),
       edit("material:agent-h1", { deliveryLeadDays: "2.5" }),
+      edit("material:agent-h1", { supplierLeadHours: "8761" }),
+      edit("material:agent-h1", { purchaseReviewHours: "2.5" }),
+      edit("material:h1", { supplierLeadHours: "16" }),
     ];
     for (const bad of invalid)
       expect(

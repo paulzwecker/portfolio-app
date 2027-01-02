@@ -3,6 +3,9 @@ import { cargoMaterialIssue } from "./process-cargo";
 import {
   materialPackIssue,
   materialTypes,
+  materialType,
+  purchased,
+  validPurchaseHours,
   withGrossWeight,
 } from "./material-policy";
 import {
@@ -241,6 +244,11 @@ export function validMaterials(site: Site): boolean {
         (!Number.isInteger(m.deliveryLeadDays) ||
           m.deliveryLeadDays < 0 ||
           m.deliveryLeadDays > 365)) ||
+      !validPurchaseHours(m.supplierLeadHours) ||
+      !validPurchaseHours(m.purchaseReviewHours) ||
+      ((m.supplierLeadHours !== undefined ||
+        m.purchaseReviewHours !== undefined) &&
+        !purchased(materialType(site, m))) ||
       !label(m.unit) ||
       materialPackIssue(m) ||
       typeof m.storage !== "string" ||

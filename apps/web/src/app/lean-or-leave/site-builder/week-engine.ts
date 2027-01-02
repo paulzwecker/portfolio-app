@@ -32,6 +32,8 @@ import { validPlanner } from "./model";
 import { hasPlannerSchedule, scheduleRules } from "./planning-rules";
 import { runOrderId, sampleAt } from "./event-draws";
 import { fibreId } from "./changeovers";
+import { releaseOnly } from "./inventory-ledger";
+import { startPurchasing } from "./purchase-timing";
 import { dynamicMaterials } from "./dynamic-materials";
 import { startInventory } from "./inventory-runtime";
 import { simulatedPurchases } from "./procurement-plan";
@@ -483,8 +485,9 @@ export function simulatePeriod(
   const planner = site.planner
     ? new PlannerRuntime(calendar, site.planner, site)
     : undefined;
+  const purchasing = startPurchasing(purchases, calendar);
   const materials = options.dynamicMaterials
-    ? dynamicMaterials(purchases, calendar)
+    ? dynamicMaterials(purchases, calendar, purchasing)
     : undefined;
   const inventory = site.inventory?.length
     ? startInventory(
@@ -495,12 +498,21 @@ export function simulatePeriod(
         plan.orders,
         planner,
         materials,
+        purchasing,
       )
     : undefined;
   if (site.inventory?.length && !inventory) {
     if (site.recipeVersion === 6) result.support = calendar.support.summary();
     return result;
   }
+  purchasing?.automatic(planner);
+  // Both decision points precede the pick for the operation being skipped.
+  // With fixed purchases the same stock becomes free, but stays unassigned.
+  const unreserve =
+    materials?.release ??
+    (inventory || purchasing
+      ? releaseOnly(purchases, inventory?.picked)
+      : undefined);
   if (!inventory && (scheduleModels.models.size || planner))
     calendar.processes = new WeekProcesses(
       site,
@@ -1978,7 +1990,8 @@ export function simulatePeriod(
             });
           } else collect(together);
           if (choice.use.replacesFilm) {
-            if (!lot.mixCheck?.skipped) materials?.release(new Set([id]));
+            if (!lot.mixCheck?.skipped && (materials || purchasing))
+              unreserve?.(new Set([id]));
             // Close the reserved film operation without staging paper,
             // consuming resin, or requesting another production sample.
             run.demandKg = 0;
@@ -2377,8 +2390,7 @@ export function simulatePeriod(
       );
       if (cover) {
         planner?.skipMix(lot);
-        if (materials) materials.release(cover.operations);
-        else inventory?.releaseUnissued(cover.operations);
+        unreserve?.(cover.operations);
         lot.start = now();
         lot.kg = 0;
         lot.packs = "Returned film";
@@ -2701,6 +2713,10 @@ export function simulatePeriod(
   planner?.finish();
   inventory?.close();
   if (materials) result.materialPlan = materials.result();
+  if (purchasing) {
+    result.purchases = purchasing.result();
+    if (!materials) result.purchaseLots = purchases.lots;
+  }
   if (site.recipeVersion === 6) result.support = calendar.support.summary();
   storage.close();
   // Only approval resumes production. A rejection or the reporting cutoff

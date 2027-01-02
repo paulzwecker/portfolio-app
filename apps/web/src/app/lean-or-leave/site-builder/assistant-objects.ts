@@ -345,7 +345,11 @@ export function objectTargets(site: Site): ModelTarget[] {
         m.maxTemperatureC !== undefined && "Max " + m.maxTemperatureC + " °C",
         m.hazards.length > 0 && "Properties " + m.hazards.join(", "),
 
-        lead !== undefined && "Lead time " + lead + " days",
+        lead !== undefined && "Lead time " + lead + " days before use",
+        lead !== undefined &&
+          "Supplier lead time " + (m.supplierLeadHours ?? 0) + " h",
+        lead !== undefined &&
+          "Purchase review window " + (m.purchaseReviewHours ?? 0) + " h",
         "Thaw " + m.thaw + " h",
         "Preheat " + m.warm + " h",
         m.outtime !== undefined && "Outtime " + m.outtime + " h",
@@ -362,6 +366,8 @@ export function objectTargets(site: Site): ModelTarget[] {
         : "No linked uses.",
       [
         m.materialType,
+        m.supplierLeadHours,
+        m.purchaseReviewHours,
         uses.length,
         m.inspection,
         m.packVariants,

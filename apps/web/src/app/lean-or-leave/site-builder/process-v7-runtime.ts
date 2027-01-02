@@ -807,7 +807,21 @@ export function createScheduledProcess(
         t.cargo = { minutes: slot.minutes, checked: 0, exceptions: 0 };
         t.due = now + Math.ceil(slot.minutes / block.cargo.length);
       } else {
-        t.due = Math.max(now, stock.get(block.id)?.arrival ?? 0) + minutes;
+        const receipt = stock.get(block.id);
+        // Calendar-backed runs already receive the shipment via inventory.
+        const purchase = !pool && receipt?.purchase;
+        let arrival = Math.max(now, receipt?.arrival ?? 0);
+        if (purchase) {
+          const commitment = Math.max(now, purchase.commitAt);
+          arrival = Math.max(arrival, commitment + purchase.transitMinutes);
+          step.reason =
+            "Supplier commitment at " +
+            commitment +
+            " min · Last arrival at " +
+            arrival +
+            " min";
+        }
+        t.due = arrival + minutes;
       }
     }
   }

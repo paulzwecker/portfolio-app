@@ -10,6 +10,8 @@ import {
   materialTypes,
   purchased,
   standardLeadDays,
+  maxPurchaseHours,
+  validPurchaseHours,
   testTriggers,
   type MaterialType,
 } from "./material-policy";
@@ -207,6 +209,15 @@ export function MaterialDialog({
       (!Number.isInteger(lead) || lead < 0 || lead > 365)
     )
       return fail("Enter a delivery lead time from 0 to 365 days.");
+    const hours = (key: string) =>
+      purchased(type) && text(key) ? number(key) : undefined;
+    const supplierLeadHours = hours("supplierLeadHours");
+    const purchaseReviewHours = hours("purchaseReviewHours");
+    if (
+      !validPurchaseHours(supplierLeadHours) ||
+      !validPurchaseHours(purchaseReviewHours)
+    )
+      return fail("Use whole hours from 0 to 8,760 for purchasing times.");
     const thaw = number("thaw");
     const warm = number("warm");
     const outtime = text("outtime") ? number("outtime") : undefined;
@@ -270,6 +281,8 @@ export function MaterialDialog({
         name,
         materialType: type,
         deliveryLeadDays: lead,
+        supplierLeadHours,
+        purchaseReviewHours,
         thaw,
         warm,
         outtime,
@@ -554,8 +567,44 @@ export function MaterialDialog({
                     />
                   </label>
                   <StorageHelp label="Delivery timing">
-                    Plan delivery this many days before use, only for demand
-                    that stock cannot cover.
+                    Plan arrival this many days before use for demand that stock
+                    cannot cover.
+                  </StorageHelp>
+                  <div className="sbm-slot">
+                    <label>
+                      Supplier lead time (h)
+                      <input
+                        name="supplierLeadHours"
+                        data-field-unit="h"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={maxPurchaseHours}
+                        step={1}
+                        defaultValue={initial.supplierLeadHours ?? ""}
+                        placeholder="0"
+                      />
+                    </label>
+                    <label>
+                      Purchase review window (h)
+                      <input
+                        name="purchaseReviewHours"
+                        data-field-unit="h"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={maxPurchaseHours}
+                        step={1}
+                        defaultValue={initial.purchaseReviewHours ?? ""}
+                        placeholder="0"
+                      />
+                    </label>
+                  </div>
+                  <StorageHelp label="Purchasing times">
+                    Supplier lead time sets how early the quantity becomes
+                    binding before delivery. The request starts one review
+                    window earlier. Late approval can delay delivery. Blank
+                    means zero hours.
                   </StorageHelp>
                 </div>
               )}

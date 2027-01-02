@@ -198,7 +198,7 @@ const guides = {
     detail: "Reservations after film reuse",
     message: "How can later batches use materials freed by reusing film rolls?",
     reply:
-      "In Plan → Schedule → Flow settings, enable Reallocate released materials under Warehouse transport. This applies to the whole plan. Set up Use returned film on the relevant orders. Skipping a film run frees its paper. Check before mixing can also free mixer inputs when returned rolls cover the entire batch. Later batches can use released stock. The simulation can reduce open purchases by whole containers only before the planned receipt time. Confirmed orders stay fixed, even if delayed. In Simulate → Results, open Material reallocation to compare changes with the original reservations.",
+      "In Plan → Schedule → Flow settings, enable Reallocate released materials under Warehouse transport. This applies to the whole plan. Set up Use returned film on the relevant orders. Skipping a film run frees its paper. Check before mixing can also free mixer inputs when returned rolls cover the entire batch. Later batches can use released stock. In Materials → Handling & delivery, supplier lead time places the commitment before receipt. The purchase review window starts the request earlier. Only uncommitted purchases can shrink by whole containers. Confirmed orders stay fixed, even if delayed. In Simulate → Results, open Material reallocation to compare changes with the original reservations.",
   },
   filmRun: {
     title: "Check a film run",

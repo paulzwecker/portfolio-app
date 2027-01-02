@@ -121,6 +121,8 @@ function editMaterial(site: Site, edit: Edit) {
   if (type) item.materialType = type;
   for (const key of [
     "deliveryLeadDays",
+    "supplierLeadHours",
+    "purchaseReviewHours",
     "containersPerSlot",
     "minRest",
   ] as const) {
@@ -130,12 +132,18 @@ function editMaterial(site: Site, edit: Edit) {
   if (!purchased(materialType(site, item))) {
     if (
       values.has("deliveryLeadDays") ||
+      values.has("supplierLeadHours") ||
+      values.has("purchaseReviewHours") ||
       site.inventory?.some((p) => p.materialId === id)
     )
       throw Error(
         "Only purchased materials support lead times and a receiving policy.",
       );
-    if (type) delete item.deliveryLeadDays;
+    if (type) {
+      delete item.deliveryLeadDays;
+      delete item.supplierLeadHours;
+      delete item.purchaseReviewHours;
+    }
   }
   editMaterialStorage(item, values);
   editInspection(item, values);

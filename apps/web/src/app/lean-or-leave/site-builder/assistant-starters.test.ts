@@ -515,6 +515,8 @@ describe("Current editor and local setup gaps", () => {
             "Check before mixing",
             "whole containers",
             "Confirmed orders stay fixed",
+            "supplier lead time",
+            "purchase review window",
             "Simulate → Results, open Material reallocation",
             "original reservations",
           ],

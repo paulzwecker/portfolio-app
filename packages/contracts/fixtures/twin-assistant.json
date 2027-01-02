@@ -241,6 +241,7 @@
     }
   ],
   "material:base": [
+    { "supplierLeadHours": "16", "purchaseReviewHours": "4" },
     {
       "pack": "new",
       "container": "Drum",

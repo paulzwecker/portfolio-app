@@ -102,6 +102,8 @@ describe("Direct editor commands", () => {
     ["Setze Restrollenwechsel auf 5 min", "Remnant change"],
     ["Set remnant change to 5 min", "Remnant change"],
     ["Setze Mindestrestmenge auf 120", "Minimum remainder"],
+    ["Setze Lieferantenbindung auf 16 h", "Supplier lead time (h)"],
+    ["Setze Prüffenster auf 4 h", "Purchase review window (h)"],
     ["Wähle m bei Restmengeneinheit", "Remainder unit"],
     ["Set container change to 7 min", "Container change"],
     ["Wähle F1 bei Technischer Stopp", "Technical stop"],

@@ -448,7 +448,12 @@ function Material({ form }: { form: Editor }) {
                   edit(
                     purchased(materialType)
                       ? { materialType }
-                      : { materialType, deliveryLeadDays: undefined },
+                      : {
+                          materialType,
+                          deliveryLeadDays: undefined,
+                          supplierLeadHours: undefined,
+                          purchaseReviewHours: undefined,
+                        },
                   );
                 }}
               >
@@ -459,8 +464,31 @@ function Material({ form }: { form: Editor }) {
                 ))}
               </select>
             </label>
-            {purchased(type) &&
-              entry(form, "deliveryLeadDays", "Lead time", "decimal", "days")}
+            {purchased(type) && (
+              <>
+                {entry(
+                  form,
+                  "deliveryLeadDays",
+                  "Lead time",
+                  "decimal",
+                  "days",
+                )}
+                {entry(
+                  form,
+                  "supplierLeadHours",
+                  "Supplier lead time",
+                  "decimal",
+                  "h",
+                )}
+                {entry(
+                  form,
+                  "purchaseReviewHours",
+                  "Purchase review window",
+                  "decimal",
+                  "h",
+                )}
+              </>
+            )}
           </>
         )}
         {entry(form, "container", "Container", "text")}

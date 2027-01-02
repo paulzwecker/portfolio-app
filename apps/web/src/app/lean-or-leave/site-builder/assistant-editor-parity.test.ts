@@ -63,6 +63,8 @@ editor<Material>("material", {
   minTemperatureC: "minTemperatureC",
   maxTemperatureC: "maxTemperatureC",
   deliveryLeadDays: "deliveryLeadDays",
+  supplierLeadHours: "supplierLeadHours",
+  purchaseReviewHours: "purchaseReviewHours",
   minRest: "minRest",
   minRestUnit: "minRestUnit",
   resinSystem: "resinSystem",

@@ -1,4 +1,5 @@
 import { mixSavings } from "./before-mix";
+import { purchaseSummary } from "./purchase-summary";
 import { materialChangeSummary } from "./material-change-summary";
 import { tapeOutput } from "./week-isolation";
 import { poolRule } from "./pool-inspections";
@@ -129,6 +130,7 @@ export function summarizeHorizon(
       }),
     },
     mixSavings: mixSavings(run.lots),
+    purchases: purchaseSummary(run.purchases),
     materialChanges:
       run.materialPlan && materialChangeSummary(run.materialPlan.changes),
     paperChanges: run.paperChanges,

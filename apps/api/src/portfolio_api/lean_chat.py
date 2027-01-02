@@ -124,6 +124,8 @@ _FIELDS = {
         "unit",
         "storage",
         "deliveryLeadDays",
+        "supplierLeadHours",
+        "purchaseReviewHours",
         "minRest",
         "thaw",
         "warm",
@@ -1551,6 +1553,14 @@ def _check_breaks(fields: dict[str, str]) -> None:
 
 
 def _check_material(fields: dict[str, str], creating: bool) -> None:
+    for key in ("supplierLeadHours", "purchaseReviewHours"):
+        hours = fields.get(key)
+        if hours is not None and (
+            fields.get("materialType") in {"wip", "finished"}
+            or not re.fullmatch(r"[0-9]+", hours)
+            or int(hours) > 8760
+        ):
+            raise ValueError("Invalid purchasing times")
     if "resinSystem" in fields and (creating or len(fields["resinSystem"]) > 70):
         raise ValueError("Check existing resin system")
     pack = fields.get("pack")
@@ -2247,9 +2257,13 @@ In Plan → Schedule → Flow settings, Reallocate released materials enables
 dynamic material planning for the whole plan. With it on, later batches can
 use inputs freed by film reuse. With it off, planned reservations stay fixed.
 Under Material reallocation, the simulation may reduce open purchases by whole
-containers only before the planned receipt time. Confirmed orders stay fixed
-even if delayed. Propose this checkbox only when explicitly selected. Never
-edit a purchase or promise earlier delivery.
+containers only before supplier commitment. Confirmed orders stay fixed
+even if delayed. Propose this checkbox only when explicitly selected.
+In Materials → Handling & delivery, deliveryLeadDays schedules arrival before
+use. supplierLeadHours sets how many hours before planned arrival the order
+becomes binding. purchaseReviewHours starts the request this many hours earlier.
+A linked purchasing process controls approval. Late approval can delay delivery.
+Edit the material only, never place an order or promise earlier delivery.
 Keep these trials separate from machine recipes and changeover matrix cells.
 Only on explicit request use removeInput=yes with ingredient, removePhase=yes
 with phase, or removeRecipe=yes to revoke this recipe and its supply approvals.
@@ -2304,7 +2318,8 @@ building, hall references a location ID of kind hall. Omit coordinates for autom
 placement. Note when defaults will apply without inventing their values or coordinates.
 - material requires name, container, quantity and unit on creation. Optional materialType
 (raw, wip, finished, consumable), storage, containersPerSlot (whole number 1–1000000),
-deliveryLeadDays (purchased only), minRest (minimum remainder in the material
+deliveryLeadDays (purchased only), supplierLeadHours and purchaseReviewHours
+(whole hours 0–8760 each, purchased only), minRest (minimum remainder in the material
 unit or metres for spools), thaw, warm and outtime (hours).
 For a new carrier specify carrierType (ibc, euro-pallet,
 custom), loaded widthMm, depthMm, heightMm and tareKg for the empty carrier.

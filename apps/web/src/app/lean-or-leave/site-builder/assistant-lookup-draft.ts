@@ -159,6 +159,10 @@ export function draftRows(site: Site, q: Lookup): string[] | string {
           m.maxTemperatureC !== undefined && m.maxTemperatureC + " °C max",
           m.deliveryLeadDays !== undefined &&
             m.deliveryLeadDays + " days lead time",
+          m.supplierLeadHours !== undefined &&
+            m.supplierLeadHours + " h supplier lead time",
+          m.purchaseReviewHours !== undefined &&
+            m.purchaseReviewHours + " h purchase review window",
           m.thaw + " h thaw",
           m.warm + " h preheat",
           m.outtime !== undefined && m.outtime + " h outtime",

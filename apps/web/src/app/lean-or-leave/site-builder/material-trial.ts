@@ -12,8 +12,8 @@ export type ReceiptChoices = {
   lots: { id: string; name: string; facts: ProcessFacts }[];
 };
 
-// One order in isolation. Unlike a dated weekly booking, its purchase is due
-// at trial start. A confirmed delivery keeps its date relative to day zero.
+// A standalone request starts at minute zero. Shift the purchasing window
+// to this origin, retaining absolute dates for already confirmed deliveries.
 // The calendar runs one receiving graph per physical lot. This trial follows
 // the aggregate demand through one check, after every required input arrives.
 export function materialTrial(
@@ -27,6 +27,7 @@ export function materialTrial(
     {
       outcome?: boolean;
       arrival?: number;
+      purchase?: { commitAt: number; transitMinutes: number };
       reason?: string;
       facts?: ProcessFacts;
     }
@@ -186,7 +187,21 @@ export function materialTrial(
           values.set(block.id, {
             outcome: compareValues(onHand, "lte", Number(block.value ?? 0)),
           });
-        if (role === "await") values.set(block.id, { arrival: at });
+        if (role === "await") {
+          const timing = buyLot?.purchase;
+          // The ledger already included one delay draw. Keep it with the
+          // supplier journey so that late approval shifts the whole shipment.
+          values.set(block.id, {
+            arrival: at,
+            ...(buyLot &&
+              timing && {
+                purchase: {
+                  commitAt: timing.commitAt - timing.requestAt,
+                  transitMinutes: buyLot.arrival - timing.commitAt,
+                },
+              }),
+          });
+        }
         if (role === "purchase")
           values.set(block.id, {
             reason: buy + " × " + amount(material.quantity),

@@ -10,6 +10,11 @@ import {
 } from "./inventory-policy";
 import { availableSlots, isRoom, racksIn } from "./storage-layout";
 import { isStore, isPlace } from "./places";
+import {
+  hasPurchaseTiming,
+  purchaseTiming,
+  type PurchaseTiming,
+} from "./purchase-timing";
 import type { WeekOptions } from "./week-model";
 
 const DAY = 1440;
@@ -30,6 +35,7 @@ export type InventoryLot = {
   // Free after planned reservations, not the physical quantity on the shelf.
   remaining: number;
   plannedAt: number;
+  purchase?: PurchaseTiming;
   arrival: number;
   uses: InventoryReservation[];
 };
@@ -202,6 +208,10 @@ function allocate(
       quantity,
       remaining: quantity,
       plannedAt,
+      ...(source === "purchase" &&
+        hasPurchaseTiming(material) && {
+          purchase: purchaseTiming(material, plannedAt),
+        }),
       arrival:
         plannedAt +
         (execution && eventKey
@@ -372,5 +382,27 @@ function allocate(
     available,
     byInput,
     storageIssues: [...conflicts.values()],
+  };
+}
+
+// End a reservation before picking, retaining all original purchases.
+// Shared by the linked warehouse and the simplified delivery calendar.
+export function releaseOnly(
+  ledger: ReturnType<typeof simulateInventory>,
+  picked?: (operation: string) => boolean,
+) {
+  const byLot = new Map(ledger.lots.map((lot) => [lot.id, lot]));
+  return (operations: Set<string>) => {
+    for (const op of operations) {
+      if (picked?.(op)) continue;
+      for (const share of ledger.reservations.get(op) ?? []) {
+        const lot = byLot.get(share.lotId)!;
+        lot.remaining += share.amount;
+        lot.uses = lot.uses.filter((u) => u !== share);
+      }
+      ledger.reservations.delete(op);
+      ledger.available.delete(op);
+      ledger.byInput.delete(op);
+    }
   };
 }
